@@ -526,11 +526,16 @@ AI 模型        ${AI_MODEL:-未配置（自动降级为规则计算）}
     && NODE_OPTIONS=--max-old-space-size=3072 npm run build \\
     && npm run build:background-worker
 
-  # 4) 启动（systemd 常驻，断线、重启都不影响）
+  # 4) 创建超级管理员（新库必须有这一步，否则没有账号能登录）
+  #    必须在 migrate deploy 之后执行
+  cd ${APP_DIR} && bash deploy/linux-server/init-super-admin.sh   # 需 root
+  #    查看已有账号：sudo bash deploy/linux-server/init-super-admin.sh --show
+
+  # 5) 启动（systemd 常驻，断线、重启都不影响）
   systemctl restart zhixue-web zhixue-worker
   systemctl status zhixue-web zhixue-worker --no-pager
 
-  # 5) 排查用日志
+  # 6) 排查用日志
   #    tail -f ${LOG_DIR}/zhixue-web.log
   #    tail -f ${LOG_DIR}/zhixue-worker.log
 
