@@ -1,4 +1,7 @@
-import { examClassroomHref } from "@/services/exams/classroom-navigation";
+import {
+  examClassroomHref,
+  examWorkspaceHref,
+} from "@/services/exams/classroom-navigation";
 import type { getTeacherExamHeader } from "@/services/exams/analysis";
 import { examTypeLabel } from "@/services/exams/exam-types";
 
@@ -13,9 +16,11 @@ type ExamHeader = Awaited<ReturnType<typeof getTeacherExamHeader>>;
 export function ExamPaperSummary({
   exam,
   assignmentId,
+  listContext,
 }: {
   exam: ExamHeader;
   assignmentId: string;
+  listContext?: string;
 }) {
   return (
     <section className="bg-card border-line rounded-xl border p-5 shadow-[var(--shadow-card)]">
@@ -34,7 +39,10 @@ export function ExamPaperSummary({
           {exam.assignments.map((assignment) => (
             <a
               key={assignment.id}
-              href={examClassroomHref(exam.id, assignment.id)}
+              href={examWorkspaceHref(
+                examClassroomHref(exam.id, assignment.id),
+                listContext,
+              )}
               aria-current={assignment.id === assignmentId ? "page" : undefined}
               className={`inline-flex min-h-10 min-w-0 items-center rounded-lg border px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 motion-safe:transition-colors ${
                 assignment.id === assignmentId

@@ -475,6 +475,22 @@ async function main() {
       const destinationHtml = await destination.text();
       assert.ok(destinationHtml.includes(scoped(`/teacher/exams/${examId}`)));
       assert.match(destinationHtml, /当前考试导航/);
+      if (path === classroomPath) {
+        const navigation = destinationHtml.match(
+          /<nav aria-label="当前考试导航"[^>]*>[\s\S]*?<\/nav>/,
+        )?.[0];
+        assert.ok(navigation);
+        assert.match(
+          navigation,
+          /查看试卷[\s\S]*答卷与批改[\s\S]*成绩统计[\s\S]*监考与公布/,
+        );
+        assert.ok(
+          navigation.includes(
+            scoped(monitorPath).replace("&examList", "&amp;examList"),
+          ),
+        );
+        assert.doesNotMatch(destinationHtml, />监考与成绩公布<\/a>/);
+      }
     }
     const paper = await (await teacherPage(classroomPath)).text();
     assert.ok(paper.includes(`${classroomPath}/submissions`));
@@ -1415,6 +1431,12 @@ async function main() {
     ].map(([raw]) => raw);
     assert.equal(highlighted.length, 1);
     assert.match(highlighted[0], /发布时的正确选项/);
+    assert.match(highlighted[0], /正确答案/);
+    assert.match(
+      reviewPaperHtml,
+      /<h3[^>]*>题干<\/h3>[\s\S]*<h3[^>]*>选项<\/h3>[\s\S]*<h3[^>]*>答案解析<\/h3>/,
+    );
+    assert.doesNotMatch(reviewPaperHtml, /参考答案与解析（仅教师可见）/);
     assert.match(reviewPaperHtml, /发布时保存的解析。/);
     assert.doesNotMatch(reviewPaperHtml, /题库更新后的解析。/);
     console.log("Exam HTTP integration passed");
