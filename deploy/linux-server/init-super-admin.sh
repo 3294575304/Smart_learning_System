@@ -96,7 +96,8 @@ NODE_ENV=development "$APP_DIR/node_modules/.bin/tsx" \
   prisma/bootstrap-school-catalog.ts ||
   warn "基础数据初始化失败，教师将无法建课；稍后可重跑本脚本"
 
-printf '\n%s================ 管理员账号 ================%s\n' "$C_INFO" "$C_RST"printf '  邮箱  %s\n' "$EMAIL"
+printf '\n%s================ 管理员账号 ================%s\n' "$C_INFO" "$C_RST"
+printf '  邮箱  %s\n' "$EMAIL"
 if [ "$CREATED_PASSWORD" -eq 1 ]; then
   printf '  密码  %s%s%s   <- 只显示这一次，请立即记录\n' "$C_OK" "$PASSWORD" "$C_RST"
 else
