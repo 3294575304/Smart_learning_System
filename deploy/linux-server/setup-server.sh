@@ -97,8 +97,13 @@ ok "git / curl / openssl / postgresql 就绪"
 
 # 教学质量报告要把 DOCX 排出来，走 services/quality-reports/docx-generator.py，
 # 依赖 python-docx / Pillow / lxml。缺任何一个，报告生成都会直接失败。
+#
+# 注意：代码里候选项写的是 `python`，而 Ubuntu 只有 `python3`，所以必须装
+# python-is-python3 建立软链，否则 execFile 直接 ENOENT，报
+# QUALITY_REPORT_PYTHON_UNAVAILABLE。环境变量 QUALITY_REPORT_PYTHON 是更稳的
+# 兜底，两处都要有。
 apt-get install -y -qq --no-install-recommends -o DPkg::Lock::Timeout=120 \
-  python3 python3-pil python3-lxml python3-docx >/dev/null 2>&1 || true
+  python3 python3-pil python3-lxml python3-docx python-is-python3 >/dev/null 2>&1 || true
 
 if python3 -c "import docx, PIL, lxml" >/dev/null 2>&1; then
   ok "Python 报告依赖就绪（$(python3 -V 2>&1)）"
@@ -112,6 +117,16 @@ else
     die "Python 报告依赖安装失败，教学质量报告将无法生成。请手动执行：pip3 install --break-system-packages python-docx Pillow lxml"
   ok "Python 报告依赖就绪（pip 安装）"
 fi
+
+# `python` 是代码实际调用的命令名，缺了它依赖装得再全也没用
+if ! command -v python >/dev/null 2>&1; then
+  ln -sf "$(command -v python3)" /usr/local/bin/python &&
+    ok "已建立 python -> python3 软链" ||
+    warn "无法创建 python 软链，将依赖 QUALITY_REPORT_PYTHON 环境变量"
+fi
+python -c "import docx, PIL, lxml" >/dev/null 2>&1 &&
+  ok "python 命令可直接调用报告依赖" ||
+  warn "python 命令无法导入报告依赖，请检查是否装到了其他解释器"
 
 # ---------- 2/7 Node.js ----------
 step "2/8 检查 Node.js"
@@ -298,6 +313,14 @@ AI_EXTERNAL_CALLS_DISABLED="${AI_EXTERNAL_CALLS_DISABLED:-$(prev AI_EXTERNAL_CAL
 AI_PILOT_EXTERNAL_CALLS_DISABLED="${AI_PILOT_EXTERNAL_CALLS_DISABLED:-$(prev AI_PILOT_EXTERNAL_CALLS_DISABLED)}"
 [ -n "$AI_PILOT_EXTERNAL_CALLS_DISABLED" ] || AI_PILOT_EXTERNAL_CALLS_DISABLED="false"
 
+# 预先解析出 python3 的绝对路径，写进环境文件供报告脚本调用
+QUALITY_REPORT_PYTHON="${QUALITY_REPORT_PYTHON:-$(prev QUALITY_REPORT_PYTHON)}"
+if [ -z "$QUALITY_REPORT_PYTHON" ] || [ ! -x "$QUALITY_REPORT_PYTHON" ]; then
+  QUALITY_REPORT_PYTHON="$(command -v python3 || true)"
+fi
+[ -n "$QUALITY_REPORT_PYTHON" ] ||
+  die "找不到 python3，教学质量报告无法生成"
+
 umask 077
 cat > "$ENV_FILE" <<EOF
 DATABASE_URL="${DATABASE_URL}"
@@ -321,6 +344,10 @@ QUALITY_REPORT_AI_TIMEOUT_MS="${QUALITY_REPORT_AI_TIMEOUT_MS}"
 AI_QUOTA_MODE="${AI_QUOTA_MODE}"
 AI_EXTERNAL_CALLS_DISABLED="${AI_EXTERNAL_CALLS_DISABLED}"
 AI_PILOT_EXTERNAL_CALLS_DISABLED="${AI_PILOT_EXTERNAL_CALLS_DISABLED}"
+
+# 报告生成实际调用的解释器。代码默认回退到 `python`，这里显式写成绝对路径，
+# 避免 PATH 差异导致 ENOENT。
+QUALITY_REPORT_PYTHON="${QUALITY_REPORT_PYTHON}"
 EOF
 chmod 600 "$ENV_FILE"
 ok "已写入 $ENV_FILE（权限 600）"
