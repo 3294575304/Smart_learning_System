@@ -5,6 +5,7 @@ import { UserStatus } from "@prisma/client";
 import { cookies } from "next/headers";
 import { cache } from "react";
 
+import { isSecureCookieEnabled } from "@/lib/cookie-security";
 import { prisma } from "@/lib/prisma";
 import {
   SESSION_COOKIE_NAME,
@@ -40,7 +41,7 @@ export async function createSession(userId: string): Promise<void> {
   cookieStore.set(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: isSecureCookieEnabled(),
     path: "/",
     expires: expiresAt,
   });

@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 
 import { apiError, apiSuccess } from "@/lib/api-response";
+import { isSecureCookieEnabled } from "@/lib/cookie-security";
 import {
   CAPTCHA_COOKIE,
   CAPTCHA_COOKIE_PATTERN,
@@ -42,7 +43,7 @@ export async function POST(request: Request) {
     response.cookies.set(CAPTCHA_COOKIE, binding, {
       httpOnly: true,
       sameSite: "strict",
-      secure: process.env.NODE_ENV === "production",
+      secure: isSecureCookieEnabled(),
       path: "/",
       maxAge: 86400,
     });
