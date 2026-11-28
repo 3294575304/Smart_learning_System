@@ -288,7 +288,9 @@ export function TeacherClassroomList({
                   </Link>
                 </article>
               ))}
-              {createEntry}
+              {createEntry ? (
+                <React.Fragment key="create-entry">{createEntry}</React.Fragment>
+              ) : null}
             </div>
           )}
         </>
