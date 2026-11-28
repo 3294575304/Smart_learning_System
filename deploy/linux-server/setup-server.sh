@@ -10,11 +10,15 @@
 #    sudo bash setup-server.sh              # 全自动
 #    sudo bash setup-server.sh --help       # 查看参数
 #
-#  可选：执行前先导出 AI 配置，脚本会写进环境变量文件
-#    export AI_BASE_URL="https://api.deepseek.com/v1"
-#    export AI_MODEL="deepseek-chat"
-#    export AI_API_KEY="sk-..."
-#    sudo -E bash setup-server.sh
+#  AI 配置来源（按优先级）：
+#    1. 本文件同目录的 .env         <- 推荐，放一次就不用再管
+#    2. 执行前 export 的环境变量
+#    3. /etc/zhixue-app.env 里已有的值
+#
+#  .env 内容示例（已被 .gitignore 忽略，不会进仓库）：
+#    AI_BASE_URL="https://api.deepseek.com/v1"
+#    AI_MODEL="deepseek-v4-flash"
+#    AI_API_KEY="sk-..."
 #
 #  说明：
 #    - 可重复执行，不会重置已有数据；每次会重新生成数据库密码并覆盖
@@ -65,6 +69,19 @@ for arg in "$@"; do
     *) die "未知参数：$arg（用 --help 查看用法）" ;;
   esac
 done
+
+# ---------- 读取同目录部署参数 ----------
+# AI key 这类敏感值放在本文件同目录的 .env 里，随代码包一起上传即可，
+# 不用每次 export，也不用改动脚本本身。
+# `.env` 命中 .gitignore 的规则（任意层级的 .env 都被忽略），不会进仓库。
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DEPLOY_ENV_FILE="${SCRIPT_DIR}/.env"
+if [ -f "$DEPLOY_ENV_FILE" ]; then
+  set -a
+  # shellcheck disable=SC1090
+  . "$DEPLOY_ENV_FILE"
+  set +a
+fi
 
 # ---------- 前置检查 ----------
 [ "$(id -u)" -eq 0 ] || die "请用 root 执行：sudo bash $0"
@@ -301,6 +318,8 @@ AI_TIMEOUT_MS="${AI_TIMEOUT_MS:-$(prev AI_TIMEOUT_MS)}"
 [ -n "$AI_TIMEOUT_MS" ] || AI_TIMEOUT_MS=30000
 SYLLABUS_AI_TIMEOUT_MS="${SYLLABUS_AI_TIMEOUT_MS:-$(prev SYLLABUS_AI_TIMEOUT_MS)}"
 [ -n "$SYLLABUS_AI_TIMEOUT_MS" ] || SYLLABUS_AI_TIMEOUT_MS=300000
+# 大纲解析输出很长，项目 .env 里设的是 16384；留空则用代码默认的 32768
+SYLLABUS_AI_MAX_COMPLETION_TOKENS="${SYLLABUS_AI_MAX_COMPLETION_TOKENS:-$(prev SYLLABUS_AI_MAX_COMPLETION_TOKENS)}"
 KNOWLEDGE_GRAPH_AI_TIMEOUT_MS="${KNOWLEDGE_GRAPH_AI_TIMEOUT_MS:-$(prev KNOWLEDGE_GRAPH_AI_TIMEOUT_MS)}"
 [ -n "$KNOWLEDGE_GRAPH_AI_TIMEOUT_MS" ] || KNOWLEDGE_GRAPH_AI_TIMEOUT_MS=180000
 QUALITY_REPORT_AI_TIMEOUT_MS="${QUALITY_REPORT_AI_TIMEOUT_MS:-$(prev QUALITY_REPORT_AI_TIMEOUT_MS)}"
@@ -339,6 +358,7 @@ AI_THINKING_MODE="${AI_THINKING_MODE}"
 AI_PSEUDONYM_SALT="${AI_PSEUDONYM_SALT}"
 AI_TIMEOUT_MS="${AI_TIMEOUT_MS}"
 SYLLABUS_AI_TIMEOUT_MS="${SYLLABUS_AI_TIMEOUT_MS}"
+SYLLABUS_AI_MAX_COMPLETION_TOKENS="${SYLLABUS_AI_MAX_COMPLETION_TOKENS}"
 KNOWLEDGE_GRAPH_AI_TIMEOUT_MS="${KNOWLEDGE_GRAPH_AI_TIMEOUT_MS}"
 QUALITY_REPORT_AI_TIMEOUT_MS="${QUALITY_REPORT_AI_TIMEOUT_MS}"
 AI_QUOTA_MODE="${AI_QUOTA_MODE}"
