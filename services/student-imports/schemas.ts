@@ -77,11 +77,11 @@ const optionalMappingSelectionSchema = z.string();
 
 export const studentImportMappingFormSchema = z
   .object({
-    academicTerm: requiredMappingSelectionSchema,
-    courseNo: requiredMappingSelectionSchema,
+    academicTerm: optionalMappingSelectionSchema,
+    courseNo: optionalMappingSelectionSchema,
     studentNo: requiredMappingSelectionSchema,
     studentName: requiredMappingSelectionSchema,
-    className: requiredMappingSelectionSchema,
+    className: optionalMappingSelectionSchema,
     email: optionalMappingSelectionSchema,
     phone: optionalMappingSelectionSchema,
     gradeMark: optionalMappingSelectionSchema,

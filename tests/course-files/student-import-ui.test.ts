@@ -107,10 +107,10 @@ test("字段映射表单校验必填字段并禁止复用源列", () => {
 
   const missingRequired = studentImportMappingFormSchema.safeParse({
     academicTerm: "",
-    courseNo: "1",
-    studentNo: "2",
+    courseNo: "",
+    studentNo: "",
     studentName: "3",
-    className: "4",
+    className: "",
     email: "",
     phone: "",
     gradeMark: "",
@@ -120,6 +120,28 @@ test("字段映射表单校验必填字段并禁止复用源列", () => {
     remark: "",
   });
   assert.equal(missingRequired.success, false);
+
+  const onlyStudentIdentity = studentImportMappingFormSchema.safeParse({
+    academicTerm: "",
+    courseNo: "",
+    studentNo: "0",
+    studentName: "1",
+    className: "",
+    email: "",
+    phone: "",
+    gradeMark: "",
+    finalGrade: "",
+    specialReason: "",
+    gradeType: "",
+    remark: "",
+  });
+  assert.equal(onlyStudentIdentity.success, true);
+  if (onlyStudentIdentity.success) {
+    assert.deepEqual(onlyStudentIdentity.data.fieldMappings, {
+      studentNo: 0,
+      studentName: 1,
+    });
+  }
 
   const reusedColumn = studentImportMappingFormSchema.safeParse({
     academicTerm: "0",

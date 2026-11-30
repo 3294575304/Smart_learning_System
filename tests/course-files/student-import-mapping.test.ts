@@ -110,7 +110,29 @@ test("缺少必填字段映射会返回阻断错误", () => {
       .filter((issue) => issue.code === "REQUIRED_FIELD_UNMAPPED")
       .map((issue) => issue.field)
       .sort(),
-    ["className", "studentName", "studentNo"],
+    ["studentName", "studentNo"],
+  );
+});
+
+test("只有学号和姓名是必填字段，其余字段可以缺失", () => {
+  const resolved = resolveStudentImportMappings(
+    sourceColumnsFromHeaderRow(headerRow(["姓名", "学号"])),
+  );
+
+  assert.deepEqual(
+    resolved.fieldMappings.map((mapping) => mapping.field).sort(),
+    ["studentName", "studentNo"],
+  );
+  assert.deepEqual(
+    resolved.fieldMappings
+      .filter((mapping) => mapping.required)
+      .map((mapping) => mapping.field)
+      .sort(),
+    ["studentName", "studentNo"],
+  );
+  assert.equal(
+    resolved.issues.some((issue) => issue.level === "error"),
+    false,
   );
 });
 
