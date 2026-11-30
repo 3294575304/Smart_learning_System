@@ -33,6 +33,10 @@ import type { QuestionMappingAIInput } from "@/services/question-mapping/schemas
 import type { SelfReflectionAIInput } from "@/services/self-reflections/schemas";
 import { buildQualityReportPrompt } from "@/services/quality-reports/prompt";
 import type { QualityReportAIInput } from "@/services/quality-reports/schemas";
+import {
+  REPORT_FIGURE_SYSTEM_PROMPT,
+  type ReportFigureTypesInput,
+} from "@/services/quality-reports/figure-spec";
 import type {
   QuestionGenerationAIInput,
   QuestionGenerationReviewInput,
@@ -681,6 +685,34 @@ export class OpenAICompatibleProvider implements AIProvider {
         ],
         options.signal,
         this.config.qualityReportMaxCompletionTokens ?? 8_192,
+      )
+    ).content;
+  }
+
+  async inferReportFigureTypes(
+    input: ReportFigureTypesInput,
+    options: AIProviderOptions,
+  ): Promise<unknown> {
+    const described = input.figures.map((figure) => ({
+      index: figure.index,
+      caption: scrubSensitiveText(figure.caption, [], 160),
+      context: scrubSensitiveText(figure.context, [], 240),
+      hasImage: Boolean(figure.image),
+    }));
+    const content: AIMessagePart[] = [
+      { type: "text", text: JSON.stringify({ figures: described }) },
+      ...input.figures
+        .filter((figure): figure is typeof figure & { image: string } => Boolean(figure.image))
+        .map((figure): AIMessagePart => ({ type: "image", dataUrl: figure.image })),
+    ];
+    return (
+      await this.completeJson(
+        [
+          { role: "system", content: REPORT_FIGURE_SYSTEM_PROMPT },
+          { role: "user", content },
+        ],
+        options.signal,
+        1_200,
       )
     ).content;
   }

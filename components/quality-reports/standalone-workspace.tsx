@@ -373,8 +373,10 @@ export function StandaloneQualityReportWorkspace() {
     try {
       if (!gradeFile || !surveyFile || !gradePreview || !surveyPreview)
         throw new Error("请先上传并预览成绩和问卷文件。");
-      if (!template.templateFileVersionId || !template.templateMappingConfirmed)
-        throw new Error("请先上传模板并确认字段对应关系。");
+      if (template.templateFileVersionId && !template.templateMappingConfirmed)
+        throw new Error(
+          "所选模板还有填写位置没确认对应内容，请在「报告模板」里补齐后再生成。",
+        );
       if (!components.length || !outcomes.length)
         throw new Error("请确认成绩项目和课程目标。");
       const values = new FormData(form);
@@ -458,7 +460,14 @@ export function StandaloneQualityReportWorkspace() {
         setSuccess("请核对计算预览；确认无误后再次点击生成。");
         return;
       }
-      const response = await fetch(base, { method: "POST", body });
+      // 已确认预览，这次就是要落一份新报告：显式要求新建，
+      // 否则同样的文件与参数会被后端判为重复输入、直接复用旧记录。
+      const submitBody = new FormData();
+      submitBody.set("input", JSON.stringify(input));
+      submitBody.set("grade", gradeFile);
+      submitBody.set("survey", surveyFile);
+      submitBody.set("regenerate", "true");
+      const response = await fetch(base, { method: "POST", body: submitBody });
       const payload = (await response.json()) as Envelope<unknown>;
       if (!response.ok || !payload.success)
         throw new Error(payload.error ?? "报告生成请求失败");
@@ -986,7 +995,7 @@ export function StandaloneQualityReportWorkspace() {
               提交前核对 · {calculationPreview.courseName}
             </h3>
             <p className="text-sm">
-              模板：{calculationPreview.templateName}；有效成绩{" "}
+              模板：{calculationPreview.templateName ?? "系统默认 · 2024 版"}；有效成绩{" "}
               {calculationPreview.participantCount} 人，特殊状态或未录入{" "}
               {calculationPreview.excludedCount} 人；均分{" "}
               {calculationPreview.mean?.toFixed(2) ?? "暂无"}。

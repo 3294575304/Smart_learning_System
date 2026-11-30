@@ -7,9 +7,11 @@ export const reportTemplateFields = {
   teacherName: "授课教师",
   courseNature: "课程性质",
   credits: "学分",
+  objectiveLabels: "课程目标条目",
   majorClass: "专业年级班级",
   college: "学院",
   major: "专业",
+  gradeYear: "年级",
   classroomName: "教学班",
   participantCount: "有效成绩人数",
   excludedCount: "特殊状态人数",
@@ -61,7 +63,14 @@ export const templateManifestSchema = z
           .object({
             id: z.string().max(200),
             label: z.string().max(300),
-            kind: z.enum(["TOKEN", "CELL"]),
+            kind: z.enum([
+              "TOKEN",
+              "CELL",
+              "LABEL",
+              "SECTION",
+              "TABLE",
+              "OUTCOME",
+            ]),
           })
           .strict(),
       )

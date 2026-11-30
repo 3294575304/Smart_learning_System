@@ -5,6 +5,7 @@
 # Next.js
 /.next
 /.next.bak-*
+/.next-build/
 /.next-verify/
 /out
 
@@ -37,6 +38,10 @@ Thumbs.db
 # Prisma local databases
 prisma/*.db
 prisma/*.db-journal
+
+# Python bytecode (质量报告脚本本地运行会生成)
+__pycache__/
+*.pyc
 
 # test coverage
 /coverage

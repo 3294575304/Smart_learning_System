@@ -1,5 +1,4 @@
 import json
-import math
 import os
 import re
 import sys
@@ -12,8 +11,14 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Inches, Pt, RGBColor
-from PIL import Image, ImageDraw, ImageFont
 from lxml import etree
+
+# 图表绘制与自定义模板共用一套实现，两条路径出的图必须完全一致。
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from chart_render import (  # noqa: E402
+    grouped_outcome_chart,
+    scatter_chart,
+)
 
 
 payload = json.load(open(sys.argv[1], encoding="utf-8"))
@@ -46,29 +51,6 @@ def display_text(text):
         str(text),
         flags=re.IGNORECASE,
     )
-
-
-def font_path():
-    candidates = [
-        os.environ.get("QUALITY_REPORT_CJK_FONT_PATH"),
-        r"C:\Windows\Fonts\simsun.ttc",
-        "/usr/share/fonts/truetype/msttcorefonts/simsun.ttc",
-    ]
-    return next((path for path in candidates if path and os.path.exists(path)), None)
-
-
-def chart_font(size, bold=False, latin=False):
-    candidates = [
-        os.environ.get(
-            "QUALITY_REPORT_LATIN_BOLD_FONT_PATH" if bold else "QUALITY_REPORT_LATIN_FONT_PATH"
-        ),
-        r"C:\Windows\Fonts\timesbd.ttf" if bold else r"C:\Windows\Fonts\times.ttf",
-        "/usr/share/fonts/truetype/msttcorefonts/Times_New_Roman.ttf",
-    ] if latin else [font_path()]
-    path = next((item for item in candidates if item and os.path.exists(item)), None)
-    if not path:
-        raise RuntimeError("QUALITY_REPORT_TEMPLATE_FONT_UNAVAILABLE")
-    return ImageFont.truetype(path, size)
 
 
 def apply_run_font(run, size=10.5, bold=False, color=None, name="宋体"):
@@ -196,84 +178,6 @@ def style_table(table, header_rows=1, body_size=10.5, widths=None):
                         size=run.font.size.pt if run.font.size else body_size,
                         bold=bool(run.bold),
                     )
-
-
-def chart_canvas(title, width=1400, height=800):
-    image = Image.new("RGB", (width, height), "white")
-    draw = ImageDraw.Draw(image)
-    if title:
-        draw.text((width / 2, 20), title, anchor="ma", fill="black", font=chart_font(34, True))
-    return image, draw, width, height
-
-
-def grouped_outcome_chart(items, output):
-    image, draw, width, height = chart_canvas("")
-    draw.rectangle((1, 1, width - 2, height - 2), outline="#D9D9D9", width=2)
-    left, top, right, bottom = 120, 70, width - 55, height - 155
-    draw.line((left, bottom, right, bottom), fill="#A6A6A6", width=2)
-    for tick in range(6):
-        y = bottom - (bottom - top) * tick / 5
-        draw.line((left, y, right, y), fill="#D9D9D9", width=2)
-        draw.text((left - 15, y), f"{tick / 5:.2f}", anchor="rm", fill="#595959", font=chart_font(32, latin=True))
-    has_survey = any(item.get("surveyNormalized") is not None for item in items)
-    gap = (right - left) / max(len(items), 1)
-    for index, item in enumerate(items):
-        bar_width = gap * (0.22 if has_survey else 0.30)
-        pair_width = bar_width * (2 if has_survey else 1)
-        x = left + index * gap + (gap - pair_width) / 2
-        values = [(item["attainmentIndex"], "#5B9BD5")]
-        if item.get("surveyNormalized") is not None:
-            values.append((item["surveyNormalized"], "#ED7D31"))
-        for offset, (value, color) in enumerate(values):
-            normalized = max(0.0, min(1.0, float(value)))
-            x0 = x + offset * bar_width
-            y = bottom - normalized * (bottom - top)
-            draw.rectangle((x0, y, x0 + bar_width - 3, bottom), fill=color)
-            draw.text((x0 + bar_width / 2, y - 10), f"{normalized:.2f}", anchor="ms", fill="#595959", font=chart_font(34, latin=True))
-        draw.text((left + (index + 0.5) * gap, bottom + 24), f"目标{display_number(item['code'])}", anchor="ma", fill="#595959", font=chart_font(32))
-    legend_x = width / 2 - (330 if has_survey else 130)
-    legend_y = height - 48
-    draw.rectangle((legend_x, legend_y - 12, legend_x + 24, legend_y + 12), fill="#5B9BD5")
-    draw.text((legend_x + 36, legend_y), "达成度计算值", anchor="lm", fill="#595959", font=chart_font(34))
-    if has_survey:
-        draw.rectangle((legend_x + 330, legend_y - 12, legend_x + 354, legend_y + 12), fill="#ED7D31")
-        draw.text((legend_x + 366, legend_y), "学生问卷调查值", anchor="lm", fill="#595959", font=chart_font(34))
-    image.save(output)
-
-
-def normalize_score(value):
-    number = float(value)
-    return number / 100 if abs(number) > 1.5 else number
-
-
-def scatter_chart(code, scores, threshold, output):
-    values = [normalize_score(value) for value in scores]
-    expected = normalize_score(threshold)
-    image, draw, width, height = chart_canvas(f"目标{display_number(code)}达成情况", height=860)
-    left, top, right, bottom = 120, 90, width - 65, height - 110
-    # The points, grid and threshold share one scale; 0.80 must sit on 0.80.
-    def y_for(value):
-        return bottom - max(0.0, min(1.0, value)) * (bottom - top)
-    for tick in range(6):
-        y = y_for(tick / 5)
-        draw.line((left, y, right, y), fill="#A6A6A6", width=2)
-        draw.text((left - 15, y), f"{tick / 5:.2f}", anchor="rm", fill="black", font=chart_font(30, latin=True))
-    draw.line((left, top, left, bottom, right, bottom), fill="#A6A6A6", width=2)
-    step = max(1, math.ceil((len(values) - 1) / 5))
-    tick_indices = sorted(set([1, len(values), *range(1, len(values) + 1, step)]))
-    def x_for(index):
-        return left + (right - left) * index / max(len(values) - 1, 1)
-    for number in tick_indices:
-        x = x_for(number - 1)
-        draw.line((x, bottom, x, bottom - 10), fill="#A6A6A6", width=2)
-        draw.text((x, bottom + 20), str(number), anchor="ma", fill="black", font=chart_font(30, latin=True))
-    radius = 10 if len(values) <= 40 else 7
-    for index, value in enumerate(values):
-        x, y = x_for(index), y_for(value)
-        draw.polygon(((x, y - radius), (x + radius, y), (x, y + radius), (x - radius, y)), fill="#5B9BD5")
-    draw.line((left, y_for(expected), right, y_for(expected)), fill="#FFC000", width=4)
-    draw.text((right, 55), f"期望值 {expected:.2f}", anchor="ra", fill="#806000", font=chart_font(28))
-    image.save(output)
 
 
 def add_picture(cell, path, width=5.1, heading=None):
@@ -554,7 +458,7 @@ if chartable_outcomes:
         for outcome in chartable_outcomes
     ]
     summary_chart = os.path.join(work_dir, "outcome-summary.png")
-    grouped_outcome_chart(chartable_outcomes, summary_chart)
+    grouped_outcome_chart(chartable_outcomes, summary_chart, label_fn=display_number)
     add_picture(outcome_cell, summary_chart, 4.61)
     comparison_available = any(
         outcome.get("surveyNormalized") is not None for outcome in chartable_outcomes
@@ -579,7 +483,9 @@ for index, outcome in enumerate(outcomes, start=2):
     heading = f"课程目标{display_number(outcome['code'])}达成情况分析："
     if outcome.get("studentScores") and outcome.get("threshold") is not None:
         path = os.path.join(work_dir, f"outcome-{index}.png")
-        scatter_chart(outcome["code"], outcome["studentScores"], outcome["threshold"], path)
+        scatter_chart(
+            outcome["code"], outcome["studentScores"], outcome["threshold"], path, label_fn=display_number
+        )
         # Word can ignore keepNext within a split outer table row. Keep the
         # heading, picture and caption in one indivisible paragraph instead.
         add_picture(outcome_cell, path, 4.0, heading=heading)

@@ -79,6 +79,7 @@ export async function POST(request: Request, context: Context) {
             ? form.get("templateMappingConfirmed") === "true"
             : undefined,
           templateMappings,
+          regenerate: form.get("regenerate") === "true",
         },
         file instanceof File ? file : null,
         requestContext,

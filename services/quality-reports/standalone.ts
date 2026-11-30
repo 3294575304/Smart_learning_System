@@ -5,10 +5,15 @@ import { GradeValueStatus } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { COURSE_SURVEY_MIN_SAMPLE_SIZE } from "@/services/course-surveys/constants";
-import { parseSpreadsheetWorkbook } from "@/services/student-imports/spreadsheet-parser";
+import {
+  parseSpreadsheetWorkbook,
+  parsedRowValues,
+} from "@/services/student-imports/spreadsheet-parser";
+import { StudentImportOperationError } from "@/services/student-imports/errors";
 import type { AuditRequestContext } from "@/services/audit/types";
 import { QualityReportOperationError } from "./errors";
 import {
+  DEFAULT_REPORT_TEMPLATE_NAME,
   QUALITY_REPORT_MAX_ROWS,
   QUALITY_REPORT_MAX_SOURCE_BYTES,
 } from "./constants";
@@ -165,8 +170,19 @@ function workbook(file: { name: string; data: Buffer }): Sheet {
   let parsed;
   try {
     parsed = parseSpreadsheetWorkbook(extension, file.data);
-  } catch {
-    throw new QualityReportOperationError("数据文件无法解析。", 400);
+  } catch (error) {
+    // 具体原因（加密、损坏、内容过大）要透出去，只回一句「无法解析」用户没法自查。
+    if (error instanceof StudentImportOperationError)
+      throw new QualityReportOperationError(
+        error.message,
+        400,
+        "SOURCE_WORKBOOK_INVALID",
+      );
+    throw new QualityReportOperationError(
+      "数据文件无法解析。",
+      400,
+      "SOURCE_WORKBOOK_INVALID",
+    );
   }
   const sheet = parsed.sheets[0];
   if (!sheet?.rows.length)
@@ -177,7 +193,7 @@ function workbook(file: { name: string; data: Buffer }): Sheet {
   return sheet;
 }
 function cells(row: Sheet["rows"][number]) {
-  return row.cells.map((item) => item.value.trim());
+  return parsedRowValues(row);
 }
 function rows(sheet: Sheet) {
   return sheet.rows
@@ -228,11 +244,14 @@ export async function previewStandaloneWorkbook(file: ReportUploadFile | null) {
   };
 }
 
-async function prepareStandaloneQualityReport(
+export async function prepareStandaloneQualityReport(
   teacherId: string,
   rawInput: unknown,
   gradeFile: ReportUploadFile | null,
   surveyFile: ReportUploadFile | null,
+  // 仅本地调试脚本使用：指向课程时可以直接复用该课程上传的模板；
+  // 正式的独立报告流程不传，快照里的课程归属保持为空。
+  templateCourseId: string | null = null,
 ) {
   const input = standaloneInputSchema.parse(rawInput);
   const [grade, survey] = await Promise.all([
@@ -485,9 +504,13 @@ async function prepareStandaloneQualityReport(
     })),
     studentScores: [],
   }));
-  const reportTemplate = await resolveReportTemplate(teacherId, null, input);
-  if (!reportTemplate)
-    throw new QualityReportOperationError("请先上传并确认报告模板。", 400);
+  // 不选模板就用系统默认的 2024 版（docx-writer 的默认排版），
+  // 与课程内上传成绩的路径保持一致：模板只是可选增强，不是生成前提。
+  const reportTemplate = await resolveReportTemplate(
+    teacherId,
+    templateCourseId,
+    input,
+  );
   const syllabusReference = input.syllabusReference
     ? await verifyStandaloneSyllabusReference(
         teacherId,
@@ -496,7 +519,7 @@ async function prepareStandaloneQualityReport(
     : null;
   const source = qualityReportSourceSnapshotSchema.parse({
     course: {
-      id: null,
+      id: templateCourseId,
       name: input.courseName,
       courseNo: input.courseNo,
       term: input.term,
@@ -585,7 +608,7 @@ export async function previewStandaloneQualityReport(
   const statistics = calculateQualityReportStatistics(source);
   return {
     courseName: source.course.name,
-    templateName: source.reportTemplate?.name,
+    templateName: source.reportTemplate?.name ?? DEFAULT_REPORT_TEMPLATE_NAME,
     participantCount: statistics.participantCount,
     excludedCount: statistics.excludedCount,
     mean: statistics.mean,
@@ -618,6 +641,7 @@ export async function queueStandaloneQualityReport(
   gradeFile: ReportUploadFile | null,
   surveyFile: ReportUploadFile | null,
   context: AuditRequestContext,
+  regenerate = false,
 ) {
   const { source, upload } = await prepareStandaloneQualityReport(
     teacherId,
@@ -625,7 +649,7 @@ export async function queueStandaloneQualityReport(
     gradeFile,
     surveyFile,
   );
-  return queueReport(teacherId, null, source, context, upload);
+  return queueReport(teacherId, null, source, context, upload, 0, regenerate);
 }
 
 export async function listStandaloneQualityReports(teacherId: string) {
@@ -659,7 +683,9 @@ export async function listStandaloneQualityReports(teacherId: string) {
       ...report,
       classroom: null,
       courseName: source.success ? source.data.course.name : "独立报告",
-      templateName: source.success ? source.data.reportTemplate?.name : "",
+      templateName: source.success
+        ? (source.data.reportTemplate?.name ?? DEFAULT_REPORT_TEMPLATE_NAME)
+        : "",
     };
   });
 }
