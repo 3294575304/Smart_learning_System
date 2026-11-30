@@ -25,9 +25,16 @@ interface ApiSuccess<T> {
 interface UserView {
   id: string;
   displayName: string;
-  email: string;
+  email: string | null;
   role: Role;
   status: UserStatus;
+  summary: {
+    studentNo: string | null;
+    teacherNo: string | null;
+    taughtClassroomCount: number;
+    classMembershipCount: number;
+    submissionCount: number;
+  };
 }
 
 interface UserListResult {
@@ -95,7 +102,9 @@ const serverOutput: string[] = [];
 const sessionIds: string[] = [];
 const createdUserIds: string[] = [];
 const testSuffix = randomBytes(5).toString("hex");
-const createdEmail = `admin-user-it-${testSuffix}@example.com`;
+const createdStudentNo = `IT-${testSuffix}`.toUpperCase();
+const createdTeacherNo = `T-${testSuffix}`.toUpperCase();
+const secondTeacherNo = `T2-${testSuffix}`.toUpperCase();
 const integrationStartedAt = new Date();
 let originalSystemConfig: SystemConfig | null | undefined;
 let systemConfigTargetId: string | null = null;
@@ -639,7 +648,7 @@ async function main(): Promise<void> {
       (
         await requestJson("/api/admin/users", adminCookie, "POST", {
           displayName: "非法角色",
-          email: `invalid-role-${testSuffix}@example.com`,
+          studentNo: `invalid-role-${testSuffix}`,
           password: "Student123!",
           role: "OWNER",
         })
@@ -650,10 +659,32 @@ async function main(): Promise<void> {
       (
         await requestJson("/api/admin/users", adminCookie, "POST", {
           displayName: "额外字段",
-          email: `extra-field-${testSuffix}@example.com`,
+          studentNo: `extra-field-${testSuffix}`,
           password: "Student123!",
           role: Role.STUDENT,
           status: UserStatus.INACTIVE,
+        })
+      ).status,
+      400,
+    );
+    assert.equal(
+      (
+        await requestJson("/api/admin/users", adminCookie, "POST", {
+          displayName: "学生不能代填邮箱",
+          studentNo: `email-student-${testSuffix}`,
+          email: `email-student-${testSuffix}@example.com`,
+          password: "Student123!",
+          role: Role.STUDENT,
+        })
+      ).status,
+      400,
+    );
+    assert.equal(
+      (
+        await requestJson("/api/admin/users", adminCookie, "POST", {
+          displayName: "缺少学号",
+          password: "Student123!",
+          role: Role.STUDENT,
         })
       ).status,
       400,
@@ -665,7 +696,7 @@ async function main(): Promise<void> {
       "POST",
       {
         displayName: "管理员集成测试用户",
-        email: createdEmail.toUpperCase(),
+        studentNo: createdStudentNo.toLowerCase(),
         password: "Student123!",
         role: Role.STUDENT,
       },
@@ -677,7 +708,8 @@ async function main(): Promise<void> {
     assert.equal(createResponse.status, 201);
     const created = (await createResponse.json()) as ApiSuccess<UserView>;
     createdUserIds.push(created.data.id);
-    assert.equal(created.data.email, createdEmail);
+    assert.equal(created.data.email, null);
+    assert.equal(created.data.summary.studentNo, createdStudentNo);
     assert.equal(created.data.status, UserStatus.ACTIVE);
     assert.equal(JSON.stringify(created).includes("password"), false);
 
@@ -686,8 +718,8 @@ async function main(): Promise<void> {
       adminCookie,
       "POST",
       {
-        displayName: "重复邮箱",
-        email: createdEmail,
+        displayName: "重复学号",
+        studentNo: createdStudentNo,
         password: "Student123!",
         role: Role.STUDENT,
       },
@@ -695,7 +727,7 @@ async function main(): Promise<void> {
     assert.equal(duplicateResponse.status, 409);
 
     const keywordListResponse = await requestJson(
-      `/api/admin/users?keyword=${encodeURIComponent("管理员集成测试")}&role=STUDENT&status=ACTIVE`,
+      `/api/admin/users?keyword=${encodeURIComponent(createdStudentNo)}&role=STUDENT&status=ACTIVE`,
       adminCookie,
     );
     const keywordList =
@@ -715,16 +747,112 @@ async function main(): Promise<void> {
       false,
     );
 
+    assert.equal(
+      (
+        await requestJson(
+          `/api/admin/users/${created.data.id}`,
+          adminCookie,
+          "PATCH",
+          { role: Role.TEACHER },
+        )
+      ).status,
+      400,
+    );
+    assert.equal(
+      (
+        await requestJson(
+          `/api/admin/users/${created.data.id}`,
+          adminCookie,
+          "PATCH",
+          { email: `bound-by-self-${testSuffix}@example.com` },
+        )
+      ).status,
+      400,
+    );
+
     const updateResponse = await requestJson(
       `/api/admin/users/${created.data.id}`,
       adminCookie,
       "PATCH",
-      { displayName: "已更新测试用户", role: Role.TEACHER },
+      {
+        displayName: "已更新测试用户",
+        role: Role.TEACHER,
+        teacherNo: createdTeacherNo,
+      },
     );
     assert.equal(updateResponse.status, 200);
     const updated = (await updateResponse.json()) as ApiSuccess<UserView>;
     assert.equal(updated.data.role, Role.TEACHER);
     assert.equal(updated.data.displayName, "已更新测试用户");
+    assert.equal(updated.data.summary.teacherNo, createdTeacherNo);
+    assert.equal(updated.data.summary.studentNo, null);
+
+    const secondTeacherResponse = await requestJson(
+      "/api/admin/users",
+      adminCookie,
+      "POST",
+      {
+        displayName: "另一位教师",
+        teacherNo: secondTeacherNo,
+        password: "Student123!",
+        role: Role.TEACHER,
+      },
+    );
+    assert.equal(secondTeacherResponse.status, 201);
+    const secondTeacher =
+      (await secondTeacherResponse.json()) as ApiSuccess<UserView>;
+    createdUserIds.push(secondTeacher.data.id);
+    assert.equal(secondTeacher.data.email, null);
+
+    const bindEmailAddress = `bound-teacher-${testSuffix}@example.com`;
+    const secondTeacherCookie = await sessionCookie(secondTeacher.data.id);
+    assert.equal(
+      (
+        await requestJson("/api/account/email", secondTeacherCookie, "PATCH", {
+          email: bindEmailAddress,
+          currentPassword: "wrong-password",
+        })
+      ).status,
+      400,
+    );
+    assert.equal(
+      (
+        await requestJson("/api/account/email", secondTeacherCookie, "PATCH", {
+          email: teacher.email,
+          currentPassword: "Student123!",
+        })
+      ).status,
+      409,
+    );
+    assert.equal(
+      (
+        await requestJson("/api/account/email", adminCookie, "PATCH", {
+          email: bindEmailAddress,
+          currentPassword: "Student123!",
+        })
+      ).status,
+      403,
+    );
+    const bindResponse = await requestJson(
+      "/api/account/email",
+      secondTeacherCookie,
+      "PATCH",
+      {
+        email: bindEmailAddress.toUpperCase(),
+        currentPassword: "Student123!",
+      },
+    );
+    assert.equal(bindResponse.status, 200);
+    const bound = (await bindResponse.json()) as ApiSuccess<{
+      email: string;
+      changed: boolean;
+    }>;
+    assert.equal(bound.data.email, bindEmailAddress);
+    assert.equal(bound.data.changed, true);
+    const boundUser = await prisma.user.findUniqueOrThrow({
+      where: { id: secondTeacher.data.id },
+    });
+    assert.equal(boundUser.email, bindEmailAddress);
 
     const auditCountBeforeConflict = await prisma.auditLog.count({
       where: { targetId: created.data.id },
@@ -733,7 +861,7 @@ async function main(): Promise<void> {
       `/api/admin/users/${created.data.id}`,
       adminCookie,
       "PATCH",
-      { displayName: "不应保存", email: teacher.email },
+      { displayName: "不应保存", teacherNo: secondTeacherNo },
     );
     assert.equal(conflictResponse.status, 409);
     const afterConflict = await prisma.user.findUniqueOrThrow({
@@ -765,7 +893,7 @@ async function main(): Promise<void> {
       401,
     );
     const inactiveList = await requestJson(
-      `/api/admin/users?keyword=${encodeURIComponent(createdEmail)}&status=INACTIVE`,
+      `/api/admin/users?keyword=${encodeURIComponent(createdTeacherNo)}&status=INACTIVE`,
       adminCookie,
     );
     assert.equal(
@@ -836,7 +964,7 @@ async function main(): Promise<void> {
           "PATCH",
           {
             displayName: "已更新测试用户",
-            email: createdEmail,
+            teacherNo: createdTeacherNo,
             role: Role.TEACHER,
             status: UserStatus.ACTIVE,
           },
@@ -1127,7 +1255,13 @@ async function main(): Promise<void> {
       await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } });
     } else {
       const fallback = await prisma.user.findMany({
-        where: { email: createdEmail },
+        where: {
+          OR: [
+            { profile: { is: { studentNo: createdStudentNo } } },
+            { profile: { is: { teacherNo: createdTeacherNo } } },
+            { profile: { is: { teacherNo: secondTeacherNo } } },
+          ],
+        },
         select: { id: true },
       });
       const fallbackIds = fallback.map((user) => user.id);

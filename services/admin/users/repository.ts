@@ -71,6 +71,20 @@ export async function loadAdminUserPage(
                 },
               },
             },
+            {
+              profile: {
+                is: {
+                  studentNo: { contains: query.keyword, mode: "insensitive" },
+                },
+              },
+            },
+            {
+              profile: {
+                is: {
+                  teacherNo: { contains: query.keyword, mode: "insensitive" },
+                },
+              },
+            },
           ],
         }
       : {}),
@@ -124,11 +138,32 @@ export async function findUserWithEmail(
   });
 }
 
+/** 学号与工号共用登录标识空间，避免同一字符串同时属于两个账号。 */
+export async function findUserWithAccountIdentifier(
+  client: DatabaseClient,
+  identifier: string | null,
+  excludeUserId?: string,
+): Promise<{ id: string } | null> {
+  if (!identifier) return null;
+  return client.user.findFirst({
+    where: {
+      ...(excludeUserId ? { id: { not: excludeUserId } } : {}),
+      OR: [
+        { profile: { is: { studentNo: identifier } } },
+        { profile: { is: { teacherNo: identifier } } },
+      ],
+    },
+    select: { id: true },
+  });
+}
+
 export async function createAdminManagedUser(
   transaction: Prisma.TransactionClient,
   input: {
     displayName: string;
-    email: string;
+    email: string | null;
+    studentNo: string | null;
+    teacherNo: string | null;
     passwordHash: string;
     role: Role;
     schoolId: string;
@@ -141,7 +176,13 @@ export async function createAdminManagedUser(
       role: input.role,
       status: UserStatus.ACTIVE,
       school: { connect: { id: input.schoolId } },
-      profile: { create: { displayName: input.displayName } },
+      profile: {
+        create: {
+          displayName: input.displayName,
+          studentNo: input.studentNo,
+          teacherNo: input.teacherNo,
+        },
+      },
     },
     select: adminUserSelect,
   });
@@ -153,6 +194,8 @@ export async function updateAdminManagedUser(
   input: {
     displayName?: string | null;
     email?: string | null;
+    studentNo?: string | null;
+    teacherNo?: string | null;
     role?: Role;
     schoolId?: string;
     status?: UserStatus;
@@ -171,12 +214,28 @@ export async function updateAdminManagedUser(
           }
         : {}),
       ...(input.status ? { status: input.status } : {}),
-      ...(input.displayName
+      ...(input.displayName ||
+      input.studentNo !== undefined ||
+      input.teacherNo !== undefined
         ? {
             profile: {
               upsert: {
-                create: { displayName: input.displayName },
-                update: { displayName: input.displayName },
+                create: {
+                  displayName: input.displayName ?? "",
+                  studentNo: input.studentNo ?? null,
+                  teacherNo: input.teacherNo ?? null,
+                },
+                update: {
+                  ...(input.displayName
+                    ? { displayName: input.displayName }
+                    : {}),
+                  ...(input.studentNo !== undefined
+                    ? { studentNo: input.studentNo }
+                    : {}),
+                  ...(input.teacherNo !== undefined
+                    ? { teacherNo: input.teacherNo }
+                    : {}),
+                },
               },
             },
           }

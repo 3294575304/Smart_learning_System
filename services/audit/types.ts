@@ -13,6 +13,8 @@ export interface AuditRequestContext {
 export interface AuditUserSnapshot {
   displayName: string | null;
   email: string | null;
+  studentNo?: string | null;
+  teacherNo?: string | null;
   role: Role;
   status: UserStatus;
 }
