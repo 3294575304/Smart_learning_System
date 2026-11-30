@@ -56,6 +56,16 @@ ok()   { printf '    %s✔%s %s\n' "$C_OK" "$C_RST" "$*"; }
 warn() { printf '    %s!%s %s\n' "$C_WARN" "$C_RST" "$*"; }
 die()  { printf '\n%s✘ %s%s\n' "$C_ERR" "$*" "$C_RST" >&2; exit 1; }
 
+# 返回第一个存在的文件路径；都不存在时输出空（不报错）。
+# 必须在第 1 步探测报告字体之前定义，否则 set -e 会因 command not found 中断。
+first_existing() {
+  local candidate
+  for candidate in "$@"; do
+    [ -n "$candidate" ] && [ -f "$candidate" ] && { printf '%s' "$candidate"; return 0; }
+  done
+  return 0
+}
+
 usage() {
   sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'
   exit 0
@@ -144,6 +154,32 @@ fi
 python -c "import docx, PIL, lxml" >/dev/null 2>&1 &&
   ok "python 命令可直接调用报告依赖" ||
   warn "python 命令无法导入报告依赖，请检查是否装到了其他解释器"
+
+# 报告里的分布图、达成度图由 docx-generator.py 用 Pillow 现场绘制，必须有可渲染
+# 中文的字体文件。Ubuntu 默认不带宋体，缺字体时绘图阶段直接抛
+# QUALITY_REPORT_TEMPLATE_FONT_UNAVAILABLE，报告会卡在 40% 反复重试。
+apt-get install -y -qq --no-install-recommends -o DPkg::Lock::Timeout=120 \
+  fonts-wqy-zenhei fonts-liberation >/dev/null 2>&1 || true
+
+CJK_FONT="$(first_existing \
+  /usr/share/fonts/truetype/wqy/wqy-zenhei.ttc \
+  /usr/share/fonts/truetype/wqy/wqy-microhei.ttc \
+  /usr/share/fonts/truetype/arphic/uming.ttc \
+  /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc \
+  /usr/share/fonts/truetype/msttcorefonts/simsun.ttc)"
+LATIN_FONT="$(first_existing \
+  /usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf \
+  /usr/share/fonts/truetype/msttcorefonts/Times_New_Roman.ttf \
+  /usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf)"
+LATIN_BOLD_FONT="$(first_existing \
+  /usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf \
+  /usr/share/fonts/truetype/msttcorefonts/Times_New_Roman_Bold.ttf \
+  /usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf)"
+if [ -n "$CJK_FONT" ]; then
+  ok "报告图表字体就绪（中文 $CJK_FONT）"
+else
+  warn "未找到中文字体，报告图表中文会退化为方块；可执行 apt install fonts-wqy-zenhei 补装"
+fi
 
 # ---------- 2/7 Node.js ----------
 step "2/8 检查 Node.js"
@@ -340,6 +376,14 @@ fi
 [ -n "$QUALITY_REPORT_PYTHON" ] ||
   die "找不到 python3，教学质量报告无法生成"
 
+# 报告图表字体：留空时 docx-generator.py 会自己探测系统字体，显式写死更稳
+QUALITY_REPORT_CJK_FONT_PATH="${QUALITY_REPORT_CJK_FONT_PATH:-$(prev QUALITY_REPORT_CJK_FONT_PATH)}"
+[ -n "$QUALITY_REPORT_CJK_FONT_PATH" ] || QUALITY_REPORT_CJK_FONT_PATH="$CJK_FONT"
+QUALITY_REPORT_LATIN_FONT_PATH="${QUALITY_REPORT_LATIN_FONT_PATH:-$(prev QUALITY_REPORT_LATIN_FONT_PATH)}"
+[ -n "$QUALITY_REPORT_LATIN_FONT_PATH" ] || QUALITY_REPORT_LATIN_FONT_PATH="$LATIN_FONT"
+QUALITY_REPORT_LATIN_BOLD_FONT_PATH="${QUALITY_REPORT_LATIN_BOLD_FONT_PATH:-$(prev QUALITY_REPORT_LATIN_BOLD_FONT_PATH)}"
+[ -n "$QUALITY_REPORT_LATIN_BOLD_FONT_PATH" ] || QUALITY_REPORT_LATIN_BOLD_FONT_PATH="$LATIN_BOLD_FONT"
+
 umask 077
 cat > "$ENV_FILE" <<EOF
 DATABASE_URL="${DATABASE_URL}"
@@ -368,6 +412,12 @@ AI_PILOT_EXTERNAL_CALLS_DISABLED="${AI_PILOT_EXTERNAL_CALLS_DISABLED}"
 # 报告生成实际调用的解释器。代码默认回退到 `python`，这里显式写成绝对路径，
 # 避免 PATH 差异导致 ENOENT。
 QUALITY_REPORT_PYTHON="${QUALITY_REPORT_PYTHON}"
+
+# 报告图表字体（Pillow 绘制用）。留空则由 docx-generator.py 自动探测系统字体，
+# 但显式写死可避免服务器换了发行版后找不到字体、报告卡在 40% 重试。
+QUALITY_REPORT_CJK_FONT_PATH="${QUALITY_REPORT_CJK_FONT_PATH}"
+QUALITY_REPORT_LATIN_FONT_PATH="${QUALITY_REPORT_LATIN_FONT_PATH}"
+QUALITY_REPORT_LATIN_BOLD_FONT_PATH="${QUALITY_REPORT_LATIN_BOLD_FONT_PATH}"
 EOF
 chmod 600 "$ENV_FILE"
 ok "已写入 $ENV_FILE（权限 600）"
