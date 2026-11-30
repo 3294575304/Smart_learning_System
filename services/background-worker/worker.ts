@@ -1,7 +1,7 @@
 import { createServer, type Server } from "node:http";
 import { timingSafeEqual } from "node:crypto";
 
-import type { BackgroundJob } from "@prisma/client";
+import { Prisma, type BackgroundJob } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
 import { pruneAIProviderAttemptLogs } from "@/services/ai/governance";
@@ -88,15 +88,55 @@ async function sweepQualityReportNotifications() {
   });
 }
 
-async function runRecoveryTask(name: string, task: () => Promise<unknown>) {
+/**
+ * 恢复任务跑在领取任务的循环里，任何一个卡住都会让整个 worker 停止出工：
+ * 表现是进程活着、不报错、进度永远 0%。所以这里必须给每个任务设上限，
+ * 超时就放弃并继续下一轮，宁可漏扫一次也不能堵住队列。
+ */
+const RECOVERY_TASK_TIMEOUT_MS = 60_000;
+
+function withTimeout<T>(work: Promise<T>, ms: number, label: string) {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error(`recovery_task_timeout:${label}`)),
+      ms,
+    );
+    timer.unref?.();
+    work.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
+
+async function runRecoveryTask(
+  name: string,
+  task: () => Promise<unknown>,
+  timeoutMs = RECOVERY_TASK_TIMEOUT_MS,
+) {
+  const startedAt = Date.now();
   try {
-    await task();
+    await withTimeout(task(), timeoutMs, name);
+    console.log(
+      JSON.stringify({
+        event: "long_task_recovery_done",
+        task: name,
+        ms: Date.now() - startedAt,
+      }),
+    );
   } catch (error) {
     console.error(
       JSON.stringify({
         event: "long_task_recovery_failed",
         task: name,
-        error: error instanceof Error ? error.name : "UnknownError",
+        ms: Date.now() - startedAt,
+        error: error instanceof Error ? error.message : "UnknownError",
       }),
     );
   }
@@ -107,6 +147,7 @@ export class PersistentLongTaskWorker {
   private wakeResolver: (() => void) | null = null;
   private wakeServer: Server | null = null;
   private lastRecoveryAt = 0;
+  private lastIdleLogAt = 0;
 
   constructor(private readonly config: LongTaskWorkerConfig) {}
 
@@ -127,6 +168,15 @@ export class PersistentLongTaskWorker {
       this.wakeServer!.once("error", reject);
       this.wakeServer!.listen(this.config.wakePort, "127.0.0.1", resolve);
     });
+    console.log(
+      JSON.stringify({
+        event: "long_task_worker_started",
+        workerId: this.config.workerId,
+        wakePort: this.config.wakePort,
+        pollIntervalMs: this.config.pollIntervalMs,
+        acceptedTypes: ACCEPTED_TYPES.length,
+      }),
+    );
 
     while (!this.stopping) {
       try {
@@ -134,26 +184,37 @@ export class PersistentLongTaskWorker {
           Date.now() - this.lastRecoveryAt >=
           this.config.recoveryIntervalMs
         ) {
-          await runRecoveryTask("expired_jobs", recoverExpiredBackgroundJobs);
-          await sweepQualityReportNotifications();
-          await pruneAIProviderAttemptLogs().catch(() => {
-            console.error(
-              JSON.stringify({ event: "ai_provider_log_prune_failed" }),
-            );
-          });
+          await runRecoveryTask(
+            "expired_jobs",
+            recoverExpiredBackgroundJobs,
+            30_000,
+          );
+          await runRecoveryTask(
+            "quality_report_notifications",
+            deliverQualityReportNotifications,
+            30_000,
+          );
+          await runRecoveryTask(
+            "ai_provider_logs",
+            pruneAIProviderAttemptLogs,
+            30_000,
+          );
           await runRecoveryTask(
             "question_source_files",
             deleteExpiredQuestionSourceFiles,
+            180_000,
           );
-          await runRecoveryTask("expired_exams", finalizeExpiredExams);
-          await runRecoveryTask("exam_results", publishDueExamResults);
+          await runRecoveryTask("expired_exams", finalizeExpiredExams, 60_000);
+          await runRecoveryTask("exam_results", publishDueExamResults, 60_000);
           await runRecoveryTask(
             "grade_notifications",
             deliverMissingAssignmentGradeNotifications,
+            60_000,
           );
           await runRecoveryTask(
             "question_objectives",
             enqueueMissingQuestionObjectiveJobs,
+            60_000,
           );
           this.lastRecoveryAt = Date.now();
         }
@@ -164,15 +225,41 @@ export class PersistentLongTaskWorker {
           leaseDurationMs: this.config.leaseDurationMs,
         });
         if (job?.currentLeaseId) {
+          console.log(
+            JSON.stringify({
+              event: "long_task_job_claimed",
+              jobId: job.id,
+              type: job.type,
+            }),
+          );
           await this.process(job);
           if (job.type === QUALITY_REPORT_JOB_TYPE)
             await sweepQualityReportNotifications();
-        } else await this.waitForWork();
+        } else {
+          // 空闲时每 60 秒留一条心跳，便于区分「worker 没在跑」和「跑了但领不到任务」。
+          if (Date.now() - this.lastIdleLogAt >= 60_000) {
+            console.log(JSON.stringify({ event: "long_task_worker_idle" }));
+            this.lastIdleLogAt = Date.now();
+          }
+          await this.waitForWork();
+        }
       } catch (error) {
         console.error(
           JSON.stringify({
             event: "long_task_worker_loop_error",
             error: error instanceof Error ? error.name : "UnknownError",
+            code:
+              error instanceof Prisma.PrismaClientKnownRequestError
+                ? error.code
+                : undefined,
+            message:
+              error instanceof Error
+                ? error.message.replace(/\s+/gu, " ").slice(0, 1000)
+                : undefined,
+            meta:
+              error instanceof Prisma.PrismaClientKnownRequestError
+                ? JSON.stringify(error.meta ?? null).slice(0, 500)
+                : undefined,
           }),
         );
         await this.waitForWork();
@@ -241,6 +328,13 @@ export class PersistentLongTaskWorker {
           jobId: job.id,
           jobType: job.type,
           error: error instanceof Error ? error.name : "UnknownError",
+          // 只记 error.name 时失败原因完全不可见（模板字体缺失、Python 缺依赖都无痕迹），
+          // 这里补上 message 与错误码，便于用 journalctl 直接定位。
+          message:
+            error instanceof Error
+              ? error.message.slice(0, 600)
+              : String(error),
+          code: (error as NodeJS.ErrnoException)?.code ?? null,
         }),
       );
     } finally {

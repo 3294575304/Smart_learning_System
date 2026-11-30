@@ -61,6 +61,25 @@ export async function createBackgroundJob(
   return job;
 }
 
+/**
+ * 领取时不能直接用 attemptCount + 1 当尝试序号：人工「重新生成」会把
+ * attemptCount 归零，而旧的 BackgroundJobAttempt 行仍然留在库里，
+ * 这样会撞 (jobId, attemptNumber) 唯一键（P2002），领取事务每次都失败，
+ * 任务就永久停在 0%。序号必须取「已有最大序号 + 1」。
+ */
+async function resolveAttemptNumber(
+  transaction: Prisma.TransactionClient,
+  jobId: string,
+  attemptCount: number,
+) {
+  const latest = await transaction.backgroundJobAttempt.findFirst({
+    where: { jobId },
+    orderBy: { attemptNumber: "desc" },
+    select: { attemptNumber: true },
+  });
+  return Math.max(attemptCount, latest?.attemptNumber ?? 0) + 1;
+}
+
 export async function claimNextBackgroundJob(
   rawInput: ClaimBackgroundJobInput,
 ) {
@@ -82,8 +101,32 @@ export async function claimNextBackgroundJob(
           return null;
         }
         const leaseId = randomUUID();
-        const expiresAt = new Date(now.getTime() + input.leaseDurationMs);
-        const nextAttemptNumber = candidate.attemptCount + 1;
+        // expiresAt 必须严格大于 startedAt（表上有 CHECK），
+        // 这里下限兜到 1 秒，避免任何配置或时钟问题把两者压成相等。
+        const expiresAt = new Date(
+          now.getTime() + Math.max(input.leaseDurationMs, 1_000),
+        );
+        const nextAttemptNumber = await resolveAttemptNumber(
+          transaction,
+          candidate.id,
+          candidate.attemptCount,
+        );
+        // 表上有 CHECK (attemptCount <= maxAttempts AND maxAttempts <= 10)：
+        // 序号往后借的同时必须把上限一起抬高，否则这条 UPDATE 直接违反约束。
+        if (nextAttemptNumber > 10) {
+          console.error(
+            JSON.stringify({
+              event: "long_task_attempt_limit_reached",
+              jobId: candidate.id,
+              nextAttemptNumber,
+            }),
+          );
+          return null;
+        }
+        const nextMaxAttempts = Math.max(
+          candidate.maxAttempts,
+          nextAttemptNumber,
+        );
         const updated = await transaction.backgroundJob.updateMany({
           where: {
             id: candidate.id,
@@ -96,6 +139,7 @@ export async function claimNextBackgroundJob(
             status: BackgroundJobStatus.RUNNING,
             currentLeaseId: leaseId,
             attemptCount: nextAttemptNumber,
+            maxAttempts: nextMaxAttempts,
             progress: 0,
             startedAt: candidate.startedAt ?? now,
             errorCode: null,
@@ -103,6 +147,17 @@ export async function claimNextBackgroundJob(
           },
         });
         if (updated.count !== 1) return null;
+        console.log(
+          JSON.stringify({
+            event: "long_task_claim_attempt_values",
+            jobId: candidate.id,
+            attemptNumber: nextAttemptNumber,
+            attemptCountBefore: candidate.attemptCount,
+            maxAttempts: candidate.maxAttempts,
+            startedAt: now.toISOString(),
+            expiresAt: expiresAt.toISOString(),
+          }),
+        );
         await transaction.backgroundJobAttempt.create({
           data: {
             jobId: candidate.id,
@@ -124,11 +179,13 @@ export async function claimNextBackgroundJob(
       }, SERIALIZABLE);
       if (claimed) return claimed;
     } catch (error: unknown) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === "P2034"
-      ) {
-        continue;
+      if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        // P2034：串行化冲突 / 死锁；P2028：事务超时或拿不到连接。
+        // 两者都是「这一次没抢到」，歇一下再来，不能让整个轮询循环空转。
+        if (error.code === "P2034" || error.code === "P2028") {
+          await new Promise((resolve) => setTimeout(resolve, 40 * (retry + 1)));
+          continue;
+        }
       }
       throw error;
     }
@@ -155,8 +212,16 @@ export async function claimBackgroundJobById(
     if (!candidate || candidate.attemptCount >= candidate.maxAttempts)
       return null;
     const leaseId = randomUUID();
-    const expiresAt = new Date(now.getTime() + input.leaseDurationMs);
-    const attemptNumber = candidate.attemptCount + 1;
+    const expiresAt = new Date(
+      now.getTime() + Math.max(input.leaseDurationMs, 1_000),
+    );
+    const attemptNumber = await resolveAttemptNumber(
+      transaction,
+      jobId,
+      candidate.attemptCount,
+    );
+    if (attemptNumber > 10) return null;
+    const maxAttempts = Math.max(candidate.maxAttempts, attemptNumber);
     const updated = await transaction.backgroundJob.updateMany({
       where: {
         id: jobId,
@@ -168,6 +233,7 @@ export async function claimBackgroundJobById(
         status: BackgroundJobStatus.RUNNING,
         currentLeaseId: leaseId,
         attemptCount: attemptNumber,
+        maxAttempts,
         progress: 0,
         startedAt: candidate.startedAt ?? now,
         errorCode: null,
