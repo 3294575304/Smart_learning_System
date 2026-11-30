@@ -62,3 +62,7 @@ prisma/*.db-journal
 # Per-machine Windows startup configuration; keep the local copy out of GitHub.
 /start-all.ps1
 /stop-all.ps1
+
+# Local deployment packaging artifacts (regenerate on demand, never commit)
+/deploy-package-*.zip
+/deploy-package-*.tar.gz
