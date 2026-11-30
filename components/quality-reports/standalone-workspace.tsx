@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { QualityReportTemplatePicker } from "./quality-report-template-picker";
 import { ReviewEditor, type ReportItem } from "./quality-report-workspace";
+import { FileDropzone } from "@/components/ui/file-dropzone";
 import type { TemplateSelection } from "@/services/quality-reports/template-schema";
 
 type Preview = { headers: string[]; rowCount: number; sheetName: string };
@@ -373,8 +374,10 @@ export function StandaloneQualityReportWorkspace() {
     try {
       if (!gradeFile || !surveyFile || !gradePreview || !surveyPreview)
         throw new Error("请先上传并预览成绩和问卷文件。");
-      if (!template.templateFileVersionId || !template.templateMappingConfirmed)
-        throw new Error("请先上传模板并确认字段对应关系。");
+      if (template.templateFileVersionId && !template.templateMappingConfirmed)
+        throw new Error(
+          "所选模板还有填写位置没确认对应内容，请在「报告模板」里补齐后再生成。",
+        );
       if (!components.length || !outcomes.length)
         throw new Error("请确认成绩项目和课程目标。");
       const values = new FormData(form);
@@ -458,7 +461,14 @@ export function StandaloneQualityReportWorkspace() {
         setSuccess("请核对计算预览；确认无误后再次点击生成。");
         return;
       }
-      const response = await fetch(base, { method: "POST", body });
+      // 已确认预览，这次就是要落一份新报告：显式要求新建，
+      // 否则同样的文件与参数会被后端判为重复输入、直接复用旧记录。
+      const submitBody = new FormData();
+      submitBody.set("input", JSON.stringify(input));
+      submitBody.set("grade", gradeFile);
+      submitBody.set("survey", surveyFile);
+      submitBody.set("regenerate", "true");
+      const response = await fetch(base, { method: "POST", body: submitBody });
       const payload = (await response.json()) as Envelope<unknown>;
       if (!response.ok || !payload.success)
         throw new Error(payload.error ?? "报告生成请求失败");
@@ -499,18 +509,22 @@ export function StandaloneQualityReportWorkspace() {
             上传文本型 PDF 或 DOCX，由 AI
             提取课程信息、考核方式和课程目标。解析建议须由教师核对后应用；也可直接在下方自行填写。
           </p>
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              aria-label="上传教学大纲"
-              type="file"
+          <div className="space-y-2.5">
+            <FileDropzone
               accept=".pdf,.docx"
-              className={`${inputClass} max-w-lg`}
-              onChange={(event) => {
-                setSyllabusFile(event.target.files?.[0] ?? null);
+              ariaLabel="上传教学大纲"
+              buttonLabel="选择教学大纲"
+              compact
+              description="支持文本型 PDF 或 DOCX，支持拖拽或点击上传。"
+              disabled={syllabusBusy}
+              onFilesSelected={(files) => {
+                setSyllabusFile(files[0] ?? null);
                 setSyllabusJob(null);
                 setSyllabusApplied(false);
                 setSyllabusError("");
               }}
+              selectedSummary={syllabusFile?.name ?? null}
+              title="将教学大纲文件拖拽到此处，或点击选择"
             />
             <button
               type="button"
@@ -668,14 +682,14 @@ export function StandaloneQualityReportWorkspace() {
         </section>
         <section className="space-y-4 border-t pt-5">
           <h3 className="font-semibold">成绩文件与分项映射</h3>
-          <input
-            aria-label="上传成绩文件"
-            type="file"
+          <FileDropzone
             accept=".xls,.xlsx,.csv"
-            required
-            className={inputClass}
-            onChange={(event) => {
-              const file = event.target.files?.[0];
+            ariaLabel="上传成绩文件"
+            buttonLabel="选择成绩文件"
+            compact
+            description="支持 .xls、.xlsx、.csv，拖拽或点击选择后自动预览表头。"
+            onFilesSelected={(files) => {
+              const file = files[0];
               if (file)
                 void preview(file, "grade").catch((reason: unknown) =>
                   setError(
@@ -683,6 +697,12 @@ export function StandaloneQualityReportWorkspace() {
                   ),
                 );
             }}
+            selectedSummary={
+              gradePreview
+                ? `${gradePreview.sheetName}（${gradePreview.rowCount} 行）`
+                : null
+            }
+            title="将成绩文件拖拽到此处，或点击选择"
           />
           {gradePreview && (
             <>
@@ -905,14 +925,14 @@ export function StandaloneQualityReportWorkspace() {
             文件每行一个汇总指标；类型使用“总体、目标、维度、主题”，均值为
             1–5。目标编码须与上方课程目标一致。请勿上传逐份答卷。
           </p>
-          <input
-            aria-label="上传问卷汇总文件"
-            type="file"
+          <FileDropzone
             accept=".xlsx,.csv"
-            required
-            className={inputClass}
-            onChange={(event) => {
-              const file = event.target.files?.[0];
+            ariaLabel="上传问卷汇总文件"
+            buttonLabel="选择问卷汇总"
+            compact
+            description="支持 .xlsx、.csv 问卷汇总表，拖拽或点击选择后自动预览。"
+            onFilesSelected={(files) => {
+              const file = files[0];
               if (file)
                 void preview(file, "survey").catch((reason: unknown) =>
                   setError(
@@ -920,6 +940,12 @@ export function StandaloneQualityReportWorkspace() {
                   ),
                 );
             }}
+            selectedSummary={
+              surveyPreview
+                ? `${surveyPreview.sheetName}（${surveyPreview.rowCount} 行）`
+                : null
+            }
+            title="将问卷汇总文件拖拽到此处，或点击选择"
           />
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="text-sm">
@@ -986,9 +1012,9 @@ export function StandaloneQualityReportWorkspace() {
               提交前核对 · {calculationPreview.courseName}
             </h3>
             <p className="text-sm">
-              模板：{calculationPreview.templateName}；有效成绩{" "}
-              {calculationPreview.participantCount} 人，特殊状态或未录入{" "}
-              {calculationPreview.excludedCount} 人；均分{" "}
+              模板：{calculationPreview.templateName ?? "系统默认 · 2024 版"}
+              ；有效成绩 {calculationPreview.participantCount}{" "}
+              人，特殊状态或未录入 {calculationPreview.excludedCount} 人；均分{" "}
               {calculationPreview.mean?.toFixed(2) ?? "暂无"}。
             </p>
             <p className="text-sm">

@@ -5,6 +5,7 @@
 # Next.js
 /.next
 /.next.bak-*
+/.next-build/
 /.next-verify/
 /out
 
@@ -38,6 +39,10 @@ Thumbs.db
 prisma/*.db
 prisma/*.db-journal
 
+# Python bytecode (质量报告脚本本地运行会生成)
+__pycache__/
+*.pyc
+
 # test coverage
 /coverage
 
@@ -62,3 +67,7 @@ prisma/*.db-journal
 # Per-machine Windows startup configuration; keep the local copy out of GitHub.
 /start-all.ps1
 /stop-all.ps1
+
+# Local deployment packaging artifacts (regenerate on demand, never commit)
+/deploy-package-*.zip
+/deploy-package-*.tar.gz

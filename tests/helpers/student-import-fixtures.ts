@@ -135,6 +135,11 @@ function buildZip(entries: Array<{ name: string; data: Buffer }>): Buffer {
   return Buffer.concat([...locals, centralDirectory, end]);
 }
 
+/** 直接构造 ZIP（测试压缩包边界用，例如带 `..` 的越界路径）。 */
+export function buildZipFixture(entries: Array<{ name: string; data: Buffer }>) {
+  return buildZip(entries);
+}
+
 function buildCsvRow(values: readonly string[]): string {
   return values.map(escapeCsvCell).join(",");
 }
@@ -187,7 +192,7 @@ function parseCellReference(ref: string): {
   };
 }
 
-function buildXlsxSheetXml(input: SheetFixtureInput): string {
+function buildXlsxSheetXml(input: SheetFixtureInput, omitBlankCells = false): string {
   const formulaCells = new Map(
     (input.formulaCells ?? []).map((cell) => [
       `${cell.rowNumber}:${cell.columnIndex}`,
@@ -208,13 +213,24 @@ function buildXlsxSheetXml(input: SheetFixtureInput): string {
       .join("")}</row>`,
     ...input.rows.map((row, rowIndex) => {
       const rowNumber = rowIndex + 2;
-      return `<row r="${rowNumber}">${row
-        .map((value, columnIndex) =>
+      // Excel/WPS 另存时会直接省略空白单元格，这里用来复现那种文件。
+      const cells = row
+        .map((value, columnIndex) => ({
+          value,
+          columnIndex,
+        }))
+        .filter(
+          (cell) =>
+            !(omitBlankCells && !cell.value) ||
+            formulaCells.has(`${rowNumber}:${cell.columnIndex}`),
+        );
+      return `<row r="${rowNumber}">${cells
+        .map((cell) =>
           buildXlsxCellXml(
             rowNumber,
-            columnIndex,
-            value,
-            formulaCells.get(`${rowNumber}:${columnIndex}`),
+            cell.columnIndex,
+            cell.value,
+            formulaCells.get(`${rowNumber}:${cell.columnIndex}`),
           ),
         )
         .join("")}</row>`;
@@ -236,9 +252,15 @@ function buildXlsxSheetXml(input: SheetFixtureInput): string {
 </worksheet>`;
 }
 
-export function buildXlsxFixture(sheets: readonly SheetFixtureInput[]): Buffer {
+export function buildXlsxFixture(
+  sheets: readonly SheetFixtureInput[],
+  options: {
+    windowsStyleDirectories?: boolean;
+    omitBlankCells?: boolean;
+  } = {},
+): Buffer {
   const sheetEntries = sheets.map((sheet, index) => ({
-    xml: buildXlsxSheetXml(sheet),
+    xml: buildXlsxSheetXml(sheet, options.omitBlankCells === true),
     name: `xl/worksheets/sheet${index + 1}.xml`,
     relId: `rId${index + 1}`,
     hidden: sheet.hidden === true,
@@ -282,7 +304,17 @@ export function buildXlsxFixture(sheets: readonly SheetFixtureInput[]): Buffer {
     "</Relationships>",
   ].join("");
 
+  // Excel / WPS 另存时目录条目会用反斜杠；默认不生成，需要兼容性用例时打开。
+  const directoryEntries = options.windowsStyleDirectories
+    ? [
+        { name: "docProps/", data: Buffer.alloc(0) },
+        { name: "xl\\worksheets/", data: Buffer.alloc(0) },
+        { name: "xl\\_rels/", data: Buffer.alloc(0) },
+      ]
+    : [];
+
   return buildZip([
+    ...directoryEntries,
     {
       name: "[Content_Types].xml",
       data: Buffer.from(contentTypes, "utf8"),

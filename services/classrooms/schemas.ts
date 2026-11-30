@@ -13,6 +13,11 @@ const classroomDescriptionSchema = z
   .nullable()
   .transform((description) => description || null);
 
+const optionalCourseIdSchema = z
+  .union([z.string().trim().cuid("课程 ID 格式无效"), z.literal(""), z.null()])
+  .transform((value) => (value === "" ? null : value))
+  .optional();
+
 export const classroomIdSchema = z.string().cuid("班级 ID 格式无效");
 export const membershipIdSchema = z.string().cuid("成员 ID 格式无效");
 
@@ -20,9 +25,20 @@ export const createClassroomSchema = z.object({
   name: classroomNameSchema,
   description: classroomDescriptionSchema,
   allowStudentLeave: z.boolean(),
+  courseId: optionalCourseIdSchema,
 });
 
 export const updateClassroomSchema = createClassroomSchema;
+
+export const bindClassroomCourseSchema = z.object({
+  courseId: z
+    .union([
+      z.string().trim().cuid("课程 ID 格式无效"),
+      z.literal(""),
+      z.null(),
+    ])
+    .transform((value) => (value === "" ? null : value)),
+});
 
 export const deleteClassroomSchema = z
   .object({

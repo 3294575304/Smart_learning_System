@@ -40,11 +40,11 @@ function step(input: CourseSetupInput, id: string) {
   return result;
 }
 
-test("课程建设只统计班级、大纲、图谱和考核方案四项", () => {
+test("课程建设按教学大纲、课程班级、考核方案和知识图谱四项顺序统计", () => {
   const progress = buildCourseSetupProgress(course());
   assert.deepEqual(
     progress.steps.map((item) => item.id),
-    ["classrooms", "syllabus", "graph", "assessment"],
+    ["syllabus", "classrooms", "assessment", "graph"],
   );
   assert.equal(progress.completedCount, 4);
   assert.equal(progress.totalCount, 4);
@@ -53,7 +53,7 @@ test("课程建设只统计班级、大纲、图谱和考核方案四项", () =>
   assert.equal(progress.activeStudentCount, 30);
 });
 
-test("新课程从创建班级开始，大纲上传和发布只占一项", () => {
+test("新课程从教学大纲开始，大纲上传和发布只占一项", () => {
   const progress = buildCourseSetupProgress(
     course({
       activeClassroomCount: 0,
@@ -66,12 +66,9 @@ test("新课程从创建班级开始，大纲上传和发布只占一项", () =>
   );
   assert.equal(progress.completedCount, 0);
   assert.equal(progress.totalCount, 4);
-  assert.equal(progress.nextStep?.id, "classrooms");
-  assert.equal(progress.nextStep?.title, "创建课程班级");
-  assert.equal(
-    progress.nextStep?.href,
-    "/teacher/courses/course-one/classrooms",
-  );
+  assert.equal(progress.nextStep?.id, "syllabus");
+  assert.equal(progress.nextStep?.title, "教学大纲");
+  assert.equal(progress.nextStep?.href, "/teacher/courses/course-one/syllabus");
   assert.equal(step(course({ syllabus: null }), "syllabus").state, "pending");
   assert.equal(step(course({ syllabus: null }), "syllabus").action, "上传大纲");
 });
@@ -121,7 +118,7 @@ test("大纲更新后旧图谱与考核方案需核对，手工考核方案不�
   assert.equal(step(input, "syllabus").state, "complete");
   assert.equal(step(input, "graph").state, "attention");
   assert.equal(step(input, "assessment").state, "attention");
-  assert.equal(buildCourseSetupProgress(input).nextStep?.id, "graph");
+  assert.equal(buildCourseSetupProgress(input).nextStep?.id, "assessment");
   assert.equal(
     step(
       course({
@@ -159,4 +156,38 @@ test("图谱任务状态与课程归档仍按原规则显示", () => {
   );
   assert.equal(archived.archived, true);
   assert.equal(archived.nextStep, null);
+  assert.equal(archived.needsInitialOnboarding, false);
+});
+
+test("空课程进入单页初始化引导，完成后及老课修订不再重复强制进入", () => {
+  const brandNew = buildCourseSetupProgress(
+    course({
+      activeClassroomCount: 0,
+      syllabus: null,
+      publishedSyllabus: null,
+      graph: null,
+      assessment: null,
+    }),
+  );
+  assert.equal(brandNew.needsInitialOnboarding, true);
+
+  const partialNew = buildCourseSetupProgress(
+    course({
+      graph: null,
+      assessment: null,
+    }),
+  );
+  assert.equal(partialNew.needsInitialOnboarding, true);
+
+  const complete = buildCourseSetupProgress(course());
+  assert.equal(complete.needsInitialOnboarding, false);
+
+  // 老课修订新版大纲时，既有班级/大纲/图谱/考核资产均存在，不退回初始单页引导
+  const revisingExisting = buildCourseSetupProgress(
+    course({
+      syllabus: { id: "file-two", versionNumber: 2, parseStatus: "SUCCEEDED" },
+    }),
+  );
+  assert.equal(revisingExisting.completedCount, 3);
+  assert.equal(revisingExisting.needsInitialOnboarding, false);
 });

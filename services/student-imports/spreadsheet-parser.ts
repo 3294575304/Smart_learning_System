@@ -75,6 +75,27 @@ export interface ParsedSpreadsheetSheet {
   mergedRanges: ParsedSpreadsheetMergedRange[];
 }
 
+/**
+ * 按列号把一行展开成数组。
+ *
+ * Excel/WPS 另存或建副本时会省略空白单元格（例如「指标编码」留空的那一格），
+ * 直接 `row.cells.map(value)` 会让后面的列整体左移一列，最终把「量表均值」
+ * 当成「样本数」来校验。这里按 columnIndex 落位，缺的格补空字符串。
+ */
+export function parsedRowValues(row: ParsedSpreadsheetRow): string[] {
+  const values: string[] = [];
+  for (const cell of row.cells) {
+    const index =
+      Number.isInteger(cell.columnIndex) && cell.columnIndex >= 0
+        ? cell.columnIndex
+        : values.length;
+    values[index] = (cell.value ?? "").trim();
+  }
+  for (let index = 0; index < values.length; index += 1)
+    if (values[index] === undefined) values[index] = "";
+  return values;
+}
+
 export interface ParsedSpreadsheetWorkbook {
   format: StudentRosterExtension;
   sheets: ParsedSpreadsheetSheet[];
@@ -373,12 +394,16 @@ function parseZipEntries(data: Buffer): ZipEntry[] {
       throw new StudentImportOperationError("XLSX 文件目录损坏。", 400);
     }
 
-    const name = data.subarray(nameStart, nameEnd).toString("utf8");
-    if (
-      name.startsWith("/") ||
-      name.includes("\\") ||
-      name.split("/").includes("..")
-    ) {
+    // Excel / WPS 另存时，目录条目会写成反斜杠（如 `xl\worksheets/`）。
+    // 先把分隔符统一成 `/` 再校验：直接按反斜杠拒绝会把正常的另存文件判成非法。
+    const name = data
+      .subarray(nameStart, nameEnd)
+      .toString("utf8")
+      .replace(/\\/gu, "/");
+    offset = nameEnd + extraLength + commentLength;
+    // 目录条目（以 / 结尾或名字为空）不参与后续读取。
+    if (!name || name.endsWith("/")) continue;
+    if (name.startsWith("/") || name.split("/").includes("..")) {
       throw new StudentImportOperationError("XLSX 文件包含非法路径。", 400);
     }
 
@@ -401,7 +426,6 @@ function parseZipEntries(data: Buffer): ZipEntry[] {
       uncompressedSize,
       localHeaderOffset,
     });
-    offset = nameEnd + extraLength + commentLength;
   }
 
   return entries;

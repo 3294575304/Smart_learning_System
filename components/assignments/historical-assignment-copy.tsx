@@ -59,9 +59,9 @@ export function HistoricalAssignmentCopy({
           setError(null);
           setOpen(true);
         }}
-        className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-3 text-sm text-sky-800 hover:bg-sky-50"
+        className="tt-btn-line"
       >
-        <Copy aria-hidden="true" className="size-4" />
+        <Copy aria-hidden="true" className="size-3.5" />
         复制到新草稿
       </button>
       <EditorDialog

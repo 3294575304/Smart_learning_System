@@ -3,12 +3,11 @@ import { useCallback, useEffect, useState } from "react";
 import {
   CheckCircle2,
   FileText,
-  Upload,
   ChevronDown,
   AlertCircle,
   Search,
-  Loader2,
 } from "lucide-react";
+import { FileDropzone } from "@/components/ui/file-dropzone";
 import {
   reportTemplateFields,
   type TemplateManifest,
@@ -17,6 +16,8 @@ import {
 import {
   suggestTemplateMappings,
   getTemplateSelection,
+  missingNarrativeFields,
+  narrativeFieldKeys,
 } from "@/services/quality-reports/template-matching";
 
 type Template = TemplateManifest & { id: string; name: string };
@@ -123,6 +124,7 @@ export function QualityReportTemplatePicker({
   const filled = Object.values(mappings).filter(
     (value) => value && value !== "BLANK",
   ).length;
+  const missingNarrative = template ? missingNarrativeFields(mappings) : [];
   const rows =
     template?.slots.filter(
       (slot) =>
@@ -151,28 +153,19 @@ export function QualityReportTemplatePicker({
             </select>
           </div>
         </label>
-        <label
-          className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-sm font-medium text-sky-700 ${disabled || busy ? "opacity-50" : "cursor-pointer bg-sky-50 hover:bg-sky-100"}`}
-        >
-          {busy ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <Upload className="h-4 w-4" />
-          )}
-          {busy ? "识别模板中…" : "上传模板"}
-          <input
-            aria-label="上传新报告模板"
-            type="file"
-            accept=".docx"
-            className="sr-only"
-            disabled={disabled || busy}
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = "";
-              if (file) void upload(file);
-            }}
-          />
-        </label>
+        <FileDropzone
+          accept=".docx"
+          ariaLabel="上传新报告模板"
+          buttonLabel={busy ? "识别模板中…" : "上传模板"}
+          compact
+          description="支持拖拽或点击上传 .docx 教学质量报告模板。"
+          disabled={disabled || busy}
+          onFilesSelected={(files) => {
+            const file = files[0];
+            if (file) void upload(file);
+          }}
+          title="将 .docx 报告模板拖拽到此处，或点击上传"
+        />
       </div>
       {error && (
         <p
@@ -220,6 +213,9 @@ export function QualityReportTemplatePicker({
                     ? "生成时会采用下方对应关系；签名、审批和日期保留空白。"
                     : "只需处理未识别的位置，已匹配内容无需重复配置。"}
                 </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  模板里的图表会按本次数据重画：识别每个图位原来的图表形式（柱状、饼图、雷达、散点等），沿用同样的大小和位置替换，不会留下模板里的旧数据。
+                </p>
               </div>
             </div>
             <button
@@ -237,8 +233,22 @@ export function QualityReportTemplatePicker({
               />
             </button>
           </div>
+          {ready &&
+            template &&
+            missingNarrative.length > narrativeFieldKeys.length / 2 && (
+              <p className="mt-3 rounded-lg bg-amber-50 p-3 text-xs leading-6 text-amber-800">
+                该模板只匹配到 {filled} 个位置；以下正文没有落点：
+                {missingNarrative
+                  .map((key) => reportTemplateFields[key])
+                  .join("、")}
+                ，生成结果会保留模板里的示例文字。建议改用「系统默认 · 2024
+                版」，或在模板中把正文位置写成 {"{{成绩分析}} "}
+                这类占位符后重新上传。
+              </p>
+            )}
           {expanded && (
             <div className="mt-4 border-t border-slate-200/70 pt-4">
+              {" "}
               <div className="mb-3 flex flex-wrap items-center gap-2">
                 <button
                   type="button"
@@ -296,7 +306,7 @@ export function QualityReportTemplatePicker({
                       }}
                     >
                       <option value="">
-                        {slot.kind === "CELL" ? "不填此位置" : "请选择内容"}
+                        {slot.kind === "TOKEN" ? "请选择内容" : "不填此位置"}
                       </option>
                       <option value="BLANK">保留空白</option>
                       {Object.entries(reportTemplateFields).map(
@@ -331,9 +341,12 @@ export function QualityReportTemplatePicker({
           上传模板的格式说明
         </summary>
         <p className="mt-2 leading-6">
-          支持 10 MB 以内的 DOCX。在 Word 中使用 {"{{课程名称}}"}、
-          {"{{成绩分析}}"}{" "}
-          等占位符，或带空白单元格的表格。系统自动匹配明确的名称，不能确定时再由你选择。
+          支持 10 MB 以内的 DOCX。系统会按语义自动识别填写位置：封面「学 院 / 专
+          业 / 年 级 / 班 级」标签行、课程信息表、《课程目标》条目、
+          成绩构成与总结等正文示例段落、成绩分布表、课程目标达成度表，
+          以及「课程目标N达成情况分析」分段。也可以在 Word 里写
+          {" {{课程名称}} "}
+          这类占位符，命中同名内容时会自动对应；认不出的位置再由你选择。
         </p>
       </details>
     </section>

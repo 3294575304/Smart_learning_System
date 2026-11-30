@@ -61,12 +61,12 @@ export function CourseDetailDisclosure({
       id={id}
       open={open}
       onToggle={(event) => setOpen(event.currentTarget.open)}
-      className="bg-card group scroll-mt-24 rounded-xl border"
+      className="bg-card group scroll-mt-24 overflow-hidden rounded-xl border border-slate-200"
     >
-      <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3 rounded-xl p-4 hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-offset-2 [&::-webkit-details-marker]:hidden">
-        <span className="font-semibold">{title}</span>
+      <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3 p-4 transition-colors hover:bg-sky-50/55 focus-visible:outline-2 focus-visible:outline-offset-2 [&::-webkit-details-marker]:hidden">
+        <span className="font-semibold text-slate-900">{title}</span>
         <span className="min-w-0 flex-1 text-sm text-slate-500">{summary}</span>
-        <span className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-medium text-sky-700">
+        <span className="inline-flex items-center gap-1 rounded-lg border border-sky-200/90 bg-sky-50/80 px-3 py-1.5 text-xs font-medium text-sky-700 transition-colors group-hover:border-sky-300 group-hover:bg-sky-50">
           {open ? "收起" : "展开管理"}
           <ChevronDown
             aria-hidden="true"
@@ -74,7 +74,7 @@ export function CourseDetailDisclosure({
           />
         </span>
       </summary>
-      <div className="border-t p-4">{children}</div>
+      <div className="border-t border-slate-100 p-4">{children}</div>
     </details>
   );
 }

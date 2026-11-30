@@ -537,7 +537,7 @@ export function CourseRosterManager({
           </div>
         )}
         <div className="mt-4 overflow-x-auto" aria-busy={loading}>
-          <table className="w-full text-left text-sm">
+          <table className="tt-sticky-table w-full text-left text-sm">
             <thead>
               <tr className="border-b text-slate-500">
                 {["学号", "姓名", "班级", "状态", "操作"].map((h) => (

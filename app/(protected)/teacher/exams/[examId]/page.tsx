@@ -5,7 +5,6 @@ import { ResourceNotFoundError } from "@/services/auth/policy";
 import { getTeacherExamDetails } from "@/services/exams/analysis";
 import { examListContext } from "@/services/exams/classroom-navigation";
 import { ExamWorkspaceSummary } from "@/components/exams/exam-workspace-summary";
-import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
 import { AssignmentStateRefresh } from "@/components/assignments/state-refresh";
 
 export default async function ExamDetailsPage({
@@ -28,14 +27,13 @@ export default async function ExamDetailsPage({
   const query = await searchParams;
   const back = examListContext(query.examList ?? query);
   return (
-    <section className="space-y-4">
+    <section className="w-full min-w-0 space-y-5">
       <AssignmentStateRefresh renderedAt={renderedAt} />
-      <TeacherBackLink
-        href={back ? `/teacher/exams?${back}` : "/teacher/exams"}
-      >
-        返回考试管理
-      </TeacherBackLink>
-      <ExamWorkspaceSummary details={details} listContext={back} />
+      <ExamWorkspaceSummary
+        backHref={back ? `/teacher/exams?${back}` : "/teacher/exams"}
+        details={details}
+        listContext={back}
+      />
     </section>
   );
 }

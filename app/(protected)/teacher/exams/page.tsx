@@ -1,16 +1,19 @@
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
 import { ExamTypeBadge } from "@/components/exams/exam-type-badge";
+import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
 import Link from "next/link";
 import { Role } from "@prisma/client";
 import {
   ArrowRight,
+  BookOpenCheck,
   CalendarClock,
   CheckCircle2,
   ClipboardList,
   Plus,
   SearchX,
   Upload,
+  Users,
 } from "lucide-react";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import { listTeacherExams } from "@/services/exams/service";
@@ -24,16 +27,28 @@ import { ResourceNotFoundError } from "@/services/auth/policy";
 import { prisma } from "@/lib/prisma";
 import { listPaperDrafts } from "@/services/exams/paper-drafts";
 import { ExamListFilters } from "@/components/exams/exam-list-filters";
+import { resolveTeacherReturnOrigin } from "@/lib/teacher-return-origin";
 import { teacherCourseManagementWhere } from "@/services/courses/repository";
 
-const statusTone = {
-  UPCOMING: "bg-sky-50 text-sky-800",
-  IN_PROGRESS: "bg-emerald-50 text-emerald-800",
-  ENDED: "bg-slate-100 text-slate-700",
-  CANCELLED: "bg-rose-50 text-rose-800",
+const EXAM_STATUS_TONES: Record<
+  "UPCOMING" | "IN_PROGRESS" | "ENDED" | "CANCELLED",
+  StatusTone
+> = {
+  UPCOMING: "info",
+  IN_PROGRESS: "success",
+  ENDED: "neutral",
+  CANCELLED: "danger",
 };
-const actionClass =
-  "inline-flex h-10 items-center justify-center gap-2 rounded-lg px-3.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 motion-safe:transition-colors";
+
+const EXAM_STATUS_ACCENTS: Record<
+  "UPCOMING" | "IN_PROGRESS" | "ENDED" | "CANCELLED",
+  string
+> = {
+  UPCOMING: "bg-sky-600/80",
+  IN_PROGRESS: "bg-emerald-500/80",
+  ENDED: "bg-slate-300",
+  CANCELLED: "bg-rose-500/80",
+};
 
 export default async function TeacherExamsPage({
   searchParams,
@@ -42,6 +57,7 @@ export default async function TeacherExamsPage({
 }) {
   const teacher = await requirePageRole(Role.TEACHER);
   const query = await searchParams;
+  const returnOrigin = resolveTeacherReturnOrigin(query);
   const scope = teacherExamListSchema.safeParse({
     fromCourseId: query.fromCourseId,
     courseId: query.courseId === "" ? undefined : query.courseId,
@@ -152,25 +168,23 @@ export default async function TeacherExamsPage({
           <p className="tt-sub">{summaryLine}</p>
         </div>
         <div className="tt-phead-act flex-wrap">
-          <Link
-            className={`${actionClass} border border-sky-200 bg-white text-sky-800 hover:bg-sky-50 active:bg-sky-100`}
-            href="/teacher/exams/import"
-          >
+          <Link className="tt-btn-line" href="/teacher/exams/import">
             <Upload aria-hidden="true" className="size-4" />
             上传试卷
           </Link>
-          <Link
-            className={`tt-btn-cta ${actionClass} bg-sky-700 text-white hover:bg-sky-800 active:bg-sky-900`}
-            href="/teacher/exams/new"
-          >
+          <Link className="tt-btn-cta" href="/teacher/exams/new">
             <Plus aria-hidden="true" className="size-4" />
             新建考试
           </Link>
-          {fromCourse && (
+          {returnOrigin ? (
+            <TeacherBackLink href={returnOrigin.href}>
+              {returnOrigin.label}
+            </TeacherBackLink>
+          ) : fromCourse ? (
             <TeacherBackLink href={`/teacher/courses/${fromCourse.id}`}>
               返回课程
             </TeacherBackLink>
-          )}
+          ) : null}
         </div>
       </header>
       {showFilters ? (
@@ -192,7 +206,7 @@ export default async function TeacherExamsPage({
       {drafts.length > 0 && (
         <section
           id="exam-paper-drafts"
-          className="scroll-mt-24 rounded-2xl border border-sky-100 bg-white p-4"
+          className="bg-card scroll-mt-24 rounded-xl border border-slate-200 p-4"
         >
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-semibold">试卷草稿</h2>
@@ -203,16 +217,29 @@ export default async function TeacherExamsPage({
               查看全部草稿
             </Link>
           </div>
-          <ul className="grid gap-2 md:grid-cols-3">
+          <ul className="grid gap-2.5 md:grid-cols-3">
             {drafts.slice(0, 3).map((draft) => (
-              <li key={draft.id} className="min-w-0 rounded-lg bg-slate-50 p-3">
+              <li
+                key={draft.id}
+                className="min-w-0 rounded-lg border border-slate-200/85 bg-slate-50/75 p-3 transition-colors hover:border-sky-300 hover:bg-sky-50/40"
+              >
                 <Link
-                  className="rounded font-medium [overflow-wrap:anywhere] text-sky-800 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
+                  className="block rounded font-medium [overflow-wrap:anywhere] text-sky-800 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
                   href={`/teacher/exams/drafts/${draft.id}`}
                 >
                   {draft.title || draft.sourceFileName}
                 </Link>
-                <p className="mt-1 text-xs text-slate-600">
+                <p className="mt-1.5 flex items-center gap-1.5 text-xs text-slate-600">
+                  <span
+                    aria-hidden="true"
+                    className={`size-1.5 rounded-full ${
+                      draft.status === "READY"
+                        ? "bg-emerald-500"
+                        : draft.status === "FAILED"
+                          ? "bg-rose-500"
+                          : "bg-amber-500"
+                    }`}
+                  />
                   {draft.status === "READY"
                     ? "待审核发布"
                     : draft.status === "FAILED"
@@ -253,32 +280,50 @@ export default async function TeacherExamsPage({
               return (
                 <li
                   key={exam.id}
-                  className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-sky-100 bg-white p-4 sm:p-5"
+                  className="bg-card relative flex flex-wrap items-center justify-between gap-4 overflow-hidden rounded-xl border border-slate-200 p-4 pl-5 transition-colors hover:border-sky-300"
                 >
+                  <span
+                    aria-hidden="true"
+                    className={`absolute inset-y-0 left-0 w-[3px] ${EXAM_STATUS_ACCENTS[state]}`}
+                  />
                   <div className="min-w-0 flex-1 basis-64 space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="font-semibold [overflow-wrap:anywhere] text-slate-950">
                         {exam.title}
                       </h3>
                       <ExamTypeBadge type={exam.type} />
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${statusTone[state]}`}
-                      >
+                      <StatusBadge tone={EXAM_STATUS_TONES[state]}>
                         {teacherExamStatusLabels[state]}
+                      </StatusBadge>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-700">
+                      <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200/80 bg-slate-50/90 px-2 py-0.5">
+                        <BookOpenCheck
+                          aria-hidden="true"
+                          className="size-3.5 text-slate-400"
+                        />
+                        <span className="[overflow-wrap:anywhere]">
+                          {exam.course.name}
+                        </span>
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200/80 bg-slate-50/90 px-2 py-0.5">
+                        <Users
+                          aria-hidden="true"
+                          className="size-3.5 text-slate-400"
+                        />
+                        <span className="[overflow-wrap:anywhere]">
+                          {exam.assignments
+                            .map((item) => item.classroom.name)
+                            .join("、") || "暂无教学班"}
+                        </span>
                       </span>
                     </div>
-                    <p className="text-sm [overflow-wrap:anywhere] text-slate-700">
-                      {exam.course.name} ·{" "}
-                      {exam.assignments
-                        .map((item) => item.classroom.name)
-                        .join("、") || "暂无教学班"}
-                    </p>
-                    <p className="flex items-start gap-2 text-sm text-slate-600">
+                    <p className="flex items-start gap-2 text-xs text-slate-600">
                       <CalendarClock
                         aria-hidden="true"
-                        className="mt-0.5 size-4 shrink-0"
+                        className="mt-0.5 size-3.5 shrink-0 text-slate-400"
                       />
-                      <span>
+                      <span className="tabular-nums">
                         {exam.startsAt.toLocaleString("zh-CN")} 至{" "}
                         {exam.endsAt.toLocaleString("zh-CN")}
                       </span>
@@ -289,11 +334,11 @@ export default async function TeacherExamsPage({
                       <CancelExamButton examId={exam.id} title={exam.title} />
                     )}
                     <Link
-                      className={`${actionClass} border border-sky-200 bg-sky-50 text-sky-800 hover:bg-sky-100 active:bg-sky-200`}
+                      className="tt-btn-line"
                       href={`/teacher/exams/${exam.id}${listQuery.size ? `?${listQuery}` : ""}`}
                     >
                       场次详情{" "}
-                      <ArrowRight aria-hidden="true" className="size-4" />
+                      <ArrowRight aria-hidden="true" className="size-3.5" />
                     </Link>
                   </div>
                 </li>

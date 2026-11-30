@@ -5,7 +5,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import {
   TeacherClassroomList,
+  UNBOUND_COURSE_FILTER,
   filterTeacherClassrooms,
+  sortTeacherClassrooms,
 } from "../../components/classrooms/teacher-classroom-list";
 import type { TeacherClassroomListItem } from "../../services/classrooms/service";
 
@@ -236,4 +238,39 @@ test("链接里的失效课程条件被忽略，不会出现空列表死局", ()
 
   assert.match(markup, /共 3 个班级/u);
   assert.doesNotMatch(markup, /已失效/u);
+});
+
+test("支持筛出未关联课程班级、多维度排序并展示去关联与复制邀请码入口", () => {
+  const unbound = classroom({
+    id: "c-unbound",
+    name: "独立实验班",
+    course: null,
+    studentCount: 18,
+  });
+  const mixed = [pythonActive, pythonCompleted, dataStructure, unbound];
+
+  assert.deepEqual(
+    filterTeacherClassrooms(mixed, {
+      keyword: "",
+      status: "",
+      courseId: UNBOUND_COURSE_FILTER,
+    }).map((item) => item.id),
+    ["c-unbound"],
+  );
+
+  assert.deepEqual(
+    sortTeacherClassrooms(mixed, "STUDENTS_DESC").map((item) => item.id),
+    ["c-unbound", "c1", "c3", "c2"],
+  );
+
+  const markup = renderToStaticMarkup(
+    React.createElement(TeacherClassroomList, {
+      initialClassrooms: mixed,
+    }),
+  );
+  assert.match(markup, /未关联课程/u);
+  assert.match(markup, /去关联/u);
+  assert.match(markup, /复制邀请码 AAAA1111/u);
+  assert.match(markup, /aria-label="排序方式"/u);
+  assert.match(markup, /进入班级/u);
 });

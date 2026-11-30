@@ -1,5 +1,7 @@
 import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { Role } from "@prisma/client";
+import { FolderOpen, Sparkles, Tag, UserRound } from "lucide-react";
 import { notFound } from "next/navigation";
 
 import { QuestionReviewContent } from "@/components/questions/question-review-content";
@@ -100,34 +102,86 @@ export default async function QuestionDetailPage({
         : coverageCourse
           ? "返回内容覆盖自检"
           : "返回题库";
+  const objectiveKindLabel =
+    question.defaultObjectiveKind === "KNOWLEDGE"
+      ? "1 · 知识"
+      : question.defaultObjectiveKind === "ABILITY"
+        ? "2 · 能力"
+        : question.defaultObjectiveKind === "LITERACY"
+          ? "3 · 素养"
+          : "待分类";
+
   return (
-    <section className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <TeacherBackLink
-            href={backHref}
-            closePreviewTab={createPreview || editPreview}
-          >
-            {backLabel}
-          </TeacherBackLink>
-          <h1 className="mt-2 text-2xl font-semibold">{question.title}</h1>
-          <p className="mt-2 text-sm text-gray-500">
-            {QUESTION_TYPE_LABELS[question.type]} · 通用分类{" "}
-            {question.defaultObjectiveKind ?? "待分类"} ·{" "}
-            {question.questionCategoryName ?? "待补课程分类"} · 创建者{" "}
-            {question.creator.displayName}
-          </p>
-          {question.origin !== "MANUAL" ? (
-            <p className="mt-2 text-sm text-violet-800">
-              {QUESTION_ORIGIN_LABELS[question.origin]}
-              {question.aiSource
-                ? ` · 提示词版本 ${question.aiSource.promptVersion}`
-                : null}
-            </p>
-          ) : null}
+    <section className="w-full min-w-0 space-y-5">
+      <header className="tt-hero-card tt-hero-assignment">
+        <div className="p-5">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0 flex-1 basis-64">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="min-w-0 text-xl font-semibold tracking-tight [overflow-wrap:anywhere] text-slate-900 sm:text-2xl">
+                  {question.title}
+                </h1>
+                <StatusBadge
+                  tone={
+                    question.status === "ACTIVE"
+                      ? "success"
+                      : question.status === "DRAFT"
+                        ? "warning"
+                        : "neutral"
+                  }
+                >
+                  {question.status === "ACTIVE"
+                    ? "使用中"
+                    : question.status === "DRAFT"
+                      ? "草稿 · 待配置"
+                      : "已归档"}
+                </StatusBadge>
+              </div>
+              <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-sky-200/80 bg-sky-50/85 px-2.5 py-1 font-medium text-sky-800">
+                  {QUESTION_TYPE_LABELS[question.type]}
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200/85 bg-slate-50/90 px-2.5 py-1 text-slate-700">
+                  <Tag aria-hidden="true" className="size-3.5 text-slate-400" />
+                  通用目标：{objectiveKindLabel}
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200/85 bg-slate-50/90 px-2.5 py-1 text-slate-700">
+                  <FolderOpen
+                    aria-hidden="true"
+                    className="size-3.5 text-slate-400"
+                  />
+                  {question.questionCategoryName ?? "待补课程分类"}
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200/85 bg-slate-50/90 px-2.5 py-1 text-slate-700">
+                  <UserRound
+                    aria-hidden="true"
+                    className="size-3.5 text-slate-400"
+                  />
+                  创建者：{question.creator.displayName ?? "未设置"}
+                </span>
+                {question.origin !== "MANUAL" ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-md border border-violet-200 bg-violet-50/80 px-2.5 py-1 font-medium text-violet-800">
+                    <Sparkles aria-hidden="true" className="size-3.5" />
+                    {QUESTION_ORIGIN_LABELS[question.origin]}
+                    {question.aiSource
+                      ? ` · 提示词版本 ${question.aiSource.promptVersion}`
+                      : null}
+                  </span>
+                ) : null}
+              </div>
+            </div>
+            <div className="ms-auto flex shrink-0 flex-wrap items-center justify-end gap-2">
+              <QuestionActions questionId={question.id} />
+              <TeacherBackLink
+                href={backHref}
+                closePreviewTab={createPreview || editPreview}
+              >
+                {backLabel}
+              </TeacherBackLink>
+            </div>
+          </div>
         </div>
-        <QuestionActions questionId={question.id} />
-      </div>
+      </header>
       {question.assignmentReferenceCount > 0 ? (
         <div className="rounded-md bg-amber-50 p-3 text-sm text-amber-800">
           该题已被 {question.assignmentReferenceCount}{" "}
@@ -148,10 +202,10 @@ export default async function QuestionDetailPage({
         />
         <div>
           <h2 className="font-semibold">知识点与标签</h2>
-          <div className="mt-2 flex flex-wrap gap-2">
+          <div className="mt-2.5 flex flex-wrap gap-2">
             {question.knowledgePoints.map((point) => (
               <span
-                className="rounded-full bg-blue-50 px-2 py-1 text-sm text-blue-700"
+                className="inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-800"
                 key={point.id}
               >
                 {point.name}
@@ -159,7 +213,7 @@ export default async function QuestionDetailPage({
             ))}
             {question.tags.map((tag) => (
               <span
-                className="rounded-full bg-gray-100 px-2 py-1 text-sm"
+                className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-600"
                 key={tag}
               >
                 #{tag}

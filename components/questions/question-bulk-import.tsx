@@ -1,6 +1,7 @@
 "use client";
 
 import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
+import { FileDropzone } from "@/components/ui/file-dropzone";
 import { useState } from "react";
 
 import { requestQuestionApi } from "@/components/questions/request-api";
@@ -141,17 +142,22 @@ export function QuestionBulkImport({
           ))}
         </div>
       </fieldset>
-      <label className="block space-y-2 text-sm">
+      <div className="space-y-2 text-sm">
         <span className="font-medium">
           选择填写完成的 JSON 文件（最多 100 题）
         </span>
-        <input
+        <FileDropzone
           accept=".json,application/json"
-          className="block w-full rounded-md border p-2"
-          onChange={(event) => void readFile(event.target.files?.[0] ?? null)}
-          type="file"
+          ariaLabel="选择填写完成的 JSON 文件"
+          buttonLabel="选择 JSON 文件"
+          compact
+          description="支持拖拽或点击上传标准 JSON 题库模板，单次最多导入 100 道题。"
+          disabled={busy}
+          onFilesSelected={(files) => void readFile(files[0] ?? null)}
+          selectedSummary={file?.name ?? null}
+          title="将题库 JSON 文件拖拽到此处，或点击选择"
         />
-      </label>
+      </div>
       {message ? (
         <p
           className={`rounded-md p-3 text-sm ${isError ? "bg-red-50 text-red-700" : "bg-sky-50 text-sky-800"}`}

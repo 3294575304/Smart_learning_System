@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { CourseAnnouncementManager } from "@/components/courses/course-announcement-manager";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
+import { resolveTeacherReturnOrigin } from "@/lib/teacher-return-origin";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import { ResourceNotFoundError } from "@/services/auth/policy";
 import { listCourseAnnouncements } from "@/services/course-announcements/service";
@@ -15,7 +16,7 @@ export default async function CourseAnnouncementsPage({
   searchParams,
 }: {
   params: Promise<{ courseId: string }>;
-  searchParams: Promise<{ classroomId?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const teacher = await requirePageRole(Role.TEACHER);
   const parsed = courseIdSchema.safeParse((await params).courseId);
@@ -29,7 +30,10 @@ export default async function CourseAnnouncementsPage({
     throw error;
   }
 
-  const requestedClassroomId = (await searchParams).classroomId;
+  const rawQuery = await searchParams;
+  const returnOrigin = resolveTeacherReturnOrigin(rawQuery);
+  const requestedClassroomId =
+    typeof rawQuery.classroomId === "string" ? rawQuery.classroomId : undefined;
   const activeClassrooms = course.linkedClassrooms.filter(
     (item) => item.status === "ACTIVE",
   );
@@ -56,8 +60,10 @@ export default async function CourseAnnouncementsPage({
         title="课程通知"
         description={`${course.name} · 发布通知给本班学生，并查看历史与已读情况。`}
         actions={
-          <TeacherBackLink href={`/teacher/courses/${parsed.data}`}>
-            返回课程
+          <TeacherBackLink
+            href={returnOrigin?.href ?? `/teacher/courses/${parsed.data}`}
+          >
+            {returnOrigin?.label ?? "返回课程"}
           </TeacherBackLink>
         }
       />

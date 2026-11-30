@@ -6,6 +6,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 
 import type { z } from "zod";
+import { GradeValueStatus } from "@prisma/client";
 
 import type { QualityReportStatistics } from "@/services/quality-reports/calculation";
 import { QUALITY_REPORT_TEMPLATE_CHECKSUM } from "@/services/quality-reports/constants";
@@ -40,6 +41,36 @@ function pythonCandidates(): string[] {
   ].filter(Boolean);
 }
 
+/** 课程目标编号：OBJ-2 → 2，取不到数字时按顺序编号。 */
+function displayNumber(code: string, index: number) {
+  const digits = String(code ?? "").replace(/\D/gu, "");
+  return digits ? String(Number(digits)) : String(index + 1);
+}
+
+/** 图表的轴标签保留小数：OBJ-1.1 → 1.1（displayNumber 会压成 11）。 */
+function objectiveCodeText(code: string, index: number) {
+  const match = /(\d+(?:\.\d+)?)/u.exec(String(code ?? ""));
+  return match ? match[1] : String(index + 1);
+}
+
+/** 与默认生成器一致：标题够短就用作「1.知识：…」的条目名。 */
+function objectiveLabelText(title: string | null | undefined) {
+  const compact = String(title ?? "")
+    .replace(/课程目标\s*/gu, "")
+    .replace(/^[\s：:、.]+/u, "")
+    .trim();
+  return compact && compact.length <= 8 ? compact : "课程目标";
+}
+
+/** 年级没有独立字段：优先取「专业年级班级」里的年份，其次取学期年份。 */
+function firstYear(...values: Array<string | null | undefined>) {
+  for (const value of values) {
+    const match = /20\d{2}/u.exec(String(value ?? ""));
+    if (match) return match[0];
+  }
+  return "";
+}
+
 export async function buildQualityReportDocx(
   source: QualityReportSourceSnapshot,
   statistics: QualityReportStatistics,
@@ -61,10 +92,32 @@ export async function buildQualityReportDocx(
       narrative,
       source.outcomes,
     );
+    const ownerId =
+      typeof source.sourceReference.ownerId === "string"
+        ? source.sourceReference.ownerId
+        : "system";
+    // 上传的模板往往是上一届的成品报告：先看它每个图位画的是柱状、饼图还是散点，
+    // 再用本次数据按同样的形式重画。识图失败只会退回关键词规则，不影响出报告。
+    const figureTypes =
+      process.env.QUALITY_REPORT_FIGURE_AI === "false"
+        ? {}
+        : await (async () => {
+            const { probeReportTemplateFigures } = await import(
+              "./template-runtime"
+            );
+            const { inferReportFigureTypes } = await import("./figure-ai");
+            const probes = await probeReportTemplateFigures(template);
+            if (probes.length === 0) return {};
+            const result = await inferReportFigureTypes(probes, {
+              teacherId: ownerId,
+            });
+            return result.types;
+          })();
     const fields = {
       ...source.course,
       courseName: source.course.name,
       classroomName: source.classroom.name,
+      gradeYear: firstYear(source.course.majorClass, source.course.term),
       participantCount: statistics.participantCount,
       excludedCount: statistics.excludedCount,
       mean: statistics.mean?.toFixed(2) ?? "暂无数据",
@@ -86,6 +139,10 @@ export async function buildQualityReportDocx(
       outcomeDetails: normalized.outcomeDetails
         .map((item) => `${item.code}：${item.analysis}`)
         .join("\n"),
+      objectiveLabels: statistics.outcomes.map(
+        (outcome, index) =>
+          `${index + 1}.${objectiveLabelText(outcome.title)}：${outcome.description || outcome.title || ""}`,
+      ),
       attendanceSummary: `签到 ${statistics.attendance.sessionCount} 次；出勤率 ${percent(statistics.attendance.presentRate)}`,
       surveySummary: !source.survey
         ? "暂无已关闭问卷"
@@ -93,9 +150,99 @@ export async function buildQualityReportDocx(
           ? "样本不足，问卷细分结果受保护"
           : `参与 ${source.survey.responseCount} 人；响应率 ${percent(source.survey.responseRate)}；${source.survey.themeNarrative}`,
     };
+    // 结构化表格与逐目标分析单独传：模板版式差异（竖排/横排、单行/成对行）
+    // 由 custom-template.py 按表头与合并结构自行判断。
+    const included = source.students.filter(
+      (student) =>
+        student.status === GradeValueStatus.SCORED &&
+        student.totalScore !== null,
+    );
+    const average = (values: number[]) =>
+      values.length
+        ? Number(
+            (
+              values.reduce((sum, value) => sum + value, 0) / values.length
+            ).toFixed(2),
+          )
+        : null;
+    const attainmentRows = statistics.outcomes.map((outcome, index) => {
+      const allocations: Record<string, string> = {};
+      const componentMeans: Record<string, string> = {};
+      const componentMaximums: Record<string, string> = {};
+      for (const allocation of outcome.componentAllocations ?? []) {
+        allocations[allocation.componentCode] =
+          `${(allocation.allocationRate * 100).toFixed(1)}%`;
+        const values = included
+          .map((student) => student.componentScores[allocation.componentCode])
+          .filter((value): value is number => typeof value === "number");
+        const value = average(values);
+        componentMeans[allocation.componentCode] =
+          value === null ? "—" : value.toFixed(2);
+        componentMaximums[allocation.componentCode] = "100";
+      }
+      const attainment =
+        outcome.computedAttainmentIndex ?? outcome.attainmentIndex;
+      return {
+        objective: displayNumber(outcome.code, index),
+        allocations,
+        componentMeans,
+        componentMaximums,
+        average:
+          outcome.weightedAverage === null
+            ? "—"
+            : outcome.weightedAverage.toFixed(2),
+        total:
+          outcome.weightedMaximum === null
+            ? "—"
+            : outcome.weightedMaximum.toFixed(2),
+        attainment: attainment === null ? "—" : attainment.toFixed(2),
+      };
+    });
     return runTemplateTool(template, {
       fields,
       mappings: source.reportTemplate.mappings,
+      tables: {
+        gradeDistribution: {
+          labels: statistics.distribution.map((item) => item.label),
+          counts: statistics.distribution.map((item) => item.count),
+          ratios: statistics.distribution.map((item) => percent(item.ratio)),
+        },
+        outcomeSummary: {
+          columns: statistics.componentMeans.map((item) => ({
+            code: item.code,
+            name: item.name,
+            weight: item.weight,
+          })),
+          rows: attainmentRows,
+        },
+      },
+      outcomeAnalysis: normalized.outcomeDetails.map((item, index) => ({
+        code: displayNumber(item.code, index),
+        analysis: item.analysis,
+      })),
+      // 模板里的图是上一届的旧图，必须按本次数据重画；这里只给数据，
+      // 图位识别与尺寸沿用模板由 custom-template.py 处理。
+      charts: {
+        distribution: statistics.distribution.map((item) => ({
+          label: item.label,
+          count: item.count,
+          ratio: percent(item.ratio),
+        })),
+        outcomes: statistics.outcomes.map((outcome, index) => ({
+          code: outcome.code,
+          label: objectiveCodeText(outcome.code, index),
+          match: objectiveCodeText(outcome.code, index),
+          attainment:
+            outcome.computedAttainmentIndex ?? outcome.attainmentIndex,
+          survey: outcome.surveyNormalized,
+          scores: outcome.studentScores ?? [],
+          threshold: outcome.threshold,
+        })),
+        figures: Object.entries(figureTypes).map(([index, type]) => ({
+          index: Number(index),
+          type,
+        })),
+      },
     });
   }
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), "quality-report-"));
@@ -138,9 +285,22 @@ export async function buildQualityReportDocx(
         );
         return await fs.readFile(outputPath);
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-          firstExecutionError ??= error;
-        }
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code === "ENOENT") continue;
+        // 保留 Python 的 stderr：字体缺失、缺 python-docx/Pillow 都在这里体现，
+        // 否则只会得到一个无法定位的 “报告生成失败”。
+        const stderr = String(
+          (error as { stderr?: string | Buffer }).stderr ?? "",
+        )
+          .trim()
+          .split(/\r?\n/)
+          .filter(Boolean)
+          .slice(-3)
+          .join(" | ");
+        firstExecutionError ??=
+          stderr.length > 0
+            ? new Error(`QUALITY_REPORT_DOCX_FAILED: ${stderr.slice(-500)}`)
+            : error;
       }
     }
     throw firstExecutionError ?? new Error("QUALITY_REPORT_PYTHON_UNAVAILABLE");

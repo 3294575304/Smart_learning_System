@@ -2,6 +2,7 @@ import {
   AuditAction,
   AuditTargetType,
   ClassroomStatus,
+  CourseStatus,
   MembershipStatus,
   Prisma,
   StudentImportBatchStatus,
@@ -34,8 +35,20 @@ export interface TeacherClassroomListItem {
   status: ClassroomStatus;
   allowStudentLeave: boolean;
   studentCount: number;
-  course: { id: string; name: string } | null;
+  course: {
+    id: string;
+    name: string;
+    term?: string;
+    status?: CourseStatus;
+  } | null;
   createdAt: Date;
+}
+
+export interface ClassroomBindableCourseOption {
+  id: string;
+  name: string;
+  term: string;
+  courseNo: string;
 }
 
 export interface ClassroomStudent {
@@ -52,6 +65,8 @@ export interface TeacherClassroomDetail extends TeacherClassroomListItem {
   closedAt: Date | null;
   closureReason: string | null;
   completedAt: Date | null;
+  canChangeCourse: boolean;
+  courseLockReason: string | null;
   students: ClassroomStudent[];
   studentPage?: { page: number; pageSize: number; totalPages: number };
 }
@@ -115,7 +130,7 @@ export async function listTeacherClassrooms(
       status: true,
       allowStudentLeave: true,
       createdAt: true,
-      course: { select: { id: true, name: true } },
+      course: { select: { id: true, name: true, term: true, status: true } },
       _count: {
         select: {
           memberships: { where: { status: MembershipStatus.ACTIVE } },
@@ -319,6 +334,133 @@ export async function dissolveTeacherClassroom(
   return result;
 }
 
+export async function listTeacherBindableCourses(
+  teacherId: string,
+): Promise<ClassroomBindableCourseOption[]> {
+  return prisma.course.findMany({
+    where: {
+      teacherId,
+      status: CourseStatus.ACTIVE,
+    },
+    orderBy: [{ updatedAt: "desc" }, { createdAt: "desc" }],
+    select: {
+      id: true,
+      name: true,
+      term: true,
+      courseNo: true,
+    },
+  });
+}
+
+const COURSE_CHANGE_LOCK_REASON =
+  "该班级已产生作业、名单导入、出勤、成绩或学情等课程数据，为保障历史数据归属一致，不能更改或解除已关联课程。";
+
+async function hasCourseBoundClassroomActivity(
+  client: Prisma.TransactionClient | typeof prisma,
+  classroomId: string,
+): Promise<boolean> {
+  const [
+    assignment,
+    gradebook,
+    gradeImport,
+    attendance,
+    attainment,
+    report,
+    survey,
+    recommendation,
+    progress,
+    importBatch,
+    identityAssignment,
+    courseFile,
+  ] = await Promise.all([
+    client.assignment.findFirst({
+      where: { classroomId, deletedAt: null },
+      select: { id: true },
+    }),
+    client.courseGradebook.findFirst({
+      where: { classroomId },
+      select: { id: true },
+    }),
+    client.gradeImportBatch.findFirst({
+      where: { classroomId },
+      select: { id: true },
+    }),
+    client.attendanceSession.findFirst({
+      where: { classroomId },
+      select: { id: true },
+    }),
+    client.courseOutcomeAttainmentRun.findFirst({
+      where: { classroomId },
+      select: { id: true },
+    }),
+    client.courseQualityReport.findFirst({
+      where: { classroomId },
+      select: { id: true },
+    }),
+    client.courseSurvey.findFirst({
+      where: { classroomId },
+      select: { id: true },
+    }),
+    client.courseRecommendationCycle.findFirst({
+      where: { classroomId },
+      select: { id: true },
+    }),
+    client.courseTeachingProgressRevision.findFirst({
+      where: { classroomId },
+      select: { id: true },
+    }),
+    client.studentImportBatch.findFirst({
+      where: { classroomId },
+      select: { id: true },
+    }),
+    client.studentIdentityClassroomAssignment.findFirst({
+      where: { classroomId },
+      select: { id: true },
+    }),
+    client.courseFileVersion.findFirst({
+      where: { classroomId },
+      select: { id: true },
+    }),
+  ]);
+  return Boolean(
+    assignment ||
+    gradebook ||
+    gradeImport ||
+    attendance ||
+    attainment ||
+    report ||
+    survey ||
+    recommendation ||
+    progress ||
+    importBatch ||
+    identityAssignment ||
+    courseFile,
+  );
+}
+
+async function lockAndValidateBindableCourse(
+  transaction: Prisma.TransactionClient,
+  teacherId: string,
+  courseId: string,
+): Promise<{ id: string; name: string }> {
+  await transaction.$queryRaw<Array<{ id: string }>>`
+    SELECT "id" FROM "Course"
+    WHERE "id" = ${courseId} AND "teacherId" = ${teacherId}
+    FOR UPDATE
+  `;
+  const course = await transaction.course.findFirst({
+    where: { id: courseId, teacherId },
+    select: { id: true, name: true, status: true },
+  });
+  if (!course) {
+    throw new ResourceNotFoundError("课程不存在");
+  }
+  if (course.status !== CourseStatus.ACTIVE) {
+    throw new ClassroomOperationError("仅启用中的课程可以关联班级", 409);
+  }
+  return { id: course.id, name: course.name };
+}
+
 export async function getTeacherClassroom(
   teacherId: string,
   classroomId: string,
@@ -342,7 +484,7 @@ export async function getTeacherClassroom(
       closureReason: true,
       completedAt: true,
       createdAt: true,
-      course: { select: { id: true, name: true } },
+      course: { select: { id: true, name: true, term: true, status: true } },
       _count: {
         select: { memberships: { where: { status: MembershipStatus.ACTIVE } } },
       },
@@ -371,10 +513,24 @@ export async function getTeacherClassroom(
     throw new ResourceNotFoundError("班级不存在");
   }
 
+  let canChangeCourse = false;
+  let courseLockReason: string | null = null;
+  if (classroom.status !== ClassroomStatus.ACTIVE) {
+    courseLockReason = "仅授课中的班级可以关联或调整课程。";
+  } else if (!classroom.course) {
+    canChangeCourse = true;
+  } else {
+    const locked = await hasCourseBoundClassroomActivity(prisma, classroom.id);
+    canChangeCourse = !locked;
+    courseLockReason = locked ? COURSE_CHANGE_LOCK_REASON : null;
+  }
+
   const { memberships, _count, ...classroomData } = classroom;
   return {
     ...classroomData,
     studentCount: _count.memberships,
+    canChangeCourse,
+    courseLockReason,
     ...(studentPage
       ? {
           studentPage: {
@@ -396,28 +552,80 @@ export async function getTeacherClassroom(
   };
 }
 
+const EMPTY_AUDIT_CONTEXT: AuditRequestContext = {
+  ipAddress: null,
+  userAgent: null,
+};
+
 export async function createClassroom(
   teacherId: string,
   input: {
     name: string;
     description: string | null;
     allowStudentLeave: boolean;
+    courseId?: string | null;
   },
+  context?: AuditRequestContext,
 ): Promise<TeacherClassroomDetail> {
+  const courseId = input.courseId ?? null;
+
   for (let attempt = 0; attempt < INVITE_CODE_ATTEMPTS; attempt += 1) {
     try {
-      const classroom = await prisma.classroom.create({
-        data: {
-          teacherId,
-          name: input.name,
-          description: input.description,
-          allowStudentLeave: input.allowStudentLeave,
-          joinCode: generateJoinCode(),
-        },
-        select: { id: true },
+      const classroomId = await prisma.$transaction(async (transaction) => {
+        let linkedCourse: { id: string; name: string } | null = null;
+        if (courseId) {
+          linkedCourse = await lockAndValidateBindableCourse(
+            transaction,
+            teacherId,
+            courseId,
+          );
+          const duplicate = await transaction.classroom.findFirst({
+            where: {
+              courseId,
+              status: { not: ClassroomStatus.ARCHIVED },
+              name: { equals: input.name, mode: "insensitive" },
+            },
+            select: { id: true },
+          });
+          if (duplicate) {
+            throw new ClassroomOperationError("当前课程已有同名班级", 409);
+          }
+        }
+
+        const classroom = await transaction.classroom.create({
+          data: {
+            teacherId,
+            courseId,
+            name: input.name,
+            description: input.description,
+            allowStudentLeave: input.allowStudentLeave,
+            joinCode: generateJoinCode(),
+          },
+          select: { id: true, name: true },
+        });
+
+        if (linkedCourse) {
+          await writeGovernanceAuditLog(transaction, {
+            actorId: teacherId,
+            action: AuditAction.COURSE_CLASSROOM_LINKED,
+            targetType: AuditTargetType.CLASSROOM,
+            targetId: classroom.id,
+            summary: `创建班级 ${classroom.name} 并关联课程 ${linkedCourse.name}`,
+            beforeData: null,
+            afterData: {
+              courseId: linkedCourse.id,
+              teacherId,
+              classroomId: classroom.id,
+              name: classroom.name,
+            },
+            context: context ?? EMPTY_AUDIT_CONTEXT,
+          });
+        }
+
+        return classroom.id;
       });
 
-      return getTeacherClassroom(teacherId, classroom.id);
+      return getTeacherClassroom(teacherId, classroomId);
     } catch (error: unknown) {
       if (!isUniqueConstraintError(error)) {
         throw error;
@@ -435,20 +643,149 @@ export async function updateClassroom(
     name: string;
     description: string | null;
     allowStudentLeave: boolean;
+    courseId?: string | null;
   },
+  context?: AuditRequestContext,
 ): Promise<TeacherClassroomDetail> {
-  await requireTeacherClassroom(teacherId, classroomId);
-  const updated = await prisma.classroom.updateMany({
+  await prisma.$transaction(async (transaction) => {
+    await transaction.$queryRaw<Array<{ id: string }>>`
+      SELECT "id" FROM "Classroom"
+      WHERE "id" = ${classroomId} AND "teacherId" = ${teacherId}
+      FOR UPDATE
+    `;
+    const existing = await transaction.classroom.findFirst({
+      where: {
+        id: classroomId,
+        teacherId,
+        status: { not: ClassroomStatus.ARCHIVED },
+      },
+      select: {
+        id: true,
+        name: true,
+        status: true,
+        courseId: true,
+      },
+    });
+    if (!existing) {
+      throw new ResourceNotFoundError("班级不存在或已删除");
+    }
+
+    const nextCourseId =
+      input.courseId === undefined ? existing.courseId : input.courseId;
+    const courseChanged = nextCourseId !== existing.courseId;
+    let linkedCourse: { id: string; name: string } | null = null;
+
+    if (courseChanged) {
+      if (existing.status !== ClassroomStatus.ACTIVE) {
+        throw new ClassroomOperationError(
+          "仅授课中的班级可以关联或调整课程",
+          409,
+        );
+      }
+      if (existing.courseId !== null) {
+        const locked = await hasCourseBoundClassroomActivity(
+          transaction,
+          classroomId,
+        );
+        if (locked) {
+          throw new ClassroomOperationError(COURSE_CHANGE_LOCK_REASON, 409);
+        }
+      }
+      if (nextCourseId !== null) {
+        linkedCourse = await lockAndValidateBindableCourse(
+          transaction,
+          teacherId,
+          nextCourseId,
+        );
+      }
+    }
+
+    if (
+      nextCourseId !== null &&
+      (courseChanged ||
+        existing.name.toLowerCase() !== input.name.toLowerCase())
+    ) {
+      const duplicate = await transaction.classroom.findFirst({
+        where: {
+          courseId: nextCourseId,
+          id: { not: classroomId },
+          status: { not: ClassroomStatus.ARCHIVED },
+          name: { equals: input.name, mode: "insensitive" },
+        },
+        select: { id: true },
+      });
+      if (duplicate) {
+        throw new ClassroomOperationError("目标课程下已有同名班级", 409);
+      }
+    }
+
+    await transaction.classroom.update({
+      where: { id: classroomId },
+      data: {
+        name: input.name,
+        description: input.description,
+        allowStudentLeave: input.allowStudentLeave,
+        ...(courseChanged ? { courseId: nextCourseId } : {}),
+      },
+    });
+
+    if (courseChanged) {
+      await writeGovernanceAuditLog(transaction, {
+        actorId: teacherId,
+        action: AuditAction.COURSE_CLASSROOM_LINKED,
+        targetType: AuditTargetType.CLASSROOM,
+        targetId: classroomId,
+        summary: linkedCourse
+          ? `班级 ${input.name} 关联课程 ${linkedCourse.name}`
+          : `班级 ${input.name} 解除课程关联`,
+        beforeData: {
+          classroomId,
+          courseId: existing.courseId,
+        },
+        afterData: {
+          classroomId,
+          courseId: nextCourseId,
+        },
+        context: context ?? EMPTY_AUDIT_CONTEXT,
+      });
+    }
+  });
+
+  return getTeacherClassroom(teacherId, classroomId);
+}
+
+export async function updateClassroomCourseBinding(
+  teacherId: string,
+  classroomId: string,
+  courseId: string | null,
+  context?: AuditRequestContext,
+): Promise<TeacherClassroomDetail> {
+  const existing = await prisma.classroom.findFirst({
     where: {
       id: classroomId,
       teacherId,
       status: { not: ClassroomStatus.ARCHIVED },
     },
-    data: input,
+    select: {
+      name: true,
+      description: true,
+      allowStudentLeave: true,
+    },
   });
-  if (!updated.count) throw new ResourceNotFoundError("班级不存在或已删除");
-
-  return getTeacherClassroom(teacherId, classroomId);
+  if (!existing) {
+    throw new ResourceNotFoundError("班级不存在或已删除");
+  }
+  return updateClassroom(
+    teacherId,
+    classroomId,
+    {
+      name: existing.name,
+      description: existing.description,
+      allowStudentLeave: existing.allowStudentLeave,
+      courseId,
+    },
+    context,
+  );
 }
 
 export async function regenerateClassroomJoinCode(

@@ -7,6 +7,7 @@ import { useRememberedSelection } from "@/components/dashboard/navigation-memory
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { FileDropzone } from "@/components/ui/file-dropzone";
 import { Download, RefreshCw, Send, ArrowUpRight } from "lucide-react";
 import { correctGradeEntrySchema } from "@/services/gradebook/schemas";
 import { examTypeLabel } from "@/services/exams/exam-types";
@@ -762,29 +763,39 @@ export function GradebookWorkspace({
         className="rounded-2xl border bg-white p-5 sm:p-6"
       >
         <h2 className="font-semibold">导入外部成绩</h2>
-        <p className="mt-1 text-sm text-gray-500">
-          支持教务系统固定 10 列格式的 XLS/XLSX
-          成绩表。先预览再确认导入；完整成绩单用于查看，不作为此处的导入模板。
-        </p>
-        <div className="mt-3 flex flex-wrap gap-2">
-          <input
+        <div className="mt-3 space-y-3">
+          <FileDropzone
             key={fileInputVersion}
-            aria-label="选择外部成绩文件"
-            disabled={busy}
-            type="file"
             accept=".xls,.xlsx"
-            onChange={(event) => {
-              setFile(event.target.files?.[0] ?? null);
+            ariaLabel="选择外部成绩文件"
+            buttonLabel="选择成绩表"
+            compact
+            description="支持 .xls、.xlsx 成绩模板文件，可拖拽到此区域或点击选择。"
+            disabled={busy}
+            onFilesSelected={(files) => {
+              setFile(files[0] ?? null);
               setPreview(null);
             }}
+            selectedSummary={file?.name ?? null}
+            title="将外部成绩 Excel 文件拖拽到此处，或点击选择"
           />
-          <button
-            disabled={busy || !file}
-            className="rounded-md border px-3 py-2 text-sm"
-            onClick={() => void upload()}
-          >
-            上传并预览
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              disabled={busy || !file}
+              className="rounded-[8px] border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              onClick={() => void upload()}
+              type="button"
+            >
+              上传并预览
+            </button>
+            <a
+              className="inline-flex items-center gap-2 rounded-[8px] px-2.5 py-2 text-sm text-sky-700 hover:bg-sky-50"
+              href={`/api/teacher/gradebooks/${gradebookId}/import-template`}
+            >
+              <Download size={16} />
+              下载导入模板
+            </a>
+          </div>
         </div>
         {preview ? (
           <div className="mt-4 rounded-lg bg-sky-50/70 p-4 text-sm">

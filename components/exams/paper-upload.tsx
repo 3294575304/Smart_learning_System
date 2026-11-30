@@ -1,5 +1,6 @@
 "use client";
 
+import { FileDropzone } from "@/components/ui/file-dropzone";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, CheckCircle2, Upload } from "lucide-react";
@@ -145,27 +146,29 @@ export function PaperUpload({
             ))}
           </select>
         </label>
-        <label className="grid min-w-0 gap-1.5 text-sm font-medium">
-          试卷文件
-          <input
+        <div className="grid min-w-0 gap-1.5 text-sm font-medium">
+          <span>试卷文件</span>
+          <FileDropzone
             accept=".doc,.docx,.pdf,.txt,.json"
-            aria-describedby="exam-upload-formats"
-            className="border-border file:bg-brand/10 file:text-brand-strong focus-visible:outline-brand min-h-10 w-full min-w-0 rounded-lg border text-sm file:me-3 file:min-h-10 file:border-0 file:px-3 file:font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
+            ariaLabel="试卷文件"
+            buttonLabel="选择试卷"
+            compact
+            description="支持 PDF、DOCX、DOC、TXT 和 JSON，单文件建议不超过 50 MB。含图题的旧 DOC 请转为 DOCX 或 PDF。"
             disabled={busy}
-            type="file"
-            onChange={(event) => {
-              setFile(event.target.files?.[0] ?? null);
+            onFilesSelected={(files) => {
+              setFile(files[0] ?? null);
               setError("");
               setCreated(null);
             }}
+            selectedSummary={
+              file
+                ? `${file.name}（${(file.size / 1024 / 1024).toFixed(1)} MB）`
+                : null
+            }
+            title="将试卷文件拖拽到此处，或点击选择文件"
           />
-        </label>
-        {file && (
-          <p className="text-muted-foreground text-xs">
-            已选：{file.name}（{(file.size / 1024 / 1024).toFixed(1)} MB）
-          </p>
-        )}
-        <p id="exam-upload-formats" className="text-muted-foreground text-sm">
+        </div>
+        <p id="exam-upload-formats" className="sr-only">
           支持 PDF、DOCX、DOC、TXT 和 JSON，单文件建议不超过 50 MB。含图题的旧
           DOC 请转为 DOCX 或 PDF。
         </p>

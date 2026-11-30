@@ -1,8 +1,10 @@
 import { Role } from "@prisma/client";
+import { School } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { CourseCheckInWorkspace } from "@/components/courses/course-check-in-workspace";
+import { EmptyState } from "@/components/dashboard/empty-state";
 import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { ResourceNotFoundError } from "@/services/auth/policy";
@@ -39,7 +41,7 @@ export default async function CourseCheckInPage({
   if (requestedClassroomId && !classroom) notFound();
 
   return (
-    <section className="space-y-6">
+    <section className="w-full min-w-0 space-y-5">
       <PageHeader
         title="课堂签到"
         description={`${course.name}${classroom ? ` · ${classroom.name}` : ""} · 发布签到并查看本次签到。`}
@@ -56,15 +58,19 @@ export default async function CourseCheckInPage({
           classroom={{ id: classroom.id, name: classroom.name }}
         />
       ) : (
-        <div className="rounded-xl border border-dashed bg-white p-8 text-center text-sm text-slate-600">
-          <p>请先创建课程班级，再发布签到。</p>
-          <Link
-            className="mt-3 inline-block text-sky-700 underline"
-            href={`/teacher/courses/${parsed.data}/classrooms`}
-          >
-            返回课程班级
-          </Link>
-        </div>
+        <EmptyState
+          action={
+            <Link
+              className="tt-btn"
+              href={`/teacher/courses/${parsed.data}/classrooms`}
+            >
+              前往课程班级
+            </Link>
+          }
+          description="请先为课程创建一个开课班级，再发起课堂签到。"
+          icon={School}
+          title="暂无授课中的班级"
+        />
       )}
     </section>
   );

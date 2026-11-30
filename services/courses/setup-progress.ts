@@ -47,18 +47,7 @@ export interface CourseSetupInput {
 export function buildCourseSetupProgress(input: CourseSetupInput) {
   const base = `/teacher/courses/${input.courseId}`;
   const { syllabus, publishedSyllabus, graph, assessment } = input;
-  const steps: CourseSetupStep[] = [
-    {
-      id: "classrooms",
-      title: "创建课程班级",
-      state: input.activeClassroomCount > 0 ? "complete" : "pending",
-      detail: input.activeClassroomCount
-        ? `已有 ${input.activeClassroomCount} 个开课班级。`
-        : "请先创建课程班级，可逐班导入名单并开展教学任务。",
-      href: `${base}/classrooms`,
-      action: "创建班级",
-    },
-  ];
+  const steps: CourseSetupStep[] = [];
 
   const syllabusStep: CourseSetupStep = {
     id: "syllabus",
@@ -97,6 +86,38 @@ export function buildCourseSetupProgress(input: CourseSetupInput) {
   }
   steps.push(syllabusStep);
 
+  steps.push({
+    id: "classrooms",
+    title: "创建课程班级",
+    state: input.activeClassroomCount > 0 ? "complete" : "pending",
+    detail: input.activeClassroomCount
+      ? `已有 ${input.activeClassroomCount} 个开课班级。`
+      : "请先创建课程班级（或在「班级管理」中关联已有班级），即可按班导入名单并开展教学任务。",
+    href: `${base}/classrooms`,
+    action: input.activeClassroomCount > 0 ? "管理班级" : "创建班级",
+  });
+
+  steps.push({
+    id: "assessment",
+    title: "确认成绩构成",
+    state: assessment
+      ? assessment.sourcePublishedSyllabusStructureId !== null &&
+        assessment.sourcePublishedSyllabusStructureId !== publishedSyllabus?.id
+        ? "attention"
+        : "complete"
+      : publishedSyllabus
+        ? "pending"
+        : "blocked",
+    detail: assessment
+      ? assessment.sourcePublishedSyllabusStructureId !== null &&
+        assessment.sourcePublishedSyllabusStructureId !== publishedSyllabus?.id
+        ? "考核方案仍引用旧版大纲，请核对成绩项目、权重和课程目标后重新确认。"
+        : `正式考核方案第 ${assessment.versionNumber} 版已发布，可进入成绩台账。`
+      : "审核成绩项目与权重后发布考核方案，发布前须确保权重合计为 100%。",
+    href: `${base}/assessment-scheme`,
+    action: "查看考核方案",
+  });
+
   const graphStep: CourseSetupStep = {
     id: "graph",
     title: "审核并发布知识图谱",
@@ -127,30 +148,18 @@ export function buildCourseSetupProgress(input: CourseSetupInput) {
   }
   steps.push(graphStep);
 
-  steps.push({
-    id: "assessment",
-    title: "确认成绩构成",
-    state: assessment
-      ? assessment.sourcePublishedSyllabusStructureId !== null &&
-        assessment.sourcePublishedSyllabusStructureId !== publishedSyllabus?.id
-        ? "attention"
-        : "complete"
-      : publishedSyllabus
-        ? "pending"
-        : "blocked",
-    detail: assessment
-      ? assessment.sourcePublishedSyllabusStructureId !== null &&
-        assessment.sourcePublishedSyllabusStructureId !== publishedSyllabus?.id
-        ? "考核方案仍引用旧版大纲，请核对成绩项目、权重和课程目标后重新确认。"
-        : `正式考核方案第 ${assessment.versionNumber} 版已发布，可进入成绩台账。`
-      : "审核成绩项目与权重后发布考核方案，发布前须确保权重合计为 100%。",
-    href: `${base}/assessment-scheme`,
-    action: "查看考核方案",
-  });
-
   const completedCount = steps.filter(
     (step) => step.state === "complete",
   ).length;
+  const hasCompleteFoundationHistory =
+    input.activeClassroomCount > 0 &&
+    Boolean(publishedSyllabus) &&
+    Boolean(graph) &&
+    Boolean(assessment);
+  const needsInitialOnboarding =
+    input.status !== "ARCHIVED" &&
+    completedCount < steps.length &&
+    !hasCompleteFoundationHistory;
   const nextStep =
     input.status === "ARCHIVED"
       ? null
@@ -165,6 +174,7 @@ export function buildCourseSetupProgress(input: CourseSetupInput) {
     totalCount: steps.length,
     percentage: Math.round((completedCount / steps.length) * 100),
     nextStep,
+    needsInitialOnboarding,
     archived: input.status === "ARCHIVED",
     activeStudentCount: input.activeStudentCount,
   };

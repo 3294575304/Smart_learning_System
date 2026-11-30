@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import type { AdminCourseCategory } from "@/components/admin/question-course-category-manager";
 import { requestApi } from "@/components/courses/request-api";
+import { FileDropzone } from "@/components/ui/file-dropzone";
 import { normalizeCourseNo } from "@/lib/course-no";
 import type {
   CourseCategoryImportAction,
@@ -375,24 +376,24 @@ export function CourseCategoryImportDialog({
 
       {step === "upload" ? (
         <form className="mt-5 space-y-4" onSubmit={identify}>
-          <label className="block space-y-1">
+          <div className="space-y-1.5">
             <span className="text-sm font-medium">教学计划表</span>
-            <input
-              accept=".xls,.xlsx,.csv"
-              className="block w-full rounded-md border px-3 py-2 text-sm"
-              disabled={busy}
+            <FileDropzone
               key={uploadKey}
-              onChange={(event) => {
-                setFile(event.target.files?.[0] ?? null);
+              accept=".xls,.xlsx,.csv"
+              ariaLabel="上传教学计划表"
+              buttonLabel="选择计划表"
+              compact
+              description="支持 .xls、.xlsx、.csv，单个文件不超过 5 MB。表格需包含「课程名称」与「课程号」列。"
+              disabled={busy}
+              onFilesSelected={(files) => {
+                setFile(files[0] ?? null);
                 setError(null);
               }}
-              type="file"
+              selectedSummary={file?.name ?? null}
+              title="将教学计划表拖拽到此处，或点击选择文件"
             />
-          </label>
-          <p className="text-muted-foreground text-xs leading-5">
-            支持 .xls、.xlsx、.csv，单个文件不超过 5
-            MB。表格需要包含「课程名称」与「课程号」列；识别后可在下一步逐行修改。
-          </p>
+          </div>
           <div className="flex flex-wrap items-center gap-3">
             <button
               className="bg-brand hover:bg-brand-strong min-h-11 rounded-lg px-4 text-sm font-medium text-white disabled:opacity-60"

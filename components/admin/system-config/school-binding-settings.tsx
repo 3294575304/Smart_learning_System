@@ -2,17 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import Image from "next/image";
-import {
-  useEffect,
-  useRef,
-  useState,
-  type ChangeEvent,
-  type FormEvent,
-} from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
 import { requestAdminApi } from "@/components/admin/request-api";
 import { ProvinceSelect } from "@/components/admin/system-config/province-select";
 import { SchoolIdentity } from "@/components/dashboard/school-identity";
+import { FileDropzone } from "@/components/ui/file-dropzone";
 import { MAX_SCHOOL_LOGO_BYTES } from "@/services/schools/constants";
 import type { AdminSchoolBindingView } from "@/services/schools/service";
 
@@ -22,8 +17,6 @@ export function SchoolBindingSettings({
   initialSchool: AdminSchoolBindingView;
 }) {
   const router = useRouter();
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const nameImageInputRef = useRef<HTMLInputElement>(null);
   const [school, setSchool] = useState(initialSchool);
   const [provinceCode, setProvinceCode] = useState(
     initialSchool.provinceCode ?? "",
@@ -82,22 +75,18 @@ export function SchoolBindingSettings({
     return () => window.removeEventListener("beforeunload", beforeUnload);
   }, [dirty]);
 
-  function handleLogoChange(event: ChangeEvent<HTMLInputElement>) {
-    const selected = event.target.files?.[0] ?? null;
+  function handleLogoFile(selected: File | null) {
     if (selected && selected.size > MAX_SCHOOL_LOGO_BYTES) {
       setFeedback({ type: "error", message: "校徽图片不能超过 2 MB。" });
-      event.target.value = "";
       return;
     }
     setFeedback(null);
     setLogoFile(selected);
   }
 
-  function handleNameImageChange(event: ChangeEvent<HTMLInputElement>) {
-    const selected = event.target.files?.[0] ?? null;
+  function handleNameImageFile(selected: File | null) {
     if (selected && selected.size > MAX_SCHOOL_LOGO_BYTES) {
       setFeedback({ type: "error", message: "校名图片不能超过 2 MB。" });
-      event.target.value = "";
       return;
     }
     setFeedback(null);
@@ -128,8 +117,6 @@ export function SchoolBindingSettings({
     setProvinceCode(result.data.provinceCode ?? "");
     setLogoFile(null);
     setNameImageFile(null);
-    if (fileInputRef.current) fileInputRef.current.value = "";
-    if (nameImageInputRef.current) nameImageInputRef.current.value = "";
     setFeedback({
       type: "success",
       message: "学校信息已保存，校徽和校名图片已自动适配顶部显示比例。",
@@ -206,28 +193,19 @@ export function SchoolBindingSettings({
                   未上传校名题字图片
                 </span>
               )}
-              <div>
-                <input
+              <div className="min-w-[240px] flex-1">
+                <FileDropzone
                   accept="image/png,image/jpeg,image/webp"
-                  aria-label="上传学校校名题字图片"
-                  className="sr-only"
+                  ariaLabel="上传学校校名题字图片"
+                  buttonLabel={nameImageFile ? "更换校名图片" : "上传校名图片"}
+                  compact
                   id="admin-school-name-image"
-                  onChange={handleNameImageChange}
-                  ref={nameImageInputRef}
-                  type="file"
+                  onFilesSelected={(files) =>
+                    handleNameImageFile(files[0] ?? null)
+                  }
+                  selectedSummary={nameImageFile?.name ?? null}
+                  title="将校名图片拖拽到此处，或点击选择"
                 />
-                <button
-                  className="rounded-md border px-3 py-2 text-sm font-medium transition hover:bg-slate-50"
-                  onClick={() => nameImageInputRef.current?.click()}
-                  type="button"
-                >
-                  {nameImageFile ? "更换校名图片" : "上传校名图片"}
-                </button>
-                {nameImageFile ? (
-                  <p className="text-muted-foreground mt-1 max-w-64 truncate text-xs">
-                    {nameImageFile.name}
-                  </p>
-                ) : null}
               </div>
             </div>
           </div>
@@ -254,27 +232,17 @@ export function SchoolBindingSettings({
                   暂无
                 </span>
               )}
-              <div>
-                <input
+              <div className="min-w-[240px] flex-1">
+                <FileDropzone
                   accept="image/png,image/jpeg,image/webp"
-                  className="sr-only"
+                  ariaLabel="上传学校校徽"
+                  buttonLabel={logoFile ? "更换校徽" : "上传校徽"}
+                  compact
                   id="admin-school-logo"
-                  onChange={handleLogoChange}
-                  ref={fileInputRef}
-                  type="file"
+                  onFilesSelected={(files) => handleLogoFile(files[0] ?? null)}
+                  selectedSummary={logoFile?.name ?? null}
+                  title="将校徽图片拖拽到此处，或点击选择"
                 />
-                <button
-                  className="rounded-md border px-3 py-2 text-sm font-medium transition hover:bg-slate-50"
-                  onClick={() => fileInputRef.current?.click()}
-                  type="button"
-                >
-                  {logoFile ? "更换校徽" : "上传校徽"}
-                </button>
-                {logoFile ? (
-                  <p className="text-muted-foreground mt-1 max-w-64 truncate text-xs">
-                    {logoFile.name}
-                  </p>
-                ) : null}
               </div>
             </div>
           </div>

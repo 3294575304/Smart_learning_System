@@ -37,6 +37,7 @@ export async function POST(request: Request) {
       grade instanceof File ? grade : null,
       survey instanceof File ? survey : null,
       auditRequestContext(request),
+      form.get("regenerate") === "true",
     );
     if (queued.shouldExecute) scheduleBackgroundWorkerWakeup();
     return apiSuccess(queued, queued.reused ? 200 : 202);

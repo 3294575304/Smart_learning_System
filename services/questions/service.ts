@@ -473,7 +473,9 @@ export async function listTeacherQuestions(
   const where: Prisma.QuestionWhereInput = {
     ...teacherQuestionAccessWhere(teacherId),
     deletedAt: null,
-    status: { in: [QuestionStatus.ACTIVE, QuestionStatus.DRAFT] },
+    status: query.status
+      ? query.status
+      : { in: [QuestionStatus.ACTIVE, QuestionStatus.DRAFT] },
     isAssignmentOnly: false,
     ...((courseQuestionCategoryId ?? query.categoryId)
       ? { questionCategoryId: courseQuestionCategoryId ?? query.categoryId }

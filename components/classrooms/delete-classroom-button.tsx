@@ -11,10 +11,14 @@ export function DeleteClassroomButton({
   classroomId,
   onDeleted,
   menu = false,
+  compact = false,
+  classroomName,
 }: {
   classroomId: string;
   onDeleted?: (id: string) => void;
   menu?: boolean;
+  compact?: boolean;
+  classroomName?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [preview, setPreview] = useState<ClassroomDeletionPreview | null>(null);
@@ -78,19 +82,23 @@ export function DeleteClassroomButton({
     <>
       <button
         type="button"
+        aria-label={classroomName ? `删除班级：${classroomName}` : "删除班级"}
+        title="删除班级"
         onClick={() => {
           setOpen(true);
           setReason("");
           setDone(false);
         }}
         className={
-          menu
-            ? "flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-rose-700 hover:bg-rose-50 focus-visible:outline-2 focus-visible:outline-rose-600"
-            : "inline-flex h-10 items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 text-sm font-medium text-rose-700 hover:bg-rose-100 focus-visible:outline-2 focus-visible:outline-rose-600"
+          compact
+            ? "inline-flex size-8 shrink-0 items-center justify-center rounded-lg border border-transparent text-slate-400 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 focus-visible:outline-2 focus-visible:outline-rose-600"
+            : menu
+              ? "flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-rose-700 hover:bg-rose-50 focus-visible:outline-2 focus-visible:outline-rose-600"
+              : "inline-flex h-10 items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 text-sm font-medium text-rose-700 hover:bg-rose-100 focus-visible:outline-2 focus-visible:outline-rose-600"
         }
       >
         <Trash2 aria-hidden="true" className="size-4" />
-        删除班级
+        {compact ? <span className="sr-only">删除班级</span> : "删除班级"}
       </button>
       {open && (
         <EditorDialog

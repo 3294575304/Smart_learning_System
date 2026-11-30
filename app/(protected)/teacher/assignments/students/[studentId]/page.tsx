@@ -11,6 +11,9 @@ import {
   studentFilterLabels,
   teacherStudentDetailQuerySchema,
 } from "@/services/assignments/student-query";
+import { SearchX } from "lucide-react";
+import { EmptyState } from "@/components/dashboard/empty-state";
+import { PageHeader } from "@/components/dashboard/page-header";
 import { PageIndex } from "@/components/dashboard/page-index";
 import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
 
@@ -58,21 +61,21 @@ export default async function StudentAssignmentsPage({
     PUBLISHED: "成绩已发布",
   };
   return (
-    <section className="min-w-0 space-y-5">
+    <section className="w-full min-w-0 space-y-5">
       <AssignmentStateRefresh renderedAt={Date.now()} />
-      <TeacherBackLink href={returnTo}>返回学生查询</TeacherBackLink>
-      <header>
-        <h1 className="text-2xl font-semibold">{data.name}的作业</h1>
-        <p className="mt-2 text-sm text-slate-500">
-          学号：{data.studentNo ?? "未设置"} · {data.classroomName} ·{" "}
-          {query.section === "ALL"
+      <PageHeader
+        actions={
+          <TeacherBackLink href={returnTo}>返回学生查询</TeacherBackLink>
+        }
+        description={`学号：${data.studentNo ?? "未设置"} · ${data.classroomName} · ${
+          query.section === "ALL"
             ? "全部已开放作业"
             : query.section === "CURRENT"
               ? "当前作业"
-              : "历史作业"}
-          {!data.active ? " · 历史成员，仅展示已有作答" : ""}
-        </p>
-      </header>
+              : "历史作业"
+        }${!data.active ? " · 历史成员，仅展示已有作答" : ""}`}
+        title={`${data.name}的作业`}
+      />
       <form className="grid gap-3 rounded-xl border bg-white p-4 sm:grid-cols-[minmax(0,1fr)_11rem_auto] sm:items-end">
         <input type="hidden" name="classroomId" value={query.classroomId} />
         <input type="hidden" name="section" value={query.section} />
@@ -123,12 +126,22 @@ export default async function StudentAssignmentsPage({
           : "历史成员不推测应交、缺交或完成率，不新增批改权限。"}
       </p>
       {!data.items.length ? (
-        <div className="rounded-xl border border-dashed bg-white p-8 text-center text-slate-500">
-          当前条件下没有作业，请调整筛选。
-        </div>
+        <EmptyState
+          action={
+            <a
+              className="tt-btn-line"
+              href={`/teacher/assignments/students/${id.data}?${new URLSearchParams({ classroomId: query.classroomId, section: query.section, returnTo, ...(query.courseId ? { courseId: query.courseId } : {}) })}`}
+            >
+              清除筛选条件
+            </a>
+          }
+          description="当前筛选条件下没有作业记录，可调整关键词或提交状态重新查看。"
+          icon={SearchX}
+          title="暂无符合条件的作业"
+        />
       ) : (
-        <div className="overflow-x-auto rounded-xl border bg-white">
-          <table className="w-full min-w-[820px] text-left text-sm">
+        <div className="bg-card overflow-x-auto rounded-xl border border-slate-200">
+          <table className="tt-sticky-table w-full min-w-[820px] text-left text-sm">
             <thead className="border-b bg-slate-50">
               <tr>
                 {[

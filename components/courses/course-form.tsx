@@ -39,6 +39,7 @@ interface EditCourseFormProps {
   templates: TeacherCourseTemplateOption[];
   categories: QuestionCategoryOption[];
   defaultValues: UpdateCourseInput;
+  onSaved?: () => void;
 }
 
 type Props = CreateCourseFormProps | EditCourseFormProps;
@@ -321,6 +322,7 @@ function EditCourseForm({
   templates,
   categories,
   defaultValues,
+  onSaved,
 }: EditCourseFormProps) {
   const router = useRouter();
   const [serverError, setServerError] = useState<string | null>(null);
@@ -385,6 +387,7 @@ function EditCourseForm({
     }
 
     router.refresh();
+    onSaved?.();
   });
 
   return (

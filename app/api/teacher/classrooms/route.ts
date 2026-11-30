@@ -3,6 +3,7 @@ import { Role } from "@prisma/client";
 import { classroomApiError } from "@/lib/classroom-api";
 import { apiError, apiSuccess } from "@/lib/api-response";
 import { definedFieldErrors } from "@/lib/zod-errors";
+import { auditRequestContext } from "@/services/audit/request-context";
 import { requireAuthenticatedUser } from "@/services/auth/authorization";
 import { createClassroomSchema } from "@/services/classrooms/schemas";
 import {
@@ -33,7 +34,11 @@ export async function POST(request: Request) {
 
   try {
     const teacher = await requireAuthenticatedUser([Role.TEACHER]);
-    const classroom = await createClassroom(teacher.id, parsed.data);
+    const classroom = await createClassroom(
+      teacher.id,
+      parsed.data,
+      auditRequestContext(request),
+    );
     return apiSuccess(classroom, 201);
   } catch (error: unknown) {
     return classroomApiError(error);

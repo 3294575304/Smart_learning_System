@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { generateJoinCode } from "@/services/classrooms/join-code";
 import {
+  bindClassroomCourseSchema,
   createClassroomSchema,
   dissolveClassroomSchema,
   joinClassroomSchema,
@@ -98,4 +99,42 @@ test("系统邀请码使用固定长度且排除易混淆字符", () => {
   for (let index = 0; index < 100; index += 1) {
     assert.match(generateJoinCode(), /^[A-HJ-NP-Z2-9]{8}$/);
   }
+});
+
+test("班级创建与关联课程校验可选 CUID 与清空解绑", () => {
+  const validCourseId = "cm00000000000000000000001";
+  assert.equal(
+    createClassroomSchema.parse({
+      name: "新班级",
+      description: "",
+      allowStudentLeave: false,
+      courseId: validCourseId,
+    }).courseId,
+    validCourseId,
+  );
+  assert.equal(
+    createClassroomSchema.parse({
+      name: "新班级",
+      description: "",
+      allowStudentLeave: false,
+      courseId: "",
+    }).courseId,
+    null,
+  );
+  assert.equal(
+    createClassroomSchema.safeParse({
+      name: "新班级",
+      description: "",
+      allowStudentLeave: false,
+      courseId: "not-a-cuid",
+    }).success,
+    false,
+  );
+  assert.deepEqual(bindClassroomCourseSchema.parse({ courseId: "" }), {
+    courseId: null,
+  });
+  assert.deepEqual(
+    bindClassroomCourseSchema.parse({ courseId: validCourseId }),
+    { courseId: validCourseId },
+  );
 });

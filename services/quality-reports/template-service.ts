@@ -20,6 +20,23 @@ import {
   type TemplateSnapshot,
 } from "./template-schema";
 
+type TemplateManifest = ReturnType<typeof templateManifestSchema.parse>;
+
+/** 解析规则升级后，让同文件的历史记录也用上新的填写位置。 */
+async function refreshTemplateManifest(id: string, manifest: TemplateManifest) {
+  const record = await prisma.courseFileVersion.findUnique({
+    where: { id },
+    select: { metadata: true },
+  });
+  const current = record?.metadata as { slots?: unknown } | null;
+  if (JSON.stringify(current?.slots ?? null) === JSON.stringify(manifest.slots))
+    return;
+  await prisma.courseFileVersion.update({
+    where: { id },
+    data: { metadata: manifest as Prisma.InputJsonValue },
+  });
+}
+
 async function owned(teacherId: string, courseId: string | null) {
   if (courseId === null) return;
   const course = await prisma.course.findFirst({
@@ -90,7 +107,12 @@ export async function uploadReportTemplate(
     },
     select: { id: true },
   });
-  if (existing) return { id: existing.id, reused: true };
+  if (existing) {
+    // 同一个文件重复上传时也要用最新的解析结果：解析规则升级后（新增封面标签、
+    // 正文段落、结构化表格识别），旧的 metadata 会让用户看到过期位置。
+    await refreshTemplateManifest(existing.id, manifest);
+    return { id: existing.id, reused: true };
+  }
   const storage = getStorageService(),
     storageKey = courseId
       ? `courses/${courseId}/report-templates/${randomUUID()}.docx`

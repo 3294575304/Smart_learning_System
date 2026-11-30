@@ -83,6 +83,7 @@ const teacherCourseClassroomSelect = Prisma.validator<Prisma.ClassroomSelect>()(
     id: true,
     name: true,
     description: true,
+    joinCode: true,
     status: true,
     allowStudentLeave: true,
     createdAt: true,

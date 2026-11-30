@@ -3,11 +3,12 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { StudentImportOperationError } from "@/services/student-imports/errors";
-import { parseSpreadsheetWorkbook } from "@/services/student-imports/spreadsheet-parser";
+import { parseSpreadsheetWorkbook, parsedRowValues } from "@/services/student-imports/spreadsheet-parser";
 import {
   buildCsvFixture,
   buildXlsFixture,
   buildXlsxFixture,
+  buildZipFixture,
   officialStudentRosterHeaders,
 } from "../helpers/student-import-fixtures";
 
@@ -169,4 +170,70 @@ test("解析器拒绝不可解析的工作簿内容", () => {
     () => parseSpreadsheetWorkbook("csv", Buffer.from([0x61, 0x00, 0x62])),
     StudentImportOperationError,
   );
+});
+
+test("Excel/WPS 另存产生的反斜杠目录条目不会被判成非法路径", () => {
+  // 用户在 Excel 里「另存为/建立副本」后，zip 里会出现 `xl\worksheets/` 这类目录条目。
+  const workbook = parseSpreadsheetWorkbook(
+    "xlsx",
+    buildXlsxFixture(
+      [{ name: "问卷汇总", headers: officialStudentRosterHeaders, rows: rosterRows }],
+      { windowsStyleDirectories: true },
+    ),
+  );
+  assert.equal(workbook.sheets[0]?.name, "问卷汇总");
+  assert.equal(workbook.sheets[0]?.rows.length, rosterRows.length + 1);
+});
+
+test("解析器仍然拒绝越界路径（zip slip）", () => {
+  const buffer = buildZipFixture([
+    { name: "xl/workbook.xml", data: Buffer.from("<workbook/>", "utf8") },
+    { name: "..\\evil.xml", data: Buffer.from("<evil/>", "utf8") },
+  ]);
+  assert.throws(
+    () => parseSpreadsheetWorkbook("xlsx", buffer),
+    (error: unknown) =>
+      error instanceof StudentImportOperationError &&
+      error.message.includes("非法路径"),
+  );
+});
+
+test("Excel 省略空白单元格时列号仍然对齐", () => {
+  // 真实案例：问卷「指标编码」留空，Excel 另存后直接丢掉那一格，
+  // 按数组下标取值会把「量表均值」当成「样本数」。
+  const buffer = buildXlsxFixture(
+    [
+      {
+        name: "问卷汇总",
+        headers: ["指标类型", "指标编码", "指标名称", "样本数", "量表均值"],
+        rows: [
+          ["总体", "", "课程总体满意度", "11", "4.18"],
+          ["维度", "DIM-1", "教学内容", "11", "4.18"],
+        ],
+      },
+    ],
+    { omitBlankCells: true, windowsStyleDirectories: true },
+  );
+  const sheet = parseSpreadsheetWorkbook("xlsx", buffer).sheets[0]!;
+  assert.deepEqual(parsedRowValues(sheet.rows[0]!), [
+    "指标类型",
+    "指标编码",
+    "指标名称",
+    "样本数",
+    "量表均值",
+  ]);
+  assert.deepEqual(parsedRowValues(sheet.rows[1]!), [
+    "总体",
+    "",
+    "课程总体满意度",
+    "11",
+    "4.18",
+  ]);
+  assert.deepEqual(parsedRowValues(sheet.rows[2]!), [
+    "维度",
+    "DIM-1",
+    "教学内容",
+    "11",
+    "4.18",
+  ]);
 });

@@ -24,7 +24,7 @@ function visiblePageNumbers(page: number, totalPages: number): number[] {
 }
 
 const iconLinkClassName =
-  "inline-flex size-9 shrink-0 items-center justify-center rounded-md border border-gray-200 bg-white text-gray-700 transition hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500";
+  "inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition hover:border-sky-300 hover:bg-sky-50/70 hover:text-sky-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500";
 
 export function PageIndex({
   page,
@@ -46,7 +46,7 @@ export function PageIndex({
       className="flex flex-wrap items-center justify-center gap-1.5"
     >
       {summary ? (
-        <span className="mr-2 text-sm text-gray-500">{summary}</span>
+        <span className="mr-2 text-sm text-slate-500">{summary}</span>
       ) : null}
       {page > 1 ? (
         <PaginationLink
@@ -68,7 +68,7 @@ export function PageIndex({
             {hasGap ? (
               <span
                 aria-hidden="true"
-                className="inline-flex size-9 items-center justify-center text-sm text-gray-400"
+                className="inline-flex size-9 items-center justify-center text-sm text-slate-400"
               >
                 …
               </span>
@@ -76,10 +76,10 @@ export function PageIndex({
             <PaginationLink
               aria-current={pageNumber === page ? "page" : undefined}
               aria-label={`第 ${pageNumber} 页`}
-              className={`inline-flex size-9 shrink-0 items-center justify-center rounded-md border text-sm font-medium transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
+              className={`inline-flex size-9 shrink-0 items-center justify-center rounded-lg border text-sm font-medium tabular-nums transition focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:outline-none ${
                 pageNumber === page
-                  ? "border-sky-600 bg-sky-700 text-white"
-                  : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
+                  ? "border-sky-700 bg-sky-700 text-white"
+                  : "border-slate-200 bg-white text-slate-700 hover:border-sky-300 hover:bg-sky-50/70 hover:text-sky-800"
               }`}
               href={hrefForPage(pageNumber)}
             >

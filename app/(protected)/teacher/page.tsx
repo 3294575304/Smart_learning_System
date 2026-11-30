@@ -7,6 +7,7 @@ import { EmptyState } from "@/components/dashboard/empty-state";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { TeacherWorkspaceScope } from "@/components/dashboard/teacher-workspace-scope";
 import { TeacherWorkspaceCards } from "@/components/dashboard/teacher-workspace-cards";
+import { withTeacherReturnOrigin } from "@/lib/teacher-return-origin";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import { ResourceNotFoundError } from "@/services/auth/policy";
 import { getTeacherDashboard } from "@/services/dashboard/teacher-dashboard";
@@ -32,7 +33,7 @@ export default async function TeacherPage({ searchParams }: Props) {
   const workspace = dashboard.workspace;
   if (!workspace)
     return (
-      <section className="space-y-5">
+      <section className="w-full min-w-0 space-y-5">
         <PageHeader
           title="课程工作台"
           description="选择课程，集中处理教学事项与查看班级学情。"
@@ -42,7 +43,7 @@ export default async function TeacherPage({ searchParams }: Props) {
           title="先建立一门课程"
           description="创建课程班级后，工作台会展示该课程的待办和知识掌握情况。"
           action={
-            <Link className="text-sky-700 underline" href="/teacher/courses">
+            <Link className="tt-btn" href="/teacher/courses">
               进入课程管理
             </Link>
           }
@@ -53,15 +54,13 @@ export default async function TeacherPage({ searchParams }: Props) {
   // Keep deadline labels identical during SSR and the client's first render.
   const renderedAt = Date.now();
   return (
-    <section className="teacher-dashboard space-y-4">
+    <section className="teacher-dashboard w-full min-w-0 space-y-5">
       <header
-        className={`${styles.toolbar} grid items-center gap-4 border p-4 lg:grid-cols-[minmax(0,1fr)_auto]`}
+        className={`${styles.toolbar} grid items-end gap-4 border p-4 lg:grid-cols-[minmax(0,1fr)_auto]`}
       >
         <div className="min-w-0">
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">
-            课程工作台
-          </h1>
-          <p className="mt-1 text-xs leading-5 text-slate-500">
+          <h1 className="tt-h1">课程工作台</h1>
+          <p className="tt-sub">
             {teacher.displayName}，查看学情与处理当前课程教学事项。
           </p>
         </div>
@@ -74,11 +73,14 @@ export default async function TeacherPage({ searchParams }: Props) {
             courseId={workspace.course.id}
           />
           <Link
-            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-sky-200 px-3 py-2 text-sm font-medium text-sky-700 hover:bg-sky-50"
-            href={base}
+            className="tt-btn-line"
+            href={withTeacherReturnOrigin(base, {
+              type: "workbench",
+              courseId: workspace.course.id,
+            })}
           >
             课程详情
-            <ArrowRight aria-hidden="true" className="size-4" />
+            <ArrowRight aria-hidden="true" className="size-3.5" />
           </Link>
         </section>
       </header>

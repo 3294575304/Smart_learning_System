@@ -1,6 +1,8 @@
 import Link from "next/link";
-import { FilePenLine } from "lucide-react";
+import { FilePenLine, School } from "lucide-react";
 import { getRecentAssignmentDrafts } from "@/services/assignments/creation-context";
+import { EmptyState } from "@/components/dashboard/empty-state";
+import { PageHeader } from "@/components/dashboard/page-header";
 import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
 import { Role } from "@prisma/client";
 import { notFound } from "next/navigation";
@@ -31,36 +33,41 @@ export default async function NewAssignmentPage({
     : null;
   if (classroomId && !selectedClassroom) notFound();
   return (
-    <section className="space-y-5">
-      <header className="workspace-page-header flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0 space-y-1">
-          {!selectedClassroom?.courseId && (
-            <TeacherBackLink href="/teacher/assignments">
-              返回作业管理
-            </TeacherBackLink>
-          )}
-          <h1 className="mt-1">创建作业</h1>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            className="border-border bg-card text-brand-strong hover:bg-muted inline-flex min-h-11 items-center rounded-lg border px-4 py-2 text-sm font-medium"
-            href={`/teacher/assignments?status=DRAFT${selectedClassroom ? `&classroomId=${selectedClassroom.id}` : ""}`}
-          >
-            草稿管理
-          </Link>
-          {selectedClassroom?.courseId && (
-            <TeacherBackLink
-              href={`/teacher/courses/${selectedClassroom.courseId}`}
+    <section className="w-full min-w-0 space-y-5">
+      <PageHeader
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              className="tt-btn-line"
+              href={`/teacher/assignments?status=DRAFT${selectedClassroom ? `&classroomId=${selectedClassroom.id}` : ""}`}
             >
-              返回课程
+              草稿管理
+            </Link>
+            <TeacherBackLink
+              href={
+                selectedClassroom?.courseId
+                  ? `/teacher/courses/${selectedClassroom.courseId}`
+                  : "/teacher/assignments"
+              }
+            >
+              {selectedClassroom?.courseId ? "返回课程" : "返回作业管理"}
             </TeacherBackLink>
-          )}
-        </div>
-      </header>
+          </div>
+        }
+        description="选择教学班与题目组建作业，可保存草稿或直接发布给学生。"
+        title="创建作业"
+      />
       {options.classrooms.length === 0 ? (
-        <div className="rounded-xl border border-dashed p-10 text-center text-gray-500">
-          请先创建一个有效班级，再创建作业。
-        </div>
+        <EmptyState
+          action={
+            <Link className="tt-btn" href="/teacher/classrooms">
+              前往班级管理
+            </Link>
+          }
+          description="请先创建一个有效教学班，再为班级创建并发布作业。"
+          icon={School}
+          title="暂无可用班级"
+        />
       ) : (
         <>
           {recentDrafts.length > 0 && (

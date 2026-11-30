@@ -10,15 +10,27 @@ import {
   type CreateClassroomData,
   type CreateClassroomInput,
 } from "@/services/classrooms/schemas";
+import type { ClassroomBindableCourseOption } from "@/services/classrooms/service";
 import { requestApi } from "@/components/classrooms/request-api";
 
 interface ClassroomFormProps {
   mode: "create" | "edit";
   classroomId?: string;
   defaultValues?: CreateClassroomInput;
+  courses?: ClassroomBindableCourseOption[];
+  currentCourse?: { id: string; name: string; term?: string } | null;
+  canChangeCourse?: boolean;
+  courseLockReason?: string | null;
+  embedded?: boolean;
+  onSaved?: () => void;
 }
 
-const formFields = ["name", "description", "allowStudentLeave"] as const;
+const formFields = [
+  "name",
+  "description",
+  "allowStudentLeave",
+  "courseId",
+] as const;
 
 export function ClassroomForm({
   mode,
@@ -27,7 +39,14 @@ export function ClassroomForm({
     name: "",
     description: "",
     allowStudentLeave: true,
+    courseId: "",
   },
+  courses = [],
+  currentCourse = null,
+  canChangeCourse = true,
+  courseLockReason = null,
+  embedded = false,
+  onSaved,
 }: ClassroomFormProps) {
   const router = useRouter();
   const [serverError, setServerError] = useState<string | null>(null);
@@ -38,8 +57,28 @@ export function ClassroomForm({
     formState: { errors, isSubmitting },
   } = useForm<CreateClassroomInput, unknown, CreateClassroomData>({
     resolver: zodResolver(createClassroomSchema),
-    defaultValues,
+    defaultValues: {
+      ...defaultValues,
+      courseId: defaultValues.courseId ?? currentCourse?.id ?? "",
+    },
   });
+
+  const showCourseField =
+    mode === "create" || courses.length > 0 || Boolean(currentCourse);
+  const courseDisabled = mode === "edit" && !canChangeCourse;
+
+  const courseOptions = [...courses];
+  if (
+    currentCourse &&
+    !courseOptions.some((option) => option.id === currentCourse.id)
+  ) {
+    courseOptions.unshift({
+      id: currentCourse.id,
+      name: currentCourse.name,
+      term: currentCourse.term ?? "",
+      courseNo: "",
+    });
+  }
 
   const onSubmit = handleSubmit(async (input) => {
     setServerError(null);
@@ -47,10 +86,18 @@ export function ClassroomForm({
       mode === "create"
         ? "/api/teacher/classrooms"
         : `/api/teacher/classrooms/${classroomId}`;
+    const payload = {
+      name: input.name,
+      description: input.description ?? "",
+      allowStudentLeave: input.allowStudentLeave,
+      ...(showCourseField && !courseDisabled
+        ? { courseId: input.courseId ?? null }
+        : {}),
+    };
     const result = await requestApi<{ id: string }>(endpoint, {
       method: mode === "create" ? "POST" : "PATCH",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ...input, description: input.description ?? "" }),
+      body: JSON.stringify(payload),
     });
 
     if (!result.success) {
@@ -67,83 +114,140 @@ export function ClassroomForm({
     if (mode === "create") {
       router.push(`/teacher/classrooms/${result.data.id}`);
     }
+    onSaved?.();
     router.refresh();
   });
 
   return (
     <form
       className={
-        mode === "create"
-          ? "space-y-4"
-          : "bg-card space-y-4 rounded-xl border p-5"
+        mode === "create" || embedded
+          ? "space-y-3.5"
+          : "bg-card space-y-4 rounded-xl border border-slate-200 p-4"
       }
       onSubmit={onSubmit}
       noValidate
     >
       <div>
-        <label className="text-sm font-medium" htmlFor={`${mode}-name`}>
+        <label
+          className="text-sm font-medium text-slate-800"
+          htmlFor={`${mode}-name`}
+        >
           班级名称
         </label>
         <input
           {...register("name")}
-          className="border-input focus:ring-ring mt-2 w-full rounded-md border px-3 py-2 outline-none focus:ring-2"
+          className="border-input focus:ring-ring mt-1.5 w-full rounded-lg border px-3 py-2 text-sm outline-none focus:ring-2"
           id={`${mode}-name`}
-          placeholder="例如：初一数学一班"
+          placeholder="例如：Python 程序设计 1 班"
         />
         {errors.name ? (
-          <p className="text-destructive mt-1 text-sm">{errors.name.message}</p>
+          <p className="text-destructive mt-1 text-xs">{errors.name.message}</p>
         ) : null}
       </div>
+
+      {showCourseField ? (
+        <div>
+          <label
+            className="text-sm font-medium text-slate-800"
+            htmlFor={`${mode}-courseId`}
+          >
+            关联课程
+            <span className="ml-1.5 text-xs font-normal text-slate-500">
+              （可选）
+            </span>
+          </label>
+          <select
+            {...register("courseId")}
+            disabled={courseDisabled}
+            id={`${mode}-courseId`}
+            className="border-input focus:ring-ring mt-1.5 h-10 w-full rounded-lg border bg-white px-3 text-sm text-slate-900 outline-none focus:ring-2 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500"
+          >
+            <option value="">
+              {courses.length === 0 && !currentCourse
+                ? "暂不关联（当前无启用中课程）"
+                : "暂不关联课程"}
+            </option>
+            {courseOptions.map((course) => (
+              <option key={course.id} value={course.id}>
+                {course.term ? `${course.name} · ${course.term}` : course.name}
+              </option>
+            ))}
+          </select>
+          {errors.courseId ? (
+            <p className="text-destructive mt-1 text-xs">
+              {errors.courseId.message}
+            </p>
+          ) : courseDisabled && courseLockReason ? (
+            <p className="mt-1 text-xs leading-5 text-slate-500">
+              {courseLockReason}
+            </p>
+          ) : (
+            <p className="mt-1 text-xs leading-5 text-slate-500">
+              关联课程后可直接使用课程批量导入名单、教学进度、成绩台账与学情画像。
+            </p>
+          )}
+        </div>
+      ) : null}
+
       <div>
-        <label className="text-sm font-medium" htmlFor={`${mode}-description`}>
+        <label
+          className="text-sm font-medium text-slate-800"
+          htmlFor={`${mode}-description`}
+        >
           班级描述
         </label>
         <textarea
           {...register("description")}
-          className="border-input focus:ring-ring mt-2 min-h-24 w-full rounded-md border px-3 py-2 outline-none focus:ring-2"
+          className="border-input focus:ring-ring mt-1.5 min-h-20 w-full rounded-lg border px-3 py-2 text-sm outline-none focus:ring-2"
           id={`${mode}-description`}
-          placeholder="可选，介绍课程安排或学习目标"
+          placeholder="可选，介绍授课时间、教室或学习要求"
         />
         {errors.description ? (
-          <p className="text-destructive mt-1 text-sm">
+          <p className="text-destructive mt-1 text-xs">
             {errors.description.message}
           </p>
         ) : null}
       </div>
-      <label className="flex items-start gap-3 text-sm">
-        <input
-          {...register("allowStudentLeave")}
-          className="mt-1 size-4"
-          type="checkbox"
-        />
-        <span>
-          <span className="font-medium">允许学生主动退出</span>
-          <span className="text-muted-foreground block">
-            主动退出的学生之后仍可使用有效邀请码重新加入。
-          </span>
-        </span>
-      </label>
+
       {serverError ? (
         <p
-          className="bg-destructive/10 text-destructive rounded-md p-3 text-sm"
+          className="bg-destructive/10 text-destructive rounded-lg p-3 text-sm"
           role="alert"
         >
           {serverError}
         </p>
       ) : null}
-      <button
-        className="tt-btn-cta bg-primary text-primary-foreground rounded-md px-4 py-2 text-sm font-medium disabled:opacity-60"
-        disabled={isSubmitting}
-        type="submit"
-      >
-        {isSubmitting
-          ? mode === "create"
-            ? "正在创建…"
-            : "正在保存…"
-          : mode === "create"
-            ? "创建班级"
-            : "保存修改"}
-      </button>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
+        <label className="flex items-start gap-2.5 text-sm">
+          <input
+            {...register("allowStudentLeave")}
+            className="mt-0.5 size-4"
+            type="checkbox"
+          />
+          <span>
+            <span className="font-medium text-slate-800">允许学生主动退出</span>
+            <span className="text-muted-foreground block text-xs leading-5">
+              主动退出的学生之后仍可使用有效邀请码重新加入。
+            </span>
+          </span>
+        </label>
+
+        <button
+          className="tt-btn shrink-0"
+          disabled={isSubmitting}
+          type="submit"
+        >
+          {isSubmitting
+            ? mode === "create"
+              ? "正在创建…"
+              : "正在保存…"
+            : mode === "create"
+              ? "创建班级"
+              : "保存修改"}
+        </button>
+      </div>
     </form>
   );
 }

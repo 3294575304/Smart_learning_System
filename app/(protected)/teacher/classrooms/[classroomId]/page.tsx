@@ -1,22 +1,38 @@
-import { ClassroomStatusBadge } from "@/components/classrooms/classroom-status-badge";
-import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
-import { PageIndex } from "@/components/dashboard/page-index";
 import { Role } from "@prisma/client";
+import {
+  BarChart3,
+  BookOpen,
+  ClipboardList,
+  Link2,
+  ShieldCheck,
+  Users,
+} from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { ClassroomForm } from "@/components/classrooms/classroom-form";
+import { ClassroomCourseBindTrigger } from "@/components/classrooms/classroom-course-bind-dialog";
+import { ClassroomSettingsDialog } from "@/components/classrooms/classroom-settings-dialog";
+import { ClassroomStatusBadge } from "@/components/classrooms/classroom-status-badge";
+import { CopyJoinCodeButton } from "@/components/classrooms/copy-join-code-button";
 import { RemoveStudentButton } from "@/components/classrooms/remove-student-button";
-import { TeacherClassroomControls } from "@/components/classrooms/teacher-classroom-controls";
-import { DeleteClassroomButton } from "@/components/classrooms/delete-classroom-button";
+import { CourseRosterManager } from "@/components/courses/course-roster-manager";
+import { EmptyState } from "@/components/dashboard/empty-state";
+import { PageIndex } from "@/components/dashboard/page-index";
+import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
+import {
+  resolveTeacherReturnOrigin,
+  withTeacherReturnOrigin,
+} from "@/lib/teacher-return-origin";
 import { ResourceNotFoundError } from "@/services/auth/authorization";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import {
   classroomIdSchema,
   classroomStudentPageSchema,
 } from "@/services/classrooms/schemas";
-import { getTeacherClassroom } from "@/services/classrooms/service";
-import { CourseRosterManager } from "@/components/courses/course-roster-manager";
+import {
+  getTeacherClassroom,
+  listTeacherBindableCourses,
+} from "@/services/classrooms/service";
 import { listTeacherClassroomRoster } from "@/services/course-rosters/service";
 
 interface TeacherClassroomPageProps {
@@ -39,45 +55,209 @@ export default async function TeacherClassroomPage({
   const raw = await searchParams;
   const pageQuery = classroomStudentPageSchema.safeParse({ page: raw.page });
   if (!pageQuery.success) notFound();
+  const returnOrigin = resolveTeacherReturnOrigin(raw);
+
   try {
-    const classroom = await getTeacherClassroom(
-      teacher.id,
-      parsedId.data,
-      pageQuery.data.page,
-    );
+    const [classroom, bindableCourses] = await Promise.all([
+      getTeacherClassroom(teacher.id, parsedId.data, pageQuery.data.page),
+      listTeacherBindableCourses(teacher.id),
+    ]);
     const roster = await listTeacherClassroomRoster(teacher.id, classroom.id);
+    const rawCourse = classroom.course;
+    const isCourseArchived = rawCourse?.status === "ARCHIVED";
+    const activeLinkedCourse =
+      rawCourse && !isCourseArchived ? rawCourse : null;
+    const classroomOrigin = {
+      type: "classroom" as const,
+      classroomId: classroom.id,
+    };
+
     return (
-      <section className="space-y-6">
-        <div>
-          <TeacherBackLink href="/teacher/classrooms">
-            返回班级列表
-          </TeacherBackLink>
-          <h1 className="mt-3 text-2xl font-semibold">{classroom.name}</h1>
-          <p className="text-muted-foreground mt-2">
-            {classroom.description ?? "暂无班级说明"}
-          </p>
-        </div>
-        <dl className="bg-card mt-6 grid gap-4 rounded-xl border p-6 sm:grid-cols-3">
-          <div>
-            <dt className="text-muted-foreground text-sm">班级状态</dt>
-            <dd className="mt-1 font-medium">
-              <ClassroomStatusBadge status={classroom.status} />
-            </dd>
-            {classroom.status === "COMPLETED" && (
-              <dd className="mt-1 text-sm text-slate-600">正常结课</dd>
-            )}
+      <section className="w-full min-w-0 space-y-5">
+        <header className="tt-hero-card tt-hero-assignment">
+          <div className="p-5">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="min-w-0 flex-1 basis-64">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h1 className="min-w-0 text-xl font-semibold tracking-tight [overflow-wrap:anywhere] text-slate-900 sm:text-2xl">
+                    {classroom.name}
+                  </h1>
+                  <ClassroomStatusBadge status={classroom.status} />
+                  {activeLinkedCourse ? (
+                    <Link
+                      href={withTeacherReturnOrigin(
+                        `/teacher/courses/${activeLinkedCourse.id}?classroomId=${classroom.id}`,
+                        classroomOrigin,
+                      )}
+                      className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-sky-200/85 bg-sky-50/85 px-2.5 py-0.5 text-xs font-medium text-sky-800 transition-colors hover:border-sky-300 hover:bg-sky-100/80"
+                    >
+                      <BookOpen
+                        aria-hidden="true"
+                        className="size-3.5 shrink-0"
+                      />
+                      <span className="truncate">
+                        {activeLinkedCourse.name}
+                        {activeLinkedCourse.term
+                          ? ` · ${activeLinkedCourse.term}`
+                          : ""}
+                      </span>
+                    </Link>
+                  ) : isCourseArchived && rawCourse ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs text-slate-500">
+                      <BookOpen aria-hidden="true" className="size-3.5" />
+                      {rawCourse.name}（原课程已归档）
+                    </span>
+                  ) : classroom.status === "ACTIVE" ? (
+                    <ClassroomCourseBindTrigger
+                      classroomId={classroom.id}
+                      classroomName={classroom.name}
+                      courses={bindableCourses}
+                      label="关联课程"
+                      variant="chip"
+                    />
+                  ) : (
+                    <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs text-slate-500">
+                      未关联课程
+                    </span>
+                  )}
+                </div>
+
+                {classroom.description ? (
+                  <p className="mt-2 text-sm leading-6 break-words text-slate-600">
+                    {classroom.description}
+                  </p>
+                ) : null}
+
+                <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                  <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200/85 bg-slate-50/90 px-2.5 py-1 text-slate-700 tabular-nums">
+                    <Users
+                      aria-hidden="true"
+                      className="size-3.5 text-slate-400"
+                    />
+                    {classroom.studentCount} 名学生
+                  </span>
+                  {classroom.status === "ACTIVE" ? (
+                    <CopyJoinCodeButton
+                      joinCode={classroom.joinCode}
+                      labelPrefix="加入码"
+                    />
+                  ) : (
+                    <span className="inline-flex items-center rounded-md border border-slate-200/85 bg-slate-50/90 px-2.5 py-1 text-slate-500">
+                      加入码已停用
+                    </span>
+                  )}
+                  <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200/85 bg-slate-50/90 px-2.5 py-1 text-slate-700">
+                    <ShieldCheck
+                      aria-hidden="true"
+                      className="size-3.5 text-slate-400"
+                    />
+                    {classroom.allowStudentLeave
+                      ? "允许学生主动退班"
+                      : "禁止学生主动退班"}
+                  </span>
+                </div>
+              </div>
+
+              <div className="ms-auto flex shrink-0 flex-wrap items-center justify-end gap-2">
+                <ClassroomSettingsDialog
+                  classroom={classroom}
+                  courses={bindableCourses}
+                />
+                <TeacherBackLink
+                  href={returnOrigin?.href ?? "/teacher/classrooms"}
+                >
+                  {returnOrigin?.label ?? "返回班级管理"}
+                </TeacherBackLink>
+              </div>
+            </div>
           </div>
-          <div>
-            <dt className="text-muted-foreground text-sm">加入码</dt>
-            <dd className="mt-1 font-medium">
-              {classroom.status === "ACTIVE" ? classroom.joinCode : "已停用"}
-            </dd>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/75 px-5 py-2.5">
+            <nav
+              aria-label="班级快捷入口"
+              className="flex flex-wrap items-center gap-2 text-xs"
+            >
+              <Link
+                href={withTeacherReturnOrigin(
+                  `/teacher/assignments?classroomId=${classroom.id}`,
+                  classroomOrigin,
+                )}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-slate-700 transition-colors hover:border-sky-300 hover:text-sky-800"
+              >
+                <ClipboardList aria-hidden="true" className="size-3.5" />
+                本班作业
+              </Link>
+              {activeLinkedCourse ? (
+                <>
+                  <Link
+                    href={withTeacherReturnOrigin(
+                      `/teacher/courses/${activeLinkedCourse.id}?classroomId=${classroom.id}`,
+                      classroomOrigin,
+                    )}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-slate-700 transition-colors hover:border-sky-300 hover:text-sky-800"
+                  >
+                    <BookOpen aria-hidden="true" className="size-3.5" />
+                    所属课程工作区
+                  </Link>
+                  <Link
+                    href={withTeacherReturnOrigin(
+                      `/teacher/courses/${activeLinkedCourse.id}/profiles?classroomId=${classroom.id}`,
+                      classroomOrigin,
+                    )}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-slate-700 transition-colors hover:border-sky-300 hover:text-sky-800"
+                  >
+                    <BarChart3 aria-hidden="true" className="size-3.5" />
+                    本班学情画像
+                  </Link>
+                </>
+              ) : (
+                <>
+                  <span
+                    aria-disabled="true"
+                    title={
+                      isCourseArchived
+                        ? "原关联课程已归档，无法进入课程工作区"
+                        : "请先关联课程后再使用课程工作区"
+                    }
+                    className="inline-flex cursor-not-allowed items-center gap-1.5 rounded-lg border border-dashed border-slate-200 bg-slate-100/70 px-3 py-1.5 text-slate-400 select-none"
+                  >
+                    <BookOpen aria-hidden="true" className="size-3.5" />
+                    所属课程工作区
+                    <span className="text-[11px]">
+                      （{isCourseArchived ? "原课程已归档" : "需关联课程"}）
+                    </span>
+                  </span>
+                  <span
+                    aria-disabled="true"
+                    title={
+                      isCourseArchived
+                        ? "原关联课程已归档，无法查看学情画像"
+                        : "请先关联课程后再查看本班学情画像"
+                    }
+                    className="inline-flex cursor-not-allowed items-center gap-1.5 rounded-lg border border-dashed border-slate-200 bg-slate-100/70 px-3 py-1.5 text-slate-400 select-none"
+                  >
+                    <BarChart3 aria-hidden="true" className="size-3.5" />
+                    本班学情画像
+                    <span className="text-[11px]">
+                      （{isCourseArchived ? "原课程已归档" : "需关联课程"}）
+                    </span>
+                  </span>
+                </>
+              )}
+            </nav>
+            {activeLinkedCourse && classroom.canChangeCourse ? (
+              <ClassroomCourseBindTrigger
+                classroomId={classroom.id}
+                classroomName={classroom.name}
+                currentCourseId={activeLinkedCourse.id}
+                courses={bindableCourses}
+                label="调整关联课程"
+                variant="line"
+              />
+            ) : null}
           </div>
-          <div>
-            <dt className="text-muted-foreground text-sm">学生人数</dt>
-            <dd className="mt-1 font-medium">{classroom.studentCount}</dd>
-          </div>
-        </dl>
+        </header>
+
         {classroom.status === "CLOSED" && (
           <section className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-950">
             <h2 className="font-semibold">
@@ -104,41 +284,54 @@ export default async function TeacherClassroomPage({
             </p>
           </section>
         )}
-        <details className="rounded-xl border bg-white p-5">
-          <summary className="cursor-pointer font-semibold text-slate-800">
-            班级设置与加入管理
-          </summary>
-          <div className="mt-4 grid gap-6 lg:grid-cols-2">
-            <div>
-              <h2 className="mb-3 font-semibold">编辑班级信息</h2>
-              <ClassroomForm
-                classroomId={classroom.id}
-                defaultValues={{
-                  name: classroom.name,
-                  description: classroom.description ?? "",
-                  allowStudentLeave: classroom.allowStudentLeave,
-                }}
-                mode="edit"
-              />
+
+        {!rawCourse && classroom.status === "ACTIVE" ? (
+          <section
+            aria-label="关联课程引导"
+            className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-sky-200/80 bg-sky-50/55 px-5 py-4"
+          >
+            <div className="min-w-0 flex-1 space-y-1">
+              <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                <Link2 aria-hidden="true" className="size-4 text-sky-700" />
+                尚未关联课程
+              </h2>
+              <p className="text-xs leading-5 text-slate-600">
+                关联一门启用中的课程后，可开启 Excel/CSV
+                批量导入学生名单、待认领身份管理，并与课程成绩台账、出勤和学情画像自动打通。
+              </p>
             </div>
-            <TeacherClassroomControls
+            <ClassroomCourseBindTrigger
               classroomId={classroom.id}
-              initialJoinCode={classroom.joinCode}
-              isClosed={classroom.status !== "ACTIVE"}
+              classroomName={classroom.name}
+              courses={bindableCourses}
+              label="立即关联课程"
+              variant="primary"
             />
-          </div>
-        </details>
+          </section>
+        ) : isCourseArchived && rawCourse ? (
+          <section
+            aria-label="关联课程归档说明"
+            className="rounded-xl border border-slate-200 bg-slate-50 px-5 py-3.5 text-xs leading-6 text-slate-600"
+          >
+            原关联课程「
+            <span className="font-medium text-slate-800">{rawCourse.name}</span>
+            」已归档，当前班级仍保留历史学生名单与作业记录；如需开启新学期批量导入名单，请在班级设置中调整或新建班级。
+          </section>
+        ) : null}
+
         {roster ? (
           <section id="classroom-roster" className="scroll-mt-24 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-lg font-semibold">学生名单管理</h2>
+                <h2 className="text-lg font-semibold text-slate-900">
+                  学生名单管理
+                </h2>
                 <p className="mt-1 text-sm text-slate-500">
                   {classroom.name} · 管理本班在读、待认领及已移出学生
                 </p>
               </div>
               <Link
-                className="inline-flex h-10 items-center rounded-lg bg-sky-700 px-4 text-sm text-white hover:bg-sky-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
+                className="tt-btn"
                 href={`/teacher/classrooms/${classroom.id}/import`}
               >
                 批量导入名单
@@ -152,22 +345,34 @@ export default async function TeacherClassroomPage({
             />
           </section>
         ) : (
-          <section className="bg-card rounded-xl border p-5">
-            <h2 className="font-semibold">
+          <section
+            id="classroom-roster"
+            className="bg-card scroll-mt-24 rounded-xl border border-slate-200 p-5"
+          >
+            <h2 className="font-semibold text-slate-900">
               学生名单{" "}
               <span className="text-sm font-normal text-slate-500">
                 共 {classroom.studentCount} 人 · 每页 20 人
               </span>
             </h2>
             {classroom.students.length === 0 ? (
-              <div className="text-muted-foreground mt-4 rounded-lg border border-dashed p-8 text-center text-sm">
-                {classroom.studentCount
-                  ? "当前页没有学生，请返回上一页。"
-                  : "暂无学生加入该班级。"}
+              <div className="mt-4">
+                <EmptyState
+                  compact
+                  description={
+                    classroom.studentCount
+                      ? "当前页没有学生记录，请返回上一页查看。"
+                      : "分享加入码让学生自助加入，或关联课程后批量导入学生名单。"
+                  }
+                  icon={Users}
+                  title={
+                    classroom.studentCount ? "当前页暂无学生" : "暂无学生加入"
+                  }
+                />
               </div>
             ) : (
               <div className="mt-4 overflow-x-auto">
-                <table className="w-full text-left text-sm">
+                <table className="tt-sticky-table w-full text-left text-sm">
                   <thead className="text-muted-foreground border-b">
                     <tr>
                       <th className="py-3 pr-4 font-medium">学生</th>
@@ -232,15 +437,6 @@ export default async function TeacherClassroomPage({
             )}
           </section>
         )}
-        <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-rose-100 bg-white p-5">
-          <div>
-            <h2 className="font-semibold text-slate-800">删除班级</h2>
-            <p className="mt-1 text-sm text-slate-500">
-              移出日常管理列表，保留历史教学记录。删除前会再次核对状态和关联数据。
-            </p>
-          </div>
-          <DeleteClassroomButton classroomId={classroom.id} />
-        </section>
       </section>
     );
   } catch (error: unknown) {

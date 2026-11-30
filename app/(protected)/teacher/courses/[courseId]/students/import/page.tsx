@@ -11,10 +11,11 @@ import { courseIdSchema } from "@/services/courses/schemas";
 import { getTeacherCourse } from "@/services/courses/service";
 import { getTeacherCourseClassroomForPage } from "@/services/courses/page-context";
 import { withClassroomQuery } from "@/lib/course-classroom";
+import { resolveTeacherReturnOrigin } from "@/lib/teacher-return-origin";
 
 interface PageProps {
   params: Promise<{ courseId: string }>;
-  searchParams: Promise<{ classroomId?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
 export default async function TeacherCourseRosterImportPage({
@@ -25,10 +26,14 @@ export default async function TeacherCourseRosterImportPage({
   const { courseId } = await params;
   const parsedId = courseIdSchema.safeParse(courseId);
   if (!parsedId.success) notFound();
+  const query = await searchParams;
+  const returnOrigin = resolveTeacherReturnOrigin(query);
+  const rawClassroomId =
+    typeof query.classroomId === "string" ? query.classroomId : undefined;
   const classroom = await getTeacherCourseClassroomForPage(
     teacher.id,
     parsedId.data,
-    (await searchParams).classroomId,
+    rawClassroomId,
   );
 
   let course;
@@ -44,12 +49,15 @@ export default async function TeacherCourseRosterImportPage({
       <PageHeader
         actions={
           <TeacherBackLink
-            href={withClassroomQuery(
-              `/teacher/courses/${course.id}/students`,
-              classroom?.id,
-            )}
+            href={
+              returnOrigin?.href ??
+              withClassroomQuery(
+                `/teacher/courses/${course.id}/students`,
+                classroom?.id,
+              )
+            }
           >
-            返回名单管理
+            {returnOrigin?.label ?? "返回名单管理"}
           </TeacherBackLink>
         }
         description="上传名单、核对字段映射、处理错误并建立待认领学生身份与班级预分配。"

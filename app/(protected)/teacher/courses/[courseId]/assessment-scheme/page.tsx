@@ -3,20 +3,33 @@ import { Role } from "@prisma/client";
 import { notFound } from "next/navigation";
 
 import { AssessmentSchemeWorkspace } from "@/components/courses/assessment-scheme-workspace";
+import { CourseSetupSubpageStepper } from "@/components/courses/course-setup-guide-controls";
 import { PageHeader } from "@/components/dashboard/page-header";
+import { ResourceNotFoundError } from "@/services/auth/policy";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import { courseIdSchema } from "@/services/courses/schemas";
+import { getTeacherCourseSetupProgress } from "@/services/courses/setup-service";
 
 export default async function AssessmentSchemePage({
   params,
 }: {
   params: Promise<{ courseId: string }>;
 }) {
-  await requirePageRole(Role.TEACHER);
+  const teacher = await requirePageRole(Role.TEACHER);
   const courseId = courseIdSchema.safeParse((await params).courseId);
   if (!courseId.success) notFound();
+  let setupProgress;
+  try {
+    setupProgress = await getTeacherCourseSetupProgress(
+      teacher.id,
+      courseId.data,
+    );
+  } catch (error: unknown) {
+    if (error instanceof ResourceNotFoundError) notFound();
+    throw error;
+  }
   return (
-    <section className="space-y-6">
+    <section className="w-full min-w-0 space-y-5">
       <PageHeader
         title="课程考核方案"
         description="从正式教学大纲提取考核权重、课程目标比例和评分标准，审核后发布不可变版本。"
@@ -25,6 +38,11 @@ export default async function AssessmentSchemePage({
             返回课程
           </TeacherBackLink>
         }
+      />
+      <CourseSetupSubpageStepper
+        courseId={courseId.data}
+        currentStepId="assessment"
+        progress={setupProgress}
       />
       <AssessmentSchemeWorkspace courseId={courseId.data} />
     </section>

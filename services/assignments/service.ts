@@ -501,6 +501,21 @@ export async function listTeacherAssignments(
       query.status ? assignmentStatusWhere(query.status) : {},
     ],
     ...(query.classroomId ? { classroomId: query.classroomId } : {}),
+    ...(query.pendingOnly
+      ? {
+          status: { notIn: [AssignmentStatus.DRAFT, AssignmentStatus.REVOKED] },
+          submissions: {
+            some: {
+              status: {
+                in: [
+                  SubmissionStatus.SUBMITTED,
+                  SubmissionStatus.PENDING_REVIEW,
+                ],
+              },
+            },
+          },
+        }
+      : {}),
     ...(query.keyword
       ? { title: { contains: query.keyword, mode: "insensitive" } }
       : {}),
@@ -574,11 +589,120 @@ export async function listTeacherAssignments(
         (submissionCounts.get(group.assignmentId) ?? 0) + 1,
       );
   }
+  const assignmentIds = assignments.map((assignment) => assignment.id);
+  const classroomIds = Array.from(
+    new Set(assignments.map((assignment) => assignment.classroomId)),
+  );
+  const batchIds = Array.from(
+    new Set(
+      assignments
+        .map((assignment) => assignment.batchId)
+        .filter((id): id is string => Boolean(id)),
+    ),
+  );
+
+  const [membershipCounts, effectiveSubmissions, batchCounts] =
+    assignmentIds.length > 0
+      ? await Promise.all([
+          prisma.classMembership.groupBy({
+            by: ["classroomId"],
+            where: {
+              classroomId: { in: classroomIds },
+              status: MembershipStatus.ACTIVE,
+            },
+            _count: { _all: true },
+          }),
+          prisma.submission.findMany({
+            where: {
+              assignmentId: { in: assignmentIds },
+              status: { in: EFFECTIVE_SUBMISSION_STATUSES },
+            },
+            select: {
+              id: true,
+              assignmentId: true,
+              studentId: true,
+              attemptNumber: true,
+              submittedAt: true,
+              status: true,
+            },
+            orderBy: [
+              { attemptNumber: "desc" },
+              { submittedAt: "desc" },
+              { id: "desc" },
+            ],
+          }),
+          batchIds.length > 0
+            ? prisma.assignment.groupBy({
+                by: ["batchId"],
+                where: {
+                  teacherId,
+                  deletedAt: null,
+                  examSessionId: null,
+                  batchId: { in: batchIds },
+                },
+                _count: { _all: true },
+              })
+            : Promise.resolve([]),
+        ])
+      : [[], [], []];
+
+  const expectedByClassroom = new Map(
+    membershipCounts.map((row) => [row.classroomId, row._count._all]),
+  );
+  const batchTotalById = new Map<string, number>();
+  for (const row of batchCounts) {
+    if (row.batchId) batchTotalById.set(row.batchId, row._count._all);
+  }
+
+  const latestByAssignment = new Map<string, Map<string, SubmissionStatus>>();
+  for (const submission of effectiveSubmissions) {
+    let byStudent = latestByAssignment.get(submission.assignmentId);
+    if (!byStudent) {
+      byStudent = new Map<string, SubmissionStatus>();
+      latestByAssignment.set(submission.assignmentId, byStudent);
+    }
+    if (!byStudent.has(submission.studentId)) {
+      byStudent.set(submission.studentId, submission.status);
+    }
+  }
+
   return {
-    items: assignments.map((assignment) => ({
-      ...teacherView(assignment),
-      revocableSubmissionCount: submissionCounts.get(assignment.id),
-    })),
+    items: assignments.map((assignment) => {
+      const latestMap = latestByAssignment.get(assignment.id);
+      let submittedCount = 0;
+      let pendingGradingCount = 0;
+      let gradedCount = 0;
+      let publishedCount = 0;
+      if (latestMap) {
+        submittedCount = latestMap.size;
+        for (const status of latestMap.values()) {
+          if (
+            status === SubmissionStatus.SUBMITTED ||
+            status === SubmissionStatus.PENDING_REVIEW
+          ) {
+            pendingGradingCount += 1;
+          } else if (status === SubmissionStatus.GRADED) {
+            gradedCount += 1;
+          } else if (status === SubmissionStatus.PUBLISHED) {
+            publishedCount += 1;
+          }
+        }
+      }
+      return {
+        ...teacherView(assignment),
+        revocableSubmissionCount: submissionCounts.get(assignment.id),
+        batchTotalCount: assignment.batchId
+          ? (batchTotalById.get(assignment.batchId) ?? 0)
+          : 0,
+        metrics: {
+          expectedCount: expectedByClassroom.get(assignment.classroomId) ?? 0,
+          submittedCount,
+          pendingGradingCount,
+          gradedCount,
+          publishedCount,
+        },
+      };
+    }),
     availableClassroomIds: classroomGroups.map((item) => item.classroomId),
     availableHistoryStatuses: historyStatuses.map((item) => item.status),
     pagination: {

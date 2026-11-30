@@ -97,6 +97,7 @@ export async function PATCH(
       teacher.id,
       parsedId.data,
       parsedInput.data,
+      auditRequestContext(request),
     );
     return apiSuccess(classroom);
   } catch (error: unknown) {

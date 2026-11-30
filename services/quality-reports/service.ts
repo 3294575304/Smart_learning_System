@@ -6,6 +6,7 @@ import path from "node:path";
 import {
   AuditAction,
   AuditTargetType,
+  BackgroundJobStatus,
   GradeValueStatus,
   OutcomeStudentStatus,
   Prisma,
@@ -32,6 +33,7 @@ import {
   calculateQualityReportStatistics,
 } from "@/services/quality-reports/calculation";
 import {
+  DEFAULT_REPORT_TEMPLATE_NAME,
   QUALITY_REPORT_JOB_TYPE,
   QUALITY_REPORT_MAX_SOURCE_BYTES,
   QUALITY_REPORT_PROMPT_VERSION,
@@ -709,63 +711,114 @@ export async function queueReport(
     checksum: string;
   },
   attempt = 0,
+  regenerate = false,
 ) {
   const inputFingerprint = backgroundJobFingerprint({
     source,
     templateVersion: QUALITY_REPORT_TEMPLATE_VERSION,
     ruleVersion: QUALITY_REPORT_RULE_VERSION,
+    // 重新生成时给指纹掺一个随机值：表上有 (courseId, inputFingerprint) 唯一约束，
+    // 不加盐会直接撞唯一键，最终又回到「复用旧版本」。
+    ...(regenerate ? { regeneration: randomUUID() } : {}),
   });
   const standaloneKey =
     courseId === null ? sha256(`${teacherId}:${inputFingerprint}`) : null;
-  const existing = await prisma.courseQualityReport.findFirst({
-    where:
-      courseId === null
-        ? { standaloneKey, requestedById: teacherId }
-        : { courseId, inputFingerprint },
-    include: { backgroundJob: true },
-  });
+  // 成绩与模板完全一致时默认复用旧记录（避免重复跑同样的计算）。
+  // 但改过模板 / 图表 / 规则之后想重新出一版时，必须能跳过这层复用，
+  // 否则界面看起来「提交成功」，实际什么都没发生。
+  const existing = regenerate
+    ? null
+    : await prisma.courseQualityReport.findFirst({
+        where:
+          courseId === null
+            ? { standaloneKey, requestedById: teacherId }
+            : { courseId, inputFingerprint },
+        include: { backgroundJob: true },
+      });
   if (existing) {
-    if (
-      existing.backgroundJob &&
-      existing.status === QualityReportStatus.QUEUED
-    ) {
+    // 只有「已成功」才是真正可复用；其它状态都必须保证有一个 worker 能领取的任务。
+    if (existing.status === QualityReportStatus.SUCCEEDED)
+      return { report: existing, reused: true, shouldExecute: false };
+
+    const job = existing.backgroundJob;
+    if (job?.status === BackgroundJobStatus.PENDING) {
+      // 重试退避期间点按钮，用户期望的是「现在就再试一次」，把等待时间清零。
+      if (job.nextAttemptAt.getTime() > Date.now())
+        await prisma.backgroundJob.update({
+          where: { id: job.id },
+          data: { nextAttemptAt: new Date() },
+        });
       return { report: existing, reused: true, shouldExecute: true };
     }
-    if (
-      existing.backgroundJob &&
-      existing.status === QualityReportStatus.FAILED
-    ) {
-      const retried = await prisma.$transaction(async (transaction) => {
-        const job = await createBackgroundJob(
-          {
-            type: QUALITY_REPORT_JOB_TYPE,
-            requestedById: teacherId,
-            courseId,
-            idempotencyKey: `${existing.id}:retry:${existing.backgroundJob!.id}`,
-            input: { reportId: existing.id, context },
-            maxAttempts: 3,
-          },
-          transaction,
-        );
-        return transaction.courseQualityReport.update({
-          where: { id: existing.id },
-          data: {
-            backgroundJobId: job.id,
-            status: QualityReportStatus.QUEUED,
-            errorCode: null,
-            completedAt: null,
-            notificationPending: false,
-          },
-          include: { backgroundJob: true },
+    if (job?.status === BackgroundJobStatus.RUNNING)
+      // RUNNING 也可能是进程被杀后租约过期没人接，
+      // 唤醒后由 worker 的「过期任务恢复」把它重新排进队列。
+      return { report: existing, reused: true, shouldExecute: true };
+
+    // 走到这里说明任务已失败/取消，或者任务与报告状态已经不一致
+    // （例如任务租约过期被判失败，报告却停在 PROCESSING）。
+    // 以前这里会拿同一个 idempotencyKey 走 upsert，命中那个 FAILED 任务、
+    // 状态却没被重置，导致报告永远是 QUEUED、点多少次都不会执行。
+    const retried = await prisma.$transaction(async (transaction) => {
+      let jobId = job?.id ?? null;
+      let reusedJob = false;
+      if (jobId) {
+        // 不能把 attemptCount 归零：库里的 BackgroundJobAttempt 行还在，
+        // 归零后下次领取会用 attemptNumber=1 撞唯一键，任务永远领不走。
+        // 正确做法是「保留已用次数、把上限往后放三次」。
+        // 但表上还有 CHECK (maxAttempts <= 10)，借位不能无限续：
+        // 剩余空间不够就另起一个新任务，历史 attempt 留作审计。
+        const usedAttempts = await transaction.backgroundJobAttempt.count({
+          where: { jobId },
         });
+        if (usedAttempts + 3 <= 10) {
+          reusedJob = true;
+          await transaction.backgroundJob.update({
+            where: { id: jobId },
+            data: {
+              status: BackgroundJobStatus.PENDING,
+              currentLeaseId: null,
+              attemptCount: usedAttempts,
+              maxAttempts: usedAttempts + 3,
+              progress: 0,
+              errorCode: null,
+              retryable: null,
+              startedAt: null,
+              completedAt: null,
+              cancelRequestedAt: null,
+              nextAttemptAt: new Date(),
+            },
+          });
+        }
+      }
+      if (!reusedJob) {
+        jobId = (
+          await createBackgroundJob(
+            {
+              type: QUALITY_REPORT_JOB_TYPE,
+              requestedById: teacherId,
+              courseId,
+              idempotencyKey: `${existing.id}:retry:${randomUUID()}`,
+              input: { reportId: existing.id, context },
+              maxAttempts: 3,
+            },
+            transaction,
+          )
+        ).id;
+      }
+      return transaction.courseQualityReport.update({
+        where: { id: existing.id },
+        data: {
+          backgroundJobId: jobId,
+          status: QualityReportStatus.QUEUED,
+          errorCode: null,
+          completedAt: null,
+          notificationPending: false,
+        },
+        include: { backgroundJob: true },
       });
-      return { report: retried, reused: true, shouldExecute: true };
-    }
-    return {
-      report: existing,
-      reused: true,
-      shouldExecute: false,
-    };
+    });
+    return { report: retried, reused: true, shouldExecute: true };
   }
   const storage = getStorageService();
   const sourceStorageKey = upload
@@ -901,6 +954,7 @@ export async function queueReport(
           context,
           upload,
           attempt + 1,
+          regenerate,
         );
     }
     throw error;
@@ -961,6 +1015,9 @@ export async function queuePlatformQualityReport(
       ...(reportTemplate ? { reportTemplate } : {}),
     },
     context,
+    undefined,
+    0,
+    parsedInput.regenerate,
   );
 }
 
@@ -985,6 +1042,8 @@ export async function queueUploadedQualityReport(
     { ...upload.snapshot, ...(reportTemplate ? { reportTemplate } : {}) },
     context,
     upload,
+    0,
+    parsedMetadata.regenerate,
   );
 }
 
@@ -1139,6 +1198,19 @@ export async function executeClaimedQualityReportJob(
   } catch (error) {
     if (docxKey) await storage.delete(docxKey);
     if (workbookKey) await storage.delete(workbookKey);
+    // 报告生成失败的原始原因（Python 缺依赖、字体缺失、超时）必须落日志，
+    // 否则任务只会带着 QUALITY_REPORT_GENERATION_FAILED 反复重试，无法定位。
+    console.error(
+      JSON.stringify({
+        event: "quality_report_generation_failed",
+        reportId,
+        backgroundJobId,
+        error: error instanceof Error ? error.name : "UnknownError",
+        message:
+          error instanceof Error ? error.message.slice(0, 600) : String(error),
+        code: (error as NodeJS.ErrnoException)?.code ?? null,
+      }),
+    );
     await failBackgroundJob(
       backgroundJobId,
       {
@@ -1392,8 +1464,8 @@ export async function getTeacherQualityReports(
         ...report,
         classroom: source.success ? source.data.classroom : report.classroom,
         templateName: source.success
-          ? (source.data.reportTemplate?.name ?? "系统默认 · 2024 版")
-          : "系统默认 · 2024 版",
+          ? (source.data.reportTemplate?.name ?? DEFAULT_REPORT_TEMPLATE_NAME)
+          : DEFAULT_REPORT_TEMPLATE_NAME,
       };
     }),
     metadataDefaults: {

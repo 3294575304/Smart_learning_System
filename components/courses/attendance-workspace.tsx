@@ -239,7 +239,7 @@ export function AttendanceWorkspace({
             <p className="text-sm text-slate-500">暂无学生出勤记录。</p>
           ) : (
             <div className="max-h-[32rem] overflow-auto rounded-lg border">
-              <table className="w-full min-w-[36rem] text-sm">
+              <table className="tt-sticky-table w-full min-w-[36rem] text-sm">
                 <thead className="sticky top-0 bg-slate-50 text-slate-600">
                   <tr>
                     <th scope="col" className="px-4 py-3 text-left font-medium">
