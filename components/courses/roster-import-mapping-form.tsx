@@ -11,11 +11,16 @@ import {
   type StudentImportMappingFormInput,
 } from "@/services/student-imports/schemas";
 import {
+  requiredStudentImportFields,
   studentImportFields,
   studentImportFieldLabels,
   type StudentImportField,
   type StudentImportMappingConfig,
 } from "@/services/student-imports/types";
+
+const requiredFieldSet = new Set<StudentImportField>(
+  requiredStudentImportFields,
+);
 
 function mappingDefaults(
   config: StudentImportMappingConfig,
@@ -72,15 +77,7 @@ export function RosterImportMappingForm({
             const current = config.fieldMappings.find(
               (mapping) => mapping.field === field,
             );
-            const required =
-              current?.required ??
-              [
-                "academicTerm",
-                "courseNo",
-                "studentNo",
-                "studentName",
-                "className",
-              ].includes(field);
+            const required = requiredFieldSet.has(field);
             return (
               <div
                 className="grid gap-2 px-4 py-3 md:grid-cols-[minmax(170px,0.8fr)_minmax(240px,1.2fr)_120px] md:items-center md:gap-4"
@@ -151,7 +148,7 @@ export function RosterImportMappingForm({
       </div>
 
       <p className="rounded-md bg-blue-50 px-4 py-3 text-sm text-blue-800">
-        学号按文本处理。请重点核对学号、课程号和学期列，确认后系统才会生成正式导入预览。
+        只有学号和姓名必须映射，其余字段（学年学期、课程号、班级、邮箱等）都可以不导入。学号按文本处理，请重点核对学号与姓名两列。
       </p>
 
       <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">

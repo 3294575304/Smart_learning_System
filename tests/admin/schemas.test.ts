@@ -27,28 +27,61 @@ test("管理员用户查询应用分页、排序默认值并规范空筛选", ()
   );
 });
 
-test("创建用户校验强密码、受控角色并拒绝额外字段", () => {
-  const valid = {
+test("创建用户按角色校验学号/工号与登录邮箱，并拒绝额外字段", () => {
+  const teacher = {
     displayName: "测试教师",
-    email: " Teacher.New@Example.com ",
+    teacherNo: " t2026001 ",
     password: "Teacher123!",
     role: Role.TEACHER,
   };
+  assert.equal(createAdminUserSchema.parse(teacher).teacherNo, "T2026001");
+  const student = {
+    displayName: "测试学生",
+    studentNo: "20260001",
+    password: "Teacher123!",
+    role: Role.STUDENT,
+  };
+  assert.equal(createAdminUserSchema.parse(student).studentNo, "20260001");
+  const admin = {
+    displayName: "测试管理员",
+    email: " Admin.New@Example.com ",
+    password: "Teacher123!",
+    role: Role.ADMIN,
+  };
   assert.equal(
-    createAdminUserSchema.parse(valid).email,
-    "teacher.new@example.com",
+    createAdminUserSchema.parse(admin).email,
+    "admin.new@example.com",
   );
+
   assert.equal(
-    createAdminUserSchema.safeParse({ ...valid, role: "OWNER" }).success,
+    createAdminUserSchema.safeParse({ ...teacher, role: "OWNER" }).success,
     false,
   );
   assert.equal(
-    createAdminUserSchema.safeParse({ ...valid, password: "weak" }).success,
+    createAdminUserSchema.safeParse({ ...teacher, password: "weak" }).success,
     false,
   );
   assert.equal(
-    createAdminUserSchema.safeParse({ ...valid, status: UserStatus.INACTIVE })
+    createAdminUserSchema.safeParse({ ...teacher, status: UserStatus.INACTIVE })
       .success,
+    false,
+  );
+  assert.equal(
+    createAdminUserSchema.safeParse({ ...teacher, email: "t@example.com" })
+      .success,
+    false,
+  );
+  assert.equal(
+    createAdminUserSchema.safeParse({ ...teacher, teacherNo: "" }).success,
+    false,
+  );
+  assert.equal(
+    createAdminUserSchema.safeParse({ ...student, studentNo: undefined })
+      .success,
+    false,
+  );
+  assert.equal(
+    createAdminUserSchema.safeParse({ ...admin, email: undefined }).success,
     false,
   );
 });
@@ -62,6 +95,10 @@ test("更新用户只接受白名单字段且至少包含一个字段", () => {
   assert.equal(
     updateAdminUserSchema.safeParse({ status: UserStatus.INACTIVE }).success,
     true,
+  );
+  assert.equal(
+    updateAdminUserSchema.parse({ studentNo: " it-01 " }).studentNo,
+    "IT-01",
   );
   const blankFields = updateAdminUserSchema.parse({
     displayName: "   ",

@@ -9,7 +9,7 @@ export default async function NewAdminUserPage() {
   return (
     <section className="space-y-6">
       <PageHeader
-        description="创建可立即登录的真实账号，不发送虚假邀请或邮件。"
+        description="用学号或工号为师生建号，账号可立即用学号/工号和初始密码登录；邮箱由本人后续绑定。"
         title="创建用户"
       />
       <CreateUserForm />

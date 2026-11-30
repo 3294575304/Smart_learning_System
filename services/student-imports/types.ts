@@ -25,12 +25,13 @@ export const studentImportFields = [
 
 export type StudentImportField = (typeof studentImportFields)[number];
 
+/**
+ * 名单导入的最小必填集合：只有学号与姓名。
+ * 学年学期、课程号、班级等信息由目标班级与课程提供，名单内出现时仅作核对提示。
+ */
 export const requiredStudentImportFields = [
-  "academicTerm",
-  "courseNo",
   "studentNo",
   "studentName",
-  "className",
 ] as const satisfies readonly StudentImportField[];
 
 export const stableStudentImportFields = [

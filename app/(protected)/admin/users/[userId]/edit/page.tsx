@@ -26,7 +26,7 @@ export default async function EditAdminUserPage({
   return (
     <section className="space-y-6">
       <PageHeader
-        description={`维护 ${user.displayName} 的基础资料、角色和账号状态。`}
+        description={`维护 ${user.displayName} 的基础资料、登录标识、角色和账号状态。`}
         title="编辑用户"
       />
       <EditUserForm currentAdminId={admin.id} user={user} />

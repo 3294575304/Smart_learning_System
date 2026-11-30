@@ -31,6 +31,7 @@ export default async function TeacherSettingsPage() {
       <PageHeader title="设置" description="管理账号安全、工作台和教学偏好。" />
       <TeacherSettingsPanel
         account={account}
+        email={teacher.email}
         courses={preferences.courses}
         initialCourseId={preferences.defaultCourseId}
         teachingPreferences={teachingPreferences}

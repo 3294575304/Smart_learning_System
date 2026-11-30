@@ -253,7 +253,7 @@ function PreviewRowsTable({ preview }: { preview: StudentImportPreviewPage }) {
             <th className="px-4 py-3 font-medium">行号</th>
             <th className="px-4 py-3 font-medium">学号</th>
             <th className="px-4 py-3 font-medium">姓名</th>
-            <th className="px-4 py-3 font-medium">班级</th>
+            <th className="px-4 py-3 font-medium">名单班级</th>
             <th className="px-4 py-3 font-medium">判定</th>
             <th className="px-4 py-3 font-medium">校验信息</th>
           </tr>
@@ -736,7 +736,7 @@ export function CourseRosterImportWizard({
           <div>
             <h2 className="font-semibold">第二步：字段映射</h2>
             <p className="text-muted-foreground mt-1 text-sm">
-              系统已根据表头自动映射。教师可以人工调整，带 * 的字段必须映射。
+              系统已根据表头自动映射。教师可以人工调整，只有学号和姓名是必填字段，其余均可选填。
             </p>
           </div>
           <BatchIssues preview={preview} />
