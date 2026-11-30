@@ -64,12 +64,16 @@ const base: QuestionListItem = {
   createdAt: new Date("2026-11-15T00:00:00Z"),
   updatedAt: new Date("2026-11-15T00:00:00Z"),
 };
-function render(items: QuestionListItem[]) {
+function render(items: QuestionListItem[], hasFilters = false) {
   return renderToStaticMarkup(
     React.createElement(
       AppRouterContext.Provider,
       { value: router },
-      React.createElement(QuestionList, { items, courseId: "course" }),
+      React.createElement(QuestionList, {
+        items,
+        courseId: "course",
+        hasFilters,
+      }),
     ),
   );
 }
@@ -122,5 +126,6 @@ test("草稿、题干核对与空结果继续保留，卡片不增加不存在�
   assert.match(html, /草稿 · 待配置/u);
   assert.match(html, /待核对题干/u);
   assert.doesNotMatch(html, /已被 0 份作业引用|预览题目/u);
-  assert.match(render([]), /没有符合条件的题目/u);
+  assert.match(render([]), /暂无题目/u);
+  assert.match(render([], true), /没有符合条件的题目/u);
 });

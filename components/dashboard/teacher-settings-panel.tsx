@@ -4,6 +4,7 @@ import { KeyRound, RotateCcw } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useRef, useState } from "react";
 
+import { BindEmailButton } from "@/components/account/bind-email-dialog";
 import { ChangePasswordDialog } from "@/components/auth/change-password-dialog";
 import { requestApi } from "@/components/courses/request-api";
 import {
@@ -19,6 +20,7 @@ const secondaryButton = `inline-flex min-h-10 items-center gap-2 rounded-lg bord
 
 export function TeacherSettingsPanel({
   account,
+  email,
   courses,
   initialCourseId,
   teachingPreferences,
@@ -27,6 +29,7 @@ export function TeacherSettingsPanel({
   assistantEnabled,
 }: {
   account: { label: string; value: string }[];
+  email: string | null;
   courses: { id: string; name: string; term: string }[];
   initialCourseId: string | null;
   teachingPreferences: TeacherTeachingPreferences;
@@ -90,17 +93,20 @@ export function TeacherSettingsPanel({
         </dl>
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-4">
           <p className="text-muted-foreground text-sm">
-            账号资料由学校管理员维护。
+            姓名与工号由学校管理员维护，登录邮箱由本人绑定。
           </p>
-          <button
-            className={secondaryButton}
-            onClick={() => setPasswordOpen(true)}
-            ref={passwordTrigger}
-            type="button"
-          >
-            <KeyRound aria-hidden="true" className="size-4" />
-            修改密码
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <BindEmailButton email={email} />
+            <button
+              className={secondaryButton}
+              onClick={() => setPasswordOpen(true)}
+              ref={passwordTrigger}
+              type="button"
+            >
+              <KeyRound aria-hidden="true" className="size-4" />
+              修改密码
+            </button>
+          </div>
         </div>
       </section>
 

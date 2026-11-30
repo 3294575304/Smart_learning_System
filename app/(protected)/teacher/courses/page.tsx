@@ -111,7 +111,7 @@ export default async function TeacherCoursesPage({
         )
       }
     >
-      <section className="tc-course-page mx-auto w-full space-y-5">
+      <section className="tc-course-page w-full min-w-0 space-y-5">
         <header className="tt-phead">
           <div className="min-w-0">
             <h1 className="tt-h1">我的课程</h1>
@@ -125,6 +125,7 @@ export default async function TeacherCoursesPage({
           initialCourses={courses}
           initialFilters={initialFilters}
           createEntry={<CreateEntry card />}
+          emptyAction={<CreateEntry />}
         />
       </section>
     </CreateEntryProvider>

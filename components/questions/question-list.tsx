@@ -3,14 +3,17 @@ import type { QuestionType } from "@prisma/client";
 import {
   AlignLeft,
   ArrowUpRight,
+  BookOpenCheck,
   CircleDot,
   Code2,
   Link2,
   ListChecks,
+  SearchX,
   TextCursorInput,
   ToggleLeft,
   type LucideIcon,
 } from "lucide-react";
+import { EmptyState } from "@/components/dashboard/empty-state";
 import { questionContentReview } from "@/services/questions/content-review";
 import { QuestionActions } from "@/components/questions/question-actions";
 import { QuestionObjectiveRetry } from "@/components/questions/question-objective-retry";
@@ -32,15 +35,42 @@ const TYPE_ICONS: Record<QuestionType, LucideIcon> = {
 export function QuestionList({
   items,
   courseId = null,
+  hasFilters = false,
+  resetHref = "/teacher/questions",
 }: {
   items: QuestionListItem[];
   courseId?: string | null;
+  hasFilters?: boolean;
+  resetHref?: string;
 }) {
   if (!items.length)
-    return (
-      <div className="text-muted-foreground rounded-xl border border-dashed p-10 text-center">
-        没有符合条件的题目。可以调整筛选条件，或批量导入题目。
-      </div>
+    return hasFilters ? (
+      <EmptyState
+        action={
+          <Link className="tt-btn-line" href={resetHref}>
+            清除筛选条件
+          </Link>
+        }
+        description="当前筛选条件下未找到匹配题目，可调整筛选条件或一键清空查看全部。"
+        icon={SearchX}
+        title="没有符合条件的题目"
+      />
+    ) : (
+      <EmptyState
+        action={
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <Link className="tt-btn" href="/teacher/questions/new">
+              创建题目
+            </Link>
+            <Link className="tt-btn-line" href="/teacher/questions/import">
+              批量导入
+            </Link>
+          </div>
+        }
+        description="创建第一道题目或批量导入后，即可在作业与考试中复用。"
+        icon={BookOpenCheck}
+        title="暂无题目"
+      />
     );
   return (
     <div className="tq-list">

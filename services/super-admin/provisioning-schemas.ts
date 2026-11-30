@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { createAdminUserSchema } from "@/services/admin/users/schemas";
 import { PROVINCES } from "@/services/schools/provinces";
 import { schoolBindingNameSchema } from "@/services/schools/schemas";
 
@@ -27,9 +26,20 @@ const initialSchoolAdminPasswordSchema = z
     "初始密码的 UTF-8 长度不能超过 72 字节",
   );
 
-export const createSchoolAdminSchema = createAdminUserSchema
-  .pick({ displayName: true, email: true })
-  .extend({
+export const createSchoolAdminSchema = z
+  .object({
+    displayName: z
+      .string()
+      .trim()
+      .min(2, "姓名至少需要 2 个字符")
+      .max(50, "姓名长度不能超过 50 个字符"),
+    email: z
+      .string()
+      .trim()
+      .min(1, "请输入邮箱")
+      .max(254, "邮箱长度不能超过 254 个字符")
+      .email("请输入有效的邮箱地址")
+      .transform((email) => email.toLowerCase()),
     password: initialSchoolAdminPasswordSchema,
     schoolId: z
       .string()

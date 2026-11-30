@@ -140,40 +140,59 @@ test("无匹配时返回空数组，由界面呈现空结果提示", () => {
   );
 });
 
-test("班级列表渲染搜索框、状态与关联课程筛选以及结果摘要", () => {
+test("班级列表渲染统一筛选条、课程与状态筛选以及结果摘要", () => {
   const markup = renderToStaticMarkup(
     React.createElement(TeacherClassroomList, {
       initialClassrooms: all,
     }),
   );
 
+  assert.match(markup, /class="tt-fbar"/u);
+  assert.match(markup, /class="tt-search"/u);
   assert.match(markup, /搜索班级/u);
-  assert.match(markup, /班级名称、邀请码或关联课程/u);
-  assert.match(markup, /班级状态/u);
-  assert.match(markup, /全部状态/u);
+  assert.match(markup, /搜索班级名称、邀请码或关联课程/u);
   assert.match(markup, /关联课程/u);
   assert.match(markup, /全部课程/u);
-  assert.match(markup, /重置筛选/u);
+  assert.match(markup, /班级状态/u);
+  assert.match(markup, /全部状态/u);
+  assert.doesNotMatch(markup, />重置<\/button>/u);
   assert.doesNotMatch(markup, /aria-live="polite"/u);
-  assert.match(
-    markup,
-    /可搜索范围：班级名称、班级说明、邀请码、关联课程名称、班级状态/u,
-  );
-  assert.match(markup, /共 3 个/u);
+  assert.match(markup, /共 3 个班级/u);
   // 状态选项来自真实数据，归档班级不在列表中时不出现该选项
   assert.match(markup, /<option value="ACTIVE">授课中<\/option>/u);
   assert.match(markup, /<option value="COMPLETED">已结课<\/option>/u);
   assert.doesNotMatch(markup, /<option value="ARCHIVED">/u);
-  // 重置按钮在未筛选时是禁用态
-  assert.match(markup, /disabled=""/u);
+  // 关联课程排在班级状态之前
+  assert.ok(markup.indexOf("关联课程") < markup.indexOf("班级状态"));
 });
 
-test("无班级时不显示筛选工具栏，仍保留创建引导", () => {
+test("班级均无关联课程时，课程下拉置灰并明确提示暂无可选课程", () => {
   const markup = renderToStaticMarkup(
-    React.createElement(TeacherClassroomList, { initialClassrooms: [] }),
+    React.createElement(TeacherClassroomList, {
+      initialClassrooms: [classroom({ id: "c-no-course", course: null })],
+    }),
+  );
+
+  assert.match(markup, /aria-label="关联课程"[^>]*disabled=""/u);
+  assert.match(markup, /暂无可选课程/u);
+});
+
+test("无班级时不显示筛选工具栏，统一呈现全宽空态与引导动作", () => {
+  const markup = renderToStaticMarkup(
+    React.createElement(TeacherClassroomList, {
+      initialClassrooms: [],
+      createEntry: React.createElement("span", null, "卡片入口"),
+      emptyAction: React.createElement(
+        "button",
+        { type: "button" },
+        "创建班级",
+      ),
+    }),
   );
 
   assert.match(markup, /暂无班级/u);
+  assert.match(markup, /创建班级/u);
+  assert.doesNotMatch(markup, /卡片入口/u);
   assert.doesNotMatch(markup, /搜索班级/u);
 });
 
@@ -187,7 +206,8 @@ test("带筛选参数的链接直接渲染筛选后的结果，便于刷新与�
 
   assert.match(byStatus, /python 2班/u);
   assert.doesNotMatch(byStatus, /数据结构演示班/u);
-  assert.match(byStatus, /筛选出 1 \/ 3 个/u);
+  assert.match(byStatus, /筛选出 1 \/ 3 个班级/u);
+  assert.match(byStatus, />重置<\/button>/u);
   assert.doesNotMatch(byStatus, /当前条件：状态「已结课」/u);
 
   const byKeyword = renderToStaticMarkup(
@@ -214,6 +234,6 @@ test("链接里的失效课程条件被忽略，不会出现空列表死局", ()
     }),
   );
 
-  assert.match(markup, /共 3 个/u);
+  assert.match(markup, /共 3 个班级/u);
   assert.doesNotMatch(markup, /已失效/u);
 });

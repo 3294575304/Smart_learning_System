@@ -1,9 +1,8 @@
 import { DraftManagementMenu } from "@/components/assignments/draft-management-menu";
 import { assignmentDraftAction } from "@/services/assignments/draft-action";
 import { AssignmentCategoryBadge } from "@/components/assignments/category-badge";
-import { ASSIGNMENT_CATEGORY_LABELS } from "@/services/assignments/category";
+import { AssignmentListFilters } from "@/components/assignments/assignment-list-filters";
 import { AssignmentManagementTabs } from "@/components/assignments/management-tabs";
-import { AssignmentCourseFilter } from "@/components/assignments/student-filters";
 import { TeacherStudentAssignmentsView } from "@/components/assignments/student-query-view";
 import {
   studentListHref,
@@ -18,8 +17,7 @@ import {
   Eye,
   Pencil,
   Plus,
-  RotateCcw,
-  Search,
+  SearchX,
 } from "lucide-react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -28,7 +26,6 @@ import { ResourceNotFoundError } from "@/services/auth/policy";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { PageIndex } from "@/components/dashboard/page-index";
 import { PageHeader } from "@/components/dashboard/page-header";
-import { AutoSubmitSelect } from "@/components/filters/auto-submit-select";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import {
   assignmentListQuerySchema,
@@ -144,34 +141,50 @@ export default async function TeacherAssignmentsPage({ searchParams }: Props) {
         (classroom) => classroom.course?.id === query.courseId,
       )
     : sectionClassrooms;
+  const statusOptions: AssignmentFilterStatus[] =
+    query.section === "HISTORY"
+      ? ([
+          "DRAFT",
+          "PUBLISHED",
+          ...assignments.availableHistoryStatuses,
+        ] as AssignmentFilterStatus[])
+      : assignmentStatusOptions(
+          assignments.availableHistoryStatuses,
+          query.status,
+        );
+  const hasFilters = Boolean(
+    query.keyword ||
+    query.courseId ||
+    query.classroomId ||
+    query.category ||
+    query.status ||
+    query.sort !== "CREATED_DESC",
+  );
+  const showFilters = hasFilters || assignments.pagination.total > 0;
+  const resetHref = queryHref(
+    {
+      ...query,
+      keyword: undefined,
+      courseId: undefined,
+      classroomId: undefined,
+      category: undefined,
+      status: undefined,
+      sort: "CREATED_DESC",
+    },
+    1,
+  );
 
   return (
-    <section className="min-w-0 space-y-4">
+    <section className="w-full min-w-0 space-y-5">
       <PageHeader
         actions={
-          <div className="assignment-header-actions flex max-w-full flex-wrap items-center justify-end gap-2">
-            <AssignmentCourseFilter
-              compact
-              key={JSON.stringify(query)}
-              courses={courses}
-              classrooms={allClassrooms.map((item) => ({
-                id: item.id,
-                courseId: item.course?.id ?? null,
-              }))}
-              courseId={query.courseId}
-              classroomId={query.classroomId}
-              section={query.section}
-              category={query.category}
-              notice={rawQuery.scopeChanged === "1"}
-            />
-            <Link
-              className="tt-btn-cta flex items-center gap-2 rounded-md bg-sky-700 px-4 py-2 text-sm font-medium text-white transition hover:bg-sky-800"
-              href="/teacher/assignments/new"
-            >
-              <Plus className="h-4 w-4" />
-              创建作业
-            </Link>
-          </div>
+          <Link
+            className="tt-btn-cta flex items-center gap-2 rounded-md bg-sky-700 px-4 py-2 text-sm font-medium text-white transition hover:bg-sky-800"
+            href="/teacher/assignments/new"
+          >
+            <Plus className="h-4 w-4" />
+            创建作业
+          </Link>
         }
         description="当前作业用于日常教学；班级结课或关闭后，作业自动转入历史，仍可批改和发布成绩。"
         title="作业管理"
@@ -189,200 +202,86 @@ export default async function TeacherAssignmentsPage({ searchParams }: Props) {
           历史作业仅用于归档查看，可继续批改和发布成绩；学生不能继续作答。已撤销的作业会直接删除，不会出现在这里。
         </p>
       ) : null}
-      <form
-        key={JSON.stringify([
-          query.section,
-          query.category,
-          query.keyword,
-          query.status,
-          query.classroomId,
-          query.sort,
-          query.courseId,
-        ])}
-        aria-label="作业列表筛选"
-        className="tt-fbar"
-      >
-        <div className="tt-search" style={{ flex: "1 1 16rem" }}>
-          <Search
-            aria-hidden="true"
-            className="size-3.5 shrink-0 text-slate-400"
+      {showFilters ? (
+        <>
+          <AssignmentListFilters
+            key={JSON.stringify([
+              query.section,
+              query.category,
+              query.keyword,
+              query.status,
+              query.classroomId,
+              query.sort,
+              query.courseId,
+            ])}
+            allClassrooms={allClassrooms.map((item) => ({
+              id: item.id,
+              courseId: item.course?.id ?? null,
+            }))}
+            classrooms={classrooms.map((item) => ({
+              id: item.id,
+              name: item.name,
+              status: item.status,
+              courseId: item.course?.id ?? null,
+            }))}
+            courses={courses.map((course) => ({
+              id: course.id,
+              name: course.name,
+              term: course.term,
+            }))}
+            notice={rawQuery.scopeChanged === "1"}
+            query={query}
+            statusOptions={statusOptions}
           />
-          <input
-            aria-label="搜索作业"
-            defaultValue={query.keyword}
-            maxLength={120}
-            name="keyword"
-            placeholder="搜索作业名称"
-            type="search"
-          />
-          <button
-            className="shrink-0 text-xs font-medium text-sky-700 hover:text-sky-900"
-            type="submit"
-          >
-            搜索
-          </button>
-        </div>
-        <label className="max-w-full min-w-0">
-          <span className="sr-only">作业类别</span>
-          <AutoSubmitSelect
-            className="max-w-full sm:max-w-40"
-            name="category"
-            defaultValue={query.category ?? ""}
-          >
-            <option value="">全部类别</option>
-            {Object.entries(ASSIGNMENT_CATEGORY_LABELS).map(
-              ([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ),
-            )}
-          </AutoSubmitSelect>
-        </label>
-        <label className="max-w-full min-w-0">
-          <span className="sr-only">状态</span>
-          <AutoSubmitSelect
-            className="max-w-full sm:max-w-40"
-            defaultValue={query.status ?? ""}
-            name="status"
-          >
-            <option value="">全部状态</option>
-            {(query.section === "HISTORY"
-              ? ([
-                  "DRAFT",
-                  "PUBLISHED",
-                  ...assignments.availableHistoryStatuses,
-                ] as AssignmentFilterStatus[])
-              : assignmentStatusOptions(
-                  assignments.availableHistoryStatuses,
-                  query.status,
-                )
-            ).map((status) => (
-              <option key={status} value={status}>
-                {ASSIGNMENT_FILTER_LABELS[status]}
-              </option>
-            ))}
-          </AutoSubmitSelect>
-        </label>
-        <label className="max-w-full min-w-0">
-          <span className="sr-only">班级</span>
-          <AutoSubmitSelect
-            className="max-w-full sm:max-w-56"
-            defaultValue={query.classroomId ?? ""}
-            name="classroomId"
-          >
-            <option value="">全部班级</option>
-            {classrooms.map((classroom) => (
-              <option key={classroom.id} value={classroom.id}>
-                {classroom.name}
-                {classroom.status !== "ACTIVE"
-                  ? ` · ${CLASSROOM_STATUS_LABELS[classroom.status]}`
-                  : ""}
-              </option>
-            ))}
-          </AutoSubmitSelect>
-        </label>
-        <label className="max-w-full min-w-0">
-          <span className="sr-only">排序</span>
-          <AutoSubmitSelect
-            className="max-w-full sm:max-w-40"
-            defaultValue={query.sort}
-            name="sort"
-          >
-            <option value="CREATED_DESC">最新创建</option>
-            <option value="PUBLISHED_DESC">最新发布</option>
-            <option value="DUE_ASC">截止时间升序</option>
-            <option value="DUE_DESC">截止时间降序</option>
-          </AutoSubmitSelect>
-        </label>
-        <input name="section" type="hidden" value={query.section} />
-        <input name="pageSize" type="hidden" value={query.pageSize} />
-        {query.courseId ? (
-          <input name="courseId" type="hidden" value={query.courseId} />
-        ) : null}
-        {query.keyword ||
-        query.category ||
-        query.status ||
-        query.classroomId ||
-        query.sort !== "CREATED_DESC" ? (
-          <Link
-            className="tt-btn-ghost shrink-0"
-            href={queryHref(
-              {
-                ...query,
-                status: undefined,
-                category: undefined,
-                classroomId: undefined,
-                keyword: undefined,
-                sort: "CREATED_DESC",
-              },
-              1,
-            )}
-          >
-            <RotateCcw aria-hidden="true" className="h-4 w-4" />
-            重置
-          </Link>
-        ) : null}
-      </form>
 
-      <div className="flex items-center justify-between text-sm text-gray-500">
-        <span>共 {assignments.pagination.total} 份作业</span>
-        <span>
-          第 {assignments.pagination.page} /{" "}
-          {Math.max(assignments.pagination.totalPages, 1)} 页
-        </span>
-      </div>
+          <div className="flex items-center justify-between text-sm text-gray-500">
+            <span>共 {assignments.pagination.total} 份作业</span>
+            <span>
+              第 {assignments.pagination.page} /{" "}
+              {Math.max(assignments.pagination.totalPages, 1)} 页
+            </span>
+          </div>
+        </>
+      ) : null}
 
       {assignments.items.length === 0 ? (
-        <EmptyState
-          action={
-            query.keyword ||
-            query.status ||
-            query.classroomId ||
-            query.category ? (
-              <Link
-                className="text-sm font-medium underline"
-                href={queryHref(
-                  {
-                    ...query,
-                    keyword: undefined,
-                    category: undefined,
-                    status: undefined,
-                    classroomId: undefined,
-                  },
-                  1,
-                )}
-              >
-                清除筛选
+        hasFilters ? (
+          <EmptyState
+            action={
+              <Link className="tt-btn-line" href={resetHref}>
+                清除筛选条件
               </Link>
-            ) : query.section === "HISTORY" ? (
+            }
+            description="当前筛选条件下未找到匹配作业，可调整筛选条件或一键清空查看全部。"
+            icon={SearchX}
+            title="没有符合条件的作业"
+          />
+        ) : query.section === "HISTORY" ? (
+          <EmptyState
+            action={
               <Link
-                className="text-sm font-medium underline"
+                className="tt-btn-line"
                 href={queryHref({ ...query, section: "CURRENT" }, 1)}
               >
                 查看当前作业
               </Link>
-            ) : (
-              <Link
-                className="text-sm font-medium underline"
-                href="/teacher/assignments/new"
-              >
-                创建第一份作业
+            }
+            description="班级结课或关闭后，相关作业会自动显示在这里。"
+            icon={ClipboardList}
+            title="暂无历史作业"
+          />
+        ) : (
+          <EmptyState
+            action={
+              <Link className="tt-btn" href="/teacher/assignments/new">
+                创建作业
               </Link>
-            )
-          }
-          description={
-            query.section === "HISTORY" &&
-            !query.keyword &&
-            !query.status &&
-            !query.classroomId &&
-            !query.category
-              ? "班级结课或关闭后，相关作业会自动显示在这里。"
-              : "当前条件下没有可显示的作业。"
-          }
-          icon={ClipboardList}
-          title={query.section === "HISTORY" ? "暂无历史作业" : "暂无作业"}
-        />
+            }
+            description="创建第一份作业并发布到教学班后，可在此查看作答进度与批改成绩。"
+            icon={ClipboardList}
+            title="暂无作业"
+          />
+        )
       ) : (
         <div className="space-y-3">
           {assignments.items.map((assignment) => {

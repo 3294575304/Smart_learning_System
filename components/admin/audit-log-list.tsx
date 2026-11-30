@@ -36,8 +36,11 @@ function snapshotRows(
   before: AuditUserSnapshot | null,
   after: AuditUserSnapshot | null,
 ) {
+  const identifier = (snapshot: AuditUserSnapshot | null) =>
+    snapshot ? (snapshot.studentNo ?? snapshot.teacherNo ?? null) : undefined;
   const fields = [
     ["姓名", before?.displayName, after?.displayName],
+    ["学号/工号", identifier(before), identifier(after)],
     ["邮箱", before?.email, after?.email],
     [
       "角色",
@@ -131,8 +134,8 @@ export function AuditLogList({ logs }: { logs: AuditLogView[] }) {
                   {AUDIT_ACTION_LABELS[log.action]} · {log.summary}
                 </p>
                 <p className="text-muted-foreground mt-1 text-sm">
-                  操作人：{log.actor.displayName}（{log.actor.email}） ·
-                  操作对象：
+                  操作人：{log.actor.displayName}（
+                  {log.actor.email ?? "未绑定邮箱"}） · 操作对象：
                   {log.targetLabel}
                 </p>
               </div>

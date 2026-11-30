@@ -56,7 +56,7 @@ export function CreateEntry({
       aria-haspopup="dialog"
       className={
         card
-          ? "flex min-h-40 w-full flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-sky-400 bg-sky-50/30 px-5 py-6 text-sm font-medium text-sky-800 transition-colors duration-150 hover:border-sky-600 hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 active:bg-sky-100"
+          ? "flex h-full min-h-[132px] w-full flex-col items-center justify-center gap-2.5 rounded-xl border border-dashed border-sky-300 bg-sky-50/20 px-5 py-5 text-sm font-medium text-sky-800 transition-colors duration-150 hover:border-sky-500 hover:bg-sky-50/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 active:bg-sky-100"
           : row
             ? "flex w-full items-center justify-center gap-2 border-t border-dashed border-sky-300 px-4 py-3 text-xs font-medium text-sky-800 transition-colors duration-150 hover:bg-sky-50/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sky-700"
             : tone === "cta"

@@ -236,10 +236,12 @@ export function TeacherCourseList({
   initialCourses,
   initialFilters = { keyword: "", status: "", term: "" },
   createEntry,
+  emptyAction,
 }: {
   initialCourses: TeacherCourseListItem[];
   initialFilters?: TeacherCourseFilters;
   createEntry?: React.ReactNode;
+  emptyAction?: React.ReactNode;
 }) {
   const [courses, setCourses] = useState(initialCourses);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -348,18 +350,18 @@ export function TeacherCourseList({
       ) : null}
 
       {courses.length === 0 ? (
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {createEntry ?? (
-            <EmptyState
-              description="先创建一门课程，再在课程建设中创建班级。"
-              icon={School}
-              title="暂无课程"
-            />
-          )}
-        </div>
+        <EmptyState
+          action={emptyAction}
+          description="先创建一门课程，再在课程建设中创建班级。"
+          icon={School}
+          title="暂无课程"
+        />
       ) : (
         <>
-          <div className="tc-course-filters tt-fbar">
+          <div
+            aria-label="课程搜索与筛选"
+            className="tc-course-filters tt-fbar"
+          >
             <div aria-label="课程状态" className="tt-tabs" role="tablist">
               {statusTabs.map((tab) => (
                 <button
@@ -376,7 +378,7 @@ export function TeacherCourseList({
               ))}
             </div>
 
-            <div className="tt-search">
+            <div className="tt-search" role="search">
               <Search
                 aria-hidden="true"
                 className="size-3.5 shrink-0 text-slate-400"
@@ -386,6 +388,12 @@ export function TeacherCourseList({
                 autoComplete="off"
                 maxLength={80}
                 onChange={(event) => setKeyword(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape" && keyword.length > 0) {
+                    event.preventDefault();
+                    setKeyword("");
+                  }
+                }}
                 placeholder="搜索课程名称、课程号或学期"
                 type="search"
                 value={keyword}
@@ -404,10 +412,13 @@ export function TeacherCourseList({
 
             <select
               aria-label="按学期筛选"
+              disabled={termOptions.length === 0}
               onChange={(event) => setTerm(event.target.value)}
               value={effectiveTerm}
             >
-              <option value="">全部学期</option>
+              <option value="">
+                {termOptions.length === 0 ? "暂无可选学期" : "全部学期"}
+              </option>
               {termOptions.map((option) => (
                 <option key={option.value} value={option.value}>
                   {option.label}
@@ -431,7 +442,7 @@ export function TeacherCourseList({
 
             {isFiltered ? (
               <button
-                className="tt-btn-ghost"
+                className="tt-btn-ghost shrink-0"
                 onClick={resetFilters}
                 type="button"
               >
@@ -440,6 +451,14 @@ export function TeacherCourseList({
               </button>
             ) : null}
           </div>
+
+          {isFiltered && visibleCourses.length > 0 ? (
+            <div className="flex items-center justify-between text-sm text-slate-500">
+              <span>
+                筛选出 {visibleCourses.length} / {courses.length} 门课程
+              </span>
+            </div>
+          ) : null}
 
           {visibleCourses.length === 0 ? (
             <EmptyState

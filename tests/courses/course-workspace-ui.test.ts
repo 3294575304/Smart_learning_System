@@ -400,7 +400,7 @@ test("题目入口独立于准备区域并始终可见，班级操作进入独�
     const tools = html.slice(toolsStart);
     assert.doesNotMatch(
       preparation,
-      /href="[^"]*(?:question-mapping|\/teacher\/questions)/u,
+      /href="[^"]*(?:question-mapping|\/teacher\/questions|\/content-coverage)/u,
     );
     assert.match(
       tools,
@@ -442,6 +442,10 @@ test("建设清单位于日常功能上方，课程信息、名单和教学进�
   );
   assert.match(courseDetail, /id="course-basics"/u);
   assert.match(courseDetail, /<CourseForm/u);
+  assert.doesNotMatch(
+    courseDetail,
+    /\b(?:CourseContentCoverage|getTeacherCourseContentCoverage)\b/u,
+  );
   assert.ok(
     courseDetail.indexOf("<CourseSetupChecklist") <
       courseDetail.indexOf("<CourseWorkspaceNavigation"),

@@ -1,0 +1,313 @@
+"use client";
+
+import type { ClassroomStatus } from "@prisma/client";
+import { RotateCcw, Search, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, useTransition } from "react";
+
+import { ASSIGNMENT_CATEGORY_LABELS } from "@/services/assignments/category";
+import {
+  ASSIGNMENT_FILTER_LABELS,
+  type AssignmentFilterStatus,
+} from "@/services/assignments/presentation";
+import type { AssignmentListQuery } from "@/services/assignments/schemas";
+import { CLASSROOM_STATUS_LABELS } from "@/services/classrooms/presentation";
+
+interface CourseOption {
+  id: string;
+  name: string;
+  term: string;
+}
+
+interface ClassroomOption {
+  id: string;
+  name: string;
+  status: ClassroomStatus;
+  courseId: string | null;
+}
+
+export function AssignmentListFilters({
+  query,
+  courses,
+  classrooms,
+  allClassrooms,
+  statusOptions,
+  notice,
+}: {
+  query: AssignmentListQuery;
+  courses: CourseOption[];
+  classrooms: ClassroomOption[];
+  allClassrooms: Array<{ id: string; courseId: string | null }>;
+  statusOptions: AssignmentFilterStatus[];
+  notice: boolean;
+}) {
+  const router = useRouter();
+  const [keyword, setKeyword] = useState(query.keyword ?? "");
+  const [pending, startTransition] = useTransition();
+
+  useEffect(() => {
+    if (!notice) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("scopeChanged");
+    window.history.replaceState(
+      window.history.state,
+      "",
+      url.pathname + url.search + url.hash,
+    );
+  }, [notice]);
+
+  const hasFilters = Boolean(
+    keyword.trim() ||
+    query.keyword ||
+    query.courseId ||
+    query.classroomId ||
+    query.category ||
+    query.status ||
+    query.sort !== "CREATED_DESC",
+  );
+
+  function navigate(
+    overrides: Partial<{
+      keyword: string;
+      courseId: string;
+      classroomId: string;
+      category: string;
+      status: string;
+      sort: string;
+    }>,
+  ) {
+    const nextKeyword =
+      overrides.keyword !== undefined ? overrides.keyword : keyword.trim();
+    const nextCourseId =
+      overrides.courseId !== undefined
+        ? overrides.courseId
+        : (query.courseId ?? "");
+    let nextClassroomId =
+      overrides.classroomId !== undefined
+        ? overrides.classroomId
+        : (query.classroomId ?? "");
+    const nextCategory =
+      overrides.category !== undefined
+        ? overrides.category
+        : (query.category ?? "");
+    const nextStatus =
+      overrides.status !== undefined ? overrides.status : (query.status ?? "");
+    const nextSort = overrides.sort !== undefined ? overrides.sort : query.sort;
+
+    let scopeChanged = false;
+    if (overrides.courseId !== undefined && nextClassroomId) {
+      const selected = allClassrooms.find(
+        (item) => item.id === nextClassroomId,
+      );
+      if (selected && nextCourseId && selected.courseId !== nextCourseId) {
+        nextClassroomId = "";
+        scopeChanged = true;
+      }
+    }
+
+    const params = new URLSearchParams({
+      page: "1",
+      pageSize: String(query.pageSize),
+      sort: nextSort,
+      section: query.section,
+    });
+    if (nextKeyword) params.set("keyword", nextKeyword);
+    if (nextCourseId) params.set("courseId", nextCourseId);
+    if (nextClassroomId) params.set("classroomId", nextClassroomId);
+    if (nextCategory) params.set("category", nextCategory);
+    if (nextStatus) params.set("status", nextStatus);
+    if (scopeChanged) params.set("scopeChanged", "1");
+
+    startTransition(() => {
+      router.replace(`/teacher/assignments?${params.toString()}`, {
+        scroll: false,
+      });
+    });
+  }
+
+  function clearKeyword() {
+    setKeyword("");
+    if (query.keyword) navigate({ keyword: "" });
+  }
+
+  function resetAll() {
+    setKeyword("");
+    const params = new URLSearchParams({
+      page: "1",
+      pageSize: String(query.pageSize),
+      sort: "CREATED_DESC",
+      section: query.section,
+    });
+    startTransition(() => {
+      router.replace(`/teacher/assignments?${params.toString()}`, {
+        scroll: false,
+      });
+    });
+  }
+
+  const courseSelectEmpty = courses.length === 0 && !query.courseId;
+  const classroomSelectEmpty = classrooms.length === 0 && !query.classroomId;
+
+  return (
+    <div className="min-w-0 space-y-2">
+      <form
+        aria-busy={pending}
+        aria-label="作业列表筛选"
+        className="tt-fbar"
+        onSubmit={(event) => {
+          event.preventDefault();
+          navigate({ keyword: keyword.trim() });
+        }}
+      >
+        <div className="tt-search" role="search" style={{ flex: "1 1 16rem" }}>
+          <Search
+            aria-hidden="true"
+            className="size-3.5 shrink-0 text-slate-400"
+          />
+          <input
+            aria-label="搜索作业"
+            autoComplete="off"
+            maxLength={120}
+            name="keyword"
+            onChange={(event) => setKeyword(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && keyword.length > 0) {
+                event.preventDefault();
+                clearKeyword();
+              }
+            }}
+            placeholder="搜索作业名称"
+            type="search"
+            value={keyword}
+          />
+          {keyword.length > 0 ? (
+            <button
+              aria-label="清除搜索关键词"
+              className="shrink-0 rounded p-0.5 text-slate-400 hover:text-slate-700 focus-visible:outline-2 focus-visible:outline-sky-600"
+              onClick={clearKeyword}
+              type="button"
+            >
+              <X aria-hidden="true" className="size-3.5" />
+            </button>
+          ) : null}
+          <button
+            className="shrink-0 text-xs font-medium text-sky-700 hover:text-sky-900"
+            type="submit"
+          >
+            {pending ? "更新中" : "搜索"}
+          </button>
+        </div>
+
+        <label className="max-w-full min-w-0">
+          <span className="sr-only">课程</span>
+          <select
+            className="max-w-full sm:max-w-56"
+            disabled={courseSelectEmpty}
+            name="courseId"
+            onChange={(event) => navigate({ courseId: event.target.value })}
+            value={query.courseId ?? ""}
+          >
+            <option value="">
+              {courseSelectEmpty ? "暂无可选课程" : "全部课程"}
+            </option>
+            {courses.map((course) => (
+              <option key={course.id} value={course.id}>
+                {course.name} · {course.term}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="max-w-full min-w-0">
+          <span className="sr-only">班级</span>
+          <select
+            className="max-w-full sm:max-w-52"
+            disabled={classroomSelectEmpty}
+            name="classroomId"
+            onChange={(event) => navigate({ classroomId: event.target.value })}
+            value={query.classroomId ?? ""}
+          >
+            <option value="">
+              {classroomSelectEmpty ? "暂无可选班级" : "全部班级"}
+            </option>
+            {classrooms.map((classroom) => (
+              <option key={classroom.id} value={classroom.id}>
+                {classroom.name}
+                {classroom.status !== "ACTIVE"
+                  ? ` · ${CLASSROOM_STATUS_LABELS[classroom.status]}`
+                  : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="max-w-full min-w-0">
+          <span className="sr-only">作业类别</span>
+          <select
+            className="max-w-full sm:max-w-36"
+            name="category"
+            onChange={(event) => navigate({ category: event.target.value })}
+            value={query.category ?? ""}
+          >
+            <option value="">全部类别</option>
+            {Object.entries(ASSIGNMENT_CATEGORY_LABELS).map(
+              ([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ),
+            )}
+          </select>
+        </label>
+
+        <label className="max-w-full min-w-0">
+          <span className="sr-only">状态</span>
+          <select
+            className="max-w-full sm:max-w-36"
+            name="status"
+            onChange={(event) => navigate({ status: event.target.value })}
+            value={query.status ?? ""}
+          >
+            <option value="">全部状态</option>
+            {statusOptions.map((status) => (
+              <option key={status} value={status}>
+                {ASSIGNMENT_FILTER_LABELS[status]}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="max-w-full min-w-0">
+          <span className="sr-only">排序</span>
+          <select
+            className="max-w-full sm:max-w-36"
+            name="sort"
+            onChange={(event) => navigate({ sort: event.target.value })}
+            value={query.sort}
+          >
+            <option value="CREATED_DESC">最新创建</option>
+            <option value="PUBLISHED_DESC">最新发布</option>
+            <option value="DUE_ASC">截止时间升序</option>
+            <option value="DUE_DESC">截止时间降序</option>
+          </select>
+        </label>
+
+        {hasFilters ? (
+          <button
+            className="tt-btn-ghost shrink-0"
+            onClick={resetAll}
+            type="button"
+          >
+            <RotateCcw aria-hidden="true" className="size-3.5" />
+            重置
+          </button>
+        ) : null}
+      </form>
+      {notice ? (
+        <p role="status" className="text-sm text-sky-800">
+          原班级不属于所选课程或教学范围，已切换为全部班级。
+        </p>
+      ) : null}
+    </div>
+  );
+}

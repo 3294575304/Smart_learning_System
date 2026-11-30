@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/dashboard/empty-state";
 import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
 import { ExamTypeBadge } from "@/components/exams/exam-type-badge";
 import Link from "next/link";
@@ -8,6 +9,7 @@ import {
   CheckCircle2,
   ClipboardList,
   Plus,
+  SearchX,
   Upload,
 } from "lucide-react";
 import { requirePageRole } from "@/services/auth/page-authorization";
@@ -124,9 +126,15 @@ export default async function TeacherExamsPage({
   const hasFilters = Array.from(listQuery.keys()).some(
     (key) => key !== "fromCourseId",
   );
+  const showFilters = hasFilters || exams.length > 0 || drafts.length > 0;
   const createdTitle = typeof query.created === "string" ? query.created : "";
+  const summaryParts = [
+    hasFilters ? `筛选出 ${exams.length} 场考试` : `共 ${exams.length} 场考试`,
+  ];
+  if (drafts.length > 0) summaryParts.push(`${drafts.length} 份试卷草稿`);
+  const summaryLine = summaryParts.join(" · ");
   return (
-    <section className="space-y-5">
+    <section className="w-full min-w-0 space-y-5">
       {createdTitle ? (
         <div
           role="status"
@@ -138,9 +146,12 @@ export default async function TeacherExamsPage({
           </span>
         </div>
       ) : null}
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold text-slate-950">考试管理</h1>
-        <div className="flex flex-wrap gap-2">
+      <header className="tt-phead flex-wrap">
+        <div className="min-w-0">
+          <h1 className="tt-h1">考试管理</h1>
+          <p className="tt-sub">{summaryLine}</p>
+        </div>
+        <div className="tt-phead-act flex-wrap">
           <Link
             className={`${actionClass} border border-sky-200 bg-white text-sky-800 hover:bg-sky-50 active:bg-sky-100`}
             href="/teacher/exams/import"
@@ -162,20 +173,22 @@ export default async function TeacherExamsPage({
           )}
         </div>
       </header>
-      <ExamListFilters
-        key={listQuery.toString()}
-        courses={courses.map(({ id, name, term, courseNo }) => ({
-          id,
-          name,
-          term,
-          courseNo,
-        }))}
-        classrooms={classrooms}
-        scope={scope.data}
-        fromCourseId={fromCourse?.id}
-        archivedCourseSelected={archivedCourseSelected}
-        archivedClassroomSelected={archivedClassroomSelected}
-      />
+      {showFilters ? (
+        <ExamListFilters
+          key={listQuery.toString()}
+          courses={courses.map(({ id, name, term, courseNo }) => ({
+            id,
+            name,
+            term,
+            courseNo,
+          }))}
+          classrooms={classrooms}
+          scope={scope.data}
+          fromCourseId={fromCourse?.id}
+          archivedCourseSelected={archivedCourseSelected}
+          archivedClassroomSelected={archivedClassroomSelected}
+        />
+      ) : null}
       {drafts.length > 0 && (
         <section
           id="exam-paper-drafts"
@@ -213,14 +226,20 @@ export default async function TeacherExamsPage({
         </section>
       )}
       <section className="space-y-3" aria-labelledby="exam-results">
-        <div className="flex items-baseline justify-between gap-3">
-          <h2 id="exam-results" className="font-semibold text-slate-950">
+        {showFilters ? (
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 id="exam-results" className="font-semibold text-slate-950">
+              考试场次
+            </h2>
+            <p className="text-sm text-slate-600 tabular-nums">
+              共 {exams.length} 场
+            </p>
+          </div>
+        ) : (
+          <h2 id="exam-results" className="sr-only">
             考试场次
           </h2>
-          <p className="text-sm text-slate-600 tabular-nums">
-            共 {exams.length} 场
-          </p>
-        </div>
+        )}
         {exams.length ? (
           <ul className="space-y-3">
             {exams.map((exam) => {
@@ -281,30 +300,33 @@ export default async function TeacherExamsPage({
               );
             })}
           </ul>
-        ) : (
-          <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-sky-100 bg-white px-5 py-7">
-            <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-sky-50 text-sky-800">
-              <ClipboardList aria-hidden="true" className="size-5" />
-            </div>
-            <div className="min-w-0 flex-1 basis-52">
-              <p className="font-semibold text-slate-950">
-                {hasFilters ? "没有符合条件的考试" : "暂无考试场次"}
-              </p>
-              <p className="mt-1 text-sm [overflow-wrap:anywhere] text-slate-600">
-                {hasFilters
-                  ? "可调整筛选条件，或清除筛选查看全部考试。"
-                  : "新建考试或上传试卷后，可按教学班查看答卷和成绩。"}
-              </p>
-            </div>
-            {hasFilters && (
-              <Link
-                className={`${actionClass} border border-sky-200 text-sky-800 hover:bg-sky-50`}
-                href={resetHref}
-              >
-                查看全部考试
+        ) : hasFilters ? (
+          <EmptyState
+            action={
+              <Link className="tt-btn-line" href={resetHref}>
+                清除筛选条件
               </Link>
-            )}
-          </div>
+            }
+            description="当前筛选条件下未找到匹配考试，可调整筛选条件或一键清空查看全部。"
+            icon={SearchX}
+            title="没有符合条件的考试"
+          />
+        ) : (
+          <EmptyState
+            action={
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <Link className="tt-btn" href="/teacher/exams/new">
+                  新建考试
+                </Link>
+                <Link className="tt-btn-line" href="/teacher/exams/import">
+                  上传试卷
+                </Link>
+              </div>
+            }
+            description="新建考试或上传试卷后，可按教学班查看答卷和成绩。"
+            icon={ClipboardList}
+            title="暂无考试场次"
+          />
         )}
       </section>
     </section>

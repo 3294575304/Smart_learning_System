@@ -44,7 +44,7 @@ export default async function StudentSettingsPage() {
           姓名、学号与学校信息如需更正，请联系任课教师或学校管理员。
         </p>
       </section>
-      <StudentSettingsPanel />
+      <StudentSettingsPanel email={student.email} />
     </section>
   );
 }

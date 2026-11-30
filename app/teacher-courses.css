@@ -1,6 +1,5 @@
 /* 课程目录与课程工作区；保持现有筛选、授权和课程数据口径。 */
 [data-shell-role="TEACHER"] .tc-course-page .tt-phead {
-  margin-bottom: 24px;
   align-items: flex-end;
 }
 [data-shell-role="TEACHER"] .tc-course-page .tt-sub {
@@ -12,8 +11,8 @@
 [data-shell-role="TEACHER"] .tc-course-filters {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 0 20px 18px;
+  gap: 10px 12px;
+  padding: 0 16px 14px;
   border: 1px solid var(--border);
   border-radius: 4px;
   background: var(--card);

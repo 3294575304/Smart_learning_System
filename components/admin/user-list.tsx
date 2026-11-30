@@ -64,7 +64,9 @@ export function UserList({
                     {user.displayName}
                     {isSelf ? "（当前账号）" : ""}
                   </p>
-                  <p className="text-muted-foreground">{user.email}</p>
+                  <p className="text-muted-foreground">
+                    {user.email ?? "未绑定登录邮箱"}
+                  </p>
                 </td>
                 <td className="px-4 py-3">
                   <span

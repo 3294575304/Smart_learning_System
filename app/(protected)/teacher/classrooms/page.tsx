@@ -100,7 +100,7 @@ export default async function TeacherClassroomsPage({
   );
 
   const page = (
-    <section className="mx-auto max-w-6xl space-y-5">
+    <section className="w-full min-w-0 space-y-5">
       {deleted && (
         <p
           role="status"
@@ -139,6 +139,7 @@ export default async function TeacherClassroomsPage({
           initialClassrooms={classrooms}
           initialFilters={initialFilters}
           createEntry={<CreateEntry card />}
+          emptyAction={<CreateEntry />}
         />
       )}
     </section>

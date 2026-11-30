@@ -86,9 +86,20 @@ export default async function QuestionsPage({
   const batchCandidates = questions.items.filter(
     (item) => item.canReclassifyCourseObjective,
   );
+  const hasFilters = Boolean(
+    query.keyword ||
+    query.categoryId ||
+    query.type ||
+    query.courseId ||
+    query.knowledgePointId ||
+    query.courseConceptId ||
+    query.defaultObjectiveKind ||
+    query.objectiveCode,
+  );
+  const showFilters = hasFilters || questions.pagination.total > 0;
 
   return (
-    <section className="space-y-6">
+    <section className="w-full min-w-0 space-y-5">
       <PageHeader
         actions={
           <div className="flex flex-wrap gap-2">
@@ -118,19 +129,23 @@ export default async function QuestionsPage({
         description="教师共同维护的课程题库。可按课程目标、知识点、题型和标签筛选。"
         title="题库管理"
       />
-      <QuestionFilters
-        key={JSON.stringify(query)}
-        categories={categories}
-        courses={courseOptions}
-        query={query}
-      />
-      <div className="flex items-center justify-between text-sm text-gray-500">
-        <span>共 {questions.pagination.total} 道题</span>
-        <span aria-live="polite">
-          第 {questions.pagination.page} /{" "}
-          {Math.max(questions.pagination.totalPages, 1)} 页
-        </span>
-      </div>
+      {showFilters ? (
+        <>
+          <QuestionFilters
+            key={JSON.stringify(query)}
+            categories={categories}
+            courses={courseOptions}
+            query={query}
+          />
+          <div className="flex items-center justify-between text-sm text-gray-500">
+            <span>共 {questions.pagination.total} 道题</span>
+            <span aria-live="polite">
+              第 {questions.pagination.page} /{" "}
+              {Math.max(questions.pagination.totalPages, 1)} 页
+            </span>
+          </div>
+        </>
+      ) : null}
       {query.courseId &&
         questions.objectiveScope &&
         questions.items.length > 0 && (
@@ -157,7 +172,11 @@ export default async function QuestionsPage({
           candidates={batchCandidates.map(({ id, title }) => ({ id, title }))}
         />
       )}
-      <QuestionList items={questions.items} courseId={query.courseId} />
+      <QuestionList
+        items={questions.items}
+        courseId={query.courseId}
+        hasFilters={hasFilters}
+      />
       {questions.pagination.totalPages > 1 ? (
         <nav
           aria-label="题库分页"

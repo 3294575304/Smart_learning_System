@@ -55,7 +55,7 @@ test("course filters explain unavailable concepts and retain course selection", 
   );
   assert.match(html, /暂无正式知识点/u);
   assert.match(html, /尚未发布正式知识图谱/u);
-  assert.match(html, /重置筛选/u);
+  assert.match(html, />重置<\/button>/u);
   assert.match(html, /value="ccourse00000000000000001" selected/u);
   assert.match(html, /disabled=""/u);
 });

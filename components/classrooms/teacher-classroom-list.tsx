@@ -1,7 +1,15 @@
 "use client";
 
 import type { ClassroomStatus } from "@prisma/client";
-import { MoreHorizontal, School, SearchX, Users } from "lucide-react";
+import {
+  MoreHorizontal,
+  RotateCcw,
+  School,
+  Search,
+  SearchX,
+  Users,
+  X,
+} from "lucide-react";
 import Link from "next/link";
 import React, { useEffect, useMemo, useState } from "react";
 import { DeleteClassroomButton } from "./delete-classroom-button";
@@ -9,10 +17,7 @@ import { ClassroomStatusBadge } from "./classroom-status-badge";
 import { TeacherClassroomListNavigation } from "./teacher-classroom-list-navigation";
 
 import { EmptyState } from "@/components/dashboard/empty-state";
-import {
-  ListFilterBar,
-  type ListFilterOption,
-} from "@/components/dashboard/list-filter-bar";
+import type { ListFilterOption } from "@/components/dashboard/list-filter-bar";
 import { useListFilterUrlSync } from "@/components/dashboard/use-list-filter-url-sync";
 import { CLASSROOM_STATUS_LABELS } from "@/services/classrooms/presentation";
 import type { TeacherClassroomListItem } from "@/services/classrooms/service";
@@ -60,10 +65,12 @@ export function TeacherClassroomList({
   initialClassrooms,
   initialFilters = { keyword: "", status: "", courseId: "" },
   createEntry,
+  emptyAction,
 }: {
   initialClassrooms: TeacherClassroomListItem[];
   initialFilters?: TeacherClassroomFilters;
   createEntry?: React.ReactNode;
+  emptyAction?: React.ReactNode;
 }) {
   const [classrooms, setClassrooms] = useState(initialClassrooms);
   const [keyword, setKeyword] = useState(initialFilters.keyword);
@@ -139,82 +146,117 @@ export function TeacherClassroomList({
   }
 
   return (
-    <section>
-      <div className="mb-4">
-        <TeacherClassroomListNavigation
-          filters={{
-            keyword,
-            status: effectiveStatus,
-            courseId: effectiveCourseId,
-          }}
-        />
-      </div>
-      {classrooms.length === 0 ? (
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-semibold">全部班级</h2>
-          <span className="text-muted-foreground text-sm">
-            {isFiltered
-              ? `筛选出 ${visibleClassrooms.length} / ${classrooms.length} 个`
-              : `共 ${classrooms.length} 个`}
-          </span>
-        </div>
-      ) : null}
+    <section className="space-y-4">
+      <TeacherClassroomListNavigation
+        filters={{
+          keyword,
+          status: effectiveStatus,
+          courseId: effectiveCourseId,
+        }}
+      />
 
       {classrooms.length === 0 ? (
-        createEntry ? null : (
-          <EmptyState
-            description="创建第一个班级后即可邀请学生加入。"
-            icon={School}
-            title="暂无班级"
-          />
-        )
+        <EmptyState
+          action={emptyAction}
+          description="创建第一个班级后即可邀请学生加入。"
+          icon={School}
+          title="暂无班级"
+        />
       ) : (
         <>
-          <div className="mb-4">
-            <ListFilterBar
-              leading={
-                <div className="flex shrink-0 items-center gap-2">
-                  <h2 className="font-semibold">全部班级</h2>
-                  <span className="text-muted-foreground text-xs">
-                    {isFiltered
-                      ? `筛选出 ${visibleClassrooms.length} / ${classrooms.length} 个`
-                      : `共 ${classrooms.length} 个`}
-                  </span>
-                </div>
-              }
-              filters={[
-                {
-                  key: "status",
-                  label: "班级状态",
-                  value: effectiveStatus,
-                  allLabel: "全部状态",
-                  options: CLASSROOM_STATUS_OPTIONS,
-                  onChange: setStatus,
-                },
-                {
-                  key: "course",
-                  label: "关联课程",
-                  value: effectiveCourseId,
-                  allLabel: "全部课程",
-                  options: courseOptions,
-                  onChange: setCourseId,
-                },
-              ]}
-              isFiltered={isFiltered}
-              keyword={keyword}
-              onKeywordChange={setKeyword}
-              onReset={resetFilters}
-              searchLabel="搜索班级"
-              searchPlaceholder="班级名称、邀请码或关联课程"
-              searchScope="班级名称、班级说明、邀请码、关联课程名称、班级状态；多个关键词用空格分隔，需同时命中"
-            />
+          <div aria-label="班级搜索与筛选" className="tt-fbar">
+            <div
+              className="tt-search"
+              role="search"
+              style={{ flex: "1 1 16rem" }}
+            >
+              <Search
+                aria-hidden="true"
+                className="size-3.5 shrink-0 text-slate-400"
+              />
+              <input
+                aria-label="搜索班级"
+                autoComplete="off"
+                maxLength={80}
+                onChange={(event) => setKeyword(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape" && keyword.length > 0) {
+                    event.preventDefault();
+                    setKeyword("");
+                  }
+                }}
+                placeholder="搜索班级名称、邀请码或关联课程"
+                type="search"
+                value={keyword}
+              />
+              {keyword.length > 0 ? (
+                <button
+                  aria-label="清除搜索关键词"
+                  className="shrink-0 rounded p-0.5 text-slate-400 hover:text-slate-700 focus-visible:outline-2 focus-visible:outline-sky-600"
+                  onClick={() => setKeyword("")}
+                  type="button"
+                >
+                  <X aria-hidden="true" className="size-3.5" />
+                </button>
+              ) : null}
+            </div>
+
+            <select
+              aria-label="关联课程"
+              className="max-w-full sm:max-w-56"
+              disabled={courseOptions.length === 0}
+              onChange={(event) => setCourseId(event.target.value)}
+              value={effectiveCourseId}
+            >
+              <option value="">
+                {courseOptions.length === 0 ? "暂无可选课程" : "全部课程"}
+              </option>
+              {courseOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="班级状态"
+              className="max-w-full sm:max-w-40"
+              onChange={(event) => setStatus(event.target.value)}
+              value={effectiveStatus}
+            >
+              <option value="">全部状态</option>
+              {CLASSROOM_STATUS_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+
+            {isFiltered ? (
+              <button
+                className="tt-btn-ghost shrink-0"
+                onClick={resetFilters}
+                type="button"
+              >
+                <RotateCcw aria-hidden="true" className="size-3.5" />
+                重置
+              </button>
+            ) : null}
+          </div>
+
+          <div className="flex items-center justify-between text-sm text-slate-500">
+            <span>
+              {isFiltered
+                ? `筛选出 ${visibleClassrooms.length} / ${classrooms.length} 个班级`
+                : `共 ${classrooms.length} 个班级`}
+            </span>
           </div>
 
           {visibleClassrooms.length === 0 ? (
             <EmptyState
               action={
                 <button
-                  className="rounded-lg border bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
+                  className="tt-btn-line"
                   onClick={resetFilters}
                   type="button"
                 >
@@ -226,10 +268,10 @@ export function TeacherClassroomList({
               title="没有匹配的班级"
             />
           ) : (
-            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
               {visibleClassrooms.map((classroom) => (
                 <article
-                  className="bg-card rounded-xl border p-5 transition-colors hover:bg-sky-50/70"
+                  className="bg-card flex h-full flex-col rounded-xl border border-slate-200 p-4 transition-colors hover:border-sky-300"
                   key={classroom.id}
                 >
                   <div className="flex items-start justify-between gap-3">
@@ -241,7 +283,7 @@ export function TeacherClassroomList({
                       <h3 className="truncate font-semibold">
                         {classroom.name}
                       </h3>
-                      <p className="text-muted-foreground mt-1 line-clamp-2 text-sm">
+                      <p className="text-muted-foreground mt-1 line-clamp-2 min-h-[2.5rem] text-sm">
                         {classroom.description ?? "暂无班级说明"}
                       </p>
                     </Link>
@@ -267,11 +309,11 @@ export function TeacherClassroomList({
                     </details>
                   </div>
                   <Link
-                    className="block"
+                    className="mt-auto block border-t border-slate-100 pt-3"
                     href={`/teacher/classrooms/${classroom.id}`}
                     prefetch={true}
                   >
-                    <div className="text-muted-foreground mt-5 flex items-center justify-between text-xs">
+                    <div className="text-muted-foreground flex items-center justify-between text-xs">
                       <span className="flex items-center gap-1">
                         <Users className="h-3.5 w-3.5" />
                         {classroom.studentCount} 名学生
@@ -282,7 +324,7 @@ export function TeacherClassroomList({
                         <span>历史记录保留</span>
                       )}
                     </div>
-                    <p className="text-muted-foreground mt-2 text-xs">
+                    <p className="text-muted-foreground mt-1.5 text-xs">
                       关联课程：{classroom.course?.name ?? "无"}
                     </p>
                   </Link>
@@ -292,11 +334,6 @@ export function TeacherClassroomList({
             </div>
           )}
         </>
-      )}
-      {visibleClassrooms.length === 0 && createEntry && (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {createEntry}
-        </div>
       )}
     </section>
   );

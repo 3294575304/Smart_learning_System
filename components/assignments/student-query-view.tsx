@@ -1,3 +1,5 @@
+import { Plus, SearchX, Users } from "lucide-react";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { listTeacherCourses } from "@/services/courses/service";
 import { listTeacherStudentAssignments } from "@/services/assignments/student-service";
@@ -6,12 +8,10 @@ import {
   type TeacherStudentQuery,
 } from "@/services/assignments/student-query";
 import { ResourceNotFoundError } from "@/services/auth/policy";
+import { EmptyState } from "@/components/dashboard/empty-state";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { PageIndex } from "@/components/dashboard/page-index";
-import {
-  AssignmentCourseFilter,
-  StudentAssignmentFilters,
-} from "./student-filters";
+import { StudentAssignmentFilters } from "./student-filters";
 import { AssignmentManagementTabs } from "./management-tabs";
 
 export async function TeacherStudentAssignmentsView({
@@ -30,6 +30,21 @@ export async function TeacherStudentAssignmentsView({
     }),
     listTeacherCourses(teacherId),
   ]);
+  const hasFilters = Boolean(
+    query.courseId || query.classroomId || query.studentKeyword,
+  );
+  const showFilters = hasFilters || result.pagination.total > 0;
+  const resetHref = studentListHref(
+    {
+      ...query,
+      section: "ALL",
+      courseId: undefined,
+      classroomId: undefined,
+      studentKeyword: "",
+      submissionFilter: "ALL",
+    },
+    1,
+  );
   const detailHref = (
     studentId: string,
     classroomId: string,
@@ -45,17 +60,19 @@ export async function TeacherStudentAssignmentsView({
     return `/teacher/assignments/students/${studentId}?${params}`;
   };
   return (
-    <section className="min-w-0 space-y-4">
-      <PageHeader title="作业管理" description="按姓名或学号查询学生作业。" />
-      <AssignmentCourseFilter
-        key={`course:${JSON.stringify(query)}`}
-        courses={courses}
-        classrooms={result.classrooms}
-        courseId={query.courseId}
-        classroomId={query.classroomId}
-        section="ALL"
-        notice={notice}
-        studentQuery={query}
+    <section className="w-full min-w-0 space-y-5">
+      <PageHeader
+        actions={
+          <Link
+            className="tt-btn-cta flex items-center gap-2 rounded-md bg-sky-700 px-4 py-2 text-sm font-medium text-white transition hover:bg-sky-800"
+            href="/teacher/assignments/new"
+          >
+            <Plus className="h-4 w-4" />
+            创建作业
+          </Link>
+        }
+        description="按姓名或学号查询学生作业。"
+        title="作业管理"
       />
       <AssignmentManagementTabs
         view="STUDENTS"
@@ -63,18 +80,43 @@ export async function TeacherStudentAssignmentsView({
         courseId={query.courseId}
         classroomId={query.classroomId}
       />
-      <StudentAssignmentFilters
-        key={JSON.stringify(query)}
-        query={query}
-        classrooms={result.classrooms}
-      />
-      <p className="text-sm text-slate-500">
-        共 {result.pagination.total} 条记录 · 包含当前及历史已开放作业
-      </p>
+      {showFilters ? (
+        <>
+          <StudentAssignmentFilters
+            key={JSON.stringify(query)}
+            classrooms={result.classrooms}
+            courses={courses.map((course) => ({
+              id: course.id,
+              name: course.name,
+              term: course.term,
+            }))}
+            notice={notice}
+            query={query}
+          />
+          <p className="text-sm text-slate-500">
+            共 {result.pagination.total} 条记录 · 包含当前及历史已开放作业
+          </p>
+        </>
+      ) : null}
       {result.items.length === 0 ? (
-        <div className="rounded-xl border border-dashed bg-white p-8 text-center text-slate-500">
-          当前条件下没有学生记录，请调整课程、班级或搜索条件。
-        </div>
+        hasFilters ? (
+          <EmptyState
+            action={
+              <Link className="tt-btn-line" href={resetHref}>
+                清除筛选条件
+              </Link>
+            }
+            description="当前筛选条件下未找到匹配学生，可调整筛选条件或一键清空查看全部。"
+            icon={SearchX}
+            title="没有符合条件的学生记录"
+          />
+        ) : (
+          <EmptyState
+            description="当教学班有学生加入并开放作业后，可在此按姓名或学号查询提交与批改进度。"
+            icon={Users}
+            title="暂无学生作业记录"
+          />
+        )
       ) : (
         <div className="overflow-x-auto rounded-xl border bg-white">
           <table className="w-full min-w-[850px] text-left text-sm">
