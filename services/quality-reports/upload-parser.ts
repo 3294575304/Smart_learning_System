@@ -3,7 +3,10 @@ import { GradeValueStatus } from "@prisma/client";
 import { QUALITY_REPORT_MAX_ROWS } from "@/services/quality-reports/constants";
 import { QualityReportOperationError } from "@/services/quality-reports/errors";
 import type { QualityReportSourceSnapshot } from "@/services/quality-reports/schemas";
-import { parseSpreadsheetWorkbook } from "@/services/student-imports/spreadsheet-parser";
+import {
+  parseSpreadsheetWorkbook,
+  parsedRowValues,
+} from "@/services/student-imports/spreadsheet-parser";
 
 const FIXED_COMPONENTS = [
   {
@@ -101,7 +104,7 @@ export function parseUploadedGradeWorkbook(
       400,
       "SOURCE_EMPTY",
     );
-  const header = sheet.rows[0]!.cells.map((cell) => cell.value.trim());
+  const header = parsedRowValues(sheet.rows[0]!);
   const indexOf = (...aliases: string[]) =>
     header.findIndex((value) => aliases.some((alias) => value.includes(alias)));
   const studentNoIndex = indexOf("学号");
@@ -183,7 +186,7 @@ export function parseUploadedGradeWorkbook(
       : new Map(options.roster.map((item) => [item.studentNo, item]));
   const fileClassrooms = new Set<string>();
   const students = rows.map((row) => {
-    const values = row.cells.map((cell) => cell.value.trim());
+    const values = parsedRowValues(row);
     const studentNo = values[studentNoIndex] ?? "";
     const displayName = values[nameIndex] ?? "";
     if (!studentNo || !displayName)

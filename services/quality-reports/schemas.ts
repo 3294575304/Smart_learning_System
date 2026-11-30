@@ -19,6 +19,8 @@ export const qualityReportPlatformInputSchema = z
     major: z.string().trim().max(200).default(""),
     teachingMethodDetails: z.string().trim().max(2000).default(""),
     scoringCriteria: z.string().trim().max(2000).default(""),
+    /** 成绩与模板完全相同也强制新建一版，用于改过模板/规则后重新出报告。 */
+    regenerate: z.boolean().default(false),
   })
   .strict();
 
@@ -34,6 +36,8 @@ export const qualityReportUploadMetadataSchema = z
     major: z.string().trim().max(200).default(""),
     teachingMethodDetails: z.string().trim().max(2000).default(""),
     scoringCriteria: z.string().trim().max(2000).default(""),
+    /** 同平台路径：跳过「相同输入已生成过」的复用，直接新建一版。 */
+    regenerate: z.boolean().default(false),
   })
   .strict();
 

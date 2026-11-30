@@ -59,3 +59,83 @@ with tempfile.TemporaryDirectory(dir=root) as temp:
         except ValueError:
             pass
 print("custom template checks passed")
+
+# 图表必须按本次数据重绘：模板里的旧图（上一届的成品报告）不能留在报告里。
+with tempfile.TemporaryDirectory(dir=root) as temp:
+    temp = Path(temp)
+    from PIL import Image
+    from docx.shared import Inches
+
+    stale = temp / "stale.png"
+    Image.new("RGB", (400, 240), "red").save(stale)
+    template, output = temp / "figures.docx", temp / "figures-out.docx"
+    doc = Document()
+    doc.add_paragraph("（可附图）")
+    picture = doc.add_paragraph()
+    picture.add_run().add_picture(str(stale), width=Inches(4))
+    doc.add_paragraph("图1 课程目标达成情况分析图")
+    doc.save(template)
+
+    payload = temp / "figures.json"
+    payload.write_text(
+        json.dumps(
+            {
+                "fields": {},
+                "mappings": [],
+                "charts": {
+                    # 模拟模型识图结果：占位处是饼图、图1 是雷达图（只有两个维度，
+                    # 应自动退回对照柱状）、逐目标图是折线。
+                    "figures": [
+                        {"index": 1, "type": "pie"},
+                        {"index": 2, "type": "radar"},
+                        {"index": 3, "type": "line"},
+                    ],
+                    "distribution": [
+                        {"label": "90-100", "count": 3, "ratio": "30.00%"},
+                        {"label": "<60", "count": 7, "ratio": "70.00%"},
+                    ],
+                    "outcomes": [
+                        {
+                            "code": "OBJ-1.1",
+                            "label": "1.1",
+                            "match": "1.1",
+                            "attainment": 0.75,
+                            "survey": 0.9,
+                            "scores": [0.6, 0.75, 0.9, 1.0],
+                            "threshold": 0.68,
+                        },
+                        {
+                            "code": "OBJ-2.1",
+                            "label": "2.1",
+                            "match": "2.1",
+                            "attainment": 0.8,
+                            "survey": None,
+                            "scores": [0.7, 0.8, 0.85, 0.95],
+                            "threshold": 0.68,
+                        },
+                    ],
+                },
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    sys.argv = ["custom", "render", str(template), str(output), str(payload)]
+    custom.run()
+
+    actual = Document(output)
+    # （可附图）→ 成绩分布图；图1 → 达成度对照图；模板图位不够，补出图2、图3。
+    assert len(actual.inline_shapes) == 4, len(actual.inline_shapes)
+    captions = [p.text for p in actual.paragraphs if p.text.strip()]
+    assert "图2 课程目标1.1达成情况分布" in captions, captions
+    assert "图3 课程目标2.1达成情况分布" in captions, captions
+    with zipfile.ZipFile(output) as result:
+        media = [name for name in result.namelist() if "qr-figure" in name]
+        assert len(media) == 4, media
+        document = result.read("word/document.xml")
+        assert b"qr-figure" not in document  # 图片走关系引用，不内联进 XML
+        # 旧图仍留在包里但已不被任何 blip 引用，正文不会显示上一届的图。
+        rels = result.read("word/_rels/document.xml.rels").decode()
+        assert rels.count("qr-figure") == 4, rels
+
+print("custom template figure checks passed")

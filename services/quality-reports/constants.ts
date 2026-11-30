@@ -1,4 +1,6 @@
 export const QUALITY_REPORT_TEMPLATE_VERSION = "2024.2";
+/** 未选择自定义模板时，报告列表里展示的模板名称。 */
+export const DEFAULT_REPORT_TEMPLATE_NAME = "系统默认 · 2024 版";
 export const QUALITY_REPORT_TEMPLATE_CHECKSUM =
   "659ed18e3577332acd6ade374c7bd477e272218285ee78ae3013017e96dd8c54";
 export const QUALITY_REPORT_RULE_VERSION = "quality-report-v11";

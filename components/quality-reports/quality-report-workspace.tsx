@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { QualityReportTemplatePicker } from "./quality-report-template-picker";
 import { courseSummaryCoverage } from "@/services/quality-reports/summary-coverage";
 import type { TemplateSelection } from "@/services/quality-reports/template-schema";
@@ -440,15 +440,31 @@ export function QualityReportWorkspace({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  /** 输入与已生成记录完全一致时后端会复用旧记录（不新建任务），这里把这件事说清楚。 */
+  const [duplicate, setDuplicate] = useState<{
+    versionNumber: number;
+    status: string;
+    running: boolean;
+  } | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const [refreshError, setRefreshError] = useState<string | null>(null);
-  const load = useCallback(async () => {
-    const response = await fetch(
-      withClassroomQuery(
-        `/api/teacher/courses/${courseId}/quality-reports`,
-        classroomId,
-      ),
-      { cache: "no-store" },
-    );
+  /**
+   * 服务端按 classroomId 过滤报告列表。上传成绩时可以选另一个班（默认还会取
+   * 第一个已发布成绩的班），若仍按页面的班级过滤，新生成的记录根本不会出现在
+   * 「生成记录」里，看起来就是点了没反应。生成到别的班时把范围放宽到全部。
+   */
+  const [listClassroomId, setListClassroomId] = useState<string | undefined>(
+    classroomId,
+  );
+  const load = useCallback(
+    async (scope: string | undefined = listClassroomId) => {
+      const response = await fetch(
+        withClassroomQuery(
+          `/api/teacher/courses/${courseId}/quality-reports`,
+          scope,
+        ),
+        { cache: "no-store" },
+      );
     const payload = (await response.json()) as ApiEnvelope<Workspace>;
     if (!response.ok || !payload.success || !payload.data)
       throw new Error(payload.error ?? "报告工作区加载失败");
@@ -471,8 +487,7 @@ export function QualityReportWorkspace({
             ? String(payload.data!.metadataDefaults.credits)
             : "",
           majorClass:
-            payload.data!.classrooms.find((item) => item.id === classroomId)
-              ?.name ||
+            payload.data!.classrooms.find((item) => item.id === scope)?.name ||
             payload.data!.metadataDefaults.majorClass ||
             defaultGradebook?.classroom.name ||
             "",
@@ -483,7 +498,7 @@ export function QualityReportWorkspace({
           scoringCriteria: payload.data!.metadataDefaults.scoringCriteria,
         },
     );
-  }, [courseId, classroomId, initialGradebookId]);
+  }, [courseId, listClassroomId, initialGradebookId]);
   useEffect(() => {
     void load().catch((reason: unknown) =>
       setError(reason instanceof Error ? reason.message : "报告工作区加载失败"),
@@ -519,10 +534,11 @@ export function QualityReportWorkspace({
       ),
     [workspace?.gradebooks, workspace?.classrooms],
   );
-  async function submit(form: HTMLFormElement) {
+  async function submit(form: HTMLFormElement, forceRegenerate = false) {
     setBusy(true);
     setError(null);
     setMessage(null);
+    setDuplicate(null);
     try {
       if (
         templateSelection.templateFileVersionId &&
@@ -557,6 +573,7 @@ export function QualityReportWorkspace({
               major: values.get("major"),
               teachingMethodDetails: values.get("teachingMethodDetails"),
               scoringCriteria: values.get("scoringCriteria"),
+              regenerate: forceRegenerate,
             }),
           },
         );
@@ -564,6 +581,7 @@ export function QualityReportWorkspace({
         if (!file) throw new Error("请选择成绩文件");
         values.set("sourceType", sourceType);
         values.set("file", file);
+        if (forceRegenerate) values.set("regenerate", "true");
         if (templateSelection.templateFileVersionId) {
           values.set(
             "templateFileVersionId",
@@ -584,21 +602,46 @@ export function QualityReportWorkspace({
           { method: "POST", body: values },
         );
       }
-      const payload = (await response.json()) as ApiEnvelope<unknown>;
+      const payload = (await response.json()) as ApiEnvelope<{
+        reused?: boolean;
+        shouldExecute?: boolean;
+        report?: { versionNumber?: number; status?: string };
+      }>;
       if (!response.ok || !payload.success)
         throw new Error(payload.error ?? "报告生成请求失败");
-      setMessage(
-        sourceType === "PLATFORM"
-          ? "报告生成任务已提交；如当前成绩尚无达成度版本，系统会先自动完成确定性计算。"
-          : "报告生成任务已提交；系统将按正式目标—考核方式占比在报告快照内计算达成度，上传成绩不会写入正式成绩台账。",
-      );
-      setReportClassroomId(
+      const queued = payload.data;
+      // 成绩与模板完全一致时，后端会复用已有记录：既没有新任务，也不会有新版本。
+      // 以前这里照样提示「任务已提交」，点按钮看起来像没反应。
+      if (queued?.reused && !queued.shouldExecute) {
+        const status = queued.report?.status ?? "SUCCEEDED";
+        setDuplicate({
+          versionNumber: queued.report?.versionNumber ?? 0,
+          status,
+          running: status === "PROCESSING",
+        });
+      } else {
+        setMessage(
+          queued?.reused
+            ? "已重新唤起该任务的生成流程；完成后刷新即可看到结果。"
+            : sourceType === "PLATFORM"
+              ? "报告生成任务已提交；如当前成绩尚无达成度版本，系统会先自动完成确定性计算。"
+              : "报告生成任务已提交；系统将按正式目标—考核方式占比在报告快照内计算达成度，上传成绩不会写入正式成绩台账。",
+        );
+      }
+      const targetClassroom =
         sourceType === "PLATFORM"
           ? (workspace?.gradebooks.find((item) => item.id === gradebookId)
               ?.classroom.id ?? "ALL")
-          : uploadClassroomId || "UNASSOCIATED",
-      );
-      await load();
+          : uploadClassroomId || "UNASSOCIATED";
+      setReportClassroomId(targetClassroom);
+      // 新报告不一定属于页面当前班（上传时可以选别的班，平台模式也可能换班），
+      // 范围不匹配就放宽到「全部」，否则列表里看不到刚生成的记录。
+      const nextScope =
+        targetClassroom === "ALL" || targetClassroom === listClassroomId
+          ? listClassroomId
+          : undefined;
+      if (nextScope !== listClassroomId) setListClassroomId(nextScope);
+      await load(nextScope);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "报告生成请求失败");
     } finally {
@@ -682,6 +725,7 @@ export function QualityReportWorkspace({
       </ScopeSummary>
       <form
         id="quality-report-create"
+        ref={formRef}
         className="workspace-panel bg-card scroll-mt-20 space-y-6 rounded-xl border p-4 sm:p-6"
         onSubmit={(event) => {
           event.preventDefault();
@@ -1001,6 +1045,35 @@ export function QualityReportWorkspace({
             className="bg-success-soft text-success rounded-md p-3 text-sm"
           >
             {message}
+          </p>
+        ) : null}
+        {duplicate ? (
+          <div
+            role="status"
+            className="rounded-md bg-amber-50 p-3 text-sm text-amber-900"
+          >
+            <p>
+              {duplicate.running
+                ? `该成绩与模板已有一份报告 v${duplicate.versionNumber} 正在生成，本次没有重复提交。`
+                : `成绩和模板都没有变化，已生成过报告 v${duplicate.versionNumber}，本次没有重复生成。`}
+              如需按当前代码或模板重新出一版，请点下面按钮。
+            </p>
+            <button
+              className="mt-2 rounded-lg border border-amber-400 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+              disabled={busy}
+              onClick={() => {
+                if (formRef.current) void submit(formRef.current, true);
+              }}
+              type="button"
+            >
+              重新生成一版
+            </button>
+          </div>
+        ) : null}
+        {templateSelection.templateFileVersionId &&
+        !templateSelection.templateMappingConfirmed ? (
+          <p className="text-xs text-amber-700" role="alert">
+            所选模板还有填写位置没有确认对应字段，按钮暂时不可点。请在上方「报告样式」里完成确认。
           </p>
         ) : null}
         <button

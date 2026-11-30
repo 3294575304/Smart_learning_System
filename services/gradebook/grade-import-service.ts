@@ -116,6 +116,39 @@ function rowValues(row: {
   );
 }
 
+/**
+ * 把工作表结构错误翻译成老师能照着做的说明。
+ *
+ * 最常见的情况是误把「导出完整成绩单」得到的多工作表文件当作导入模板，
+ * 因此这里显式识别并给出替代路径。
+ */
+export function describeWorkbookShapeProblem(
+  sheets: Array<{
+    name: string;
+    hidden: boolean;
+    rows: Array<{ rowNumber: number; cells: Array<{ value: string }> }>;
+  }>,
+): string {
+  const names = sheets.map((sheet) => `「${sheet.name}」`).join("、");
+  const firstHeader = (sheet: (typeof sheets)[number]) =>
+    (sheet.rows.find((row) => row.rowNumber === 1)?.cells ?? [])
+      .slice(0, 2)
+      .map((cell) => normalize(cell.value))
+      .join("|");
+  const looksLikeTranscript =
+    sheets.length > 1 &&
+    (sheets.some((sheet) => /总评|成绩单/u.test(normalize(sheet.name))) ||
+      sheets.every((sheet) => firstHeader(sheet).includes("学号")));
+  if (looksLikeTranscript) {
+    return `这个文件是系统导出的「完整成绩单」，包含 ${sheets.length} 个工作表（${names}），只能用于查看，不能直接导入。请点「下载导入模板」，填写后再上传。`;
+  }
+  if (sheets.length !== 1) {
+    return `导入模板只能包含 1 个工作表，当前文件有 ${sheets.length} 个（${names}）。请点「下载导入模板」重新获取。`;
+  }
+  const only = sheets[0]!;
+  return `导入模板的工作表必须命名为 sheet 且保持可见，当前为「${only.name}」${only.hidden ? "（已隐藏）" : ""}。请点「下载导入模板」重新获取。`;
+}
+
 export async function previewTeacherGradeImport(
   teacherId: string,
   gradebookId: string,
@@ -156,7 +189,7 @@ export async function previewTeacherGradeImport(
     workbook.sheets[0].hidden
   ) {
     throw new GradebookOperationError(
-      "固定成绩模板必须且只能包含名为 sheet 的可见工作表。",
+      describeWorkbookShapeProblem(workbook.sheets),
       422,
       "GRADE_TEMPLATE_SHEET_INVALID",
     );
@@ -611,55 +644,81 @@ export async function executeTeacherGradeImport(
   }
 }
 
+/**
+ * 导出可回填的固定 10 列导入模板。
+ *
+ * 已发布台账填入发布快照成绩，未发布台账只给名单和空成绩，
+ * 这样老师在「待发布」状态下也能拿到可直接填写的导入文件。
+ */
 export async function exportTeacherGradeTemplate(
   teacherId: string,
   gradebookId: string,
   context: AuditRequestContext,
 ) {
   const gradebook = await ownedGradebookOrThrow(teacherId, gradebookId);
-  if (!gradebook.currentPublicationId) {
-    throw new GradebookOperationError(
-      "请先发布正式成绩版本再导出。",
-      409,
-      "GRADEBOOK_PUBLICATION_REQUIRED",
-    );
-  }
-  const publication = await prisma.gradebookPublication.findUniqueOrThrow({
-    where: { id: gradebook.currentPublicationId },
-    include: {
-      students: {
+  const publication = gradebook.currentPublicationId
+    ? await prisma.gradebookPublication.findUnique({
+        where: { id: gradebook.currentPublicationId },
         include: {
-          student: {
-            select: {
-              profile: { select: { studentNo: true, displayName: true } },
+          students: {
+            include: {
+              student: {
+                select: {
+                  profile: { select: { studentNo: true, displayName: true } },
+                },
+              },
+              gradeRevision: true,
             },
           },
-          gradeRevision: true,
         },
-      },
-    },
-  });
+      })
+    : null;
+
+  const seeds = publication
+    ? publication.students.map((row) => ({
+        studentNo: row.student.profile?.studentNo ?? "",
+        displayName: row.student.profile?.displayName ?? "",
+        score:
+          row.gradeRevision.effectiveStatus === GradeValueStatus.SCORED &&
+          row.gradeRevision.effectiveScore
+            ? row.gradeRevision.effectiveScore.toFixed(2).replace(/\.00$/u, "")
+            : "",
+        reason: statusLabel(row.gradeRevision.effectiveStatus, null),
+      }))
+    : (
+        await prisma.classMembership.findMany({
+          where: {
+            classroomId: gradebook.classroomId,
+            status: MembershipStatus.ACTIVE,
+          },
+          select: {
+            student: {
+              select: {
+                profile: { select: { studentNo: true, displayName: true } },
+              },
+            },
+          },
+        })
+      ).map((membership) => ({
+        studentNo: membership.student.profile?.studentNo ?? "",
+        displayName: membership.student.profile?.displayName ?? "",
+        score: "",
+        reason: "",
+      }));
+
   const rows: string[][] = [Array.from(GRADE_TEMPLATE_HEADERS)];
-  publication.students
-    .sort((left, right) =>
-      (left.student.profile?.studentNo ?? "").localeCompare(
-        right.student.profile?.studentNo ?? "",
-      ),
-    )
-    .forEach((row) => {
-      const result = row.gradeRevision;
+  seeds
+    .sort((left, right) => left.studentNo.localeCompare(right.studentNo))
+    .forEach((seed) => {
       rows.push([
         gradebook.course.term,
         gradebook.course.courseNo,
-        row.student.profile?.studentNo ?? "",
-        row.student.profile?.displayName ?? "",
+        seed.studentNo,
+        seed.displayName,
         gradebook.classroom.name,
         "",
-        result.effectiveStatus === GradeValueStatus.SCORED &&
-        result.effectiveScore
-          ? result.effectiveScore.toFixed(2).replace(/\.00$/u, "")
-          : "",
-        statusLabel(result.effectiveStatus, null),
+        seed.score,
+        seed.reason,
         "百分制",
         "",
       ]);
@@ -671,12 +730,12 @@ export async function exportTeacherGradeTemplate(
       action: AuditAction.GRADE_EXPORT_DOWNLOADED,
       targetType: AuditTargetType.GRADEBOOK,
       targetId: gradebookId,
-      summary: "导出固定格式课程成绩模板",
+      summary: "导出固定 10 列成绩导入模板",
       beforeData: null,
       afterData: {
-        publicationId: publication.id,
-        publicationVersion: publication.versionNumber,
-        rowCount: publication.students.length,
+        publicationId: publication?.id ?? null,
+        publicationVersion: publication?.versionNumber ?? null,
+        rowCount: seeds.length,
         templateVersion: GRADE_TEMPLATE_VERSION,
       },
       context,
@@ -684,7 +743,7 @@ export async function exportTeacherGradeTemplate(
   });
   return {
     data,
-    fileName: `${gradebook.course.courseNo}-${gradebook.classroom.name}-课程成绩.xlsx`,
-    rowCount: publication.students.length,
+    fileName: `${gradebook.course.courseNo}-${gradebook.classroom.name}-成绩导入模板.xlsx`,
+    rowCount: seeds.length,
   };
 }

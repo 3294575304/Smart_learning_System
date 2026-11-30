@@ -5,6 +5,7 @@ import type { KnowledgeGraphStructure } from "@/services/knowledge-graph/schemas
 import type { QuestionMappingAIInput } from "@/services/question-mapping/schemas";
 import type { SelfReflectionAIInput } from "@/services/self-reflections/schemas";
 import type { QualityReportAIInput } from "@/services/quality-reports/schemas";
+import type { ReportFigureTypesInput } from "@/services/quality-reports/figure-spec";
 import type {
   QuestionGenerationAIInput,
   QuestionGenerationReviewInput,
@@ -123,6 +124,12 @@ export interface AIProvider {
 
   writeQualityReportNarrative?(
     input: QualityReportAIInput,
+    options: AIProviderOptions,
+  ): Promise<unknown>;
+
+  /** 看模板图位的原图，判断每个图位该画哪种图表。 */
+  inferReportFigureTypes?(
+    input: ReportFigureTypesInput,
     options: AIProviderOptions,
   ): Promise<unknown>;
 
