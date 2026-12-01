@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import { useState } from "react";
 
 import { requestApi } from "@/components/courses/request-api";
@@ -153,7 +154,10 @@ export function QuestionCourseCategoryManager({ categories, onChange }: Props) {
     <div className="space-y-5 rounded-xl border bg-white p-5">
       <form className="flex flex-wrap gap-2" onSubmit={save}>
         <label className="min-w-60 flex-1 space-y-1">
-          <span className="text-sm font-medium">课程分类名称</span>
+          <span className="text-sm font-medium">
+            课程分类名称
+            <FieldRequirement />
+          </span>
           <input
             className="w-full rounded-md border px-3 py-2"
             maxLength={100}
@@ -163,7 +167,10 @@ export function QuestionCourseCategoryManager({ categories, onChange }: Props) {
           />
         </label>
         <label className="min-w-40 flex-1 space-y-1">
-          <span className="text-sm font-medium">课程号</span>
+          <span className="text-sm font-medium">
+            课程号
+            <FieldRequirement />
+          </span>
           <input
             className="w-full rounded-md border px-3 py-2 font-mono uppercase"
             maxLength={50}

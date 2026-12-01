@@ -556,33 +556,95 @@ export async function listTeacherQuestions(
       })
     : [];
   const conceptsByQuestion = new Map<string, typeof courseBindings>();
-  const objectiveMappings =
-    query.courseId && syllabusStructureId
-      ? await prisma.questionCourseObjective.findMany({
-          where: {
-            courseId: query.courseId,
-            syllabusStructureId,
-            questionId: { in: records.map(({ id }) => id) },
-          },
-          select: { questionId: true, objectiveCode: true, source: true },
-        })
-      : [];
   const objectiveByQuestion = new Map<
     string,
     Array<{ code: string; title: string }>
   >();
-  const aiCandidates = new Set(
-    objectiveMappings
-      .filter((item) => item.source === "AI")
-      .map((item) => item.questionId),
-  );
-  for (const { questionId, objectiveCode } of objectiveMappings) {
-    const title =
-      syllabusObjectives.find(({ code }) => code === objectiveCode)?.title ??
-      objectiveCode;
-    const rows = objectiveByQuestion.get(questionId) ?? [];
-    rows.push({ code: objectiveCode, title });
-    objectiveByQuestion.set(questionId, rows);
+  let aiCandidates = new Set<string>();
+  if (query.courseId && syllabusStructureId) {
+    const objectiveMappings = await prisma.questionCourseObjective.findMany({
+      where: {
+        courseId: query.courseId,
+        syllabusStructureId,
+        questionId: { in: records.map(({ id }) => id) },
+      },
+      select: { questionId: true, objectiveCode: true, source: true },
+    });
+    aiCandidates = new Set(
+      objectiveMappings
+        .filter((item) => item.source === "AI")
+        .map((item) => item.questionId),
+    );
+    for (const { questionId, objectiveCode } of objectiveMappings) {
+      const title =
+        syllabusObjectives.find(({ code }) => code === objectiveCode)?.title ??
+        objectiveCode;
+      const rows = objectiveByQuestion.get(questionId) ?? [];
+      rows.push({ code: objectiveCode, title });
+      objectiveByQuestion.set(questionId, rows);
+    }
+  } else if (!query.courseId && records.length > 0) {
+    // 「全部课程」视图下同步加载本人活跃课程当前正式大纲的课程目标，避免退回显示过时的通用目标。
+    const teacherCourses = await prisma.course.findMany({
+      where: {
+        teacherId,
+        status: { not: "ARCHIVED" },
+        currentPublishedSyllabusStructureId: { not: null },
+      },
+      select: {
+        id: true,
+        currentPublishedSyllabusStructureId: true,
+        currentPublishedSyllabusStructure: { select: { structureJson: true } },
+      },
+    });
+    if (teacherCourses.length > 0) {
+      const titleByCourseAndCode = new Map<string, string>();
+      const scopeFilters: Array<{
+        courseId: string;
+        syllabusStructureId: string;
+      }> = [];
+      for (const item of teacherCourses) {
+        if (!item.currentPublishedSyllabusStructureId) continue;
+        scopeFilters.push({
+          courseId: item.id,
+          syllabusStructureId: item.currentPublishedSyllabusStructureId,
+        });
+        const parsed = storedPublishableSyllabusStructureSchema.safeParse(
+          item.currentPublishedSyllabusStructure?.structureJson,
+        );
+        if (parsed.success) {
+          for (const objective of parsed.data.objectives) {
+            titleByCourseAndCode.set(
+              `${item.id}:${objective.code}`,
+              objective.title,
+            );
+          }
+        }
+      }
+      if (scopeFilters.length > 0) {
+        const allMappings = await prisma.questionCourseObjective.findMany({
+          where: {
+            questionId: { in: records.map(({ id }) => id) },
+            OR: scopeFilters,
+          },
+          select: {
+            questionId: true,
+            courseId: true,
+            objectiveCode: true,
+          },
+        });
+        for (const { questionId, courseId, objectiveCode } of allMappings) {
+          const title =
+            titleByCourseAndCode.get(`${courseId}:${objectiveCode}`) ??
+            objectiveCode;
+          const rows = objectiveByQuestion.get(questionId) ?? [];
+          if (!rows.some((entry) => entry.code === objectiveCode)) {
+            rows.push({ code: objectiveCode, title });
+            objectiveByQuestion.set(questionId, rows);
+          }
+        }
+      }
+    }
   }
   for (const binding of courseBindings) {
     const current = conceptsByQuestion.get(binding.questionId) ?? [];
@@ -610,7 +672,13 @@ export async function listTeacherQuestions(
               aiCandidates.has(question.id) &&
               objectiveByQuestion.get(question.id)?.length === 1,
           }
-        : {}),
+        : (objectiveByQuestion.get(question.id)?.length ?? 0) > 0
+          ? {
+              courseObjectives: (
+                objectiveByQuestion.get(question.id) ?? []
+              ).sort((a, b) => a.code.localeCompare(b.code)),
+            }
+          : {}),
       ...(query.courseId
         ? {
             courseGraphConcepts: [

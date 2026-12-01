@@ -1,4 +1,5 @@
 "use client";
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { EditorDialog } from "./editor-dialog";
@@ -66,6 +67,7 @@ export function CategoryCorrection({
         }}
       >
         <form
+          data-validate-required=""
           className="mt-4 space-y-4"
           onSubmit={(e) => {
             e.preventDefault();
@@ -74,7 +76,10 @@ export function CategoryCorrection({
         >
           <p>本操作仅确认类别，不移动旧台账或重算历史成绩。确认后类别冻结。</p>
           <label className="block">
-            作业类别
+            <span>
+              作业类别
+              <FieldRequirement />
+            </span>
             <select
               className="mt-1 h-10 w-full rounded-lg border px-3"
               value={value}
@@ -92,7 +97,10 @@ export function CategoryCorrection({
             </select>
           </label>
           <label className="block">
-            核对原因
+            <span>
+              核对原因
+              <FieldRequirement />
+            </span>
             <textarea
               required
               minLength={2}

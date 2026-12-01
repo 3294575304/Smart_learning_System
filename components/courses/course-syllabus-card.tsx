@@ -100,6 +100,11 @@ export function CourseSyllabusCard({ courseId }: { courseId: string }) {
 
   useEffect(() => {
     void loadSyllabus();
+    const reload = () => {
+      void loadSyllabus();
+    };
+    window.addEventListener("course-syllabus-updated", reload);
+    return () => window.removeEventListener("course-syllabus-updated", reload);
   }, [loadSyllabus]);
 
   async function executeUpload(file: File) {

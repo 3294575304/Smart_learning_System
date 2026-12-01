@@ -223,7 +223,11 @@ export function AssignmentListFilters({
             value={query.classroomId ?? ""}
           >
             <option value="">
-              {classroomSelectEmpty ? "暂无可选班级" : "全部班级"}
+              {classroomSelectEmpty
+                ? query.courseId
+                  ? "该课程暂无班级"
+                  : "暂无可选班级"
+                : "全部班级"}
             </option>
             {classrooms.map((classroom) => (
               <option key={classroom.id} value={classroom.id}>

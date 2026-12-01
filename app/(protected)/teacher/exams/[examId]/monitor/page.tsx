@@ -62,6 +62,7 @@ export default async function ExamMonitorPage({
           classroomId={classroomId}
           active="monitor"
           listContext={listContext}
+          hint="查看本班考生作答与切屏状态，并管理成绩公布与复核。"
         />
         <ExamMonitorPanel
           examId={examId}

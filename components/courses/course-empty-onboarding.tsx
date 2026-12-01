@@ -188,6 +188,9 @@ export function CourseEmptyOnboarding({
     0,
   );
   const syllabusCompleted = stepById.get("syllabus")?.state === "complete";
+  const hasSharedAssets = progress.steps.some((step) =>
+    Boolean(step.sharedAsset),
+  );
   const focusOutcome = resolveFocusOutcome(
     focusStep?.id,
     stepById,
@@ -223,7 +226,9 @@ export function CourseEmptyOnboarding({
                 欢迎开启「{courseName}」课程建设
               </h2>
               <p className="text-sm leading-6 text-slate-600">
-                为避免课程尚未就绪时页面功能入口分散，系统为您聚焦核心开课准备流程。完成以下四项基础准备后，完整授课工作区（左侧教学管理／评价分析／题目与题库、右侧常驻课堂活动）将自动开放。
+                {hasSharedAssets
+                  ? "检测到同校教师已发布该课程的共享建设资产。系统仍为您完整保留 4 步开课准备引导：您可以直接载入已有大纲、考核方案与知识图谱进行核对并发布，同时独立创建并管理本人的教学班与学生名单。"
+                  : "为避免课程尚未就绪时页面功能入口分散，系统为您聚焦核心开课准备流程。完成以下四项基础准备后，完整授课工作区（左侧教学管理／评价分析／题目与题库、右侧常驻课堂活动）将自动开放。"}
               </p>
             </div>
 
@@ -276,6 +281,13 @@ export function CourseEmptyOnboarding({
                     <h3 className="text-lg font-bold text-slate-900">
                       {focusStep.title}
                     </h3>
+                    {focusStep.sharedAsset ? (
+                      <span className="rounded-[3px] border border-sky-200 bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-800">
+                        {focusStep.sharedAsset.badgeLabel} ·{" "}
+                        {focusStep.sharedAsset.teacherName} v
+                        {focusStep.sharedAsset.versionNumber}
+                      </span>
+                    ) : null}
                   </div>
                   <p className="text-sm leading-6 text-slate-600">
                     {focusStep.detail}
@@ -348,6 +360,11 @@ export function CourseEmptyOnboarding({
                             />
                             {pres.label}
                           </span>
+                          {step?.sharedAsset ? (
+                            <span className="inline-flex items-center rounded-[3px] border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[11px] font-medium text-sky-800">
+                              {step.sharedAsset.badgeLabel}
+                            </span>
+                          ) : null}
                         </div>
                         <p className="text-xs leading-5 text-slate-600">
                           {step?.detail ?? meta.outcome}

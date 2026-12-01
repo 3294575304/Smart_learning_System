@@ -2,8 +2,7 @@
 
 import type { ClassroomStatus } from "@prisma/client";
 import { RotateCcw } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { useEffect, useTransition } from "react";
+import { useEffect } from "react";
 
 import type { TeacherResultsOverviewQuery } from "@/services/assignment-results/schemas";
 import {
@@ -20,6 +19,37 @@ type Classroom = {
   historicalAssignmentCount: number;
 };
 
+type Filters = Pick<
+  TeacherResultsOverviewQuery,
+  "courseId" | "section" | "classroomId"
+>;
+
+export function getTeacherResultsFilterHref(
+  filters: Filters,
+  classrooms: Classroom[],
+  currentParams: URLSearchParams,
+) {
+  const { courseId, section, classroomId } = filters;
+  const params = new URLSearchParams({ courseId: courseId ?? "", section });
+  const selected = classrooms.find((classroom) => classroom.id === classroomId);
+  if (selected) {
+    if (
+      (courseId && selected.courseId !== courseId) ||
+      !reportingClassroomMatches(selected, section)
+    ) {
+      params.set("scopeChanged", "1");
+    } else {
+      params.set("classroomId", selected.id);
+    }
+  }
+
+  for (const key of ["from", "fromCourseId", "fromClassroomId"]) {
+    const value = currentParams.get(key);
+    if (value) params.set(key, value);
+  }
+  return `/teacher/results?${params.toString()}`;
+}
+
 export function TeacherResultsFilters({
   courses,
   classrooms,
@@ -31,9 +61,6 @@ export function TeacherResultsFilters({
   query: TeacherResultsOverviewQuery;
   scopeChanged: boolean;
 }) {
-  const router = useRouter();
-  const [pending, startTransition] = useTransition();
-
   useEffect(() => {
     if (!scopeChanged) return;
     const url = new URL(window.location.href);
@@ -51,58 +78,14 @@ export function TeacherResultsFilters({
       reportingClassroomMatches(classroom, query.section),
   );
 
-  function navigate(
-    overrides: Partial<{
-      courseId: string;
-      section: "ALL" | "CURRENT" | "HISTORY";
-      classroomId: string;
-    }>,
-  ) {
-    const nextCourseId =
-      overrides.courseId !== undefined
-        ? overrides.courseId
-        : (query.courseId ?? "");
-    const nextSection =
-      overrides.section !== undefined ? overrides.section : query.section;
-    let nextClassroomId =
-      overrides.classroomId !== undefined
-        ? overrides.classroomId
-        : (query.classroomId ?? "");
-
-    let didScopeChange = false;
-    if (nextClassroomId) {
-      const selected = classrooms.find((item) => item.id === nextClassroomId);
-      if (
-        selected &&
-        ((nextCourseId && selected.courseId !== nextCourseId) ||
-          !reportingClassroomMatches(selected, nextSection))
-      ) {
-        nextClassroomId = "";
-        didScopeChange = true;
-      }
-    }
-
-    const params = new URLSearchParams({
-      section: nextSection,
-      pageSize: String(query.pageSize),
-    });
-    params.set("courseId", nextCourseId);
-    if (nextClassroomId) params.set("classroomId", nextClassroomId);
-    if (didScopeChange) params.set("scopeChanged", "1");
-
-    startTransition(() => {
-      router.replace(`/teacher/results?${params.toString()}`, {
-        scroll: false,
-      });
-    });
-  }
-
-  function resetAll() {
-    startTransition(() => {
-      router.replace("/teacher/results?courseId=&section=ALL", {
-        scroll: false,
-      });
-    });
+  function navigate(filters: Filters) {
+    const href = getTeacherResultsFilterHref(
+      filters,
+      classrooms,
+      new URLSearchParams(window.location.search),
+    );
+    // Keep filter navigation independent of the App Router's pending transition.
+    window.location.assign(href);
   }
 
   const courseSelectEmpty = courses.length === 0 && !query.courseId;
@@ -112,8 +95,7 @@ export function TeacherResultsFilters({
   return (
     <div className="max-w-full min-w-0 space-y-2">
       <form
-        aria-busy={pending}
-        aria-label="成绩统计筛选"
+        aria-label="学情分析筛选"
         className="tt-fbar"
         onSubmit={(event) => event.preventDefault()}
       >
@@ -123,7 +105,9 @@ export function TeacherResultsFilters({
             className={control}
             disabled={courseSelectEmpty}
             name="courseId"
-            onChange={(event) => navigate({ courseId: event.target.value })}
+            onChange={(event) =>
+              navigate({ ...query, courseId: event.currentTarget.value })
+            }
             value={query.courseId ?? ""}
           >
             <option value="">
@@ -145,7 +129,7 @@ export function TeacherResultsFilters({
               const value = event.target.value;
               const nextSection =
                 value === "CURRENT" || value === "HISTORY" ? value : "ALL";
-              navigate({ section: nextSection });
+              navigate({ ...query, section: nextSection });
             }}
             value={query.section}
           >
@@ -162,7 +146,9 @@ export function TeacherResultsFilters({
             className={control}
             disabled={classroomSelectEmpty}
             name="classroomId"
-            onChange={(event) => navigate({ classroomId: event.target.value })}
+            onChange={(event) =>
+              navigate({ ...query, classroomId: event.currentTarget.value })
+            }
             value={query.classroomId ?? ""}
           >
             <option value="">
@@ -181,17 +167,12 @@ export function TeacherResultsFilters({
         {query.courseId || query.classroomId || query.section !== "ALL" ? (
           <button
             className="tt-btn-ghost shrink-0"
-            onClick={resetAll}
+            onClick={() => navigate({ section: "ALL" })}
             type="button"
           >
             <RotateCcw aria-hidden="true" className="size-3.5" />
             重置
           </button>
-        ) : null}
-        {pending ? (
-          <span className="text-muted-foreground text-xs" role="status">
-            正在更新学情…
-          </span>
         ) : null}
       </form>
       {scopeChanged ? (

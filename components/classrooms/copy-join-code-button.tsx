@@ -6,14 +6,17 @@ import React, { useEffect, useState } from "react";
 interface CopyJoinCodeButtonProps {
   joinCode: string;
   compact?: boolean;
+  variant?: "inline" | "compact" | "bar";
   labelPrefix?: string;
 }
 
 export function CopyJoinCodeButton({
   joinCode,
   compact = false,
+  variant,
   labelPrefix = "邀请码",
 }: CopyJoinCodeButtonProps) {
+  const resolvedVariant = variant ?? (compact ? "compact" : "inline");
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -43,6 +46,44 @@ export function CopyJoinCodeButton({
     }
   }
 
+  if (resolvedVariant === "bar") {
+    return (
+      <div className="flex w-full items-center justify-between gap-2 rounded-md border border-slate-200/80 bg-slate-50/90 px-2.5 py-1.5 text-xs">
+        <span className="inline-flex min-w-0 items-center gap-1.5 text-slate-500">
+          <span className="shrink-0">{labelPrefix}</span>
+          <strong className="truncate font-mono font-semibold tracking-wide text-slate-900 tabular-nums">
+            {joinCode}
+          </strong>
+        </span>
+        <button
+          type="button"
+          onClick={() => void handleCopy()}
+          aria-label={`复制${labelPrefix} ${joinCode}`}
+          title="点击复制邀请码"
+          className={`inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 ${
+            copied
+              ? "text-emerald-700"
+              : "text-sky-700 hover:bg-sky-100/70 hover:text-sky-900"
+          }`}
+        >
+          {copied ? (
+            <>
+              <Check aria-hidden="true" className="size-3.5 shrink-0" />
+              <span role="status" aria-live="polite">
+                已复制
+              </span>
+            </>
+          ) : (
+            <>
+              <Copy aria-hidden="true" className="size-3.5 shrink-0" />
+              <span>复制</span>
+            </>
+          )}
+        </button>
+      </div>
+    );
+  }
+
   return (
     <button
       type="button"
@@ -50,7 +91,7 @@ export function CopyJoinCodeButton({
       aria-label={`复制${labelPrefix} ${joinCode}`}
       title="点击复制邀请码"
       className={
-        compact
+        resolvedVariant === "compact"
           ? `inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 ${
               copied
                 ? "border-emerald-300 bg-emerald-50 text-emerald-700"

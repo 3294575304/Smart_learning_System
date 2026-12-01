@@ -1,5 +1,7 @@
 "use client";
 
+import { FieldRequirement } from "@/components/ui/field-requirement";
+import { validateMarkedFields } from "@/lib/form-validation";
 import { Copy } from "lucide-react";
 import { useRef, useState } from "react";
 import { EditorDialog } from "./editor-dialog";
@@ -22,8 +24,13 @@ export function HistoricalAssignmentCopy({
   const [error, setError] = useState<string | null>(null);
   const request = useRef<{ target: string; id: string } | null>(null);
   const inFlight = useRef(false);
+  const classroomField = useRef<HTMLLabelElement>(null);
   async function copy() {
-    if (!target || inFlight.current) return;
+    if (inFlight.current) return;
+    if (!target) {
+      if (classroomField.current) validateMarkedFields(classroomField.current);
+      return;
+    }
     inFlight.current = true;
     setBusy(true);
     setError(null);
@@ -73,8 +80,14 @@ export function HistoricalAssignmentCopy({
         <p className="mt-3 text-sm leading-6 text-slate-600">
           复制题序、分值和可用附件。题库题采用当前版本，创建后可设置本次发布时间和截止时间。
         </p>
-        <label className="mt-4 block space-y-1 text-sm font-medium">
-          本次教学班
+        <label
+          ref={classroomField}
+          className="mt-4 block space-y-1 text-sm font-medium"
+        >
+          <span>
+            本次教学班
+            <FieldRequirement />
+          </span>
           <select
             value={target}
             disabled={busy}
@@ -108,7 +121,7 @@ export function HistoricalAssignmentCopy({
           <button
             type="button"
             onClick={() => void copy()}
-            disabled={!target || busy}
+            disabled={!targets.length || busy}
             className="h-10 rounded-lg bg-sky-700 px-4 text-white disabled:opacity-50"
           >
             {busy ? "正在复制…" : "创建草稿并编辑"}

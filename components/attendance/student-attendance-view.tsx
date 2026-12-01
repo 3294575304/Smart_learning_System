@@ -1,4 +1,5 @@
 "use client";
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -429,7 +430,7 @@ export function StudentAttendanceView({
                         </div>
                       ) : record.session.signInMethod === "CODE" ? (
                         <form
-                          className="mt-2 flex flex-wrap justify-start gap-2"
+                          className="mt-2 flex flex-wrap items-end justify-start gap-2"
                           onSubmit={(event) => {
                             event.preventDefault();
                             void sign(record.session.id, {
@@ -438,23 +439,28 @@ export function StudentAttendanceView({
                             });
                           }}
                         >
-                          <input
-                            aria-label="签到码"
-                            autoComplete="off"
-                            value={codes[record.session.id] ?? ""}
-                            onChange={(event) =>
-                              setCodes({
-                                ...codes,
-                                [record.session.id]: event.target.value,
-                              })
-                            }
-                            minLength={4}
-                            maxLength={12}
-                            pattern="[A-Za-z0-9]{4,12}"
-                            required
-                            placeholder="输入签到码"
-                            className="min-w-36 rounded-md border px-3 py-2 text-sm"
-                          />
+                          <label className="grid gap-1 text-sm">
+                            <span>
+                              签到码
+                              <FieldRequirement />
+                            </span>
+                            <input
+                              autoComplete="off"
+                              value={codes[record.session.id] ?? ""}
+                              onChange={(event) =>
+                                setCodes({
+                                  ...codes,
+                                  [record.session.id]: event.target.value,
+                                })
+                              }
+                              minLength={4}
+                              maxLength={12}
+                              pattern="[A-Za-z0-9]{4,12}"
+                              required
+                              placeholder="输入签到码"
+                              className="min-w-36 rounded-md border px-3 py-2 text-sm"
+                            />
+                          </label>
                           <button
                             className="rounded-lg bg-sky-700 px-3 py-2 text-sm text-white disabled:opacity-50"
                             type="submit"

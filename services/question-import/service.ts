@@ -19,9 +19,14 @@ import { extractQuestionFile } from "@/services/question-import/file-extractor";
 import { QuestionImportError } from "@/services/question-import/errors";
 import {
   parseQuestionImportText,
+  QUESTION_IMPORT_MAX_QUESTIONS,
   validateImportDraft,
 } from "@/services/question-import/parser";
-import type { QuestionImportCommitData } from "@/services/question-import/schemas";
+import {
+  QUESTION_IMPORT_ASYNC_THRESHOLD,
+  QUESTION_IMPORT_CHUNK_SIZE,
+  type QuestionImportCommitData,
+} from "@/services/question-import/schemas";
 import type { QuestionImportPreview } from "@/services/question-import/types";
 import { listCourseObjectives } from "@/services/learner-profiles/concept-objectives";
 import {
@@ -124,8 +129,15 @@ async function previewQuestionImport(
     ...(source.format === "PDF"
       ? ["扫描版 PDF 无法提取文字；当前预览只支持文本型 PDF。"]
       : []),
-    ...(questions.length >= 500
-      ? ["单次最多预览 500 道题，超出部分请拆分文件后继续导入。"]
+    ...(questions.length >= QUESTION_IMPORT_MAX_QUESTIONS
+      ? [
+          `单次最多预览 ${QUESTION_IMPORT_MAX_QUESTIONS} 道题，超出部分请拆分文件后继续导入。`,
+        ]
+      : []),
+    ...(questions.length > QUESTION_IMPORT_ASYNC_THRESHOLD
+      ? [
+          `本次识别到 ${questions.length} 道题（超过 ${QUESTION_IMPORT_ASYNC_THRESHOLD} 题），确认导入时将自动进入后台分批异步写入并展示实时进度。`,
+        ]
       : []),
     ...(needsReview > 0
       ? [
@@ -169,20 +181,19 @@ export async function previewTeacherQuestionImport(
   return previewQuestionImport(file);
 }
 
-async function commitQuestionImport(
+export interface ValidatedQuestionImportCommit {
+  questions: QuestionUpsertData[];
+}
+
+export async function validateQuestionImportCommitPayload(
   actorId: string,
   input: QuestionImportCommitData,
-  context: AuditRequestContext,
-  options: { role: Role; targetLabel: string },
-): Promise<{
-  createdCount: number;
-  skippedCount: number;
-  questionIds: string[];
-}> {
+  role: Role,
+): Promise<ValidatedQuestionImportCommit> {
   const actor = await prisma.user.findFirst({
     where: {
       id: actorId,
-      role: options.role,
+      role,
     },
     select: { id: true },
   });
@@ -215,135 +226,223 @@ async function commitQuestionImport(
     return parsed.data;
   });
 
-  return prisma.$transaction(
-    async (transaction) => {
-      const questionCategory = await requireActiveQuestionCourseCategory(
-        input.categoryId,
-        actorId,
-        transaction,
-      );
-      const scoped = input.objectiveScope;
-      if (
-        (input.questions.some((item) => item.objectiveCodes?.length) &&
-          !scoped) ||
-        (scoped && options.role !== Role.TEACHER)
-      )
-        throw new QuestionImportError(
-          "导入课程目标须选择本人课程及正式大纲。",
-          400,
-          "OBJECTIVE_SCOPE_REQUIRED",
-        );
-      if (scoped) {
-        const course = await transaction.course.findFirst({
-          where: {
-            id: scoped.courseId,
-            teacherId: actorId,
-            status: { not: "ARCHIVED" },
-            questionCategoryId: questionCategory.id,
-            currentPublishedSyllabusStructureId: scoped.syllabusStructureId,
-          },
-          select: { id: true },
-        });
-        if (!course)
-          throw new QuestionImportError(
-            "课程范围或大纲版本已变化，请重新选择。",
-            409,
-            "OBJECTIVE_SCOPE_STALE",
-          );
-        const syllabus = await listCourseObjectives(course.id, transaction);
-        const allowed = new Set(syllabus.objectives.map(({ code }) => code));
-        if (syllabus.structureId !== scoped.syllabusStructureId)
-          throw new QuestionImportError(
-            "大纲版本已变化，请重新选择。",
-            409,
-            "OBJECTIVE_SCOPE_STALE",
-          );
-        const invalid = input.questions.findIndex((item) =>
-          item.objectiveCodes?.some((code) => !allowed.has(code)),
-        );
-        if (invalid !== -1)
-          throw new QuestionImportError(
-            `第 ${invalid + 1} 道题的目标不属于当前正式大纲。`,
-            400,
-            "OBJECTIVE_CODE_INVALID",
-          );
-      }
-      const ids: string[] = [];
-      const skippedCount = 0;
-      for (const [index, question] of questions.entries()) {
-        const created = await transaction.question.create({
-          data: {
-            creatorId: actorId,
-            ...persistenceFields(question),
-            questionCategoryId: questionCategory.id,
-            ...(question.type === QuestionType.PYTHON_PROGRAMMING
-              ? {
-                  status: QuestionStatus.DRAFT,
-                  gradingConfig: {
-                    mode: "ASYNC_PROGRAMMING",
-                    manualReviewRequired: false,
-                  },
-                }
-              : {}),
-            options: { create: optionCreateData(question) },
-            knowledgePointLinks: {
-              create: question.knowledgePointIds.map((knowledgePointId) => ({
-                knowledgePointId,
-                weight: 1,
-              })),
-            },
-          },
-          select: { id: true },
-        });
-        const config = input.questions[index]?.programmingConfig;
-        const codes = input.questions[index]?.objectiveCodes ?? [];
-        if (scoped && codes.length)
-          await transaction.questionCourseObjective.createMany({
-            data: codes.map((objectiveCode) => ({
-              questionId: created.id,
-              ...scoped,
-              objectiveCode,
-              source: "TEACHER",
-            })),
-          });
-        if (question.type === QuestionType.PYTHON_PROGRAMMING && config) {
-          await createProgrammingConfigInTransaction(
-            transaction,
-            actorId,
-            created.id,
-            config,
-            context,
-          );
-        }
-        ids.push(created.id);
-      }
-      await writeGovernanceAuditLog(transaction, {
-        actorId,
-        action: AuditAction.QUESTION_BULK_IMPORTED,
-        targetType: AuditTargetType.QUESTION,
-        targetId: `bulk:${input.source.checksum.slice(0, 24)}`,
-        summary: `批量导入${options.targetLabel}：${input.source.fileName}，新增 ${ids.length} 道，跳过 ${skippedCount} 道`,
-        beforeData: null,
-        afterData: {
-          fileName: input.source.fileName,
-          checksum: input.source.checksum,
-          requestedCount: questions.length,
-          createdCount: ids.length,
-          skippedCount,
-          categoryId: input.categoryId,
-          objectiveScope: scoped ?? null,
-          objectiveTagCount: input.questions.reduce(
-            (total, item) => total + (item.objectiveCodes?.length ?? 0),
-            0,
-          ),
-          ruleVersion: IMPORT_RULE_VERSION,
-        },
-        context,
-      });
-      return { createdCount: ids.length, skippedCount, questionIds: ids };
-    },
-    { maxWait: 10_000, timeout: 60_000 },
+  const questionCategory = await requireActiveQuestionCourseCategory(
+    input.categoryId,
+    actorId,
   );
+  const scoped = input.objectiveScope;
+  if (
+    (input.questions.some((item) => item.objectiveCodes?.length) && !scoped) ||
+    (scoped && role !== Role.TEACHER)
+  ) {
+    throw new QuestionImportError(
+      "导入课程目标须选择本人课程及正式大纲。",
+      400,
+      "OBJECTIVE_SCOPE_REQUIRED",
+    );
+  }
+  if (scoped) {
+    const course = await prisma.course.findFirst({
+      where: {
+        id: scoped.courseId,
+        teacherId: actorId,
+        status: { not: "ARCHIVED" },
+        questionCategoryId: questionCategory.id,
+        currentPublishedSyllabusStructureId: scoped.syllabusStructureId,
+      },
+      select: { id: true },
+    });
+    if (!course)
+      throw new QuestionImportError(
+        "课程范围或大纲版本已变化，请重新选择。",
+        409,
+        "OBJECTIVE_SCOPE_STALE",
+      );
+    const syllabus = await listCourseObjectives(course.id);
+    const allowed = new Set(syllabus.objectives.map(({ code }) => code));
+    if (syllabus.structureId !== scoped.syllabusStructureId)
+      throw new QuestionImportError(
+        "大纲版本已变化，请重新选择。",
+        409,
+        "OBJECTIVE_SCOPE_STALE",
+      );
+    const invalid = input.questions.findIndex((item) =>
+      item.objectiveCodes?.some((code) => !allowed.has(code)),
+    );
+    if (invalid !== -1)
+      throw new QuestionImportError(
+        `第 ${invalid + 1} 道题的目标不属于当前正式大纲。`,
+        400,
+        "OBJECTIVE_CODE_INVALID",
+      );
+  }
+
+  return { questions };
+}
+
+function normalizeDuplicateKey(type: QuestionType, content: string): string {
+  return `${type}::${content.replace(/\s+/gu, " ").trim().toLowerCase()}`;
+}
+
+export async function executeQuestionImportCommit(
+  actorId: string,
+  input: QuestionImportCommitData,
+  context: AuditRequestContext,
+  options: {
+    role: Role;
+    targetLabel: string;
+    onProgress?: (processed: number, total: number) => Promise<void> | void;
+  },
+): Promise<{
+  createdCount: number;
+  skippedCount: number;
+  questionIds: string[];
+}> {
+  const { questions } = await validateQuestionImportCommitPayload(
+    actorId,
+    input,
+    options.role,
+  );
+  const scoped = input.objectiveScope;
+  const skipDuplicates = Boolean(input.skipDuplicates);
+
+  const existingDuplicateKeys = new Set<string>();
+  if (skipDuplicates) {
+    const existing = await prisma.question.findMany({
+      where: {
+        questionCategoryId: input.categoryId,
+        deletedAt: null,
+      },
+      select: { type: true, content: true },
+    });
+    for (const row of existing) {
+      existingDuplicateKeys.add(normalizeDuplicateKey(row.type, row.content));
+    }
+  }
+
+  const ids: string[] = [];
+  let skippedCount = 0;
+  let processed = 0;
+
+  for (
+    let offset = 0;
+    offset < questions.length;
+    offset += QUESTION_IMPORT_CHUNK_SIZE
+  ) {
+    const chunkEnd = Math.min(
+      offset + QUESTION_IMPORT_CHUNK_SIZE,
+      questions.length,
+    );
+    await prisma.$transaction(
+      async (transaction) => {
+        const questionCategory = await requireActiveQuestionCourseCategory(
+          input.categoryId,
+          actorId,
+          transaction,
+        );
+        for (let index = offset; index < chunkEnd; index += 1) {
+          const question = questions[index];
+          if (!question) continue;
+          const dupKey = normalizeDuplicateKey(question.type, question.content);
+          if (skipDuplicates && existingDuplicateKeys.has(dupKey)) {
+            skippedCount += 1;
+            continue;
+          }
+          const created = await transaction.question.create({
+            data: {
+              creatorId: actorId,
+              ...persistenceFields(question),
+              questionCategoryId: questionCategory.id,
+              ...(question.type === QuestionType.PYTHON_PROGRAMMING
+                ? {
+                    status: QuestionStatus.DRAFT,
+                    gradingConfig: {
+                      mode: "ASYNC_PROGRAMMING",
+                      manualReviewRequired: false,
+                    },
+                  }
+                : {}),
+              options: { create: optionCreateData(question) },
+              knowledgePointLinks: {
+                create: question.knowledgePointIds.map((knowledgePointId) => ({
+                  knowledgePointId,
+                  weight: 1,
+                })),
+              },
+            },
+            select: { id: true },
+          });
+          if (skipDuplicates) existingDuplicateKeys.add(dupKey);
+          const config = input.questions[index]?.programmingConfig;
+          const codes = input.questions[index]?.objectiveCodes ?? [];
+          if (scoped && codes.length) {
+            await transaction.questionCourseObjective.createMany({
+              data: codes.map((objectiveCode) => ({
+                questionId: created.id,
+                ...scoped,
+                objectiveCode,
+                source: "TEACHER",
+              })),
+            });
+          }
+          if (question.type === QuestionType.PYTHON_PROGRAMMING && config) {
+            await createProgrammingConfigInTransaction(
+              transaction,
+              actorId,
+              created.id,
+              config,
+              context,
+            );
+          }
+          ids.push(created.id);
+        }
+      },
+      { maxWait: 10_000, timeout: 60_000 },
+    );
+
+    processed = chunkEnd;
+    if (options.onProgress) {
+      await options.onProgress(processed, questions.length);
+    }
+  }
+
+  await prisma.$transaction(async (transaction) => {
+    await writeGovernanceAuditLog(transaction, {
+      actorId,
+      action: AuditAction.QUESTION_BULK_IMPORTED,
+      targetType: AuditTargetType.QUESTION,
+      targetId: `bulk:${input.source.checksum.slice(0, 24)}`,
+      summary: `批量导入${options.targetLabel}：${input.source.fileName}，新增 ${ids.length} 道，跳过 ${skippedCount} 道`,
+      beforeData: null,
+      afterData: {
+        fileName: input.source.fileName,
+        checksum: input.source.checksum,
+        requestedCount: questions.length,
+        createdCount: ids.length,
+        skippedCount,
+        skipDuplicates,
+        categoryId: input.categoryId,
+        objectiveScope: scoped ?? null,
+        objectiveTagCount: input.questions.reduce(
+          (total, item) => total + (item.objectiveCodes?.length ?? 0),
+          0,
+        ),
+        ruleVersion: IMPORT_RULE_VERSION,
+      },
+      context,
+    });
+  });
+
+  return { createdCount: ids.length, skippedCount, questionIds: ids };
+}
+
+async function commitQuestionImport(
+  actorId: string,
+  input: QuestionImportCommitData,
+  context: AuditRequestContext,
+  options: { role: Role; targetLabel: string },
+) {
+  return executeQuestionImportCommit(actorId, input, context, options);
 }
 
 export async function commitAdminQuestionImport(

@@ -26,7 +26,7 @@ export function TeacherClassroomListNavigation({
     },
   ];
   return (
-    <nav aria-label="班级视图" className="tt-seg-tabs">
+    <nav aria-label="班级视图" className="tt-seg-tabs tt-underline-tabs">
       {tabs.map((tab) => (
         <Link
           key={tab.label}

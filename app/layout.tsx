@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense, type ReactNode } from "react";
 import { TEACHER_THEME_INIT } from "@/lib/teacher-route-theme";
 import { TeacherRouteTheme } from "@/components/dashboard/teacher-route-theme";
+import { FormValidationFeedback } from "@/components/ui/form-validation-feedback";
 
 import "./globals.css";
 // 共用尺寸与控件先加载，学生配色最后覆盖，所有规则仍限定在学生角色。
@@ -36,6 +37,7 @@ export default function RootLayout({ children }: RootLayoutProps) {
         />
       </head>
       <body>
+        <FormValidationFeedback />
         <Suspense fallback={null}>
           <TeacherRouteTheme />
         </Suspense>

@@ -36,25 +36,48 @@ export function QuestionList({
   items,
   courseId = null,
   hasFilters = false,
+  scopeLabel = null,
   resetHref = "/teacher/questions",
 }: {
   items: QuestionListItem[];
   courseId?: string | null;
   hasFilters?: boolean;
+  scopeLabel?: string | null;
   resetHref?: string;
 }) {
   if (!items.length)
     return hasFilters ? (
-      <EmptyState
-        action={
-          <Link className="tt-btn-line" href={resetHref}>
-            清除筛选条件
-          </Link>
-        }
-        description="当前筛选条件下未找到匹配题目，可调整筛选条件或一键清空查看全部。"
-        icon={SearchX}
-        title="没有符合条件的题目"
-      />
+      scopeLabel ? (
+        <EmptyState
+          action={
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Link className="tt-btn" href="/teacher/questions/new">
+                创建题目
+              </Link>
+              <Link className="tt-btn-ai" href="/teacher/questions/ai">
+                AI 出题
+              </Link>
+              <Link className="tt-btn-line" href={resetHref}>
+                清除筛选条件
+              </Link>
+            </div>
+          }
+          description="该范围内尚未收录题目，可以直接创建、批量导入或使用 AI 出题，也可以清空筛选查看全部题库。"
+          icon={BookOpenCheck}
+          title={`「${scopeLabel}」暂无题目`}
+        />
+      ) : (
+        <EmptyState
+          action={
+            <Link className="tt-btn-line" href={resetHref}>
+              清除筛选条件
+            </Link>
+          }
+          description="当前筛选条件下未找到匹配题目，可调整筛选条件或一键清空查看全部。"
+          icon={SearchX}
+          title="没有符合条件的题目"
+        />
+      )
     ) : (
       <EmptyState
         action={

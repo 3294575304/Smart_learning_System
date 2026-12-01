@@ -1,4 +1,5 @@
 "use client";
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Clock3, RotateCcw, Loader2 } from "lucide-react";
@@ -345,6 +346,7 @@ export function AssignmentMakeupControls({
         }}
       >
         <form
+          data-validate-required=""
           className="mt-4 space-y-4"
           onSubmit={(e) => {
             e.preventDefault();
@@ -424,6 +426,7 @@ export function AssignmentMakeupControls({
             <label className="block space-y-1 text-sm">
               <span>
                 {mode === "extend" ? "新的统一截止时间" : "补交／重做截止时间"}
+                <FieldRequirement />
               </span>
               <input
                 aria-label="新的截止时间"
@@ -437,7 +440,10 @@ export function AssignmentMakeupControls({
             </label>
           )}
           <label className="block space-y-1 text-sm">
-            <span>原因（{mode === "revoke" ? "必填" : "选填"}）</span>
+            <span>
+              原因
+              <FieldRequirement optional={mode !== "revoke"} />
+            </span>
             <textarea
               required={mode === "revoke"}
               minLength={mode === "revoke" ? 2 : undefined}

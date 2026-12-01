@@ -9,10 +9,10 @@ import { DeleteClassroomButton } from "@/components/classrooms/delete-classroom-
 import { TeacherClassroomControls } from "@/components/classrooms/teacher-classroom-controls";
 import type { ClassroomBindableCourseOption } from "@/services/classrooms/service";
 
-type SettingsTabKey = "info" | "status" | "danger";
+export type ClassroomSettingsTabKey = "info" | "status" | "danger";
 
 const SETTINGS_TABS: Array<{
-  key: SettingsTabKey;
+  key: ClassroomSettingsTabKey;
   label: string;
   danger?: boolean;
 }> = [
@@ -29,20 +29,49 @@ interface ClassroomSettingsDialogProps {
     allowStudentLeave: boolean;
     joinCode: string;
     status: string;
-    course: { id: string; name: string; term?: string } | null;
+    course: {
+      id: string;
+      name: string;
+      term?: string;
+      status?: string;
+    } | null;
     canChangeCourse: boolean;
     courseLockReason: string | null;
   };
   courses: ClassroomBindableCourseOption[];
+  initialTab?: ClassroomSettingsTabKey;
+  autoOpen?: boolean;
+  initialHighlightComplete?: boolean;
 }
 
 export function ClassroomSettingsDialog({
   classroom,
   courses,
+  initialTab = "info",
+  autoOpen = false,
+  initialHighlightComplete = false,
 }: ClassroomSettingsDialogProps) {
-  const [open, setOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<SettingsTabKey>("info");
+  const [open, setOpen] = useState(autoOpen);
+  const [activeTab, setActiveTab] =
+    useState<ClassroomSettingsTabKey>(initialTab);
+  const [highlightComplete, setHighlightComplete] = useState(
+    initialHighlightComplete,
+  );
   const [savedNotice, setSavedNotice] = useState(false);
+
+  useEffect(() => {
+    if (!autoOpen) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("settings") || url.searchParams.has("focus")) {
+      url.searchParams.delete("settings");
+      url.searchParams.delete("focus");
+      window.history.replaceState(
+        window.history.state,
+        "",
+        `${url.pathname}${url.search}${url.hash}`,
+      );
+    }
+  }, [autoOpen]);
 
   useEffect(() => {
     if (!savedNotice) return;
@@ -52,7 +81,13 @@ export function ClassroomSettingsDialog({
 
   function openDialog() {
     setActiveTab("info");
+    setHighlightComplete(false);
     setOpen(true);
+  }
+
+  function closeDialog() {
+    setOpen(false);
+    setHighlightComplete(false);
   }
 
   return (
@@ -81,11 +116,15 @@ export function ClassroomSettingsDialog({
         open={open}
         title="班级设置与管理"
         showCloseButton
-        onClose={() => setOpen(false)}
+        onClose={closeDialog}
       >
         <p className="mt-1 text-xs text-slate-500">
           {classroom.name} ·{" "}
-          {classroom.course ? classroom.course.name : "未关联课程"}
+          {classroom.course
+            ? classroom.course.status === "ARCHIVED"
+              ? `${classroom.course.name}（原课程已归档）`
+              : classroom.course.name
+            : "未关联课程"}
         </p>
 
         <div
@@ -182,6 +221,10 @@ export function ClassroomSettingsDialog({
               classroomId={classroom.id}
               initialJoinCode={classroom.joinCode}
               isClosed={classroom.status !== "ACTIVE"}
+              isCourseArchived={classroom.course?.status === "ARCHIVED"}
+              highlightComplete={
+                open && activeTab === "status" && highlightComplete
+              }
             />
           </section>
 
@@ -199,7 +242,13 @@ export function ClassroomSettingsDialog({
                 删除后班级将转入「历史班级」仅作追溯，学生账号与历史教学记录均会保留。点击下方按钮将先核对班级当前状态与关联数据，确认无阻断后才执行删除。
               </p>
               <div className="mt-4">
-                <DeleteClassroomButton classroomId={classroom.id} />
+                <DeleteClassroomButton
+                  classroomId={classroom.id}
+                  onGoToComplete={() => {
+                    setActiveTab("status");
+                    setHighlightComplete(true);
+                  }}
+                />
               </div>
             </div>
           </section>

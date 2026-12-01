@@ -21,7 +21,7 @@ export function AssignmentManagementTabs({
     { label: "学生作业查询", view: "STUDENTS", section: "ALL" },
   ] as const;
   return (
-    <nav aria-label="作业分区" className="tt-seg-tabs">
+    <nav aria-label="作业分区" className="tt-seg-tabs tt-underline-tabs">
       {tabs.map((tab) => {
         const active =
           view === tab.view && (view === "STUDENTS" || section === tab.section);

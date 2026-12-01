@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Role, UserStatus } from "@prisma/client";
 import { useRouter } from "next/navigation";
@@ -246,6 +247,7 @@ function Field({
   return (
     <label className="text-sm font-medium">
       {label}
+      <FieldRequirement optional />
       {children}
       {message ? (
         <span className="text-destructive mt-1 block">{message}</span>

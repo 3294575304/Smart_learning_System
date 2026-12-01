@@ -58,6 +58,11 @@ import {
   enqueueMissingQuestionObjectiveJobs,
   executeClaimedQuestionObjectiveJob,
 } from "@/services/question-objectives/worker";
+import {
+  QUESTION_IMPORT_JOB_TYPE,
+  questionImportJobInputSchema,
+} from "@/services/question-import/schemas";
+import { executeClaimedQuestionImportJob } from "@/services/question-import/background-job";
 import { SYLLABUS_PARSE_JOB_TYPE } from "@/services/syllabus-parsing/constants";
 import { executeClaimedSyllabusParseJob } from "@/services/syllabus-parsing/service";
 
@@ -72,6 +77,7 @@ const ACCEPTED_TYPES = [
   AI_QUESTION_JOB_TYPE,
   EXAM_PAPER_JOB_TYPE,
   QUESTION_OBJECTIVE_JOB_TYPE,
+  QUESTION_IMPORT_JOB_TYPE,
 ];
 
 function authorized(value: string | undefined, expected: string) {
@@ -418,6 +424,15 @@ export class PersistentLongTaskWorker {
         job.id,
         leaseId,
         questionObjectiveJobInputSchema.parse(job.input),
+      );
+      return;
+    }
+    if (job.type === QUESTION_IMPORT_JOB_TYPE) {
+      await executeClaimedQuestionImportJob(
+        job.id,
+        leaseId,
+        questionImportJobInputSchema.parse(job.input),
+        this.config.leaseDurationMs,
       );
       return;
     }

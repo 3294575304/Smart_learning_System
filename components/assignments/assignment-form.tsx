@@ -1,4 +1,5 @@
 "use client";
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import {
   assignmentCategorySchema,
   ASSIGNMENT_CATEGORY_LABELS,
@@ -861,6 +862,7 @@ export function AssignmentForm({
     );
   return (
     <form
+      data-validate-required=""
       className="space-y-4 [&_input:not([type=checkbox]):not([type=radio]):not([type=file])]:h-10 [&_select]:h-10"
       onSubmit={form.handleSubmit((v) => persist(v, false))}
     >
@@ -876,7 +878,10 @@ export function AssignmentForm({
               </h2>
               <div className="grid gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
                 <label className="block space-y-1 text-sm">
-                  <span className="font-medium">作业名称</span>
+                  <span className="font-medium">
+                    作业名称
+                    <FieldRequirement />
+                  </span>
                   <input
                     className="w-full rounded-lg border px-3"
                     {...form.register("title")}
@@ -886,7 +891,10 @@ export function AssignmentForm({
                   </span>
                 </label>
                 <label className="block space-y-1 text-sm">
-                  <span className="font-medium">作业类别（必选）</span>
+                  <span className="font-medium">
+                    作业类别
+                    <FieldRequirement />
+                  </span>
                   <select
                     className="w-full rounded-lg border px-3"
                     defaultValue=""
@@ -910,7 +918,10 @@ export function AssignmentForm({
                 </label>
               </div>
               <label className="block space-y-1 text-sm">
-                <span className="font-medium">作业说明</span>
+                <span className="font-medium">
+                  作业说明
+                  <FieldRequirement optional />
+                </span>
                 <textarea
                   className="min-h-24 w-full rounded-lg border p-3"
                   {...form.register("description")}
@@ -960,7 +971,10 @@ export function AssignmentForm({
                 <section className="space-y-4">
                   <h2 className="font-semibold">任务要求与评分</h2>
                   <label className="block text-sm">
-                    任务内容
+                    <span>
+                      任务内容
+                      <FieldRequirement />
+                    </span>
                     <textarea
                       className="mt-2 min-h-40 w-full rounded-lg border p-3"
                       maxLength={10000}
@@ -972,7 +986,10 @@ export function AssignmentForm({
                   </label>
                   <div className="grid gap-4 sm:grid-cols-[1fr_160px]">
                     <label className="block text-sm">
-                      评分参考（仅教师可见）
+                      <span>
+                        评分参考（仅教师可见）
+                        <FieldRequirement optional />
+                      </span>
                       <textarea
                         className="mt-2 min-h-24 w-full rounded-lg border p-3"
                         maxLength={10000}
@@ -986,7 +1003,10 @@ export function AssignmentForm({
                       />
                     </label>
                     <label className="block text-sm">
-                      总分
+                      <span>
+                        总分
+                        <FieldRequirement />
+                      </span>
                       <input
                         className="mt-2 w-full rounded-lg border p-3"
                         type="number"
@@ -1557,7 +1577,10 @@ export function AssignmentForm({
                                 下移
                               </button>
                               <label className="ml-auto flex items-center gap-2 whitespace-nowrap">
-                                分值
+                                <span>
+                                  分值
+                                  <FieldRequirement />
+                                </span>
                                 <input
                                   aria-label={`第 ${index + 1} 题分值`}
                                   className="w-20 rounded border px-2 py-1.5"
@@ -1631,7 +1654,8 @@ export function AssignmentForm({
                 </label>
                 <fieldset className="min-w-0">
                   <legend className="mb-2 text-sm font-medium">
-                    班级（可多选）{" "}
+                    班级（可多选）
+                    <FieldRequirement />{" "}
                     <span className="font-normal text-slate-500">
                       已选{selectedClassroomIds.length}个
                     </span>
@@ -1694,7 +1718,10 @@ export function AssignmentForm({
               </div>
             ) : (
               <label className="block space-y-1 text-sm">
-                <span className="font-medium">教学班（单班草稿）</span>
+                <span className="font-medium">
+                  教学班（单班草稿）
+                  <FieldRequirement />
+                </span>
                 <select
                   aria-label="发布班级"
                   className="w-full rounded-lg border px-3"
@@ -1722,7 +1749,10 @@ export function AssignmentForm({
             </p>
             <div className="grid gap-3">
               <label className="min-w-0 space-y-1 text-sm">
-                <span className="font-medium">发布时间</span>
+                <span className="font-medium">
+                  发布时间
+                  <FieldRequirement />
+                </span>
                 <input
                   className="w-full min-w-0 rounded-lg border px-2"
                   type="datetime-local"
@@ -1733,7 +1763,10 @@ export function AssignmentForm({
                 </span>
               </label>
               <label className="min-w-0 space-y-1 text-sm">
-                <span className="font-medium">截止时间</span>
+                <span className="font-medium">
+                  截止时间
+                  <FieldRequirement />
+                </span>
                 <input
                   className="w-full min-w-0 rounded-lg border px-2"
                   type="datetime-local"

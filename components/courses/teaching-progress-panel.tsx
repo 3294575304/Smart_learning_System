@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
 import Link from "next/link";
 import { useState } from "react";
@@ -340,7 +341,10 @@ export function TeachingProgressPanel({ courseId, data, policy }: Props) {
             </div>
             <footer className="border-t bg-slate-50 p-5">
               <label className="block text-sm">
-                进度备注
+                <span>
+                  进度备注
+                  <FieldRequirement optional />
+                </span>
                 <textarea
                   disabled={data.readOnly}
                   className="mt-2 min-h-20 w-full rounded-lg border bg-white p-3"

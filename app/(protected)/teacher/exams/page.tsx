@@ -139,9 +139,24 @@ export default async function TeacherExamsPage({
   const resetHref = fromCourse
     ? `/teacher/exams?fromCourseId=${encodeURIComponent(fromCourse.id)}`
     : "/teacher/exams";
-  const hasFilters = Array.from(listQuery.keys()).some(
-    (key) => key !== "fromCourseId",
+  const hasFacetFilters = Boolean(
+    scope.data.keyword || scope.data.status || scope.data.type,
   );
+  const hasScopeFilters = Boolean(
+    scope.data.courseId || scope.data.classroomId,
+  );
+  const hasFilters = hasFacetFilters || hasScopeFilters;
+  const selectedCourse = scope.data.courseId
+    ? (courses.find((course) => course.id === scope.data.courseId) ?? null)
+    : null;
+  const selectedClassroom = scope.data.classroomId
+    ? (classrooms.find(
+        (classroom) => classroom.id === scope.data.classroomId,
+      ) ?? null)
+    : null;
+  const selectedCourseHasClassrooms = selectedCourse
+    ? selectedCourse.classrooms.length > 0
+    : true;
   const showFilters = hasFilters || exams.length > 0 || drafts.length > 0;
   const createdTitle = typeof query.created === "string" ? query.created : "";
   const summaryParts = [
@@ -296,8 +311,8 @@ export default async function TeacherExamsPage({
                         {teacherExamStatusLabels[state]}
                       </StatusBadge>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-700">
-                      <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200/80 bg-slate-50/90 px-2 py-0.5">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-600">
+                      <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
                         <BookOpenCheck
                           aria-hidden="true"
                           className="size-3.5 text-slate-400"
@@ -306,7 +321,11 @@ export default async function TeacherExamsPage({
                           {exam.course.name}
                         </span>
                       </span>
-                      <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200/80 bg-slate-50/90 px-2 py-0.5">
+                      <span
+                        aria-hidden="true"
+                        className="h-3 w-px shrink-0 bg-slate-200"
+                      />
+                      <span className="inline-flex items-center gap-1.5">
                         <Users
                           aria-hidden="true"
                           className="size-3.5 text-slate-400"
@@ -345,17 +364,57 @@ export default async function TeacherExamsPage({
               );
             })}
           </ul>
-        ) : hasFilters ? (
+        ) : hasFacetFilters ? (
           <EmptyState
             action={
               <Link className="tt-btn-line" href={resetHref}>
                 清除筛选条件
               </Link>
             }
-            description="当前筛选条件下未找到匹配考试，可调整筛选条件或一键清空查看全部。"
+            description="当前筛选条件下未找到匹配考试，可调整搜索词、状态或类型，或一键清空查看全部。"
             icon={SearchX}
             title="没有符合条件的考试"
           />
+        ) : hasScopeFilters ? (
+          selectedCourse && !selectedCourseHasClassrooms ? (
+            <EmptyState
+              action={
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <Link
+                    className="tt-btn"
+                    href={`/teacher/courses/${selectedCourse.id}`}
+                  >
+                    前往课程管理班级
+                  </Link>
+                  <Link className="tt-btn-line" href={resetHref}>
+                    查看全部考试
+                  </Link>
+                </div>
+              }
+              description="该课程下当前还没有可用教学班，请先在课程中创建或关联班级后再安排考试。"
+              icon={ClipboardList}
+              title={`「${selectedCourse.name}」暂无教学班`}
+            />
+          ) : (
+            <EmptyState
+              action={
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <Link className="tt-btn" href="/teacher/exams/new">
+                    新建考试
+                  </Link>
+                  <Link className="tt-btn-line" href="/teacher/exams/import">
+                    上传试卷
+                  </Link>
+                  <Link className="tt-btn-line" href={resetHref}>
+                    查看全部考试
+                  </Link>
+                </div>
+              }
+              description="当前课程或教学班下尚未安排考试，你可以直接新建考试或上传试卷，也可以清空筛选查看全部场次。"
+              icon={ClipboardList}
+              title={`「${selectedClassroom?.name ?? selectedCourse?.name ?? "当前范围"}」暂无考试安排`}
+            />
+          )
         ) : (
           <EmptyState
             action={

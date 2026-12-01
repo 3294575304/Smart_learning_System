@@ -206,7 +206,11 @@ export function StudentAssignmentFilters({
             value={query.classroomId ?? ""}
           >
             <option value="">
-              {classroomSelectEmpty ? "暂无可选班级" : "全部班级"}
+              {classroomSelectEmpty
+                ? query.courseId
+                  ? "该课程暂无班级"
+                  : "暂无可选班级"
+                : "全部班级"}
             </option>
             {visibleClassrooms.map((item) => (
               <option key={item.id} value={item.id}>

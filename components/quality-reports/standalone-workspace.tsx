@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { QualityReportTemplatePicker } from "./quality-report-template-picker";
 import { ReviewEditor, type ReportItem } from "./quality-report-workspace";
@@ -511,6 +512,7 @@ export function StandaloneQualityReportWorkspace() {
           </p>
           <div className="space-y-2.5">
             <FileDropzone
+              requirement="optional"
               accept=".pdf,.docx"
               ariaLabel="上传教学大纲"
               buttonLabel="选择教学大纲"
@@ -638,7 +640,10 @@ export function StandaloneQualityReportWorkspace() {
               ["major", "专业", false],
             ].map(([name, label, required]) => (
               <label key={String(name)} className="space-y-1 text-sm">
-                <span>{label}</span>
+                <span>
+                  {label}
+                  <FieldRequirement optional={!required} />
+                </span>
                 <input
                   className={inputClass}
                   name={String(name)}
@@ -653,7 +658,10 @@ export function StandaloneQualityReportWorkspace() {
             ))}
           </div>
           <label className="block space-y-1 text-sm">
-            教学内容与章节（每行一项）
+            <span>
+              教学内容与章节（每行一项）
+              <FieldRequirement optional />
+            </span>
             <textarea
               className={inputClass}
               name="teachingContent"
@@ -663,7 +671,10 @@ export function StandaloneQualityReportWorkspace() {
           </label>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="space-y-1 text-sm">
-              教学方式说明
+              <span>
+                教学方式说明
+                <FieldRequirement optional />
+              </span>
               <textarea
                 className={inputClass}
                 name="teachingMethodDetails"
@@ -671,7 +682,10 @@ export function StandaloneQualityReportWorkspace() {
               />
             </label>
             <label className="space-y-1 text-sm">
-              评分标准说明
+              <span>
+                评分标准说明
+                <FieldRequirement optional />
+              </span>
               <textarea
                 className={inputClass}
                 name="scoringCriteria"
@@ -683,6 +697,7 @@ export function StandaloneQualityReportWorkspace() {
         <section className="space-y-4 border-t pt-5">
           <h3 className="font-semibold">成绩文件与分项映射</h3>
           <FileDropzone
+            requirement="required"
             accept=".xls,.xlsx,.csv"
             ariaLabel="上传成绩文件"
             buttonLabel="选择成绩文件"
@@ -733,7 +748,10 @@ export function StandaloneQualityReportWorkspace() {
                   className="grid gap-2 rounded-lg border p-3 sm:grid-cols-[1fr_1fr_1fr_auto]"
                 >
                   <label className="text-sm">
-                    项目名称
+                    <span>
+                      项目名称
+                      <FieldRequirement />
+                    </span>
                     <input
                       className={inputClass}
                       value={item.name}
@@ -744,7 +762,10 @@ export function StandaloneQualityReportWorkspace() {
                     />
                   </label>
                   <label className="text-sm">
-                    成绩列
+                    <span>
+                      成绩列
+                      <FieldRequirement />
+                    </span>
                     <ColumnSelect
                       headers={gradePreview.headers}
                       value={item.column}
@@ -754,7 +775,9 @@ export function StandaloneQualityReportWorkspace() {
                     />
                   </label>
                   <label className="text-sm">
-                    权重 %
+                    <span>
+                      权重 %<FieldRequirement />
+                    </span>
                     <input
                       className={inputClass}
                       type="number"
@@ -814,7 +837,10 @@ export function StandaloneQualityReportWorkspace() {
             <div key={index} className="space-y-3 rounded-lg border p-3">
               <div className="grid gap-2 sm:grid-cols-[8rem_1fr_8rem_auto]">
                 <label className="text-sm">
-                  目标编码
+                  <span>
+                    目标编码
+                    <FieldRequirement />
+                  </span>
                   <input
                     className={inputClass}
                     value={item.code}
@@ -825,7 +851,10 @@ export function StandaloneQualityReportWorkspace() {
                   />
                 </label>
                 <label className="text-sm">
-                  目标名称
+                  <span>
+                    目标名称
+                    <FieldRequirement />
+                  </span>
                   <input
                     className={inputClass}
                     value={item.title}
@@ -836,7 +865,9 @@ export function StandaloneQualityReportWorkspace() {
                   />
                 </label>
                 <label className="text-sm">
-                  达成阈值 %
+                  <span>
+                    达成阈值 %<FieldRequirement />
+                  </span>
                   <input
                     className={inputClass}
                     type="number"
@@ -926,6 +957,7 @@ export function StandaloneQualityReportWorkspace() {
             1–5。目标编码须与上方课程目标一致。请勿上传逐份答卷。
           </p>
           <FileDropzone
+            requirement="required"
             accept=".xlsx,.csv"
             ariaLabel="上传问卷汇总文件"
             buttonLabel="选择问卷汇总"
@@ -949,7 +981,10 @@ export function StandaloneQualityReportWorkspace() {
           />
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="text-sm">
-              有效回答数
+              <span>
+                有效回答数
+                <FieldRequirement />
+              </span>
               <input
                 className={inputClass}
                 name="responseCount"
@@ -959,7 +994,10 @@ export function StandaloneQualityReportWorkspace() {
               />
             </label>
             <label className="text-sm">
-              应答人数
+              <span>
+                应答人数
+                <FieldRequirement />
+              </span>
               <input
                 className={inputClass}
                 name="eligibleCount"
@@ -978,7 +1016,7 @@ export function StandaloneQualityReportWorkspace() {
                 {(
                   [
                     ["kind", "指标类型"],
-                    ["code", "指标编码（选填）"],
+                    ["code", "指标编码"],
                     ["title", "指标名称"],
                     ["count", "样本数"],
                     ["mean", "量表均值"],
@@ -986,6 +1024,7 @@ export function StandaloneQualityReportWorkspace() {
                 ).map(([key, label]) => (
                   <label key={key} className="space-y-1 text-sm">
                     {label}
+                    <FieldRequirement optional={key === "code"} />
                     <ColumnSelect
                       headers={surveyPreview.headers}
                       value={surveyColumns[key]}

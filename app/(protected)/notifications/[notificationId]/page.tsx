@@ -30,6 +30,7 @@ const TYPE_LABELS: Record<NotificationType, string> = {
   CLASSROOM_DISSOLVED: "班级变更",
   COURSE_ANNOUNCEMENT: "课程通知",
   QUALITY_REPORT_RESULT: "教学质量报告",
+  COURSE_SHARED_ASSET_UPDATED: "课程共享更新",
 };
 
 const PRIORITY_LABELS: Record<NotificationPriority, string> = {

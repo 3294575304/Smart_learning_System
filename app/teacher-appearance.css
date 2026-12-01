@@ -14,7 +14,7 @@
   --tt-brand-ink: var(--brand);
   --tt-brand-soft: var(--brand-soft);
   --tt-cta: var(--brand);
-  --radius: 10px;
+  --radius: 6px;
   --destructive: #b23e35;
   --mark-danger: #b23e35;
 }
@@ -61,15 +61,15 @@
 }
 #dashboard-main[data-workspace-theme="staff"]
   :where(.rounded-2xl, .rounded-xl) {
-  border-radius: 10px;
+  border-radius: 6px;
 }
 #dashboard-main[data-workspace-theme="staff"] :where(.rounded-lg, .rounded-md) {
-  border-radius: 8px;
+  border-radius: 4px;
 }
 #dashboard-main[data-workspace-theme="staff"] :is(.workspace-panel, .tt-panel) {
   border-color: var(--border);
   background: var(--card);
-  border-radius: 10px;
+  border-radius: 6px;
   padding: 20px;
   box-shadow: var(--shadow-card);
 }
@@ -182,18 +182,18 @@
   outline-color: var(--brand);
 }
 [data-workspace-theme="staff"] .tt-fbar {
-  gap: 10px 12px;
-  padding: 14px 16px;
+  gap: 8px;
+  padding: 10px 12px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 6px;
   background: var(--card);
-  box-shadow: var(--shadow-card);
+  box-shadow: none;
 }
 [data-workspace-theme="staff"] .tt-fbar-card {
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 6px;
   background: var(--card);
-  box-shadow: var(--shadow-card);
+  box-shadow: none;
 }
 [data-workspace-theme="staff"] .tt-fbar-card > .tt-fbar {
   border: 0;
@@ -202,28 +202,39 @@
   box-shadow: none;
 }
 [data-workspace-theme="staff"] .tt-fbar-extra {
-  padding: 12px 16px 14px;
+  padding: 10px 12px 12px;
   border-top: 1px solid var(--border);
 }
 #dashboard-main[data-workspace-theme="staff"]
   .tt-fbar
   select:not([multiple]):not([size]) {
-  min-height: 36px;
-  height: 36px;
+  min-height: 34px;
+  height: 34px;
   padding-block: 0;
-  border-radius: 8px;
+  border-color: color-mix(in srgb, var(--border) 82%, transparent);
+  border-radius: 4px;
+  background-color: #f8fbfd;
   font-size: 12.5px;
 }
+#dashboard-main[data-workspace-theme="staff"]
+  .tt-fbar
+  select:not([multiple]):not([size]):hover:not(:disabled) {
+  border-color: var(--line);
+  background-color: var(--card);
+}
 [data-workspace-theme="staff"] .tt-fbar :where(.tt-btn-line, .tt-btn-ghost) {
-  min-height: 36px;
-  border-radius: 8px;
+  min-height: 34px;
+  border-radius: 4px;
 }
 [data-workspace-theme="staff"] .tt-search {
-  min-height: 36px;
-  height: 36px;
-  border-color: var(--border);
-  border-radius: 8px;
+  min-height: 34px;
+  height: 34px;
+  border-color: color-mix(in srgb, var(--border) 82%, transparent);
+  border-radius: 4px;
   background: #f8fbfd;
+}
+[data-workspace-theme="staff"] .tt-search:hover {
+  border-color: var(--line);
 }
 [data-workspace-theme="staff"] .tt-search:focus-within {
   background: var(--card);
@@ -311,9 +322,9 @@
   box-shadow: 0 0 0 1px var(--brand);
 }
 [data-workspace-theme="staff"] .workspace-search-field {
-  min-height: 40px;
+  min-height: 36px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 4px;
   padding-inline: 12px;
   background: var(--card);
   color: var(--foreground);
@@ -388,12 +399,12 @@
   background: var(--card);
 }
 
-/* 精致主题功能头卡（AI 出题 / 多格式导入）：3px 语义顶线 + 角落微光 + 轻浮投影。 */
+/* 精致主题功能头卡（AI 出题 / 多格式导入 / 作业考试详情）：3px 语义顶线 + 6px 利落微角。 */
 [data-workspace-theme="staff"] .tt-hero-card {
   position: relative;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 6px;
   background: var(--card);
   box-shadow: var(--shadow-card);
 }
@@ -443,10 +454,10 @@
   display: grid;
   flex-shrink: 0;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: 38px;
+  height: 38px;
   border: 1px solid #e4ddfc;
-  border-radius: 10px;
+  border-radius: 4px;
   background: #f5f3ff;
   color: #6d4fd1;
 }
@@ -454,10 +465,10 @@
   display: grid;
   flex-shrink: 0;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: 38px;
+  height: 38px;
   border: 1px solid #cfe8f8;
-  border-radius: 10px;
+  border-radius: 4px;
   background: #edf6fc;
   color: var(--brand);
 }
@@ -466,15 +477,15 @@
 [data-workspace-theme="staff"] .tt-empty-card {
   border-style: solid;
   border-color: var(--border);
-  border-radius: 12px;
+  border-radius: 6px;
   background: var(--card);
   box-shadow: var(--shadow-card);
 }
 [data-workspace-theme="staff"] .tt-empty-halo {
-  width: 50px;
-  height: 50px;
+  width: 46px;
+  height: 46px;
   border: 1px solid #cfe8f8;
-  border-radius: 12px;
+  border-radius: 4px;
   background: #edf6fc;
   color: var(--brand);
 }
@@ -485,10 +496,10 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 36px;
+  min-height: 34px;
   padding-inline: 14px;
   border: 1px solid #ddd6fe;
-  border-radius: 8px;
+  border-radius: 4px;
   background: #f5f3ff;
   background-image: none;
   color: #5b21b6;
@@ -512,11 +523,11 @@
   box-shadow: none;
 }
 
-/* 课程建设轻量小消息框与右下角完成引导浮窗（微极光柔晕 + 通透多层柔影）。 */
+/* 课程建设轻量小消息框与右下角完成引导浮窗（浮层保留 8px 适度圆角区分层级）。 */
 [data-workspace-theme="staff"] .tt-guide-popover {
   position: relative;
   border: 1px solid #d5e4f0;
-  border-radius: 12px;
+  border-radius: 8px;
   background:
     radial-gradient(circle at 94% 8%, rgb(14 165 233 / 0.09), transparent 46%),
     radial-gradient(circle at 8% 96%, rgb(16 185 129 / 0.05), transparent 42%),
@@ -539,7 +550,7 @@
 }
 [data-workspace-theme="staff"] .tt-guide-toast {
   border: 1px solid #d5e4f0;
-  border-radius: 14px;
+  border-radius: 8px;
   background:
     radial-gradient(circle at 95% 6%, rgb(16 185 129 / 0.1), transparent 48%),
     radial-gradient(circle at 12% 96%, rgb(14 165 233 / 0.06), transparent 44%),
@@ -554,7 +565,7 @@
   position: relative;
   overflow: hidden;
   border: 1px solid #d5e4f0;
-  border-radius: 14px;
+  border-radius: 6px;
   background:
     radial-gradient(circle at 92% 10%, rgb(14 165 233 / 0.11), transparent 44%),
     radial-gradient(circle at 76% 96%, rgb(99 102 241 / 0.06), transparent 42%),
@@ -572,7 +583,7 @@
 }
 [data-workspace-theme="staff"] .tt-onboarding-spotlight {
   border: 1.5px solid #0ea5e9;
-  border-radius: 12px;
+  border-radius: 6px;
   background:
     radial-gradient(circle at 96% 18%, rgb(14 165 233 / 0.08), transparent 48%),
     var(--card);
@@ -581,25 +592,25 @@
     0 0 0 4px rgb(14 165 233 / 0.08);
 }
 
-/* 统一浅底槽分段导航（用于班级视图与作业分区切换）。 */
+/* 局部紧凑分段开关（用于卡片内状态筛选与视图切换：4px 外框 / 3px 激活块）。 */
 [data-workspace-theme="staff"] .tt-seg-tabs {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 2px;
   max-width: 100%;
-  padding: 4px;
+  padding: 2px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 4px;
   background: color-mix(in srgb, var(--surface) 78%, var(--page));
 }
 [data-workspace-theme="staff"] .tt-seg-tab {
   display: inline-flex;
-  min-height: 34px;
+  min-height: 30px;
   align-items: center;
   justify-content: center;
-  padding: 6px 14px;
-  border-radius: 7px;
-  font-size: 13px;
+  padding: 4px 12px;
+  border-radius: 3px;
+  font-size: 12.5px;
   font-weight: 600;
   color: var(--muted-foreground);
   white-space: nowrap;
@@ -611,8 +622,68 @@
 [data-workspace-theme="staff"] .tt-seg-tab:hover {
   color: var(--foreground);
 }
-[data-workspace-theme="staff"] .tt-seg-tab[aria-current="page"] {
+[data-workspace-theme="staff"] .tt-seg-tab[aria-current="page"],
+[data-workspace-theme="staff"] .tt-seg-tab[aria-pressed="true"] {
   background: var(--card);
   color: var(--brand);
-  box-shadow: 0 1px 3px rgb(15 37 55 / 0.09);
+  box-shadow: 0 1px 2px rgb(15 37 55 / 0.08);
+}
+
+@media (hover: hover) {
+  [data-workspace-theme="staff"]
+    .tt-seg-tab:hover:not([aria-current="page"]):not([aria-pressed="true"]) {
+    background: color-mix(in srgb, var(--card) 60%, transparent);
+    color: var(--brand);
+  }
+}
+
+/* 方案 A 页面级通栏底线主导航（作业分区 / 班级视图 / 作业与考试详情 Tab）。 */
+[data-workspace-theme="staff"] .tt-underline-nav-row {
+  border-bottom: 1px solid var(--border);
+}
+[data-workspace-theme="staff"] .tt-seg-tabs.tt-underline-tabs {
+  display: flex;
+  width: 100%;
+  gap: 24px;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
+}
+[data-workspace-theme="staff"]
+  .tt-underline-nav-row
+  .tt-seg-tabs.tt-underline-tabs {
+  width: auto;
+  border-bottom: 0;
+}
+[data-workspace-theme="staff"] .tt-seg-tabs.tt-underline-tabs .tt-seg-tab {
+  position: relative;
+  min-height: 40px;
+  margin-bottom: -1px;
+  padding: 8px 2px;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+[data-workspace-theme="staff"]
+  .tt-seg-tabs.tt-underline-tabs
+  .tt-seg-tab:hover {
+  background: transparent;
+  color: var(--foreground);
+}
+[data-workspace-theme="staff"]
+  .tt-seg-tabs.tt-underline-tabs
+  .tt-seg-tab[aria-current="page"],
+[data-workspace-theme="staff"]
+  .tt-seg-tabs.tt-underline-tabs
+  .tt-seg-tab[aria-pressed="true"] {
+  border-bottom-color: var(--brand);
+  background: transparent;
+  color: var(--brand);
+  font-weight: 600;
+  box-shadow: none;
 }

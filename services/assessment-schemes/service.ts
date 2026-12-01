@@ -26,6 +26,11 @@ import {
 import type { AuditRequestContext } from "@/services/audit/types";
 import { writeGovernanceAuditLog } from "@/services/audit/repository";
 import { ResourceNotFoundError } from "@/services/auth/policy";
+import {
+  propagatePublishedAssessmentToSameSchoolCourses,
+  upsertCategorySharedBaseline,
+} from "@/services/courses/shared-baseline";
+import { assessmentSchemeContentFingerprint } from "@/services/courses/shared-baseline-helpers";
 import { extractSyllabusText } from "@/services/syllabus-parsing/source-extractor";
 import { storedPublishableSyllabusStructureSchema } from "@/services/syllabus-parsing/schemas";
 import { getStorageService } from "@/services/storage";
@@ -282,6 +287,7 @@ async function generateTransaction(
             where: { id: existing.id },
             data: {
               sourcePublishedSyllabusStructureId: sourceId,
+              sharedFromSchemeId: null,
               revisionNumber,
               structureJson: jsonValue(structure),
               sourceFingerprint,
@@ -292,6 +298,7 @@ async function generateTransaction(
               courseId,
               sourcePublishedSyllabusStructureId: sourceId,
               createdById: teacherId,
+              sharedFromSchemeId: null,
               revisionNumber,
               structureJson: jsonValue(structure),
               sourceFingerprint,
@@ -483,15 +490,22 @@ async function publishTransaction(
           where: { id: courseId },
           data: { currentPublishedAssessmentSchemeId: existing.id },
         });
-        return publishedView(
-          existing,
-          course.currentPublishedSyllabusStructureId,
-        );
+        return {
+          view: publishedView(
+            existing,
+            course.currentPublishedSyllabusStructureId,
+          ),
+          shouldPropagateShared: false,
+        };
       }
       const review = await transaction.assessmentSchemeReviewRevision.findFirst(
         {
           where: { id: reviewRevisionId, courseId },
-          include: { draft: { select: { revisionNumber: true } } },
+          include: {
+            draft: {
+              select: { revisionNumber: true, sharedFromSchemeId: true },
+            },
+          },
         },
       );
       if (!review) throw new ResourceNotFoundError("考核方案审核修订不存在。");
@@ -521,6 +535,17 @@ async function publishTransaction(
         orderBy: [{ versionNumber: "desc" }, { publishedAt: "desc" }],
         select: { versionNumber: true },
       });
+      const sharedSource = review.draft.sharedFromSchemeId
+        ? await transaction.publishedAssessmentScheme.findUnique({
+            where: { id: review.draft.sharedFromSchemeId },
+            select: { id: true, structureJson: true },
+          })
+        : null;
+      const isUnchangedSharedConfirmation = Boolean(
+        sharedSource &&
+        assessmentSchemeContentFingerprint(parsed.data) ===
+          assessmentSchemeContentFingerprint(sharedSource.structureJson),
+      );
       const scheme = await transaction.publishedAssessmentScheme.create({
         data: {
           courseId,
@@ -528,6 +553,7 @@ async function publishTransaction(
             review.sourcePublishedSyllabusStructureId,
           reviewRevisionId: review.id,
           publishedById: teacherId,
+          sharedFromSchemeId: review.draft.sharedFromSchemeId,
           versionNumber: (latest?.versionNumber ?? 0) + 1,
           structureJson: jsonValue(parsed.data),
           sourceFingerprint: review.sourceFingerprint,
@@ -593,6 +619,15 @@ async function publishTransaction(
         where: { id: courseId },
         data: { currentPublishedAssessmentSchemeId: scheme.id },
       });
+      if (!isUnchangedSharedConfirmation) {
+        await upsertCategorySharedBaseline(transaction, {
+          courseId,
+          actorId: teacherId,
+          assetType: "assessment",
+          assetId: scheme.id,
+          updatedAt: scheme.publishedAt,
+        });
+      }
       await writeGovernanceAuditLog(transaction, {
         actorId: teacherId,
         action: AuditAction.ASSESSMENT_SCHEME_PUBLISHED,
@@ -611,11 +646,15 @@ async function publishTransaction(
           versionNumber: scheme.versionNumber,
           sourcePublishedSyllabusStructureId:
             review.sourcePublishedSyllabusStructureId,
+          sharedFromSchemeId: review.draft.sharedFromSchemeId,
           calculationRuleVersion: ASSESSMENT_SCHEME_RULE_VERSION,
         },
         context,
       });
-      return publishedView(scheme, course.currentPublishedSyllabusStructureId);
+      return {
+        view: publishedView(scheme, course.currentPublishedSyllabusStructureId),
+        shouldPropagateShared: !isUnchangedSharedConfirmation,
+      };
     },
     { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
   );
@@ -631,12 +670,25 @@ export async function publishTeacherAssessmentScheme(
   if (replay) return replay;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
-      return await publishTransaction(
+      const result = await publishTransaction(
         teacherId,
         courseId,
         reviewRevisionId,
         context,
       );
+      if (result.shouldPropagateShared) {
+        try {
+          await propagatePublishedAssessmentToSameSchoolCourses({
+            sourceCourseId: courseId,
+            sourceSchemeId: result.view.id,
+            actorId: teacherId,
+            context,
+          });
+        } catch (error) {
+          console.error("[shared-assessment-propagate-failed]", error);
+        }
+      }
+      return result.view;
     } catch (error: unknown) {
       if (
         attempt < 2 &&

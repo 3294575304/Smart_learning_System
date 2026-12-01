@@ -7,7 +7,10 @@ import { adminQuestionIdSchema } from "@/services/admin/questions/schemas";
 import { getAdminQuestion } from "@/services/admin/questions/service";
 import { ResourceNotFoundError } from "@/services/auth/policy";
 import { requirePageRole } from "@/services/auth/page-authorization";
-import { QUESTION_TYPE_LABELS } from "@/services/questions/constants";
+import {
+  formatDefaultObjectiveKind,
+  QUESTION_TYPE_LABELS,
+} from "@/services/questions/constants";
 
 interface PageProps {
   params: Promise<{ questionId: string }>;
@@ -34,7 +37,7 @@ export default async function AdminQuestionDetailPage({ params }: PageProps) {
           <h1 className="mt-2 text-2xl font-semibold">{question.title}</h1>
           <p className="mt-2 text-sm text-gray-500">
             {QUESTION_TYPE_LABELS[question.type]} · 课程目标{" "}
-            {question.defaultObjectiveKind ?? "待分类"} ·{" "}
+            {formatDefaultObjectiveKind(question.defaultObjectiveKind)} ·{" "}
             {question.questionCategoryName ?? "待补课程分类"} ·{" "}
             {question.status === "ACTIVE"
               ? "正常"

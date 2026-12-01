@@ -50,7 +50,7 @@ function DataCell({
 }) {
   return (
     <div
-      className={`min-w-0 rounded-xl bg-sky-50/60 py-3 ${compact ? "px-3" : "px-4"}`}
+      className={`min-w-0 rounded-md border border-sky-100/90 bg-sky-50/55 py-3 ${compact ? "px-3" : "px-4"}`}
     >
       <p
         className={`text-slate-500 ${compact ? "text-center text-[11px] whitespace-nowrap" : "text-xs"}`}

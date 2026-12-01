@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Mail, X } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -191,13 +192,21 @@ function BindEmailDialog({
             </div>
           </div>
         ) : (
-          <form className="mt-5 space-y-4" noValidate onSubmit={onSubmit}>
+          <form
+            data-validate-required=""
+            className="mt-5 space-y-4"
+            noValidate
+            onSubmit={onSubmit}
+          >
             <div>
               <label
                 className="text-sm font-medium text-slate-800"
                 htmlFor="bind-email-address"
               >
-                登录邮箱
+                <span>
+                  登录邮箱
+                  <FieldRequirement />
+                </span>
               </label>
               <input
                 {...register("email")}
@@ -219,7 +228,10 @@ function BindEmailDialog({
                 className="text-sm font-medium text-slate-800"
                 htmlFor="bind-email-password"
               >
-                当前密码
+                <span>
+                  当前密码
+                  <FieldRequirement />
+                </span>
               </label>
               <input
                 {...register("currentPassword")}

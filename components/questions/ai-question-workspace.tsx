@@ -1,15 +1,31 @@
 "use client";
 
 import { KnowledgeGraphNodeType, QuestionType } from "@prisma/client";
-import { X } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Search, X } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import {
+  CandidateReview,
+  type Candidate,
+} from "@/components/questions/ai/candidate-review";
+import { AIObjectivePicker } from "@/components/questions/ai-objective-picker";
 import { requestQuestionApi } from "@/components/questions/request-api";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import { FileDropzone } from "@/components/ui/file-dropzone";
+import {
+  isAiBatchTerminalStatus,
+  presentAiBatchStatus,
+} from "@/services/ai-question-generation/presenters";
+import {
+  genericGenerationObjectives,
+  groupGenerationConcepts,
+  maxGenerationConcepts,
+} from "@/services/ai-question-generation/selection";
 import { QUESTION_TYPE_LABELS } from "@/services/questions/constants";
-import type { QuestionUpsertData } from "@/services/questions/schemas";
-import type { ProgrammingConfigRevisionInput } from "@/services/programming-questions/schemas";
+
+export { CandidateReview, type Candidate };
 
 interface CourseOption {
   id: string;
@@ -25,7 +41,8 @@ interface CourseOption {
       code: string;
       name: string;
       nodeType: KnowledgeGraphNodeType;
-      sourcePath: string | null;
+      sortOrder: number;
+      chapterIds: string[];
     }>;
   } | null;
 }
@@ -40,23 +57,7 @@ interface BatchSummary {
   createdAt: Date | string;
   course: { name: string };
 }
-export interface Candidate {
-  id: string;
-  ordinal: number;
-  status: string;
-  revision: number;
-  questionJson: QuestionUpsertData;
-  primaryConceptId: string | null;
-  programmingConfig: ProgrammingConfigRevisionInput | null;
-  sourceRefs: Array<{ id: string; locator: string; text: string }>;
-  qualityFlags: string[];
-  reviewHistory: Array<{
-    revision: number;
-    questionJson: QuestionUpsertData;
-    replacedAt: string;
-  }>;
-  confirmedQuestionId: string | null;
-}
+
 export interface BatchDetail {
   id: string;
   courseId: string;
@@ -68,44 +69,28 @@ export interface BatchDetail {
   errorCode: string | null;
   failureDetails: Array<{ ordinal: number; type: QuestionType; code: string }>;
   candidates: Candidate[];
+  objectives: Array<{ code: string; title: string }>;
+  hasSyllabus: boolean;
   job: { status: string; progress: number; errorCode: string | null } | null;
 }
 
 const TYPES = Object.values(QuestionType);
-const BLOOM = [
-  ["REMEMBER", "记忆"],
-  ["UNDERSTAND", "理解"],
-  ["APPLY", "运用"],
-  ["ANALYZE", "分析"],
-  ["EVALUATE", "评价"],
-  ["CREATE", "创造"],
-] as const;
 const MODES = [
   ["RANGE", "按范围生成"],
   ["ANALOGY", "举一反三"],
   ["FILE", "按文件生成"],
 ] as const;
 
-function readableAnswer(question: QuestionUpsertData): string {
-  const answer = question.answer;
-  switch (answer.kind) {
-    case "CHOICE":
-      return answer.correctOptionLabels
-        .map((label) => {
-          const option = question.options.find((item) => item.label === label);
-          return option ? `${label}. ${option.content}` : label;
-        })
-        .join("；");
-    case "BOOLEAN":
-      return answer.value ? "正确" : "错误";
-    case "TEXT":
-      return answer.acceptableAnswers.join("；");
-    case "REFERENCE":
-      return answer.value;
-    case "PROGRAMMING":
-      return "参考代码与测试用例见下方教师审核区";
-  }
-}
+const TONE_CLASS = {
+  neutral: "border-slate-200 bg-slate-100 text-slate-600",
+  info: "border-[#1b56e8]/25 bg-[#eef4ff] text-[#1b56e8]",
+  success: "border-emerald-200 bg-emerald-50 text-emerald-700",
+  warning: "border-amber-200 bg-amber-50 text-amber-700",
+  danger: "border-rose-200 bg-rose-50 text-rose-700",
+} as const;
+
+const INPUT_CLASS =
+  "w-full rounded-[4px] border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 outline-none transition focus:border-[#1b56e8] focus:ring-2 focus:ring-[#1b56e8]/15";
 
 export function readableFailure(code: string): string {
   if (code.startsWith("SCHEMA:")) {
@@ -138,6 +123,8 @@ function initialCounts(): Record<QuestionType, number> {
   ) as Record<QuestionType, number>;
 }
 
+type CandidateFilter = "ALL" | "REVIEW" | "CONFIRMED" | "DISCARDED";
+
 export function AIQuestionWorkspace({
   options,
   initialBatches,
@@ -162,64 +149,116 @@ export function AIQuestionWorkspace({
   const [chapterCode, setChapterCode] = useState("");
   const [conceptIds, setConceptIds] = useState<string[]>([]);
   const [sourceQuestionId, setSourceQuestionId] = useState("");
+  const [sourceSearch, setSourceSearch] = useState("");
   const [file, setFile] = useState<File | null>(null);
-  const [bloomLevel, setBloomLevel] =
-    useState<(typeof BLOOM)[number][0]>("REMEMBER");
-  const [objectiveCode, setObjectiveCode] = useState("");
+  const [objectiveCodes, setObjectiveCodes] = useState<string[]>([]);
+  const [conceptSearch, setConceptSearch] = useState("");
   const [counts, setCounts] = useState(initialCounts);
   const [singleChoiceOptions, setSingleChoiceOptions] = useState(4);
   const [multipleChoiceOptions, setMultipleChoiceOptions] = useState(4);
+
   const [batches, setBatches] = useState(initialBatches);
   const [batchId, setBatchId] = useState("");
   const [batch, setBatch] = useState<BatchDetail | null>(null);
+  const [configCollapsed, setConfigCollapsed] = useState(false);
+  const [candidateFilter, setCandidateFilter] =
+    useState<CandidateFilter>("ALL");
+
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [deletingBatchId, setDeletingBatchId] = useState("");
   const [deleteError, setDeleteError] = useState("");
+  const [pendingDeleteBatch, setPendingDeleteBatch] =
+    useState<BatchSummary | null>(null);
+  const [confirmAllOpen, setConfirmAllOpen] = useState(false);
+
   const [conceptSelections, setConceptSelections] = useState<
     Record<string, string>
   >({});
   const [editingIds, setEditingIds] = useState<Record<string, boolean>>({});
+  const reviewSectionRef = useRef<HTMLDivElement>(null);
+
   const course = options.courses.find((item) => item.id === courseId);
-  const chapters =
-    course?.currentPublishedKnowledgeGraphVersion?.nodes.filter(
-      (node) => node.nodeType === "CHAPTER",
-    ) ?? [];
-  const concepts =
-    course?.currentPublishedKnowledgeGraphVersion?.nodes.filter(
-      (node) =>
-        node.nodeType === "KNOWLEDGE_POINT" &&
-        (!chapterCode ||
-          node.sourcePath?.startsWith(
-            `${chapters.find((chapter) => chapter.code === chapterCode)?.sourcePath}.`,
-          )),
-    ) ?? [];
-  const sourceQuestions = options.sourceQuestions.filter(
-    (item) => item.questionCategoryId === course?.questionCategoryId,
+  const { chapters, groups } = groupGenerationConcepts(
+    course?.currentPublishedKnowledgeGraphVersion?.nodes ?? [],
+    chapterCode,
   );
+  const search = conceptSearch.trim().normalize("NFKC").toLowerCase();
+  const visibleGroups = groups
+    .map(({ chapter, points }) => ({
+      chapter,
+      points: points.filter((item) =>
+        `${item.code} ${item.name}`
+          .normalize("NFKC")
+          .toLowerCase()
+          .includes(search),
+      ),
+    }))
+    .filter(({ points }) => points.length > 0);
+
+  const sourceQuestions = useMemo(() => {
+    const kw = sourceSearch.trim().toLowerCase();
+    return options.sourceQuestions.filter((item) => {
+      if (item.questionCategoryId !== course?.questionCategoryId) return false;
+      if (!kw) return true;
+      return `${QUESTION_TYPE_LABELS[item.type]} ${item.title}`
+        .toLowerCase()
+        .includes(kw);
+    });
+  }, [options.sourceQuestions, course?.questionCategoryId, sourceSearch]);
+
   const total = useMemo(
     () => Object.values(counts).reduce((sum, count) => sum + count, 0),
     [counts],
   );
 
-  async function loadBatch(id: string) {
-    const result = await requestQuestionApi<BatchDetail>(
-      `/api/teacher/ai-question-batches/${id}`,
+  const refreshBatches = useCallback(async () => {
+    const refreshed = await requestQuestionApi<BatchSummary[]>(
+      "/api/teacher/ai-question-batches",
       { cache: "no-store" },
     );
-    if (result.success) setBatch(result.data);
-    else setError(result.error);
-  }
+    if (refreshed.success) setBatches(refreshed.data);
+  }, []);
 
+  const loadBatch = useCallback(
+    async (id: string) => {
+      const result = await requestQuestionApi<BatchDetail>(
+        `/api/teacher/ai-question-batches/${id}`,
+        { cache: "no-store" },
+      );
+      if (result.success) {
+        setBatch(result.data);
+        if (isAiBatchTerminalStatus(result.data.status)) {
+          void refreshBatches();
+        }
+      } else {
+        setError(result.error);
+      }
+    },
+    [refreshBatches],
+  );
+
+  // 切换批次时加载详情
   useEffect(() => {
     if (!batchId) return;
     setEditingIds({});
     setConceptSelections({});
+    setCandidateFilter("ALL");
     void loadBatch(batchId);
-    const interval = setInterval(() => void loadBatch(batchId), 3_000);
-    return () => clearInterval(interval);
-  }, [batchId]);
+  }, [batchId, loadBatch]);
+
+  // 条件轮询：仅在 PENDING / RUNNING 状态每 3 秒拉取，进入终态立即停止
+  useEffect(() => {
+    if (!batchId) return;
+    if (batch && batch.id === batchId && isAiBatchTerminalStatus(batch.status)) {
+      return;
+    }
+    const interval = window.setInterval(() => {
+      void loadBatch(batchId);
+    }, 3_000);
+    return () => window.clearInterval(interval);
+  }, [batchId, batch, loadBatch]);
 
   async function generate() {
     setError("");
@@ -247,11 +286,14 @@ export function AIQuestionWorkspace({
       JSON.stringify({
         courseId,
         mode,
-        chapterCode: chapterCode || null,
-        conceptIds,
+        chapterCode: mode === "RANGE" ? chapterCode || null : null,
+        conceptIds: groups.flatMap(({ points }) =>
+          points
+            .filter(({ conceptId }) => conceptIds.includes(conceptId))
+            .map(({ conceptId }) => conceptId),
+        ),
         sourceQuestionId: mode === "ANALOGY" ? sourceQuestionId : null,
-        bloomLevel,
-        objectiveCode: objectiveCode || null,
+        objectiveCodes,
         counts,
         singleChoiceOptions,
         multipleChoiceOptions,
@@ -269,11 +311,12 @@ export function AIQuestionWorkspace({
       return;
     }
     setBatchId(result.data.id);
-    setNotice("任务已入队。生成结果会出现在下方审核区。");
-    const refreshed = await requestQuestionApi<BatchSummary[]>(
-      "/api/teacher/ai-question-batches",
+    setConfigCollapsed(true);
+    setNotice("任务已入队，下方审核区会自动更新生成进度。");
+    await refreshBatches();
+    requestAnimationFrame(() =>
+      reviewSectionRef.current?.scrollIntoView({ behavior: "smooth" }),
     );
-    if (refreshed.success) setBatches(refreshed.data);
   }
 
   async function retry() {
@@ -293,14 +336,7 @@ export function AIQuestionWorkspace({
     await loadBatch(batchId);
   }
 
-  async function deleteBatch(item: BatchSummary) {
-    const active = item.status === "PENDING" || item.status === "RUNNING";
-    if (
-      !window.confirm(
-        `确定从最近出题任务中移除这条任务吗？已入库题目不会删除。${active ? "正在生成的任务仍会继续处理。" : ""}`,
-      )
-    )
-      return;
+  async function executeDeleteBatch(item: BatchSummary) {
     setDeletingBatchId(item.id);
     setDeleteError("");
     const result = await requestQuestionApi<{ deleted: boolean }>(
@@ -308,41 +344,31 @@ export function AIQuestionWorkspace({
       { method: "DELETE" },
     );
     setDeletingBatchId("");
+    setPendingDeleteBatch(null);
     if (!result.success) {
       setDeleteError(result.error);
       return;
     }
-    const refreshed = await requestQuestionApi<BatchSummary[]>(
-      "/api/teacher/ai-question-batches",
-      { cache: "no-store" },
-    );
-    setBatches((current) =>
-      refreshed.success
-        ? refreshed.data
-        : current.filter((batch) => batch.id !== item.id),
-    );
+    await refreshBatches();
     if (batchId === item.id) {
       setBatchId("");
       setBatch(null);
+      setConfigCollapsed(false);
       setError("");
     }
     setNotice("任务已从最近列表移除，已入库题目保留。");
   }
 
-  async function confirmAll() {
+  async function executeConfirmAll() {
     if (!batch) return;
+    setConfirmAllOpen(false);
     if (Object.values(editingIds).some(Boolean)) {
       setError("请先保存或取消正在修改的题目，再批量入库");
       return;
     }
     const pending = batch.candidates.filter((item) => item.status === "REVIEW");
-    if (
-      !pending.length ||
-      !window.confirm(
-        `已审核全部 ${pending.length} 道候选题，并确认一键入库吗？`,
-      )
-    )
-      return;
+    if (!pending.length) return;
+
     setBusy(true);
     setError("");
     const result = await requestQuestionApi<{
@@ -370,7 +396,7 @@ export function AIQuestionWorkspace({
     setNotice(
       `已入库 ${result.data.confirmedCount} 道题${result.data.failed.length ? `，${result.data.failed.length} 道未入库，请检查后重试` : ""}。`,
     );
-    if (result.data.failed.length)
+    if (result.data.failed.length) {
       setError(
         result.data.failed
           .map(
@@ -379,322 +405,488 @@ export function AIQuestionWorkspace({
           )
           .join("；"),
       );
+    }
     await loadBatch(batch.id);
   }
 
+  const pendingReviewCount =
+    batch?.candidates.filter((item) => item.status === "REVIEW").length ?? 0;
+  const confirmedCount =
+    batch?.candidates.filter((item) => item.status === "CONFIRMED").length ?? 0;
+  const discardedCount =
+    batch?.candidates.filter((item) => item.status === "DISCARDED").length ?? 0;
+
+  const filteredCandidates = useMemo(() => {
+    if (!batch) return [];
+    if (candidateFilter === "ALL") return batch.candidates;
+    return batch.candidates.filter((item) => item.status === candidateFilter);
+  }, [batch, candidateFilter]);
+
+  const batchStatusMeta = batch ? presentAiBatchStatus(batch.status) : null;
+  const inReviewStep = Boolean(batch);
+
   return (
-    <div className="grid gap-6 xl:grid-cols-[minmax(0,1.5fr)_minmax(260px,0.5fr)]">
-      <div className="space-y-6">
-        <div className="rounded-2xl border bg-white p-5 shadow-sm sm:p-6">
-          <div className="mb-6 flex items-center gap-3 text-sm font-semibold">
-            <span className="grid size-8 place-items-center rounded-full bg-sky-700 text-white">
-              1
-            </span>{" "}
-            出题要求 <span className="h-px flex-1 bg-slate-200" />
-            <span className="grid size-8 place-items-center rounded-full bg-slate-200 text-slate-600">
-              2
-            </span>{" "}
-            候选题审核
-          </div>
-          {!options.courses.length ? (
-            <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-              当前没有可用的本人课程，请先创建课程并确认课程分类可用。
-            </p>
-          ) : null}
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="space-y-1 text-sm font-medium">
-              课程
-              <select
-                className="w-full rounded-lg border p-2"
-                value={courseId}
-                onChange={(event) => {
-                  setCourseId(event.target.value);
-                  setObjectiveCode("");
-                  setChapterCode("");
-                  setConceptIds([]);
-                  setSourceQuestionId("");
-                }}
-              >
-                {options.courses.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name} · {item.term}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="space-y-1 text-sm font-medium">
-              目录归属
-              <select
-                className="w-full rounded-lg border p-2"
-                value={chapterCode}
-                onChange={(event) => {
-                  setChapterCode(event.target.value);
-                  setConceptIds([]);
-                }}
-              >
-                <option value="">根目录（当前课程范围）</option>
-                {chapters.map((item) => (
-                  <option key={item.id} value={item.code}>
-                    {item.code} · {item.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <h2 className="mt-6 text-base font-semibold">出题设置</h2>
-          <div
-            className="mt-3 flex flex-wrap gap-3"
-            role="radiogroup"
-            aria-label="出题模式"
-          >
-            {MODES.map(([value, label]) => (
-              <label
-                className={`cursor-pointer rounded-lg border px-3 py-2 text-sm ${mode === value ? "border-sky-500 bg-sky-50 text-sky-800" : "border-slate-200"}`}
-                key={value}
-              >
-                <input
-                  className="mr-2"
-                  type="radio"
-                  name="mode"
-                  checked={mode === value}
-                  onChange={() => setMode(value)}
-                />
-                {label}
-              </label>
-            ))}
-          </div>
-          {mode === "ANALOGY" ? (
-            <label className="mt-4 block space-y-1 text-sm">
-              选择当前课程分类的原题
-              <select
-                className="w-full rounded-lg border p-2"
-                value={sourceQuestionId}
-                onChange={(event) => setSourceQuestionId(event.target.value)}
-              >
-                <option value="">请选择</option>
-                {sourceQuestions.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {QUESTION_TYPE_LABELS[item.type]} · {item.title}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : null}
-          {mode === "FILE" ? (
-            <div className="mt-4 space-y-1.5 text-sm">
-              <span className="font-medium">
-                上传课程资料（PDF、DOCX、DOC、TXT，最多 20 MB）
-              </span>
-              <FileDropzone
-                accept=".pdf,.docx,.doc,.txt"
-                ariaLabel="上传课程资料"
-                buttonLabel="选择课程资料"
-                compact
-                description="仅本次任务使用；原文件私有保存，结束 30 天后清理。"
-                onFilesSelected={(files) => setFile(files[0] ?? null)}
-                selectedSummary={file?.name ?? null}
-                title="将课程资料拖拽到此处，或点击选择文件"
-              />
-            </div>
-          ) : null}
-          <fieldset className="mt-5">
-            <legend className="text-sm font-medium">
-              考察的知识点（可多选）
-            </legend>
-            <div className="mt-2 max-h-40 overflow-y-auto rounded-lg border p-3">
-              {concepts.length ? (
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {concepts.map((item) => (
-                    <label key={item.id} className="flex gap-2 text-sm">
-                      <input
-                        type="checkbox"
-                        checked={conceptIds.includes(item.conceptId)}
-                        onChange={(event) =>
-                          setConceptIds(
-                            event.target.checked
-                              ? [...conceptIds, item.conceptId]
-                              : conceptIds.filter(
-                                  (id) => id !== item.conceptId,
-                                ),
-                          )
-                        }
-                      />
-                      {item.code} · {item.name}
-                    </label>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-sm text-slate-500">
-                  此课程暂无可选正式知识点；文件和变式模式仍可在根目录出题。
-                </p>
-              )}
-            </div>
-          </fieldset>
-          <fieldset className="mt-5">
-            <legend className="text-sm font-medium">题目层级</legend>
-            <div className="mt-2 flex flex-wrap gap-3">
-              {BLOOM.map(([value, label]) => (
-                <label key={value} className="text-sm">
-                  <input
-                    className="mr-1"
-                    type="radio"
-                    checked={bloomLevel === value}
-                    onChange={() => setBloomLevel(value)}
-                  />
-                  {label}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          <label className="mt-5 block max-w-sm space-y-1 text-sm">
-            课程目标
-            <select
-              className="w-full rounded-lg border p-2"
-              value={objectiveCode}
-              onChange={(event) => setObjectiveCode(event.target.value)}
-            >
-              <option value="">AI 自动判断</option>
-              {(course?.objectives.length
-                ? course.objectives
-                : [
-                    { code: "KNOWLEDGE", title: "1 · 知识" },
-                    { code: "ABILITY", title: "2 · 能力" },
-                    { code: "LITERACY", title: "3 · 素养" },
-                  ]
-              ).map((item) => (
-                <option key={item.code} value={item.code}>
-                  {item.code} · {item.title}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="mt-5">
-            <h3 className="text-sm font-medium">
-              题目数量{" "}
-              <span className="font-normal text-slate-500">
-                （合计 {total}/20）
-              </span>
-            </h3>
-            <div className="mt-2 grid gap-3 sm:grid-cols-2">
-              {TYPES.map((type) => (
-                <label
-                  key={type}
-                  className="flex items-center justify-between gap-3 rounded-lg border p-2 text-sm"
-                >
-                  <span>{QUESTION_TYPE_LABELS[type]}</span>
-                  <input
-                    aria-label={`${QUESTION_TYPE_LABELS[type]}数量`}
-                    className="w-20 rounded border p-1 text-center"
-                    type="number"
-                    min={0}
-                    max={10}
-                    value={counts[type]}
-                    onChange={(event) =>
-                      setCounts({
-                        ...counts,
-                        [type]: Number(event.target.value),
-                      })
-                    }
-                  />
-                </label>
-              ))}
-            </div>
-          </div>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            <label className="text-sm">
-              单选题选项数
-              <input
-                className="mt-1 block w-full rounded-lg border p-2"
-                type="number"
-                min={2}
-                max={6}
-                value={singleChoiceOptions}
-                onChange={(event) =>
-                  setSingleChoiceOptions(Number(event.target.value))
-                }
-              />
-            </label>
-            <label className="text-sm">
-              多选题选项数
-              <input
-                className="mt-1 block w-full rounded-lg border p-2"
-                type="number"
-                min={2}
-                max={6}
-                value={multipleChoiceOptions}
-                onChange={(event) =>
-                  setMultipleChoiceOptions(Number(event.target.value))
-                }
-              />
-            </label>
-          </div>
+    <div className="grid gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(260px,0.45fr)]">
+      <div className="space-y-4">
+        {/* 真实动态步骤条 */}
+        <div className="flex flex-wrap items-center gap-2 rounded-[6px] border border-slate-200 bg-white px-4 py-2.5 text-xs">
           <button
-            className="mt-6 rounded-lg bg-sky-700 px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
             type="button"
-            disabled={busy || !courseId}
-            onClick={() => void generate()}
+            onClick={() => setConfigCollapsed(false)}
+            className={`inline-flex items-center gap-1.5 rounded-[4px] border px-2.5 py-1 font-medium transition ${
+              inReviewStep
+                ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                : "border-[#1b56e8] bg-[#eef4ff] text-[#1b56e8]"
+            }`}
           >
-            {busy ? "提交中…" : "生成候选题"}
+            {inReviewStep ? <Check className="h-3.5 w-3.5" /> : <span>1</span>}
+            1. 出题要求
           </button>
+          <span className="h-px w-6 bg-slate-200" aria-hidden="true" />
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-[4px] border px-2.5 py-1 font-medium ${
+              inReviewStep
+                ? "border-[#1b56e8] bg-[#eef4ff] text-[#1b56e8]"
+                : "border-slate-200 bg-slate-50 text-slate-500"
+            }`}
+          >
+            <span>2</span>
+            2. 候选题审核与入库
+          </span>
         </div>
+
+        {/* 配置折叠摘要条（审核态自动收起，点击可展开修改） */}
+        {configCollapsed ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-[3px] border border-[#1b56e8]/25 bg-[#eef4ff] px-1.5 py-0.5 font-medium text-[#1b56e8]">
+                {MODES.find(([v]) => v === mode)?.[1] ?? mode}
+              </span>
+              <span className="font-semibold text-slate-900">
+                {course?.name ?? "未选课程"}
+              </span>
+              <span className="text-slate-600">
+                共设置 {total} 道题
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setConfigCollapsed(false)}
+              className="inline-flex items-center gap-1 rounded-[4px] border border-slate-300 bg-white px-2.5 py-1 font-medium text-slate-700 hover:bg-slate-100"
+            >
+              <ChevronDown className="h-3.5 w-3.5" />
+              展开修改配置
+            </button>
+          </div>
+        ) : (
+          <div className="rounded-[6px] border border-slate-200 bg-white p-5 space-y-5">
+            <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <h2 className="text-sm font-semibold text-slate-900">
+                出题配置
+              </h2>
+              {batch ? (
+                <button
+                  type="button"
+                  onClick={() => setConfigCollapsed(true)}
+                  className="inline-flex items-center gap-1 rounded-[4px] border border-slate-200 bg-white px-2 py-1 text-xs text-slate-600 hover:bg-slate-50"
+                >
+                  <ChevronUp className="h-3.5 w-3.5" />
+                  收起配置
+                </button>
+              ) : null}
+            </div>
+
+            {!options.courses.length ? (
+              <p className="rounded-[4px] border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                当前没有可用的本人课程，请先创建课程并确认课程分类可用。
+              </p>
+            ) : null}
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="space-y-1 text-xs font-semibold text-slate-700">
+                <span>
+                  课程
+                  <FieldRequirement />
+                </span>
+                <select
+                  className={INPUT_CLASS}
+                  value={courseId}
+                  onChange={(event) => {
+                    setCourseId(event.target.value);
+                    setObjectiveCodes([]);
+                    setConceptSearch("");
+                    setChapterCode("");
+                    setConceptIds([]);
+                    setSourceQuestionId("");
+                    setSourceSearch("");
+                  }}
+                >
+                  {options.courses.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name} · {item.term}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {mode === "RANGE" ? (
+                <label className="space-y-1 text-xs font-semibold text-slate-700">
+                  <span>章节范围（可选）</span>
+                  <select
+                    className={INPUT_CLASS}
+                    value={chapterCode}
+                    onChange={(event) => {
+                      setChapterCode(event.target.value);
+                      setConceptSearch("");
+                      const available = groupGenerationConcepts(
+                        course?.currentPublishedKnowledgeGraphVersion?.nodes ??
+                          [],
+                        event.target.value,
+                      ).groups.flatMap(({ points }) =>
+                        points.map(({ conceptId }) => conceptId),
+                      );
+                      setConceptIds((previous) =>
+                        previous.filter((id) => available.includes(id)),
+                      );
+                    }}
+                  >
+                    <option value="">整门课程范围</option>
+                    {chapters.map((item) => (
+                      <option key={item.id} value={item.code}>
+                        {item.code} · {item.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+            </div>
+
+            <div>
+              <span className="block text-xs font-semibold text-slate-700 mb-2">
+                出题模式
+              </span>
+              <div
+                className="flex flex-wrap gap-2"
+                role="radiogroup"
+                aria-label="出题模式"
+              >
+                {MODES.map(([value, label]) => (
+                  <label
+                    className={`cursor-pointer rounded-[4px] border px-3 py-1.5 text-xs font-medium transition ${
+                      mode === value
+                        ? "border-[#1b56e8] bg-[#eef4ff] text-[#1b56e8]"
+                        : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                    }`}
+                    key={value}
+                  >
+                    <input
+                      className="mr-1.5 accent-[#1b56e8]"
+                      type="radio"
+                      name="mode"
+                      checked={mode === value}
+                      onChange={() => setMode(value)}
+                    />
+                    {label}
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            {mode === "ANALOGY" ? (
+              <div className="space-y-2">
+                <span className="block text-xs font-semibold text-slate-700">
+                  选择当前课程分类的原题
+                  <FieldRequirement />
+                </span>
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
+                  <input
+                    type="search"
+                    value={sourceSearch}
+                    onChange={(event) => setSourceSearch(event.target.value)}
+                    placeholder="输入关键词快速筛选原题标题或题型…"
+                    className="w-full rounded-[4px] border border-slate-300 bg-white py-1.5 pl-8 pr-3 text-xs text-slate-900 outline-none focus:border-[#1b56e8]"
+                  />
+                </div>
+                <select
+                  className={INPUT_CLASS}
+                  value={sourceQuestionId}
+                  onChange={(event) => setSourceQuestionId(event.target.value)}
+                >
+                  <option value="">
+                    请选择原题（共匹配 {sourceQuestions.length} 题）
+                  </option>
+                  {sourceQuestions.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {QUESTION_TYPE_LABELS[item.type]} · {item.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
+
+            {mode === "FILE" ? (
+              <div className="space-y-1.5 text-xs">
+                <span className="font-semibold text-slate-700">
+                  上传课程资料（PDF、DOCX、DOC、TXT，最多 20 MB）
+                </span>
+                <FileDropzone
+                  requirement="required"
+                  accept=".pdf,.docx,.doc,.txt"
+                  ariaLabel="上传课程资料"
+                  buttonLabel="选择课程资料"
+                  compact
+                  description="仅本次任务使用；原文件私有保存，结束 30 天后清理。"
+                  onFilesSelected={(files) => setFile(files[0] ?? null)}
+                  selectedSummary={file?.name ?? null}
+                  title="将课程资料拖拽到此处，或点击选择文件"
+                />
+              </div>
+            ) : null}
+
+            <fieldset className="space-y-2">
+              <legend className="text-xs font-semibold text-slate-700">
+                考察知识点
+                <FieldRequirement optional />
+              </legend>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="search"
+                  aria-label="搜索知识点"
+                  placeholder="搜索知识点名称或编号"
+                  className="min-w-0 flex-1 rounded-[4px] border border-slate-300 px-2.5 py-1.5 text-xs outline-none focus:border-[#1b56e8]"
+                  value={conceptSearch}
+                  onChange={(event) => setConceptSearch(event.target.value)}
+                  disabled={!groups.length}
+                />
+                <span className="text-xs text-slate-500" role="status">
+                  已选 {conceptIds.length} / {maxGenerationConcepts}
+                </span>
+                {conceptIds.length ? (
+                  <button
+                    type="button"
+                    className="text-xs text-[#1b56e8] underline underline-offset-2"
+                    onClick={() => setConceptIds([])}
+                  >
+                    清空知识点
+                  </button>
+                ) : null}
+              </div>
+              <div className="max-h-56 space-y-2.5 overflow-y-auto rounded-[4px] border border-slate-200 p-3">
+                {visibleGroups.map(({ chapter, points }) => (
+                  <fieldset key={chapter?.id ?? "ungrouped"}>
+                    <legend className="pb-1 text-xs font-semibold text-slate-700">
+                      {chapter
+                        ? `${chapter.code} · ${chapter.name}`
+                        : "未归入章节"}
+                    </legend>
+                    <div className="grid gap-1 sm:grid-cols-2">
+                      {points.map((item) => {
+                        const checked = conceptIds.includes(item.conceptId);
+                        return (
+                          <label
+                            key={item.id}
+                            className="flex items-start gap-2 rounded-[3px] px-2 py-1 text-xs hover:bg-slate-50"
+                          >
+                            <input
+                              className="mt-0.5 shrink-0 accent-[#1b56e8]"
+                              type="checkbox"
+                              checked={checked}
+                              disabled={
+                                !checked &&
+                                conceptIds.length >= maxGenerationConcepts
+                              }
+                              onChange={() =>
+                                setConceptIds((previous) =>
+                                  checked
+                                    ? previous.filter(
+                                        (id) => id !== item.conceptId,
+                                      )
+                                    : [...previous, item.conceptId],
+                                )
+                              }
+                            />
+                            <span className="min-w-0 wrap-anywhere text-slate-700">
+                              {item.code} · {item.name}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </fieldset>
+                ))}
+                {visibleGroups.length === 0 ? (
+                  <p className="text-xs text-slate-500" role="status">
+                    {search
+                      ? "没有匹配的知识点，请换个关键词。"
+                      : "当前范围没有正式知识点。可切换章节，或按文件、原题生成。"}
+                  </p>
+                ) : null}
+              </div>
+            </fieldset>
+
+            <AIObjectivePicker
+              options={
+                course?.objectives.length
+                  ? course.objectives
+                  : genericGenerationObjectives
+              }
+              value={objectiveCodes}
+              hasSyllabus={Boolean(course?.objectives.length)}
+              onChange={setObjectiveCodes}
+            />
+
+            <div>
+              <h3 className="text-xs font-semibold text-slate-700">
+                题目数量{" "}
+                <span className="font-normal text-slate-500">
+                  （合计 {total}/20）
+                </span>
+              </h3>
+              <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                {TYPES.map((type) => (
+                  <label
+                    key={type}
+                    className="flex items-center justify-between gap-2 rounded-[4px] border border-slate-200 px-2.5 py-1.5 text-xs"
+                  >
+                    <span className="text-slate-700">
+                      {QUESTION_TYPE_LABELS[type]}
+                    </span>
+                    <input
+                      aria-label={`${QUESTION_TYPE_LABELS[type]}数量`}
+                      className="w-16 rounded-[3px] border border-slate-300 px-1.5 py-0.5 text-center text-xs"
+                      type="number"
+                      min={0}
+                      max={10}
+                      value={counts[type]}
+                      onChange={(event) =>
+                        setCounts({
+                          ...counts,
+                          [type]: Number(event.target.value),
+                        })
+                      }
+                    />
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            {counts.SINGLE_CHOICE > 0 || counts.MULTIPLE_CHOICE > 0 ? (
+              <div className="grid gap-3 sm:grid-cols-2">
+                {counts.SINGLE_CHOICE > 0 ? (
+                  <label className="text-xs font-medium text-slate-700">
+                    单选题选项数
+                    <input
+                      className={`${INPUT_CLASS} mt-1`}
+                      type="number"
+                      min={2}
+                      max={6}
+                      value={singleChoiceOptions}
+                      onChange={(event) =>
+                        setSingleChoiceOptions(Number(event.target.value))
+                      }
+                    />
+                  </label>
+                ) : null}
+                {counts.MULTIPLE_CHOICE > 0 ? (
+                  <label className="text-xs font-medium text-slate-700">
+                    多选题选项数
+                    <input
+                      className={`${INPUT_CLASS} mt-1`}
+                      type="number"
+                      min={2}
+                      max={6}
+                      value={multipleChoiceOptions}
+                      onChange={(event) =>
+                        setMultipleChoiceOptions(Number(event.target.value))
+                      }
+                    />
+                  </label>
+                ) : null}
+              </div>
+            ) : null}
+
+            <div className="pt-1">
+              <button
+                className="rounded-[4px] bg-[#1b56e8] px-5 py-2 text-sm font-medium text-white transition hover:bg-[#1546c4] disabled:opacity-50"
+                type="button"
+                disabled={busy || !courseId}
+                onClick={() => void generate()}
+              >
+                {busy ? "提交中…" : "生成候选题"}
+              </button>
+            </div>
+          </div>
+        )}
+
         {error ? (
           <p
             role="alert"
-            className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+            className="rounded-[6px] border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700"
           >
             {error}
           </p>
         ) : null}
+
         {notice ? (
           <p
             role="status"
-            className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700"
+            className="rounded-[6px] border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-700"
           >
             {notice}
           </p>
         ) : null}
-        {batch ? (
-          <div className="space-y-4 rounded-2xl border bg-white p-5 shadow-sm sm:p-6">
+
+        {batch && batchStatusMeta ? (
+          <div
+            ref={reviewSectionRef}
+            className="space-y-4 rounded-[6px] border border-slate-200 bg-white p-5"
+          >
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-lg font-semibold">候选题审核</h2>
-                <p className="text-sm text-slate-600">
-                  任务 {batch.status} · 已生成 {batch.generatedCount}/
-                  {batch.requestedCount} · 失败 {batch.failedCount}
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-base font-semibold text-slate-900">
+                    候选题审核
+                  </h2>
+                  <span
+                    className={`rounded-[3px] border px-2 py-0.5 text-xs font-medium ${TONE_CLASS[batchStatusMeta.tone]}`}
+                  >
+                    {batchStatusMeta.label}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600">
+                  已生成 {batch.generatedCount}/{batch.requestedCount} · 失败{" "}
+                  {batch.failedCount}
                 </p>
               </div>
+
               <div className="flex flex-wrap items-center gap-2">
                 {batch.status === "FAILED" || batch.status === "PARTIAL" ? (
                   <button
-                    className="rounded-lg border px-3 py-2 text-sm disabled:opacity-50"
+                    type="button"
+                    className="rounded-[4px] border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                     disabled={busy}
                     onClick={() => void retry()}
                   >
                     重试未完成题目
                   </button>
                 ) : null}
+
                 {(batch.status === "READY" || batch.status === "PARTIAL") &&
-                batch.candidates.some((item) => item.status === "REVIEW") ? (
+                pendingReviewCount > 0 ? (
                   <button
-                    className="rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                    type="button"
+                    className="rounded-[4px] bg-[#1b56e8] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#1546c4] disabled:opacity-50"
                     disabled={busy || Object.values(editingIds).some(Boolean)}
-                    onClick={() => void confirmAll()}
+                    onClick={() => setConfirmAllOpen(true)}
                   >
-                    审核后全部入库（
-                    {
-                      batch.candidates.filter(
-                        (item) => item.status === "REVIEW",
-                      ).length
-                    }
-                    ）
+                    审核后全部入库（{pendingReviewCount}）
                   </button>
                 ) : null}
-                {batch.candidates.some(
-                  (item) =>
-                    item.status === "CONFIRMED" && item.confirmedQuestionId,
-                ) ? (
+
+                {confirmedCount > 0 ? (
                   <Link
-                    className="inline-flex items-center rounded-lg border border-sky-200 px-3 py-2 text-sm font-medium text-sky-700 hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
+                    className="inline-flex items-center rounded-[4px] border border-[#1b56e8]/30 bg-[#eef4ff] px-3 py-1.5 text-xs font-medium text-[#1b56e8] hover:bg-[#e1ecff]"
                     href={`/teacher/courses/${batch.courseId}/question-mapping`}
                   >
                     前往题目关联
@@ -702,25 +894,31 @@ export function AIQuestionWorkspace({
                 ) : null}
               </div>
             </div>
-            <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+
+            <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
               <div
-                className="h-full bg-sky-500"
+                className="h-full bg-[#1b56e8] transition-all"
                 style={{ width: `${batch.job?.progress ?? 0}%` }}
               />
             </div>
+
             {batch.errorCode ? (
-              <p role="alert" className="text-sm text-amber-700">
+              <p
+                role="alert"
+                className="rounded-[4px] border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800"
+              >
                 {batch.errorCode === "SOME_QUESTIONS_FAILED"
                   ? `${batch.failedCount} 道题未通过生成或校验，已生成的题可继续审核；点击“重试未完成题目”补齐。`
-                  : `错误代码：${batch.errorCode}。请核对设置或重试。`}
+                  : `生成异常（${batch.errorCode}），请核对设置或重试。`}
               </p>
             ) : null}
+
             {batch.failureDetails.length ? (
-              <details className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm">
-                <summary className="cursor-pointer font-medium">
-                  查看未完成题目原因
+              <details className="rounded-[4px] border border-amber-200 bg-amber-50/70 p-3 text-xs">
+                <summary className="cursor-pointer font-medium text-amber-900">
+                  查看未完成题目原因（{batch.failureDetails.length}）
                 </summary>
-                <ul className="mt-2 space-y-1">
+                <ul className="mt-2 space-y-1 text-amber-800">
                   {batch.failureDetails.map((item) => (
                     <li key={item.ordinal}>
                       第 {item.ordinal} 题 · {QUESTION_TYPE_LABELS[item.type]}：
@@ -730,573 +928,191 @@ export function AIQuestionWorkspace({
                 </ul>
               </details>
             ) : null}
+
+            {/* 候选题状态筛选胶囊 */}
+            {batch.candidates.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-100 pb-3">
+                {(
+                  [
+                    ["ALL", `全部 (${batch.candidates.length})`],
+                    ["REVIEW", `待审核 (${pendingReviewCount})`],
+                    ["CONFIRMED", `已入库 (${confirmedCount})`],
+                    ["DISCARDED", `已丢弃 (${discardedCount})`],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setCandidateFilter(key)}
+                    className={`rounded-[4px] border px-2.5 py-1 text-xs font-medium transition ${
+                      candidateFilter === key
+                        ? "border-[#1b56e8] bg-[#1b56e8] text-white"
+                        : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+
             {!batch.candidates.length ? (
-              <p className="rounded-lg border border-dashed p-6 text-sm text-slate-500">
+              <p className="rounded-[4px] border border-dashed border-slate-200 p-6 text-center text-xs text-slate-500">
                 {batch.status === "PENDING" || batch.status === "RUNNING"
                   ? "任务处理中，完成后会自动显示候选题。"
                   : "暂无可审核的候选题。"}
               </p>
+            ) : filteredCandidates.length === 0 ? (
+              <p className="rounded-[4px] border border-dashed border-slate-200 p-6 text-center text-xs text-slate-500">
+                当前状态下暂无候选题。
+              </p>
             ) : (
-              batch.candidates.map((item) => (
-                <CandidateReview
-                  key={`${item.id}:${item.revision}`}
-                  candidate={item}
-                  batchId={batch.id}
-                  graphNodes={
-                    options.courses
-                      .find((entry) => entry.id === batch.courseId)
-                      ?.currentPublishedKnowledgeGraphVersion?.nodes.filter(
-                        (node) => node.nodeType === "KNOWLEDGE_POINT",
-                      ) ?? []
-                  }
-                  objectives={
-                    options.courses.find((entry) => entry.id === batch.courseId)
-                      ?.objectives ?? []
-                  }
-                  onChange={() => void loadBatch(batch.id)}
-                  onError={setError}
-                  selectedConceptId={
-                    conceptSelections[item.id] === undefined
-                      ? (item.primaryConceptId ?? "")
-                      : conceptSelections[item.id]
-                  }
-                  onConceptChange={(value) =>
-                    setConceptSelections((current) => ({
-                      ...current,
-                      [item.id]: value,
-                    }))
-                  }
-                  onEditingChange={(editing) =>
-                    setEditingIds((current) => ({
-                      ...current,
-                      [item.id]: editing,
-                    }))
-                  }
-                />
-              ))
+              <div className="space-y-3">
+                {filteredCandidates.map((item) => (
+                  <CandidateReview
+                    key={`${item.id}:${item.revision}`}
+                    candidate={item}
+                    batchId={batch.id}
+                    graphNodes={
+                      options.courses
+                        .find((entry) => entry.id === batch.courseId)
+                        ?.currentPublishedKnowledgeGraphVersion?.nodes.filter(
+                          (node) => node.nodeType === "KNOWLEDGE_POINT",
+                        ) ?? []
+                    }
+                    objectives={batch.objectives}
+                    hasSyllabus={batch.hasSyllabus}
+                    onChange={() => void loadBatch(batch.id)}
+                    onError={setError}
+                    selectedConceptId={
+                      conceptSelections[item.id] === undefined
+                        ? (item.primaryConceptId ?? "")
+                        : conceptSelections[item.id]
+                    }
+                    onConceptChange={(value) =>
+                      setConceptSelections((current) => ({
+                        ...current,
+                        [item.id]: value,
+                      }))
+                    }
+                    onEditingChange={(editing) =>
+                      setEditingIds((current) => ({
+                        ...current,
+                        [item.id]: editing,
+                      }))
+                    }
+                  />
+                ))}
+              </div>
             )}
           </div>
         ) : null}
       </div>
-      <aside className="self-start rounded-2xl border bg-white p-5 shadow-sm">
-        <h2 className="font-semibold">最近的出题任务</h2>
+
+      {/* 右侧：最近出题任务栏 */}
+      <aside className="self-start rounded-[6px] border border-slate-200 bg-white p-4">
+        <h2 className="text-sm font-semibold text-slate-900">最近的出题任务</h2>
         {deleteError ? (
-          <p role="alert" className="mt-3 text-sm text-red-700">
+          <p role="alert" className="mt-2 text-xs text-rose-700">
             {deleteError}
           </p>
         ) : null}
         <div className="mt-3 space-y-2">
           {batches.length ? (
-            batches.map((item) => (
-              <div key={item.id} className="group relative">
-                <button
-                  type="button"
-                  disabled={deletingBatchId === item.id}
-                  onClick={() => {
-                    setBatchId(item.id);
-                    setError("");
-                  }}
-                  className={`block w-full rounded-lg border p-3 pr-12 text-left text-sm hover:bg-slate-50 ${batchId === item.id ? "border-sky-500 bg-sky-50" : ""}`}
-                >
-                  <span className="block font-medium">
-                    {item.course.name} ·{" "}
-                    {MODES.find(([value]) => value === item.mode)?.[1] ??
-                      item.mode}
-                  </span>
-                  <span className="mt-1 block text-xs text-slate-500">
-                    {item.status} · {item.generatedCount}/{item.requestedCount}{" "}
-                    · {new Date(item.createdAt).toLocaleString("zh-CN")}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  aria-label={`删除${item.course.name}的出题任务`}
-                  title="删除任务"
-                  disabled={Boolean(deletingBatchId)}
-                  onClick={() => void deleteBatch(item)}
-                  className="absolute top-2 right-2 rounded-md p-1.5 text-red-600 opacity-100 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 disabled:opacity-50 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
-                >
-                  <X aria-hidden="true" className="size-4" />
-                </button>
-              </div>
-            ))
+            batches.map((item) => {
+              const statusMeta = presentAiBatchStatus(item.status);
+              const selected = batchId === item.id;
+              return (
+                <div key={item.id} className="relative">
+                  <button
+                    type="button"
+                    disabled={deletingBatchId === item.id}
+                    onClick={() => {
+                      setBatchId(item.id);
+                      setConfigCollapsed(true);
+                      setError("");
+                    }}
+                    className={`block w-full rounded-[4px] border p-2.5 pr-9 text-left transition ${
+                      selected
+                        ? "border-[#1b56e8] bg-[#eef4ff]/60"
+                        : "border-slate-200 bg-white hover:bg-slate-50"
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate text-xs font-semibold text-slate-900">
+                        {item.course.name}
+                      </span>
+                      <span className="shrink-0 rounded-[3px] border border-slate-200 bg-slate-50 px-1 py-0.5 text-[10px] text-slate-600">
+                        {MODES.find(([value]) => value === item.mode)?.[1] ??
+                          item.mode}
+                      </span>
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                      <span
+                        className={`rounded-[3px] border px-1.5 py-0.5 text-[10px] font-medium ${TONE_CLASS[statusMeta.tone]}`}
+                      >
+                        {statusMeta.label}
+                      </span>
+                      <span>
+                        {item.generatedCount}/{item.requestedCount} 题
+                      </span>
+                    </div>
+                    <div className="mt-1 text-[11px] text-slate-400">
+                      {new Date(item.createdAt).toLocaleString("zh-CN")}
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`删除${item.course.name}的出题任务`}
+                    title="移除任务记录"
+                    disabled={Boolean(deletingBatchId)}
+                    onClick={() => setPendingDeleteBatch(item)}
+                    className="absolute top-2 right-2 rounded-[3px] p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
+                  >
+                    <X aria-hidden="true" className="size-3.5" />
+                  </button>
+                </div>
+              );
+            })
           ) : (
-            <p className="text-sm text-slate-500">还没有 AI 出题任务。</p>
+            <p className="text-xs text-slate-500">还没有 AI 出题任务。</p>
           )}
         </div>
       </aside>
-    </div>
-  );
-}
 
-export function CandidateReview({
-  candidate,
-  batchId,
-  graphNodes,
-  objectives,
-  onChange,
-  onError,
-  selectedConceptId,
-  onConceptChange,
-  onEditingChange,
-  onConfirmed,
-}: {
-  candidate: Candidate;
-  batchId: string;
-  graphNodes: Array<{
-    id: string;
-    conceptId: string;
-    code: string;
-    name: string;
-  }>;
-  objectives: Array<{ code: string; title: string }>;
-  onChange: () => void;
-  onError: (message: string) => void;
-  selectedConceptId: string;
-  onConceptChange: (value: string) => void;
-  onEditingChange: (editing: boolean) => void;
-  onConfirmed?: (questionId: string, title: string, type: QuestionType) => void;
-}) {
-  const [editing, setEditing] = useState(false);
-  const [question, setQuestion] = useState<QuestionUpsertData>(
-    candidate.questionJson,
-  );
-  const [configText, setConfigText] = useState(
-    candidate.programmingConfig
-      ? JSON.stringify(candidate.programmingConfig, null, 2)
-      : "",
-  );
-  const [busy, setBusy] = useState(false);
-  const base = `/api/teacher/ai-question-batches/${batchId}/candidates/${candidate.id}`;
-  async function action(
-    path: string,
-    body: unknown,
-    method: "POST" | "PATCH" = "POST",
-  ) {
-    setBusy(true);
-    onError("");
-    const result = await requestQuestionApi<unknown>(`${base}${path}`, {
-      method,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    setBusy(false);
-    if (!result.success) {
-      onError(result.error);
-      return false;
-    }
-    if (path === "/confirm" && onConfirmed) {
-      const confirmed = result.data as { questionId?: string };
-      if (confirmed.questionId)
-        onConfirmed(
-          confirmed.questionId,
-          candidate.questionJson.title,
-          candidate.questionJson.type,
-        );
-    }
-    onChange();
-    return true;
-  }
-  async function save() {
-    let programmingConfig: unknown = null;
-    if (question.type === QuestionType.PYTHON_PROGRAMMING) {
-      try {
-        programmingConfig = JSON.parse(configText);
-      } catch {
-        onError("判题配置 JSON 格式错误");
-        return;
-      }
-    }
-    if (
-      await action(
-        "",
-        {
-          expectedRevision: candidate.revision,
-          question,
-          programmingConfig,
-          sourceIds: candidate.sourceRefs.map((item) => item.id),
-        },
-        "PATCH",
-      )
-    ) {
-      setEditing(false);
-      onEditingChange(false);
-    }
-  }
-  return (
-    <article className="rounded-xl border p-4">
-      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-        <span>第 {candidate.ordinal} 题</span>
-        <span>{QUESTION_TYPE_LABELS[candidate.questionJson.type]}</span>
-        <span>课程目标 {candidate.questionJson.objectiveCode ?? "待分类"}</span>
-        <span>{candidate.status}</span>
-      </div>
-      {candidate.status === "CONFIRMED" ? (
-        <Link
-          className="mt-2 inline-block font-semibold text-sky-700 underline"
-          href={`/teacher/questions/${candidate.confirmedQuestionId}`}
-        >
-          查看已入库题目：{candidate.questionJson.title}
-        </Link>
-      ) : (
-        <h3 className="mt-2 font-semibold">{candidate.questionJson.title}</h3>
-      )}
-      {editing ? (
-        <div className="mt-4 space-y-3 text-sm">
-          <label className="block">
-            主课程目标
-            <select
-              className="mt-1 block rounded border p-2"
-              value={question.objectiveCode ?? ""}
-              onChange={(event) =>
-                setQuestion({
-                  ...question,
-                  objectiveCode: event.target.value || null,
-                })
-              }
-            >
-              <option value="">请选择</option>
-              {(objectives.length
-                ? objectives
-                : [
-                    { code: "KNOWLEDGE", title: "1 · 知识" },
-                    { code: "ABILITY", title: "2 · 能力" },
-                    { code: "LITERACY", title: "3 · 素养" },
-                  ]
-              ).map((item) => (
-                <option key={item.code} value={item.code}>
-                  {item.code} · {item.title}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block">
-            标题
-            <input
-              className="mt-1 w-full rounded border p-2"
-              value={question.title}
-              onChange={(event) =>
-                setQuestion({ ...question, title: event.target.value })
-              }
-            />
-          </label>
-          <label className="block">
-            题干
-            <textarea
-              className="mt-1 min-h-24 w-full rounded border p-2"
-              value={question.content}
-              onChange={(event) =>
-                setQuestion({ ...question, content: event.target.value })
-              }
-            />
-          </label>
-          {question.options.length ? (
-            <label className="block">
-              选项（每行一个；修改后保持选项数）
-              <textarea
-                className="mt-1 min-h-24 w-full rounded border p-2"
-                value={question.options.map((item) => item.content).join("\n")}
-                onChange={(event) => {
-                  const lines = event.target.value.split("\n");
-                  setQuestion({
-                    ...question,
-                    options: question.options.map((item, index) => ({
-                      ...item,
-                      content: lines[index] ?? "",
-                    })),
-                  });
-                }}
-              />
-            </label>
-          ) : null}
-          {question.answer.kind === "CHOICE" ? (
-            <fieldset className="rounded border p-3">
-              <legend className="font-medium">正确选项</legend>
-              <div className="mt-2 space-y-2">
-                {question.options.map((option) => (
-                  <label key={option.label} className="flex items-center gap-2">
-                    <input
-                      type={
-                        question.type === QuestionType.SINGLE_CHOICE
-                          ? "radio"
-                          : "checkbox"
-                      }
-                      name={`answer-${candidate.id}`}
-                      checked={
-                        question.answer.kind === "CHOICE" &&
-                        question.answer.correctOptionLabels.includes(
-                          option.label,
-                        )
-                      }
-                      onChange={(event) => {
-                        const labels =
-                          question.answer.kind === "CHOICE"
-                            ? question.answer.correctOptionLabels
-                            : [];
-                        setQuestion({
-                          ...question,
-                          answer: {
-                            kind: "CHOICE",
-                            correctOptionLabels:
-                              question.type === QuestionType.SINGLE_CHOICE
-                                ? [option.label]
-                                : event.target.checked
-                                  ? [...labels, option.label]
-                                  : labels.filter(
-                                      (label) => label !== option.label,
-                                    ),
-                          },
-                        });
-                      }}
-                    />
-                    {option.label}. {option.content}
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-          ) : question.answer.kind === "BOOLEAN" ? (
-            <label className="block">
-              正确答案
-              <select
-                className="mt-1 block rounded border p-2"
-                value={String(question.answer.value)}
-                onChange={(event) =>
-                  setQuestion({
-                    ...question,
-                    answer: {
-                      kind: "BOOLEAN",
-                      value: event.target.value === "true",
-                    },
-                  })
-                }
-              >
-                <option value="true">正确</option>
-                <option value="false">错误</option>
-              </select>
-            </label>
-          ) : question.answer.kind === "TEXT" ? (
-            <label className="block">
-              可接受答案（每行一个）
-              <textarea
-                className="mt-1 min-h-20 w-full rounded border p-2"
-                value={question.answer.acceptableAnswers.join("\n")}
-                onChange={(event) =>
-                  setQuestion({
-                    ...question,
-                    answer: {
-                      kind: "TEXT",
-                      acceptableAnswers: event.target.value
-                        .split("\n")
-                        .map((value) => value.trim())
-                        .filter(Boolean),
-                      caseSensitive:
-                        question.answer.kind === "TEXT"
-                          ? question.answer.caseSensitive
-                          : false,
-                    },
-                  })
-                }
-              />
-            </label>
-          ) : question.answer.kind === "REFERENCE" ? (
-            <label className="block">
-              参考答案
-              <textarea
-                className="mt-1 min-h-24 w-full rounded border p-2"
-                value={question.answer.value}
-                onChange={(event) =>
-                  setQuestion({
-                    ...question,
-                    answer: { kind: "REFERENCE", value: event.target.value },
-                  })
-                }
-              />
-            </label>
-          ) : (
-            <p>编程题答案由下方参考代码和用例确定。</p>
-          )}
-          <label className="block">
-            解析
-            <textarea
-              className="mt-1 min-h-20 w-full rounded border p-2"
-              value={question.explanation}
-              onChange={(event) =>
-                setQuestion({ ...question, explanation: event.target.value })
-              }
-            />
-          </label>
-          <label className="block">
-            标签（用逗号分隔）
-            <input
-              className="mt-1 w-full rounded border p-2"
-              value={question.tags.join(",")}
-              onChange={(event) =>
-                setQuestion({
-                  ...question,
-                  tags: event.target.value
-                    .split(",")
-                    .map((value) => value.trim())
-                    .filter(Boolean),
-                })
-              }
-            />
-          </label>
-          {question.type === QuestionType.PYTHON_PROGRAMMING ? (
-            <label className="block">
-              判题配置 JSON（含参考代码、公开样例与隐藏用例）
-              <textarea
-                className="mt-1 min-h-64 w-full rounded border p-2 font-mono text-xs"
-                value={configText}
-                onChange={(event) => setConfigText(event.target.value)}
-              />
-            </label>
-          ) : null}
-          <button
-            disabled={busy}
-            className="rounded bg-sky-700 px-3 py-2 text-white"
-            onClick={() => void save()}
-          >
-            保存修改
-          </button>
-          <button
-            className="ml-2 rounded border px-3 py-2"
-            onClick={() => {
-              setEditing(false);
-              onEditingChange(false);
-            }}
-          >
-            取消
-          </button>
-        </div>
-      ) : (
-        <div className="mt-3 space-y-2 text-sm text-slate-700">
-          <p className="whitespace-pre-wrap">
-            {candidate.questionJson.content}
-          </p>
-          {candidate.questionJson.options.length ? (
-            <ol className="space-y-1">
-              {candidate.questionJson.options.map((option) => (
-                <li key={option.label}>
-                  {option.label}. {option.content}
-                </li>
-              ))}
-            </ol>
-          ) : null}
-          <p>
-            <strong>答案：</strong>
-            {readableAnswer(candidate.questionJson)}
-          </p>
-          <p>
-            <strong>解析：</strong>
-            {candidate.questionJson.explanation}
-          </p>
-          {candidate.programmingConfig ? (
-            <details className="rounded bg-slate-50 p-2">
-              <summary className="cursor-pointer">
-                参考代码与测试用例（教师审核）
-              </summary>
-              <pre className="mt-2 overflow-x-auto text-xs whitespace-pre-wrap">
-                {JSON.stringify(candidate.programmingConfig, null, 2)}
-              </pre>
-            </details>
-          ) : null}
-        </div>
-      )}
-      <details className="mt-3 rounded-lg bg-slate-50 p-2 text-xs">
-        <summary className="cursor-pointer font-medium">
-          生成依据与质量提示
-        </summary>
-        <ul className="mt-2 space-y-2">
-          {candidate.sourceRefs.map((item) => (
-            <li key={item.id}>
-              <strong>{item.locator}</strong>
-              <p>{item.text}</p>
-            </li>
-          ))}
-        </ul>
-        {candidate.qualityFlags.map((flag) => (
-          <p className="text-amber-700" key={flag}>
-            {flag}
-          </p>
-        ))}
-      </details>
-      {candidate.reviewHistory.length ? (
-        <details className="mt-3 rounded-lg border p-2 text-xs">
-          <summary className="cursor-pointer font-medium">
-            已保存的审核修订（{candidate.reviewHistory.length}）
-          </summary>
-          <ol className="mt-2 space-y-2">
-            {candidate.reviewHistory.map((item) => (
-              <li key={item.revision} className="rounded bg-slate-50 p-2">
-                <details>
-                  <summary className="cursor-pointer">
-                    修订 {item.revision} · {item.questionJson.title} ·{" "}
-                    {new Date(item.replacedAt).toLocaleString("zh-CN")}
-                  </summary>
-                  <p className="mt-2 whitespace-pre-wrap">
-                    {item.questionJson.content}
-                  </p>
-                  <pre className="mt-2 overflow-x-auto whitespace-pre-wrap">
-                    {JSON.stringify(item.questionJson.answer, null, 2)}
-                  </pre>
-                </details>
-              </li>
-            ))}
-          </ol>
-        </details>
-      ) : null}
-      {candidate.status === "REVIEW" && !editing ? (
-        <div className="mt-4 flex flex-wrap items-end gap-2">
-          <label className="text-xs">
-            主知识点（AI 默认识别，可调整）
-            <select
-              className="mt-1 block max-w-64 rounded border p-2 text-sm"
-              value={selectedConceptId}
-              onChange={(event) => onConceptChange(event.target.value)}
-            >
-              <option value="">不绑定</option>
-              {graphNodes.map((node) => (
-                <option key={node.id} value={node.conceptId}>
-                  {node.code} · {node.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            className="rounded border px-3 py-2 text-sm"
-            onClick={() => {
-              setEditing(true);
-              onEditingChange(true);
-            }}
-          >
-            修改
-          </button>
-          <button
-            disabled={busy}
-            className="rounded bg-emerald-600 px-3 py-2 text-sm text-white disabled:opacity-50"
-            onClick={() =>
-              void action("/confirm", {
-                expectedRevision: candidate.revision,
-                primaryConceptId: selectedConceptId || null,
-              })
-            }
-          >
-            确认入库
-          </button>
-          <button
-            disabled={busy}
-            className="rounded border border-red-200 px-3 py-2 text-sm text-red-700 disabled:opacity-50"
-            onClick={() => {
-              if (window.confirm("确定丢弃这道候选题？"))
-                void action("/discard", {
-                  expectedRevision: candidate.revision,
-                });
-            }}
-          >
-            丢弃
-          </button>
-        </div>
-      ) : null}
-    </article>
+      {/* 二次确认：删除历史任务 */}
+      <ConfirmDialog
+        open={Boolean(pendingDeleteBatch)}
+        title="移除出题任务记录？"
+        busy={Boolean(deletingBatchId)}
+        tone="warning"
+        confirmLabel="确认移除"
+        onCancel={() => setPendingDeleteBatch(null)}
+        onConfirm={() => {
+          if (pendingDeleteBatch) void executeDeleteBatch(pendingDeleteBatch);
+        }}
+      >
+        <p className="text-sm text-slate-600">
+          确定从最近出题任务列表中移除「{pendingDeleteBatch?.course.name}
+          」的这条记录吗？已入库的题目不会被删除。
+        </p>
+      </ConfirmDialog>
+
+      {/* 二次确认：批量入库 */}
+      <ConfirmDialog
+        open={confirmAllOpen}
+        title="确认批量入库候选题？"
+        busy={busy}
+        tone="info"
+        confirmLabel={`确认入库 (${pendingReviewCount} 题)`}
+        onCancel={() => setConfirmAllOpen(false)}
+        onConfirm={() => void executeConfirmAll()}
+      >
+        <p className="text-sm text-slate-600">
+          即将把当前批次中 <strong>{pendingReviewCount}</strong>{" "}
+          道待审核候选题写入课程题库，并按已选主知识点完成绑定。确定继续吗？
+        </p>
+      </ConfirmDialog>
+    </div>
   );
 }

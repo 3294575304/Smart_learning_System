@@ -213,7 +213,7 @@
    新页面直接用 .tt-* 类；老页面靠第 5 节的令牌与上面的兜底规则被动对齐。
    ========================================================================== */
 
-/* 6.1 按钮：四种角色 */
+/* 6.1 按钮：四种角色（方案 A：4px 利落微角） */
 [data-workspace-theme="staff"]
   :where(.tt-btn, .tt-btn-cta, .tt-btn-line, .tt-btn-ghost) {
   display: inline-flex;
@@ -223,7 +223,7 @@
   min-height: 32px;
   padding-inline: 13px;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: 4px;
   font-family: inherit;
   font-size: 12.2px;
   font-weight: 600;
@@ -299,7 +299,7 @@
   background-color: var(--tt-brand-soft);
 }
 
-/* 6.2 输入框 / 选择框 / 文本域：白底、1px 细边、8px 柔和圆角 */
+/* 6.2 输入框 / 选择框 / 文本域：白底、1px 细边、4px 利落微角 */
 [data-workspace-theme="staff"]
   :where(input, select, textarea):where(
     :not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(
@@ -307,7 +307,7 @@
       ):not([type="color"]):not([type="submit"]):not([type="button"])
   ) {
   border: 1px solid var(--tt-line);
-  border-radius: 8px;
+  border-radius: 4px;
   background-color: #fff;
   color: var(--tt-ink);
   font-size: 13px;
@@ -351,14 +351,14 @@
   accent-color: var(--tt-brand);
 }
 
-/* 6.3 分段控件（tabs）：浅底条 + 白底选中块 */
+/* 6.3 分段控件（tabs）：浅底条 + 白底选中块（4px/3px 微角） */
 [data-workspace-theme="staff"] .tt-tabs {
   display: inline-flex;
   flex: none;
-  gap: 3px;
-  padding: 3px;
+  gap: 2px;
+  padding: 2px;
   border: 1px solid var(--tt-line);
-  border-radius: 9px;
+  border-radius: 4px;
   background-color: var(--page);
 }
 
@@ -369,7 +369,7 @@
   min-height: 28px;
   padding-inline: 11px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 3px;
   background-color: transparent;
   color: var(--tt-ink-3);
   font-family: inherit;
@@ -411,7 +411,7 @@
   min-height: 32px;
   padding-inline: 10px;
   border: 1px solid var(--tt-line);
-  border-radius: 8px;
+  border-radius: 4px;
   background-color: #fff;
 }
 
@@ -511,7 +511,7 @@
 /* 7.3 行优先列表 */
 [data-workspace-theme="staff"] .tt-rows {
   border: 1px solid var(--tt-line);
-  border-radius: 10px;
+  border-radius: 6px;
   background-color: #fff;
   box-shadow: var(--shadow-card);
   overflow: hidden;
@@ -639,7 +639,7 @@
   > div:last-child
   :where(button, a) {
   min-height: 32px;
-  border-radius: 8px;
+  border-radius: 4px;
   font-size: 12.2px;
 }
 /* 课程封面参考：窄幅网格 + 课程号，统计只呈现真实班级与学生数量。 */

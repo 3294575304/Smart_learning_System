@@ -1,10 +1,15 @@
-import { QuestionType } from "@prisma/client";
+import { QuestionType, Role } from "@prisma/client";
 import { z } from "zod";
 
 import { questionCourseCategoryIdSchema } from "@/services/question-course-categories/schemas";
 
 import { programmingConfigRevisionInputSchema } from "@/services/programming-questions/schemas";
+import { QUESTION_IMPORT_MAX_QUESTIONS } from "@/services/question-import/parser";
 import { questionAnswerSchema } from "@/services/questions/schemas";
+
+export const QUESTION_IMPORT_JOB_TYPE = "QUESTION_BULK_IMPORT_COMMIT";
+export const QUESTION_IMPORT_ASYNC_THRESHOLD = 500;
+export const QUESTION_IMPORT_CHUNK_SIZE = 50;
 
 const importOptionSchema = z.object({
   label: z.string().trim().min(1).max(8),
@@ -47,7 +52,11 @@ export const questionImportCommitSchema = z
       })
       .optional(),
     knowledgePointIds: z.array(z.string().cuid()).max(10).default([]),
-    questions: z.array(questionImportCommitItemSchema).min(1).max(500),
+    skipDuplicates: z.boolean().default(false),
+    questions: z
+      .array(questionImportCommitItemSchema)
+      .min(1)
+      .max(QUESTION_IMPORT_MAX_QUESTIONS),
   })
   .superRefine((value, context) => {
     if (
@@ -62,4 +71,25 @@ export const questionImportCommitSchema = z
 
 export type QuestionImportCommitData = z.infer<
   typeof questionImportCommitSchema
+>;
+
+export const questionImportJobInputSchema = z.object({
+  storageKey: z.string().trim().min(1).max(255),
+  actorId: z.string().cuid(),
+  role: z.enum([Role.ADMIN, Role.TEACHER]),
+  targetLabel: z.string().trim().min(1).max(60),
+  fileName: z.string().trim().min(1).max(255),
+  checksum: z.string().regex(/^[a-f0-9]{64}$/u),
+  categoryId: questionCourseCategoryIdSchema,
+  totalCount: z.number().int().min(1).max(QUESTION_IMPORT_MAX_QUESTIONS),
+  context: z
+    .object({
+      ipAddress: z.string().nullable(),
+      userAgent: z.string().nullable(),
+    })
+    .optional(),
+});
+
+export type QuestionImportJobInput = z.infer<
+  typeof questionImportJobInputSchema
 >;

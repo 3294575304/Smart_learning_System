@@ -102,6 +102,17 @@ export default async function QuestionDetailPage({
         : coverageCourse
           ? "返回内容覆盖自检"
           : "返回题库";
+  const preferredObjectiveCourse =
+    objectiveCourses.find((course) => course.courseId === initialCourseId) ??
+    objectiveCourses.find((course) => course.objectiveCodes.length > 0) ??
+    objectiveCourses[0];
+  const courseObjectiveBadges =
+    preferredObjectiveCourse?.objectiveCodes.map((code) => {
+      const matched = preferredObjectiveCourse.objectives.find(
+        (item) => item.code === code,
+      );
+      return matched ? `${matched.code} · ${matched.title}` : code;
+    }) ?? [];
   const objectiveKindLabel =
     question.defaultObjectiveKind === "KNOWLEDGE"
       ? "1 · 知识"
@@ -141,10 +152,17 @@ export default async function QuestionDetailPage({
                 <span className="inline-flex items-center gap-1.5 rounded-md border border-sky-200/80 bg-sky-50/85 px-2.5 py-1 font-medium text-sky-800">
                   {QUESTION_TYPE_LABELS[question.type]}
                 </span>
-                <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200/85 bg-slate-50/90 px-2.5 py-1 text-slate-700">
-                  <Tag aria-hidden="true" className="size-3.5 text-slate-400" />
-                  通用目标：{objectiveKindLabel}
-                </span>
+                {courseObjectiveBadges.length > 0 ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-md border border-[#1b56e8]/25 bg-[#eef4ff] px-2.5 py-1 font-medium text-[#1b56e8]">
+                    <Tag aria-hidden="true" className="size-3.5" />
+                    课程目标：{courseObjectiveBadges.join(" / ")}
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200/85 bg-slate-50/90 px-2.5 py-1 text-slate-700">
+                    <Tag aria-hidden="true" className="size-3.5 text-slate-400" />
+                    通用目标：{objectiveKindLabel}
+                  </span>
+                )}
                 <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200/85 bg-slate-50/90 px-2.5 py-1 text-slate-700">
                   <FolderOpen
                     aria-hidden="true"

@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import {
   AlertCircle,
   ArrowRight,
@@ -19,10 +20,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CourseSetupCompletionToast } from "@/components/courses/course-setup-guide-controls";
 import { KnowledgeGraphDirectory } from "@/components/courses/knowledge-graph-directory";
 import { KnowledgePointQuestionPanel } from "@/components/courses/knowledge-point-question-panel";
+import { SharedCourseAssetBanner } from "@/components/courses/shared-course-asset-banner";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { AutoResizeTextarea } from "@/components/ui/auto-resize-textarea";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { StatusBadge } from "@/components/ui/status-badge";
+import type { SharedKnowledgeGraphSummary } from "@/services/courses/shared-baseline-types";
 import type { GraphQuestionCoverage } from "@/services/question-graph-bindings/types";
 import { KnowledgeGraphCanvas } from "@/components/courses/knowledge-graph-canvas";
 import { filterKnowledgeGraph } from "@/components/courses/knowledge-graph-filter";
@@ -128,9 +131,11 @@ function apiFailureMessage(
 export function KnowledgeGraphWorkspace({
   courseId,
   conceptId,
+  sharedGraph = null,
 }: {
   courseId: string;
   conceptId?: string;
+  sharedGraph?: SharedKnowledgeGraphSummary | null;
 }) {
   const router = useRouter();
   const [state, setState] = useState<State | null>(null);
@@ -625,6 +630,23 @@ export function KnowledgeGraphWorkspace({
   }
   return (
     <section className="space-y-5 pb-20" aria-live="polite">
+      {sharedGraph ? (
+        <SharedCourseAssetBanner
+          asset={sharedGraph}
+          assetType="graph"
+          blockedReason={
+            !loading && !state?.sourceSyllabusStructureId
+              ? "请先完成第 1 步「教学大纲」核对并发布正式大纲，随后即可一键载入共享知识图谱。"
+              : null
+          }
+          courseId={courseId}
+          hasExistingLocalContent={Boolean(state?.draft?.structure)}
+          onImported={async () => {
+            await load(false);
+            refreshCoverage();
+          }}
+        />
+      ) : null}
       <div className="bg-card rounded-[10px] border border-slate-200/90 p-5 shadow-[var(--shadow-card)]">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
@@ -905,7 +927,10 @@ export function KnowledgeGraphWorkspace({
                 <div className="mt-3 space-y-3 text-sm">
                   <div className="grid grid-cols-2 gap-2">
                     <label className="space-y-1">
-                      <span className="text-xs text-gray-500">节点编码</span>
+                      <span className="text-xs text-gray-500">
+                        节点编码
+                        <FieldRequirement />
+                      </span>
                       <input
                         className="w-full rounded border bg-sky-50/60 px-2 py-1.5"
                         readOnly
@@ -913,7 +938,10 @@ export function KnowledgeGraphWorkspace({
                       />
                     </label>
                     <label className="space-y-1">
-                      <span className="text-xs text-gray-500">节点类型</span>
+                      <span className="text-xs text-gray-500">
+                        节点类型
+                        <FieldRequirement />
+                      </span>
                       <input
                         className="w-full rounded border bg-sky-50/60 px-2 py-1.5"
                         readOnly
@@ -922,7 +950,10 @@ export function KnowledgeGraphWorkspace({
                     </label>
                   </div>
                   <label className="block space-y-1">
-                    <span className="text-xs text-gray-500">名称</span>
+                    <span className="text-xs text-gray-500">
+                      名称
+                      <FieldRequirement />
+                    </span>
                     <input
                       className="w-full rounded border px-2 py-1.5"
                       value={selectedNode.name}
@@ -935,7 +966,10 @@ export function KnowledgeGraphWorkspace({
                     />
                   </label>
                   <label className="block space-y-1">
-                    <span className="text-xs text-gray-500">说明</span>
+                    <span className="text-xs text-gray-500">
+                      说明
+                      <FieldRequirement optional />
+                    </span>
                     <AutoResizeTextarea
                       className="min-h-28 w-full rounded-[8px] border border-slate-200 bg-white px-2.5 py-2 text-sm leading-6"
                       minRows={3}
@@ -951,7 +985,10 @@ export function KnowledgeGraphWorkspace({
                   {selectedNode.type === "KNOWLEDGE_POINT" ? (
                     <>
                       <label className="block space-y-1">
-                        <span className="text-xs text-gray-500">重要程度</span>
+                        <span className="text-xs text-gray-500">
+                          重要程度
+                          <FieldRequirement />
+                        </span>
                         <select
                           className="w-full rounded border px-2 py-1.5"
                           value={selectedNode.importance ?? "NORMAL"}

@@ -3,11 +3,28 @@ import {
   getStudentPageLabel,
   SEGMENT_LABELS,
 } from "./navigation";
+import { keepAnalyticsOrigin } from "@/lib/analytics-origin";
+import { withClassroomQuery } from "@/lib/course-classroom";
+import {
+  isTeacherClassroomHistory,
+  readTeacherClassroomListFilters,
+  teacherClassroomListHref,
+  type TeacherClassroomFilters,
+} from "@/lib/teacher-classroom-list-route";
+import { examWorkspaceHref } from "@/services/exams/classroom-navigation";
 
 export interface BreadcrumbItem {
   href: string;
   label: string;
   linkable: boolean;
+}
+
+function trail(...nodes: [href: string, label: string][]): BreadcrumbItem[] {
+  return nodes.map(([href, label], index) => ({
+    href,
+    label,
+    linkable: index < nodes.length - 1,
+  }));
 }
 
 export function buildBreadcrumbs(
@@ -20,6 +37,11 @@ export function buildBreadcrumbs(
     source?: string | null;
     classroomListFilters?: TeacherClassroomFilters;
     examList?: string;
+    profileScope?: {
+      classroomId: string | null;
+      from: string | null;
+      section: string | null;
+    };
     /** 当前考试/记录/报告所处的课程与教学班，用于让面包屑继承筛选上下文。 */
     studentScope?: { courseId?: string | null; classroomId?: string | null };
     /** 从考试报告进入完整答卷时，把报告补成真实父级。 */
@@ -28,6 +50,80 @@ export function buildBreadcrumbs(
 ): BreadcrumbItem[] {
   const segments = pathname.split("/").filter(Boolean);
   const labels = getSegmentLabels(pathname, segmentLabels);
+
+  if (segments[0] === "teacher") {
+    const root: [string, string] = ["/teacher", labels.teacher ?? "教师工作台"];
+    if (segments[1] === "exams") {
+      const examList = context?.examList;
+      const list: [string, string] = [
+        examList ? `/teacher/exams?${examList}` : "/teacher/exams",
+        "考试管理",
+      ];
+      const examId = segments[2];
+      if (!examId) return trail(root, list);
+      if (examId === "drafts")
+        return trail(
+          root,
+          list,
+          ["/teacher/exams/import", "上传试卷"],
+          [pathname, "审核试卷草稿"],
+        );
+      if (examId === "new" || examId === "import")
+        return trail(root, list, [pathname, labels[examId]]);
+
+      const session: [string, string] = [
+        examWorkspaceHref(`/teacher/exams/${examId}`, examList),
+        "考试场次",
+      ];
+      if (!segments[3]) return trail(root, list, session);
+      if (segments[3] === "monitor" || segments[3] === "analysis")
+        return trail(root, list, session, [
+          pathname,
+          segments[3] === "monitor" ? "监考与公布" : "场次分析",
+        ]);
+
+      const submissions = `/teacher/exams/${examId}/classes/${segments[4]}/submissions`;
+      if (segments[6])
+        return trail(
+          root,
+          list,
+          session,
+          [examWorkspaceHref(submissions, examList), "答卷与批改"],
+          [pathname, "个人答卷详情"],
+        );
+      return trail(root, list, session, [
+        pathname,
+        segments[5] === "results"
+          ? "成绩统计"
+          : segments[5] === "submissions"
+            ? "答卷与批改"
+            : "查看试卷",
+      ]);
+    }
+
+    if (pathname === "/teacher/quality-reports/standalone")
+      return trail(root, [pathname, "独立教学质量报告"]);
+
+    if (
+      /^\/teacher\/courses\/[^/]+\/students\/[^/]+\/profile$/.test(pathname)
+    ) {
+      const course = `/teacher/courses/${segments[2]}`;
+      const scope = context?.profileScope;
+      return trail(
+        root,
+        ["/teacher/courses", labels.courses],
+        [course, "课程管理详情"],
+        [
+          keepAnalyticsOrigin(
+            withClassroomQuery(`${course}/profiles`, scope?.classroomId),
+            scope,
+          ),
+          "课程画像",
+        ],
+        [pathname, "学生课程画像"],
+      );
+    }
+  }
 
   if (isTeacherClassroomHistory(pathname, context?.view)) {
     const filters =
@@ -54,40 +150,6 @@ export function buildBreadcrumbs(
   const items = segments
     .map((segment, index) => {
       const href = `/${segments.slice(0, index + 1).join("/")}`;
-      if (segments[0] === "teacher" && segments[1] === "exams") {
-        if (index === 1)
-          return {
-            href: context?.examList ? `${href}?${context.examList}` : href,
-            label: "考试管理",
-            linkable: index < segments.length - 1,
-          };
-        if (index === 2 && !labels[segment])
-          return {
-            href: examWorkspaceHref(href, context?.examList),
-            label: "考试场次",
-            linkable: index < segments.length - 1,
-          };
-      }
-      if (
-        segments[0] === "teacher" &&
-        segments[1] === "exams" &&
-        segments[3] === "classes" &&
-        index >= 4
-      ) {
-        const label =
-          index === 4
-            ? "班级试卷"
-            : index === 6
-              ? "个人答卷详情"
-              : segment === "results"
-                ? "成绩统计"
-                : "答卷与批改";
-        return {
-          href: examWorkspaceHref(href, context?.examList),
-          label,
-          linkable: index < segments.length - 1,
-        };
-      }
       const isTeacherCourseDetail =
         index === 2 &&
         segments[0] === "teacher" &&
@@ -98,9 +160,7 @@ export function buildBreadcrumbs(
         !labels[segment] &&
         ((index === 2 &&
           segments[0] === "teacher" &&
-          ["assignments", "classrooms", "questions", "exams"].includes(
-            segments[1],
-          )) ||
+          ["assignments", "classrooms", "questions"].includes(segments[1])) ||
           (index === 2 &&
             segments[0] === "student" &&
             [
@@ -207,17 +267,10 @@ export function buildBreadcrumbs(
     .filter(
       (item, index, items) =>
         !(
-          segments[0] === "teacher" &&
-          segments[1] === "exams" &&
-          segments[3] === "classes" &&
-          index === 3
-        ) &&
-        !(
           segments[0] === "student" &&
           ["submissions", "exams"].includes(segments[1]) &&
           index === 2
-        ) &&
-        !items.slice(index + 1).some((next) => next.href === item.href),
+        ) && !items.slice(index + 1).some((next) => next.href === item.href),
     );
 
   const isStudentExamList =
@@ -266,10 +319,3 @@ export function buildBreadcrumbs(
   }
   return items;
 }
-import {
-  isTeacherClassroomHistory,
-  readTeacherClassroomListFilters,
-  teacherClassroomListHref,
-  type TeacherClassroomFilters,
-} from "@/lib/teacher-classroom-list-route";
-import { examWorkspaceHref } from "@/services/exams/classroom-navigation";

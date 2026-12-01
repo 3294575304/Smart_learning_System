@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowLeft, ArrowRight, RefreshCw } from "lucide-react";
 import { useEffect } from "react";
@@ -65,7 +66,12 @@ export function RosterImportMappingForm({
   }, [config, reset]);
 
   return (
-    <form className="space-y-5" noValidate onSubmit={handleSubmit(onSubmit)}>
+    <form
+      data-validate-required=""
+      className="space-y-5"
+      noValidate
+      onSubmit={handleSubmit(onSubmit)}
+    >
       <div className="overflow-hidden rounded-lg border">
         <div className="hidden grid-cols-[minmax(170px,0.8fr)_minmax(240px,1.2fr)_120px] gap-4 bg-sky-50/70 px-4 py-3 text-xs font-medium text-gray-600 md:grid">
           <span>平台字段</span>
@@ -88,19 +94,12 @@ export function RosterImportMappingForm({
                   htmlFor={`roster-mapping-${field}`}
                 >
                   {studentImportFieldLabels[field]}
-                  {required ? (
-                    <span className="ml-1 text-red-600" aria-label="必填">
-                      *
-                    </span>
-                  ) : (
-                    <span className="text-muted-foreground ml-2 text-xs">
-                      可选
-                    </span>
-                  )}
+                  <FieldRequirement optional={!required} />
                 </label>
                 <div>
                   <select
                     {...register(field)}
+                    required={required}
                     aria-invalid={errors[field] ? true : undefined}
                     className="border-input focus:ring-ring w-full rounded-md border bg-white px-3 py-2 text-sm outline-none focus:ring-2"
                     id={`roster-mapping-${field}`}

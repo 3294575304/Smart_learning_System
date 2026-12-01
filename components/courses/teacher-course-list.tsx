@@ -2,6 +2,8 @@
 
 import { CourseStatus } from "@prisma/client";
 import {
+  AlertTriangle,
+  ArrowRight,
   ArrowUpRight,
   BookOpenCheck,
   CheckCircle2,
@@ -26,6 +28,7 @@ import {
   hasActiveFilterCondition,
   matchesFilterKeyword,
 } from "@/lib/list-filter";
+import { withTeacherReturnOrigin } from "@/lib/teacher-return-origin";
 import type {
   TeacherCourseDeletionResult,
   TeacherCourseListItem,
@@ -92,17 +95,25 @@ function CourseDeleteAction({
   onDeleted: (result: TeacherCourseDeletionResult) => void;
 }) {
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [verifiedClassrooms, setVerifiedClassrooms] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const hasActiveClassrooms = course.activeClassroomCount > 0;
+  const classroomCheckHref = withTeacherReturnOrigin(
+    `/teacher/classrooms?courseId=${encodeURIComponent(course.id)}`,
+    { type: "courses" },
+  );
 
   function openDialog() {
     setError(null);
+    setVerifiedClassrooms(false);
     setDialogOpen(true);
   }
 
   function closeDialog() {
     if (isDeleting) return;
     setDialogOpen(false);
+    setVerifiedClassrooms(false);
     setError(null);
   }
 
@@ -148,19 +159,70 @@ function CourseDeleteAction({
         onClose={closeDialog}
       >
         <p className="text-muted-foreground mt-2 text-sm">
-          课程将从课程管理中移除；关联班级、作业、成绩和其他历史教学数据会完整保留。
+          归档后课程将从日常课程管理中移除，名下授课中班级将自动转为「已结课」并停用加入码；历史班级、作业、成绩和其他教学数据会完整保留。
         </p>
 
-        <div className="mt-5 rounded-lg border bg-sky-50/70 p-4 text-sm">
+        {hasActiveClassrooms ? (
+          <div
+            className="mt-4 rounded-lg border border-amber-300/90 bg-amber-50/90 p-3.5 text-xs text-amber-950"
+            role="note"
+          >
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle
+                aria-hidden="true"
+                className="mt-0.5 size-4 shrink-0 text-amber-700"
+              />
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <p className="font-semibold">
+                  归档前请先核对授课中班级（当前共 {course.activeClassroomCount}{" "}
+                  个）
+                </p>
+                <p className="leading-5 text-amber-900/90">
+                  归档后上述班级将自动结课并停止新学生加入、新作业与签到。建议先前往班级管理核对名单、待批改作业与未结束考试，确认无误后再归档课程。
+                </p>
+                <div className="pt-0.5">
+                  <Link
+                    className="inline-flex items-center gap-1 rounded-[7px] border border-amber-400/90 bg-white px-2.5 py-1 text-xs font-semibold text-amber-900 transition-colors hover:bg-amber-100/70"
+                    href={classroomCheckHref}
+                    onClick={closeDialog}
+                  >
+                    前往班级管理核对
+                    <ArrowRight aria-hidden="true" className="size-3.5" />
+                  </Link>
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : null}
+
+        <div className="mt-4 rounded-lg border bg-sky-50/70 p-4 text-sm">
           <p className="font-medium">{course.name}</p>
           <p className="text-muted-foreground mt-1">
             课程号：{course.courseNo}
+            {hasActiveClassrooms
+              ? ` · 授课中班级：${course.activeClassroomCount} 个`
+              : ""}
           </p>
         </div>
 
         <p className="text-destructive mt-4 text-sm font-medium">
           当前不提供恢复入口，请确认不再使用此课程开展教学。
         </p>
+
+        {hasActiveClassrooms ? (
+          <label className="mt-3 flex cursor-pointer items-start gap-2 rounded-lg border border-rose-200 bg-rose-50/50 px-3 py-2.5 text-xs text-slate-700">
+            <input
+              checked={verifiedClassrooms}
+              className="mt-0.5 size-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500"
+              onChange={(event) => setVerifiedClassrooms(event.target.checked)}
+              type="checkbox"
+            />
+            <span>
+              我已前往核对名下 {course.activeClassroomCount}{" "}
+              个授课中班级，确认无误后归档课程并将其自动结课。
+            </span>
+          </label>
+        ) : null}
 
         {error ? (
           <div
@@ -181,8 +243,10 @@ function CourseDeleteAction({
             取消
           </button>
           <button
-            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-rose-300 bg-rose-50 px-4 text-sm font-semibold text-rose-800 transition-[background-color,border-color,color,scale] duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-700 enabled:hover:border-rose-400 enabled:hover:bg-rose-100 enabled:active:bg-rose-200 disabled:cursor-not-allowed disabled:opacity-60 motion-safe:enabled:active:scale-[0.96]"
-            disabled={isDeleting}
+            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-rose-300 bg-rose-50 px-4 text-sm font-semibold text-rose-800 transition-[background-color,border-color,color,scale] duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-700 enabled:hover:border-rose-400 enabled:hover:bg-rose-100 enabled:active:bg-rose-200 disabled:cursor-not-allowed disabled:opacity-50 motion-safe:enabled:active:scale-[0.96]"
+            disabled={
+              isDeleting || (hasActiveClassrooms && !verifiedClassrooms)
+            }
             onClick={() => void confirmDelete()}
             type="button"
           >

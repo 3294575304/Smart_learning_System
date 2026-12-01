@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { useEffect, useState, type FormEvent } from "react";
@@ -156,7 +157,10 @@ export function SchoolBindingSettings({
               htmlFor="admin-school-province"
               className="text-sm font-medium"
             >
-              所在省级地区
+              <span>
+                所在省级地区
+                <FieldRequirement />
+              </span>
             </label>
             <p className="text-muted-foreground mt-1 text-sm">
               用于系统应用情况地图的省份归属。
@@ -195,6 +199,7 @@ export function SchoolBindingSettings({
               )}
               <div className="min-w-[240px] flex-1">
                 <FileDropzone
+                  requirement="optional"
                   accept="image/png,image/jpeg,image/webp"
                   ariaLabel="上传学校校名题字图片"
                   buttonLabel={nameImageFile ? "更换校名图片" : "上传校名图片"}
@@ -234,6 +239,7 @@ export function SchoolBindingSettings({
               )}
               <div className="min-w-[240px] flex-1">
                 <FileDropzone
+                  requirement="optional"
                   accept="image/png,image/jpeg,image/webp"
                   ariaLabel="上传学校校徽"
                   buttonLabel={logoFile ? "更换校徽" : "上传校徽"}

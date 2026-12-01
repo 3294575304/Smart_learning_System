@@ -11,10 +11,16 @@
   font-size: 13px;
   line-height: 1.55;
 }
-[data-workspace-theme="staff"] .workspace-brand-row,
 [data-workspace-theme="staff"] .workspace-topbar > div {
   height: 56px;
-  padding-inline: 24px;
+  padding-inline: 16px;
+}
+[data-workspace-theme="staff"] .workspace-brand-row {
+  height: auto;
+  padding-inline: 0;
+}
+[data-sidebar-collapsed="true"] aside nav a {
+  padding-inline: 0;
 }
 [data-workspace-theme="staff"] aside nav a {
   min-height: 36px;

@@ -1,24 +1,28 @@
 "use client";
-import { editQuestionKnowledgeTag } from "@/services/questions/knowledge-tags";
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { QuestionGraphBindingType, QuestionType } from "@prisma/client";
+import { CheckCircle2, Eye } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
-import {
-  defaultAnswerDraft,
-  removeChoiceOption,
-  questionValidationMessages,
-  type QuestionAnswerDraft,
-} from "@/services/questions/form-draft";
-import { useFieldArray, useForm } from "react-hook-form";
+import { useEffect, useRef, useState } from "react";
+import { useForm } from "react-hook-form";
 
+import { QuestionAnswerEditor } from "@/components/questions/shared/question-answer-editor";
 import { requestQuestionApi } from "@/components/questions/request-api";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import {
   QUESTION_TYPE_DESCRIPTIONS,
   QUESTION_TYPE_GROUPS,
   QUESTION_TYPE_LABELS,
 } from "@/services/questions/constants";
+import {
+  defaultAnswerDraft,
+  questionValidationMessages,
+  type QuestionAnswerDraft,
+} from "@/services/questions/form-draft";
+import { editQuestionKnowledgeTag } from "@/services/questions/knowledge-tags";
 import {
   questionUpsertSchema,
   type QuestionUpsertData,
@@ -33,10 +37,7 @@ interface QuestionFormProps {
   categories: Array<{ id: string; name: string }>;
   knowledgePoints: KnowledgePointOption[];
   question?: QuestionDetail;
-  /**
-   * 从「内容覆盖自检」的缺口进入时携带的绑定上下文。
-   * 保存成功后直接写入主知识点绑定，避免教师再手动确认一次。
-   */
+  defaultCategoryId?: string;
   coverage?: {
     courseId: string;
     categoryId: string;
@@ -50,10 +51,9 @@ interface QuestionFormProps {
 
 type CoverageContext = NonNullable<QuestionFormProps["coverage"]>;
 
-/**
- * 把新建题目绑定到覆盖缺口对应的主知识点。
- * 复用既有绑定 API 而不是直接写库：版本校验、乐观并发和审计日志都不绕过。
- */
+const INPUT_CLASS =
+  "w-full rounded-[4px] border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-[#1b56e8] focus:ring-2 focus:ring-[#1b56e8]/15";
+
 async function bindCoverageConcept(
   questionId: string,
   coverage: CoverageContext,
@@ -80,14 +80,17 @@ async function bindCoverageConcept(
   return result.success;
 }
 
-function emptyQuestion(categoryId: string): QuestionUpsertData {
+function emptyQuestion(
+  categoryId: string,
+  type: QuestionType = QuestionType.SINGLE_CHOICE,
+): QuestionUpsertData {
   return {
     title: "",
     content: "",
-    type: QuestionType.SINGLE_CHOICE,
+    type,
     defaultObjectiveKind: null,
     questionCategoryId: categoryId,
-    ...defaultAnswerDraft(QuestionType.SINGLE_CHOICE),
+    ...defaultAnswerDraft(type),
     explanation: "",
     knowledgePointIds: [],
     tags: [],
@@ -97,9 +100,17 @@ function emptyQuestion(categoryId: string): QuestionUpsertData {
 function initialQuestion(
   question: QuestionDetail | undefined,
   categories: Array<{ id: string; name: string }>,
+  defaultCategoryId?: string,
 ): QuestionUpsertData {
   if (!question) {
-    return emptyQuestion(categories[0]?.id ?? "");
+    const resolvedCategoryId =
+      defaultCategoryId &&
+      categories.some((item) => item.id === defaultCategoryId)
+        ? defaultCategoryId
+        : categories.length === 1
+          ? categories[0].id
+          : "";
+    return emptyQuestion(resolvedCategoryId);
   }
   return {
     title: question.title,
@@ -130,33 +141,54 @@ export function QuestionForm({
   categories,
   knowledgePoints,
   question,
+  defaultCategoryId,
   coverage,
 }: QuestionFormProps) {
   const router = useRouter();
   const [serverError, setServerError] = useState<string | null>(null);
+  const [lastCreated, setLastCreated] = useState<{
+    id: string;
+    title: string;
+  } | null>(null);
   const [tagDraft, setTagDraft] = useState("");
   const [editingTag, setEditingTag] = useState<number | null>(null);
   const [tagError, setTagError] = useState<string | null>(null);
+  const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
+  const continueCreateRef = useRef(false);
+
   const form = useForm<QuestionUpsertData>({
     resolver: zodResolver(questionUpsertSchema),
     defaultValues:
       coverage && categories.some((item) => item.id === coverage.categoryId)
         ? emptyQuestion(coverage.categoryId)
-        : initialQuestion(question, categories),
+        : initialQuestion(question, categories, defaultCategoryId),
   });
-  const { fields, append, replace } = useFieldArray({
-    control: form.control,
-    name: "options",
-  });
+
   const answerDrafts = useRef<
     Partial<Record<QuestionType, QuestionAnswerDraft>>
   >({});
   const validationRef = useRef<HTMLDivElement>(null);
+
   const type = form.watch("type");
-  const validationMessages = questionValidationMessages(form.formState.errors);
+  const title = form.watch("title");
+  const content = form.watch("content");
+  const options = form.watch("options");
   const answer = form.watch("answer");
   const tags = form.watch("tags");
   const selectedKnowledgePoints = form.watch("knowledgePointIds");
+  const validationMessages = questionValidationMessages(form.formState.errors);
+
+  // 未保存离开保护
+  useEffect(() => {
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (!form.formState.isDirty) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [form.formState.isDirty]);
+
   function saveKnowledgeTag() {
     const result = editQuestionKnowledgeTag(
       form.getValues("tags"),
@@ -177,9 +209,6 @@ export function QuestionForm({
     setTagError(null);
     return true;
   }
-  const isChoice =
-    type === QuestionType.SINGLE_CHOICE ||
-    type === QuestionType.MULTIPLE_CHOICE;
 
   function changeType(nextType: QuestionType) {
     if (nextType === type) return;
@@ -190,35 +219,8 @@ export function QuestionForm({
     const next = answerDrafts.current[nextType] ?? defaultAnswerDraft(nextType);
     form.clearErrors();
     form.setValue("type", nextType, { shouldDirty: true });
-    replace(next.options);
+    form.setValue("options", next.options, { shouldDirty: true });
     form.setValue("answer", next.answer, { shouldDirty: true });
-  }
-
-  function removeOption(index: number) {
-    const next = removeChoiceOption(
-      { options: form.getValues("options"), answer: form.getValues("answer") },
-      index,
-    );
-    replace(next.options);
-    form.setValue("answer", next.answer, {
-      shouldDirty: true,
-      shouldValidate: true,
-    });
-  }
-
-  function toggleCorrectLabel(label: string, checked: boolean) {
-    const current = answer.kind === "CHOICE" ? answer.correctOptionLabels : [];
-    const labels =
-      type === QuestionType.SINGLE_CHOICE
-        ? [label]
-        : checked
-          ? [...new Set([...current, label])]
-          : current.filter((value) => value !== label);
-    form.setValue(
-      "answer",
-      { kind: "CHOICE", correctOptionLabels: labels },
-      { shouldValidate: true },
-    );
   }
 
   function toggleKnowledgePoint(id: string, checked: boolean) {
@@ -227,12 +229,18 @@ export function QuestionForm({
       checked
         ? [...new Set([...selectedKnowledgePoints, id])]
         : selectedKnowledgePoints.filter((value) => value !== id),
-      { shouldValidate: true },
+      { shouldValidate: true, shouldDirty: true },
     );
   }
 
   async function submit(input: QuestionUpsertData) {
     setServerError(null);
+    const shouldContinue =
+      continueCreateRef.current &&
+      mode === "create" &&
+      input.type !== QuestionType.PYTHON_PROGRAMMING;
+    continueCreateRef.current = false;
+
     const endpoint =
       mode === "create"
         ? "/api/teacher/questions"
@@ -249,21 +257,16 @@ export function QuestionForm({
       setServerError(result.error);
       return;
     }
+
     const programming =
       input.type === QuestionType.PYTHON_PROGRAMMING && mode === "create";
-    /*
-     * 从覆盖缺口进来时，创建成功后立即写入主知识点绑定。
-     * 旧流程只把 nodeCode 当作绑定区的过滤词传过去，教师还要再确认一次；
-     * 一旦漏点，缺口不会消失，看起来像"没保存成功"。
-     * 绑定失败（如图谱刚被重新发布、或教师改了题库分类）时退回原路径，
-     * 由题目详情页的绑定区手动完成，不阻断创建结果。
-     */
+
     if (coverage && mode === "create" && !programming) {
       const bound =
         input.questionCategoryId === coverage.categoryId
           ? await bindCoverageConcept(result.data.id, coverage)
           : false;
-      if (bound) {
+      if (bound && !shouldContinue) {
         const query = new URLSearchParams({
           open: "gaps",
           limit: "all",
@@ -276,6 +279,15 @@ export function QuestionForm({
         return;
       }
     }
+
+    if (shouldContinue) {
+      setLastCreated({ id: result.data.id, title: result.data.title });
+      answerDrafts.current = {};
+      form.reset(emptyQuestion(input.questionCategoryId, input.type));
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+
     const query = coverage
       ? `?${new URLSearchParams({ courseId: coverage.courseId, bindingKeyword: coverage.nodeCode })}`
       : "";
@@ -285,464 +297,500 @@ export function QuestionForm({
     router.refresh();
   }
 
+  function handleCancelClick() {
+    if (form.formState.isDirty) {
+      setConfirmCancelOpen(true);
+      return;
+    }
+    router.back();
+  }
+
   return (
-    <form
-      className="space-y-5 rounded-2xl border bg-white p-4 shadow-sm sm:p-6"
-      onSubmit={(event) => {
-        if (tagDraft.trim() && !saveKnowledgeTag()) {
-          event.preventDefault();
-          return;
-        }
-        void form.handleSubmit(submit, () => {
-          requestAnimationFrame(() => validationRef.current?.focus());
-        })(event);
-      }}
-    >
-      <fieldset disabled={form.formState.isSubmitting} className="space-y-3">
-        <legend className="text-base font-semibold">1. 选择题型</legend>
-        <p className="text-xs text-slate-500">
-          六类题型均可创建；切换题型会保留本次填写的答案草稿。
-        </p>
-        <div className="grid grid-cols-2 gap-2 lg:grid-cols-3">
-          {QUESTION_TYPE_GROUPS.flatMap((group) => group.types).map((value) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={type === value}
-              onClick={() => changeType(value)}
-              className={`rounded-xl border p-3 text-left transition focus-visible:outline-2 focus-visible:outline-sky-600 ${type === value ? "border-sky-500 bg-sky-50 text-sky-800 ring-1 ring-sky-500" : "border-slate-200 hover:border-sky-300 hover:bg-slate-50"}`}
+    <>
+      <form
+        data-validate-required=""
+        onSubmit={(event) => {
+          if (tagDraft.trim() && !saveKnowledgeTag()) {
+            event.preventDefault();
+            return;
+          }
+          void form.handleSubmit(submit, () => {
+            continueCreateRef.current = false;
+            requestAnimationFrame(() => validationRef.current?.focus());
+          })(event);
+        }}
+        className="space-y-4"
+      >
+        {lastCreated ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800">
+            <span className="inline-flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              已保存题目「{lastCreated.title}」，可继续录入下一道题。
+            </span>
+            <Link
+              href={`/teacher/questions/${lastCreated.id}`}
+              className="text-xs font-semibold text-emerald-700 underline underline-offset-2"
             >
-              <span className="block text-sm font-semibold">
-                {QUESTION_TYPE_LABELS[value]}
-                {type === value ? " ✓" : ""}
-              </span>
-              <span className="mt-1 block text-xs leading-5 text-slate-500">
-                {value === "PYTHON_PROGRAMMING"
-                  ? "Python · 样例与隐藏用例判题"
-                  : value === "SHORT_ANSWER"
-                    ? "参考答案与评分要点 · 人工批改"
-                    : "标准答案 · 自动判分"}
-              </span>
-            </button>
-          ))}
-        </div>
-      </fieldset>
-      {validationMessages.length ? (
-        <div
-          ref={validationRef}
-          tabIndex={-1}
-          role="alert"
-          className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"
-        >
-          <p className="font-medium">请完善以下内容后保存：</p>
-          <ul className="mt-1 list-inside list-disc">
-            {validationMessages.map((message) => (
-              <li key={message}>{message}</li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-      <h2 className="border-t pt-4 text-base font-semibold">
-        2. 题目内容与答案
-      </h2>
-      <div className="grid gap-4 md:grid-cols-2">
-        <label className="space-y-2 md:col-span-2">
-          <span className="text-sm font-medium">题目标题</span>
-          <input
-            className="w-full rounded-md border px-3 py-2"
-            {...form.register("title")}
-          />
-          {form.formState.errors.title?.message ? (
-            <p className="text-sm text-red-600">
-              {form.formState.errors.title.message}
-            </p>
-          ) : null}
-        </label>
-        <label className="space-y-2 md:col-span-2">
-          <span className="text-sm font-medium">题干</span>
-          <textarea
-            className="min-h-28 w-full rounded-md border px-3 py-2"
-            {...form.register("content")}
-          />
-          {form.formState.errors.content?.message ? (
-            <p className="text-sm text-red-600">
-              {form.formState.errors.content.message}
-            </p>
-          ) : null}
-        </label>
-        <label className="space-y-2">
-          <span className="text-sm font-medium">题型</span>
-          <p className="rounded-lg bg-sky-50 px-3 py-2 text-sm font-medium text-sky-800">
-            {QUESTION_TYPE_LABELS[type]}
-          </p>
-          <p
-            id="question-type-description"
-            className="text-xs leading-5 text-gray-500"
-          >
-            {QUESTION_TYPE_DESCRIPTIONS[type]}
-          </p>
-        </label>
-        <label className="space-y-2">
-          <span className="text-sm font-medium">默认课程目标类型</span>
-          <select
-            className="w-full rounded-md border px-3 py-2"
-            {...form.register("defaultObjectiveKind", {
-              setValueAs: (value: string) => value || null,
-            })}
-          >
-            <option value="">待分类</option>
-            <option value="KNOWLEDGE">1 · 知识</option>
-            <option value="ABILITY">2 · 能力</option>
-            <option value="LITERACY">3 · 素养</option>
-          </select>
-        </label>
-      </div>
-
-      <label className="block space-y-2">
-        <span className="font-medium">课程分类</span>
-        <select
-          className="w-full rounded-md border px-3 py-2"
-          {...form.register("questionCategoryId")}
-        >
-          <option value="">请选择课程分类</option>
-          {categories.map((category) => (
-            <option key={category.id} value={category.id}>
-              {category.name}
-            </option>
-          ))}
-        </select>
-        {form.formState.errors.questionCategoryId?.message ? (
-          <p className="text-sm text-red-600">
-            {form.formState.errors.questionCategoryId.message}
-          </p>
+              查看刚创建的题目
+            </Link>
+          </div>
         ) : null}
-        {categories.length === 0 ? (
-          <p className="text-sm text-amber-700">
-            暂无可用课程分类，请联系管理员维护目录。
-          </p>
-        ) : null}
-      </label>
 
-      {isChoice ? (
-        <fieldset className="space-y-3 rounded-lg border p-4">
-          <legend className="px-2 font-medium">选项与正确答案</legend>
-          <p className="text-xs text-slate-500">
-            {type === QuestionType.SINGLE_CHOICE
-              ? "勾选一个正确答案。"
-              : "至少勾选两个正确答案，全部选对才计为正确。"}{" "}
-            支持 2–20 个选项。
-          </p>
-          {fields.map((field, index) => {
-            const label = String.fromCharCode(65 + index);
-            const checked =
-              answer.kind === "CHOICE" &&
-              answer.correctOptionLabels.includes(label);
-            return (
-              <div className="flex items-center gap-3" key={field.id}>
+        {validationMessages.length ? (
+          <div
+            ref={validationRef}
+            tabIndex={-1}
+            role="alert"
+            className="rounded-[6px] border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"
+          >
+            <p className="font-semibold">请完善以下内容后保存：</p>
+            <ul className="mt-1 list-inside list-disc text-xs">
+              {validationMessages.map((msg) => (
+                <li key={msg}>{msg}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
+        {serverError ? (
+          <div
+            role="alert"
+            className="rounded-[6px] border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"
+          >
+            {serverError}
+          </div>
+        ) : null}
+
+        {/* 桌面双栏：左 65% 主编辑区 + 右 35% 吸顶属性与学生视角预览 */}
+        <div className="grid gap-4 xl:grid-cols-[minmax(0,1.55fr)_minmax(320px,1fr)] xl:items-start">
+          {/* 左栏：题型 + 题干 + 答案 + 解析 */}
+          <div className="space-y-4">
+            <fieldset
+              disabled={form.formState.isSubmitting}
+              className="rounded-[6px] border border-slate-200 bg-white p-4 space-y-3"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <legend className="text-sm font-semibold text-slate-900">
+                  1. 选择题型
+                </legend>
+                <span className="text-xs text-slate-500">
+                  切换题型会自动保留已填答案草稿
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {QUESTION_TYPE_GROUPS.flatMap((group) => group.types).map(
+                  (value) => {
+                    const active = type === value;
+                    return (
+                      <button
+                        key={value}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => changeType(value)}
+                        className={`rounded-[4px] border px-3 py-2 text-left transition ${
+                          active
+                            ? "border-[#1b56e8] bg-[#eef4ff] text-[#1b56e8]"
+                            : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
+                        }`}
+                      >
+                        <span className="block text-sm font-semibold">
+                          {QUESTION_TYPE_LABELS[value]}
+                          {active ? " ✓" : ""}
+                        </span>
+                        <span className="mt-0.5 block text-[11px] text-slate-500">
+                          {value === "PYTHON_PROGRAMMING"
+                            ? "Python 沙箱用例判题"
+                            : value === "SHORT_ANSWER"
+                              ? "参考要点 · 人工批改"
+                              : "标准答案 · 自动判分"}
+                        </span>
+                      </button>
+                    );
+                  },
+                )}
+              </div>
+              <p
+                id="question-type-description"
+                className="text-xs text-slate-500"
+              >
+                {QUESTION_TYPE_DESCRIPTIONS[type]}
+              </p>
+            </fieldset>
+
+            <div className="rounded-[6px] border border-slate-200 bg-white p-4 space-y-4">
+              <h2 className="text-sm font-semibold text-slate-900">
+                2. 题干、答案与解析
+              </h2>
+
+              <label className="block space-y-1.5">
+                <span className="text-xs font-semibold text-slate-700">
+                  题目标题
+                  <FieldRequirement />
+                </span>
                 <input
-                  type={
-                    type === QuestionType.SINGLE_CHOICE ? "radio" : "checkbox"
-                  }
-                  aria-label={`将选项 ${label} 设为正确答案`}
-                  name="correct-option"
-                  checked={checked}
-                  onChange={(event) =>
-                    toggleCorrectLabel(label, event.target.checked)
-                  }
+                  className={INPUT_CLASS}
+                  placeholder="输入简洁清晰的题目标题（2–200 字）"
+                  {...form.register("title")}
                 />
-                <span className="w-6 font-medium">{label}</span>
-                <input
-                  type="hidden"
-                  {...form.register(`options.${index}.label`)}
-                  value={label}
-                />
-                <input
-                  type="hidden"
-                  {...form.register(`options.${index}.sortOrder`, {
-                    valueAsNumber: true,
-                  })}
-                  value={index + 1}
-                />
+                {form.formState.errors.title?.message ? (
+                  <p className="text-xs text-rose-600">
+                    {form.formState.errors.title.message}
+                  </p>
+                ) : null}
+              </label>
+
+              <label className="block space-y-1.5">
+                <span className="text-xs font-semibold text-slate-700">
+                  题干内容
+                  <FieldRequirement />
+                </span>
                 <textarea
-                  rows={2}
-                  className="min-w-0 flex-1 rounded-md border px-3 py-2"
-                  placeholder={`选项 ${label}`}
-                  {...form.register(`options.${index}.content`)}
+                  rows={4}
+                  className={INPUT_CLASS}
+                  placeholder="输入完整题干描述；填空题可用 ____ 标出空位"
+                  {...form.register("content")}
                 />
-                {fields.length > 2 ? (
+                {form.formState.errors.content?.message ? (
+                  <p className="text-xs text-rose-600">
+                    {form.formState.errors.content.message}
+                  </p>
+                ) : null}
+              </label>
+
+              <div className="space-y-1.5">
+                <span className="block text-xs font-semibold text-slate-700">
+                  选项与标准答案
+                  <FieldRequirement />
+                </span>
+                {type === QuestionType.PYTHON_PROGRAMMING ? (
+                  <div className="rounded-[4px] border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-600">
+                    编程题创建后将直接进入判题配置区，配置参考代码、公开样例与隐藏测试用例后即可启用。
+                  </div>
+                ) : (
+                  <QuestionAnswerEditor
+                    type={type}
+                    options={options}
+                    answer={answer}
+                    disabled={form.formState.isSubmitting}
+                    onChange={(nextDraft) => {
+                      form.setValue("options", nextDraft.options, {
+                        shouldDirty: true,
+                        shouldValidate: true,
+                      });
+                      form.setValue("answer", nextDraft.answer, {
+                        shouldDirty: true,
+                        shouldValidate: true,
+                      });
+                    }}
+                  />
+                )}
+              </div>
+
+              <label className="block space-y-1.5">
+                <span className="text-xs font-semibold text-slate-700">
+                  答案解析
+                  <FieldRequirement />
+                </span>
+                <textarea
+                  rows={3}
+                  className={INPUT_CLASS}
+                  placeholder="说明解题思路、常见误区或得分要点"
+                  {...form.register("explanation")}
+                />
+                {form.formState.errors.explanation?.message ? (
+                  <p className="text-xs text-rose-600">
+                    {form.formState.errors.explanation.message}
+                  </p>
+                ) : null}
+              </label>
+            </div>
+          </div>
+
+          {/* 右栏：吸顶归属设置 + 学生作答视角实时预览 + 快捷保存 */}
+          <div className="space-y-4 xl:sticky xl:top-20">
+            <div className="rounded-[6px] border border-slate-200 bg-white p-4 space-y-3.5">
+              <h2 className="text-sm font-semibold text-slate-900">
+                3. 课程归属与标签
+              </h2>
+
+              <label className="block space-y-1.5">
+                <span className="text-xs font-semibold text-slate-700">
+                  课程分类
+                  <FieldRequirement />
+                </span>
+                <select
+                  className={INPUT_CLASS}
+                  {...form.register("questionCategoryId")}
+                >
+                  <option value="">请选择所属课程分类…</option>
+                  {categories.map((category) => (
+                    <option key={category.id} value={category.id}>
+                      {category.name}
+                    </option>
+                  ))}
+                </select>
+                {form.formState.errors.questionCategoryId?.message ? (
+                  <p className="text-xs text-rose-600">
+                    {form.formState.errors.questionCategoryId.message}
+                  </p>
+                ) : null}
+                {categories.length === 0 ? (
+                  <p className="text-xs text-amber-700">
+                    暂无可用课程分类，请联系管理员维护目录。
+                  </p>
+                ) : null}
+              </label>
+
+              <label className="block space-y-1.5">
+                <span className="text-xs font-semibold text-slate-700">
+                  默认课程目标类型
+                  <FieldRequirement optional />
+                </span>
+                <select
+                  className={INPUT_CLASS}
+                  {...form.register("defaultObjectiveKind", {
+                    setValueAs: (value: string) => value || null,
+                  })}
+                >
+                  <option value="">待分类</option>
+                  <option value="KNOWLEDGE">1 · 知识</option>
+                  <option value="ABILITY">2 · 能力</option>
+                  <option value="LITERACY">3 · 素养</option>
+                </select>
+              </label>
+
+              <div className="space-y-2">
+                <span className="block text-xs font-semibold text-slate-700">
+                  知识点标签（按回车添加，最多 10 个）
+                </span>
+                <div className="flex gap-1.5">
+                  <input
+                    aria-label="自定义知识点名称"
+                    className={INPUT_CLASS}
+                    placeholder="如：列表切片、异常处理"
+                    value={tagDraft}
+                    maxLength={30}
+                    onChange={(event) => setTagDraft(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        saveKnowledgeTag();
+                      }
+                    }}
+                  />
                   <button
-                    className="text-sm text-red-600"
                     type="button"
-                    onClick={() => removeOption(index)}
+                    className="shrink-0 rounded-[4px] border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    onClick={saveKnowledgeTag}
                   >
-                    移除
+                    {editingTag === null ? "添加" : "保存"}
                   </button>
+                </div>
+                {tags.length > 0 ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {tags.map((tag, index) => (
+                      <span
+                        key={`${tag}-${index}`}
+                        className="inline-flex items-center gap-1 rounded-[3px] border border-[#1b56e8]/25 bg-[#eef4ff] px-2 py-0.5 text-xs text-[#1b56e8]"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTagDraft(tag);
+                            setEditingTag(index);
+                            setTagError(null);
+                          }}
+                        >
+                          {tag}
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`删除知识点 ${tag}`}
+                          onClick={() => {
+                            form.setValue(
+                              "tags",
+                              tags.filter((_, i) => i !== index),
+                              { shouldValidate: true, shouldDirty: true },
+                            );
+                            setEditingTag(null);
+                            setTagDraft("");
+                          }}
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
+                {tagError || form.formState.errors.tags?.message ? (
+                  <p role="alert" className="text-xs text-rose-600">
+                    {tagError ?? form.formState.errors.tags?.message}
+                  </p>
                 ) : null}
               </div>
-            );
-          })}
-          {fields.length < 20 ? (
-            <button
-              className="rounded-md border px-3 py-2 text-sm"
-              type="button"
-              onClick={() => {
-                const index = fields.length;
-                append({
-                  label: String.fromCharCode(65 + index),
-                  content: "",
-                  sortOrder: index + 1,
-                });
-              }}
-            >
-              添加选项
-            </button>
-          ) : null}
-        </fieldset>
-      ) : null}
 
-      {type === QuestionType.TRUE_FALSE && answer.kind === "BOOLEAN" ? (
-        <fieldset className="space-y-2 rounded-lg border p-4">
-          <legend className="px-2 font-medium">标准答案</legend>
-          <label className="mr-6">
-            <input
-              className="mr-2"
-              type="radio"
-              checked={answer.value}
-              onChange={() =>
-                form.setValue("answer", { kind: "BOOLEAN", value: true })
-              }
-            />
-            正确
-          </label>
-          <label>
-            <input
-              className="mr-2"
-              type="radio"
-              checked={!answer.value}
-              onChange={() =>
-                form.setValue("answer", { kind: "BOOLEAN", value: false })
-              }
-            />
-            错误
-          </label>
-        </fieldset>
-      ) : null}
+              <details className="rounded-[4px] border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-600">
+                <summary className="cursor-pointer font-medium text-slate-700">
+                  高级：兼容旧题库分类（可选）
+                </summary>
+                <div className="mt-2 space-y-2">
+                  <p className="text-[11px] text-slate-500">
+                    仅用于兼容历史题库筛选，日常建题无需勾选。
+                  </p>
+                  {knowledgePoints.length === 0 ? (
+                    <p className="text-slate-400">暂无可用分类。</p>
+                  ) : (
+                    <div className="max-h-36 space-y-1.5 overflow-y-auto pr-1">
+                      {knowledgePoints.map((item) => (
+                        <label
+                          className="flex items-center gap-2 text-slate-700"
+                          key={item.id}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={selectedKnowledgePoints.includes(item.id)}
+                            onChange={(event) =>
+                              toggleKnowledgePoint(
+                                item.id,
+                                event.target.checked,
+                              )
+                            }
+                            className="accent-[#1b56e8]"
+                          />
+                          <span>
+                            {item.name}{" "}
+                            <span className="text-slate-400">{item.code}</span>
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </details>
+            </div>
 
-      {type === QuestionType.FILL_BLANK && answer.kind === "TEXT" ? (
-        <div className="space-y-3 rounded-lg border p-4">
-          <label className="block space-y-2">
-            <span className="font-medium">可接受答案（每行一个）</span>
-            <p className="text-xs text-slate-500">
-              每行是同一道填空题的等价答案，不代表多个独立空格。最多 20 个答案。
-            </p>
-            <textarea
-              className="min-h-28 w-full rounded-md border px-3 py-2"
-              value={answer.acceptableAnswers.join("\n")}
-              onChange={(event) =>
-                form.setValue(
-                  "answer",
-                  {
-                    ...answer,
-                    acceptableAnswers: event.target.value.split("\n"),
-                  },
-                  { shouldValidate: true },
-                )
-              }
-            />
-          </label>
-          <label>
-            <input
-              className="mr-2"
-              type="checkbox"
-              checked={answer.caseSensitive}
-              onChange={(event) =>
-                form.setValue("answer", {
-                  ...answer,
-                  caseSensitive: event.target.checked,
-                })
-              }
-            />
-            区分大小写
-          </label>
-        </div>
-      ) : null}
-
-      {type === QuestionType.SHORT_ANSWER && answer.kind === "REFERENCE" ? (
-        <label className="block space-y-2">
-          <span className="font-medium">参考答案</span>
-          <textarea
-            className="min-h-32 w-full rounded-md border px-3 py-2"
-            placeholder="填写参考答案与评分要点，例如数学解题步骤、英语写作要点或代码分析过程。"
-            value={answer.value}
-            onChange={(event) =>
-              form.setValue(
-                "answer",
-                { kind: "REFERENCE", value: event.target.value },
-                { shouldValidate: true },
-              )
-            }
-          />
-        </label>
-      ) : null}
-
-      {type === QuestionType.PYTHON_PROGRAMMING &&
-      answer.kind === "PROGRAMMING" ? (
-        <div className="rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-800">
-          保存题目基本信息后，请在编辑页继续维护标准代码、初始代码、公开样例、隐藏用例和资源限制。判题配置每次保存都会生成不可变修订。
-          <p className="mt-2">
-            当前自动判题执行语言为 Python。C、Java
-            等课程的代码分析题可使用简答与解答题，填写参考答案后人工批改。
-          </p>
-        </div>
-      ) : null}
-
-      <label className="block space-y-2">
-        <span className="font-medium">答案解析</span>
-        <textarea
-          className="min-h-28 w-full rounded-md border px-3 py-2"
-          {...form.register("explanation")}
-        />
-        {form.formState.errors.explanation?.message ? (
-          <p className="text-sm text-red-600">
-            {form.formState.errors.explanation.message}
-          </p>
-        ) : null}
-      </label>
-
-      <fieldset className="space-y-3 rounded-lg border p-4">
-        <legend className="px-2 font-medium">自定义知识点与标签</legend>
-        <p className="text-sm text-gray-500">
-          直接填写本题考查的知识点，可随时修改。最多 10 个，每个最多 30 字。
-        </p>
-        <div className="flex gap-2">
-          <input
-            aria-label="自定义知识点名称"
-            className="min-w-0 flex-1 rounded-md border px-3 py-2"
-            placeholder="例如：列表切片、异常处理、函数参数"
-            value={tagDraft}
-            maxLength={30}
-            onChange={(event) => setTagDraft(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.preventDefault();
-                saveKnowledgeTag();
-              }
-            }}
-          />
-          <button
-            type="button"
-            className="rounded-md border px-3 py-2 text-sky-700"
-            onClick={saveKnowledgeTag}
-          >
-            {editingTag === null ? "添加知识点" : "保存知识点"}
-          </button>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {tags.map((tag, index) => (
-            <span
-              key={`${tag}-${index}`}
-              className="inline-flex items-center gap-1 rounded-md bg-sky-50 px-2 py-1 text-sm text-sky-800"
-            >
-              <button
-                type="button"
-                title="点击编辑"
-                aria-label={`编辑知识点 ${tag}`}
-                onClick={() => {
-                  setTagDraft(tag);
-                  setEditingTag(index);
-                  setTagError(null);
-                }}
-              >
-                {tag}
-              </button>
-              <button
-                type="button"
-                aria-label={`删除知识点 ${tag}`}
-                onClick={() => {
-                  form.setValue(
-                    "tags",
-                    tags.filter((_, i) => i !== index),
-                    { shouldValidate: true, shouldDirty: true },
-                  );
-                  setEditingTag(null);
-                  setTagDraft("");
-                }}
-              >
-                ×
-              </button>
-            </span>
-          ))}
-        </div>
-        {tagError || form.formState.errors.tags?.message ? (
-          <p role="alert" className="text-sm text-red-600">
-            {tagError ?? form.formState.errors.tags?.message}
-          </p>
-        ) : null}
-        <p className="text-xs text-gray-500">
-          正式课程知识点用于画像与推荐，可在课程知识图谱中新增、编辑并审核发布；保存题目后再确认课程关联。
-        </p>
-      </fieldset>
-      <details className="space-y-3 rounded-lg border p-4">
-        <summary className="cursor-pointer text-sm font-medium">
-          已有题库分类（可选）
-        </summary>
-        {knowledgePoints.length === 0 ? (
-          <p className="text-muted-foreground text-sm">暂无可用知识点。</p>
-        ) : (
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {knowledgePoints.map((item) => (
-              <label className="flex items-center gap-2" key={item.id}>
-                <input
-                  type="checkbox"
-                  checked={selectedKnowledgePoints.includes(item.id)}
-                  onChange={(event) =>
-                    toggleKnowledgePoint(item.id, event.target.checked)
-                  }
-                />
-                <span>
-                  {item.name}{" "}
-                  <span className="text-muted-foreground text-xs">
-                    {item.code}
-                  </span>
+            {/* 实时学生作答视角预览 */}
+            <div className="rounded-[6px] border border-slate-200 bg-white p-4 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800">
+                  <Eye className="h-3.5 w-3.5 text-[#1b56e8]" />
+                  学生作答视角预览
                 </span>
-              </label>
-            ))}
-          </div>
-        )}
-        {form.formState.errors.knowledgePointIds?.message ? (
-          <p className="text-sm text-red-600">
-            {form.formState.errors.knowledgePointIds.message}
-          </p>
-        ) : null}
-      </details>
+                <span className="rounded-[3px] border border-[#1b56e8]/25 bg-[#eef4ff] px-1.5 py-0.5 text-[11px] font-medium text-[#1b56e8]">
+                  {QUESTION_TYPE_LABELS[type]}
+                </span>
+              </div>
+              <div className="rounded-[4px] border border-slate-200 bg-slate-50 p-3 text-xs space-y-2">
+                {title.trim() ? (
+                  <div className="font-semibold text-slate-900">{title}</div>
+                ) : null}
+                <div className="whitespace-pre-wrap text-slate-700">
+                  {content.trim() || "（在左侧输入题干内容后，这里将实时预览学生看到的效果）"}
+                </div>
+                {(type === QuestionType.SINGLE_CHOICE ||
+                  type === QuestionType.MULTIPLE_CHOICE) &&
+                answer.kind === "CHOICE" ? (
+                  <div className="space-y-1 pt-1">
+                    {options.map((opt) => {
+                      const isAns = answer.correctOptionLabels.includes(
+                        opt.label,
+                      );
+                      return (
+                        <div
+                          key={opt.label}
+                          className="flex items-center gap-1.5 text-slate-700"
+                        >
+                          <span className="font-semibold">{opt.label}.</span>
+                          <span>{opt.content || "（待填写）"}</span>
+                          {isAns ? (
+                            <span className="rounded-[3px] border border-emerald-200 bg-emerald-50 px-1 text-[10px] font-medium text-emerald-700">
+                              答案
+                            </span>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : null}
+                {type === QuestionType.TRUE_FALSE &&
+                answer.kind === "BOOLEAN" ? (
+                  <div className="text-slate-600">
+                    标准答案：
+                    <strong className="text-emerald-700">
+                      {answer.value ? "正确" : "错误"}
+                    </strong>
+                  </div>
+                ) : null}
+                {type === QuestionType.FILL_BLANK && answer.kind === "TEXT" ? (
+                  <div className="text-slate-600">
+                    参考答案：
+                    {answer.acceptableAnswers.filter(Boolean).join(" / ") ||
+                      "（待填写）"}
+                  </div>
+                ) : null}
+              </div>
+            </div>
 
-      {serverError ? (
-        <p className="rounded-md bg-red-50 p-3 text-sm text-red-700">
-          {serverError}
+            {/* 吸顶操作按钮区 */}
+            <div className="rounded-[6px] border border-slate-200 bg-slate-50 p-3.5 space-y-2">
+              <button
+                className="w-full rounded-[4px] bg-[#1b56e8] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#1546c4] disabled:opacity-50"
+                disabled={form.formState.isSubmitting}
+                type="submit"
+                onClick={() => {
+                  continueCreateRef.current = false;
+                }}
+              >
+                {form.formState.isSubmitting
+                  ? "保存中…"
+                  : mode === "create"
+                    ? type === QuestionType.PYTHON_PROGRAMMING
+                      ? "保存并配置判题 →"
+                      : "创建题目"
+                    : "保存修改"}
+              </button>
+
+              {mode === "create" && type !== QuestionType.PYTHON_PROGRAMMING ? (
+                <button
+                  className="w-full rounded-[4px] border border-[#1b56e8]/40 bg-white px-4 py-2 text-sm font-medium text-[#1b56e8] transition hover:bg-[#eef4ff] disabled:opacity-50"
+                  disabled={form.formState.isSubmitting}
+                  type="submit"
+                  onClick={() => {
+                    continueCreateRef.current = true;
+                  }}
+                >
+                  保存并继续新建
+                </button>
+              ) : null}
+
+              <button
+                className="w-full rounded-[4px] border border-slate-300 bg-white px-4 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100"
+                type="button"
+                onClick={handleCancelClick}
+              >
+                取消
+              </button>
+            </div>
+          </div>
+        </div>
+      </form>
+
+      <ConfirmDialog
+        open={confirmCancelOpen}
+        title="放弃未保存的题目内容？"
+        busy={false}
+        tone="warning"
+        confirmLabel="确认放弃"
+        onCancel={() => setConfirmCancelOpen(false)}
+        onConfirm={() => {
+          setConfirmCancelOpen(false);
+          router.back();
+        }}
+      >
+        <p className="text-sm text-slate-600">
+          当前表单存在尚未保存的修改，离开后这些内容将丢失。确定要离开吗？
         </p>
-      ) : null}
-      <div className="flex gap-3">
-        <button
-          className="tt-btn-cta rounded-md bg-sky-700 px-4 py-2 text-white disabled:opacity-50"
-          disabled={form.formState.isSubmitting}
-          type="submit"
-        >
-          {form.formState.isSubmitting
-            ? "保存中…"
-            : mode === "create"
-              ? type === QuestionType.PYTHON_PROGRAMMING
-                ? "保存并配置判题 →"
-                : "创建题目"
-              : "保存修改"}
-        </button>
-        <button
-          className="rounded-md border px-4 py-2"
-          type="button"
-          onClick={() => router.back()}
-        >
-          取消
-        </button>
-      </div>
-    </form>
+      </ConfirmDialog>
+    </>
   );
 }

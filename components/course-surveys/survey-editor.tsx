@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import {
   CourseSurveyDimension,
   CourseSurveyMode,
@@ -7,7 +8,8 @@ import {
   CourseSurveyStatus,
 } from "@prisma/client";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { validateMarkedFields } from "@/lib/form-validation";
 
 import { requestCourseSurveyApi } from "@/components/course-surveys/request";
 
@@ -78,6 +80,7 @@ export function SurveyEditor({
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const fields = useRef<HTMLDivElement>(null);
   const editable = survey.status === CourseSurveyStatus.DRAFT;
 
   function updateQuestion(index: number, patch: Partial<EditorQuestion>) {
@@ -171,7 +174,7 @@ export function SurveyEditor({
     { narrative?: string } | undefined;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" ref={fields}>
       <section className="space-y-4 rounded-xl border bg-white p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -190,7 +193,10 @@ export function SurveyEditor({
         </div>
         <div className="grid gap-4 md:grid-cols-2">
           <label className="space-y-1 text-sm md:col-span-2">
-            <span>名称</span>
+            <span>
+              名称
+              <FieldRequirement />
+            </span>
             <input
               className="w-full rounded-md border px-3 py-2 disabled:bg-sky-50/70"
               disabled={!editable || busy !== null}
@@ -201,7 +207,10 @@ export function SurveyEditor({
             />
           </label>
           <label className="space-y-1 text-sm md:col-span-2">
-            <span>说明</span>
+            <span>
+              说明
+              <FieldRequirement optional />
+            </span>
             <textarea
               className="min-h-20 w-full rounded-md border px-3 py-2 disabled:bg-sky-50/70"
               disabled={!editable || busy !== null}
@@ -212,7 +221,10 @@ export function SurveyEditor({
             />
           </label>
           <label className="space-y-1 text-sm">
-            <span>模式</span>
+            <span>
+              模式
+              <FieldRequirement />
+            </span>
             <select
               className="w-full rounded-md border px-3 py-2 disabled:bg-sky-50/70"
               disabled={!editable || busy !== null}
@@ -257,6 +269,7 @@ export function SurveyEditor({
                 : openImmediately
                   ? "开放时间（以实际发布为准）"
                   : "预约开放时间"}
+              {editable && !openImmediately ? <FieldRequirement /> : null}
             </span>
             <input
               className="w-full rounded-md border px-3 py-2 disabled:bg-sky-50/70"
@@ -269,7 +282,10 @@ export function SurveyEditor({
             />
           </label>
           <label className="space-y-1 text-sm">
-            <span>截止时间</span>
+            <span>
+              截止时间
+              <FieldRequirement />
+            </span>
             <input
               className="w-full rounded-md border px-3 py-2 disabled:bg-sky-50/70"
               disabled={!editable || busy !== null}
@@ -332,14 +348,20 @@ export function SurveyEditor({
                 </span>
               ) : null}
             </div>
-            <textarea
-              className="min-h-20 w-full rounded-md border px-3 py-2 disabled:bg-sky-50/70"
-              disabled={!editable || busy !== null}
-              value={question.prompt}
-              onChange={(event) =>
-                updateQuestion(index, { prompt: event.target.value })
-              }
-            />
+            <label className="block text-sm">
+              <span>
+                题目内容
+                <FieldRequirement />
+              </span>
+              <textarea
+                className="min-h-20 w-full rounded-md border px-3 py-2 disabled:bg-sky-50/70"
+                disabled={!editable || busy !== null}
+                value={question.prompt}
+                onChange={(event) =>
+                  updateQuestion(index, { prompt: event.target.value })
+                }
+              />
+            </label>
             <div className="flex items-center justify-between">
               <label className="flex items-center gap-2 text-sm">
                 <input
@@ -394,7 +416,10 @@ export function SurveyEditor({
             <button
               className="rounded-md border bg-white px-4 py-2 text-sm disabled:opacity-50"
               disabled={busy !== null}
-              onClick={() => void action("save", saveDraft)}
+              onClick={() => {
+                if (fields.current && validateMarkedFields(fields.current))
+                  void action("save", saveDraft);
+              }}
             >
               {busy === "save" ? "保存中…" : "保存草稿"}
             </button>
@@ -402,6 +427,8 @@ export function SurveyEditor({
               className="rounded-md bg-sky-700 px-4 py-2 text-sm text-white disabled:opacity-50"
               disabled={busy !== null}
               onClick={() => {
+                if (!fields.current || !validateMarkedFields(fields.current))
+                  return;
                 if (
                   window.confirm(
                     `${openImmediately ? "立即发布并开放" : `预约发布，开放时间为 ${new Date(survey.opensAt).toLocaleString("zh-CN")}`}。将保存当前编辑内容，发布后题目、匿名模式和时间冻结，确认发布吗？`,

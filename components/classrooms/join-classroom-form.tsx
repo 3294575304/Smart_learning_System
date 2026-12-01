@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -63,12 +64,16 @@ export function JoinClassroomForm({
 
   return (
     <form
+      data-validate-required=""
       className={compact ? "space-y-2" : "bg-card rounded-xl border p-5"}
       onSubmit={onSubmit}
       noValidate
     >
       <label className="text-sm font-medium" htmlFor={inputId}>
-        班级邀请码
+        <span>
+          班级邀请码
+          <FieldRequirement />
+        </span>
       </label>
       <div
         className={

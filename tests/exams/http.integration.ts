@@ -459,12 +459,38 @@ async function main() {
     const scopedWorkspace = await (
       await teacherPage(`/teacher/exams/${examId}?${scopeQuery}`)
     ).text();
-    for (const path of [
+    const examNavLinks = (html: string, label: RegExp) => {
+      const nav = Array.from(
+        html.matchAll(/<nav aria-label="([^"]+)"[^>]*>([\s\S]*?)<\/nav>/g),
+      ).find(([, name]) => label.test(name))?.[2];
+      assert.ok(nav, String(label));
+      return Array.from(
+        nav.matchAll(/<a\s+([^>]+)>([^<]+)<\/a>/g),
+        ([, attrs, text]) => ({
+          text,
+          href: attrs.match(/href="([^"]+)"/)?.[1].replaceAll("&amp;", "&"),
+          active: attrs.includes('aria-current="page"'),
+          className: attrs.match(/class="([^"]+)"/)?.[1],
+        }),
+      );
+    };
+    const overviewLinks = examNavLinks(scopedWorkspace, /的考试功能$/);
+    const destinations = [
       classroomPath,
       `${classroomPath}/submissions`,
       `${classroomPath}/results`,
       monitorPath,
-    ]) {
+    ];
+    assert.deepEqual(
+      overviewLinks.map(({ href }) => href),
+      destinations.map(scoped),
+    );
+    assert.ok(
+      overviewLinks.every(
+        (link) => !link.active && link.className === overviewLinks[0].className,
+      ),
+    );
+    for (const [index, path] of destinations.entries()) {
       assert.ok(
         scopedWorkspace.includes(
           scoped(path).replace("&examList", "&amp;examList"),
@@ -475,6 +501,29 @@ async function main() {
       const destinationHtml = await destination.text();
       assert.ok(destinationHtml.includes(scoped(`/teacher/exams/${examId}`)));
       assert.match(destinationHtml, /当前考试导航/);
+      const navLinks = examNavLinks(destinationHtml, /^当前考试导航$/);
+      assert.deepEqual(
+        navLinks.map(({ text, href, className }) => ({
+          text,
+          href,
+          className,
+        })),
+        overviewLinks.map(({ text, href, className }) => ({
+          text,
+          href,
+          className,
+        })),
+      );
+      assert.deepEqual(
+        navLinks.map(({ active }) => active),
+        destinations.map((_, position) => position === index),
+      );
+      const trail = destinationHtml.match(
+        /<nav aria-label="面包屑"[^>]*>[\s\S]*?<\/nav>/,
+      )?.[0];
+      assert.ok(trail);
+      assert.ok(trail.includes(scoped(`/teacher/exams/${examId}`)));
+      assert.doesNotMatch(trail, /班级试卷/);
       if (path === classroomPath) {
         const navigation = destinationHtml.match(
           /<nav aria-label="当前考试导航"[^>]*>[\s\S]*?<\/nav>/,
@@ -518,6 +567,41 @@ async function main() {
     const homeworkHtml = await homeworkPaper.text();
     assert.match(homeworkHtml, /bg-green-50[^>]*>.*?正确答案/);
     assert.match(homeworkHtml, /<h3[^>]*>答案解析/);
+    async function verifySubmissionFilters(path: string, listContext?: string) {
+      let html = await (
+        await teacherPage(
+          `${path}?pageSize=10${listContext ? `&examList=${encodeURIComponent(listContext)}` : ""}`,
+        )
+      ).text();
+      for (const [index, status] of [
+        [1, "PENDING_REVIEW"],
+        [2, "GRADED"],
+        [0, null],
+      ] as const) {
+        const href = examNavLinks(html, /^提交状态筛选$/)[index].href;
+        assert.ok(href);
+        const next = new URL(href, base);
+        assert.equal(next.pathname, path);
+        assert.equal(next.searchParams.get("status"), status);
+        assert.equal(next.searchParams.get("pageSize"), "10");
+        assert.equal(next.searchParams.get("page"), "1");
+        assert.equal(next.searchParams.get("examList"), listContext ?? null);
+        const response = await teacherPage(href);
+        assert.equal(response.status, 200);
+        html = await response.text();
+        const active = examNavLinks(html, /^提交状态筛选$/).filter(
+          (item) => item.active,
+        );
+        assert.deepEqual(
+          active.map(({ text }) => text),
+          [["全部", "待批改", "已批改"][index]],
+        );
+      }
+    }
+    await verifySubmissionFilters(`${classroomPath}/submissions`, scopeQuery);
+    await verifySubmissionFilters(
+      `/teacher/assignments/${homework.id}/submissions`,
+    );
     const legacy = await teacherPage(
       `/teacher/assignments/${assignment.id}/submissions?pageSize=10`,
     );

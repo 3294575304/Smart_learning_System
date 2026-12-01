@@ -16,13 +16,15 @@ import {
 } from "@/services/background-jobs/repository";
 import {
   generatedQuestionsOutputSchema,
+  aiCandidateQuestionSchema,
+  legacyQuestionPromptVersion,
   questionReviewOutputSchema,
   questionGenerationRequestSchema,
   type QuestionGenerationAIInput,
 } from "@/services/ai-question-generation/schemas";
 import { FILE_LIFETIME_MS } from "@/services/ai-question-generation/service";
 import { extractQuestionFile } from "@/services/question-import/file-extractor";
-import { questionUpsertSchema } from "@/services/questions/schemas";
+import { generationObjectiveCodes, maxGenerationObjectives } from "./selection";
 import { getStorageService } from "@/services/storage";
 import { extractTextFromPdf } from "@/services/syllabus-parsing/pdf-extractor";
 import { storedPublishableSyllabusStructureSchema } from "@/services/syllabus-parsing/schemas";
@@ -294,8 +296,8 @@ async function loadEvidence(batch: {
   return {
     request,
     courseName: course.name,
-    objectives: request.objectiveCode
-      ? objectives.filter(({ code }) => code === request.objectiveCode)
+    objectives: request.objectiveCodes.length
+      ? objectives.filter(({ code }) => request.objectiveCodes.includes(code))
       : objectives,
     evidence: selected,
     concepts: nodes.flatMap((node) =>
@@ -453,7 +455,7 @@ export async function executeClaimedAIQuestionGenerationJob(
     );
     const seen = new Set(
       batch.candidates.map((item) =>
-        normalized(questionUpsertSchema.parse(item.questionJson).content),
+        normalized(aiCandidateQuestionSchema.parse(item.questionJson).content),
       ),
     );
     const categoryQuestions = await prisma.question.findMany({
@@ -493,6 +495,12 @@ export async function executeClaimedAIQuestionGenerationJob(
       offset += count;
       if (!missing.length) continue;
       for (const ordinal of missing) {
+        const targetObjective =
+          source.request.objectiveCodes.length > 1 &&
+          source.objectives.length > 1
+            ? (source.objectives[(ordinal - 1) % source.objectives.length] ??
+              null)
+            : null;
         const targetConcept =
           source.request.balancedConcepts && source.concepts.length
             ? source.concepts[
@@ -544,7 +552,14 @@ export async function executeClaimedAIQuestionGenerationJob(
               count: 1,
               sequence: ordinal,
               objectives: source.objectives,
-              bloomLevel: source.request.bloomLevel,
+              targetObjectiveCode: targetObjective?.code,
+              bloomLevel:
+                batch.promptVersion === legacyQuestionPromptVersion
+                  ? (source.request.bloomLevel ?? "REMEMBER")
+                  : undefined,
+              maxObjectiveCodes: batch.syllabusStructureId
+                ? maxGenerationObjectives
+                : 1,
               optionCount:
                 type === QuestionType.SINGLE_CHOICE
                   ? source.request.singleChoiceOptions
@@ -570,12 +585,23 @@ export async function executeClaimedAIQuestionGenerationJob(
             for (const item of parsed.questions) {
               if (item.question.type !== type)
                 throw new Error("题型与请求不一致");
+              const codes = generationObjectiveCodes(item.question);
               if (
-                !source.objectives.some(
-                  ({ code }) => code === item.question.objectiveCode,
+                codes.some(
+                  (target) =>
+                    !source.objectives.some(({ code }) => code === target),
                 )
               )
                 throw new Error("课程目标不在当前大纲范围内");
+              if (targetObjective && !codes.includes(targetObjective.code))
+                throw new Error(
+                  `课程目标未覆盖本题分配的目标 ${targetObjective.code}`,
+                );
+              if (
+                (!batch.syllabusStructureId || aiInput.bloomLevel) &&
+                codes.length !== 1
+              )
+                throw new Error("当前任务仅允许一个课程目标");
               if (
                 (type === QuestionType.SINGLE_CHOICE ||
                   type === QuestionType.MULTIPLE_CHOICE) &&
@@ -621,11 +647,12 @@ export async function executeClaimedAIQuestionGenerationJob(
                 item.primaryConceptId !== null
               )
                 throw new Error("主知识点不在正式图谱范围内");
-              const question = questionUpsertSchema.parse({
+              const question = aiCandidateQuestionSchema.parse({
                 ...item.question,
+                objectiveCodes: [...codes],
                 defaultObjectiveKind: batch.syllabusStructureId
                   ? null
-                  : item.question.objectiveCode,
+                  : codes[0],
                 questionCategoryId: batch.questionCategoryId,
                 knowledgePointIds: [],
                 tags: item.question.tags.length

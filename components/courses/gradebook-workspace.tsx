@@ -1,4 +1,5 @@
 "use client";
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import {
   ASSIGNMENT_CATEGORY_LABELS,
   type AssignmentCategoryValue,
@@ -351,7 +352,10 @@ export function GradebookWorkspace({
           </p>
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="space-y-1 text-sm">
-              成绩状态
+              <span>
+                成绩状态
+                <FieldRequirement />
+              </span>
               <select
                 disabled={busy}
                 value={editing.status}
@@ -369,6 +373,7 @@ export function GradebookWorkspace({
             </label>
             <label className="space-y-1 text-sm">
               分数
+              {editing.status === "SCORED" ? <FieldRequirement /> : null}
               <input
                 type="number"
                 step="any"
@@ -384,7 +389,10 @@ export function GradebookWorkspace({
               />
             </label>
             <label className="space-y-1 text-sm">
-              修正原因
+              <span>
+                修正原因
+                <FieldRequirement />
+              </span>
               <input
                 required
                 maxLength={500}
@@ -765,6 +773,7 @@ export function GradebookWorkspace({
         <h2 className="font-semibold">导入外部成绩</h2>
         <div className="mt-3 space-y-3">
           <FileDropzone
+            requirement="required"
             key={fileInputVersion}
             accept=".xls,.xlsx"
             ariaLabel="选择外部成绩文件"

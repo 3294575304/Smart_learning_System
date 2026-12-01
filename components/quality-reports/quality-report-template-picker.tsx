@@ -1,4 +1,5 @@
 "use client";
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import { useCallback, useEffect, useState } from "react";
 import {
   CheckCircle2,
@@ -135,7 +136,10 @@ export function QualityReportTemplatePicker({
     <section className="space-y-4" aria-label="报告模板设置">
       <div className="flex flex-wrap items-end gap-3">
         <label className="min-w-0 flex-1 space-y-2 text-sm font-medium text-slate-700">
-          报告模板
+          <span>
+            报告模板
+            <FieldRequirement optional />
+          </span>
           <div className="flex items-center gap-2 rounded-xl border bg-white px-3 focus-within:ring-2 focus-within:ring-sky-200">
             <FileText className="h-5 w-5 shrink-0 text-sky-600" />
             <select
@@ -154,6 +158,7 @@ export function QualityReportTemplatePicker({
           </div>
         </label>
         <FileDropzone
+          requirement="optional"
           accept=".docx"
           ariaLabel="上传新报告模板"
           buttonLabel={busy ? "识别模板中…" : "上传模板"}

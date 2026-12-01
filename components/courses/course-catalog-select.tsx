@@ -1,7 +1,7 @@
 "use client";
 
 import { BookMarked, Check, ChevronDown, Search } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 
 import { normalizeCourseNo } from "@/lib/course-no";
 import type { TeacherCourseCategoryOption } from "@/services/courses/types";
@@ -109,10 +109,10 @@ export function CourseCatalogSelect({
         aria-describedby={describedBy}
         aria-expanded={open}
         aria-haspopup="listbox"
-        className={`flex min-h-11 w-full items-center gap-2.5 rounded-xl border bg-white px-3 py-2 text-left text-sm shadow-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 disabled:cursor-not-allowed disabled:opacity-60 ${
+        className={`flex min-h-10 w-full items-center gap-2 rounded-[8px] border bg-white px-3 py-2 text-left text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 disabled:cursor-not-allowed disabled:opacity-60 ${
           open
-            ? "border-sky-400 ring-2 ring-sky-100"
-            : "border-sky-100 hover:border-sky-300"
+            ? "border-sky-500 ring-2 ring-sky-100"
+            : "border-slate-200 hover:border-sky-300"
         }`}
         disabled={disabled || disabledReason}
         id={id}
@@ -160,7 +160,7 @@ export function CourseCatalogSelect({
 
       {open ? (
         <div
-          className={`absolute right-0 left-0 z-50 overflow-hidden rounded-xl border border-sky-100 bg-white p-1.5 shadow-xl shadow-slate-900/10 ${
+          className={`absolute right-0 left-0 z-50 overflow-hidden rounded-[10px] border border-slate-200 bg-white p-1.5 shadow-xl shadow-slate-900/10 ${
             above ? "bottom-full mb-2" : "top-full mt-2"
           }`}
         >

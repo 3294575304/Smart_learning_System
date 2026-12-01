@@ -82,6 +82,7 @@ export default async function TeacherCourseDetailPage({
 
   const settingsTrigger = (
     <CourseSettingsDialog
+      activeClassroomCount={course.activeClassroomCount}
       categories={categories}
       courseId={course.id}
       courseNo={course.courseNo}
@@ -93,6 +94,7 @@ export default async function TeacherCourseDetailPage({
         name: course.name,
         description: course.description ?? "",
       }}
+      isArchived={course.status === CourseStatus.ARCHIVED}
       statusLabel={COURSE_STATUS_LABELS[course.status]}
       statusTone={COURSE_STATUS_TONES[course.status]}
       template={course.template}
@@ -144,15 +146,19 @@ export default async function TeacherCourseDetailPage({
                       {COURSE_STATUS_LABELS[course.status]}
                     </StatusBadge>
                   </div>
-                  <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-slate-600">
-                    <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200/85 bg-slate-50/90 px-2.5 py-1 text-slate-700 tabular-nums">
+                  <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-600">
+                    <span className="inline-flex items-center gap-1.5 tabular-nums">
                       <Calendar
                         aria-hidden="true"
                         className="size-3.5 text-slate-400"
                       />
                       {course.courseNo} · {course.term}
                     </span>
-                    <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200/85 bg-slate-50/90 px-2.5 py-1 text-slate-700 tabular-nums">
+                    <span
+                      aria-hidden="true"
+                      className="h-3 w-px shrink-0 bg-slate-200"
+                    />
+                    <span className="inline-flex items-center gap-1.5 tabular-nums">
                       <School
                         aria-hidden="true"
                         className="size-3.5 text-slate-400"
@@ -162,7 +168,11 @@ export default async function TeacherCourseDetailPage({
                         {course.activeClassroomCount}
                       </strong>
                     </span>
-                    <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200/85 bg-slate-50/90 px-2.5 py-1 text-slate-700 tabular-nums">
+                    <span
+                      aria-hidden="true"
+                      className="h-3 w-px shrink-0 bg-slate-200"
+                    />
+                    <span className="inline-flex items-center gap-1.5 tabular-nums">
                       <Users
                         aria-hidden="true"
                         className="size-3.5 text-slate-400"
@@ -172,7 +182,11 @@ export default async function TeacherCourseDetailPage({
                         {setupProgress.activeStudentCount}
                       </strong>
                     </span>
-                    <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200/85 bg-slate-50/90 px-2.5 py-1 text-slate-700">
+                    <span
+                      aria-hidden="true"
+                      className="h-3 w-px shrink-0 bg-slate-200"
+                    />
+                    <span className="inline-flex items-center gap-1.5">
                       <BookOpen
                         aria-hidden="true"
                         className="size-3.5 text-slate-400"

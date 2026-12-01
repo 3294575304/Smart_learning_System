@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { QualityReportTemplatePicker } from "./quality-report-template-picker";
 import { courseSummaryCoverage } from "@/services/quality-reports/summary-coverage";
@@ -285,7 +286,10 @@ export function ReviewEditor({
       )}
       {fields.slice(0, 2).map((field) => (
         <label className="block text-sm" key={field.key}>
-          {field.label}
+          <span>
+            {field.label}
+            <FieldRequirement />
+          </span>
           <textarea
             className="mt-1 min-h-28 w-full rounded-md border bg-white px-3 py-2"
             maxLength={3000}
@@ -297,7 +301,10 @@ export function ReviewEditor({
       ))}
       {draft.outcomeDetails.map((detail, index) => (
         <label className="block text-sm" key={detail.code}>
-          课程目标 {detail.code} 分析
+          <span>
+            课程目标 {detail.code} 分析
+            <FieldRequirement />
+          </span>
           <textarea
             className="mt-1 min-h-24 w-full rounded-md border bg-white px-3 py-2"
             maxLength={3000}
@@ -323,7 +330,10 @@ export function ReviewEditor({
       ))}
       {fields.slice(2).map((field) => (
         <label className="block text-sm" key={field.key}>
-          {field.label}
+          <span>
+            {field.label}
+            <FieldRequirement />
+          </span>
           <textarea
             className="mt-1 min-h-28 w-full rounded-md border bg-white px-3 py-2"
             maxLength={3000}
@@ -334,7 +344,10 @@ export function ReviewEditor({
         </label>
       ))}
       <label className="block text-sm">
-        本次审核备注（选填，仅平台留痕）
+        <span>
+          本次审核备注（仅平台留痕）
+          <FieldRequirement optional />
+        </span>
         <textarea
           className="mt-1 min-h-20 w-full rounded-md border bg-white px-3 py-2"
           maxLength={1000}
@@ -795,7 +808,10 @@ export function QualityReportWorkspace({
           </div>
           {sourceType === "PLATFORM" ? (
             <label className="block text-sm">
-              已发布成绩台账
+              <span>
+                已发布成绩台账
+                <FieldRequirement />
+              </span>
               <select
                 className="mt-1 w-full rounded-md border px-3 py-2"
                 onChange={(event) => {
@@ -840,6 +856,7 @@ export function QualityReportWorkspace({
                   成绩文件（XLS/XLSX/CSV，最大 10 MB）
                 </span>
                 <FileDropzone
+                  requirement="required"
                   accept=".xls,.xlsx,.csv"
                   ariaLabel="上传成绩文件"
                   buttonLabel="选择成绩文件"
@@ -906,7 +923,10 @@ export function QualityReportWorkspace({
             )}
             <div className="grid gap-4 md:grid-cols-2">
               <label className="text-sm">
-                课程性质
+                <span>
+                  课程性质
+                  <FieldRequirement optional />
+                </span>
                 <input
                   className="mt-1 w-full rounded-md border px-3 py-2"
                   name="courseNature"
@@ -921,7 +941,10 @@ export function QualityReportWorkspace({
                 />
               </label>
               <label className="text-sm">
-                学分
+                <span>
+                  学分
+                  <FieldRequirement optional />
+                </span>
                 <input
                   className="mt-1 w-full rounded-md border px-3 py-2"
                   min="0"
@@ -954,7 +977,10 @@ export function QualityReportWorkspace({
                 />
               </label>
               <label className="text-sm">
-                学院
+                <span>
+                  学院
+                  <FieldRequirement optional />
+                </span>
                 <input
                   className="mt-1 w-full rounded-md border px-3 py-2"
                   name="college"
@@ -969,7 +995,10 @@ export function QualityReportWorkspace({
                 />
               </label>
               <label className="text-sm">
-                专业
+                <span>
+                  专业
+                  <FieldRequirement optional />
+                </span>
                 <input
                   className="mt-1 w-full rounded-md border px-3 py-2"
                   name="major"
@@ -993,7 +1022,10 @@ export function QualityReportWorkspace({
                 </p>
                 <div className="mt-3 grid gap-3 md:grid-cols-2">
                   <label className="text-sm">
-                    实际授课方式与实施说明
+                    <span>
+                      实际授课方式与实施说明
+                      <FieldRequirement optional />
+                    </span>
                     <textarea
                       className="mt-1 min-h-24 w-full rounded-md border px-3 py-2"
                       maxLength={2000}
@@ -1013,7 +1045,10 @@ export function QualityReportWorkspace({
                     />
                   </label>
                   <label className="text-sm">
-                    实际评分细则与执行情况
+                    <span>
+                      实际评分细则与执行情况
+                      <FieldRequirement optional />
+                    </span>
                     <textarea
                       className="mt-1 min-h-24 w-full rounded-md border px-3 py-2"
                       maxLength={2000}

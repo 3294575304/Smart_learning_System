@@ -80,6 +80,7 @@ export function AdminLoginForm() {
 
   return (
     <form
+      data-validate-required=""
       className={styles.form}
       noValidate
       onSubmit={onSubmit}

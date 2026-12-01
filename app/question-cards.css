@@ -9,7 +9,7 @@
   position: relative;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 6px;
   background: var(--card);
   box-shadow: var(--shadow-card);
   transition:
@@ -74,7 +74,7 @@
   height: 36px;
   margin-top: 2px;
   border: 1px solid color-mix(in srgb, var(--tq-type-ink) 18%, transparent);
-  border-radius: 9px;
+  border-radius: 4px;
   background: var(--tq-type-bg);
   color: var(--tq-type-ink);
 }
@@ -102,7 +102,7 @@
   align-items: center;
   gap: 5px;
   padding: 2px 8px;
-  border-radius: 6px;
+  border-radius: 3px;
   background: #eaece6;
   color: var(--muted-foreground);
   font-size: 10.5px;
@@ -130,7 +130,7 @@
 [data-shell-role="TEACHER"] .tq-source {
   padding: 2px 8px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 3px;
   background: var(--page);
   color: var(--muted-foreground);
   font-size: 10.5px;
@@ -167,7 +167,7 @@
   margin-top: 12px;
   padding: 8px 12px;
   border: 1px solid #efd49b;
-  border-radius: 8px;
+  border-radius: 4px;
   background: #fbf5e8;
   color: #80613b;
   font-size: 11.5px;
@@ -189,7 +189,7 @@
   max-width: 100%;
   padding: 2px 8px;
   border: 1px solid #bae6fd;
-  border-radius: 6px;
+  border-radius: 3px;
   background: #f0f9ff;
   color: var(--brand);
   font-size: 10.5px;

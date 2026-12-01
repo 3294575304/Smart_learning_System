@@ -15,7 +15,9 @@ import type { QuestionListItem } from "@/services/questions/types";
 
 function objectiveSummary(question: QuestionListItem): string {
   if (question.courseObjectives?.length) {
-    return question.courseObjectives.map(({ code }) => code).join(" / ");
+    return question.courseObjectives
+      .map(({ code, title }) => (title ? `${code} · ${title}` : code))
+      .join(" / ");
   }
   if (question.courseObjectives !== undefined) return "待分类";
   if (question.defaultObjectiveKind === "KNOWLEDGE") return "1 · 知识";
@@ -28,6 +30,7 @@ export function QuestionListWorkspace({
   items,
   courseId = null,
   hasFilters = false,
+  scopeLabel = null,
   total,
   page,
   totalPages,
@@ -35,6 +38,7 @@ export function QuestionListWorkspace({
   items: QuestionListItem[];
   courseId?: string | null;
   hasFilters?: boolean;
+  scopeLabel?: string | null;
   total: number;
   page: number;
   totalPages: number;
@@ -170,6 +174,7 @@ export function QuestionListWorkspace({
           items={items}
           courseId={courseId}
           hasFilters={hasFilters}
+          scopeLabel={scopeLabel}
         />
       )}
     </div>

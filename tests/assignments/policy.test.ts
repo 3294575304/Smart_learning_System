@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   AssignmentStatus,
   ClassroomStatus,
+  CourseStatus,
   MembershipStatus,
 } from "@prisma/client";
 
@@ -58,6 +59,7 @@ test("teacher may only publish to an owned active classroom", () => {
     assertTeacherOwnsClassroom("teacher-1", {
       teacherId: "teacher-1",
       status: ClassroomStatus.ACTIVE,
+      course: { status: CourseStatus.ACTIVE },
     }),
   );
   assert.throws(
@@ -67,6 +69,32 @@ test("teacher may only publish to an owned active classroom", () => {
         status: ClassroomStatus.ACTIVE,
       }),
     ResourceNotFoundError,
+  );
+  assert.throws(
+    () =>
+      assertTeacherOwnsClassroom("teacher-1", {
+        teacherId: "teacher-1",
+        status: ClassroomStatus.ACTIVE,
+        course: { status: CourseStatus.ARCHIVED },
+      }),
+    AssignmentOperationError,
+  );
+  const now = new Date();
+  assert.throws(
+    () =>
+      assertAssignmentAcceptsWork(
+        {
+          status: AssignmentStatus.PUBLISHED,
+          publishedAt: new Date(now.getTime() - 1000),
+          dueAt: new Date(now.getTime() + 10000),
+          classroom: {
+            status: ClassroomStatus.ACTIVE,
+            course: { status: CourseStatus.ARCHIVED },
+          },
+        },
+        now,
+      ),
+    AssignmentOperationError,
   );
 });
 

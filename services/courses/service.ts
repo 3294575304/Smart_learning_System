@@ -5,6 +5,8 @@ import {
   CourseStatus,
   MembershipStatus,
   Prisma,
+  StudentIdentityStatus,
+  StudentImportBatchStatus,
 } from "@prisma/client";
 import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
@@ -19,6 +21,10 @@ import type {
   AuditConfigSnapshot,
   AuditRequestContext,
 } from "@/services/audit/types";
+import {
+  COURSE_CHANGE_LOCK_REASON,
+  hasCourseBoundClassroomActivity,
+} from "@/services/classrooms/service";
 import { CourseOperationError } from "@/services/courses/errors";
 import {
   findCourseTemplateById,
@@ -1042,6 +1048,23 @@ export async function deleteTeacherCourse(
           const deletedAt = new Date();
           const snapshot = courseDeletionSnapshot(course, deletedAt);
 
+          await transaction.$queryRaw<Array<{ id: string }>>`
+            SELECT "id"
+            FROM "Classroom"
+            WHERE "courseId" = ${courseId} AND "teacherId" = ${teacherId}
+            FOR UPDATE
+          `;
+
+          const activeClassrooms = await transaction.classroom.findMany({
+            where: {
+              courseId,
+              teacherId,
+              status: ClassroomStatus.ACTIVE,
+            },
+            select: { id: true },
+          });
+          const activeClassroomIds = activeClassrooms.map((item) => item.id);
+
           await transaction.course.update({
             where: { id: courseId },
             data: {
@@ -1049,6 +1072,58 @@ export async function deleteTeacherCourse(
               archivedAt: deletedAt,
             },
           });
+
+          if (activeClassroomIds.length > 0) {
+            await transaction.classroom.updateMany({
+              where: {
+                id: { in: activeClassroomIds },
+                status: ClassroomStatus.ACTIVE,
+              },
+              data: {
+                status: ClassroomStatus.COMPLETED,
+                completedAt: deletedAt,
+                joinCodeExpiresAt: deletedAt,
+              },
+            });
+
+            await transaction.assignmentMakeupGrant.updateMany({
+              where: {
+                assignment: { classroomId: { in: activeClassroomIds } },
+                status: "ACTIVE",
+              },
+              data: { status: "EXPIRED" },
+            });
+
+            await transaction.studentImportBatch.updateMany({
+              where: {
+                classroomId: { in: activeClassroomIds },
+                status: {
+                  in: [
+                    StudentImportBatchStatus.UPLOADED,
+                    StudentImportBatchStatus.PREVIEW_READY,
+                    StudentImportBatchStatus.CONFIRMED,
+                    StudentImportBatchStatus.PROCESSING,
+                  ],
+                },
+              },
+              data: {
+                status: StudentImportBatchStatus.CANCELLED,
+                completedAt: deletedAt,
+              },
+            });
+
+            await transaction.studentIdentityClassroomAssignment.updateMany({
+              where: {
+                classroomId: { in: activeClassroomIds },
+                withdrawnAt: null,
+                studentIdentity: {
+                  status: StudentIdentityStatus.PENDING,
+                  userId: null,
+                },
+              },
+              data: { withdrawnAt: deletedAt },
+            });
+          }
 
           await writeAuditLog(transaction, {
             actorId: teacherId,
@@ -1064,6 +1139,8 @@ export async function deleteTeacherCourse(
               deletedAt: deletedAt.toISOString(),
               status: CourseStatus.ARCHIVED,
               historyPreserved: true,
+              autoCompletedClassroomCount: activeClassroomIds.length,
+              autoCompletedClassroomIds: activeClassroomIds,
             },
             context,
           });
@@ -1074,6 +1151,7 @@ export async function deleteTeacherCourse(
             courseNo: course.courseNo,
             term: course.term,
             deletedAt,
+            autoCompletedClassroomCount: activeClassroomIds.length,
           };
         },
         {
@@ -1111,6 +1189,11 @@ export async function linkTeacherClassroomToCourse(
       throw new ResourceNotFoundError("课程不存在");
     }
 
+    await transaction.$queryRaw<Array<{ id: string }>>`
+      SELECT "id" FROM "Classroom"
+      WHERE "id" = ${classroomId} AND "teacherId" = ${teacherId}
+      FOR UPDATE
+    `;
     const classroom = await findTeacherClassroomById(
       teacherId,
       classroomId,
@@ -1126,6 +1209,34 @@ export async function linkTeacherClassroomToCourse(
         transaction,
       );
       return courseDetailFromRecords(course, classrooms);
+    }
+
+    if (classroom.status !== ClassroomStatus.ACTIVE) {
+      throw new CourseOperationError("仅授课中的班级可以关联或调整课程", 409);
+    }
+    if (classroom.course?.status === CourseStatus.ARCHIVED) {
+      throw new CourseOperationError("原关联课程已归档，不能更改课程关联", 409);
+    }
+    if (classroom.courseId !== null) {
+      const locked = await hasCourseBoundClassroomActivity(
+        transaction,
+        classroomId,
+      );
+      if (locked) {
+        throw new CourseOperationError(COURSE_CHANGE_LOCK_REASON, 409);
+      }
+    }
+    const duplicate = await transaction.classroom.findFirst({
+      where: {
+        courseId,
+        id: { not: classroomId },
+        status: { not: ClassroomStatus.ARCHIVED },
+        name: { equals: classroom.name, mode: "insensitive" },
+      },
+      select: { id: true },
+    });
+    if (duplicate) {
+      throw new CourseOperationError("目标课程下已有同名班级", 409);
     }
 
     await transaction.classroom.update({
@@ -1186,6 +1297,11 @@ export async function unlinkTeacherClassroomFromCourse(
       throw new ResourceNotFoundError("课程不存在");
     }
 
+    await transaction.$queryRaw<Array<{ id: string }>>`
+      SELECT "id" FROM "Classroom"
+      WHERE "id" = ${classroomId} AND "teacherId" = ${teacherId}
+      FOR UPDATE
+    `;
     const classroom = await findTeacherClassroomById(
       teacherId,
       classroomId,
@@ -1193,6 +1309,16 @@ export async function unlinkTeacherClassroomFromCourse(
     );
     if (!classroom || classroom.courseId !== courseId) {
       throw new ResourceNotFoundError("班级关联不存在");
+    }
+    if (classroom.status !== ClassroomStatus.ACTIVE) {
+      throw new CourseOperationError("仅授课中的班级可以解除课程关联", 409);
+    }
+    const locked = await hasCourseBoundClassroomActivity(
+      transaction,
+      classroomId,
+    );
+    if (locked) {
+      throw new CourseOperationError(COURSE_CHANGE_LOCK_REASON, 409);
     }
 
     await transaction.classroom.update({

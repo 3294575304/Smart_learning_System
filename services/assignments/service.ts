@@ -192,7 +192,7 @@ export async function assertAssignmentResources(
       teacherId: true,
       status: true,
       courseId: true,
-      course: { select: { questionCategoryId: true } },
+      course: { select: { questionCategoryId: true, status: true } },
     },
   });
   assertTeacherOwnsClassroom(teacherId, classroom);

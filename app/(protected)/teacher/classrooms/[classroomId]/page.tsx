@@ -11,7 +11,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { ClassroomCourseBindTrigger } from "@/components/classrooms/classroom-course-bind-dialog";
-import { ClassroomSettingsDialog } from "@/components/classrooms/classroom-settings-dialog";
+import {
+  ClassroomSettingsDialog,
+  type ClassroomSettingsTabKey,
+} from "@/components/classrooms/classroom-settings-dialog";
 import { ClassroomStatusBadge } from "@/components/classrooms/classroom-status-badge";
 import { CopyJoinCodeButton } from "@/components/classrooms/copy-join-code-button";
 import { RemoveStudentButton } from "@/components/classrooms/remove-student-button";
@@ -56,6 +59,18 @@ export default async function TeacherClassroomPage({
   const pageQuery = classroomStudentPageSchema.safeParse({ page: raw.page });
   if (!pageQuery.success) notFound();
   const returnOrigin = resolveTeacherReturnOrigin(raw);
+  const rawSettings = Array.isArray(raw.settings)
+    ? raw.settings[0]
+    : raw.settings;
+  const initialSettingsTab: ClassroomSettingsTabKey | undefined =
+    rawSettings === "info" ||
+    rawSettings === "status" ||
+    rawSettings === "danger"
+      ? rawSettings
+      : undefined;
+  const rawFocus = Array.isArray(raw.focus) ? raw.focus[0] : raw.focus;
+  const initialHighlightComplete =
+    initialSettingsTab === "status" && rawFocus === "complete";
 
   try {
     const [classroom, bindableCourses] = await Promise.all([
@@ -67,6 +82,8 @@ export default async function TeacherClassroomPage({
     const isCourseArchived = rawCourse?.status === "ARCHIVED";
     const activeLinkedCourse =
       rawCourse && !isCourseArchived ? rawCourse : null;
+    const effectivelyStopped =
+      classroom.status !== "ACTIVE" || isCourseArchived;
     const classroomOrigin = {
       type: "classroom" as const,
       classroomId: classroom.id,
@@ -82,7 +99,13 @@ export default async function TeacherClassroomPage({
                   <h1 className="min-w-0 text-xl font-semibold tracking-tight [overflow-wrap:anywhere] text-slate-900 sm:text-2xl">
                     {classroom.name}
                   </h1>
-                  <ClassroomStatusBadge status={classroom.status} />
+                  {classroom.status === "ACTIVE" && isCourseArchived ? (
+                    <span className="inline-flex items-center rounded-md border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800">
+                      课程已归档·已停课
+                    </span>
+                  ) : (
+                    <ClassroomStatusBadge status={classroom.status} />
+                  )}
                   {activeLinkedCourse ? (
                     <Link
                       href={withTeacherReturnOrigin(
@@ -128,25 +151,35 @@ export default async function TeacherClassroomPage({
                   </p>
                 ) : null}
 
-                <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-600">
-                  <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200/85 bg-slate-50/90 px-2.5 py-1 text-slate-700 tabular-nums">
+                <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-600">
+                  <span className="inline-flex items-center gap-1.5 tabular-nums">
                     <Users
                       aria-hidden="true"
                       className="size-3.5 text-slate-400"
                     />
                     {classroom.studentCount} 名学生
                   </span>
-                  {classroom.status === "ACTIVE" ? (
+                  <span
+                    aria-hidden="true"
+                    className="h-3 w-px shrink-0 bg-slate-200"
+                  />
+                  {!effectivelyStopped ? (
                     <CopyJoinCodeButton
                       joinCode={classroom.joinCode}
                       labelPrefix="加入码"
                     />
                   ) : (
-                    <span className="inline-flex items-center rounded-md border border-slate-200/85 bg-slate-50/90 px-2.5 py-1 text-slate-500">
-                      加入码已停用
+                    <span className="inline-flex items-center text-slate-500">
+                      {isCourseArchived
+                        ? "加入码已停用（原课程已归档）"
+                        : "加入码已停用"}
                     </span>
                   )}
-                  <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200/85 bg-slate-50/90 px-2.5 py-1 text-slate-700">
+                  <span
+                    aria-hidden="true"
+                    className="h-3 w-px shrink-0 bg-slate-200"
+                  />
+                  <span className="inline-flex items-center gap-1.5">
                     <ShieldCheck
                       aria-hidden="true"
                       className="size-3.5 text-slate-400"
@@ -162,6 +195,9 @@ export default async function TeacherClassroomPage({
                 <ClassroomSettingsDialog
                   classroom={classroom}
                   courses={bindableCourses}
+                  initialTab={initialSettingsTab}
+                  autoOpen={Boolean(initialSettingsTab)}
+                  initialHighlightComplete={initialHighlightComplete}
                 />
                 <TeacherBackLink
                   href={returnOrigin?.href ?? "/teacher/classrooms"}
@@ -179,7 +215,13 @@ export default async function TeacherClassroomPage({
             >
               <Link
                 href={withTeacherReturnOrigin(
-                  `/teacher/assignments?classroomId=${classroom.id}`,
+                  `/teacher/assignments?${new URLSearchParams({
+                    classroomId: classroom.id,
+                    section: effectivelyStopped ? "HISTORY" : "CURRENT",
+                    ...(activeLinkedCourse
+                      ? { courseId: activeLinkedCourse.id }
+                      : {}),
+                  }).toString()}`,
                   classroomOrigin,
                 )}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-slate-700 transition-colors hover:border-sky-300 hover:text-sky-800"
@@ -258,6 +300,35 @@ export default async function TeacherClassroomPage({
           </div>
         </header>
 
+        {classroom.status === "COMPLETED" && (
+          <section
+            aria-label="班级结课说明"
+            className="rounded-xl border border-sky-200/90 bg-sky-50/60 p-5 text-sm text-slate-800"
+          >
+            <h2 className="font-semibold text-slate-900">
+              {isCourseArchived && rawCourse
+                ? `原关联课程「${rawCourse.name}」已归档，本班已自动结课`
+                : "班级已结课"}
+            </h2>
+            {classroom.completedAt && (
+              <p className="mt-1 text-xs text-slate-600">
+                结课时间：
+                <time dateTime={classroom.completedAt.toISOString()}>
+                  {classroom.completedAt.toLocaleString("zh-CN", {
+                    timeZone: "Asia/Shanghai",
+                    hour12: false,
+                  })}
+                </time>
+              </p>
+            )}
+            <p className="mt-1.5 text-xs leading-6 text-slate-600">
+              {isCourseArchived
+                ? "所属课程归档后，本班已停止新学生加入、新作业发布与课堂签到，加入码已停用；历史学生名单、作答与成绩完整保留。如需开展新学期教学，请新建课程与班级。"
+                : "本班已停止新学生加入与新教学活动，加入码已停用；历史学生名单、作答与成绩完整保留，教师仍可查阅历史作业与成绩记录。"}
+            </p>
+          </section>
+        )}
+
         {classroom.status === "CLOSED" && (
           <section className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-950">
             <h2 className="font-semibold">
@@ -308,14 +379,18 @@ export default async function TeacherClassroomPage({
               variant="primary"
             />
           </section>
-        ) : isCourseArchived && rawCourse ? (
+        ) : isCourseArchived && rawCourse && classroom.status === "ACTIVE" ? (
           <section
             aria-label="关联课程归档说明"
-            className="rounded-xl border border-slate-200 bg-slate-50 px-5 py-3.5 text-xs leading-6 text-slate-600"
+            className="rounded-xl border border-amber-200 bg-amber-50/75 px-5 py-4 text-xs leading-6 text-amber-950"
           >
-            原关联课程「
-            <span className="font-medium text-slate-800">{rawCourse.name}</span>
-            」已归档，当前班级仍保留历史学生名单与作业记录；如需开启新学期批量导入名单，请在班级设置中调整或新建班级。
+            <p className="font-semibold">
+              原关联课程「{rawCourse.name}
+              」已归档，本班已停止新学生加入与新教学活动
+            </p>
+            <p className="mt-1 text-amber-900/90">
+              历史学生名单与作业记录仍完整保留；如需结束本班状态或清理管理列表，可在右上角「班级设置」中确认结课或删除班级。
+            </p>
           </section>
         ) : null}
 
@@ -362,11 +437,17 @@ export default async function TeacherClassroomPage({
                   description={
                     classroom.studentCount
                       ? "当前页没有学生记录，请返回上一页查看。"
-                      : "分享加入码让学生自助加入，或关联课程后批量导入学生名单。"
+                      : effectivelyStopped
+                        ? "本班已停止新学生加入，历史无在读学生记录。"
+                        : "分享加入码让学生自助加入，或关联课程后批量导入学生名单。"
                   }
                   icon={Users}
                   title={
-                    classroom.studentCount ? "当前页暂无学生" : "暂无学生加入"
+                    classroom.studentCount
+                      ? "当前页暂无学生"
+                      : effectivelyStopped
+                        ? "暂无历史学生记录"
+                        : "暂无学生加入"
                   }
                 />
               </div>
@@ -400,7 +481,7 @@ export default async function TeacherClassroomPage({
                           {student.joinedAt.toLocaleDateString("zh-CN")}
                         </td>
                         <td className="py-3">
-                          {classroom.status === "ACTIVE" ? (
+                          {!effectivelyStopped ? (
                             <RemoveStudentButton
                               classroomId={classroom.id}
                               membershipId={student.membershipId}

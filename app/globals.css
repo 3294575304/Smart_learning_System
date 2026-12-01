@@ -479,5 +479,22 @@ html[data-exam-focus] [data-shell-role="STUDENT"] [data-exam-navigation] {
 
 html[data-exam-focus] [data-shell-role="STUDENT"] [data-exam-content] {
   --dashboard-header-height: 0px;
-  padding-left: 0;
+  padding-left: 0 !important;
+}
+@layer components {
+  .field-validation-message {
+    display: block;
+    margin-block-start: 0.25rem;
+    color: var(--destructive);
+    font-size: 0.75rem;
+    line-height: 1.25rem;
+    font-weight: 400;
+  }
+}
+
+input[data-validation-invalid],
+select[data-validation-invalid],
+textarea[data-validation-invalid],
+[data-file-dropzone]:has(input[data-validation-invalid]) {
+  border-color: var(--destructive);
 }

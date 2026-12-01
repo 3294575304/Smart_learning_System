@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -65,10 +66,18 @@ export function ChangeInitialPasswordForm() {
   });
 
   return (
-    <form className="mt-8 space-y-5" onSubmit={onSubmit} noValidate>
+    <form
+      data-validate-required=""
+      className="mt-8 space-y-5"
+      onSubmit={onSubmit}
+      noValidate
+    >
       <div>
         <label className="text-sm font-medium" htmlFor="currentPassword">
-          当前初始密码
+          <span>
+            当前初始密码
+            <FieldRequirement />
+          </span>
         </label>
         <input
           {...register("currentPassword")}
@@ -86,7 +95,10 @@ export function ChangeInitialPasswordForm() {
 
       <div>
         <label className="text-sm font-medium" htmlFor="password">
-          新密码
+          <span>
+            新密码
+            <FieldRequirement />
+          </span>
         </label>
         <input
           {...register("password")}
@@ -104,7 +116,10 @@ export function ChangeInitialPasswordForm() {
 
       <div>
         <label className="text-sm font-medium" htmlFor="confirmPassword">
-          确认新密码
+          <span>
+            确认新密码
+            <FieldRequirement />
+          </span>
         </label>
         <input
           {...register("confirmPassword")}

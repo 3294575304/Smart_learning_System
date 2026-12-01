@@ -128,15 +128,19 @@ export function AssignmentListCard({
             ) : null}
           </h2>
 
-          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-600">
-            <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200/80 bg-slate-50/90 px-2 py-0.5 text-slate-700">
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-600">
+            <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
               <School aria-hidden="true" className="size-3.5 text-slate-400" />
               {assignment.classroom.name}
               {assignment.classroom.status !== "ACTIVE"
                 ? `（${CLASSROOM_STATUS_LABELS[assignment.classroom.status]}）`
                 : ""}
             </span>
-            <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200/80 bg-slate-50/90 px-2 py-0.5 text-slate-700 tabular-nums">
+            <span
+              aria-hidden="true"
+              className="h-3 w-px shrink-0 bg-slate-200"
+            />
+            <span className="inline-flex items-center gap-1.5 tabular-nums">
               <FileText
                 aria-hidden="true"
                 className="size-3.5 text-slate-400"
@@ -149,7 +153,11 @@ export function AssignmentListCard({
 
             {showProgressMetrics && metrics ? (
               <>
-                <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200/80 bg-slate-50/90 px-2 py-0.5 text-slate-700 tabular-nums">
+                <span
+                  aria-hidden="true"
+                  className="h-3 w-px shrink-0 bg-slate-200"
+                />
+                <span className="inline-flex items-center gap-1.5 tabular-nums">
                   <Users
                     aria-hidden="true"
                     className="size-3.5 text-slate-400"
@@ -159,18 +167,18 @@ export function AssignmentListCard({
                 {metrics.pendingGradingCount > 0 ? (
                   <Link
                     href={`/teacher/assignments/${assignment.id}/submissions?status=PENDING_REVIEW`}
-                    className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 font-semibold text-amber-800 tabular-nums transition-colors hover:border-amber-400 hover:bg-amber-100/80"
+                    className="inline-flex items-center gap-1 rounded border border-amber-300 bg-amber-50 px-2 py-0.5 font-semibold text-amber-800 tabular-nums transition-colors hover:border-amber-400 hover:bg-amber-100/80"
                   >
                     待批改 {metrics.pendingGradingCount} 份
                   </Link>
                 ) : metrics.submittedCount > 0 ? (
                   metrics.publishedCount >= metrics.submittedCount ? (
-                    <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-medium text-emerald-700">
+                    <span className="inline-flex items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-medium text-emerald-700">
                       <CheckCircle2 aria-hidden="true" className="size-3" />
                       成绩已公布
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 font-medium text-sky-800 tabular-nums">
+                    <span className="inline-flex items-center gap-1 rounded border border-sky-200 bg-sky-50 px-2 py-0.5 font-medium text-sky-800 tabular-nums">
                       {metrics.publishedCount > 0
                         ? `已公布 ${metrics.publishedCount}/${metrics.submittedCount}`
                         : "已批改 · 待公布"}

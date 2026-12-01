@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import {
   useCallback,
   useEffect,
@@ -420,7 +421,10 @@ export function CourseRosterManager({
               )}
               {form.mode === "ADD" && !lockedClassroomId && (
                 <label className="block text-sm">
-                  加入班级
+                  <span>
+                    加入班级
+                    <FieldRequirement />
+                  </span>
                   <select
                     className="mt-1 block h-10 w-full rounded-lg border bg-white px-3"
                     disabled={busy}
@@ -439,7 +443,10 @@ export function CourseRosterManager({
               )}
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="text-sm">
-                  学号
+                  <span>
+                    学号
+                    <FieldRequirement />
+                  </span>
                   <input
                     required
                     disabled={busy}
@@ -455,7 +462,10 @@ export function CourseRosterManager({
                   />
                 </label>
                 <label className="text-sm">
-                  姓名
+                  <span>
+                    姓名
+                    <FieldRequirement />
+                  </span>
                   <input
                     required
                     disabled={busy}

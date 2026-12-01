@@ -9,7 +9,7 @@ export function ScoreDistribution({ buckets }: ScoreDistributionProps) {
   const maximum = Math.max(1, ...buckets.map((bucket) => bucket.count));
 
   return (
-    <section className="bg-card rounded-xl border p-5">
+    <section className="bg-card rounded-xl border border-slate-200 p-5">
       <div className="flex items-baseline justify-between gap-4">
         <h2 className="font-semibold">学生成绩分布</h2>
         <span className="text-muted-foreground text-xs">

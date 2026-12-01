@@ -133,6 +133,8 @@ enum AuditAction {
   COURSE_SURVEY_CLOSED
   COURSE_SURVEY_RESPONSE_SUBMITTED
   COURSE_SURVEY_SUMMARY_GENERATED
+  SHARED_COURSE_ASSET_IMPORTED
+  SHARED_COURSE_ASSET_SYNCED
 }
 
 enum QuestionGraphBindingType {
@@ -339,6 +341,7 @@ enum NotificationType {
   /// 任课教师向本班发布的课程通知（区别于 SYSTEM_ANNOUNCEMENT 的管理员广播）。
   COURSE_ANNOUNCEMENT
   QUALITY_REPORT_RESULT
+  COURSE_SHARED_ASSET_UPDATED
 }
 
 enum NotificationPriority {
@@ -357,6 +360,7 @@ enum NotificationSourceType {
   COURSE_SURVEY
   CLASSROOM
   QUALITY_REPORT
+  COURSE
 }
 
 enum AnnouncementTargetType {
@@ -800,6 +804,9 @@ model User {
   createdCourseSurveys               CourseSurvey[]                       @relation("CourseSurveyTeacher")
   courseSurveyParticipations         CourseSurveyParticipation[]          @relation("CourseSurveyParticipant")
   identifiedCourseSurveyResponses    CourseSurveyResponse[]               @relation("CourseSurveyIdentifiedRespondent")
+  updatedBaselineSyllabi             CourseCategorySharedBaseline[]       @relation("BaselineSyllabusUpdatedBy")
+  updatedBaselineAssessments         CourseCategorySharedBaseline[]       @relation("BaselineAssessmentUpdatedBy")
+  updatedBaselineKnowledgeGraphs     CourseCategorySharedBaseline[]       @relation("BaselineGraphUpdatedBy")
 
   @@index([role, status])
   @@index([schoolId])
@@ -821,6 +828,7 @@ model School {
   admins                   User[]
   courseTemplates          CourseTemplate[]
   questionCourseCategories QuestionCourseCategory[]
+  sharedCourseBaselines    CourseCategorySharedBaseline[]
 
   @@index([name])
   @@index([provinceCode])
@@ -1146,12 +1154,44 @@ model QuestionCourseCategory {
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
 
-  school    School?    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  courses   Course[]
-  questions Question[]
+  school         School?                       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  courses        Course[]
+  questions      Question[]
+  sharedBaseline CourseCategorySharedBaseline?
 
   @@unique([schoolId, normalizedName])
   @@index([schoolId, isActive, name])
+}
+
+model CourseCategorySharedBaseline {
+  id                            String    @id @default(cuid())
+  questionCategoryId            String    @unique
+  schoolId                      String?
+  latestSyllabusStructureId     String?
+  latestAssessmentSchemeId      String?
+  latestKnowledgeGraphVersionId String?
+  syllabusUpdatedById           String?
+  syllabusUpdatedAt             DateTime?
+  assessmentUpdatedById         String?
+  assessmentUpdatedAt           DateTime?
+  graphUpdatedById              String?
+  graphUpdatedAt                DateTime?
+  createdAt                     DateTime  @default(now())
+  updatedAt                     DateTime  @updatedAt
+
+  questionCategory            QuestionCourseCategory          @relation(fields: [questionCategoryId], references: [id], onDelete: Cascade)
+  school                      School?                         @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  latestSyllabusStructure     PublishedSyllabusStructure?     @relation("BaselineLatestSyllabus", fields: [latestSyllabusStructureId], references: [id], onDelete: SetNull)
+  latestAssessmentScheme      PublishedAssessmentScheme?      @relation("BaselineLatestAssessment", fields: [latestAssessmentSchemeId], references: [id], onDelete: SetNull)
+  latestKnowledgeGraphVersion PublishedKnowledgeGraphVersion? @relation("BaselineLatestKnowledgeGraph", fields: [latestKnowledgeGraphVersionId], references: [id], onDelete: SetNull)
+  syllabusUpdatedBy           User?                           @relation("BaselineSyllabusUpdatedBy", fields: [syllabusUpdatedById], references: [id], onDelete: SetNull)
+  assessmentUpdatedBy         User?                           @relation("BaselineAssessmentUpdatedBy", fields: [assessmentUpdatedById], references: [id], onDelete: SetNull)
+  graphUpdatedBy              User?                           @relation("BaselineGraphUpdatedBy", fields: [graphUpdatedById], references: [id], onDelete: SetNull)
+
+  @@index([schoolId])
+  @@index([latestSyllabusStructureId])
+  @@index([latestAssessmentSchemeId])
+  @@index([latestKnowledgeGraphVersionId])
 }
 
 model Course {
@@ -1270,17 +1310,18 @@ model CourseFileVersion {
 }
 
 model CourseSyllabus {
-  id             String   @id @default(cuid())
-  courseId       String
-  uploadedById   String
-  versionNumber  Int      @default(1)
-  originalName   String   @db.VarChar(255)
-  mimeType       String   @db.VarChar(100)
-  sizeBytes      Int
-  checksumSha256 String?  @db.Char(64)
-  storageKey     String   @unique @db.VarChar(191)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id                   String   @id @default(cuid())
+  courseId             String
+  uploadedById         String
+  sharedFromSyllabusId String?
+  versionNumber        Int      @default(1)
+  originalName         String   @db.VarChar(255)
+  mimeType             String   @db.VarChar(100)
+  sizeBytes            Int
+  checksumSha256       String?  @db.Char(64)
+  storageKey           String   @unique @db.VarChar(191)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
 
   course              Course                       @relation("CourseSyllabusCourse", fields: [courseId], references: [id], onDelete: Cascade)
   uploadedBy          User                         @relation("CourseSyllabusUploadedBy", fields: [uploadedById], references: [id], onDelete: Restrict)
@@ -1298,6 +1339,7 @@ model SyllabusParseDraft {
   courseId              String
   syllabusId            String
   requestedById         String
+  sharedFromStructureId String?
   backgroundJobId       String?             @unique
   status                SyllabusParseStatus @default(PENDING)
   parserVersion         String              @db.VarChar(50)
@@ -1362,17 +1404,18 @@ model SyllabusReviewRevision {
 }
 
 model PublishedSyllabusStructure {
-  id               String   @id @default(cuid())
-  courseId         String
-  syllabusId       String
-  parseDraftId     String
-  reviewRevisionId String   @unique
-  publishedById    String
-  versionNumber    Int
-  structureJson    Json
-  publishedAt      DateTime @default(now())
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  id                    String   @id @default(cuid())
+  courseId              String
+  syllabusId            String
+  parseDraftId          String
+  reviewRevisionId      String   @unique
+  publishedById         String
+  sharedFromStructureId String?
+  versionNumber         Int
+  structureJson         Json
+  publishedAt           DateTime @default(now())
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
 
   course                        Course                           @relation("PublishedSyllabusStructureCourse", fields: [courseId], references: [id], onDelete: Restrict)
   currentForCourse              Course?                          @relation("CurrentPublishedSyllabusStructure")
@@ -1380,6 +1423,7 @@ model PublishedSyllabusStructure {
   parseDraft                    SyllabusParseDraft               @relation(fields: [parseDraftId], references: [id], onDelete: Restrict)
   reviewRevision                SyllabusReviewRevision           @relation(fields: [reviewRevisionId], references: [id], onDelete: Restrict)
   publishedBy                   User                             @relation("SyllabusStructurePublishedBy", fields: [publishedById], references: [id], onDelete: Restrict)
+  sharedBaselines               CourseCategorySharedBaseline[]   @relation("BaselineLatestSyllabus")
   knowledgeGraphDrafts          KnowledgeGraphDraft[]
   knowledgeGraphReviewRevisions KnowledgeGraphReviewRevision[]
   publishedKnowledgeGraphs      PublishedKnowledgeGraphVersion[]
@@ -1401,6 +1445,7 @@ model AssessmentSchemeDraft {
   courseId                           String
   sourcePublishedSyllabusStructureId String?
   createdById                        String
+  sharedFromSchemeId                 String?
   revisionNumber                     Int      @default(1)
   structureJson                      Json
   sourceFingerprint                  String   @db.Char(64)
@@ -1447,6 +1492,7 @@ model PublishedAssessmentScheme {
   sourcePublishedSyllabusStructureId String?
   reviewRevisionId                   String   @unique
   publishedById                      String
+  sharedFromSchemeId                 String?
   versionNumber                      Int
   structureJson                      Json
   sourceFingerprint                  String   @db.Char(64)
@@ -1460,6 +1506,7 @@ model PublishedAssessmentScheme {
   sourcePublishedSyllabusStructure   PublishedSyllabusStructure?         @relation(fields: [sourcePublishedSyllabusStructureId], references: [id], onDelete: Restrict)
   reviewRevision                     AssessmentSchemeReviewRevision      @relation(fields: [reviewRevisionId], references: [id], onDelete: Restrict)
   publishedBy                        User                                @relation("AssessmentSchemePublishedBy", fields: [publishedById], references: [id], onDelete: Restrict)
+  sharedBaselines                    CourseCategorySharedBaseline[]      @relation("BaselineLatestAssessment")
   outcomes                           PublishedCourseOutcome[]
   components                         PublishedAssessmentComponent[]
   publishedAssessmentOutcomeMappings PublishedAssessmentOutcomeMapping[]
@@ -2137,6 +2184,7 @@ model KnowledgeGraphDraft {
   courseId                   String
   sourceSyllabusStructureId  String
   requestedById              String
+  sharedFromGraphVersionId   String?
   backgroundJobId            String?              @unique
   status                     KnowledgeGraphStatus @default(PENDING)
   generatorVersion           String               @db.VarChar(50)
@@ -2205,6 +2253,7 @@ model PublishedKnowledgeGraphVersion {
   graphDraftId              String
   reviewRevisionId          String   @unique
   publishedById             String
+  sharedFromGraphVersionId  String?
   versionNumber             Int
   structureJson             Json
   publishedAt               DateTime @default(now())
@@ -2217,6 +2266,7 @@ model PublishedKnowledgeGraphVersion {
   graphDraft                       KnowledgeGraphDraft                   @relation(fields: [graphDraftId], references: [id], onDelete: Restrict)
   reviewRevision                   KnowledgeGraphReviewRevision          @relation(fields: [reviewRevisionId], references: [id], onDelete: Restrict)
   publishedBy                      User                                  @relation("KnowledgeGraphPublishedBy", fields: [publishedById], references: [id], onDelete: Restrict)
+  sharedBaselines                  CourseCategorySharedBaseline[]        @relation("BaselineLatestKnowledgeGraph")
   nodes                            PublishedKnowledgeGraphNode[]
   edges                            PublishedKnowledgeGraphEdge[]
   sourceQuestionBindings           QuestionKnowledgeGraphBinding[]       @relation("QuestionGraphBindingSourceVersion")

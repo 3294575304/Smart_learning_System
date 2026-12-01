@@ -13,6 +13,7 @@ export function TeacherAssignmentNav({
   classroomId,
   listContext,
   hint,
+  label,
 }: {
   assignmentId: string;
   active: "content" | "submissions" | "results" | "monitor";
@@ -20,15 +21,16 @@ export function TeacherAssignmentNav({
   classroomId?: string;
   listContext?: string;
   hint?: ReactNode;
+  label?: string;
 }) {
   const base = teacherAssessmentHref(assignmentId, examSessionId);
   // Match the exam classroom entry: use browser navigation for all exam tabs.
   const TabLink = examSessionId ? "a" : Link;
   return (
-    <div className="flex min-h-10 flex-wrap items-center justify-between gap-3">
+    <div className="tt-underline-nav-row flex min-h-10 flex-wrap items-center justify-between gap-3">
       <nav
-        aria-label={examSessionId ? "当前考试导航" : "当前作业导航"}
-        className="tt-seg-tabs"
+        aria-label={label ?? (examSessionId ? "当前考试导航" : "当前作业导航")}
+        className="tt-seg-tabs tt-underline-tabs"
       >
         {[
           ["content", examSessionId ? "查看试卷" : "作业内容", base],
@@ -47,14 +49,14 @@ export function TeacherAssignmentNav({
                 ],
               ]
             : []),
-        ].map(([key, label, href]) => (
+        ].map(([key, itemLabel, href]) => (
           <TabLink
             key={key}
             href={examWorkspaceHref(href, listContext)}
             aria-current={key === active ? "page" : undefined}
             className="tt-seg-tab focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
           >
-            {label}
+            {itemLabel}
           </TabLink>
         ))}
       </nav>

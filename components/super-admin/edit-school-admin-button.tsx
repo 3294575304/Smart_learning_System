@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import { Eye, EyeOff, Pencil } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -15,6 +16,7 @@ export function EditSchoolAdminButton({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [passwordVisible, setPasswordVisible] = useState(false);
+  const [hasNewPassword, setHasNewPassword] = useState(false);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -52,6 +54,7 @@ export function EditSchoolAdminButton({
         onClick={() => {
           setError(null);
           setPasswordVisible(false);
+          setHasNewPassword(false);
           setOpen(true);
         }}
         className="inline-flex items-center gap-1.5 rounded-md border border-sky-200 bg-white px-3 py-2 text-xs font-medium text-sky-700 hover:bg-sky-50"
@@ -72,6 +75,7 @@ export function EditSchoolAdminButton({
           }}
         >
           <form
+            data-validate-required=""
             aria-labelledby="edit-school-admin-title"
             aria-modal="true"
             className="w-full max-w-lg space-y-4 rounded-xl bg-white p-6 shadow-xl"
@@ -91,7 +95,10 @@ export function EditSchoolAdminButton({
               </p>
             </div>
             <label className="block text-sm font-medium">
-              管理员姓名
+              <span>
+                管理员姓名
+                <FieldRequirement />
+              </span>
               <input
                 name="displayName"
                 defaultValue={admin.displayName}
@@ -102,7 +109,10 @@ export function EditSchoolAdminButton({
               />
             </label>
             <label className="block text-sm font-medium">
-              登录邮箱
+              <span>
+                登录邮箱
+                <FieldRequirement />
+              </span>
               <input
                 name="email"
                 type="email"
@@ -118,11 +128,17 @@ export function EditSchoolAdminButton({
                   htmlFor={`school-admin-password-${admin.id}`}
                   className="block text-sm font-medium"
                 >
-                  设置新密码（选填）
+                  <span>
+                    设置新密码
+                    <FieldRequirement optional />
+                  </span>
                 </label>
                 <input
                   id={`school-admin-password-${admin.id}`}
                   name="password"
+                  onChange={(event) =>
+                    setHasNewPassword(Boolean(event.target.value))
+                  }
                   type={passwordVisible ? "text" : "password"}
                   autoComplete="new-password"
                   minLength={8}
@@ -144,9 +160,13 @@ export function EditSchoolAdminButton({
                 </button>
               </div>
               <label className="block text-sm font-medium">
-                确认新密码
+                <span>
+                  确认新密码
+                  <FieldRequirement optional={!hasNewPassword} />
+                </span>
                 <input
                   name="confirmPassword"
+                  required={hasNewPassword}
                   type={passwordVisible ? "text" : "password"}
                   autoComplete="new-password"
                   minLength={8}

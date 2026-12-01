@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import { AnnouncementStatus } from "@prisma/client";
 import {
   Copy,
@@ -11,7 +12,8 @@ import {
   Undo2,
   Users,
 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { validateMarkedFields } from "@/lib/form-validation";
 
 import { EditorDialog } from "@/components/assignments/editor-dialog";
 import { requestApi } from "@/components/courses/request-api";
@@ -97,6 +99,7 @@ export function CourseAnnouncementManager({
   const [error, setError] = useState<string | null>(null);
 
   const [open, setOpen] = useState(false);
+  const composeFields = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState<CourseAnnouncementView | null>(null);
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
@@ -109,7 +112,6 @@ export function CourseAnnouncementManager({
   );
   const [audienceError, setAudienceError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [touched, setTouched] = useState(false);
 
   const load = useCallback(
     async (nextStatus: StatusFilter, nextClassroomId: string) => {
@@ -162,7 +164,6 @@ export function CourseAnnouncementManager({
     setContent("");
     setExpiresInDays("7");
     setSelectedClassroomIds(classroomId ? [classroomId] : []);
-    setTouched(false);
     setError(null);
   }
 
@@ -178,7 +179,6 @@ export function CourseAnnouncementManager({
     setContent(item.content);
     setExpiresInDays(item.expiresAt ? "7" : "0");
     setSelectedClassroomIds([item.classroom.id]);
-    setTouched(false);
     setError(null);
     setOpen(true);
   }
@@ -189,7 +189,6 @@ export function CourseAnnouncementManager({
     setContent(item.content);
     setExpiresInDays("7");
     setSelectedClassroomIds([item.classroom.id]);
-    setTouched(false);
     setError(null);
     setOpen(true);
   }
@@ -240,9 +239,10 @@ export function CourseAnnouncementManager({
   }
 
   async function save(publishNow: boolean) {
-    setTouched(true);
-    if (!title.trim() || !content.trim() || selectedClassroomIds.length === 0)
+    if (!title.trim() || !content.trim() || selectedClassroomIds.length === 0) {
+      if (composeFields.current) validateMarkedFields(composeFields.current);
       return;
+    }
     setBusy(true);
     try {
       const expiresInDaysValue =
@@ -409,8 +409,6 @@ export function CourseAnnouncementManager({
     await load(status, classroomId);
   }
 
-  const titleError = touched && !title.trim() ? "请填写通知标题" : "";
-  const contentError = touched && !content.trim() ? "请填写通知正文" : "";
   const canSubmit = Boolean(
     title.trim() && content.trim() && selectedClassroomIds.length > 0,
   );
@@ -719,12 +717,13 @@ export function CourseAnnouncementManager({
         open={open}
         title={editing ? "编辑通知草稿" : "写通知"}
       >
-        <div className="mt-4 space-y-4">
+        <div className="mt-4 space-y-4" ref={composeFields}>
           <fieldset className="space-y-1 text-sm">
             <legend className="font-medium text-slate-800">
               目标班级
               <span className="ml-1 font-normal text-slate-400">
                 可多选（已选 {selectedClassroomIds.length} 个）
+                <FieldRequirement />
               </span>
             </legend>
             <div className="max-h-40 space-y-1 overflow-y-auto rounded-lg border border-sky-200 bg-white p-2">
@@ -748,50 +747,44 @@ export function CourseAnnouncementManager({
                 );
               })}
             </div>
-            {touched && selectedClassroomIds.length === 0 ? (
-              <span className="block text-xs text-red-700" role="alert">
-                请至少选择一个班级
-              </span>
-            ) : null}
           </fieldset>
 
           <label className="block space-y-1 text-sm">
-            <span className="font-medium text-slate-800">标题</span>
+            <span className="font-medium text-slate-800">
+              标题
+              <FieldRequirement />
+            </span>
             <input
-              aria-invalid={Boolean(titleError)}
               className={FIELD}
               maxLength={100}
-              onBlur={() => setTouched(true)}
               onChange={(event) => setTitle(event.target.value)}
               placeholder="例如：本周三实验课改到机房 302"
               value={title}
             />
-            {titleError ? (
-              <span className="block text-xs text-red-700" role="alert">
-                {titleError}
-              </span>
-            ) : null}
           </label>
 
           <label className="block space-y-1 text-sm">
-            <span className="font-medium text-slate-800">正文</span>
+            <span className="font-medium text-slate-800">
+              正文
+              <FieldRequirement />
+            </span>
             <textarea
-              aria-invalid={Boolean(contentError)}
               className={`${FIELD} min-h-32`}
               maxLength={2_000}
-              onBlur={() => setTouched(true)}
               onChange={(event) => setContent(event.target.value)}
               placeholder="写清楚时间、地点和要带的东西。"
               value={content}
             />
             <span className="flex items-center justify-between text-xs text-slate-500">
-              <span className="text-red-700">{contentError}</span>
               <span className="tabular-nums">{content.length}/2000</span>
             </span>
           </label>
 
           <label className="block space-y-1 text-sm">
-            <span className="font-medium text-slate-800">有效期</span>
+            <span className="font-medium text-slate-800">
+              有效期
+              <FieldRequirement optional />
+            </span>
             <select
               className={FIELD}
               onChange={(event) => setExpiresInDays(event.target.value)}
@@ -826,7 +819,7 @@ export function CourseAnnouncementManager({
             </button>
             <button
               className={ACTION_MUTED}
-              disabled={busy || !canSubmit}
+              disabled={busy}
               onClick={() => void save(false)}
               type="button"
             >
@@ -842,8 +835,9 @@ export function CourseAnnouncementManager({
               className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg bg-sky-700 px-4 text-sm font-medium text-white transition hover:bg-sky-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 active:scale-[0.97] active:bg-sky-800 disabled:cursor-not-allowed disabled:opacity-50"
               disabled={
                 busy ||
-                !canSubmit ||
-                (audience !== null && audience.totalStudentCount === 0)
+                (canSubmit &&
+                  audience !== null &&
+                  audience.totalStudentCount === 0)
               }
               onClick={() => void save(true)}
               type="button"

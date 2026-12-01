@@ -349,15 +349,15 @@ export default async function AssignmentResultsPage({
               />
             </div>
           ) : (
-            <div className="mt-4 overflow-x-auto">
+            <div className="mt-4 overflow-x-auto rounded-lg border border-slate-200/85">
               <table className="tt-sticky-table w-full min-w-[680px] text-left text-sm">
-                <thead className="text-muted-foreground border-b">
+                <thead className="text-muted-foreground border-b bg-slate-50/80">
                   <tr>
-                    <th className="py-3 pr-4 font-medium">题目</th>
-                    <th className="py-3 pr-4 font-medium">分值</th>
-                    <th className="py-3 pr-4 font-medium">已判定</th>
-                    <th className="py-3 pr-4 font-medium">正确人数</th>
-                    <th className="py-3 font-medium">正确率</th>
+                    <th className="px-4 py-3 font-medium">题目</th>
+                    <th className="px-3 py-3 font-medium">分值</th>
+                    <th className="px-3 py-3 font-medium">已判定</th>
+                    <th className="px-3 py-3 font-medium">正确人数</th>
+                    <th className="px-4 py-3 font-medium">正确率</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -366,19 +366,19 @@ export default async function AssignmentResultsPage({
                       className="border-b last:border-0"
                       key={question.assignmentQuestionId}
                     >
-                      <td className="py-3 pr-4 font-medium text-slate-900">
+                      <td className="px-4 py-3 font-medium text-slate-900">
                         {question.sortOrder}. {question.title}
                       </td>
-                      <td className="py-3 pr-4 tabular-nums">
+                      <td className="px-3 py-3 tabular-nums">
                         {question.points}
                       </td>
-                      <td className="py-3 pr-4 tabular-nums">
+                      <td className="px-3 py-3 tabular-nums">
                         {question.judgedCount}
                       </td>
-                      <td className="py-3 pr-4 tabular-nums">
+                      <td className="px-3 py-3 tabular-nums">
                         {question.correctCount}
                       </td>
-                      <td className="py-3 tabular-nums">
+                      <td className="px-4 py-3 tabular-nums">
                         {accuracyText(question.accuracy)}
                       </td>
                     </tr>
@@ -406,16 +406,16 @@ export default async function AssignmentResultsPage({
               />
             </div>
           ) : (
-            <div className="mt-4 overflow-x-auto">
+            <div className="mt-4 overflow-x-auto rounded-lg border border-slate-200/85">
               <table className="tt-sticky-table w-full min-w-[820px] text-left text-sm">
-                <thead className="text-muted-foreground border-b">
+                <thead className="text-muted-foreground border-b bg-slate-50/80">
                   <tr>
-                    <th className="py-3 pr-4 font-medium">学生</th>
-                    <th className="py-3 pr-4 font-medium">学号</th>
-                    <th className="py-3 pr-4 font-medium">提交状态</th>
-                    <th className="py-3 pr-4 font-medium">成绩</th>
-                    <th className="py-3 pr-4 font-medium">提交时间</th>
-                    <th className="py-3 font-medium">操作</th>
+                    <th className="px-4 py-3 font-medium">学生</th>
+                    <th className="px-3 py-3 font-medium">学号</th>
+                    <th className="px-3 py-3 font-medium">提交状态</th>
+                    <th className="px-3 py-3 font-medium">成绩</th>
+                    <th className="px-3 py-3 font-medium">提交时间</th>
+                    <th className="px-4 py-3 font-medium">操作</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -429,7 +429,7 @@ export default async function AssignmentResultsPage({
                         key={student.studentId}
                         id={`student-${student.studentId}`}
                       >
-                        <td className="py-3 pr-4">
+                        <td className="px-4 py-3">
                           <p className="font-medium text-slate-900">
                             {student.displayName}
                           </p>
@@ -437,10 +437,10 @@ export default async function AssignmentResultsPage({
                             {student.email}
                           </p>
                         </td>
-                        <td className="py-3 pr-4 tabular-nums">
+                        <td className="px-3 py-3 tabular-nums">
                           {student.studentNo ?? "—"}
                         </td>
-                        <td className="py-3 pr-4">
+                        <td className="px-3 py-3">
                           {student.status
                             ? assignmentResultStatusLabels[student.status]
                             : "未提交"}
@@ -448,7 +448,7 @@ export default async function AssignmentResultsPage({
                             ? ` · 第 ${student.attemptNumber} 次`
                             : ""}
                         </td>
-                        <td className="py-3 pr-4 font-medium tabular-nums">
+                        <td className="px-3 py-3 font-medium tabular-nums">
                           {finalized &&
                           student.score !== null &&
                           student.maxScore !== null ? (
@@ -464,10 +464,10 @@ export default async function AssignmentResultsPage({
                             "—"
                           )}
                         </td>
-                        <td className="py-3 pr-4 tabular-nums">
+                        <td className="px-3 py-3 tabular-nums">
                           {student.submittedAt?.toLocaleString("zh-CN") ?? "—"}
                         </td>
-                        <td className="py-3">
+                        <td className="px-4 py-3">
                           {student.submissionId ? (
                             <a
                               aria-label={`查看 ${student.displayName} 的作答`}

@@ -126,4 +126,6 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   COURSE_SURVEY_CLOSED: "关闭结课问卷",
   COURSE_SURVEY_RESPONSE_SUBMITTED: "提交实名问卷",
   COURSE_SURVEY_SUMMARY_GENERATED: "生成问卷汇总",
+  SHARED_COURSE_ASSET_IMPORTED: "载入同校共享课程资产",
+  SHARED_COURSE_ASSET_SYNCED: "同步更新同校共享课程资产",
 };

@@ -83,6 +83,7 @@ export interface TeacherCourseDeletionResult {
   courseNo: string;
   term: string;
   deletedAt: Date;
+  autoCompletedClassroomCount?: number;
 }
 
 export interface CourseSyllabusView {
