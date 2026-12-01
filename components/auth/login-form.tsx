@@ -14,24 +14,35 @@ import { useCallback, useState, useTransition } from "react";
 import { useForm } from "react-hook-form";
 
 import { loginAction } from "@/app/actions/auth";
+import { AuthField } from "@/components/auth/auth-field";
+import {
+  AuthReadonlyField,
+  type SchoolFieldResolution,
+} from "@/components/auth/auth-readonly-field";
 import { loginSchema, type LoginInput } from "@/services/auth/schemas";
-import { AuthField, AuthSelectField } from "@/components/auth/auth-field";
-import type { SchoolOption } from "@/services/schools/types";
 import styles from "./login-space.module.css";
 import { LoginCaptcha } from "./login-captcha";
 
+/**
+ * 服务端按账号解析出的学校。null 表示"已查过库但没识别到"，
+ * 未识别与提交前的待识别状态需要分开表达，所以不放进表单字段。
+ */
+type SchoolRecognition =
+  { state: "resolved"; name: string } | { state: "unresolved" };
+
 export function LoginForm({
   allowRegistration,
-  schools,
 }: {
   allowRegistration: boolean;
-  schools: SchoolOption[];
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [captchaRevision, setCaptchaRevision] = useState(0);
   const [captchaReady, setCaptchaReady] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
+  const [recognition, setRecognition] = useState<SchoolRecognition | null>(
+    null,
+  );
   const {
     register,
     handleSubmit,
@@ -42,7 +53,6 @@ export function LoginForm({
   } = useForm<LoginInput>({
     resolver: zodResolver(loginSchema),
     defaultValues: {
-      schoolId: "",
       email: "",
       password: "",
       captchaId: "",
@@ -60,6 +70,8 @@ export function LoginForm({
     [setValue, clearErrors],
   );
 
+  const emailRegistration = register("email");
+
   const onSubmit = handleSubmit((input) => {
     setServerError(null);
     startTransition(async () => {
@@ -69,14 +81,21 @@ export function LoginForm({
         if (!result.success) {
           setServerError(result.error);
           setCaptchaRevision((revision) => revision + 1);
+          // 只有真的按账号查过库才更新识别结果；验证码错误等未查库的情况保留上一轮结论。
+          if (result.resolvedSchool !== undefined) {
+            setRecognition(
+              result.resolvedSchool
+                ? { state: "resolved", name: result.resolvedSchool.name }
+                : { state: "unresolved" },
+            );
+          }
           for (const [field, messages] of Object.entries(
             result.fieldErrors ?? {},
           )) {
             const message = messages[0];
             if (
               message &&
-              (field === "schoolId" ||
-                field === "email" ||
+              (field === "email" ||
                 field === "password" ||
                 field === "captchaId" ||
                 field === "captchaAnswer")
@@ -96,6 +115,10 @@ export function LoginForm({
     });
   });
 
+  const schoolResolution: SchoolFieldResolution = recognition ?? {
+    state: "pending",
+  };
+
   return (
     <form
       className={styles.form}
@@ -103,14 +126,12 @@ export function LoginForm({
       noValidate
       aria-busy={isPending}
     >
-      <AuthSelectField
+      <AuthReadonlyField
         className={styles.field}
-        error={errors.schoolId?.message}
         icon={Building2}
-        id="schoolId"
+        id="school"
         label="学校"
-        options={schools}
-        registration={register("schoolId")}
+        resolution={schoolResolution}
       />
       <AuthField
         className={styles.field}
@@ -120,7 +141,14 @@ export function LoginForm({
         id="email"
         label="登录账号"
         placeholder="请输入学号/教工号或邮箱"
-        registration={register("email")}
+        registration={{
+          ...emailRegistration,
+          // 账号一改，上一轮识别结论立即失效，回到"待识别"。
+          onChange: (event) => {
+            setRecognition(null);
+            return emailRegistration.onChange(event);
+          },
+        }}
       />
       <AuthField
         className={styles.field}
@@ -133,11 +161,6 @@ export function LoginForm({
         registration={register("password")}
         type="password"
       />
-      {schools.length === 0 ? (
-        <p className="text-muted-foreground text-sm" role="status">
-          当前没有可选学校，请联系管理员完成学校绑定。
-        </p>
-      ) : null}
       <input type="hidden" {...register("captchaId")} />
       <LoginCaptcha
         registration={register("captchaAnswer")}
@@ -156,7 +179,7 @@ export function LoginForm({
       ) : null}
       <button
         className={styles.submit}
-        disabled={isPending || !captchaReady || schools.length === 0}
+        disabled={isPending || !captchaReady}
         type="submit"
       >
         {isPending ? "正在登录…" : "登录"}

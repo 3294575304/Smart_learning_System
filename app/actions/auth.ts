@@ -10,6 +10,8 @@ import {
 } from "@/services/auth/authorization";
 import { verifyPassword } from "@/services/auth/password";
 import { validateLoginCaptcha } from "@/services/auth/captcha";
+import { authenticateLogin } from "@/services/auth/login";
+import type { LoginActionResult } from "@/services/auth/login-result";
 import {
   claimStudentAccount,
   StudentClaimError,
@@ -63,7 +65,7 @@ function fieldErrors(
 
 export async function loginAction(
   input: LoginInput,
-): Promise<ActionResult<RedirectResult>> {
+): Promise<LoginActionResult> {
   const parsed = loginSchema.safeParse(input);
 
   if (!parsed.success) {
@@ -71,6 +73,7 @@ export async function loginAction(
       success: false,
       error: "请检查登录信息",
       status: 400,
+      code: "INVALID_INPUT",
       fieldErrors: fieldErrors(parsed.error.flatten().fieldErrors),
     };
   }
@@ -80,70 +83,59 @@ export async function loginAction(
       success: false,
       error: "验证码错误或已过期，请换一张后重试",
       status: 400,
+      code: "CAPTCHA_INVALID",
       fieldErrors: { captchaAnswer: ["验证码错误或已过期"] },
     };
   }
 
-  const user = parsed.data.email.includes("@")
-    ? await prisma.user.findFirst({
-        where: {
-          email: parsed.data.email,
-          schoolId: parsed.data.schoolId,
-          role: { in: [Role.TEACHER, Role.STUDENT] },
-        },
-      })
-    : await prisma.user
-        .findMany({
-          where: {
-            schoolId: parsed.data.schoolId,
-            role: { in: [Role.TEACHER, Role.STUDENT] },
-            OR: [
-              { profile: { studentNo: parsed.data.email } },
-              { profile: { teacherNo: parsed.data.email } },
-            ],
-          },
-          take: 2,
-        })
-        .then((matches) => (matches.length === 1 ? matches[0] : null));
-  const passwordIsValid = await verifyPassword(
-    parsed.data.password,
-    user?.passwordHash ?? null,
-  );
-
-  if (
-    !user ||
-    !passwordIsValid ||
-    user.status !== UserStatus.ACTIVE ||
-    user.deletedAt
-  ) {
-    return {
-      success: false,
-      error: "账号、密码或所选学校错误，或师生账号当前不可用",
-      status: 401,
-    };
-  }
-
   try {
+    const authentication = await authenticateLogin({
+      identifier: parsed.data.email,
+      password: parsed.data.password,
+    });
+
+    if (authentication.status === "rejected") {
+      if (authentication.reason === "school_unbound") {
+        return {
+          success: false,
+          error: "该账号尚未绑定学校，请联系管理员处理",
+          status: 403,
+          code: "SCHOOL_UNBOUND",
+          resolvedSchool: null,
+        };
+      }
+
+      // 文案不区分「账号不存在 / 密码错 / 已停用」，避免文案级枚举信号。
+      return {
+        success: false,
+        error: "账号或密码错误，或账号当前不可用",
+        status: 401,
+        code: "CREDENTIALS_INVALID",
+        resolvedSchool: authentication.school,
+      };
+    }
+
     await prisma.user.update({
-      where: { id: user.id },
+      where: { id: authentication.user.id },
       data: { lastLoginAt: new Date() },
     });
-    await createSession(user.id);
+    await createSession(authentication.user.id);
 
     return {
       success: true,
       data: {
-        redirectTo: user.mustChangePassword
+        redirectTo: authentication.user.mustChangePassword
           ? "/change-initial-password"
-          : roleHomePath(user.role),
+          : roleHomePath(authentication.user.role),
       },
     };
   } catch (error: unknown) {
-    console.error("Failed to create login session", error);
+    console.error("Failed to authenticate or create login session", error);
     return {
       success: false,
       error: getSafeErrorMessage(error),
       status: 500,
+      code: "SESSION_FAILED",
     };
   }
 }

@@ -35,9 +35,12 @@ export const strongPasswordSchema = z
   .regex(/\d/, "密码必须包含数字")
   .refine(fitsBcryptLimit, "密码的 UTF-8 长度不能超过 72 字节");
 
+/**
+ * 登录只需要账号与密码：学校由服务端按账号解析。
+ * 刻意保持非 strict —— 升级期间旧客户端仍会携带 schoolId，未知键被 strip 后照常登录。
+ */
 export const loginSchema = z.object({
   ...loginCaptchaFields,
-  schoolId: z.string().trim().min(1, "请选择已有学校"),
   email: loginIdentifierSchema,
   password: z
     .string()
