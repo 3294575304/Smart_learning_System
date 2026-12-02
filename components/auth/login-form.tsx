@@ -10,10 +10,10 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useState, useTransition } from "react";
+import { useCallback, useEffect, useState, useTransition } from "react";
 import { useForm } from "react-hook-form";
 
-import { loginAction } from "@/app/actions/auth";
+import { loginAction, resolveLoginSchoolAction } from "@/app/actions/auth";
 import { AuthField } from "@/components/auth/auth-field";
 import {
   AuthReadonlyField,
@@ -49,6 +49,7 @@ export function LoginForm({
     setError,
     setValue,
     clearErrors,
+    watch,
     formState: { errors },
   } = useForm<LoginInput>({
     resolver: zodResolver(loginSchema),
@@ -71,6 +72,34 @@ export function LoginForm({
   );
 
   const emailRegistration = register("email");
+  const identifier = watch("email");
+
+  useEffect(() => {
+    const value = identifier?.trim() ?? "";
+    setRecognition(null);
+    if (value.length < 2 || value.length > 254) return;
+
+    let cancelled = false;
+    const timeout = window.setTimeout(async () => {
+      try {
+        const school = await resolveLoginSchoolAction(value);
+        if (!cancelled) {
+          setRecognition(
+            school
+              ? { state: "resolved", name: school.name }
+              : { state: "unresolved" },
+          );
+        }
+      } catch {
+        if (!cancelled) setRecognition({ state: "unresolved" });
+      }
+    }, 350);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeout);
+    };
+  }, [identifier]);
 
   const onSubmit = handleSubmit((input) => {
     setServerError(null);
@@ -143,11 +172,7 @@ export function LoginForm({
         placeholder="请输入学号/教工号或邮箱"
         registration={{
           ...emailRegistration,
-          // 账号一改，上一轮识别结论立即失效，回到"待识别"。
-          onChange: (event) => {
-            setRecognition(null);
-            return emailRegistration.onChange(event);
-          },
+          onChange: emailRegistration.onChange,
         }}
       />
       <AuthField

@@ -140,6 +140,33 @@ export async function loginAction(
   }
 }
 
+/** 账号输入完成后用于只读展示学校；只接受精确标识，不返回账号信息。 */
+export async function resolveLoginSchoolAction(
+  identifier: string,
+): Promise<{ name: string } | null> {
+  const normalized = identifier.trim().includes("@")
+    ? identifier.trim().toLowerCase()
+    : identifier.trim().normalize("NFKC").toLocaleUpperCase("zh-CN");
+  if (!normalized || normalized.length > 254) return null;
+
+  const matches = await prisma.user.findMany({
+    where: {
+      role: { in: [Role.TEACHER, Role.STUDENT] },
+      deletedAt: null,
+      OR: [
+        { email: normalized },
+        { profile: { studentNo: normalized } },
+        { profile: { teacherNo: normalized } },
+      ],
+    },
+    select: { school: { select: { name: true } } },
+    take: 2,
+  });
+  return matches.length === 1 && matches[0].school
+    ? { name: matches[0].school.name }
+    : null;
+}
+
 export async function adminLoginAction(
   input: AdminLoginInput,
 ): Promise<ActionResult<RedirectResult>> {
