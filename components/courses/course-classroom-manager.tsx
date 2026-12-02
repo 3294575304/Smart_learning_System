@@ -19,15 +19,18 @@ import { useForm } from "react-hook-form";
 
 import { ClassroomStatusBadge } from "@/components/classrooms/classroom-status-badge";
 import { CourseRosterImportWizard } from "@/components/courses/course-roster-import-wizard";
+import { CourseExistingClassroomBinding } from "@/components/courses/course-existing-classroom-binding";
 import { CourseSetupCompletionToast } from "@/components/courses/course-setup-guide-controls";
 import { requestApi } from "@/components/courses/request-api";
 import { EmptyState } from "@/components/dashboard/empty-state";
+import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
 import {
   createClassroomSchema,
   type CreateClassroomData,
   type CreateClassroomInput,
 } from "@/services/classrooms/schemas";
 import type { TeacherCourseClassroomView } from "@/services/courses/types";
+import type { TeacherUnlinkedClassroomOption } from "@/services/classrooms/service";
 
 const COURSE_STATUS_LABEL: Record<CourseStatus, string> = {
   DRAFT: "草稿",
@@ -49,6 +52,7 @@ export function CourseClassroomManager({
   term,
   courseStatus,
   linkedClassrooms,
+  availableClassrooms = [],
 }: {
   courseId: string;
   courseName: string;
@@ -56,6 +60,7 @@ export function CourseClassroomManager({
   term: string;
   courseStatus: CourseStatus;
   linkedClassrooms: TeacherCourseClassroomView[];
+  availableClassrooms?: TeacherUnlinkedClassroomOption[];
 }) {
   const router = useRouter();
   const [created, setCreated] = useState<TeacherCourseClassroomView[]>([]);
@@ -70,12 +75,15 @@ export function CourseClassroomManager({
   );
   const [serverError, setServerError] = useState<string | null>(null);
   const [createdToastName, setCreatedToastName] = useState<string | null>(null);
+  const [boundClassroom, setBoundClassroom] =
+    useState<TeacherUnlinkedClassroomOption | null>(null);
 
   const {
     register,
     handleSubmit,
     reset,
     setError,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<CreateClassroomInput, unknown, CreateClassroomData>({
     resolver: zodResolver(createClassroomSchema),
@@ -93,6 +101,7 @@ export function CourseClassroomManager({
   const importClassroom =
     classrooms.find((item) => item.id === importClassroomId) ?? null;
   const canCreate = courseStatus === "ACTIVE";
+  const suggestedClassroomName = `${term} 计科1班`;
 
   const nameField = register("name", {
     onChange: () => {
@@ -149,6 +158,7 @@ export function CourseClassroomManager({
 
     setCreated((items) => [...items, newClassroom]);
     setRecentClassroomId(result.data.id);
+    setBoundClassroom(null);
     setCreatedToastName(result.data.name);
     setShowCreateForm(false);
     reset({ name: "", description: "", allowStudentLeave: true });
@@ -157,6 +167,7 @@ export function CourseClassroomManager({
 
   function openCreateForm() {
     setServerError(null);
+    setBoundClassroom(null);
     setImportClassroomId(null);
     setShowCreateForm(true);
   }
@@ -301,6 +312,42 @@ export function CourseClassroomManager({
         </section>
       ) : null}
 
+      {boundClassroom ? (
+        <section
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-emerald-200 bg-emerald-50/70 px-5 py-4"
+          role="status"
+        >
+          <div className="flex items-start gap-2.5 text-sm text-emerald-950">
+            <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+            <div>
+              <p className="font-semibold">
+                班级「{boundClassroom.name}」已绑定到课程
+              </p>
+              <p className="mt-0.5 text-xs text-emerald-800">
+                原有学生名单和班级资料已保留，可在课程班级列表中继续管理。
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <Link
+              className="inline-flex items-center gap-1.5 rounded-[8px] border border-emerald-300 bg-white px-3.5 py-2 text-xs font-medium text-emerald-800 transition-colors hover:bg-emerald-50"
+              href={`/teacher/classrooms/${boundClassroom.id}`}
+            >
+              查看班级
+              <ArrowRight className="size-3.5" />
+            </Link>
+            <button
+              aria-label="关闭班级绑定成功提示"
+              className="rounded-[8px] p-1.5 text-emerald-700 transition-colors hover:bg-emerald-100/80"
+              onClick={() => setBoundClassroom(null)}
+              type="button"
+            >
+              <X className="size-4" />
+            </button>
+          </div>
+        </section>
+      ) : null}
+
       {canCreate && showCreateForm ? (
         <section className="bg-card rounded-[10px] border border-slate-200/90 p-5 shadow-[var(--shadow-card)]">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -341,7 +388,15 @@ export function CourseClassroomManager({
                   {...nameField}
                   className="border-input mt-1.5 w-full rounded-[8px] border bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/15 focus:outline-none"
                   id="new-course-classroom-name"
-                  placeholder={`例如：${term} 计科1班`}
+                  onKeyDown={(event) =>
+                    completePlaceholderExampleOnTab(event, (example) => {
+                      setValue("name", example, {
+                        shouldDirty: true,
+                        shouldValidate: true,
+                      });
+                    })
+                  }
+                  placeholder={`例如：${suggestedClassroomName}`}
                 />
                 {errors.name ? (
                   <p className="text-destructive mt-1 text-xs" role="alert">
@@ -364,6 +419,14 @@ export function CourseClassroomManager({
                   {...descriptionField}
                   className="border-input mt-1.5 w-full rounded-[8px] border bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/15 focus:outline-none"
                   id="new-course-classroom-description"
+                  onKeyDown={(event) =>
+                    completePlaceholderExampleOnTab(event, (example) =>
+                      setValue("description", example, {
+                        shouldDirty: true,
+                        shouldValidate: true,
+                      }),
+                    )
+                  }
                   placeholder="例如：周二 3-4 节 · 教三 201"
                 />
                 {errors.description ? (
@@ -449,9 +512,6 @@ export function CourseClassroomManager({
           <CourseRosterImportWizard
             key={importClassroom.id}
             courseId={courseId}
-            courseName={courseName}
-            courseNo={courseNo}
-            term={term}
             initialClassroomId={importClassroom.id}
             lockedClassroomId={importClassroom.id}
             linkedClassrooms={[importClassroom]}
@@ -475,15 +535,31 @@ export function CourseClassroomManager({
               每个班级独立维护学生名单、授课进度与作业批改记录。
             </p>
           </div>
-          {canCreate && !showCreateForm ? (
-            <button
-              className="inline-flex items-center gap-1.5 rounded-[8px] bg-sky-700 px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-sky-800"
-              onClick={openCreateForm}
-              type="button"
-            >
-              <Plus className="size-4" />
-              新建班级
-            </button>
+          {canCreate ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <CourseExistingClassroomBinding
+                courseId={courseId}
+                courseName={courseName}
+                availableClassrooms={availableClassrooms}
+                onBound={(classroom) => {
+                  setCreatedToastName(null);
+                  setRecentClassroomId(null);
+                  setImportClassroomId(null);
+                  setBoundClassroom(classroom);
+                  router.refresh();
+                }}
+              />
+              {!showCreateForm ? (
+                <button
+                  className="course-classroom-header-action rounded-[8px] border border-sky-700 bg-sky-700 text-white transition-colors hover:bg-sky-800"
+                  onClick={openCreateForm}
+                  type="button"
+                >
+                  <Plus className="size-3.5" />
+                  新建班级
+                </button>
+              ) : null}
+            </div>
           ) : null}
         </div>
 
@@ -553,18 +629,6 @@ export function CourseClassroomManager({
                           快捷导名单
                         </button>
                       ) : null}
-                      <Link
-                        className="inline-flex items-center rounded-[8px] border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-sky-300 hover:text-sky-700"
-                        href={`/teacher/courses/${courseId}/teaching-progress?classroomId=${classroom.id}`}
-                      >
-                        本班进度
-                      </Link>
-                      <Link
-                        className="inline-flex items-center rounded-[8px] border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-sky-300 hover:text-sky-700"
-                        href={`/teacher/assignments?courseId=${courseId}&classroomId=${classroom.id}&section=${isActive ? "CURRENT" : "HISTORY"}`}
-                      >
-                        班级作业
-                      </Link>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs text-slate-500">
@@ -574,14 +638,6 @@ export function CourseClassroomManager({
                       >
                         学生画像
                       </Link>
-                      {canCreate && isActive ? (
-                        <Link
-                          className="transition-colors hover:text-sky-700 hover:underline"
-                          href={`/teacher/courses/${courseId}/students/import?classroomId=${classroom.id}`}
-                        >
-                          独立导入页
-                        </Link>
-                      ) : null}
                       <Link
                         className="transition-colors hover:text-sky-700 hover:underline"
                         href={`/teacher/classrooms/${classroom.id}`}

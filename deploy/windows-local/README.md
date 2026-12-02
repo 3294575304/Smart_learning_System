@@ -27,6 +27,10 @@ powershell -ExecutionPolicy Bypass -File deploy/windows-local/install-local-depl
 
 仅在已经确认独立生产构建完整、只需重启或更新任务设置时，才可传入 `-SkipBuild`。
 
+本地开发可传入 `-Dev`。Web 使用 Next.js 开发服务器，保存页面、组件、样式或 API 后即可更新。两个 worker 仍使用构建产物，修改其源码后需要重新构建并重启。
+
+根目录的本机 `start-all.ps1` 默认使用开发服务器，直接运行后保存改动即可在浏览器刷新查看。需要启动生产构建时传入 `-Production`。正在运行的生产服务器需要重启一次，切换到开发模式后才会启用热更新。
+
 任务分别为 `Zhixue-SSH-Tunnel`、`Zhixue-Next`、`Zhixue-Judge-Worker` 和 `Zhixue-Background-Worker`。它们不注册登录、定时或失败重启触发器，只在运行本机部署流程时启动；停止后不会自行恢复。任务通过 `IgnoreNew` 保持单实例。运行时配置保存在被 Git 忽略的 `.data/local-deployment/service-config.json`，安装脚本会为该文件单独关闭 ACL 继承，仅允许当前用户和 SYSTEM 读取；日志保存在同目录的 `logs` 下。脚本不会输出远程执行器密钥或后台任务密钥。
 
 根目录 `start-all.ps1` 和 `stop-all.ps1` 都是机器相关的本机运维脚本，已从 Git 跟踪中移除并由 `.gitignore` 忽略；仓库部署请使用上文的 `install-local-deployment.ps1`。安装后可在 Windows 任务计划程序中手动停止四个 `Zhixue-*` 任务。本机如保留脚本化启停文件，应单独维护且不要提交。

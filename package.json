@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev --turbopack",
+    "dev": "next dev",
     "dev:worker": "tsx --conditions=react-server services/background-worker/main.ts",
     "report:dev": "node --env-file=.env --conditions=react-server --import tsx scripts/dev-quality-report.ts",
     "preview:ui": "tsx scripts/preview-ui.ts --production",

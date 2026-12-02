@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>C · 生成记录台账 · 教学质量报告</title>
+<style>
+:root{--accent:#76552c;--bg:#f5efe5;--ink:#1d2a32;--line:#d3dbe0;font:15px/1.55 "Segoe UI","Microsoft YaHei",sans-serif;color:var(--ink);background:var(--bg)}*{box-sizing:border-box}body{margin:0}[hidden]{display:none!important}button,select,input{font:inherit}button,select{padding:8px 12px;border:1px solid var(--line);border-radius:4px;background:white;color:inherit}button,summary{cursor:pointer}button:hover{border-color:var(--accent)}button:disabled{opacity:.5;cursor:default}:focus-visible{outline:2px solid var(--accent);outline-offset:3px}a{color:var(--accent);text-underline-offset:3px}.bar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:white;padding:12px max(20px,calc((100% - 1200px)/2));border-bottom:1px solid var(--line)}nav{display:flex;gap:13px;flex-wrap:wrap;font-size:13px}main{max-width:1240px;margin:auto;padding:22px 20px 48px}.hero{display:flex;justify-content:space-between;align-items:end;gap:10px;flex-wrap:wrap;margin-bottom:18px;border-bottom:1px solid var(--line);padding-bottom:14px}h1{margin:3px 0;font-size:clamp(28px,4vw,44px);letter-spacing:-.04em}h2{font-size:18px;margin:0 0 14px}p{margin:5px 0 12px;color:#485962}small{display:block;color:#485962}small,.badge{font-size:12px}.panel{background:#fffefa;border:1px solid var(--line);border-radius:5px;padding:18px;min-width:0;align-self:start}fieldset{margin:0 0 13px;padding:9px 12px 12px;border:1px solid var(--line);min-width:0}legend{font-weight:bold}label{display:block}select{display:block;margin:4px 0 8px;width:100%}.upload{margin:8px 0;padding:8px;border:1px dashed var(--line)}input[type=file]{display:block;max-width:100%;margin-top:4px}.source,.review-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:5px 0 12px}.review-actions{margin-top:14px}.primary{color:white;background:var(--accent);border-color:var(--accent)}ul{list-style:none;padding:0;margin:0}li{padding:10px 0;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;align-items:center;gap:8px}li button{margin-left:auto}.badge{padding:2px 6px;background:#ffeecf;color:#63451f;border-radius:4px}.done{background:#e2f3e9;color:#235d3e}.paper{background:white;border:1px solid var(--line);padding:16px}.paper h3{margin:6px 0 2px}.paper h4{margin:12px 0 2px}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:6px;border-bottom:1px solid var(--line)}#review{scroll-margin-top:16px}dialog{border:1px solid var(--line);border-radius:5px;max-width:calc(100% - 32px);padding:20px}dialog::backdrop{background:#14273365}
+.ledger{display:grid;gap:18px}.ledger .history{border-top:4px solid var(--accent)}.ledger .history li{display:grid;grid-template-columns:minmax(110px,1fr) minmax(100px,1fr) auto;align-items:center;gap:12px}.work{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px}.hero h1{font-family:Georgia,SimSun,serif}
+@media(max-width:850px){.flow,.studio,.work,.ledger{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:480px){main{padding:14px 10px 28px}.steps b{padding:6px;font-size:12px}.ledger .history li{grid-template-columns:1fr auto}.ledger .history li button{grid-column:1/-1;justify-self:start;margin:0}.paper{padding:12px}}
+</style></head>
+<body><header class="bar"><strong>智学课堂 · 教师工作台</strong><nav aria-label="切换报告设计"><a href="a-report-steps.html">A · 分步生成</a><a href="b-report-preview.html">B · 报告预览</a><a href="c-report-records.html" aria-current="page">C · 生成记录台账</a></nav></header>
+<main><header class="hero"><div><small>课程管理 / Python 程序设计</small><h1>教学质量报告</h1><p>汇总课程成绩、目标达成与教学反馈</p></div><a href="../course-workspace/a-classroom-desk.html">← 返回课程</a></header>
+<div class="ledger"><section class="panel history" id="records"><h2>生成记录</h2><ul><li><span><b>报告 v2</b><small>Python 程序设计 1 班</small></span><span class="badge">待教师核对</span><button data-review>打开审核稿</button></li><li><span><b>报告 v1</b><small>Python 程序设计 1 班</small></span><span class="badge done">已确认</span><button data-download>下载 DOCX</button></li></ul></section> <div class="work"><form class="panel form" id="setup"><h2>准备报告数据</h2><fieldset><legend>报告样式</legend><label>报告模板<select><option>系统默认 · 2024 版</option></select></label><label class="upload">上传 Word 模板<input type="file" accept=".docx"></label><details><summary>模板格式说明</summary>自定义模板需要确认各字段的填写位置。</details></fieldset><fieldset><legend>成绩来源</legend><div class="source"><label><input type="radio" name="source" value="platform" checked> 平台正式数据</label><label><input type="radio" name="source" value="file"> 上传成绩文件</label></div><label id="grades" class="upload" hidden>成绩文件（XLS / XLSX / CSV）<input type="file" accept=".xls,.xlsx,.csv"></label><label>关联教学班<select required><option>Python 程序设计 1 班</option><option>Python 2 班</option></select></label></fieldset><fieldset><legend>教学信息</legend><label><input type="checkbox" required> 已核对课程信息与考核方案</label></fieldset><button class="primary" type="submit">生成审核稿</button><p id="progress" role="status" hidden></p></form> <section class="panel preview" id="review" tabindex="-1"><h2>报告预览与核对</h2><article class="paper"><small>审核稿示例 · Python 程序设计 1 班</small><h3>教学质量报告</h3><p>2025–2026 学年第二学期</p><table><thead><tr><th scope="col">核对项目</th><th scope="col">示例数据</th></tr></thead><tbody><tr><td>有效成绩记录</td><td>97 人</td></tr><tr><td>课程平均分</td><td>82.6</td></tr><tr><td>课程目标综合达成度</td><td>0.81</td></tr></tbody></table><h4>课程总结与改进措施</h4><p>建议增加循环与函数的分阶段练习，并根据课堂反馈调整实践任务。</p></article><div class="review-actions"><label><input type="checkbox" id="reviewed"> 已核对统计和分析文字</label><button class="primary" id="confirm" disabled>确认审核</button></div><p id="review-status" role="status" hidden></p></section></div></div>
+</main><dialog id="demo" aria-labelledby="demo-title"><h2 id="demo-title">下载预览</h2><p>原型演示，正式 DOCX 由系统生成。</p><form method="dialog"><button>关闭</button></form></dialog>
+<script>
+const setup=document.querySelector("#setup");
+const grades=document.querySelector("#grades");
+const review=document.querySelector("#review");
+const reviewed=document.querySelector("#reviewed");
+const confirm=document.querySelector("#confirm");
+function openReview(){review.focus({preventScroll:true});review.scrollIntoView({block:"start"});}
+setup.addEventListener("change",event=>{
+ if(event.target.name==="source"){
+  grades.hidden=event.target.value!=="file";
+  grades.querySelector("input").required=!grades.hidden;
+ }
+});
+setup.addEventListener("submit",event=>{
+ event.preventDefault();
+ const progress=document.querySelector("#progress");
+ progress.hidden=false;
+ progress.textContent="示例审核稿已就绪，可核对右侧或下方的报告预览。";
+ openReview();
+});
+document.querySelector("[data-review]").onclick=openReview;
+document.querySelector("[data-download]").onclick=()=>document.querySelector("#demo").showModal();
+reviewed.onchange=()=>{confirm.disabled=!reviewed.checked;};
+confirm.onclick=()=>{
+ const status=document.querySelector("#review-status");
+ status.hidden=false;
+ status.textContent="示例审核已确认。";
+ confirm.textContent="下载 DOCX";
+ confirm.onclick=()=>document.querySelector("#demo").showModal();
+ reviewed.disabled=true;
+};
+</script></body></html>

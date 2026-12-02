@@ -9,6 +9,7 @@ import { SectionPanel } from "@/components/ui/workspace";
 import { WorkflowNavigation } from "@/components/ui/workflow-navigation";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
 import { FileDropzone } from "@/components/ui/file-dropzone";
 import { REPORT_WORKFLOW_STEPS, reportWorkflowStage } from "./workflow";
 
@@ -228,54 +229,42 @@ export function ReviewEditor({
   ];
   return (
     <div className="mt-4 space-y-4 rounded-lg border border-amber-200 bg-amber-50/40 p-4">
-      <div>
-        <p className="font-medium">AI 分析初稿 · 待教师人工审核</p>
-        <p className="mt-1 text-xs text-gray-600">
-          统计数字和图表由程序生成；以下 AI
-          文字可逐项修改。课程评价小组、学院意见、签字和日期不会由平台填写。
-        </p>
-      </div>
+      <p className="font-medium">AI 分析初稿 · 待教师人工审核</p>
       {qualityAudit ? (
         <div
+          id={`quality-report-audit-${report.id}`}
           className={`rounded-lg border p-4 ${qualityAudit.status === "INCOMPLETE" ? "border-red-300 bg-red-50" : qualityAudit.status === "NEEDS_REVIEW" ? "border-amber-300 bg-amber-50" : "border-emerald-300 bg-emerald-50"}`}
         >
           <p className="font-medium">AI 初稿自动完整性审查</p>
           <p className="mt-1 text-xs text-gray-700">
             {qualityAudit.status === "READY"
-              ? "未发现阻断完整性的缺口，仍需教师核对。"
-              : `发现 ${qualityAudit.counts.errors} 项严重缺口、${qualityAudit.counts.warnings} 项待完善和 ${qualityAudit.counts.info} 项提示。下列检查不包含课程评价小组、学院意见、签字和日期，这些区域按模板要求始终留空。`}
+              ? qualityAudit.issues.length
+                ? `未发现阻断问题，有 ${qualityAudit.issues.length} 项提示，仍需教师核对。`
+                : "未发现问题，仍需教师核对。"
+              : `发现 ${qualityAudit.counts.errors} 项严重缺口、${qualityAudit.counts.warnings} 项待完善和 ${qualityAudit.counts.info} 项提示。`}
           </p>
           {qualityAudit.issues.length ? (
-            <details
-              id={`quality-report-audit-${report.id}`}
-              className="mt-3"
-              open={qualityAudit.counts.errors > 0}
-            >
-              <summary className="w-fit cursor-pointer rounded-lg border bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50">
-                查看 {qualityAudit.issues.length} 项检查提示
-              </summary>
-              <div className="mt-3 space-y-2">
-                {qualityAudit.issues.map((auditIssue) => (
-                  <div
-                    className="rounded-md border bg-white p-3 text-sm"
-                    key={auditIssue.code}
-                  >
-                    <p className="font-medium">
-                      {auditIssue.severity === "ERROR"
-                        ? "严重"
-                        : auditIssue.severity === "WARNING"
-                          ? "待完善"
-                          : "提示"}
-                      · {auditIssue.title}
-                    </p>
-                    <p className="mt-1 text-gray-700">{auditIssue.message}</p>
-                    <p className="mt-1 text-xs text-blue-800">
-                      建议操作：{auditIssue.action}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            </details>
+            <ul className="mt-3 space-y-2">
+              {qualityAudit.issues.map((auditIssue) => (
+                <li
+                  className="rounded-md border bg-white p-3 text-sm"
+                  key={auditIssue.code}
+                >
+                  <p className="font-medium">
+                    {auditIssue.severity === "ERROR"
+                      ? "严重"
+                      : auditIssue.severity === "WARNING"
+                        ? "待完善"
+                        : "提示"}
+                    · {auditIssue.title}
+                  </p>
+                  <p className="mt-1 text-gray-700">{auditIssue.message}</p>
+                  <p className="mt-1 text-xs text-blue-800">
+                    建议操作：{auditIssue.action}
+                  </p>
+                </li>
+              ))}
+            </ul>
           ) : null}
         </div>
       ) : (
@@ -764,28 +753,64 @@ export function QualityReportWorkspace({
             </span>
             成绩来源
           </h3>
-          <div className="flex w-fit flex-wrap gap-1 rounded-xl bg-slate-100 p-1">
-            {(["PLATFORM", "UPLOAD"] as const).map((value) => (
-              <button
-                className={`rounded-lg px-4 py-2 text-sm font-medium transition ${sourceType === value ? "bg-white text-sky-700 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}
-                key={value}
-                disabled={busy || templateBusy}
-                aria-pressed={sourceType === value}
-                onClick={() => {
-                  setSourceType(value);
-                  setReportClassroomId(
-                    value === "PLATFORM"
-                      ? (workspace.gradebooks.find(
-                          (item) => item.id === gradebookId,
-                        )?.classroom.id ?? "ALL")
-                      : uploadClassroomId || "UNASSOCIATED",
-                  );
-                }}
-                type="button"
-              >
-                {value === "PLATFORM" ? "平台正式数据" : "上传成绩文件"}
-              </button>
-            ))}
+          <div className="flex flex-col items-start gap-3 lg:flex-row lg:items-end">
+            <div className="flex w-fit flex-wrap gap-1 rounded-xl bg-slate-100 p-1">
+              {(["PLATFORM", "UPLOAD"] as const).map((value) => (
+                <button
+                  className={`rounded-lg px-4 py-2 text-sm font-medium transition ${sourceType === value ? "bg-white text-sky-700 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}
+                  key={value}
+                  disabled={busy || templateBusy}
+                  aria-pressed={sourceType === value}
+                  onClick={() => {
+                    setSourceType(value);
+                    setReportClassroomId(
+                      value === "PLATFORM"
+                        ? (workspace.gradebooks.find(
+                            (item) => item.id === gradebookId,
+                          )?.classroom.id ?? "ALL")
+                        : uploadClassroomId || "UNASSOCIATED",
+                    );
+                  }}
+                  type="button"
+                >
+                  {value === "PLATFORM" ? "平台正式数据" : "上传成绩文件"}
+                </button>
+              ))}
+            </div>
+            {sourceType === "UPLOAD" ? (
+              <label className="block w-full min-w-0 text-sm lg:ml-auto lg:max-w-md">
+                关联教学班（核对名单并关联问卷）
+                <select
+                  className="mt-1 w-full rounded-md border px-3 py-2"
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setUploadClassroomId(value);
+                    setReportClassroomId(value || "UNASSOCIATED");
+                    const classroom = classroomOptions.find(
+                      (item) => item.id === value,
+                    );
+                    const previous = classroomOptions.find(
+                      (item) => item.id === uploadClassroomId,
+                    )?.name;
+                    if (classroom)
+                      setMetadata((current) =>
+                        current &&
+                        (!current.majorClass || current.majorClass === previous)
+                          ? { ...current, majorClass: classroom.name }
+                          : current,
+                      );
+                  }}
+                  value={uploadClassroomId}
+                >
+                  <option value="">不关联（不会自动纳入问卷）</option>
+                  {classroomOptions.map((classroom) => (
+                    <option key={classroom.id} value={classroom.id}>
+                      {classroom.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
           </div>
           {sourceType === "PLATFORM" ? (
             <label className="block text-sm">
@@ -828,58 +853,24 @@ export function QualityReportWorkspace({
               </select>
             </label>
           ) : (
-            <div className="grid gap-4 md:grid-cols-2">
-              <div className="space-y-1.5 text-sm">
-                <span className="font-medium">
-                  成绩文件（XLS/XLSX/CSV，最大 10 MB）
-                </span>
-                <FileDropzone
-                  accept=".xls,.xlsx,.csv"
-                  ariaLabel="上传成绩文件"
-                  buttonLabel="选择成绩文件"
-                  compact
-                  description="按正式考核方案识别成绩列与权重；关联教学班后逐行核对名单，外班记录将阻止生成。课程目标达成度按有效分项逐人计算。"
-                  disabled={busy || templateBusy}
-                  onFilesSelected={(files) => {
-                    setError(null);
-                    setFile(files[0] ?? null);
-                  }}
-                  selectedSummary={file?.name ?? null}
-                  title="将成绩文件拖拽到此处，或点击选择"
-                />
-              </div>
-              <label className="block text-sm">
-                关联教学班（核对名单并关联问卷）
-                <select
-                  className="mt-1 w-full rounded-md border px-3 py-2"
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    setUploadClassroomId(value);
-                    setReportClassroomId(value || "UNASSOCIATED");
-                    const classroom = classroomOptions.find(
-                      (item) => item.id === value,
-                    );
-                    const previous = classroomOptions.find(
-                      (item) => item.id === uploadClassroomId,
-                    )?.name;
-                    if (classroom)
-                      setMetadata((current) =>
-                        current &&
-                        (!current.majorClass || current.majorClass === previous)
-                          ? { ...current, majorClass: classroom.name }
-                          : current,
-                      );
-                  }}
-                  value={uploadClassroomId}
-                >
-                  <option value="">不关联（不会自动纳入问卷）</option>
-                  {classroomOptions.map((classroom) => (
-                    <option key={classroom.id} value={classroom.id}>
-                      {classroom.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+            <div className="space-y-1.5 text-sm">
+              <span className="font-medium">
+                成绩文件（XLS/XLSX/CSV，最大 10 MB）
+              </span>
+              <FileDropzone
+                accept=".xls,.xlsx,.csv"
+                ariaLabel="上传成绩文件"
+                buttonLabel="选择成绩文件"
+                className="flex min-h-32 flex-col justify-center"
+                description="按正式考核方案识别成绩列与权重；关联教学班后逐行核对名单，外班记录将阻止生成。课程目标达成度按有效分项逐人计算。"
+                disabled={busy || templateBusy}
+                onFilesSelected={(files) => {
+                  setError(null);
+                  setFile(files[0] ?? null);
+                }}
+                selectedSummary={file?.name ?? null}
+                title="将成绩文件拖拽到此处，或点击选择"
+              />
             </div>
           )}
         </section>
@@ -1004,6 +995,18 @@ export function QualityReportWorkspace({
                                 teachingMethodDetails: event.target.value,
                               }
                             : current,
+                        )
+                      }
+                      onKeyDown={(event) =>
+                        completePlaceholderExampleOnTab(event, (example) =>
+                          setMetadata((current) =>
+                            current
+                              ? {
+                                  ...current,
+                                  teachingMethodDetails: example,
+                                }
+                              : current,
+                          ),
                         )
                       }
                       placeholder="例如：讲授、课堂演示、分组实践；说明实际开展及其与课程目标的关系。"
@@ -1309,7 +1312,7 @@ export function QualityReportWorkspace({
                     <details
                       id={`quality-report-review-${report.id}`}
                       open={report.id === focusedReportId || undefined}
-                      className="mt-4 rounded-xl border border-sky-100 bg-sky-50/30 p-3"
+                      className="mt-4"
                     >
                       <summary className="w-fit cursor-pointer rounded-lg bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700">
                         查看并审核分析内容

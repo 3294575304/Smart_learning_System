@@ -3,7 +3,8 @@
   [string]$SandboxHost = "8.133.167.139",
   [string]$SshKeyPath = "",
   [string]$KnownHostsPath = (Join-Path $HOME ".ssh\codex_sandbox_known_hosts_20260808"),
-  [switch]$SkipBuild
+  [switch]$SkipBuild,
+  [switch]$Dev
 )
 
 $ErrorActionPreference = "Stop"
@@ -71,6 +72,8 @@ $configPath = Join-Path $runtimeRoot "service-config.json"
 $workerBuildRoot = Join-Path $RepoRoot ".data/programming-judge-worker-build"
 $backgroundWorkerBuildRoot = Join-Path $RepoRoot ".data/background-worker-build"
 $nextBuildDirectory = ".data/next-production"
+$nextRuntimeDirectory = if ($Dev) { ".data/next-development" } else { $nextBuildDirectory }
+$nextEnvironment = if ($Dev) { "development" } else { "production" }
 $nextBuildRoot = Join-Path $RepoRoot $nextBuildDirectory
 New-Item -ItemType Directory -Force -Path $runtimeRoot, $logRoot | Out-Null
 if (-not $SkipBuild) {
@@ -90,10 +93,12 @@ if (-not $SkipBuild) {
     # PowerShell 5 turns a build tool's stderr output into a terminating
     # NativeCommandError. Relax the preference and check $LASTEXITCODE.
     $ErrorActionPreference = "Continue"
-    & $npmExecutable run build 2>&1 | ForEach-Object { Write-Output ([string]$_) }
-    $nextBuildExitCode = $LASTEXITCODE
-    if ($nextBuildExitCode -ne 0) {
-      throw "Next.js production build failed (exit code $nextBuildExitCode)"
+    if (-not $Dev) {
+      & $npmExecutable run build 2>&1 | ForEach-Object { Write-Output ([string]$_) }
+      $nextBuildExitCode = $LASTEXITCODE
+      if ($nextBuildExitCode -ne 0) {
+        throw "Next.js production build failed (exit code $nextBuildExitCode)"
+      }
     }
     & $npmExecutable run build:programming-judge-worker 2>&1 | ForEach-Object { Write-Output ([string]$_) }
     $judgeWorkerBuildExitCode = $LASTEXITCODE
@@ -118,15 +123,17 @@ if (-not $SkipBuild) {
     Pop-Location
   }
 }
-$routesManifestPath = Join-Path $nextBuildRoot "routes-manifest.json"
-if (-not (Test-Path -LiteralPath $routesManifestPath)) {
-  throw "Next.js production routes manifest is missing"
-}
-$routesManifest = Get-Content -LiteralPath $routesManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
-if ($null -eq $routesManifest.dataRoutes -or
-    $null -eq $routesManifest.dynamicRoutes -or
-    $null -eq $routesManifest.staticRoutes) {
-  throw "Next.js production routes manifest is invalid"
+if (-not $Dev) {
+  $routesManifestPath = Join-Path $nextBuildRoot "routes-manifest.json"
+  if (-not (Test-Path -LiteralPath $routesManifestPath)) {
+    throw "Next.js production routes manifest is missing"
+  }
+  $routesManifest = Get-Content -LiteralPath $routesManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+  if ($null -eq $routesManifest.dataRoutes -or
+      $null -eq $routesManifest.dynamicRoutes -or
+      $null -eq $routesManifest.staticRoutes) {
+    throw "Next.js production routes manifest is invalid"
+  }
 }
 if (-not (Test-Path -LiteralPath (Join-Path $workerBuildRoot "main.js"))) {
   throw "Programming judge worker build is missing"
@@ -224,8 +231,8 @@ $config = [ordered]@{
   knownHostsPath = $KnownHostsPath
   sandboxHost = $SandboxHost
   environment = [ordered]@{
-    NODE_ENV = "production"
-    NEXT_DIST_DIR = $nextBuildDirectory
+    NODE_ENV = $nextEnvironment
+    NEXT_DIST_DIR = $nextRuntimeDirectory
     BACKGROUND_JOB_WORKER_SECRET = $workerSecret
     APPLICATION_INTERNAL_URL = "http://127.0.0.1:$appPort"
     SANDBOX_EXECUTOR_URL = "http://127.0.0.1:18788"
@@ -315,7 +322,8 @@ if ($health.status -ne "ok") {
   throw "Remote executor health check failed"
 }
 
-$appResponse = Invoke-WebRequest -Uri "http://127.0.0.1:$appPort/login" -UseBasicParsing -TimeoutSec 15
+$appTimeoutSeconds = if ($Dev) { 120 } else { 15 }
+$appResponse = Invoke-WebRequest -Uri "http://127.0.0.1:$appPort/login" -UseBasicParsing -TimeoutSec $appTimeoutSeconds
 if ($appResponse.StatusCode -ne 200) {
   throw "Next.js health check failed"
 }

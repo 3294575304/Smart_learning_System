@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowUpRight, Send } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { requestApi } from "@/components/courses/request-api";
+import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
 import {
   assistantCatalog,
   assistantStarters,
@@ -210,6 +211,13 @@ export function TeacherAssistantConversation({
           aria-invalid={invalid || undefined}
           aria-describedby={invalid ? `${questionId}-error` : undefined}
           placeholder="例如，为什么学生看不到作业？"
+          onKeyDown={(event) =>
+            completePlaceholderExampleOnTab(event, (example) => {
+              setDraft(example);
+              setInvalid(false);
+              setError("");
+            })
+          }
           onChange={(event) => {
             setDraft(event.target.value);
             setInvalid(false);

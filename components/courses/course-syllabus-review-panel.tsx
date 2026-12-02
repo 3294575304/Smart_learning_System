@@ -2,12 +2,14 @@
 
 import {
   AlertCircle,
+  ChevronLeft,
   CheckCircle2,
   FileSearch,
   RefreshCw,
   Save,
   Send,
   Sparkles,
+  X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -73,40 +75,263 @@ interface ParseState {
   };
 }
 
-function SourceRefs({
-  refs,
-}: {
-  refs: SyllabusParseOutput["courseInfo"]["sourceRefs"];
-}) {
-  if (refs.length === 0) {
-    return <span className="text-xs text-amber-700">无字段级来源</span>;
-  }
+function isUnparsed(value: string | number | null | undefined): boolean {
+  return value == null || (typeof value === "string" && value.trim() === "");
+}
+
+function objectivePendingCount(
+  objective: SyllabusParseOutput["objectives"][number],
+): number {
+  return [
+    objective.code,
+    objective.title,
+    objective.description,
+    objective.overallAllocationRate,
+  ].filter(isUnparsed).length;
+}
+
+function chapterPendingCount(
+  chapter: SyllabusParseOutput["chapters"][number],
+): number {
   return (
-    <span className="flex flex-wrap gap-1">
-      {refs.map((ref, index) => (
-        <span
-          className="text-muted-foreground rounded px-1.5 py-0.5 text-xs"
-          key={`${ref.page}-${index}`}
-          title={ref.quote ?? "未提供原文片段"}
-        >
-          第 {ref.page} 页
-        </span>
-      ))}
+    [chapter.code, chapter.title].filter(isUnparsed).length +
+    (chapter.order > 0 ? 0 : 1) +
+    chapter.knowledgePoints.reduce(
+      (pointTotal, point) =>
+        pointTotal + [point.code, point.name].filter(isUnparsed).length,
+      0,
+    )
+  );
+}
+
+function chaptersPendingCount(structure: SyllabusParseOutput): number {
+  if (structure.chapters.length === 0) return 1;
+
+  return (
+    structure.chapters.reduce(
+      (total, chapter) => total + chapterPendingCount(chapter),
+      0,
+    ) +
+    structure.keyTopics.filter((topic) => isUnparsed(topic.name)).length +
+    structure.difficultTopics.filter((topic) => isUnparsed(topic.name)).length +
+    structure.prerequisites.reduce(
+      (total, prerequisite) =>
+        total +
+        [
+          prerequisite.fromKnowledgePointCode,
+          prerequisite.toKnowledgePointCode,
+        ].filter(isUnparsed).length,
+      0,
+    )
+  );
+}
+
+function practiceItemPendingCount(
+  item: SyllabusParseOutput["practiceItems"][number],
+): number {
+  return (
+    [item.code, item.title, item.suggestedHours].filter(isUnparsed).length +
+    (item.relatedChapterCodes.length === 0 ? 1 : 0)
+  );
+}
+
+function practicePendingCount(structure: SyllabusParseOutput): number {
+  return structure.practiceItems.reduce(
+    (total, item) => total + practiceItemPendingCount(item),
+    0,
+  );
+}
+
+function assessmentItemPendingCount(
+  item: SyllabusParseOutput["assessments"][number],
+): number {
+  return [item.code, item.name, item.type, item.weight].filter(isUnparsed)
+    .length;
+}
+
+function assessmentPendingCount(structure: SyllabusParseOutput): number {
+  if (structure.assessments.length === 0) return 1;
+
+  const missingAssessmentFields = structure.assessments.reduce(
+    (total, assessment) => total + assessmentItemPendingCount(assessment),
+    0,
+  );
+  const assessmentWeightsComplete = structure.assessments.every(
+    (assessment) => assessment.weight != null,
+  );
+  const assessmentWeightTotal = structure.assessments.reduce(
+    (total, assessment) => total + (assessment.weight ?? 0),
+    0,
+  );
+  const assessmentWeightPending =
+    assessmentWeightsComplete &&
+    Math.abs(assessmentWeightTotal - 100) < 0.000001
+      ? 0
+      : 1;
+
+  if (structure.assessmentMethod === "FORWARD_DECOMPOSITION") {
+    return missingAssessmentFields + assessmentWeightPending;
+  }
+
+  return (
+    missingAssessmentFields +
+    assessmentWeightPending +
+    structure.assessments.reduce((pending, assessment) => {
+      const rates = structure.objectives.map((objective) => {
+        const mapping = structure.objectiveAssessmentMappings.find(
+          (item) =>
+            item.objectiveCode === objective.code &&
+            item.assessmentCode === assessment.code,
+        );
+        return mapping?.allocationRate ?? null;
+      });
+      const missingRates = rates.filter((rate) => rate === null).length;
+      const total = rates.reduce<number>((sum, rate) => sum + (rate ?? 0), 0);
+      const incorrectTotal =
+        rates.length > 0 &&
+        missingRates === 0 &&
+        Math.abs(total - 100) >= 0.000001;
+      return pending + missingRates + (incorrectTotal ? 1 : 0);
+    }, 0)
+  );
+}
+
+function materialPendingCount(
+  item: SyllabusParseOutput["materials"][number],
+): number {
+  return [item.code, item.title, item.type].filter(isUnparsed).length;
+}
+
+function materialsPendingCount(structure: SyllabusParseOutput): number {
+  return structure.materials.reduce(
+    (total, item) => total + materialPendingCount(item),
+    0,
+  );
+}
+
+function CompletionBadge({ pendingCount }: { pendingCount: number }) {
+  const complete = pendingCount === 0;
+
+  return (
+    <span
+      className={
+        complete
+          ? "inline-flex shrink-0 items-center gap-1.5 rounded-md border border-emerald-300 bg-emerald-100 px-2.5 py-1 text-xs leading-5 font-semibold text-emerald-900"
+          : "inline-flex shrink-0 items-center gap-1.5 rounded-md border border-red-300 bg-red-100 px-2.5 py-1 text-xs leading-5 font-semibold text-red-900"
+      }
+    >
+      {complete ? (
+        <CheckCircle2
+          aria-hidden="true"
+          className="size-3.5 shrink-0 text-emerald-700"
+        />
+      ) : (
+        <AlertCircle
+          aria-hidden="true"
+          className="size-3.5 shrink-0 text-red-700"
+        />
+      )}
+      <span>{complete ? "全部完成" : `${pendingCount}项待完成`}</span>
+    </span>
+  );
+}
+
+function PercentageTotalBadge({
+  itemCount,
+  label,
+  total,
+  complete,
+  valid,
+}: {
+  itemCount?: number;
+  label: string;
+  total: number;
+  complete: boolean;
+  valid: boolean;
+}) {
+  return (
+    <span
+      className={
+        valid
+          ? "inline-flex shrink-0 items-center gap-1.5 rounded-md border border-emerald-300 bg-emerald-100 px-2.5 py-1 text-xs leading-5 font-semibold text-emerald-900"
+          : "inline-flex shrink-0 items-center gap-1.5 rounded-md border border-red-300 bg-red-100 px-2.5 py-1 text-xs leading-5 font-semibold text-red-900"
+      }
+    >
+      {valid ? (
+        <CheckCircle2
+          aria-hidden="true"
+          className="size-3.5 shrink-0 text-emerald-700"
+        />
+      ) : (
+        <AlertCircle
+          aria-hidden="true"
+          className="size-3.5 shrink-0 text-red-700"
+        />
+      )}
+      <span>
+        {itemCount !== undefined ? `${itemCount}项 · ` : ""}
+        {valid
+          ? `${label}合计 100%`
+          : complete
+            ? `${label}不正确：合计 ${total}%，需 100%`
+            : `${label}未填写完整：当前合计 ${total}%，需 100%`}
+      </span>
+    </span>
+  );
+}
+
+function ParseStatusIcon({
+  missing,
+  small = false,
+}: {
+  missing: boolean;
+  small?: boolean;
+}) {
+  const Icon = missing ? AlertCircle : CheckCircle2;
+
+  return (
+    <span
+      aria-label={missing ? "未解析" : "已解析"}
+      className={
+        "flex shrink-0 items-center justify-center " +
+        (small ? "size-5" : "size-6") +
+        " " +
+        (missing ? "text-red-600" : "text-emerald-600")
+      }
+      role="img"
+      title={missing ? "未解析" : "已解析"}
+    >
+      <Icon
+        aria-hidden="true"
+        className={small ? "size-4" : "size-5"}
+        fill="currentColor"
+        stroke="white"
+        strokeWidth={2.5}
+      />
     </span>
   );
 }
 
 function Field({
   label,
+  missing,
   children,
 }: {
   label: string;
+  missing?: boolean;
   children: React.ReactNode;
 }) {
   return (
     <label className="space-y-1 text-sm">
       <span className="font-medium">{label}</span>
-      {children}
+      {missing === undefined ? (
+        children
+      ) : (
+        <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1">{children}</div>
+          <ParseStatusIcon missing={missing} />
+        </div>
+      )}
     </label>
   );
 }
@@ -212,6 +437,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
     number | null
   >(null);
   const [publishDialogOpen, setPublishDialogOpen] = useState(false);
+  const [syllabusNavOpen, setSyllabusNavOpen] = useState(false);
   const [pendingDeleteObjective, setPendingDeleteObjective] = useState<{
     index: number;
     title: string;
@@ -286,6 +512,75 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
   }, [dirty]);
 
   const current = state?.current ?? null;
+  const courseInfoPendingCount = structure
+    ? [
+        structure.courseInfo.courseName,
+        structure.courseInfo.courseCode,
+        structure.courseInfo.credits,
+        structure.courseInfo.courseCategory,
+        structure.courseInfo.courseNature,
+        structure.courseInfo.teachingLanguage,
+        structure.courseInfo.offeredTerm,
+        structure.courseInfo.applicableMajors,
+        structure.courseInfo.teachingCollege,
+        structure.courseInfo.totalHours,
+        structure.courseInfo.theoryHours,
+        structure.courseInfo.practiceHours,
+        structure.courseInfo.description,
+      ].filter(isUnparsed).length
+    : 0;
+  const objectiveFieldsPendingCount = structure
+    ? structure.objectives.length === 0
+      ? 1
+      : structure.objectives.reduce(
+          (total, objective) => total + objectivePendingCount(objective),
+          0,
+        )
+    : 0;
+  const objectiveAllocationTotal = structure
+    ? structure.objectives.reduce(
+        (total, objective) => total + (objective.overallAllocationRate ?? 0),
+        0,
+      )
+    : 0;
+  const objectiveAllocationTotalRounded = Number(
+    objectiveAllocationTotal.toFixed(2),
+  );
+  const objectiveAllocationComplete = Boolean(
+    structure &&
+    structure.objectives.length > 0 &&
+    structure.objectives.every(
+      (objective) => objective.overallAllocationRate != null,
+    ),
+  );
+  const objectiveAllocationValid =
+    objectiveAllocationComplete &&
+    Math.abs(objectiveAllocationTotal - 100) < 0.000001;
+  const objectiveRatePendingCount =
+    structure && structure.objectives.length > 0 && !objectiveAllocationValid
+      ? 1
+      : 0;
+  const objectivesPendingCount =
+    objectiveFieldsPendingCount + objectiveRatePendingCount;
+  const chaptersPending = structure ? chaptersPendingCount(structure) : 0;
+  const practicePending = structure ? practicePendingCount(structure) : 0;
+  const assessmentWeightsComplete = Boolean(
+    structure &&
+    structure.assessments.length > 0 &&
+    structure.assessments.every((assessment) => assessment.weight != null),
+  );
+  const assessmentWeightTotal = structure
+    ? structure.assessments.reduce(
+        (total, assessment) => total + (assessment.weight ?? 0),
+        0,
+      )
+    : 0;
+  const assessmentWeightTotalRounded = Number(assessmentWeightTotal.toFixed(2));
+  const assessmentWeightValid =
+    assessmentWeightsComplete &&
+    Math.abs(assessmentWeightTotal - 100) < 0.000001;
+  const assessmentPending = structure ? assessmentPendingCount(structure) : 0;
+  const materialsPending = structure ? materialsPendingCount(structure) : 0;
   const statusLabel = useMemo(() => {
     if (!current) return "未解析";
     return {
@@ -401,25 +696,6 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
     !state.published.isCurrentPublishedStructureStale,
   );
 
-  const overallRateSummary = useMemo(() => {
-    if (!structure) return null;
-    const hasAny = structure.objectives.some(
-      (item) => item.overallAllocationRate != null,
-    );
-    if (!hasAny) return null;
-    const total =
-      Math.round(
-        structure.objectives.reduce(
-          (sum, item) => sum + (item.overallAllocationRate ?? 0),
-          0,
-        ) * 100,
-      ) / 100;
-    return {
-      total,
-      valid: Math.abs(total - 100) <= 0.000001,
-    };
-  }, [structure]);
-
   const statusTone = isCurrentReviewPublished
     ? "success"
     : current?.status === "FAILED"
@@ -427,20 +703,20 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
       : current?.status === "PROCESSING" || current?.status === "PENDING"
         ? "info"
         : current?.status === "SUCCEEDED"
-          ? "warning"
+          ? "success"
           : "neutral";
 
   const badgeLabel = isCurrentReviewPublished ? "已发布" : statusLabel;
 
   return (
     <section
-      className="bg-card rounded-[10px] border border-slate-200/90 p-5 shadow-[var(--shadow-card)]"
+      className="bg-card rounded-[10px] border border-slate-200/90 px-8 py-6 shadow-[var(--shadow-card)]"
       aria-live="polite"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold text-slate-900">
-            2. 教学大纲解析与审核
+            二、教学大纲解析与审核
           </h2>
           <p className="text-muted-foreground mt-1 text-xs">
             AI 解析结果需由教师审核并显式发布，发布不会生成知识图谱。
@@ -521,33 +797,21 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
       ) : null}
 
       {structure && current?.status === "SUCCEEDED" ? (
-        <div className="mt-5 space-y-5 pb-16">
+        <div className="mt-5 space-y-12 pb-16">
           <nav
             aria-label="大纲审核分段导航"
             className="flex flex-wrap items-center gap-1.5 rounded-[10px] border border-slate-200/80 bg-slate-50/80 p-2 text-xs"
           >
             {[
               ["#syllabus-info", "基本信息"],
-              [
-                "#syllabus-objectives",
-                `课程目标 (${structure.objectives.length})`,
-              ],
-              [
-                "#syllabus-chapters",
-                `章节与知识点 (${structure.chapters.length})`,
-              ],
-              [
-                "#syllabus-practice",
-                `实践项目 (${structure.practiceItems.length})`,
-              ],
-              [
-                "#syllabus-assessments",
-                `考核映射 (${structure.assessments.length})`,
-              ],
+              ["#syllabus-objectives", "课程目标"],
+              ["#syllabus-chapters", "章节与知识点"],
+              ["#syllabus-practice", "实践项目"],
+              ["#syllabus-assessments", "考核映射"],
               ["#syllabus-materials", "教材与提示"],
             ].map(([href, label]) => (
               <a
-                className="rounded-[7px] px-2.5 py-1.5 font-medium text-slate-600 transition-colors hover:bg-white hover:text-sky-700"
+                className="min-w-0 flex-1 basis-32 rounded-[7px] px-2.5 py-1.5 text-center font-medium text-slate-600 transition-colors hover:bg-white hover:text-sky-700"
                 href={href}
                 key={href}
               >
@@ -555,24 +819,84 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
               </a>
             ))}
           </nav>
+          <div className="fixed top-[32%] right-0 z-40 -translate-y-1/2">
+            {!syllabusNavOpen ? (
+              <button
+                aria-controls="syllabus-review-navigation"
+                aria-expanded={false}
+                aria-label="打开大纲审核导航"
+                className="flex h-11 w-6 items-center justify-center rounded-l-[10px] border border-r-0 border-sky-200 bg-white text-slate-700 shadow-md transition-colors hover:bg-sky-50 hover:text-sky-800"
+                onClick={() => setSyllabusNavOpen(true)}
+                title="打开审核导航"
+                type="button"
+              >
+                <ChevronLeft
+                  aria-hidden="true"
+                  className="size-4"
+                  strokeWidth={2.25}
+                />
+              </button>
+            ) : null}
+            <div
+              aria-label="大纲审核分段导航"
+              className={
+                syllabusNavOpen
+                  ? "mr-3 w-56 rounded-[10px] border border-slate-200 bg-white p-2 text-sm shadow-xl"
+                  : "hidden"
+              }
+              hidden={!syllabusNavOpen}
+              id="syllabus-review-navigation"
+            >
+              <div className="mb-1 flex items-center justify-between px-2 py-1">
+                <span className="font-semibold text-slate-800">审核导航</span>
+                <button
+                  aria-label="收起审核导航"
+                  className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                  onClick={() => setSyllabusNavOpen(false)}
+                  type="button"
+                >
+                  <X aria-hidden="true" className="size-4" />
+                </button>
+              </div>
+              <nav className="space-y-0.5" aria-label="大纲审核分段导航">
+                {[
+                  ["#syllabus-info", "基本信息"],
+                  ["#syllabus-objectives", "课程目标"],
+                  ["#syllabus-chapters", "章节与知识点"],
+                  ["#syllabus-practice", "实践项目"],
+                  ["#syllabus-assessments", "考核映射"],
+                  ["#syllabus-materials", "教材与提示"],
+                ].map(([href, label]) => (
+                  <a
+                    className="block rounded-[7px] px-2.5 py-2 font-medium text-slate-600 transition-colors hover:bg-sky-50 hover:text-sky-800"
+                    href={href}
+                    key={href}
+                    onClick={() => setSyllabusNavOpen(false)}
+                  >
+                    {label}
+                  </a>
+                ))}
+              </nav>
+            </div>
+          </div>
 
-          <div
-            className="scroll-mt-20 rounded-[10px] border border-slate-200/90 p-4"
-            id="syllabus-info"
-          >
+          <div className="scroll-mt-20" id="syllabus-info">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
               <div>
                 <h3 className="text-sm font-semibold text-slate-900">
-                  一、课程基本信息
+                  1. 课程基本信息
                 </h3>
                 <p className="text-muted-foreground mt-0.5 text-xs">
                   核对课程名称、学分、学时与课程简介是否与教学大纲原文一致。
                 </p>
               </div>
-              <SourceRefs refs={structure.courseInfo.sourceRefs} />
+              <CompletionBadge pendingCount={courseInfoPendingCount} />
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="课程名称">
+              <Field
+                label="课程名称"
+                missing={isUnparsed(structure.courseInfo.courseName)}
+              >
                 <input
                   className={inputClass}
                   value={structure.courseInfo.courseName ?? ""}
@@ -583,7 +907,10 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                   }
                 />
               </Field>
-              <Field label="课程代码">
+              <Field
+                label="课程代码"
+                missing={isUnparsed(structure.courseInfo.courseCode)}
+              >
                 <input
                   className={inputClass}
                   value={structure.courseInfo.courseCode ?? ""}
@@ -594,7 +921,10 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                   }
                 />
               </Field>
-              <Field label="学分">
+              <Field
+                label="学分"
+                missing={isUnparsed(structure.courseInfo.credits)}
+              >
                 <input
                   className={inputClass}
                   min="0"
@@ -610,7 +940,10 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                   }
                 />
               </Field>
-              <Field label="课程类别">
+              <Field
+                label="课程类别"
+                missing={isUnparsed(structure.courseInfo.courseCategory)}
+              >
                 <input
                   className={inputClass}
                   value={structure.courseInfo.courseCategory ?? ""}
@@ -621,7 +954,10 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                   }
                 />
               </Field>
-              <Field label="课程性质">
+              <Field
+                label="课程性质"
+                missing={isUnparsed(structure.courseInfo.courseNature)}
+              >
                 <input
                   className={inputClass}
                   value={structure.courseInfo.courseNature ?? ""}
@@ -632,7 +968,10 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                   }
                 />
               </Field>
-              <Field label="授课语言">
+              <Field
+                label="授课语言"
+                missing={isUnparsed(structure.courseInfo.teachingLanguage)}
+              >
                 <input
                   className={inputClass}
                   value={structure.courseInfo.teachingLanguage ?? ""}
@@ -643,7 +982,10 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                   }
                 />
               </Field>
-              <Field label="授课学期">
+              <Field
+                label="授课学期"
+                missing={isUnparsed(structure.courseInfo.offeredTerm)}
+              >
                 <input
                   className={inputClass}
                   value={structure.courseInfo.offeredTerm ?? ""}
@@ -654,7 +996,10 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                   }
                 />
               </Field>
-              <Field label="适用专业">
+              <Field
+                label="适用专业"
+                missing={isUnparsed(structure.courseInfo.applicableMajors)}
+              >
                 <input
                   className={inputClass}
                   value={structure.courseInfo.applicableMajors ?? ""}
@@ -665,7 +1010,10 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                   }
                 />
               </Field>
-              <Field label="授课学院">
+              <Field
+                label="授课学院"
+                missing={isUnparsed(structure.courseInfo.teachingCollege)}
+              >
                 <input
                   className={inputClass}
                   value={structure.courseInfo.teachingCollege ?? ""}
@@ -676,7 +1024,10 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                   }
                 />
               </Field>
-              <Field label="总学时">
+              <Field
+                label="总学时"
+                missing={isUnparsed(structure.courseInfo.totalHours)}
+              >
                 <input
                   className={inputClass}
                   type="number"
@@ -692,155 +1043,144 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
               </Field>
               <Field label="理论 / 实践学时">
                 <div className="grid grid-cols-2 gap-2">
-                  <input
-                    aria-label="理论学时"
-                    className={inputClass}
-                    type="number"
-                    value={structure.courseInfo.theoryHours ?? ""}
-                    onChange={(e) =>
-                      change((d) => {
-                        d.courseInfo.theoryHours = e.target.value
-                          ? Number(e.target.value)
-                          : null;
-                      })
-                    }
-                  />
-                  <input
-                    aria-label="实践学时"
-                    className={inputClass}
-                    type="number"
-                    value={structure.courseInfo.practiceHours ?? ""}
-                    onChange={(e) =>
-                      change((d) => {
-                        d.courseInfo.practiceHours = e.target.value
-                          ? Number(e.target.value)
-                          : null;
-                      })
-                    }
-                  />
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <input
+                      aria-label="理论学时"
+                      className={inputClass}
+                      type="number"
+                      value={structure.courseInfo.theoryHours ?? ""}
+                      onChange={(e) =>
+                        change((d) => {
+                          d.courseInfo.theoryHours = e.target.value
+                            ? Number(e.target.value)
+                            : null;
+                        })
+                      }
+                    />
+                    <ParseStatusIcon
+                      missing={isUnparsed(structure.courseInfo.theoryHours)}
+                    />
+                  </div>
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <input
+                      aria-label="实践学时"
+                      className={inputClass}
+                      type="number"
+                      value={structure.courseInfo.practiceHours ?? ""}
+                      onChange={(e) =>
+                        change((d) => {
+                          d.courseInfo.practiceHours = e.target.value
+                            ? Number(e.target.value)
+                            : null;
+                        })
+                      }
+                    />
+                    <ParseStatusIcon
+                      missing={isUnparsed(structure.courseInfo.practiceHours)}
+                    />
+                  </div>
                 </div>
               </Field>
             </div>
             <div className="mt-4 space-y-1.5">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                <label
-                  className="font-medium text-slate-900"
-                  htmlFor="syllabus-course-description"
-                >
-                  课程简介
-                </label>
-                <span className="text-xs text-slate-500">
-                  建议涵盖：课程定位、核心内容、教学方法 · 共{" "}
-                  {(structure.courseInfo.description ?? "").trim().length} 字
-                </span>
-              </div>
-              <div className="overflow-hidden rounded-[10px] border border-slate-200 bg-white focus-within:border-sky-500 focus-within:ring-2 focus-within:ring-sky-500/15">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/70 px-3 py-1.5 text-[11px] text-slate-500">
-                  <span>自适应全文视图 · 自动展开显示全部简介内容</span>
-                  <span>支持分段排版</span>
+              <label
+                className="block font-medium text-slate-900"
+                htmlFor="syllabus-course-description"
+              >
+                课程简介
+              </label>
+              <div className="flex items-center gap-2">
+                <div className="min-w-0 flex-1 overflow-hidden rounded-[10px] border border-slate-200 bg-white focus-within:border-sky-500 focus-within:ring-2 focus-within:ring-sky-500/15">
+                  <AutoResizeTextarea
+                    className="min-h-36 w-full border-0 bg-white px-3.5 py-3 text-sm leading-7 text-slate-900 focus:outline-none"
+                    id="syllabus-course-description"
+                    minRows={5}
+                    placeholder="请填写课程定位、主要教学内容与授课方式..."
+                    value={structure.courseInfo.description ?? ""}
+                    onChange={(e) =>
+                      change((d) => {
+                        d.courseInfo.description = e.target.value || null;
+                      })
+                    }
+                  />
                 </div>
-                <AutoResizeTextarea
-                  className="min-h-36 w-full border-0 bg-white px-3.5 py-3 text-sm leading-7 text-slate-900 focus:outline-none"
-                  id="syllabus-course-description"
-                  minRows={5}
-                  placeholder="请填写课程定位、主要教学内容与授课方式..."
-                  value={structure.courseInfo.description ?? ""}
-                  onChange={(e) =>
-                    change((d) => {
-                      d.courseInfo.description = e.target.value || null;
-                    })
-                  }
+                <ParseStatusIcon
+                  missing={isUnparsed(structure.courseInfo.description)}
                 />
               </div>
             </div>
           </div>
 
-          <div
-            className="scroll-mt-20 rounded-[10px] border border-slate-200/90 p-4"
-            id="syllabus-objectives"
-          >
+          <div className="scroll-mt-20" id="syllabus-objectives">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-2.5">
+              <h3 className="text-sm font-semibold text-slate-900">
+                2. 课程目标
+              </h3>
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-sm font-semibold text-slate-900">
-                  二、课程目标（{structure.objectives.length}）
-                </h3>
-                {overallRateSummary ? (
-                  <StatusBadge
-                    tone={overallRateSummary.valid ? "success" : "warning"}
-                  >
-                    总体比例合计：{overallRateSummary.total}%
-                    {overallRateSummary.valid ? "" : "（须为 100%）"}
-                  </StatusBadge>
-                ) : null}
-              </div>
-              <button
-                className="rounded-[8px] border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-sky-300 hover:text-sky-700 disabled:opacity-50"
-                disabled={structure.objectives.length >= 100}
-                onClick={() =>
-                  change((draft) => {
-                    let number = draft.objectives.length + 1;
-                    while (
-                      draft.objectives.some(
-                        (item) => item.code === `OBJ-${number}`,
+                <button
+                  className="rounded-[8px] border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-sky-300 hover:text-sky-700 disabled:opacity-50"
+                  disabled={structure.objectives.length >= 100}
+                  onClick={() =>
+                    change((draft) => {
+                      let number = draft.objectives.length + 1;
+                      while (
+                        draft.objectives.some(
+                          (item) => item.code === `OBJ-${number}`,
+                        )
                       )
-                    )
-                      number += 1;
-                    draft.objectives.push({
-                      code: `OBJ-${number}`,
-                      title: `课程目标 ${number}`,
-                      description: "",
-                      overallAllocationRate: null,
-                      sourceObjectiveCode: null,
-                      sourceRefs: [],
-                    });
-                    if (draft.forwardAssessmentTable) {
-                      draft.forwardAssessmentTable.objectiveTotals.push(0);
-                      draft.forwardAssessmentTable.items.forEach((item) =>
-                        item.objectivePoints.push(0),
-                      );
-                    }
-                  })
-                }
-                type="button"
-              >
-                + 新增课程目标
-              </button>
+                        number += 1;
+                      draft.objectives.push({
+                        code: `OBJ-${number}`,
+                        title: `课程目标 ${number}`,
+                        description: "",
+                        overallAllocationRate: null,
+                        sourceObjectiveCode: null,
+                        sourceRefs: [],
+                      });
+                      if (draft.forwardAssessmentTable) {
+                        draft.forwardAssessmentTable.objectiveTotals.push(0);
+                        draft.forwardAssessmentTable.items.forEach((item) =>
+                          item.objectivePoints.push(0),
+                        );
+                      }
+                    })
+                  }
+                  type="button"
+                >
+                  + 新增课程目标
+                </button>
+                <PercentageTotalBadge
+                  itemCount={structure.objectives.length}
+                  label="比例"
+                  total={objectiveAllocationTotalRounded}
+                  complete={objectiveAllocationComplete}
+                  valid={objectiveAllocationValid}
+                />
+                <CompletionBadge pendingCount={objectivesPendingCount} />
+              </div>
             </div>
-            <p className="text-muted-foreground mt-2 text-xs">
-              总体比例仅作展示和审核，不参与课程目标达成度计算；填写时所有目标合计须为
-              100%。
-            </p>
             <div className="mt-3 space-y-3">
               {structure.objectives.map((objective, index) => (
                 <div
-                  className="rounded-[10px] border border-slate-200/80 bg-slate-50/50 p-3.5"
+                  className="relative rounded-[10px] border border-slate-200/80 bg-slate-50/50 p-3 pr-10"
                   key={`${objective.code}-${index}`}
                 >
-                  <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-slate-500">
-                      目标 {index + 1} ·{" "}
-                      {objective.sourceObjectiveCode === null
-                        ? "教师新增"
-                        : "大纲解析 / 教师审核"}
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <SourceRefs refs={objective.sourceRefs} />
-                      <button
-                        className="rounded-[6px] border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-600 transition-colors hover:border-red-200 hover:text-red-700 disabled:opacity-50"
-                        disabled={structure.objectives.length <= 1}
-                        onClick={() =>
-                          setPendingDeleteObjective({
-                            index,
-                            title: objective.title || objective.code,
-                          })
-                        }
-                        type="button"
-                      >
-                        删除
-                      </button>
-                    </div>
+                  <div className="mb-2 flex justify-end lg:absolute lg:top-3 lg:right-10 lg:mb-0">
+                    <button
+                      className="rounded-[6px] border border-red-800 bg-red-800 px-2.5 py-1 text-xs font-medium text-white transition-colors hover:bg-red-900 disabled:opacity-50"
+                      disabled={structure.objectives.length <= 1}
+                      onClick={() =>
+                        setPendingDeleteObjective({
+                          index,
+                          title: objective.title || objective.code,
+                        })
+                      }
+                      type="button"
+                    >
+                      删除
+                    </button>
                   </div>
-                  <div className="grid gap-3 sm:grid-cols-[140px_1fr_140px]">
+                  <div className="grid gap-2.5 sm:grid-cols-[150px_minmax(220px,340px)_160px] sm:justify-start">
                     <label className="space-y-1 text-xs font-medium text-slate-600">
                       <span>目标编码</span>
                       <input
@@ -895,12 +1235,12 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                       />
                     </label>
                   </div>
-                  <label className="mt-2.5 block space-y-1 text-xs font-medium text-slate-600">
+                  <label className="mt-2 block space-y-1 text-xs font-medium text-slate-600">
                     <span>目标具体说明</span>
                     <AutoResizeTextarea
                       aria-label={`目标 ${index + 1} 描述`}
-                      className={`${inputClass} min-h-24 leading-6`}
-                      minRows={3}
+                      className={`${inputClass} min-h-16 leading-6`}
+                      minRows={2}
                       value={objective.description}
                       onChange={(e) =>
                         change((d) => {
@@ -909,25 +1249,28 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                       }
                     />
                   </label>
+                  <span className="absolute top-1/2 right-3 -translate-y-1/2">
+                    <ParseStatusIcon
+                      missing={objectivePendingCount(objective) > 0}
+                    />
+                  </span>
                 </div>
               ))}
             </div>
           </div>
 
-          <div
-            className="scroll-mt-20 rounded-[10px] border border-slate-200/90 p-4"
-            id="syllabus-chapters"
-          >
+          <div className="scroll-mt-20" id="syllabus-chapters">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
               <div>
                 <h3 className="text-sm font-semibold text-slate-900">
-                  三、章节、知识点、重点与难点（{structure.chapters.length} 章）
+                  3. 章节、知识点、重点与难点
                 </h3>
-                <p className="text-muted-foreground mt-0.5 text-xs">
-                  重点 {structure.keyTopics.length} 项 · 难点{" "}
-                  {structure.difficultTopics.length} 项 · 先修关系{" "}
-                  {structure.prerequisites.length} 条
-                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <StatusBadge tone="info">
+                  共 {structure.chapters.length} 章
+                </StatusBadge>
+                <CompletionBadge pendingCount={chaptersPending} />
               </div>
             </div>
             <div className="mt-3 space-y-4">
@@ -936,12 +1279,15 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                   className="rounded-[10px] border border-slate-200/80 bg-slate-50/50 p-3.5"
                   key={`${chapter.code}-${chapterIndex}`}
                 >
-                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <div className="mb-2 flex flex-wrap items-center gap-2">
                     <span className="text-xs font-semibold text-slate-700">
                       第 {chapterIndex + 1} 章 · 共{" "}
                       {chapter.knowledgePoints.length} 个知识点
                     </span>
-                    <SourceRefs refs={chapter.sourceRefs} />
+                    <ParseStatusIcon
+                      missing={chapterPendingCount(chapter) > 0}
+                      small
+                    />
                   </div>
                   <div className="grid gap-2.5 sm:grid-cols-[120px_1fr_96px]">
                     <label className="space-y-1 text-xs font-medium text-slate-600">
@@ -989,11 +1335,10 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                   </div>
                   {chapter.knowledgePoints.length > 0 ? (
                     <div className="mt-3 overflow-hidden rounded-[8px] border border-slate-200/90 bg-white">
-                      <div className="hidden grid-cols-[120px_1fr_120px_120px] gap-2 border-b border-slate-200/80 bg-slate-50/80 px-3 py-2 text-[11px] font-semibold text-slate-500 sm:grid">
+                      <div className="hidden grid-cols-[120px_1fr_120px] gap-2 border-b border-slate-200/80 bg-slate-50/80 px-3 py-2 text-[11px] font-semibold text-slate-500 sm:grid">
                         <span>知识点编码</span>
                         <span>知识点名称</span>
                         <span>重要程度</span>
-                        <span>原文来源</span>
                       </div>
                       <div className="divide-y divide-slate-100">
                         {chapter.knowledgePoints.map((point, pointIndex) => (
@@ -1001,7 +1346,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                             className="space-y-2 p-3"
                             key={`${point.code}-${pointIndex}`}
                           >
-                            <div className="grid items-center gap-2 sm:grid-cols-[120px_1fr_120px_120px]">
+                            <div className="grid items-center gap-2 sm:grid-cols-[120px_1fr_120px]">
                               <input
                                 aria-label="知识点编码"
                                 className={inputClass}
@@ -1045,9 +1390,6 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                                 <option value="NORMAL">一般</option>
                                 <option value="EXTENDED">拓展</option>
                               </select>
-                              <div className="flex justify-start sm:justify-end">
-                                <SourceRefs refs={point.sourceRefs} />
-                              </div>
                             </div>
                             <label className="block space-y-1 text-[11px] font-medium text-slate-500">
                               <span>内容要点说明</span>
@@ -1076,41 +1418,40 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
             </div>
           </div>
 
-          <div
-            className="scroll-mt-20 rounded-[10px] border border-slate-200/90 p-4"
-            id="syllabus-practice"
-          >
+          <div className="scroll-mt-20" id="syllabus-practice">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-2.5">
               <div>
                 <h3 className="text-sm font-semibold text-slate-900">
-                  四、实践教学项目
+                  4. 实践教学项目
                 </h3>
                 <p className="text-muted-foreground mt-0.5 text-xs">
                   实验、实训与课程设计与理论章节分开审核；「关联章节编码」对应上方理论章节编码。
                 </p>
               </div>
-              <StatusBadge tone="info">
-                {structure.practiceItems.length} 项 · 共{" "}
-                {structure.practiceItems.reduce(
-                  (sum, item) => sum + (item.suggestedHours ?? 0),
-                  0,
-                )}{" "}
-                学时
-              </StatusBadge>
+              <div className="flex flex-wrap items-center gap-2">
+                <StatusBadge tone="info">
+                  {structure.practiceItems.length} 项 · 共{" "}
+                  {structure.practiceItems.reduce(
+                    (sum, item) => sum + (item.suggestedHours ?? 0),
+                    0,
+                  )}{" "}
+                  学时
+                </StatusBadge>
+                <CompletionBadge pendingCount={practicePending} />
+              </div>
             </div>
             {structure.practiceItems.length ? (
               <div className="mt-3 overflow-hidden rounded-[8px] border border-slate-200/90">
-                <div className="hidden grid-cols-[110px_1fr_92px_160px_124px] gap-2 border-b border-slate-200/80 bg-slate-50/80 px-3 py-2 text-xs font-semibold text-slate-600 sm:grid">
+                <div className="hidden grid-cols-[110px_1fr_92px_160px_24px] gap-2 border-b border-slate-200/80 bg-slate-50/80 px-3 py-2 text-xs font-semibold text-slate-600 sm:grid">
                   <span>项目编码</span>
                   <span>实践项目名称</span>
                   <span>建议学时</span>
                   <span>关联章节编码</span>
-                  <span className="text-right">原文来源</span>
                 </div>
                 <div className="divide-y divide-slate-100 bg-white">
                   {structure.practiceItems.map((item, index) => (
                     <div
-                      className="grid items-center gap-2 p-3 sm:grid-cols-[110px_1fr_92px_160px_124px]"
+                      className="grid items-center gap-2 p-3 sm:grid-cols-[110px_1fr_92px_160px_24px]"
                       key={item.code + "-" + index}
                     >
                       <input
@@ -1173,8 +1514,11 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                           })
                         }
                       />
-                      <div className="flex justify-start sm:justify-end">
-                        <SourceRefs refs={item.sourceRefs} />
+                      <div className="flex justify-center">
+                        <ParseStatusIcon
+                          missing={practiceItemPendingCount(item) > 0}
+                          small
+                        />
                       </div>
                     </div>
                   ))}
@@ -1187,31 +1531,39 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
             )}
           </div>
 
-          <div
-            className="scroll-mt-20 rounded-[10px] border border-slate-200/90 p-4"
-            id="syllabus-assessments"
-          >
-            <div className="border-b border-slate-100 pb-2.5">
-              <h3 className="text-sm font-semibold text-slate-900">
-                五、考核项目与课程目标映射
-              </h3>
-              <p className="text-muted-foreground mt-0.5 text-xs">
-                核对各考核方式的总评权重及对每个课程目标的支撑比例。
-              </p>
+          <div className="scroll-mt-20" id="syllabus-assessments">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900">
+                  5. 考核项目与课程目标映射
+                </h3>
+                <p className="text-muted-foreground mt-0.5 text-xs">
+                  核对各考核方式的总评权重及对每个课程目标的支撑比例。
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <PercentageTotalBadge
+                  label="总评权重"
+                  total={assessmentWeightTotalRounded}
+                  complete={assessmentWeightsComplete}
+                  valid={assessmentWeightValid}
+                />
+                <CompletionBadge pendingCount={assessmentPending} />
+              </div>
             </div>
             {structure.assessments.length ? (
               <div className="mt-3 overflow-hidden rounded-[8px] border border-slate-200/90">
-                <div className="hidden grid-cols-[110px_1fr_130px_104px_124px] gap-2 border-b border-slate-200/80 bg-slate-50/80 px-3 py-2 text-xs font-semibold text-slate-600 sm:grid">
+                <div className="hidden grid-cols-[110px_1fr_130px_104px_24px] gap-2 border-b border-slate-200/80 bg-slate-50/80 px-3 py-2 text-xs font-semibold text-slate-600 sm:grid">
                   <span>项目编码</span>
                   <span>考核名称</span>
                   <span>考核类别</span>
                   <span>总评权重</span>
-                  <span className="text-right">原文来源</span>
+                  <span aria-hidden="true" />
                 </div>
                 <div className="divide-y divide-slate-100 bg-white">
                   {structure.assessments.map((assessment, index) => (
                     <div
-                      className="grid items-center gap-2 p-3 sm:grid-cols-[110px_1fr_130px_104px_124px]"
+                      className="grid items-center gap-2 p-3 sm:grid-cols-[110px_1fr_130px_104px_24px]"
                       key={`${assessment.code}-${index}`}
                     >
                       <input
@@ -1272,8 +1624,11 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                           %
                         </span>
                       </div>
-                      <div className="flex justify-start sm:justify-end">
-                        <SourceRefs refs={assessment.sourceRefs} />
+                      <div className="flex justify-center">
+                        <ParseStatusIcon
+                          missing={assessmentItemPendingCount(assessment) > 0}
+                          small
+                        />
                       </div>
                     </div>
                   ))}
@@ -1468,7 +1823,13 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                             className={`border-r px-3 py-2 text-center last:border-r-0 ${Math.abs(total - 100) < 0.000001 ? "text-emerald-700" : "text-red-700"}`}
                             key={assessment.code}
                           >
-                            {total}%
+                            <span className="flex items-center justify-center gap-1">
+                              {total}%
+                              <ParseStatusIcon
+                                missing={Math.abs(total - 100) >= 0.000001}
+                                small
+                              />
+                            </span>
                           </td>
                         );
                       })}
@@ -1485,26 +1846,24 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
             ) : null}
           </div>
 
-          <div
-            className="scroll-mt-20 rounded-[10px] border border-slate-200/90 p-4"
-            id="syllabus-materials"
-          >
-            <div className="border-b border-slate-100 pb-2.5">
+          <div className="scroll-mt-20" id="syllabus-materials">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
               <h3 className="text-sm font-semibold text-slate-900">
-                六、教材与参考资料
+                6. 教材与参考资料
               </h3>
+              <CompletionBadge pendingCount={materialsPending} />
             </div>
             {structure.materials.length ? (
               <div className="mt-3 overflow-hidden rounded-[8px] border border-slate-200/90">
-                <div className="hidden grid-cols-[1fr_110px_130px] gap-2 border-b border-slate-200/80 bg-slate-50/80 px-3 py-2 text-xs font-semibold text-slate-600 sm:grid">
+                <div className="hidden grid-cols-[1fr_110px_24px] gap-2 border-b border-slate-200/80 bg-slate-50/80 px-3 py-2 text-xs font-semibold text-slate-600 sm:grid">
                   <span>教材 / 资料名称</span>
                   <span>资料类型</span>
-                  <span className="text-right">原文来源</span>
+                  <span aria-hidden="true" />
                 </div>
                 <ul className="divide-y divide-slate-100 bg-white text-sm">
                   {structure.materials.map((item) => (
                     <li
-                      className="grid items-center gap-2 p-3 sm:grid-cols-[1fr_110px_130px]"
+                      className="grid items-center gap-2 p-3 sm:grid-cols-[1fr_110px_24px]"
                       key={item.code}
                     >
                       <span className="font-medium text-slate-800">
@@ -1513,9 +1872,12 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                       <span className="inline-flex w-fit rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
                         {materialTypeLabel(item.type)}
                       </span>
-                      <div className="flex justify-start sm:justify-end">
-                        <SourceRefs refs={item.sourceRefs} />
-                      </div>
+                      <span className="flex justify-center">
+                        <ParseStatusIcon
+                          missing={materialPendingCount(item) > 0}
+                          small
+                        />
+                      </span>
                     </li>
                   ))}
                 </ul>
@@ -1542,7 +1904,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
             )}
           </div>
 
-          <div className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-slate-200/90 bg-white/95 py-3 pr-16 pl-4 shadow-[0_10px_28px_-14px_rgba(15,23,42,0.22)] backdrop-blur">
+          <div className="sticky bottom-3 z-20 mr-16 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-slate-200/90 bg-white/95 py-3 pr-4 pl-4 shadow-[0_10px_28px_-14px_rgba(15,23,42,0.22)] backdrop-blur">
             <div className="text-xs">
               {dirty ? (
                 <span className="font-medium text-amber-800">

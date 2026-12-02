@@ -1,7 +1,11 @@
 {
   "compilerOptions": {
     "target": "ES2017",
-    "lib": ["dom", "dom.iterable", "esnext"],
+    "lib": [
+      "dom",
+      "dom.iterable",
+      "esnext"
+    ],
     "allowJs": false,
     "skipLibCheck": true,
     "strict": true,
@@ -19,7 +23,9 @@
       }
     ],
     "paths": {
-      "@/*": ["./*"]
+      "@/*": [
+        "./*"
+      ]
     }
   },
   "include": [
@@ -27,7 +33,12 @@
     "**/*.tsx",
     ".data/next-verify-exams-1117/types/**/*.ts",
     ".next/types/**/*.ts",
-    "next-env.d.ts"
+    "next-env.d.ts",
+    ".data/next-development/types/**/*.ts"
   ],
-  "exclude": ["node_modules", "tmp", "scripts/preview-ui.ts"]
+  "exclude": [
+    "node_modules",
+    "tmp",
+    "scripts/preview-ui.ts"
+  ]
 }

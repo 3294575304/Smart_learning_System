@@ -1,0 +1,86 @@
+/* 全项目的卡片、面板、搜索/选择栏和交互按钮统一使用轻圆角。 */
+body
+  :is(
+    main,
+    section,
+    article,
+    header,
+    div,
+    dl,
+    figure,
+    aside,
+    details,
+    form,
+    fieldset,
+    ul,
+    ol,
+    li,
+    nav,
+    p,
+    blockquote
+  )[class*="rounded-"]:is(
+    [class*="border"],
+    [class*="shadow"],
+    [class*="bg-"][class*="p-"]
+  ),
+body
+  :is(
+    main,
+    section,
+    article,
+    header,
+    div,
+    dl,
+    figure,
+    aside,
+    details,
+    form,
+    fieldset,
+    ul,
+    ol,
+    li,
+    nav,
+    p,
+    blockquote,
+    a,
+    button
+  ):is(
+    [class*="card"],
+    [class*="Card"],
+    [class*="panel"],
+    [class*="Panel"],
+    [class*="tile"],
+    [class*="Tile"],
+    [class*="shortcut"],
+    [class*="metric"],
+    [class*="toolbar"],
+    [class*="search"],
+    [class*="Search"],
+    [class*="select"],
+    [class*="Select"],
+    [class*="button"],
+    [class*="Button"],
+    [class*="btn"],
+    [class*="Btn"],
+    [class*="popover"],
+    [class*="toast"],
+    [class*="hero"],
+    [class*="fbar"],
+    [class*="catalog"],
+    [class*="scope"],
+    [class*="rows"],
+    [class*="spotlight"],
+    [class*="workspace"]
+  ):where(:not(.workspace-back-to-top)),
+body
+  :is(
+    button,
+    select,
+    textarea,
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(
+        [type="color"]
+      ):not([type="file"]),
+    a[class*="rounded-"][class*="border"]
+  ):where(:not(.workspace-back-to-top)) {
+  border-radius: 4px !important;
+}

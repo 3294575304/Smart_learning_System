@@ -1,6 +1,6 @@
-import { TextDecoder } from "node:util";
 import { inflateRawSync } from "node:zlib";
 
+import { decodeCsvBuffer } from "@/lib/csv-encoding";
 import type { StudentRosterExtension } from "@/services/course-files/config";
 import { StudentImportOperationError } from "@/services/student-imports/errors";
 
@@ -203,12 +203,15 @@ function extractAllXmlTexts(content: string, tagName: string): string[] {
   return values;
 }
 
-function decodeUtf8(data: Buffer): string {
-  try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(data);
-  } catch {
-    throw new StudentImportOperationError("CSV 文件必须使用 UTF-8 编码。", 400);
+function decodeCsvText(data: Buffer): string {
+  const text = decodeCsvBuffer(data);
+  if (text === null) {
+    throw new StudentImportOperationError(
+      "CSV 文件编码无法识别，请另存为 UTF-8 或 GBK 编码后重试。",
+      400,
+    );
   }
+  return text;
 }
 
 function csvCell(
@@ -232,7 +235,7 @@ function parseCsvWorkbook(data: Buffer): ParsedSpreadsheetWorkbook {
     throw new StudentImportOperationError("CSV 文件不能包含二进制内容。", 400);
   }
 
-  const text = decodeUtf8(data).replace(/^\uFEFF/u, "");
+  const text = decodeCsvText(data);
   const rows: ParsedSpreadsheetRow[] = [];
   let currentField = "";
   let currentCells: string[] = [];

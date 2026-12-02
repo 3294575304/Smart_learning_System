@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { requestApi } from "@/components/courses/request-api";
+import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
 
 interface Reflection {
   id: string;
@@ -132,6 +133,9 @@ export function SelfReflectionPanel({
             className="min-h-28 w-full rounded-md border p-3 text-sm"
             value={text}
             onChange={(e) => setText(e.target.value)}
+            onKeyDown={(event) =>
+              completePlaceholderExampleOnTab(event, setText)
+            }
             placeholder="例如：我想复习循环结构，先做 5 道基础题；嵌套循环总容易写错。"
           />
           {error ? <p className="text-sm text-red-700">{error}</p> : null}

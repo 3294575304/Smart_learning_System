@@ -65,7 +65,7 @@ export function KnowledgeGraphDirectory({
   return (
     <nav
       aria-label="按章节查找知识点"
-      className="min-w-0 rounded-xl bg-slate-50/70 p-3"
+      className="h-full min-w-0 rounded-xl bg-slate-50/70 p-3"
     >
       <h4 className="font-medium">节点目录</h4>
       <p className="mt-1 text-xs leading-5 text-gray-500">

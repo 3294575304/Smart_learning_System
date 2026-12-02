@@ -4,15 +4,6 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import WordExtractor from "word-extractor";
-import BufferReader from "word-extractor/lib/buffer-reader.js";
-import OleCompoundDoc from "word-extractor/lib/ole-compound-doc.js";
-import {
-  getDocument,
-  GlobalWorkerOptions,
-} from "pdfjs-dist/legacy/build/pdf.mjs";
-
-import { extractDocxText } from "@/services/question-import/docx-extractor";
 import { QuestionImportError } from "@/services/question-import/errors";
 import type { QuestionImportFormat } from "@/services/question-import/types";
 
@@ -83,6 +74,11 @@ async function readStream(stream: NodeJS.ReadableStream): Promise<Buffer> {
 }
 
 async function extractHtmlFromOleWord(buffer: Buffer): Promise<string> {
+  const [{ default: BufferReader }, { default: OleCompoundDoc }] =
+    await Promise.all([
+      import("word-extractor/lib/buffer-reader.js"),
+      import("word-extractor/lib/ole-compound-doc.js"),
+    ]);
   const reader = new BufferReader(buffer);
   await reader.open();
   try {
@@ -102,11 +98,16 @@ async function extractHtmlFromOleWord(buffer: Buffer): Promise<string> {
 
 async function extractWordText(buffer: Buffer, format: "DOC" | "DOCX") {
   try {
-    const text = normalizeText(
+    const extractedText =
       format === "DOCX"
-        ? await extractDocxText(buffer)
-        : (await new WordExtractor().extract(buffer)).getBody(),
-    );
+        ? await import("@/services/question-import/docx-extractor").then(
+            ({ extractDocxText }) => extractDocxText(buffer),
+          )
+        : await import("word-extractor").then(
+            async ({ default: WordExtractor }) =>
+              (await new WordExtractor().extract(buffer)).getBody(),
+          );
+    const text = normalizeText(extractedText);
     if (text.length >= 10) return text;
   } catch (error: unknown) {
     if (format !== "DOC") throw error;
@@ -122,6 +123,8 @@ async function extractWordText(buffer: Buffer, format: "DOC" | "DOCX") {
 }
 
 async function extractPdfText(buffer: Buffer): Promise<string> {
+  const { getDocument, GlobalWorkerOptions } =
+    await import("pdfjs-dist/legacy/build/pdf.mjs");
   GlobalWorkerOptions.workerSrc = pathToFileURL(
     path.join(
       process.cwd(),

@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["@napi-rs/canvas"],
+  serverExternalPackages: ["@napi-rs/canvas", "pdfjs-dist", "word-extractor"],
   // 容器化部署需要自包含产物；本地 next start 仍然可用。
   output: "standalone",
   distDir: process.env.NEXT_DIST_DIR?.trim() || ".next",

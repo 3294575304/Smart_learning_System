@@ -221,18 +221,6 @@ export function headerIssues(
       continue;
     }
 
-    if (column.hasFormula) {
-      issues.push({
-        level: "error",
-        code: "FORMULA_HEADER_CELL",
-        message: `${column.columnName} 列表头包含公式，请改为静态文本。`,
-        field: "header",
-        sourceHeader: column.header,
-        sourceColumnIndex: column.columnIndex,
-        sourceColumnName: column.columnName,
-      });
-    }
-
     const existing = normalizedHeaderCounts.get(column.normalizedHeader) ?? [];
     existing.push(column);
     normalizedHeaderCounts.set(column.normalizedHeader, existing);
@@ -326,6 +314,25 @@ export function resolveStudentImportMappings(
       usedColumns.add(candidate.sourceColumnIndex);
       mappings.push(mappingFromCandidate(candidate, true));
     }
+  }
+
+  const mappedColumnIndexes = new Set(
+    mappings.map((mapping) => mapping.sourceColumnIndex),
+  );
+  for (const column of sourceColumns) {
+    if (!column.hasFormula || !mappedColumnIndexes.has(column.columnIndex)) {
+      continue;
+    }
+
+    issues.push({
+      level: "error",
+      code: "FORMULA_HEADER_CELL",
+      message: `${column.columnName} 列表头包含公式，请改为静态文本。`,
+      field: "header",
+      sourceHeader: column.header,
+      sourceColumnIndex: column.columnIndex,
+      sourceColumnName: column.columnName,
+    });
   }
 
   const mappedFields = new Set(mappings.map((mapping) => mapping.field));

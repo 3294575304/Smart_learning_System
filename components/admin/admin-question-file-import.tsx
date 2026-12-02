@@ -17,6 +17,7 @@ import Link from "next/link";
 import { useMemo, useRef, useState, type DragEvent } from "react";
 
 import { requestAdminApi } from "@/components/admin/request-api";
+import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
 import type {
   QuestionImportCourseOption,
   QuestionImportObjectiveCourse,
@@ -881,6 +882,21 @@ export function QuestionFileImport({
                           disabled={busy}
                           defaultValue={
                             question.objectiveCodes?.join("，") ?? ""
+                          }
+                          onKeyDown={(event) =>
+                            completePlaceholderExampleOnTab(
+                              event,
+                              (example) => {
+                                event.currentTarget.value = example;
+                                const objectiveCodes = example
+                                  .split(/[、，,;；\s]+/u)
+                                  .filter(Boolean);
+                                updateQuestion(question.rowKey, (current) => ({
+                                  ...current,
+                                  objectiveCodes,
+                                }));
+                              },
+                            )
                           }
                           onChange={(event) => {
                             const objectiveCodes = event.target.value

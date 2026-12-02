@@ -154,6 +154,9 @@ body {
 html {
   scroll-padding-top: 5rem;
 }
+html:has([data-roster-import-preview]) {
+  scrollbar-gutter: stable;
+}
 .workspace-page {
   --panel-padding: 1.5rem;
 }

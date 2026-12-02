@@ -157,7 +157,7 @@ export function CourseSyllabusCard({ courseId }: { courseId: string }) {
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-base font-semibold text-slate-900">
-              1. 教学大纲原文件
+              一、教学大纲原文件
             </h2>
             {syllabus ? (
               <StatusBadge tone="success">已上传</StatusBadge>

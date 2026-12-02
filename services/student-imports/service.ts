@@ -743,6 +743,23 @@ function normalizeCourseNo(value: string): string {
   return normalizeFieldValue(value).toUpperCase();
 }
 
+function numericStudentNoAsText(cell: ParsedSpreadsheetCell): string | null {
+  if (cell.type !== "number" || cell.hasFormula) return null;
+
+  const rawValue = cell.rawValue.trim();
+  if (!/^[+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/iu.test(rawValue)) {
+    return null;
+  }
+
+  if (!/[.e]/iu.test(rawValue) && /^0\d/u.test(rawValue)) return null;
+
+  const numericValue = Number(rawValue);
+  if (!Number.isSafeInteger(numericValue) || numericValue < 0) return null;
+
+  const textValue = String(numericValue);
+  return /^\d{1,15}$/u.test(textValue) ? textValue : null;
+}
+
 function storageText(
   value: string | undefined,
   field: keyof typeof MAX_STORED_FIELD_LENGTHS,
@@ -799,8 +816,13 @@ function buildMappedValues(
   const rowCells = cellByColumn(row);
   const values: Partial<Record<StudentImportField, string>> = {};
   for (const mapping of mappings) {
+    const cell = mappedCell(rowCells, mapping);
+    const numericStudentNo =
+      mapping.field === "studentNo" && cell?.type === "number"
+        ? numericStudentNoAsText(cell)
+        : null;
     values[mapping.field] = normalizeFieldValue(
-      mappedCell(rowCells, mapping)?.value ?? "",
+      numericStudentNo ?? cell?.value ?? "",
     );
   }
   return values;
@@ -814,7 +836,7 @@ function rowFormulaIssues(
     mappings.map((mapping) => [mapping.sourceColumnIndex, mapping]),
   );
   return row.cells
-    .filter((cell) => cell.hasFormula)
+    .filter((cell) => cell.hasFormula && mappingByColumn.has(cell.columnIndex))
     .map((cell) => {
       const mapping = mappingByColumn.get(cell.columnIndex);
       return issue(
@@ -897,13 +919,49 @@ function validateMappedValues(
     if (
       mapping.field === "studentNo" &&
       value &&
-      (cell?.type === "number" || SCIENTIFIC_NOTATION_PATTERN.test(value))
+      cell?.type === "number" &&
+      !cell.hasFormula
+    ) {
+      const convertedValue = numericStudentNoAsText(cell);
+      if (convertedValue) {
+        issues.push(
+          issue(
+            "warning",
+            "STUDENT_NO_NUMERIC_CONVERTED",
+            "学号单元格以数值保存，已按当前整数转为文本；如果原学号有前导 0 或超过 15 位，请改为文本后重新上传。",
+            {
+              field: "studentNo",
+              sourceHeader: mapping.sourceHeader,
+              sourceColumnIndex: mapping.sourceColumnIndex,
+              sourceColumnName: mapping.sourceColumnName,
+            },
+          ),
+        );
+      } else {
+        issues.push(
+          issue(
+            "error",
+            "STUDENT_NO_NOT_TEXT",
+            "数值型学号无法无损转换为文本，请将学号列设为文本后重新上传。",
+            {
+              field: "studentNo",
+              sourceHeader: mapping.sourceHeader,
+              sourceColumnIndex: mapping.sourceColumnIndex,
+              sourceColumnName: mapping.sourceColumnName,
+            },
+          ),
+        );
+      }
+    } else if (
+      mapping.field === "studentNo" &&
+      value &&
+      SCIENTIFIC_NOTATION_PATTERN.test(value)
     ) {
       issues.push(
         issue(
           "error",
           "STUDENT_NO_NOT_TEXT",
-          "学号必须按文本读取，不能使用数字或科学计数法。",
+          "文本型学号不能使用科学计数法，请改为完整学号文本。",
           {
             field: "studentNo",
             sourceHeader: mapping.sourceHeader,
@@ -1462,8 +1520,12 @@ function batchIssuesForPreview(
   headerRow: ParsedSpreadsheetRow,
   mappingIssues: readonly StudentImportIssue[],
   dataRows: readonly PreparedPreviewRow[],
+  mappings: readonly StudentImportFieldMapping[],
 ): StudentImportIssue[] {
   const issues = [...mappingIssues];
+  const mappedColumnIndexes = new Set(
+    mappings.map((mapping) => mapping.sourceColumnIndex),
+  );
   if (
     sheet.mergedRanges.some(
       (range) =>
@@ -1481,7 +1543,11 @@ function batchIssuesForPreview(
     );
   }
 
-  if (headerRow.cells.some((cell) => cell.hasFormula)) {
+  if (
+    headerRow.cells.some(
+      (cell) => cell.hasFormula && mappedColumnIndexes.has(cell.columnIndex),
+    )
+  ) {
     issues.push(
       issue(
         "error",
@@ -1769,6 +1835,8 @@ function executionRowResultFromRecord(
   return {
     rowNumber: row.rowNumber,
     status: row.executionStatus,
+    studentNo: row.studentNo,
+    studentName: row.studentName,
     action: executionActionForRow(row),
     errorCode: row.errorCode,
   };
@@ -1861,6 +1929,23 @@ async function getPreviewPageByBatchRecord(
   const totalRows = await prisma.studentImportRow.count({
     where: { batchId: batch.id },
   });
+  page = Math.min(page, Math.max(1, Math.ceil(totalRows / pageSize)));
+  const firstError =
+    batch.invalidRows + batch.duplicateRows > 0
+      ? await prisma.studentImportRow.findFirst({
+          where: {
+            batchId: batch.id,
+            previewStatus: { in: ["INVALID", "DUPLICATE"] },
+          },
+          orderBy: { rowNumber: "asc" },
+          select: { rowNumber: true },
+        })
+      : null;
+  const precedingRows = firstError
+    ? await prisma.studentImportRow.count({
+        where: { batchId: batch.id, rowNumber: { lt: firstError.rowNumber } },
+      })
+    : 0;
   const rows = await prisma.studentImportRow.findMany({
     where: { batchId: batch.id },
     select: rowSelect,
@@ -1871,6 +1956,9 @@ async function getPreviewPageByBatchRecord(
 
   return {
     batch: batchViewFromRecord(batch),
+    firstError: firstError
+      ? { ...firstError, page: Math.floor(precedingRows / pageSize) + 1 }
+      : undefined,
     pagination: {
       page,
       pageSize,
@@ -2808,8 +2896,16 @@ export async function previewTeacherStudentImportFromFile(
     sourceColumns,
     input.fieldMappings,
   );
+  const excluded = new Set(input.excludedRowNumbers);
+  const remainingSheet = {
+    ...sheet,
+    rows: sheet.rows.filter(
+      (row) =>
+        row.rowNumber <= headerRow.rowNumber || !excluded.has(row.rowNumber),
+    ),
+  };
   const rowsBeforeMatches = prepareRows(
-    sheet,
+    remainingSheet,
     headerRow,
     mappingResolution.fieldMappings,
     target,
@@ -2836,6 +2932,7 @@ export async function previewTeacherStudentImportFromFile(
     headerRow,
     mappingResolution.issues,
     matchedRows,
+    mappingResolution.fieldMappings,
   );
   if (batchIssues.some((rowIssue) => rowIssue.level === "error")) {
     summary.canImport = false;
@@ -2848,6 +2945,17 @@ export async function previewTeacherStudentImportFromFile(
     mappings: mappingResolution.fieldMappings,
   });
   const latestFileVersionId = await currentLatestFileVersionId(file);
+  if (latestFileVersionId !== file.id) {
+    batchIssues.push(
+      issue(
+        "error",
+        "STALE_SOURCE_FILE_VERSION",
+        "所选名单已不是当前最新版本，请返回版本列表选择“最新”文件后重新预览。",
+        { field: "sheet" },
+      ),
+    );
+    summary.canImport = false;
+  }
   const confirmed = input.confirmMapping && summary.canImport;
   const contentHash = sha256Text(
     stableJson({
@@ -2871,7 +2979,10 @@ export async function previewTeacherStudentImportFromFile(
     now,
     confirmed,
   });
-  const idempotencyKey = `student-roster-preview:${file.id}:${mappingHash}`;
+  const selectionHash = excluded.size
+    ? sha256Text(stableJson([mappingHash, [...excluded].sort((a, b) => a - b)]))
+    : mappingHash;
+  const idempotencyKey = `student-roster-preview:${file.id}:${selectionHash}`;
   const previewSummary = inputJsonObject({
     version: 1,
     summary,
@@ -2988,13 +3099,16 @@ export async function previewTeacherStudentImportFromFile(
           ? "确认学生名单导入字段映射"
           : "生成学生名单导入预览",
         beforeData: null,
-        afterData: summarySnapshot({
-          batchId: saved.id,
-          file,
-          mappingConfig,
-          summary,
-          batchIssues,
-        }),
+        afterData: {
+          ...summarySnapshot({
+            batchId: saved.id,
+            file,
+            mappingConfig,
+            summary,
+            batchIssues,
+          }),
+          excludedRowNumbers: [...excluded],
+        },
         context,
       });
     }

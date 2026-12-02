@@ -58,11 +58,11 @@ export default async function TeacherClassroomPage({
   const returnOrigin = resolveTeacherReturnOrigin(raw);
 
   try {
-    const [classroom, bindableCourses] = await Promise.all([
+    const [classroom, bindableCourses, roster] = await Promise.all([
       getTeacherClassroom(teacher.id, parsedId.data, pageQuery.data.page),
       listTeacherBindableCourses(teacher.id),
+      listTeacherClassroomRoster(teacher.id, parsedId.data),
     ]);
-    const roster = await listTeacherClassroomRoster(teacher.id, classroom.id);
     const rawCourse = classroom.course;
     const isCourseArchived = rawCourse?.status === "ARCHIVED";
     const activeLinkedCourse =

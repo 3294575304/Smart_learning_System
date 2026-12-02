@@ -54,6 +54,10 @@ export const studentImportPreviewRequestSchema = z
       .max(100, "表头行号不能超过 100")
       .optional(),
     fieldMappings: studentImportManualMappingsSchema,
+    excludedRowNumbers: z
+      .array(z.number().int().min(1).max(1048576))
+      .max(10000)
+      .optional(),
     confirmMapping: z.boolean().default(false),
     page: pageSchema,
     pageSize: pageSizeSchema,

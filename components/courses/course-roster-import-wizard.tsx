@@ -11,16 +11,15 @@ import {
   FileSpreadsheet,
   RefreshCw,
   ShieldAlert,
-  Upload,
   UsersRound,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { requestApi } from "@/components/courses/request-api";
 import { RosterImportMappingForm } from "@/components/courses/roster-import-mapping-form";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FileDropzone } from "@/components/ui/file-dropzone";
 import {
-  BATCH_STATUS_LABELS,
   EXECUTION_ACTION_LABELS,
   PREVIEW_STATUS_LABELS,
   PREVIEW_STATUS_STYLES,
@@ -229,7 +228,11 @@ function PreviewSummary({ preview }: { preview: StudentImportPreviewPage }) {
 function BatchIssues({ preview }: { preview: StudentImportPreviewPage }) {
   if (preview.batch.batchIssues.length === 0) return null;
   return (
-    <section className="rounded-lg border border-amber-200 bg-amber-50 p-4">
+    <section
+      data-roster-batch-issues
+      tabIndex={-1}
+      className="rounded-lg border border-amber-200 bg-amber-50 p-4"
+    >
       <h3 className="text-sm font-semibold text-amber-950">批次校验信息</h3>
       <ul className="mt-3 space-y-2">
         {preview.batch.batchIssues.map((issue, index) => (
@@ -245,10 +248,27 @@ function BatchIssues({ preview }: { preview: StudentImportPreviewPage }) {
   );
 }
 
-function PreviewRowsTable({ preview }: { preview: StudentImportPreviewPage }) {
+function PreviewRowsTable({
+  preview,
+  onRemove,
+  busy,
+}: {
+  preview: StudentImportPreviewPage;
+  onRemove: (rowNumber: number) => void;
+  busy: boolean;
+}) {
   return (
     <div className="overflow-x-auto rounded-lg border">
-      <table className="w-full min-w-[980px] text-left text-sm">
+      <table className="w-full min-w-[980px] table-fixed text-left text-sm">
+        <colgroup>
+          <col className="w-[8%]" />
+          <col className="w-[14%]" />
+          <col className="w-[18%]" />
+          <col className="w-[11%]" />
+          <col className="w-[20%]" />
+          <col className="w-[21%]" />
+          <col className="w-[8%]" />
+        </colgroup>
         <thead className="bg-sky-50/70 text-xs text-gray-600">
           <tr>
             <th className="px-4 py-3 font-medium">行号</th>
@@ -257,11 +277,12 @@ function PreviewRowsTable({ preview }: { preview: StudentImportPreviewPage }) {
             <th className="px-4 py-3 font-medium">名单班级</th>
             <th className="px-4 py-3 font-medium">判定</th>
             <th className="px-4 py-3 font-medium">校验信息</th>
+            <th className="px-4 py-3 font-medium">操作</th>
           </tr>
         </thead>
         <tbody className="divide-y">
           {preview.rows.map((row) => (
-            <tr key={row.rowNumber}>
+            <tr key={row.rowNumber} data-roster-row={row.rowNumber}>
               <td className="px-4 py-3 text-gray-600">{row.rowNumber}</td>
               <td className="px-4 py-3 font-mono text-xs">
                 {row.studentNo || "—"}
@@ -281,7 +302,7 @@ function PreviewRowsTable({ preview }: { preview: StudentImportPreviewPage }) {
                 {row.issues.length === 0 ? (
                   <span className="text-emerald-700">校验通过</span>
                 ) : (
-                  <details className="max-w-[360px]">
+                  <details className="block w-full max-w-[360px] min-w-0">
                     <summary className="cursor-pointer font-medium text-gray-700">
                       {
                         row.issues.filter((issue) => issue.level === "error")
@@ -294,7 +315,7 @@ function PreviewRowsTable({ preview }: { preview: StudentImportPreviewPage }) {
                       }{" "}
                       个提醒
                     </summary>
-                    <ul className="mt-2 space-y-2 rounded-md bg-sky-50/70 p-3 text-xs">
+                    <ul className="mt-2 w-full min-w-0 space-y-2 rounded-md bg-sky-50/70 p-3 text-xs">
                       {row.issues.map((issue, index) => (
                         <li
                           className="break-words"
@@ -316,6 +337,17 @@ function PreviewRowsTable({ preview }: { preview: StudentImportPreviewPage }) {
                   </details>
                 )}
               </td>
+              <td className="px-4 py-3">
+                <button
+                  type="button"
+                  disabled={busy}
+                  aria-label={`删除第 ${row.rowNumber} 行`}
+                  onClick={() => onRemove(row.rowNumber)}
+                  className="text-red-700 underline-offset-2 hover:underline disabled:opacity-50"
+                >
+                  删除
+                </button>
+              </td>
             </tr>
           ))}
         </tbody>
@@ -324,14 +356,7 @@ function PreviewRowsTable({ preview }: { preview: StudentImportPreviewPage }) {
   );
 }
 
-function ResultRows({
-  result,
-  preview,
-}: {
-  result: StudentImportExecutionResult;
-  preview: StudentImportPreviewPage;
-}) {
-  const previewRows = new Map(preview.rows.map((row) => [row.rowNumber, row]));
+function ResultRows({ result }: { result: StudentImportExecutionResult }) {
   return (
     <div className="overflow-x-auto rounded-lg border">
       <table className="w-full min-w-[760px] text-left text-sm">
@@ -346,14 +371,13 @@ function ResultRows({
         </thead>
         <tbody className="divide-y">
           {result.rows.map((row) => {
-            const source = previewRows.get(row.rowNumber);
             return (
               <tr key={row.rowNumber}>
                 <td className="px-4 py-3 text-gray-600">{row.rowNumber}</td>
                 <td className="px-4 py-3 font-mono text-xs">
-                  {source?.studentNo || "—"}
+                  {row.studentNo || "—"}
                 </td>
-                <td className="px-4 py-3">{source?.studentName || "—"}</td>
+                <td className="px-4 py-3">{row.studentName || "—"}</td>
                 <td className="px-4 py-3 font-medium">
                   {EXECUTION_ACTION_LABELS[row.action]}
                 </td>
@@ -371,25 +395,19 @@ function ResultRows({
 
 export function CourseRosterImportWizard({
   courseId,
-  courseName,
-  courseNo,
-  term,
   linkedClassrooms,
   initialClassroomId,
   lockedClassroomId,
   onContinue,
 }: {
   courseId: string;
-  courseName: string;
-  courseNo: string;
-  term: string;
   linkedClassrooms: TeacherCourseClassroomView[];
   initialClassroomId?: string;
   lockedClassroomId?: string;
   onContinue?: () => void;
 }) {
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [currentStep, setCurrentStep] = useState(1);
+  const resultOverviewRef = useRef<HTMLDivElement>(null);
   const [files, setFiles] = useState<CourseFileVersionClientView[]>([]);
   const [selectedFileId, setSelectedFileId] = useState("");
   const [selectedClassroomId, setSelectedClassroomId] = useState(
@@ -402,26 +420,34 @@ export function CourseRosterImportWizard({
   const [isUploading, setIsUploading] = useState(false);
   const [isPreviewing, setIsPreviewing] = useState(false);
   const [isExecuting, setIsExecuting] = useState(false);
+  const [confirmImportOpen, setConfirmImportOpen] = useState(false);
+  const [excludedRows, setExcludedRows] = useState<number[]>([]);
+  const [rowToRemove, setRowToRemove] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
-  const loadFiles = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
-    const result = await requestApi<CourseFileVersionClientView[]>(
-      `/api/teacher/courses/${courseId}/files/student-roster`,
-    );
-    setIsLoading(false);
-    if (!result.success) {
-      setError(result.error);
-      return;
-    }
-    setFiles(result.data);
-    setSelectedFileId(
-      (current) =>
-        current || (lockedClassroomId ? "" : result.data[0]?.id || ""),
-    );
-  }, [courseId, lockedClassroomId]);
+  const loadFiles = useCallback(
+    async (preferLatest = false) => {
+      setIsLoading(true);
+      setError(null);
+      const result = await requestApi<CourseFileVersionClientView[]>(
+        `/api/teacher/courses/${courseId}/files/student-roster`,
+      );
+      setIsLoading(false);
+      if (!result.success) {
+        setError(result.error);
+        return false;
+      }
+      setFiles(result.data);
+      setSelectedFileId((current) =>
+        preferLatest
+          ? result.data[0]?.id || ""
+          : current || (lockedClassroomId ? "" : result.data[0]?.id || ""),
+      );
+      return true;
+    },
+    [courseId, lockedClassroomId],
+  );
 
   useEffect(() => {
     void loadFiles();
@@ -433,9 +459,19 @@ export function CourseRosterImportWizard({
     ) ?? null;
 
   function resetDownstreamState() {
+    setExcludedRows([]);
     setPreview(null);
     setExecution(null);
     setMessage(null);
+  }
+
+  async function returnToLatestFileVersion() {
+    setCurrentStep(1);
+    resetDownstreamState();
+    const refreshed = await loadFiles(true);
+    if (refreshed) {
+      setMessage("已选择最新名单版本，请重新预览后再导入。");
+    }
   }
 
   async function uploadRoster(file: File) {
@@ -507,6 +543,7 @@ export function CourseRosterImportWizard({
         body: JSON.stringify({
           classroomId: selectedClassroomId,
           fieldMappings: data.fieldMappings,
+          excludedRowNumbers: excludedRows,
           confirmMapping: true,
           page: 1,
           pageSize: 100,
@@ -520,6 +557,63 @@ export function CourseRosterImportWizard({
     }
     setPreview(result.data);
     setCurrentStep(3);
+  }
+
+  async function removePreviewRow() {
+    if (!preview || rowToRemove === null || isPreviewing) return;
+    const nextExcludedRows = [...excludedRows, rowToRemove];
+    const config = preview.batch.mappingConfig;
+    setIsPreviewing(true);
+    setError(null);
+    const result = await requestApi<StudentImportPreviewPage>(
+      `/api/teacher/course-files/${preview.batch.sourceFileVersionId}/student-import-preview`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          classroomId: selectedClassroomId,
+          sheetName: config.sourceSheetName,
+          headerRowNumber: config.headerRowNumber,
+          fieldMappings: Object.fromEntries(
+            config.fieldMappings.map((mapping) => [
+              mapping.field,
+              mapping.sourceColumnIndex,
+            ]),
+          ),
+          excludedRowNumbers: nextExcludedRows,
+          confirmMapping: true,
+          page: preview.pagination.page,
+          pageSize: preview.pagination.pageSize,
+        }),
+      },
+    );
+    setIsPreviewing(false);
+    setRowToRemove(null);
+    if (!result.success) {
+      setError(result.error);
+      return;
+    }
+    setExcludedRows(nextExcludedRows);
+    setPreview(result.data);
+    setMessage(`已从本次导入移除第 ${rowToRemove} 行。`);
+  }
+
+  async function locateFirstError() {
+    const firstError = preview?.firstError;
+    if (!firstError || !preview) return;
+    if (firstError.page !== preview.pagination.page) {
+      await changePreviewPage(firstError.page);
+    }
+    requestAnimationFrame(() => {
+      const row = document.querySelector(
+        `[data-roster-row="${firstError.rowNumber}"]`,
+      );
+      const details = row?.querySelector("details");
+      if (!details) return;
+      details.open = true;
+      details.querySelector("summary")?.focus({ preventScroll: true });
+      details.scrollIntoView({ block: "center" });
+    });
   }
 
   async function changePreviewPage(page: number) {
@@ -538,14 +632,14 @@ export function CourseRosterImportWizard({
   }
 
   async function executeImport() {
-    if (!preview || !preview.batch.summary.canImport) return;
+    if (!preview || isExecuting || isPreviewing) return;
+    const alreadyImported = preview.batch.status === "SUCCEEDED";
     if (
-      !window.confirm(
-        `确认将本次预览的有效名单行导入“${selectedClassroom?.name ?? "目标班级"}”吗？将新增 ${preview.batch.summary.newUserRows} 个待认领身份、匹配 ${preview.batch.summary.existingUserRows} 个已有账号。`,
-      )
-    ) {
+      !alreadyImported &&
+      (!preview.batch.summary.canImport || preview.batch.status !== "CONFIRMED")
+    )
       return;
-    }
+    setConfirmImportOpen(false);
     setCurrentStep(4);
     setIsExecuting(true);
     setError(null);
@@ -556,37 +650,44 @@ export function CourseRosterImportWizard({
     );
     setIsExecuting(false);
     if (!result.success) {
+      if (
+        result.error === "学生名单预览已不是当前文件版本，请重新预览后再导入。"
+      ) {
+        await returnToLatestFileVersion();
+        return;
+      }
       setError(result.error);
       return;
     }
     setExecution(result.data);
-    setMessage("正式导入完成。新学生可使用名单中的学号和姓名认领账号。");
+    setMessage(
+      alreadyImported
+        ? "已载入本批次的导入结果。"
+        : "正式导入完成。新学生可使用名单中的学号和姓名认领账号。",
+    );
   }
 
   const blockingReason = preview
-    ? previewBlockingReason(preview.batch.summary)
+    ? (previewBlockingReason(preview.batch.summary) ??
+      (preview.batch.status === "PROCESSING"
+        ? "本批次正在导入，请稍后重新预览查看状态。"
+        : preview.batch.status !== "CONFIRMED" &&
+            preview.batch.status !== "SUCCEEDED"
+          ? "本批次尚未确认，请调整字段映射并重新预览。"
+          : null))
     : null;
+  const staleSourceFile = Boolean(
+    preview?.batch.batchIssues.some(
+      (batchIssue) => batchIssue.code === "STALE_SOURCE_FILE_VERSION",
+    ),
+  );
 
   return (
-    <div className="space-y-6">
+    <div
+      className="space-y-6"
+      data-roster-import-preview={currentStep === 3 ? "true" : undefined}
+    >
       <WizardSteps currentStep={currentStep} />
-
-      <section className="rounded-xl border bg-white p-5">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <p className="text-muted-foreground text-xs">当前课程</p>
-            <h2 className="mt-1 font-semibold">{courseName}</h2>
-            <p className="text-muted-foreground mt-1 text-sm">
-              课程号 {courseNo} · 学期 {term}
-            </p>
-          </div>
-          {preview ? (
-            <span className="rounded-full bg-sky-100/70 px-3 py-1 text-xs text-gray-700">
-              批次状态：{BATCH_STATUS_LABELS[preview.batch.status]}
-            </span>
-          ) : null}
-        </div>
-      </section>
 
       {error ? (
         <div
@@ -631,31 +732,6 @@ export function CourseRosterImportWizard({
                 CSV。学号始终按文本读取。
               </p>
             </div>
-            <button
-              className="inline-flex items-center justify-center gap-2 rounded-md border bg-white px-4 py-2 text-sm font-medium hover:bg-sky-50/70 disabled:opacity-60"
-              disabled={isUploading}
-              onClick={() => fileInputRef.current?.click()}
-              type="button"
-            >
-              {isUploading ? (
-                <RefreshCw className="h-4 w-4 animate-spin" />
-              ) : (
-                <Upload className="h-4 w-4" />
-              )}
-              {isUploading ? "正在上传" : "上传新版本"}
-            </button>
-            <input
-              accept={ACCEPTED_ROSTER_TYPES}
-              className="sr-only"
-              disabled={isUploading}
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                event.target.value = "";
-                if (file) void uploadRoster(file);
-              }}
-              ref={fileInputRef}
-              type="file"
-            />
           </div>
 
           {linkedClassrooms.length === 0 ? (
@@ -784,6 +860,34 @@ export function CourseRosterImportWizard({
               <div>
                 <p className="font-semibold">暂不能正式导入</p>
                 <p className="mt-1">{blockingReason}</p>
+                {preview.firstError ? (
+                  <button
+                    type="button"
+                    disabled={isPreviewing}
+                    onClick={() => void locateFirstError()}
+                    className="mt-2 font-medium underline underline-offset-2 disabled:opacity-50"
+                  >
+                    定位错误
+                  </button>
+                ) : null}
+                {preview.batch.batchIssues.length > 0 ? (
+                  <button
+                    type="button"
+                    className="mt-2 ml-3 font-medium underline underline-offset-2"
+                    onClick={(event) => {
+                      const section = event.currentTarget.closest(
+                        "[data-roster-import-preview]",
+                      );
+                      const issues = section?.querySelector<HTMLElement>(
+                        "[data-roster-batch-issues]",
+                      );
+                      issues?.focus({ preventScroll: true });
+                      issues?.scrollIntoView({ block: "center" });
+                    }}
+                  >
+                    查看批次问题
+                  </button>
+                ) : null}
               </div>
             </div>
           ) : (
@@ -797,7 +901,17 @@ export function CourseRosterImportWizard({
               </div>
             </div>
           )}
-          <PreviewRowsTable preview={preview} />
+          {preview.rows.length ? (
+            <PreviewRowsTable
+              preview={preview}
+              busy={isPreviewing}
+              onRemove={setRowToRemove}
+            />
+          ) : (
+            <p className="text-muted-foreground text-sm">
+              本次预览没有可导入的记录。
+            </p>
+          )}
           {preview.pagination.totalPages > 1 ? (
             <div className="flex items-center justify-between gap-3 text-sm">
               <span className="text-muted-foreground">
@@ -842,19 +956,39 @@ export function CourseRosterImportWizard({
               <ArrowLeft className="h-4 w-4" />
               调整字段映射
             </button>
-            <button
-              className="inline-flex items-center justify-center gap-2 rounded-md bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:cursor-not-allowed disabled:opacity-50"
-              disabled={
-                isExecuting ||
-                !preview.batch.summary.canImport ||
-                preview.batch.status !== "CONFIRMED"
-              }
-              onClick={() => void executeImport()}
-              type="button"
-            >
-              <UsersRound className="h-4 w-4" />
-              确认正式导入
-            </button>
+            {preview.batch.status === "SUCCEEDED" ? (
+              <button
+                className="inline-flex items-center justify-center gap-2 rounded-md bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+                disabled={isPreviewing || isExecuting}
+                onClick={() => void executeImport()}
+                type="button"
+              >
+                查看导入结果
+              </button>
+            ) : staleSourceFile ? (
+              <button
+                className="inline-flex items-center justify-center gap-2 rounded-md bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
+                onClick={() => void returnToLatestFileVersion()}
+                type="button"
+              >
+                选择最新版本并重新预览
+              </button>
+            ) : (
+              <button
+                className="inline-flex items-center justify-center gap-2 rounded-md bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={
+                  isExecuting ||
+                  isPreviewing ||
+                  !preview.batch.summary.canImport ||
+                  preview.batch.status !== "CONFIRMED"
+                }
+                onClick={() => setConfirmImportOpen(true)}
+                type="button"
+              >
+                <UsersRound className="h-4 w-4" />
+                确认正式导入
+              </button>
+            )}
           </div>
         </section>
       ) : null}
@@ -883,7 +1017,13 @@ export function CourseRosterImportWizard({
             </div>
           ) : execution && preview ? (
             <>
-              <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-5">
+              <div
+                aria-label="导入数据概览"
+                className="grid scroll-mt-24 gap-3 sm:grid-cols-3 xl:grid-cols-5"
+                ref={resultOverviewRef}
+                role="region"
+                tabIndex={-1}
+              >
                 {executionSummaryItems(execution.summary).map((item) => (
                   <div className="rounded-lg border p-3" key={item.label}>
                     <p className="text-muted-foreground text-xs">
@@ -911,7 +1051,7 @@ export function CourseRosterImportWizard({
 
               <div>
                 <h3 className="mb-3 text-sm font-semibold">逐行处理结果</h3>
-                <ResultRows result={execution} preview={preview} />
+                <ResultRows result={execution} />
               </div>
             </>
           ) : (
@@ -933,18 +1073,66 @@ export function CourseRosterImportWizard({
           )}
         </section>
       ) : null}
-      {onContinue && (
-        <div className="flex justify-end border-t pt-4">
-          <button
-            className="rounded-md border px-4 py-2 text-sm font-medium hover:bg-sky-50 disabled:opacity-60"
-            disabled={isUploading || isPreviewing || isExecuting}
-            onClick={onContinue}
-            type="button"
-          >
-            {execution ? "完成本班，继续" : "暂不导入，继续"}
-          </button>
+      {(onContinue ||
+        (currentStep === 4 && execution && preview && !isExecuting)) && (
+        <div className="flex flex-wrap items-center gap-3 border-t pt-4">
+          {currentStep === 4 && execution && preview && !isExecuting ? (
+            <button
+              className="inline-flex items-center gap-2 rounded-md border px-4 py-2 text-sm font-medium hover:bg-sky-50"
+              onClick={() => {
+                resultOverviewRef.current?.focus({ preventScroll: true });
+                resultOverviewRef.current?.scrollIntoView({ block: "start" });
+              }}
+              type="button"
+            >
+              <ArrowLeft aria-hidden="true" className="size-4" />
+              返回数据概览
+            </button>
+          ) : null}
+          {onContinue ? (
+            <button
+              className="ml-auto rounded-md border px-4 py-2 text-sm font-medium hover:bg-sky-50 disabled:opacity-60"
+              disabled={isUploading || isPreviewing || isExecuting}
+              onClick={onContinue}
+              type="button"
+            >
+              {execution ? "完成本班，继续" : "暂不导入，继续"}
+            </button>
+          ) : null}
         </div>
       )}
+
+      <ConfirmDialog
+        open={rowToRemove !== null}
+        title="删除预览记录"
+        busy={isPreviewing}
+        confirmLabel="删除"
+        cancelLabel="取消"
+        onCancel={() => setRowToRemove(null)}
+        onConfirm={() => void removePreviewRow()}
+        tone="danger"
+      >
+        <p>从本次导入中移除第 {rowToRemove} 行，并重新校验剩余记录。</p>
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={confirmImportOpen}
+        title="确认正式导入名单"
+        busy={isExecuting}
+        confirmLabel="确定"
+        cancelLabel="取消"
+        onCancel={() => setConfirmImportOpen(false)}
+        onConfirm={() => void executeImport()}
+        tone="warning"
+      >
+        <p>
+          确认将本次预览的有效名单行导入“
+          {selectedClassroom?.name ?? "目标班级"}”吗？
+        </p>
+        <p>
+          将新增 {preview?.batch.summary.newUserRows ?? 0} 个待认领身份，匹配{" "}
+          {preview?.batch.summary.existingUserRows ?? 0} 个已有账号。
+        </p>
+      </ConfirmDialog>
     </div>
   );
 }

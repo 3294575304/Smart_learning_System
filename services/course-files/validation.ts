@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
-import { TextDecoder } from "node:util";
 import { inflateRawSync } from "node:zlib";
 
+import { decodeCsvBuffer } from "@/lib/csv-encoding";
 import {
   courseFileUploadConfig,
   studentRosterMimeTypes,
@@ -157,12 +157,15 @@ function assertRowLimit(rowCount: number | null): void {
   }
 }
 
-function decodeUtf8(data: Buffer): string {
-  try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(data);
-  } catch {
-    throw new CourseFileOperationError("CSV 文件必须使用 UTF-8 编码。", 400);
+function decodeCsvText(data: Buffer): string {
+  const text = decodeCsvBuffer(data);
+  if (text === null) {
+    throw new CourseFileOperationError(
+      "CSV 文件编码无法识别，请另存为 UTF-8 或 GBK 编码后重试。",
+      400,
+    );
   }
+  return text;
 }
 
 function countCsvRows(text: string): number {
@@ -239,7 +242,7 @@ function parseCsv(data: Buffer): ParsedSpreadsheetSummary {
     throw new CourseFileOperationError("CSV 文件不能包含二进制内容。", 400);
   }
 
-  const rowCount = countCsvRows(decodeUtf8(data));
+  const rowCount = countCsvRows(decodeCsvText(data));
   if (rowCount === 0) {
     throw new CourseFileOperationError("CSV 文件没有可解析的数据行。", 400);
   }

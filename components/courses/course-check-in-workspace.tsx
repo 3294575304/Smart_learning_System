@@ -9,6 +9,7 @@ import {
 } from "@/components/attendance/attendance-status";
 
 import { EditorDialog } from "@/components/assignments/editor-dialog";
+import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
 import {
   NineDotPatternDisplay,
   NineDotPatternInput,
@@ -553,6 +554,11 @@ export function CourseCheckInWorkspace({
               required
               maxLength={120}
               disabled={busy}
+              onKeyDown={(event) =>
+                completePlaceholderExampleOnTab(event, (example) => {
+                  event.currentTarget.value = example;
+                })
+              }
               placeholder="例如：第 3 次课签到"
               className="rounded-md border px-3 py-2"
             />

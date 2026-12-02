@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { EditorDialog } from "@/components/assignments/editor-dialog";
 import { requestApi } from "@/components/courses/request-api";
 import { StudentPageLink } from "@/components/dashboard/student-page-link";
+import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
 import { studentTaskDate } from "@/services/dashboard/student-task-overview";
 import type { StudyAssistantReply } from "@/services/student-assistant/rules";
 import { useStudentAssistantAvailability } from "./use-availability";
@@ -113,6 +114,9 @@ function Assistant() {
             maxLength={120}
             value={text}
             onChange={(event) => setText(event.target.value)}
+            onKeyDown={(event) =>
+              completePlaceholderExampleOnTab(event, setText)
+            }
           />
           <button
             type="submit"

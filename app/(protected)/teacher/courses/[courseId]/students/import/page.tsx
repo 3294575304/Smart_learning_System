@@ -75,10 +75,7 @@ export default async function TeacherCourseRosterImportPage({
         key={`${course.id}:${classroom?.id ?? "all"}`}
         initialClassroomId={classroom?.id}
         courseId={course.id}
-        courseName={course.name}
-        courseNo={course.courseNo}
         linkedClassrooms={course.linkedClassrooms}
-        term={course.term}
       />
     </section>
   );

@@ -428,7 +428,7 @@ export function TeacherClassroomList({
                       <Link
                         className="min-w-0 flex-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
                         href={`/teacher/classrooms/${classroom.id}`}
-                        prefetch={true}
+                        prefetch={false}
                       >
                         <h3 className="truncate font-semibold text-slate-900 hover:text-sky-700">
                           {classroom.name}
@@ -510,7 +510,7 @@ export function TeacherClassroomList({
                       <div className="flex flex-wrap items-center gap-1.5 text-xs">
                         <Link
                           href={`/teacher/classrooms/${classroom.id}`}
-                          prefetch={true}
+                          prefetch={false}
                           className="inline-flex items-center gap-1 rounded-md border border-sky-200/90 bg-sky-50/70 px-2.5 py-1 font-medium text-sky-800 transition-colors hover:border-sky-300 hover:bg-sky-100/80"
                         >
                           进入班级

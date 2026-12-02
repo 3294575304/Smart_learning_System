@@ -229,9 +229,6 @@ export function CourseRosterManager({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="font-semibold">班级人员名单</h2>
-            <p className="text-muted-foreground mt-1 text-xs">
-              未认领信息可纠正；已认领学生可纠正姓名，学号保持不变；跨教师共用信息请联系管理员。移出仅解除本班关系，保留历史作业与成绩。
-            </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {importHref && (

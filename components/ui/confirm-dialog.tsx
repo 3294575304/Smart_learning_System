@@ -15,6 +15,8 @@ export function ConfirmDialog({
   busyLabel = "处理中…",
   tone = "info",
   hideConfirm = false,
+  compactIcon = false,
+  flushBody = false,
 }: {
   open: boolean;
   title: string;
@@ -27,6 +29,8 @@ export function ConfirmDialog({
   busyLabel?: string;
   tone?: "info" | "warning" | "danger";
   hideConfirm?: boolean;
+  compactIcon?: boolean;
+  flushBody?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -76,25 +80,58 @@ export function ConfirmDialog({
       }}
       className="bg-popover text-popover-foreground backdrop:bg-foreground/30 fixed inset-0 m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-[12px] border border-slate-200/90 p-5 shadow-[0_20px_50px_-18px_rgba(15,23,42,0.28)] backdrop:backdrop-blur-[1px]"
     >
-      <div className="flex items-start gap-3">
-        <span
-          aria-hidden="true"
-          className={`mt-0.5 grid size-9 shrink-0 place-items-center rounded-[10px] ${iconBoxClass}`}
-        >
-          <Icon className="size-4.5" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <h2 id={titleId} className="text-base font-semibold text-slate-900">
-            {title}
-          </h2>
+      {flushBody ? (
+        <>
+          <div className="flex min-w-0 items-center gap-3">
+            <span
+              aria-hidden="true"
+              className={[
+                "grid shrink-0 place-items-center",
+                compactIcon ? "size-7 rounded-[8px]" : "size-9 rounded-[10px]",
+                iconBoxClass,
+              ].join(" ")}
+            >
+              <Icon className={compactIcon ? "size-4" : "size-4.5"} />
+            </span>
+            <h2
+              id={titleId}
+              className="min-w-0 text-base font-semibold whitespace-nowrap text-slate-900"
+            >
+              {title}
+            </h2>
+          </div>
           <div
             id={bodyId}
-            className="mt-2 space-y-2.5 text-sm leading-6 text-slate-600"
+            className="mt-3 space-y-2.5 text-sm leading-6 text-slate-600"
           >
             {children}
           </div>
+        </>
+      ) : (
+        <div className="flex items-start gap-3">
+          <span
+            aria-hidden="true"
+            className={[
+              "mt-0.5 grid shrink-0 place-items-center",
+              compactIcon ? "size-7 rounded-[8px]" : "size-9 rounded-[10px]",
+              iconBoxClass,
+            ].join(" ")}
+          >
+            <Icon className={compactIcon ? "size-4" : "size-4.5"} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h2 id={titleId} className="text-base font-semibold text-slate-900">
+              {title}
+            </h2>
+            <div
+              id={bodyId}
+              className="mt-2 space-y-2.5 text-sm leading-6 text-slate-600"
+            >
+              {children}
+            </div>
+          </div>
         </div>
-      </div>
+      )}
       <div className="mt-5 flex flex-wrap justify-end gap-2.5 border-t border-slate-100 pt-4">
         <button
           type="button"

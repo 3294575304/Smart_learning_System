@@ -15,6 +15,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { EditorDialog } from "@/components/assignments/editor-dialog";
 import { requestApi } from "@/components/courses/request-api";
+import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
 import { toast } from "@/components/ui/toast";
 import {
   SECTION_TABS_LIST,
@@ -763,6 +764,9 @@ export function CourseAnnouncementManager({
               maxLength={100}
               onBlur={() => setTouched(true)}
               onChange={(event) => setTitle(event.target.value)}
+              onKeyDown={(event) =>
+                completePlaceholderExampleOnTab(event, setTitle)
+              }
               placeholder="例如：本周三实验课改到机房 302"
               value={title}
             />

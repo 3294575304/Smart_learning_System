@@ -11,6 +11,7 @@ import type {
 } from "@/services/question-favorites/schemas";
 import { announceFavoriteChange } from "./favorite-button";
 import { FavoritePracticeButton } from "./favorite-practice-button";
+import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
 function FavoriteRow({
   item,
   onChange,
@@ -134,6 +135,9 @@ function FavoriteRow({
             maxLength={1000}
             value={note}
             onChange={(event) => setNote(event.target.value)}
+            onKeyDown={(event) =>
+              completePlaceholderExampleOnTab(event, setNote)
+            }
             disabled={busy}
             className="min-h-24 w-full rounded-lg border p-3 text-sm"
             placeholder="例如：列表切片边界容易混淆，下次再练一次。"

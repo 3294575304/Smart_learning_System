@@ -8,6 +8,7 @@ import { useForm } from "react-hook-form";
 
 import { requestAdminApi } from "@/components/admin/request-api";
 import { ROLE_LABELS } from "@/components/admin/user-labels";
+import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
 import {
   createAdminUserSchema,
   type CreateAdminUserData,
@@ -116,6 +117,14 @@ export function CreateUserForm() {
           <input
             {...register("displayName")}
             className={inputClassName}
+            onKeyDown={(event) =>
+              completePlaceholderExampleOnTab(event, (example) =>
+                setValue("displayName", example, {
+                  shouldDirty: true,
+                  shouldValidate: true,
+                }),
+              )
+            }
             placeholder="例如：张老师"
           />
         </Field>
@@ -151,6 +160,14 @@ export function CreateUserForm() {
               {...register("studentNo")}
               autoComplete="off"
               className={inputClassName}
+              onKeyDown={(event) =>
+                completePlaceholderExampleOnTab(event, (example) =>
+                  setValue("studentNo", example, {
+                    shouldDirty: true,
+                    shouldValidate: true,
+                  }),
+                )
+              }
               placeholder="例如：20260001"
             />
           </Field>
@@ -164,6 +181,14 @@ export function CreateUserForm() {
               {...register("teacherNo")}
               autoComplete="off"
               className={inputClassName}
+              onKeyDown={(event) =>
+                completePlaceholderExampleOnTab(event, (example) =>
+                  setValue("teacherNo", example, {
+                    shouldDirty: true,
+                    shouldValidate: true,
+                  }),
+                )
+              }
               placeholder="例如：T2026001"
             />
           </Field>

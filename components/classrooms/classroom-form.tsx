@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 
+import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
 import {
   createClassroomSchema,
   type CreateClassroomData,
@@ -54,6 +55,7 @@ export function ClassroomForm({
     register,
     handleSubmit,
     setError,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<CreateClassroomInput, unknown, CreateClassroomData>({
     resolver: zodResolver(createClassroomSchema),
@@ -139,6 +141,14 @@ export function ClassroomForm({
           {...register("name")}
           className="border-input focus:ring-ring mt-1.5 w-full rounded-lg border px-3 py-2 text-sm outline-none focus:ring-2"
           id={`${mode}-name`}
+          onKeyDown={(event) =>
+            completePlaceholderExampleOnTab(event, (example) =>
+              setValue("name", example, {
+                shouldDirty: true,
+                shouldValidate: true,
+              }),
+            )
+          }
           placeholder="例如：Python 程序设计 1 班"
         />
         {errors.name ? (

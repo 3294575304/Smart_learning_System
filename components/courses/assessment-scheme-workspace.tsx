@@ -19,6 +19,7 @@ import { CourseSetupCompletionToast } from "@/components/courses/course-setup-gu
 import { requestApi } from "@/components/courses/request-api";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { AssessmentSchemeStructure } from "@/services/assessment-schemes/schemas";
 
@@ -405,89 +406,146 @@ export function AssessmentSchemeWorkspace({ courseId }: { courseId: string }) {
 
       {structure && workspace.draft && readiness ? (
         <section className="bg-card space-y-6 rounded-[10px] border border-slate-200/90 p-5 shadow-[var(--shadow-card)]">
-          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-4">
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base font-semibold text-slate-900">
-                  审核草稿 · 修订 {workspace.draft.revisionNumber}
-                </h2>
-                <StatusBadge tone="info">
-                  {structure.calculationMethod === "FORWARD_DECOMPOSITION"
-                    ? "正向分解法"
-                    : "逆向矩阵法"}
-                </StatusBadge>
-                {dirty ? (
-                  <StatusBadge tone="warning">有未保存修改</StatusBadge>
-                ) : null}
-              </div>
-              <p className="text-muted-foreground mt-1 text-xs">
-                大纲来源页码不可改写；请确保所有启用项目的总评权重合计
-                100%，且每项内课程目标比例合计 100%。
-              </p>
-            </div>
+          <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 pb-4">
+            <h2 className="text-base font-semibold text-slate-900">
+              考核方案 · 修订 {workspace.draft.revisionNumber}
+            </h2>
+            {dirty ? (
+              <StatusBadge tone="warning">有未保存修改</StatusBadge>
+            ) : null}
+          </div>
 
-            <div
-              className={`min-w-[220px] scroll-mt-24 rounded-[10px] border px-4 py-2.5 text-sm transition-shadow ${
-                readiness.weightValid
-                  ? "border-emerald-200 bg-emerald-50/70 text-emerald-900"
-                  : "border-amber-200 bg-amber-50/80 text-amber-950"
-              } ${highlightedTargetId === "assessment-weight-summary" ? "ring-2 ring-amber-400" : ""}`}
-              id="assessment-weight-summary"
-              role="status"
-            >
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-xs font-medium opacity-80">
-                  总评权重实时合计
-                </span>
-                <span className="font-mono text-base font-bold">
-                  {readiness.totalWeight}% / 100%
-                </span>
-              </div>
-              <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/80">
-                <div
-                  className={`h-full transition-all ${
-                    readiness.weightValid
-                      ? "bg-emerald-500"
-                      : readiness.totalWeight > 100
-                        ? "bg-red-500"
-                        : "bg-amber-500"
-                  }`}
-                  style={{
-                    width: `${Math.min(Math.max(readiness.totalWeight, 0), 100)}%`,
-                  }}
-                />
-              </div>
-              <p className="mt-1 text-xs">
-                {readiness.weightValid
-                  ? `已启用 ${readiness.enabledCount} 项，总权重校验通过`
-                  : readiness.enabledCount === 0
-                    ? "请至少启用 1 个考核项目"
-                    : readiness.weightDelta > 0
-                      ? `还差 ${readiness.weightDelta}% 达到 100%`
-                      : `已超出 ${Math.abs(readiness.weightDelta)}%，请调低权重`}
-              </p>
+          <div className="space-y-3" id="assessment-outcomes-section">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-slate-900">
+                1. 课程目标与达成阈值（{structure.outcomes.length}）
+              </h3>
+              <span className="text-muted-foreground text-xs">
+                调整阈值后需重新勾选下方确认框
+              </span>
+            </div>
+            <div className="space-y-2.5">
+              {structure.outcomes.map((outcome, outcomeIndex) => {
+                const thresholdComplete =
+                  typeof outcome.attainmentThreshold === "number" &&
+                  Number.isFinite(outcome.attainmentThreshold) &&
+                  outcome.attainmentThreshold >= 0 &&
+                  outcome.attainmentThreshold <= 100;
+
+                return (
+                  <div
+                    className={`relative grid scroll-mt-24 items-center gap-3 rounded-[10px] border border-slate-200/90 bg-slate-50/40 p-4 pr-12 transition-shadow md:grid-cols-[96px_1fr_180px] ${
+                      highlightedTargetId ===
+                      `assessment-outcome-${outcome.code}`
+                        ? "ring-2 ring-amber-400"
+                        : ""
+                    }`}
+                    id={`assessment-outcome-${outcome.code}`}
+                    key={outcome.code}
+                  >
+                    <span className="inline-flex w-fit rounded-md bg-white px-2.5 py-1 font-mono text-xs font-semibold text-slate-700 ring-1 ring-slate-200">
+                      {outcome.code}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-slate-900">
+                        {outcome.title}
+                      </p>
+                      <p className="text-muted-foreground mt-1 text-xs leading-5">
+                        {outcome.description}
+                      </p>
+                      <p className="mt-1 text-[11px] text-slate-400">
+                        来源页：
+                        {outcome.sourceRefs
+                          .map((ref) => `第 ${ref.page} 页`)
+                          .join("、") || "教师补充"}
+                      </p>
+                    </div>
+                    <label className="text-xs font-medium text-slate-700">
+                      达成阈值（百分制）
+                      <input
+                        className="border-input mt-1 w-full rounded-[8px] border bg-white px-3 py-2 text-sm text-slate-900"
+                        inputMode="decimal"
+                        placeholder="例如：60"
+                        value={outcome.attainmentThreshold ?? ""}
+                        onKeyDown={(event) =>
+                          completePlaceholderExampleOnTab(event, (example) => {
+                            mutateStructure((draft) => {
+                              draft.outcomes[
+                                outcomeIndex
+                              ]!.attainmentThreshold = numberOrNull(example);
+                              draft.thresholdConfirmed = false;
+                            });
+                          })
+                        }
+                        onChange={(event) => {
+                          mutateStructure((draft) => {
+                            draft.outcomes[outcomeIndex]!.attainmentThreshold =
+                              numberOrNull(event.target.value);
+                            draft.thresholdConfirmed = false;
+                          });
+                        }}
+                      />
+                    </label>
+                    <span
+                      aria-label={
+                        thresholdComplete ? "目标阈值已完成" : "目标阈值未完成"
+                      }
+                      className="absolute top-1/2 right-4 -translate-y-1/2"
+                      title={
+                        thresholdComplete ? "目标阈值已完成" : "目标阈值未完成"
+                      }
+                    >
+                      {thresholdComplete ? (
+                        <CheckCircle2
+                          aria-hidden="true"
+                          className="size-4 text-emerald-700"
+                        />
+                      ) : (
+                        <AlertCircle
+                          aria-hidden="true"
+                          className="size-4 text-red-700"
+                        />
+                      )}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           </div>
 
-          {structure.warnings.length ? (
-            <div className="rounded-[8px] border border-amber-200 bg-amber-50/80 p-4 text-sm text-amber-900">
-              <p className="font-medium">大纲提取提醒</p>
-              <ul className="mt-1.5 list-disc space-y-1 pl-5 text-xs">
-                {structure.warnings.map((warning) => (
-                  <li key={warning}>{warning}</li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-
           <div
-            className={`scroll-mt-24 rounded-[10px] border border-sky-200/80 bg-sky-50/50 p-4 text-sm transition-shadow ${
+            className={`relative scroll-mt-24 rounded-[10px] border border-sky-200/80 bg-sky-50/50 p-4 pr-12 text-sm transition-shadow ${
               highlightedTargetId === "assessment-threshold-confirm"
                 ? "ring-2 ring-amber-400"
                 : ""
             }`}
             id="assessment-threshold-confirm"
           >
+            <span
+              aria-label={
+                structure.thresholdConfirmed === true
+                  ? "计算方式已确认"
+                  : "计算方式未确认"
+              }
+              className="absolute top-1/2 right-4 -translate-y-1/2"
+              title={
+                structure.thresholdConfirmed === true
+                  ? "计算方式已确认"
+                  : "计算方式未确认"
+              }
+            >
+              {structure.thresholdConfirmed === true ? (
+                <CheckCircle2
+                  aria-hidden="true"
+                  className="size-4 text-emerald-700"
+                />
+              ) : (
+                <AlertCircle
+                  aria-hidden="true"
+                  className="size-4 text-red-700"
+                />
+              )}
+            </span>
             <p className="font-semibold text-slate-900">
               计算方式说明（
               {structure.calculationMethod === "FORWARD_DECOMPOSITION"
@@ -520,71 +578,36 @@ export function AssessmentSchemeWorkspace({ courseId }: { courseId: string }) {
             </label>
           </div>
 
-          <div className="space-y-3" id="assessment-outcomes-section">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-slate-900">
-                1. 课程目标与达成阈值（{structure.outcomes.length}）
-              </h3>
-              <span className="text-muted-foreground text-xs">
-                调整阈值后需重新勾选上方确认框
-              </span>
-            </div>
-            <div className="space-y-2.5">
-              {structure.outcomes.map((outcome, outcomeIndex) => (
-                <div
-                  className={`grid scroll-mt-24 items-center gap-3 rounded-[10px] border border-slate-200/90 bg-slate-50/40 p-4 transition-shadow md:grid-cols-[96px_1fr_180px] ${
-                    highlightedTargetId === `assessment-outcome-${outcome.code}`
-                      ? "ring-2 ring-amber-400"
-                      : ""
-                  }`}
-                  id={`assessment-outcome-${outcome.code}`}
-                  key={outcome.code}
-                >
-                  <span className="inline-flex w-fit rounded-md bg-white px-2.5 py-1 font-mono text-xs font-semibold text-slate-700 ring-1 ring-slate-200">
-                    {outcome.code}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-slate-900">
-                      {outcome.title}
-                    </p>
-                    <p className="text-muted-foreground mt-1 text-xs leading-5">
-                      {outcome.description}
-                    </p>
-                    <p className="mt-1 text-[11px] text-slate-400">
-                      来源页：
-                      {outcome.sourceRefs
-                        .map((ref) => `第 ${ref.page} 页`)
-                        .join("、") || "教师补充"}
-                    </p>
-                  </div>
-                  <label className="text-xs font-medium text-slate-700">
-                    达成阈值（百分制）
-                    <input
-                      className="border-input mt-1 w-full rounded-[8px] border bg-white px-3 py-2 text-sm text-slate-900"
-                      inputMode="decimal"
-                      placeholder="例如：60"
-                      value={outcome.attainmentThreshold ?? ""}
-                      onChange={(event) => {
-                        mutateStructure((draft) => {
-                          draft.outcomes[outcomeIndex]!.attainmentThreshold =
-                            numberOrNull(event.target.value);
-                          draft.thresholdConfirmed = false;
-                        });
-                      }}
-                    />
-                  </label>
-                </div>
-              ))}
-            </div>
-          </div>
-
           <div className="space-y-3.5" id="assessment-components-section">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-slate-900">
                 2. 考核项目与目标分配比例（{structure.components.length}）
               </h3>
-              <span className="text-muted-foreground text-xs">
-                每个启用项目下方的课程目标比例合计须为 100%
+              <span
+                className={`inline-flex shrink-0 scroll-mt-24 items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs leading-5 font-semibold transition-shadow ${
+                  readiness.weightValid
+                    ? "border-emerald-300 bg-emerald-100 text-emerald-900"
+                    : "border-red-300 bg-red-100 text-red-900"
+                } ${highlightedTargetId === "assessment-weight-summary" ? "ring-2 ring-amber-400" : ""}`}
+                id="assessment-weight-summary"
+                role="status"
+              >
+                {readiness.weightValid ? (
+                  <CheckCircle2
+                    aria-hidden="true"
+                    className="size-3.5 shrink-0 text-emerald-700"
+                  />
+                ) : (
+                  <AlertCircle
+                    aria-hidden="true"
+                    className="size-3.5 shrink-0 text-red-700"
+                  />
+                )}
+                <span>
+                  {readiness.weightValid
+                    ? `${readiness.enabledCount}项 · 权重合计 100%`
+                    : `${readiness.enabledCount}项 · 权重合计 ${readiness.totalWeight}%（需 100%）`}
+                </span>
               </span>
             </div>
 
@@ -683,6 +706,14 @@ export function AssessmentSchemeWorkspace({ courseId }: { courseId: string }) {
                         inputMode="decimal"
                         placeholder="例如：30"
                         value={component.weight ?? ""}
+                        onKeyDown={(event) =>
+                          completePlaceholderExampleOnTab(event, (example) =>
+                            mutateStructure((draft) => {
+                              draft.components[componentIndex]!.weight =
+                                numberOrNull(example);
+                            }),
+                          )
+                        }
                         onChange={(event) => {
                           mutateStructure((draft) => {
                             draft.components[componentIndex]!.weight =
@@ -694,31 +725,58 @@ export function AssessmentSchemeWorkspace({ courseId }: { courseId: string }) {
 
                     <label className="text-xs font-medium text-slate-700 md:col-span-2">
                       成绩来源
-                      <select
-                        className="border-input mt-1 w-full rounded-[8px] border bg-white px-3 py-2 text-sm text-slate-900"
-                        value={component.sourceType ?? ""}
-                        onChange={(event) => {
-                          mutateStructure((draft) => {
-                            draft.components[componentIndex]!.sourceType =
-                              (event.target.value ||
-                                null) as typeof component.sourceType;
-                            draft.components[
-                              componentIndex
-                            ]!.assignmentAggregationConfirmed = false;
-                          });
-                        }}
-                      >
-                        <option value="">请选择成绩来源</option>
-                        {SOURCE_OPTIONS.filter(
-                          ([value]) =>
-                            structure.calculationMethod !==
-                              "FORWARD_DECOMPOSITION" || value === "MANUAL",
-                        ).map(([value, label]) => (
-                          <option key={value} value={value}>
-                            {label}
-                          </option>
-                        ))}
-                      </select>
+                      <span className="mt-1 flex items-center gap-3">
+                        <select
+                          className="border-input min-w-0 flex-1 rounded-[8px] border bg-white px-3 py-2 text-sm text-slate-900"
+                          value={component.sourceType ?? ""}
+                          onChange={(event) => {
+                            mutateStructure((draft) => {
+                              draft.components[componentIndex]!.sourceType =
+                                (event.target.value ||
+                                  null) as typeof component.sourceType;
+                              draft.components[
+                                componentIndex
+                              ]!.assignmentAggregationConfirmed = false;
+                            });
+                          }}
+                        >
+                          <option value="">请选择成绩来源</option>
+                          {SOURCE_OPTIONS.filter(
+                            ([value]) =>
+                              structure.calculationMethod !==
+                                "FORWARD_DECOMPOSITION" || value === "MANUAL",
+                          ).map(([value, label]) => (
+                            <option key={value} value={value}>
+                              {label}
+                            </option>
+                          ))}
+                        </select>
+                        <span
+                          aria-label={
+                            component.sourceType
+                              ? "成绩来源已选择"
+                              : "尚未选择成绩来源"
+                          }
+                          className="shrink-0"
+                          title={
+                            component.sourceType
+                              ? "成绩来源已选择"
+                              : "尚未选择成绩来源"
+                          }
+                        >
+                          {component.sourceType ? (
+                            <CheckCircle2
+                              aria-hidden="true"
+                              className="size-4 text-emerald-700"
+                            />
+                          ) : (
+                            <AlertCircle
+                              aria-hidden="true"
+                              className="size-4 text-red-700"
+                            />
+                          )}
+                        </span>
+                      </span>
                     </label>
 
                     {component.sourceType === "PLATFORM_ASSIGNMENT" &&
@@ -756,15 +814,30 @@ export function AssessmentSchemeWorkspace({ courseId }: { courseId: string }) {
                         各课程目标分配比例（%）
                       </span>
                       <span
-                        className={`font-mono text-xs font-semibold ${
-                          !component.enabled
-                            ? "text-slate-400"
-                            : componentState.mappingValid
-                              ? "text-emerald-700"
-                              : "text-amber-700"
+                        className={`${
+                          componentState.mappingValid
+                            ? "inline-flex shrink-0 items-center gap-1.5 rounded-md border border-emerald-300 bg-emerald-100 px-2.5 py-1 text-xs leading-5 font-semibold text-emerald-900"
+                            : "inline-flex shrink-0 items-center gap-1.5 rounded-md border border-red-300 bg-red-100 px-2.5 py-1 text-xs leading-5 font-semibold text-red-900"
                         }`}
                       >
-                        本项合计：{componentState.mappingTotal}% / 100%
+                        {componentState.mappingValid ? (
+                          <CheckCircle2
+                            aria-hidden="true"
+                            className="size-3.5 shrink-0 text-emerald-700"
+                          />
+                        ) : (
+                          <AlertCircle
+                            aria-hidden="true"
+                            className="size-3.5 shrink-0 text-red-700"
+                          />
+                        )}
+                        <span>
+                          {componentState.mappingValid
+                            ? "比例合计 100%"
+                            : componentState.hasMissingMapping
+                              ? `比例未填写完整：当前合计 ${componentState.mappingTotal}%，需 100%`
+                              : `比例不正确：合计 ${componentState.mappingTotal}%，需 100%`}
+                        </span>
                       </span>
                     </div>
                     <div className="grid gap-3 md:grid-cols-3">
@@ -853,7 +926,7 @@ export function AssessmentSchemeWorkspace({ courseId }: { courseId: string }) {
       </section>
 
       {structure && workspace.draft && readiness ? (
-        <div className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-slate-200/90 bg-white/95 py-3 pr-16 pl-4 shadow-[0_10px_28px_-14px_rgba(15,23,42,0.22)] backdrop-blur">
+        <div className="sticky bottom-3 z-20 mr-16 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-slate-200/90 bg-white/95 py-3 pr-4 pl-4 shadow-[0_10px_28px_-14px_rgba(15,23,42,0.22)] backdrop-blur">
           <div className="min-w-0 flex-1 text-xs">
             {readiness.ready ? (
               <p className="flex items-center gap-1.5 font-medium text-emerald-700">
@@ -938,9 +1011,11 @@ export function AssessmentSchemeWorkspace({ courseId }: { courseId: string }) {
           needsSaveBeforePublish ? "确认已审核，保存并发布" : "确认发布"
         }
         hideConfirm={!readiness?.ready}
+        flushBody={!readiness?.ready}
         onCancel={() => setPublishDialogOpen(false)}
         onConfirm={() => void executePublish()}
         open={publishDialogOpen}
+        compactIcon={!readiness?.ready}
         title={
           !readiness?.ready
             ? "发布前还需完善以下内容"
@@ -948,7 +1023,13 @@ export function AssessmentSchemeWorkspace({ courseId }: { courseId: string }) {
               ? "确认已完成审核并发布考核方案？"
               : "确认发布考核方案？"
         }
-        tone={!readiness?.ready || needsSaveBeforePublish ? "warning" : "info"}
+        tone={
+          !readiness?.ready
+            ? "danger"
+            : needsSaveBeforePublish
+              ? "warning"
+              : "info"
+        }
       >
         {!readiness?.ready ? (
           <ul className="space-y-2 text-sm text-amber-950">

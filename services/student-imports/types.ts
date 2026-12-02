@@ -153,6 +153,8 @@ export interface StudentImportExecutionSummary {
 
 export interface StudentImportExecutionRowResult {
   rowNumber: number;
+  studentNo: string;
+  studentName: string;
   status: StudentImportExecutionStatus;
   action: StudentImportExecutionAction;
   errorCode: string | null;
@@ -226,6 +228,7 @@ export interface StudentImportPreviewRowView {
 }
 
 export interface StudentImportPreviewPage {
+  firstError?: { rowNumber: number; page: number };
   batch: StudentImportBatchView;
   pagination: {
     page: number;

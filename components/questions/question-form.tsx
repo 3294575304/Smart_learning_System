@@ -14,6 +14,7 @@ import {
 import { useFieldArray, useForm } from "react-hook-form";
 
 import { requestQuestionApi } from "@/components/questions/request-api";
+import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
 import {
   QUESTION_TYPE_DESCRIPTIONS,
   QUESTION_TYPE_GROUPS,
@@ -623,6 +624,7 @@ export function QuestionForm({
             maxLength={30}
             onChange={(event) => setTagDraft(event.target.value)}
             onKeyDown={(event) => {
+              completePlaceholderExampleOnTab(event, setTagDraft, "列表切片");
               if (event.key === "Enter") {
                 event.preventDefault();
                 saveKnowledgeTag();

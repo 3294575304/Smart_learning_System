@@ -11,6 +11,7 @@ import { requirePageRole } from "@/services/auth/page-authorization";
 import { courseIdSchema } from "@/services/courses/schemas";
 import { getTeacherCourse } from "@/services/courses/service";
 import { getTeacherCourseSetupProgress } from "@/services/courses/setup-service";
+import { listTeacherUnlinkedClassrooms } from "@/services/classrooms/service";
 
 export default async function TeacherCourseClassroomsPage({
   params,
@@ -35,6 +36,10 @@ export default async function TeacherCourseClassroomsPage({
     if (error instanceof ResourceNotFoundError) notFound();
     throw error;
   }
+  const availableClassrooms =
+    course.status === "ACTIVE"
+      ? await listTeacherUnlinkedClassrooms(teacher.id)
+      : [];
 
   return (
     <section className="w-full min-w-0 space-y-5">
@@ -61,6 +66,7 @@ export default async function TeacherCourseClassroomsPage({
         term={course.term}
         courseStatus={course.status}
         linkedClassrooms={course.linkedClassrooms}
+        availableClassrooms={availableClassrooms}
       />
     </section>
   );

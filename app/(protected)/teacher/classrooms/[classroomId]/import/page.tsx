@@ -40,9 +40,6 @@ export default async function ClassroomRosterImportPage({
         />
         <CourseRosterImportWizard
           courseId={course.id}
-          courseName={course.name}
-          courseNo={course.courseNo}
-          term={course.term}
           linkedClassrooms={linkedClassrooms}
           lockedClassroomId={classroom.id}
         />

@@ -16,6 +16,7 @@ import "./teacher-appearance.css";
 import "./teacher-courses.css";
 import "./workspace-select-menu.css";
 import "./question-cards.css";
+import "./card-radius.css";
 
 export const metadata: Metadata = {
   title: "智学课堂",

@@ -20,6 +20,7 @@ import {
 } from "@/services/student-experience/task-scope";
 import { examActionClass, examPanelClass } from "./student-exam-detail";
 import { StatusChip } from "@/components/ui/status-chip";
+import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
 
 type Report = Pick<
   Awaited<ReturnType<typeof getStudentExamReport>>,
@@ -197,6 +198,11 @@ export function StudentExamReviewList({
               pattern="[1-9][0-9]{0,5}"
               maxLength={6}
               placeholder="例如 12"
+              onKeyDown={(event) =>
+                completePlaceholderExampleOnTab(event, (example) => {
+                  event.currentTarget.value = example;
+                })
+              }
               key={`${query.questionType ?? ""}:${query.reviewStatus ?? ""}:${query.questionNumber ?? ""}`}
               defaultValue={query.questionNumber}
               className={controlClass}

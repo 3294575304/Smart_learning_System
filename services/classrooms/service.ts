@@ -51,6 +51,13 @@ export interface ClassroomBindableCourseOption {
   courseNo: string;
 }
 
+export interface TeacherUnlinkedClassroomOption {
+  id: string;
+  name: string;
+  description: string | null;
+  studentCount: number;
+}
+
 export interface ClassroomStudent {
   membershipId: string;
   studentId: string;
@@ -131,6 +138,34 @@ export async function listTeacherClassrooms(
       allowStudentLeave: true,
       createdAt: true,
       course: { select: { id: true, name: true, term: true, status: true } },
+      _count: {
+        select: {
+          memberships: { where: { status: MembershipStatus.ACTIVE } },
+        },
+      },
+    },
+  });
+
+  return classrooms.map(({ _count, ...classroom }) => ({
+    ...classroom,
+    studentCount: _count.memberships,
+  }));
+}
+
+export async function listTeacherUnlinkedClassrooms(
+  teacherId: string,
+): Promise<TeacherUnlinkedClassroomOption[]> {
+  const classrooms = await prisma.classroom.findMany({
+    where: {
+      teacherId,
+      status: ClassroomStatus.ACTIVE,
+      courseId: null,
+    },
+    orderBy: { createdAt: "desc" },
+    select: {
+      id: true,
+      name: true,
+      description: true,
       _count: {
         select: {
           memberships: { where: { status: MembershipStatus.ACTIVE } },

@@ -862,7 +862,7 @@ export function KnowledgeGraphWorkspace({
               </select>
             </div>
           </details>
-          <div className="mt-4 grid min-w-0 items-start gap-4 lg:grid-cols-[15rem_minmax(0,1fr)] xl:grid-cols-[15rem_minmax(0,1fr)_21rem]">
+          <div className="mt-4 grid min-w-0 gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
             <aside
               className="min-w-0 rounded-[10px] border border-slate-200 bg-white"
               aria-label="章节与知识点目录"
@@ -886,7 +886,7 @@ export function KnowledgeGraphWorkspace({
                 selectedKey={selectedKey}
               />
             </div>
-            <aside className="min-w-0 rounded-[10px] border border-slate-200/90 bg-slate-50/40 p-4 lg:col-span-2 xl:sticky xl:top-4 xl:col-span-1 xl:max-h-[calc(100vh-7rem)] xl:overflow-y-auto">
+            <aside className="min-w-0 rounded-[10px] border border-slate-200/90 bg-slate-50/40 p-4 lg:col-span-2">
               <div className="flex items-center justify-between gap-2 border-b border-slate-200/70 pb-2.5">
                 <h4 className="text-sm font-semibold text-slate-900">
                   节点详情与审核

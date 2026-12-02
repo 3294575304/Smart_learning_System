@@ -1,6 +1,7 @@
 "use client";
 
 import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
+import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -347,6 +348,9 @@ export function TeachingProgressPanel({ courseId, data, policy }: Props) {
                   maxLength={500}
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
+                  onKeyDown={(event) =>
+                    completePlaceholderExampleOnTab(event, setNote)
+                  }
                   placeholder="例如：完成第二章，下一次讲解循环结构"
                 />
               </label>

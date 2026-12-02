@@ -1,4 +1,23 @@
 /* 课程目录与课程工作区；保持现有筛选、授权和课程数据口径。 */
+[data-shell-role="TEACHER"] .course-classroom-header-action {
+  box-sizing: border-box !important;
+  display: inline-flex;
+  flex: 0 0 136px;
+  width: 136px;
+  min-width: 136px;
+  height: 36px !important;
+  min-height: 36px !important;
+  max-height: 36px !important;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 10px !important;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
 [data-shell-role="TEACHER"] .tc-course-page .tt-phead {
   align-items: flex-end;
 }

@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import {
   CheckCircle2,
   FileText,
@@ -32,6 +32,7 @@ export function QualityReportTemplatePicker({
   onChange: (value: TemplateSelection) => void;
   onBusyChange: (value: boolean) => void;
 }) {
+  const templateSelectId = useId();
   const [templates, setTemplates] = useState<Template[]>([]);
   const [selected, setSelected] = useState("");
   const [mappings, setMappings] = useState<Record<string, string>>({});
@@ -133,26 +134,33 @@ export function QualityReportTemplatePicker({
     ) ?? [];
   return (
     <section className="space-y-4" aria-label="报告模板设置">
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="min-w-0 flex-1 space-y-2 text-sm font-medium text-slate-700">
+      <div className="grid gap-2">
+        <label
+          className="text-sm font-medium text-slate-700"
+          htmlFor={templateSelectId}
+        >
           报告模板
-          <div className="flex items-center gap-2 rounded-xl border bg-white px-3 focus-within:ring-2 focus-within:ring-sky-200">
-            <FileText className="h-5 w-5 shrink-0 text-sky-600" />
-            <select
-              className="min-w-0 flex-1 bg-transparent py-3 outline-none"
-              value={selected}
-              disabled={disabled || busy || loading}
-              onChange={(event) => choose(event.target.value)}
-            >
-              <option value="">系统默认 · 2024 版</option>
-              {templates.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
-          </div>
         </label>
+        <div className="relative min-w-0">
+          <FileText
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 left-3 z-10 size-5 -translate-y-1/2 text-sky-600"
+          />
+          <select
+            className="w-full min-w-0 rounded-md border bg-white px-3 py-2 pl-10! focus:border-sky-600! focus:outline-none! open:border-sky-600! open:outline-none!"
+            id={templateSelectId}
+            value={selected}
+            disabled={disabled || busy || loading}
+            onChange={(event) => choose(event.target.value)}
+          >
+            <option value="">系统默认 · 2024 版</option>
+            {templates.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+        </div>
         <FileDropzone
           accept=".docx"
           ariaLabel="上传新报告模板"

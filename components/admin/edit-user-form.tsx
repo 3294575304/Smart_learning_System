@@ -7,6 +7,7 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 
 import { requestAdminApi } from "@/components/admin/request-api";
+import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
 import {
   ROLE_LABELS,
   USER_STATUS_LABELS,
@@ -45,6 +46,7 @@ export function EditUserForm({
     register,
     handleSubmit,
     setError,
+    setValue,
     watch,
     formState: { errors, isSubmitting },
   } = useForm<UpdateAdminUserInput, unknown, UpdateAdminUserData>({
@@ -154,6 +156,14 @@ export function EditUserForm({
               {...register("studentNo")}
               autoComplete="off"
               className={inputClassName}
+              onKeyDown={(event) =>
+                completePlaceholderExampleOnTab(event, (example) =>
+                  setValue("studentNo", example, {
+                    shouldDirty: true,
+                    shouldValidate: true,
+                  }),
+                )
+              }
               placeholder="例如：20260001"
             />
           </Field>
@@ -171,6 +181,14 @@ export function EditUserForm({
               {...register("teacherNo")}
               autoComplete="off"
               className={inputClassName}
+              onKeyDown={(event) =>
+                completePlaceholderExampleOnTab(event, (example) =>
+                  setValue("teacherNo", example, {
+                    shouldDirty: true,
+                    shouldValidate: true,
+                  }),
+                )
+              }
               placeholder="例如：T2026001"
             />
           </Field>
