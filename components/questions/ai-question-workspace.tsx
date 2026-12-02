@@ -71,14 +71,6 @@ export interface BatchDetail {
 }
 
 const TYPES = Object.values(QuestionType);
-const BLOOM = [
-  ["REMEMBER", "记忆"],
-  ["UNDERSTAND", "理解"],
-  ["APPLY", "运用"],
-  ["ANALYZE", "分析"],
-  ["EVALUATE", "评价"],
-  ["CREATE", "创造"],
-] as const;
 const MODES = [
   ["RANGE", "按范围生成"],
   ["ANALOGY", "举一反三"],
@@ -162,8 +154,6 @@ export function AIQuestionWorkspace({
   const [conceptIds, setConceptIds] = useState<string[]>([]);
   const [sourceQuestionId, setSourceQuestionId] = useState("");
   const [file, setFile] = useState<File | null>(null);
-  const [bloomLevel, setBloomLevel] =
-    useState<(typeof BLOOM)[number][0]>("REMEMBER");
   const [objectiveCode, setObjectiveCode] = useState("");
   const [counts, setCounts] = useState(initialCounts);
   const [singleChoiceOptions, setSingleChoiceOptions] = useState(4);
@@ -249,7 +239,7 @@ export function AIQuestionWorkspace({
         chapterCode: chapterCode || null,
         conceptIds,
         sourceQuestionId: mode === "ANALOGY" ? sourceQuestionId : null,
-        bloomLevel,
+        bloomLevel: "REMEMBER",
         objectiveCode: objectiveCode || null,
         counts,
         singleChoiceOptions,
@@ -524,22 +514,6 @@ export function AIQuestionWorkspace({
                   此课程暂无可选正式知识点；文件和变式模式仍可在根目录出题。
                 </p>
               )}
-            </div>
-          </fieldset>
-          <fieldset className="mt-5">
-            <legend className="text-sm font-medium">题目层级</legend>
-            <div className="mt-2 flex flex-wrap gap-3">
-              {BLOOM.map(([value, label]) => (
-                <label key={value} className="text-sm">
-                  <input
-                    className="mr-1"
-                    type="radio"
-                    checked={bloomLevel === value}
-                    onChange={() => setBloomLevel(value)}
-                  />
-                  {label}
-                </label>
-              ))}
             </div>
           </fieldset>
           <label className="mt-5 block max-w-sm space-y-1 text-sm">

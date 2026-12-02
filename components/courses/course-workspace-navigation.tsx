@@ -181,7 +181,7 @@ export function CourseWorkspaceNavigation({
                   ?.focus();
               }}
               onClick={() => setActiveGroup(group.title)}
-              className={`min-h-11 rounded-lg px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 ${activeGroup === group.title ? "bg-brand text-white" : "bg-muted text-muted-foreground hover:bg-brand-soft"}`}
+              className={`min-h-11 rounded-lg border border-transparent px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 ${activeGroup === group.title ? "bg-brand-soft text-brand-strong border-sky-200 hover:bg-sky-100" : "bg-muted text-muted-foreground hover:bg-slate-100 hover:text-slate-800"}`}
             >
               {group.title}
             </button>

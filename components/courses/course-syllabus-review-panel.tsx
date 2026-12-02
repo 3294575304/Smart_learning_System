@@ -71,11 +71,11 @@ function SourceRefs({
     <span className="flex flex-wrap gap-1">
       {refs.map((ref, index) => (
         <span
-          className={`rounded px-1.5 py-0.5 text-xs ${ref.verified ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}
+          className="text-muted-foreground rounded px-1.5 py-0.5 text-xs"
           key={`${ref.page}-${index}`}
           title={ref.quote ?? "未提供原文片段"}
         >
-          第 {ref.page} 页{ref.verified ? " · 已核验" : " · 待核验"}
+          第 {ref.page} 页
         </span>
       ))}
     </span>
@@ -562,7 +562,8 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
             </div>
             <Field label="课程简介">
               <textarea
-                className={`${inputClass} mt-3 min-h-20`}
+                className={`${inputClass} mt-3 min-h-36 resize-y leading-6 whitespace-pre-wrap`}
+                rows={6}
                 value={structure.courseInfo.description ?? ""}
                 onChange={(e) =>
                   change((d) => {
@@ -665,7 +666,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                       </button>
                     </div>
                   </div>
-                  <div className="grid gap-2 sm:grid-cols-[140px_1fr]">
+                  <div className="grid gap-2 sm:grid-cols-[minmax(120px,150px)_minmax(0,1fr)] lg:grid-cols-[minmax(120px,150px)_minmax(0,1fr)_minmax(180px,230px)]">
                     <input
                       aria-label={`目标 ${index + 1} 编码`}
                       className={inputClass}
@@ -692,10 +693,41 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                         })
                       }
                     />
+                    <input
+                      aria-label={`目标 ${index + 1} 标题`}
+                      className={inputClass}
+                      value={objective.title}
+                      onChange={(e) =>
+                        change((d) => {
+                          d.objectives[index]!.title = e.target.value;
+                        })
+                      }
+                    />
+                    <label className="block text-sm">
+                      <span className="font-medium">总体比例（%）</span>
+                      <input
+                        aria-label={`目标 ${index + 1} 总体比例`}
+                        className={`${inputClass} mt-1`}
+                        max="100"
+                        min="0"
+                        step="0.01"
+                        type="number"
+                        value={objective.overallAllocationRate ?? ""}
+                        onChange={(event) =>
+                          change((draft) => {
+                            draft.objectives[index]!.overallAllocationRate =
+                              event.target.value === ""
+                                ? null
+                                : Number(event.target.value);
+                          })
+                        }
+                      />
+                    </label>
                   </div>
                   <textarea
                     aria-label={`目标 ${index + 1} 描述`}
-                    className={`${inputClass} mt-2 min-h-20`}
+                    className={`${inputClass} mt-2 min-h-24 resize-y leading-6`}
+                    rows={3}
                     value={objective.description}
                     onChange={(e) =>
                       change((d) => {
@@ -703,26 +735,6 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                       })
                     }
                   />
-                  <label className="mt-2 block max-w-52 text-sm">
-                    <span className="font-medium">总体比例（%）</span>
-                    <input
-                      aria-label={`目标 ${index + 1} 总体比例`}
-                      className={`${inputClass} mt-1`}
-                      max="100"
-                      min="0"
-                      step="0.01"
-                      type="number"
-                      value={objective.overallAllocationRate ?? ""}
-                      onChange={(event) =>
-                        change((draft) => {
-                          draft.objectives[index]!.overallAllocationRate =
-                            event.target.value === ""
-                              ? null
-                              : Number(event.target.value);
-                        })
-                      }
-                    />
-                  </label>
                 </div>
               ))}
             </div>
@@ -1240,28 +1252,30 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              className="rounded-md border bg-white px-4 py-2 text-sm font-medium disabled:opacity-50"
-              disabled={
-                saving || publishing || (!dirty && Boolean(state?.review))
-              }
-              onClick={() => void save()}
-              type="button"
-            >
-              {saving ? "保存中..." : "保存审核稿"}
-            </button>
-            <button
-              className="rounded-md bg-sky-700 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
-              disabled={publishing || saving || dirty || !state?.review}
-              onClick={() => void publish()}
-              type="button"
-            >
-              {publishing ? "发布中..." : "发布课程大纲结构"}
-            </button>
+          <div className="flex flex-wrap items-center justify-between gap-3">
             {dirty ? (
               <span className="text-sm text-amber-700">有未保存修改</span>
             ) : null}
+            <div className="ml-auto flex flex-wrap items-center justify-end gap-3">
+              <button
+                className="rounded-md border bg-white px-4 py-2 text-sm font-medium disabled:opacity-50"
+                disabled={
+                  saving || publishing || (!dirty && Boolean(state?.review))
+                }
+                onClick={() => void save()}
+                type="button"
+              >
+                {saving ? "保存中..." : "保存审核稿"}
+              </button>
+              <button
+                className="rounded-md bg-sky-700 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+                disabled={publishing || saving || dirty || !state?.review}
+                onClick={() => void publish()}
+                type="button"
+              >
+                {publishing ? "发布中..." : "发布课程大纲结构"}
+              </button>
+            </div>
           </div>
         </div>
       ) : null}

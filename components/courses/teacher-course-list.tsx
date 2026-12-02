@@ -479,7 +479,7 @@ export function TeacherCourseList({
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
               {visibleCourses.map((course) => (
                 <article
-                  className="tt-course-card min-w-0 rounded-xl border border-slate-200 bg-white transition-colors hover:border-sky-300"
+                  className="tt-course-card flex h-full min-w-0 flex-col rounded-xl border border-slate-200 bg-white transition-colors hover:border-sky-300"
                   key={course.id}
                 >
                   {/* 不再复用 .tt-course-cover：主题里那条规则是 align-items:flex-end，
@@ -489,7 +489,7 @@ export function TeacherCourseList({
                     coverKey={course.template.coverKey}
                     height={56}
                   />
-                  <div className="tt-course-body">
+                  <div className="tt-course-body flex flex-1 flex-col">
                     <div className="flex items-start justify-between gap-3">
                       <Link
                         className="flex min-w-0 items-center gap-2 rounded text-slate-900 hover:text-sky-700 focus-visible:outline-2 focus-visible:outline-sky-600"
@@ -515,7 +515,7 @@ export function TeacherCourseList({
                         {course.description}
                       </p>
                     )}
-                    <div className="tt-course-facts mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
+                    <div className="tt-course-facts mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
                       <span>
                         <strong className="font-semibold text-slate-900">
                           {course.classroomCount}
@@ -554,7 +554,9 @@ export function TeacherCourseList({
                 </article>
               ))}
               {createEntry ? (
-                <React.Fragment key="create-entry">{createEntry}</React.Fragment>
+                <React.Fragment key="create-entry">
+                  {createEntry}
+                </React.Fragment>
               ) : null}
             </div>
           )}

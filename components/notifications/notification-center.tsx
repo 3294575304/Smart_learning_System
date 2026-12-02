@@ -713,9 +713,7 @@ export function NotificationCenter({
                         label="查看详情"
                         className={ACTION_LINK}
                         onClick={
-                          item.type === "ATTENDANCE_PUBLISHED" && unread
-                            ? () => void markOneRead(item.id)
-                            : undefined
+                          unread ? () => void markOneRead(item.id) : undefined
                         }
                       />
                     ) : (

@@ -1,13 +1,19 @@
 import { NotificationPriority, NotificationType } from "@prisma/client";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { requireAuthenticatedPageUser } from "@/services/auth/page-authorization";
 import { ResourceNotFoundError } from "@/services/auth/policy";
 import { notificationIdSchema } from "@/services/notifications/schemas";
-import { getUserNotification } from "@/services/notifications/service";
-import { resolveNotificationDestination } from "@/components/notifications/presenters";
+import {
+  getUserNotification,
+  markNotificationRead,
+} from "@/services/notifications/service";
+import {
+  resolveNotificationDestination,
+  taskNotificationHref,
+} from "@/components/notifications/presenters";
 
 import { NotificationLink } from "@/components/notifications/notification-link";
 import { NotificationReadStatus } from "@/components/notifications/notification-read-status";
@@ -58,6 +64,14 @@ export default async function NotificationDetailPage({
 
     const expired =
       notification.expiresAt !== null && notification.expiresAt <= new Date();
+    const taskHref =
+      user.role === "STUDENT" && !expired
+        ? taskNotificationHref(notification)
+        : null;
+    if (taskHref) {
+      await markNotificationRead(user.id, notification.id);
+      redirect(taskHref);
+    }
     const destination =
       expired || user.role === "STUDENT"
         ? null

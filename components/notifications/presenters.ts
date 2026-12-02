@@ -4,7 +4,31 @@ import type { NotificationListItem } from "@/services/notifications/types";
 export function notificationDetailsHref(
   item: Pick<NotificationListItem, "id" | "type" | "action">,
 ): string {
-  return `/notifications/${encodeURIComponent(item.id)}`;
+  return (
+    taskNotificationHref(item) ??
+    `/notifications/${encodeURIComponent(item.id)}`
+  );
+}
+
+export function taskNotificationHref(
+  item: Pick<NotificationListItem, "type" | "action">,
+): string | null {
+  const isAssignmentNotification =
+    item.type === "ASSIGNMENT_PUBLISHED" ||
+    item.type === "ASSIGNMENT_DUE_SOON" ||
+    item.type === "ASSIGNMENT_GRADED" ||
+    item.type === "ASSIGNMENT_REVOKED";
+  if (isAssignmentNotification && item.action?.kind === "LINK") {
+    return item.action.href;
+  }
+  if (isAssignmentNotification && item.action?.kind === "START_ASSIGNMENT") {
+    const params = new URLSearchParams({
+      classroomId: item.action.classroomId,
+    });
+    if (item.action.courseId) params.set("courseId", item.action.courseId);
+    return `/student/assignments/${encodeURIComponent(item.action.assignmentId)}?${params}`;
+  }
+  return null;
 }
 
 export function formatUnreadBadge(count: number): string | null {

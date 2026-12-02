@@ -43,6 +43,35 @@ test("签到通知先打开通知详情，业务动作失效时仍可查看正�
   );
 });
 
+test("学生作业和考试通知直接打开对应任务动作", () => {
+  assert.equal(
+    notificationDetailsHref({
+      id: "assignment-notice",
+      type: "ASSIGNMENT_PUBLISHED",
+      action: {
+        kind: "START_ASSIGNMENT",
+        assignmentId: "assignment-id",
+        courseId: "course-id",
+        classroomId: "classroom-id",
+        label: "开始作业",
+      },
+    }),
+    "/student/assignments/assignment-id?classroomId=classroom-id&courseId=course-id",
+  );
+  assert.equal(
+    notificationDetailsHref({
+      id: "exam-notice",
+      type: "ASSIGNMENT_DUE_SOON",
+      action: {
+        kind: "LINK",
+        href: "/student/assignments/exam-assignment?classroomId=classroom-id",
+        label: "前往考试",
+      },
+    }),
+    "/student/assignments/exam-assignment?classroomId=classroom-id",
+  );
+});
+
 test("导航未读徽标隐藏零值并把大数量限制为 99+", () => {
   assert.equal(formatUnreadBadge(0), null);
   assert.equal(formatUnreadBadge(-5), null);

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense, type ReactNode } from "react";
+import { CRYPTO_UUID_INIT } from "@/lib/crypto-uuid";
 import { TEACHER_THEME_INIT } from "@/lib/teacher-route-theme";
 import { TeacherRouteTheme } from "@/components/dashboard/teacher-route-theme";
 
@@ -29,6 +30,11 @@ export default function RootLayout({ children }: RootLayoutProps) {
   return (
     <html lang="zh-CN" suppressHydrationWarning>
       <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: CRYPTO_UUID_INIT,
+          }}
+        />
         <script
           dangerouslySetInnerHTML={{
             __html: TEACHER_THEME_INIT,

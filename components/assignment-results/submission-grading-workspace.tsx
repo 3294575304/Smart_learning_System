@@ -12,12 +12,7 @@ import { ManualGradeForm } from "./manual-grade-form";
 import { CompleteGradingButton } from "./complete-grading-button";
 import { ProgrammingAttemptActions } from "./programming-attempt-actions";
 import { PythonCodeEditor } from "@/components/programming/code-editor";
-import {
-  AnswerSheetFilters,
-  TeacherAnswerSheet,
-  answerSheetTypeOptions,
-  type AnswerSheetType,
-} from "./teacher-answer-sheet";
+import { TeacherAnswerSheet } from "./teacher-answer-sheet";
 import { hundredPointScore } from "@/services/assignments/presentation";
 import {
   personalWorkHref,
@@ -431,8 +426,35 @@ export function SubmissionGradingWorkspace({
           totalPoints={submission.maxScore}
           answeredCount={answeredCount}
           targetPrefix="question-"
+          legendItems={[
+            {
+              label: "答对",
+              className: "border border-emerald-200 bg-emerald-100",
+            },
+            { label: "答错", className: "border border-rose-200 bg-rose-100" },
+            {
+              label: "部分得分",
+              className: "border border-amber-200 bg-amber-100",
+            },
+            {
+              label: "待处理",
+              className: "border border-violet-200 bg-violet-100",
+            },
+            { label: "未作答", className: "border border-line bg-white" },
+            { label: "当前题", className: "bg-brand" },
+          ]}
           questionState={(index) => {
             const { answered, outcome } = shown[index];
+            const outcomeTone =
+              outcome === "CORRECT"
+                ? "border-emerald-200 bg-emerald-100 text-emerald-800 hover:border-emerald-300"
+                : outcome === "WRONG"
+                  ? "border-rose-200 bg-rose-100 text-rose-800 hover:border-rose-300"
+                  : outcome === "PARTIAL"
+                    ? "border-amber-200 bg-amber-100 text-amber-900 hover:border-amber-300"
+                    : outcome === "MISSING"
+                      ? "border-line bg-white text-ink-soft hover:border-slate-300"
+                      : "border-violet-200 bg-violet-100 text-violet-800 hover:border-violet-300";
             return {
               label:
                 (answered ? "已作答" : "未作答") +
@@ -446,77 +468,9 @@ export function SubmissionGradingWorkspace({
                     : outcome === "PARTIAL"
                       ? "½"
                       : undefined,
-              className: answered
-                ? "border-sky-200 bg-brand-soft text-brand-strong hover:border-sky-400"
-                : "border-line bg-white text-ink-soft hover:border-sky-400",
+              className: outcomeTone,
             };
           }}
-          filters={
-            <>
-              <AnswerSheetFilters<PersonalWorkFilters["filter"]>
-                label="批改结果"
-                value={activeFilters.filter}
-                options={[
-                  ["ALL", "全部结果", questions.length],
-                  ["CORRECT", "答对", count("CORRECT")],
-                  ["INCORRECT", "答错", count("WRONG")],
-                  ["PARTIAL", "部分得分", count("PARTIAL")],
-                  ["PENDING", "待处理", pending],
-                  ...(activeFilters.filter === "WRONG"
-                    ? [
-                        [
-                          "WRONG",
-                          "失分题",
-                          count("WRONG") + count("PARTIAL"),
-                        ] as const,
-                      ]
-                    : []),
-                ]}
-                onChange={(filter) =>
-                  selectFilters({ ...activeFilters, filter })
-                }
-              />
-              <AnswerSheetFilters<
-                "ALL" | NonNullable<PersonalWorkFilters["answerStatus"]>
-              >
-                label="作答状态"
-                value={activeFilters.answerStatus ?? "ALL"}
-                options={[
-                  ["ALL", "全部状态", questions.length],
-                  ["ANSWERED", "已作答", answeredCount],
-                  ["UNANSWERED", "未作答", questions.length - answeredCount],
-                ]}
-                onChange={(answerStatus) =>
-                  selectFilters({
-                    ...activeFilters,
-                    answerStatus:
-                      answerStatus === "ALL" ? undefined : answerStatus,
-                  })
-                }
-              />
-              <AnswerSheetFilters<AnswerSheetType>
-                label="题型"
-                value={activeFilters.questionType ?? "ALL"}
-                options={answerSheetTypeOptions(questions)}
-                onChange={(questionType) =>
-                  selectFilters({
-                    ...activeFilters,
-                    questionType:
-                      questionType === "ALL" ? undefined : questionType,
-                  })
-                }
-              />
-              {shown.length !== questions.length && (
-                <button
-                  type="button"
-                  className="text-xs text-sky-700 underline"
-                  onClick={() => selectFilters({ filter: "ALL" })}
-                >
-                  清除筛选
-                </button>
-              )}
-            </>
-          }
         />
       )}
       {submission.attempts.length > 1 && (

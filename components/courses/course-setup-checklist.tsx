@@ -256,32 +256,34 @@ export function CourseSetupChecklist({
                 收起课程建设
               </span>
             </summary>
-            <div className="mt-3 grid gap-2">
-              {pendingEntries.map(renderEntry)}
-              {completedEntries.length > 0 && (
-                <details
-                  id="course-completed-setup-details"
-                  key={completedEntries.map((entry) => entry.id).join("|")}
-                  open={isComplete}
-                  className="group/completed"
-                >
-                  <summary className="flex w-fit cursor-pointer list-none items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm font-medium text-sky-700 hover:bg-sky-100 focus-visible:outline-2 focus-visible:outline-offset-2 [&::-webkit-details-marker]:hidden">
-                    <ChevronRight
-                      aria-hidden="true"
-                      className="size-4 transition-transform group-open/completed:rotate-90"
-                    />
-                    <span>已完成 {completedEntries.length} 项</span>
-                    <span className="group-open/completed:hidden">· 展开</span>
-                    <span className="hidden group-open/completed:inline">
-                      · 收起
-                    </span>
-                  </summary>
-                  <div className="mt-3 grid gap-2">
-                    {completedEntries.map(renderEntry)}
-                  </div>
-                </details>
-              )}
-            </div>
+            {pendingEntries.length > 0 && (
+              <div className="tc-construction-grid mt-3 grid gap-2">
+                {pendingEntries.map(renderEntry)}
+              </div>
+            )}
+            {completedEntries.length > 0 && (
+              <details
+                id="course-completed-setup-details"
+                key={completedEntries.map((entry) => entry.id).join("|")}
+                open={isComplete}
+                className="group/completed mt-3"
+              >
+                <summary className="flex w-fit cursor-pointer list-none items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm font-medium text-sky-700 hover:bg-sky-100 focus-visible:outline-2 focus-visible:outline-offset-2 [&::-webkit-details-marker]:hidden">
+                  <ChevronRight
+                    aria-hidden="true"
+                    className="size-4 transition-transform group-open/completed:rotate-90"
+                  />
+                  <span>已完成 {completedEntries.length} 项</span>
+                  <span className="group-open/completed:hidden">· 展开</span>
+                  <span className="hidden group-open/completed:inline">
+                    · 收起
+                  </span>
+                </summary>
+                <div className="tc-construction-grid mt-3 grid gap-2">
+                  {completedEntries.map(renderEntry)}
+                </div>
+              </details>
+            )}
             <p className="text-muted-foreground mt-4 text-xs leading-5">
               此处只统计四项课程基础准备；“课程启用”与“大纲、图谱、考核方案正式发布”分别管理。题目关联、题库管理及教材、课件等可选材料不计入准备进度。
             </p>

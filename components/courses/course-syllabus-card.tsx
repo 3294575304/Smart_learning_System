@@ -11,6 +11,7 @@ import {
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { AttachmentDropZone } from "@/components/assignments/attachment-drop-zone";
 import { requestApi } from "@/components/courses/request-api";
 import type { CourseSyllabusView } from "@/services/courses/types";
 
@@ -79,6 +80,8 @@ export function CourseSyllabusCard({ courseId }: { courseId: string }) {
   }, [loadSyllabus]);
 
   async function uploadFile(file: File) {
+    if (isLoading || isUploading) return;
+
     const clientError = clientFileError(file);
     if (clientError) {
       setError(clientError);
@@ -148,7 +151,7 @@ export function CourseSyllabusCard({ courseId }: { courseId: string }) {
       <input
         accept=".pdf,.docx,.doc,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         className="sr-only"
-        disabled={isUploading}
+        disabled={isLoading || isUploading}
         onChange={(event) => {
           const file = event.target.files?.[0];
           event.target.value = "";
@@ -158,87 +161,104 @@ export function CourseSyllabusCard({ courseId }: { courseId: string }) {
         type="file"
       />
 
-      {isLoading ? (
-        <div className="mt-4 rounded-lg border border-dashed p-5 text-sm text-gray-500">
-          正在读取教学大纲信息...
-        </div>
-      ) : syllabus ? (
-        <div className="mt-4 rounded-lg border p-4">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-            <div className="flex min-w-0 gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-red-50 text-red-600">
-                <FileText className="h-5 w-5" />
-              </div>
-              <div className="min-w-0">
-                <h3 className="truncate font-medium">
-                  {syllabus.originalName}
-                </h3>
-                <dl className="text-muted-foreground mt-2 grid gap-1 text-sm sm:grid-cols-2">
-                  <div>
-                    <dt className="text-xs">文件大小</dt>
-                    <dd className="font-medium text-gray-900">
-                      {formatFileSize(syllabus.sizeBytes)}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs">上传时间</dt>
-                    <dd className="font-medium text-gray-900">
-                      {new Date(syllabus.uploadedAt).toLocaleString("zh-CN")}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs">上传教师</dt>
-                    <dd className="font-medium text-gray-900">
-                      {syllabus.uploadedBy.displayName ??
-                        syllabus.uploadedBy.email ??
-                        syllabus.uploadedBy.id}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs">文件类型</dt>
-                    <dd className="font-medium text-gray-900">
-                      {syllabus.mimeType}
-                    </dd>
-                  </div>
-                </dl>
-              </div>
-            </div>
-            <a
-              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-md bg-sky-700 px-3 py-2 text-sm font-medium text-white hover:bg-sky-800"
-              href={`/api/teacher/courses/${courseId}/syllabus/download`}
-            >
-              <Download className="h-4 w-4" />
-              下载
-            </a>
+      <AttachmentDropZone
+        className="mt-4"
+        disabled={isLoading || isUploading}
+        label="教学大纲文件拖放区"
+        onFiles={(files) => {
+          if (files.length !== 1) {
+            setSuccessMessage(null);
+            setError("请一次拖入一个教学大纲文件。");
+            return;
+          }
+          const [file] = files;
+          void uploadFile(file);
+        }}
+      >
+        {isLoading ? (
+          <div className="rounded-lg border border-dashed p-5 text-sm text-gray-500">
+            正在读取教学大纲信息...
           </div>
-        </div>
-      ) : (
-        <div className="mt-4 rounded-lg border border-dashed p-5">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-sky-100/70 text-gray-500">
-                <FileText className="h-5 w-5" />
+        ) : syllabus ? (
+          <div className="rounded-lg border p-4">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+              <div className="flex min-w-0 gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-red-50 text-red-600">
+                  <FileText className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="truncate font-medium">
+                    {syllabus.originalName}
+                  </h3>
+                  <dl className="text-muted-foreground mt-2 grid gap-1 text-sm sm:grid-cols-2">
+                    <div>
+                      <dt className="text-xs">文件大小</dt>
+                      <dd className="font-medium text-gray-900">
+                        {formatFileSize(syllabus.sizeBytes)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs">上传时间</dt>
+                      <dd className="font-medium text-gray-900">
+                        {new Date(syllabus.uploadedAt).toLocaleString("zh-CN")}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs">上传教师</dt>
+                      <dd className="font-medium text-gray-900">
+                        {syllabus.uploadedBy.displayName ??
+                          syllabus.uploadedBy.email ??
+                          syllabus.uploadedBy.id}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs">文件类型</dt>
+                      <dd className="font-medium text-gray-900">
+                        {syllabus.mimeType}
+                      </dd>
+                    </div>
+                  </dl>
+                </div>
               </div>
-              <div>
-                <h3 className="font-medium">教学大纲未上传</h3>
-                <p className="text-muted-foreground mt-1 text-sm">
-                  请选择文本型 PDF、DOCX 或 DOC
-                  文件。上传成功后可在这里查看文件信息并下载。
-                </p>
-              </div>
+              <a
+                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-md bg-sky-700 px-3 py-2 text-sm font-medium text-white hover:bg-sky-800"
+                href={`/api/teacher/courses/${courseId}/syllabus/download`}
+              >
+                <Download className="h-4 w-4" />
+                下载
+              </a>
             </div>
-            <button
-              className="inline-flex items-center justify-center gap-2 rounded-md bg-sky-700 px-3 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-60"
-              disabled={isUploading}
-              onClick={() => fileInputRef.current?.click()}
-              type="button"
-            >
-              <Upload className="h-4 w-4" />
-              选择文件
-            </button>
+            <p className="text-muted-foreground mt-3 text-sm">
+              将新文件拖到此处可替换教学大纲。
+            </p>
           </div>
-        </div>
-      )}
+        ) : (
+          <div className="rounded-lg border border-dashed p-5">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-sky-100/70 text-gray-500">
+                  <FileText className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="font-medium">教学大纲未上传</h3>
+                  <p className="text-muted-foreground mt-1 text-sm">
+                    将文本型 PDF、DOCX 或 DOC 文件拖到此处，或点击选择文件。
+                  </p>
+                </div>
+              </div>
+              <button
+                className="inline-flex items-center justify-center gap-2 rounded-md bg-sky-700 px-3 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-60"
+                disabled={isUploading}
+                onClick={() => fileInputRef.current?.click()}
+                type="button"
+              >
+                <Upload className="h-4 w-4" />
+                选择文件
+              </button>
+            </div>
+          </div>
+        )}
+      </AttachmentDropZone>
 
       {successMessage ? (
         <p className="mt-4 flex items-center gap-2 rounded-md bg-emerald-50 p-3 text-sm text-emerald-700">
@@ -255,6 +275,7 @@ export function CourseSyllabusCard({ courseId }: { courseId: string }) {
           </p>
           <button
             className="inline-flex items-center gap-2 font-medium"
+            disabled={isLoading || isUploading}
             onClick={() => void loadSyllabus()}
             type="button"
           >

@@ -21,6 +21,7 @@ import {
   keymap,
   lineNumbers,
 } from "@codemirror/view";
+import { FileCode2 } from "lucide-react";
 import { tags } from "@lezer/highlight";
 import type { ReactNode } from "react";
 import { useEffect, useRef } from "react";
@@ -28,24 +29,24 @@ import { useEffect, useRef } from "react";
 /**
  * Python 代码编辑器。
  *
- * 深色台面沿用答题页原有的代码块视觉（`#0e1c2b`），在此之上补行号、语法高亮、
- * 括号匹配、当前行高亮和 Tab 缩进——这几项正是纯 textarea 最缺的部分。
+ * 深色主题参考 VS Code 工作台，提供行号、Python 语法高亮、括号匹配、
+ * 当前行高亮和 Tab 缩进。
  *
  * `toolbar` 是右槽位，用来把「运行样例」这类主操作并进编辑器顶栏，
  * 避免按钮和它作用的代码块在视觉上分离。
  */
 const TOKEN_COLORS = HighlightStyle.define([
-  { tag: tags.keyword, color: "#c792ea" },
-  { tag: [tags.string, tags.character], color: "#a5e075" },
-  { tag: [tags.number, tags.bool, tags.null], color: "#f78c6c" },
-  { tag: tags.comment, color: "#6b8299", fontStyle: "italic" },
+  { tag: tags.keyword, color: "#c586c0" },
+  { tag: [tags.string, tags.character], color: "#ce9178" },
+  { tag: [tags.number, tags.bool, tags.null], color: "#d16969" },
+  { tag: tags.comment, color: "#8299b2", fontStyle: "italic" },
   {
     tag: [tags.function(tags.variableName), tags.function(tags.propertyName)],
-    color: "#82aaff",
+    color: "#dcdcaa",
   },
-  { tag: [tags.typeName, tags.className], color: "#7fdbca" },
-  { tag: tags.operator, color: "#89ddff" },
-  { tag: tags.meta, color: "#ffcb6b" },
+  { tag: [tags.typeName, tags.className], color: "#4ec9b0" },
+  { tag: tags.operator, color: "#d4d4d4" },
+  { tag: tags.meta, color: "#c586c0" },
 ]);
 
 const LIGHT_TOKEN_COLORS = HighlightStyle.define([
@@ -65,8 +66,10 @@ const LIGHT_TOKEN_COLORS = HighlightStyle.define([
 const EDITOR_THEME = EditorView.theme(
   {
     "&": {
-      backgroundColor: "#0e1c2b",
-      color: "#e2e8f0",
+      backgroundColor: "#1e1e1e",
+      backgroundImage:
+        "linear-gradient(to right, #252525 0, #252525 3em, #383838 3em, #383838 calc(3em + 1px), #1e1e1e calc(3em + 1px))",
+      color: "#d4d4d4",
       fontSize: "14px",
     },
     ".cm-scroller": {
@@ -75,17 +78,20 @@ const EDITOR_THEME = EditorView.theme(
       overflow: "auto",
       minHeight: "288px",
       maxHeight: "560px",
+      scrollbarColor: "#4b5563 #1e1e1e",
     },
     ".cm-content": {
       padding: "14px 0",
       minHeight: "288px",
-      caretColor: "#7dd3fc",
+      caretColor: "#aeafad",
     },
     ".cm-line": { padding: "0 14px" },
     ".cm-gutters": {
-      backgroundColor: "#0b1622",
-      color: "#64748b",
-      borderRight: "1px solid #1e3a52",
+      backgroundColor: "transparent",
+      color: "#858585",
+      borderRight: "0",
+      height: "100%",
+      minHeight: "288px",
       // 保留 CodeMirror 按文档高度设置的 min-height，避免长代码滚动时截断行号栏。
       alignSelf: "stretch",
       userSelect: "none",
@@ -99,11 +105,17 @@ const EDITOR_THEME = EditorView.theme(
       textAlign: "right",
     },
     ".cm-activeLineGutter": {
-      backgroundColor: "#162a3e",
-      color: "#7dd3fc",
+      backgroundColor: "#303030",
+      color: "#c6c6c6",
     },
-    ".cm-activeLine": { backgroundColor: "rgba(125, 211, 252, 0.06)" },
-    "&.cm-focused": { outline: "2px solid #38bdf8", outlineOffset: "-2px" },
+    ".cm-activeLine": { backgroundColor: "#292929" },
+    ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": {
+      backgroundColor: "#454545 !important",
+    },
+    "&.cm-focused": {
+      outline: "1px solid rgba(111, 190, 151, 0.45)",
+      outlineOffset: "-1px",
+    },
   },
   { dark: true },
 );
@@ -165,7 +177,8 @@ const FILL_EDITOR_THEME = EditorView.theme({
   ".cm-content": { minHeight: "100%" },
   ".cm-gutters": {
     alignSelf: "stretch !important",
-    height: "auto",
+    height: "100%",
+    minHeight: "100%",
   },
 });
 
@@ -306,25 +319,25 @@ export function PythonCodeEditor({
 
   return (
     <div
-      className={`min-w-0 overflow-hidden rounded-xl border ${variant === "light" ? "border-slate-200" : "border-slate-800"} ${fillHeight ? "flex min-h-0 flex-1 flex-col" : ""}`}
+      className={`min-w-0 overflow-hidden rounded-lg border bg-[#1e1e1e] shadow-[0_8px_24px_rgba(0,0,0,0.14)] ${variant === "light" ? "border-slate-200 bg-white shadow-none" : "border-[#373737]"} ${fillHeight ? "flex min-h-0 flex-1 flex-col" : ""}`}
     >
       {showToolbar ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 bg-[#162a3e] px-3 py-2">
+        <div className="flex min-h-11 flex-wrap items-center justify-between gap-2 bg-[#272727] px-3">
           <div className="flex items-center gap-2 font-mono text-xs text-slate-300">
-            <span>main.py</span>
-            <span className="rounded bg-white/10 px-1.5 py-0.5 text-[11px] text-slate-400">
-              Python 3
-            </span>
+            <FileCode2 aria-hidden="true" className="size-4 text-[#8ec7aa]" />
+            <span>Python 3</span>
           </div>
           {toolbar ? (
-            <div className="flex flex-wrap items-center gap-2">{toolbar}</div>
+            <div className="flex flex-wrap items-center gap-2 py-1">
+              {toolbar}
+            </div>
           ) : null}
         </div>
       ) : null}
       {typeof progress === "number" ? (
-        <div className="h-0.5 w-full bg-sky-950" role="presentation">
+        <div className="h-0.5 w-full bg-[#3b3b3b]" role="presentation">
           <div
-            className="h-full bg-sky-400 transition-[width] duration-300"
+            className="h-full bg-[#62b08f] transition-[width] duration-300"
             style={{ width: `${Math.min(100, Math.max(0, progress))}%` }}
           />
         </div>
@@ -333,6 +346,23 @@ export function PythonCodeEditor({
         className={`relative min-w-0 ${fillHeight ? "min-h-0 flex-1" : ""} ${disabled && muteWhenDisabled ? "opacity-70" : ""}`}
         ref={host}
       />
+      {variant === "dark" && showToolbar ? (
+        <div
+          aria-label="编辑器状态"
+          className="flex min-h-6 shrink-0 items-center justify-between gap-3 bg-[#333] px-3 font-mono text-[10px] text-slate-200"
+          role="status"
+        >
+          <span className="flex items-center gap-1.5">
+            <FileCode2 aria-hidden="true" className="size-3" />
+            Python 3
+          </span>
+          <span className="flex items-center gap-3 text-slate-300">
+            <span>UTF-8</span>
+            <span>LF</span>
+            <span>Spaces: 4</span>
+          </span>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -152,7 +152,7 @@ export function PracticeSetCenter({
                   page: 1,
                 })
               }
-              className={`rounded-lg border px-4 py-2 text-sm ${value === "TRASH" ? "ml-2" : ""} ${section === value ? "bg-sky-700 text-white" : "bg-white text-slate-600"}`}
+              className={`rounded-lg border px-4 py-2 text-sm transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 ${value === "TRASH" ? "ml-2" : ""} ${section === value ? "border-sky-200 bg-sky-50 text-sky-800 hover:bg-sky-100" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-800"}`}
             >
               {label}
               {result.counts ? ` ${result.counts[value]}` : ""}

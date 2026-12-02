@@ -153,6 +153,67 @@ function CourseNoField({
   );
 }
 
+function CourseTermField({
+  registration,
+  existingTerm,
+  error,
+}: {
+  registration: UseFormRegisterReturn;
+  existingTerm?: string;
+  error?: string;
+}) {
+  const [month, year] = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Shanghai",
+    month: "numeric",
+    year: "numeric",
+  })
+    .format(new Date())
+    .split("/")
+    .map(Number);
+  const academicYear = month >= 8 ? year : year - 1;
+  const terms = Array.from({ length: 7 }, (_, index) => {
+    const startYear = academicYear + 1 - index;
+    return [1, 2].map((semester) => ({
+      value: `${startYear}-${startYear + 1}-${semester}`,
+      label: `${startYear}–${startYear + 1} 学年 第 ${semester} 学期`,
+    }));
+  }).flat();
+
+  if (existingTerm && !terms.some(({ value }) => value === existingTerm)) {
+    terms.unshift({ value: existingTerm, label: existingTerm });
+  }
+
+  return (
+    <div>
+      <label className="text-sm font-medium" htmlFor="course-term">
+        学期
+      </label>
+      <select
+        {...registration}
+        aria-describedby={error ? "course-term-error" : undefined}
+        aria-invalid={Boolean(error)}
+        className={`${inputClass} bg-white`}
+        defaultValue={existingTerm ?? ""}
+        id="course-term"
+      >
+        <option disabled value="">
+          请选择学期
+        </option>
+        {terms.map(({ value, label }) => (
+          <option key={value} value={value}>
+            {label}
+          </option>
+        ))}
+      </select>
+      {error ? (
+        <p className="text-destructive mt-1 text-sm" id="course-term-error">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 function CreateCourseForm({
   templates,
   categories,
@@ -255,22 +316,11 @@ function CreateCourseForm({
           lockedCourseNo={lockedCourseNo}
           registration={register("courseNo")}
         />
-        <div>
-          <label className="text-sm font-medium" htmlFor="course-term">
-            学期
-          </label>
-          <input
-            {...register("term")}
-            className={inputClass}
-            id="course-term"
-            placeholder="2026-2027-1"
-          />
-          {errors.term ? (
-            <p className="text-destructive mt-1 text-sm">
-              {errors.term.message}
-            </p>
-          ) : null}
-        </div>
+        <CourseTermField
+          error={errors.term?.message}
+          existingTerm={defaultValues?.term}
+          registration={register("term")}
+        />
       </div>
       <div>
         <label className="text-sm font-medium" htmlFor="course-name">
@@ -453,21 +503,11 @@ function EditCourseForm({
           lockedCourseNo={catalogCourseNo}
           registration={register("courseNo")}
         />
-        <div>
-          <label className="text-sm font-medium" htmlFor="course-term">
-            学期
-          </label>
-          <input
-            {...register("term")}
-            className={inputClass}
-            id="course-term"
-          />
-          {errors.term ? (
-            <p className="text-destructive mt-1 text-sm">
-              {errors.term.message}
-            </p>
-          ) : null}
-        </div>
+        <CourseTermField
+          error={errors.term?.message}
+          existingTerm={defaultValues?.term}
+          registration={register("term")}
+        />
       </div>
       <div>
         <label className="text-sm font-medium" htmlFor="course-name">

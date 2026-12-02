@@ -5,10 +5,11 @@ import { QualityReportTemplatePicker } from "./quality-report-template-picker";
 import { courseSummaryCoverage } from "@/services/quality-reports/summary-coverage";
 import type { TemplateSelection } from "@/services/quality-reports/template-schema";
 import { withClassroomQuery } from "@/lib/course-classroom";
-import { ScopeSummary, SectionPanel } from "@/components/ui/workspace";
+import { SectionPanel } from "@/components/ui/workspace";
 import { WorkflowNavigation } from "@/components/ui/workflow-navigation";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { AttachmentDropZone } from "@/components/assignments/attachment-drop-zone";
 import { REPORT_WORKFLOW_STEPS, reportWorkflowStage } from "./workflow";
 
 interface GradebookOption {
@@ -465,40 +466,43 @@ export function QualityReportWorkspace({
         ),
         { cache: "no-store" },
       );
-    const payload = (await response.json()) as ApiEnvelope<Workspace>;
-    if (!response.ok || !payload.success || !payload.data)
-      throw new Error(payload.error ?? "报告工作区加载失败");
-    setWorkspace(payload.data);
-    setRefreshError(null);
-    const defaultGradebook = payload.data.gradebooks.find(
-      (item) =>
-        item.currentPublication &&
-        (!initialGradebookId || item.id === initialGradebookId),
-    );
-    setGradebookId((current) => current || defaultGradebook?.id || "");
-    setUploadClassroomId(
-      (current) => current || defaultGradebook?.classroom.id || "",
-    );
-    setMetadata(
-      (current) =>
-        current ?? {
-          courseNature: payload.data!.metadataDefaults.courseNature,
-          credits: payload.data!.metadataDefaults.credits
-            ? String(payload.data!.metadataDefaults.credits)
-            : "",
-          majorClass:
-            payload.data!.classrooms.find((item) => item.id === scope)?.name ||
-            payload.data!.metadataDefaults.majorClass ||
-            defaultGradebook?.classroom.name ||
-            "",
-          college: payload.data!.metadataDefaults.college,
-          major: payload.data!.metadataDefaults.major,
-          teachingMethodDetails:
-            payload.data!.metadataDefaults.teachingMethodDetails,
-          scoringCriteria: payload.data!.metadataDefaults.scoringCriteria,
-        },
-    );
-  }, [courseId, listClassroomId, initialGradebookId]);
+      const payload = (await response.json()) as ApiEnvelope<Workspace>;
+      if (!response.ok || !payload.success || !payload.data)
+        throw new Error(payload.error ?? "报告工作区加载失败");
+      setWorkspace(payload.data);
+      setRefreshError(null);
+      const defaultGradebook = payload.data.gradebooks.find(
+        (item) =>
+          item.currentPublication &&
+          (!initialGradebookId || item.id === initialGradebookId),
+      );
+      setGradebookId((current) => current || defaultGradebook?.id || "");
+      setUploadClassroomId(
+        (current) => current || defaultGradebook?.classroom.id || "",
+      );
+      setMetadata(
+        (current) =>
+          current ?? {
+            courseNature: payload.data!.metadataDefaults.courseNature,
+            credits: payload.data!.metadataDefaults.credits
+              ? String(payload.data!.metadataDefaults.credits)
+              : "",
+            majorClass:
+              payload.data!.classrooms.find((item) => item.id === scope)
+                ?.name ||
+              payload.data!.metadataDefaults.majorClass ||
+              defaultGradebook?.classroom.name ||
+              "",
+            college: payload.data!.metadataDefaults.college,
+            major: payload.data!.metadataDefaults.major,
+            teachingMethodDetails:
+              payload.data!.metadataDefaults.teachingMethodDetails,
+            scoringCriteria: payload.data!.metadataDefaults.scoringCriteria,
+          },
+      );
+    },
+    [courseId, listClassroomId, initialGradebookId],
+  );
   useEffect(() => {
     void load().catch((reason: unknown) =>
       setError(reason instanceof Error ? reason.message : "报告工作区加载失败"),
@@ -717,12 +721,6 @@ export function QualityReportWorkspace({
             )[0],
         )}
       />
-      <ScopeSummary
-        label="报告数据边界"
-        description="步骤提示对应当前记录范围内的最新或指定报告；阶段链接只定位页面，不清空当前填写内容。"
-      >
-        平台数据使用正式发布版本；上传数据仅用于本次报告，不写入成绩台账。
-      </ScopeSummary>
       <form
         id="quality-report-create"
         ref={formRef}
@@ -833,16 +831,43 @@ export function QualityReportWorkspace({
             <div className="grid gap-4 md:grid-cols-2">
               <label className="block text-sm">
                 成绩文件（XLS/XLSX/CSV，最大 10 MB）
-                <input
-                  accept=".xls,.xlsx,.csv"
-                  className="mt-1 block w-full rounded-md border px-3 py-2"
-                  onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-                  required
-                  type="file"
-                />
-                <span className="mt-1 block text-xs text-amber-700">
-                  按正式考核方案识别成绩列与权重；关联教学班后逐行核对名单，外班记录将阻止生成。课程目标达成度按有效分项逐人计算。
-                </span>
+                <AttachmentDropZone
+                  className="mt-1"
+                  disabled={busy || templateBusy}
+                  label="成绩文件拖放区"
+                  onFiles={(files) => {
+                    if (files.length !== 1) {
+                      setFile(null);
+                      setError("请一次选择一个成绩文件。");
+                      return;
+                    }
+                    setError(null);
+                    setFile(files[0]);
+                  }}
+                >
+                  <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50/60 p-3 transition-colors hover:border-sky-400 hover:bg-sky-50/60">
+                    <input
+                      accept=".xls,.xlsx,.csv"
+                      aria-describedby="quality-report-file-hint"
+                      className="block w-full rounded-md border bg-white px-3 py-2"
+                      disabled={busy || templateBusy}
+                      onChange={(event) => {
+                        setError(null);
+                        setFile(event.target.files?.[0] ?? null);
+                      }}
+                      type="file"
+                    />
+                    <span className="text-muted-foreground mt-2 block text-xs">
+                      {file?.name ?? "也可以将成绩文件拖到此处。"}
+                    </span>
+                    <span
+                      className="mt-1 block text-xs text-amber-700"
+                      id="quality-report-file-hint"
+                    >
+                      按正式考核方案识别成绩列与权重；关联教学班后逐行核对名单，外班记录将阻止生成。课程目标达成度按有效分项逐人计算。
+                    </span>
+                  </div>
+                </AttachmentDropZone>
               </label>
               <label className="block text-sm">
                 关联教学班（核对名单并关联问卷）

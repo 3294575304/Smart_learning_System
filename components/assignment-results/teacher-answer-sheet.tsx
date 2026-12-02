@@ -19,11 +19,13 @@ export function AnswerSheetFilters<T extends string>({
   options,
   value,
   onChange,
+  optionTone,
 }: {
   label: string;
   options: ReadonlyArray<readonly [T, string, number]>;
   value: T;
   onChange: (value: T) => void;
+  optionTone?: (key: T) => string | undefined;
 }) {
   return (
     <div role="group" aria-label={label}>
@@ -36,7 +38,7 @@ export function AnswerSheetFilters<T extends string>({
             aria-pressed={key === value}
             disabled={count === 0 && key !== value}
             onClick={() => onChange(key)}
-            className="min-h-9 rounded-md border border-sky-200 px-2.5 text-xs font-medium tabular-nums hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 disabled:opacity-50 aria-pressed:border-sky-600 aria-pressed:bg-sky-100 aria-pressed:text-sky-900"
+            className={`min-h-9 rounded-md border border-sky-200 px-2.5 text-xs font-medium tabular-nums hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 disabled:opacity-50 aria-pressed:border-sky-600 aria-pressed:bg-sky-100 aria-pressed:text-sky-900 ${optionTone?.(key) ?? ""}`}
           >
             {name} {count}
           </button>
@@ -80,6 +82,7 @@ export function TeacherAnswerSheet({
   answeredCount,
   answeredIds,
   questionState,
+  legendItems,
   filters,
   targetPrefix,
 }: {
@@ -89,6 +92,7 @@ export function TeacherAnswerSheet({
   answeredCount?: number;
   answeredIds?: string[];
   questionState?: (index: number) => AnswerSheetState;
+  legendItems?: readonly AnswerSheetState[];
   filters?: ReactNode;
   targetPrefix: string;
 }) {
@@ -147,7 +151,10 @@ export function TeacherAnswerSheet({
           questionState={
             questionState ?? (answered ? undefined : () => previewState)
           }
-          legendItems={answeredCount === undefined ? previewLegend : undefined}
+          legendItems={
+            legendItems ??
+            (answeredCount === undefined ? previewLegend : undefined)
+          }
           filters={
             filters ? (
               <div className="mt-4 space-y-3">{filters}</div>

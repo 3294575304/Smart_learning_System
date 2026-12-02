@@ -510,16 +510,9 @@
 }
 
 @media (min-width: 800px) {
-  [data-shell-role="TEACHER"]
-    .tc-construction-top
-    #course-construction-details
-    > div {
+  [data-shell-role="TEACHER"] .tc-construction-top .tc-construction-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
-  }
-  [data-shell-role="TEACHER"]
-    .tc-construction-top
-    #course-completed-setup-details {
-    grid-column: 1 / -1;
+    grid-auto-rows: 1fr;
+    align-items: stretch;
   }
 }

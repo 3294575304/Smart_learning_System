@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Python 程序设计 · 课程工作台原型</title>
+<style>
+  :root { color:#192b31; background:#f5f6f1; font:15px/1.65 "Microsoft YaHei", "PingFang SC", sans-serif; --muted:#536663; --line:#d9e2db; --green:#145c46; }
+  * { box-sizing:border-box; }
+  body, h1, h2, h3, p { margin:0; }
+  button, select { font:inherit; color:inherit; }
+  button, select, a { cursor:pointer; }
+  button:focus-visible, select:focus-visible, a:focus-visible { outline:3px solid #37886b; outline-offset:3px; }
+  button { background:white; border:1px solid var(--line); border-radius:8px; }
+  button:hover { border-color:#719989; }
+  a { color:inherit; }
+  .wrap { width:min(1160px, calc(100% - 48px)); margin:auto; }
+  header { background:#13362e; color:white; padding:14px 0; }
+  header .wrap, .hero, .section-head, .scope, .row, .step-name, .actions { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+  header strong { letter-spacing:.13em; }
+  header small { color:#c2d8ce; }
+  .hero { padding:30px 0 25px; align-items:flex-end; }
+  .muted, .meta { color:var(--muted); }
+  .meta { font-size:13px; }
+  h1 { font-size:clamp(26px, 5vw, 41px); line-height:1.25; margin:6px 0 9px; }
+  h2 { font-size:22px; line-height:1.3; }
+  h3 { font-size:16px; }
+  .quiet { padding:7px 13px; white-space:nowrap; }
+  .construction { background:white; border:1px solid var(--line); border-radius:15px; padding:23px; }
+  .section-head { flex-wrap:wrap; }
+  .progress { display:flex; align-items:center; gap:10px; color:var(--green); font-size:13px; }
+  progress { width:85px; height:8px; accent-color:var(--green); }
+  .flow { display:grid; grid-template-columns:1fr 34px 1.25fr .9fr; align-items:stretch; gap:12px; margin:17px 0; }
+  .branch { display:grid; gap:8px; }
+  .arrow { align-self:center; color:var(--green); text-align:center; font-size:23px; }
+  .step { display:block; width:100%; padding:11px 13px; text-align:left; }
+  .step-name { flex-wrap:wrap; }
+  .step .meta { display:block; margin-top:3px; }
+  .step[aria-pressed="true"] { background:#edf6ee; border-color:#43876d; }
+  .status { font-size:12px; color:var(--green); font-weight:600; }
+  .pending { color:#79551d; }
+  .independent { border-left:1px dashed #aebfb5; padding-left:12px; display:grid; }
+  .next { background:#e9f0e7; padding:12px 15px; border-radius:9px; }
+  .next p { font-size:13px; color:#425952; }
+  .primary { background:var(--green); color:white; padding:8px 13px; border-color:var(--green); white-space:nowrap; }
+  #workspace { margin:26px 0 40px; }
+  .workspace-head { display:flex; align-items:end; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-bottom:12px; }
+  .scope { font-size:13px; }
+  select { border:1px solid var(--line); border-radius:7px; background:white; padding:7px 10px; }
+  .tools { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:12px; }
+  .lane { display:grid; align-content:start; gap:12px; }
+  .group { background:white; border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  .group h3 { background:#edf1e9; padding:8px 13px; border-bottom:1px solid var(--line); }
+  .row { width:100%; padding:8px 13px; min-height:46px; border:0; border-radius:0; text-align:left; }
+  .row + .row { border-top:1px solid #e8ede7; }
+  .row:hover { background:#f0f7f1; }
+  .row span:last-child { color:var(--green); }
+  dialog { max-width:min(470px, calc(100% - 32px)); width:100%; border:1px solid var(--line); border-radius:12px; color:inherit; padding:22px; }
+  dialog::backdrop { background:#102d26a8; }
+  dialog p { margin:12px 0; }
+  .actions { justify-content:flex-end; }
+  @media (max-width:820px) {
+    .flow { grid-template-columns:1fr 25px 1.25fr; }
+    .independent { grid-column:1/-1; padding:0; border:0; }
+  }
+  @media (max-width:650px) {
+    .wrap { width:calc(100% - 28px); }
+    .hero, .next { align-items:flex-start; flex-direction:column; }
+    .construction { padding:14px; }
+    .flow, .tools { grid-template-columns:1fr; }
+    .arrow { transform:rotate(90deg); line-height:1; }
+    .branch { border-left:2px solid var(--line); padding-left:10px; }
+  }
+</style>
+<header><div class="wrap"><strong>智学课堂</strong><small>教师端 · 原型预览</small></div></header>
+<main class="wrap">
+  <div class="hero">
+    <div>
+      <p class="meta">我的课程 / 课程工作台</p>
+      <h1>Python 程序设计</h1>
+      <p class="muted">CS102 · 2026–2027 学年 第 1 学期 · 2 个授课班</p>
+    </div>
+    <button class="quiet" data-tool="课程设置" data-detail="编辑课程名称、学期、模板与课程描述。">课程设置</button>
+  </div>
+  <section class="construction" aria-labelledby="setup">
+    <div class="section-head">
+      <h2 id="setup">课程建设</h2>
+      <div class="progress"><progress value="2" max="4" aria-label="课程建设进度"></progress><span id="progress-text">已完成 2 / 4 项</span></div>
+    </div>
+    <div class="flow" aria-label="教学大纲发布后，可并行建设知识图谱和考核方案。班级准备可独立进行。">
+      <button class="step" data-step="syllabus" aria-pressed="false">
+        <span class="step-name"><strong>教学大纲</strong><span class="status">已发布</span></span>
+        <span class="meta">上传 PDF → 核对原文 → 发布</span>
+      </button>
+      <span class="arrow" aria-hidden="true">→</span>
+      <div class="branch" aria-label="大纲发布后可并行推进">
+        <button class="step" data-step="graph" aria-pressed="true">
+          <span class="step-name"><strong>知识图谱</strong><span class="status pending">待审核</span></span>
+          <span class="meta">核对节点、关系与版本差异</span>
+        </button>
+        <button class="step" data-step="assessment" aria-pressed="false">
+          <span class="step-name"><strong>考核方案</strong><span class="status pending">待配置</span></span>
+          <span class="meta">核对成绩项目与权重</span>
+        </button>
+      </div>
+      <div class="independent">
+        <button class="step" data-step="classes" aria-pressed="false">
+          <span class="step-name"><strong>班级准备</strong><span class="status">已建班</span></span>
+          <span class="meta">独立进行 · 建班后按班导入名单</span>
+        </button>
+      </div>
+    </div>
+    <div class="row next" aria-live="polite">
+      <div><strong id="step-title">下一步 · 审核知识图谱</strong><p id="step-detail">图谱草稿已生成。核对节点与关系，确认版本差异后发布。</p></div>
+      <button class="primary" id="step-action">审核图谱</button>
+    </div>
+  </section>
+  <section id="workspace" aria-labelledby="teaching">
+    <div class="workspace-head">
+      <h2 id="teaching">教学工作台</h2>
+      <label class="scope">当前教学班
+        <select id="classroom"><option>计算机 2601 班</option><option>计算机 2602 班</option></select>
+      </label>
+    </div>
+    <div class="tools" id="tools"></div>
+  </section>
+</main>
+<dialog id="preview" aria-labelledby="dialog-title">
+  <h2 id="dialog-title"></h2>
+  <p class="meta" id="dialog-scope"></p>
+  <p id="dialog-detail"></p>
+  <form method="dialog" class="actions">
+    <button class="quiet" autofocus>返回</button>
+    <button class="primary" id="simulate" type="button" hidden>模拟确认完成</button>
+  </form>
+</dialog>
+<script>
+  const groups = [
+    ["班级与课堂", [
+      ["授课班级", "创建班级，查看本课程关联的班级。", "course"],
+      ["学生名单", "导入并核对当前班学生名单，查看认领状态。"],
+      ["课堂签到", "发起本次签到。可在出勤台账查询和纠正历史记录。"],
+      ["出勤台账", "查看历次签到、纠正记录和学生出勤汇总。"],
+      ["随机选人", "从当前班的在读学生中随机抽取。"],
+      ["班级通知", "向当前班发布通知，查看历史通知与已读情况。"]
+    ]],
+    ["作业与考试", [
+      ["发布作业", "为当前班创建和发布作业。"],
+      ["考试管理", "为当前课程组卷，安排考试并查看考试详情。"]
+    ]],
+    ["成绩与达成度", [
+      ["成绩台账", "录入与核对成绩，发布总评，并查看课程目标达成度。"]
+    ]],
+    ["学情诊断", [
+      ["班级学情", "查看教学进度、知识掌握趋势和班级概况。"],
+      ["学生画像", "从班级定位学生，查看个人掌握证据和更新时间。"]
+    ]],
+    ["结课反馈", [
+      ["结课问卷", "发布问卷并查看汇总反馈。问卷不计入成绩。"],
+      ["教学质量报告", "生成并预览教学质量报告，下载 DOCX 与成绩工作簿。"]
+    ]],
+    ["题库与课程资源", [
+      ["题库管理", "维护本课程可用的题目。", "course"],
+      ["题目关联", "批量匹配题目与知识点，由教师审核确认。", "course"],
+      ["内容覆盖自检", "查看正式图谱的绑题覆盖与评分证据。", "course"]
+    ]]
+  ];
+  const steps = {
+    syllabus: { name:"教学大纲", detail:"当前正式大纲已发布。更新大纲时，在工作区核对原文，再发布新版本。", action:"查看正式大纲", done:true },
+    graph: { name:"审核知识图谱", detail:"图谱草稿已生成。核对节点与关系，确认版本差异后发布。", action:"审核图谱", done:false },
+    assessment: { name:"配置考核方案", detail:"按正式大纲核对成绩项目、权重与课程目标。权重合计为 100% 后发布。", action:"配置考核方案", done:false },
+    classes: { name:"班级准备", detail:"已创建 2 个班级。进入班级管理，按班导入名单和核对认领状态。", action:"管理授课班级", done:true }
+  };
+  const dialog = document.querySelector("#preview");
+  const simulate = document.querySelector("#simulate");
+  const classroom = document.querySelector("#classroom");
+  let current = "graph";
+
+  function openPreview(title, detail, courseWide, allowSimulation = false) {
+    document.querySelector("#dialog-title").textContent = title;
+    document.querySelector("#dialog-detail").textContent = detail;
+    document.querySelector("#dialog-scope").textContent = courseWide ? "课程范围 · 示例" : classroom.value + " · 示例";
+    simulate.hidden = !allowSimulation;
+    dialog.showModal();
+  }
+
+  function showStep(id) {
+    current = id;
+    const step = steps[id];
+    const next = Object.keys(steps).find((key) => !steps[key].done);
+    document.querySelector("#step-title").textContent = (id === next ? "下一步 · " : "") + step.name;
+    document.querySelector("#step-detail").textContent = step.detail;
+    document.querySelector("#step-action").textContent = step.action;
+    for (const button of document.querySelectorAll("[data-step]")) {
+      button.setAttribute("aria-pressed", String(button.dataset.step === id));
+    }
+  }
+
+  function renderGroup([title, items]) {
+    const section = document.createElement("section");
+    section.className = "group";
+    const heading = document.createElement("h3");
+    heading.textContent = title;
+    section.append(heading);
+    for (const [name, detail, scope] of items) {
+      const button = document.createElement("button");
+      button.className = "row";
+      button.innerHTML = "<span></span><span aria-hidden='true'>↗</span>";
+      button.firstElementChild.textContent = name;
+      button.addEventListener("click", () => openPreview(name, detail, scope === "course"));
+      section.append(button);
+    }
+    return section;
+  }
+
+  for (const column of [groups.slice(0, 1), groups.slice(1, 4), groups.slice(4)]) {
+    const lane = document.createElement("div");
+    lane.className = "lane";
+    lane.append(...column.map(renderGroup));
+    document.querySelector("#tools").append(lane);
+  }
+
+  document.querySelector("[data-tool]").addEventListener("click", (event) => {
+    const { tool, detail } = event.currentTarget.dataset;
+    openPreview(tool, detail, true);
+  });
+  for (const button of document.querySelectorAll("[data-step]")) {
+    button.addEventListener("click", () => showStep(button.dataset.step));
+  }
+  document.querySelector("#step-action").addEventListener("click", () => {
+    const step = steps[current];
+    openPreview(step.name, step.detail, true, !step.done);
+  });
+  simulate.addEventListener("click", () => {
+    const step = steps[current];
+    step.done = true;
+    step.name = current === "graph" ? "知识图谱" : "考核方案";
+    step.detail = "示例正式版本已发布，可返回工作区查看。";
+    step.action = "查看正式版本";
+    const status = document.querySelector('[data-step="' + current + '"] .status');
+    status.classList.remove("pending");
+    status.textContent = "已发布";
+    const completed = Object.values(steps).filter(({ done }) => done).length;
+    document.querySelector("progress").value = completed;
+    document.querySelector("#progress-text").textContent = "已完成 " + completed + " / 4 项";
+    dialog.close();
+    showStep(Object.keys(steps).find((key) => !steps[key].done) ?? current);
+  });
+</script>
+</html>

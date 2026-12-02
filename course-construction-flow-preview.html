@@ -1,0 +1,2072 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="智学课堂课程建设引导页交互原型" />
+    <title>课程建设引导 · 智学课堂原型</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --canvas: #f3f6f4;
+        --surface: #fff;
+        --ink: #1d2c30;
+        --muted: #697b7d;
+        --line: #dbe5e1;
+        --line-strong: #c4d3cd;
+        --brand: #167267;
+        --brand-deep: #10594f;
+        --brand-soft: #eaf5f1;
+        --brand-softer: #f5faf8;
+        --blue-soft: #edf5f8;
+        --warning: #936120;
+        --warning-soft: #fff5e4;
+        --success: #287452;
+        --success-soft: #edf7f0;
+        --shadow: 0 14px 36px rgb(30 55 49 / 5%);
+        font-family:
+          "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", system-ui,
+          sans-serif;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        min-width: 320px;
+        min-height: 100vh;
+        margin: 0;
+        color: var(--ink);
+        background: var(--canvas);
+        font-size: 14px;
+        line-height: 1.55;
+      }
+
+      button,
+      input,
+      select {
+        color: inherit;
+        font: inherit;
+      }
+
+      button,
+      select,
+      label[for] {
+        cursor: pointer;
+      }
+
+      button:focus-visible,
+      input:focus-visible,
+      select:focus-visible,
+      [tabindex]:focus-visible {
+        outline: 3px solid rgb(22 114 103 / 28%);
+        outline-offset: 2px;
+      }
+
+      button:disabled {
+        cursor: not-allowed;
+        opacity: 0.55;
+      }
+
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+
+      .topbar {
+        height: 62px;
+        border-bottom: 1px solid var(--line);
+        background: rgb(255 255 255 / 94%);
+      }
+
+      .topbar-inner,
+      .page-shell {
+        width: min(1320px, calc(100% - 48px));
+        margin-inline: auto;
+      }
+
+      .topbar-inner {
+        display: flex;
+        height: 100%;
+        align-items: center;
+        justify-content: space-between;
+        gap: 20px;
+      }
+
+      .brand-lockup,
+      .top-actions,
+      .breadcrumbs,
+      .course-tags,
+      .hero-actions,
+      .progress-summary,
+      .rail-heading,
+      .step-copy,
+      .step-title-line,
+      .panel-topline,
+      .form-row,
+      .file-details,
+      .status-chip,
+      .footer-actions,
+      .callout-heading,
+      .check-line,
+      .helper-link {
+        display: flex;
+        align-items: center;
+      }
+
+      .brand-lockup {
+        gap: 11px;
+      }
+
+      .brand-mark {
+        display: grid;
+        width: 34px;
+        height: 34px;
+        place-items: center;
+        border-radius: 10px;
+        color: #fff;
+        background: var(--brand);
+        font-size: 15px;
+        font-weight: 800;
+      }
+
+      .brand-name {
+        display: grid;
+        gap: 0;
+      }
+
+      .brand-name strong {
+        font-size: 14px;
+        letter-spacing: 0.02em;
+      }
+
+      .brand-name span,
+      .top-actions span {
+        color: var(--muted);
+        font-size: 11px;
+      }
+
+      .top-actions {
+        gap: 18px;
+      }
+
+      .text-button {
+        padding: 7px 2px;
+        border: 0;
+        color: var(--muted);
+        background: transparent;
+      }
+
+      .text-button:hover {
+        color: var(--brand-deep);
+      }
+
+      main {
+        padding: 24px 0 52px;
+      }
+
+      .breadcrumbs {
+        gap: 9px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .breadcrumbs .current {
+        color: var(--ink);
+        font-weight: 600;
+      }
+
+      .crumb-separator {
+        color: #a1b0ad;
+      }
+
+      .course-hero {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 24px;
+        padding: 24px 0 19px;
+      }
+
+      .eyebrow {
+        margin: 0 0 5px;
+        color: var(--brand);
+        font-size: 10px;
+        font-weight: 750;
+        letter-spacing: 0.15em;
+        text-transform: uppercase;
+      }
+
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+
+      h1 {
+        font-size: clamp(25px, 3.2vw, 32px);
+        font-weight: 720;
+        letter-spacing: -0.035em;
+        line-height: 1.25;
+      }
+
+      .course-tags {
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 10px;
+      }
+
+      .tag {
+        display: inline-flex;
+        min-height: 24px;
+        align-items: center;
+        padding: 3px 9px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        color: #536665;
+        background: rgb(255 255 255 / 64%);
+        font-size: 11px;
+      }
+
+      .hero-actions {
+        gap: 9px;
+        padding-bottom: 1px;
+      }
+
+      .button {
+        display: inline-flex;
+        min-height: 38px;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 8px 14px;
+        border: 1px solid var(--line-strong);
+        border-radius: 8px;
+        background: var(--surface);
+        font-size: 13px;
+        font-weight: 630;
+        transition:
+          background-color 140ms ease,
+          border-color 140ms ease,
+          color 140ms ease,
+          transform 140ms ease;
+      }
+
+      .button:hover:not(:disabled) {
+        border-color: #8bb7aa;
+        background: var(--brand-softer);
+      }
+
+      .button:active:not(:disabled) {
+        transform: translateY(1px);
+      }
+
+      .button-primary {
+        border-color: var(--brand);
+        color: #fff;
+        background: var(--brand);
+      }
+
+      .button-primary:hover:not(:disabled) {
+        border-color: var(--brand-deep);
+        color: #fff;
+        background: var(--brand-deep);
+      }
+
+      .button-small {
+        min-height: 34px;
+        padding: 6px 11px;
+        font-size: 12px;
+      }
+
+      .progress-card {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 22px;
+        padding: 16px 19px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--surface);
+        box-shadow: var(--shadow);
+      }
+
+      .progress-summary {
+        justify-content: space-between;
+        gap: 18px;
+      }
+
+      .progress-title {
+        font-size: 14px;
+        font-weight: 700;
+      }
+
+      .progress-hint {
+        margin-top: 3px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .progress-count {
+        display: flex;
+        align-items: baseline;
+        gap: 5px;
+        white-space: nowrap;
+      }
+
+      .progress-count strong {
+        color: var(--brand-deep);
+        font-size: 21px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .progress-count span {
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .progress-track {
+        height: 6px;
+        overflow: hidden;
+        border-radius: 99px;
+        background: #e7eeeb;
+      }
+
+      .progress-fill {
+        width: 0%;
+        height: 100%;
+        border-radius: inherit;
+        background: var(--brand);
+        transition: width 260ms ease;
+      }
+
+      .progress-caption {
+        grid-column: 1 / -1;
+        padding-top: 11px;
+        border-top: 1px solid #edf1ef;
+        color: var(--muted);
+        font-size: 11px;
+      }
+
+      .builder-grid {
+        display: grid;
+        grid-template-columns: 246px minmax(0, 1fr) 254px;
+        align-items: start;
+        gap: 16px;
+        margin-top: 17px;
+      }
+
+      .step-rail,
+      .work-card,
+      .guide-card {
+        border: 1px solid var(--line);
+        border-radius: 13px;
+        background: var(--surface);
+        box-shadow: var(--shadow);
+      }
+
+      .step-rail {
+        position: sticky;
+        top: 16px;
+        padding: 17px 13px 14px;
+      }
+
+      .rail-heading {
+        justify-content: space-between;
+        gap: 10px;
+        padding: 0 6px 13px;
+        border-bottom: 1px solid #edf1ef;
+      }
+
+      .rail-heading strong {
+        font-size: 13px;
+      }
+
+      .rail-heading span {
+        color: var(--muted);
+        font-size: 11px;
+      }
+
+      .created-course {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        margin: 14px 3px 5px;
+        padding: 9px 8px 13px;
+        border-bottom: 1px dashed var(--line-strong);
+      }
+
+      .created-check {
+        display: grid;
+        width: 21px;
+        height: 21px;
+        flex: 0 0 auto;
+        place-items: center;
+        border-radius: 50%;
+        color: var(--success);
+        background: var(--success-soft);
+        font-size: 12px;
+        font-weight: 800;
+      }
+
+      .created-course strong,
+      .created-course small {
+        display: block;
+      }
+
+      .created-course strong {
+        font-size: 12px;
+      }
+
+      .created-course small {
+        margin-top: 2px;
+        color: var(--muted);
+        font-size: 10px;
+      }
+
+      .steps {
+        display: grid;
+        gap: 3px;
+        margin: 8px 0 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .step-button {
+        position: relative;
+        display: grid;
+        width: 100%;
+        grid-template-columns: 27px minmax(0, 1fr) auto;
+        align-items: start;
+        gap: 9px;
+        padding: 11px 8px;
+        border: 1px solid transparent;
+        border-radius: 9px;
+        color: var(--ink);
+        background: transparent;
+        text-align: left;
+        transition:
+          background-color 140ms ease,
+          border-color 140ms ease;
+      }
+
+      .step-button:not(:disabled):hover {
+        background: #f6f9f7;
+      }
+
+      .step-button[aria-current="step"] {
+        border-color: #d5e8e1;
+        background: var(--brand-soft);
+      }
+
+      .step-button[aria-current="step"]:hover {
+        background: #e5f1ec;
+      }
+
+      .step-number {
+        position: relative;
+        z-index: 1;
+        display: grid;
+        width: 25px;
+        height: 25px;
+        place-items: center;
+        border: 1px solid #cbd8d3;
+        border-radius: 50%;
+        color: #647773;
+        background: #fff;
+        font-size: 11px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .step-button[aria-current="step"] .step-number {
+        border-color: var(--brand);
+        color: #fff;
+        background: var(--brand);
+      }
+
+      .step-button[data-done="true"] .step-number {
+        border-color: #cce3d4;
+        color: var(--success);
+        background: var(--success-soft);
+      }
+
+      .step-copy {
+        min-width: 0;
+        align-items: flex-start;
+        flex-direction: column;
+      }
+
+      .step-title-line {
+        width: 100%;
+        justify-content: space-between;
+        gap: 5px;
+      }
+
+      .step-title-line strong {
+        font-size: 12px;
+        font-weight: 650;
+      }
+
+      .step-subtitle {
+        margin-top: 2px;
+        color: var(--muted);
+        font-size: 10px;
+        line-height: 1.45;
+      }
+
+      .step-status {
+        padding-top: 3px;
+        color: #849490;
+        font-size: 9px;
+        white-space: nowrap;
+      }
+
+      .step-button[data-done="true"] .step-status {
+        color: var(--success);
+      }
+
+      .step-button[aria-current="step"] .step-status {
+        color: var(--brand-deep);
+        font-weight: 700;
+      }
+
+      .work-card {
+        min-width: 0;
+        overflow: hidden;
+      }
+
+      .work-card-header {
+        padding: 22px 24px 17px;
+        border-bottom: 1px solid #edf1ef;
+      }
+
+      .panel-topline {
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 8px;
+      }
+
+      .panel-step-label {
+        color: var(--brand);
+        font-size: 10px;
+        font-weight: 750;
+        letter-spacing: 0.12em;
+      }
+
+      .time-estimate {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        color: #7b8986;
+        font-size: 10px;
+      }
+
+      .work-card h2 {
+        font-size: 20px;
+        font-weight: 700;
+        letter-spacing: -0.025em;
+        line-height: 1.35;
+      }
+
+      .work-intro {
+        max-width: 680px;
+        margin-top: 6px;
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 1.7;
+      }
+
+      .work-content {
+        min-height: 390px;
+        padding: 21px 24px 22px;
+      }
+
+      .field-label {
+        display: block;
+        margin-bottom: 6px;
+        color: #36494a;
+        font-size: 12px;
+        font-weight: 650;
+      }
+
+      .field-help {
+        display: block;
+        margin-top: 6px;
+        color: var(--muted);
+        font-size: 10px;
+        line-height: 1.55;
+      }
+
+      .field-control {
+        width: 100%;
+        min-height: 40px;
+        padding: 9px 11px;
+        border: 1px solid var(--line-strong);
+        border-radius: 7px;
+        color: var(--ink);
+        background: #fff;
+        font-size: 12px;
+      }
+
+      .field-control:hover {
+        border-color: #97b4aa;
+      }
+
+      .form-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+        gap: 14px;
+        margin-top: 4px;
+      }
+
+      .field + .field {
+        margin-top: 15px;
+      }
+
+      .form-grid .field + .field {
+        margin-top: 0;
+      }
+
+      .inline-note {
+        display: flex;
+        align-items: flex-start;
+        gap: 9px;
+        margin-top: 20px;
+        padding: 12px 13px;
+        border: 1px solid #e5ece9;
+        border-radius: 8px;
+        color: #5a6d68;
+        background: #f8faf9;
+        font-size: 11px;
+        line-height: 1.6;
+      }
+
+      .note-mark {
+        display: grid;
+        width: 18px;
+        height: 18px;
+        flex: 0 0 auto;
+        place-items: center;
+        border-radius: 50%;
+        color: var(--brand);
+        background: var(--brand-soft);
+        font-size: 11px;
+        font-weight: 750;
+      }
+
+      .work-footer {
+        display: flex;
+        min-height: 66px;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 13px 24px;
+        border-top: 1px solid #edf1ef;
+        background: #fcfdfc;
+      }
+
+      .footer-hint {
+        color: var(--muted);
+        font-size: 10px;
+      }
+
+      .footer-actions {
+        gap: 8px;
+      }
+
+      .guide-card {
+        padding: 17px 16px;
+      }
+
+      .guide-card + .guide-card {
+        margin-top: 12px;
+      }
+
+      .callout-heading {
+        gap: 8px;
+        font-size: 12px;
+        font-weight: 700;
+      }
+
+      .guide-icon {
+        display: grid;
+        width: 25px;
+        height: 25px;
+        place-items: center;
+        border-radius: 7px;
+        color: var(--brand);
+        background: var(--brand-soft);
+        font-size: 12px;
+      }
+
+      .guide-card p {
+        margin-top: 10px;
+        color: var(--muted);
+        font-size: 11px;
+        line-height: 1.7;
+      }
+
+      .guide-list {
+        display: grid;
+        gap: 9px;
+        margin: 12px 0 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .check-line {
+        align-items: flex-start;
+        gap: 8px;
+        color: #536663;
+        font-size: 10px;
+        line-height: 1.55;
+      }
+
+      .check-mark {
+        display: grid;
+        width: 16px;
+        height: 16px;
+        flex: 0 0 auto;
+        place-items: center;
+        border: 1px solid #c8d8d1;
+        border-radius: 50%;
+        color: var(--brand);
+        background: #fff;
+        font-size: 9px;
+        font-weight: 800;
+      }
+
+      .rule-card {
+        border-color: #e9e2d4;
+        background: #fbf8f1;
+      }
+
+      .rule-card .guide-icon {
+        color: var(--warning);
+        background: var(--warning-soft);
+      }
+
+      .rule-card p {
+        color: #71634d;
+      }
+
+      .file-drop {
+        display: grid;
+        min-height: 165px;
+        place-items: center;
+        padding: 20px;
+        border: 1px dashed #9fbbb1;
+        border-radius: 10px;
+        background: var(--brand-softer);
+        text-align: center;
+        transition:
+          border-color 140ms ease,
+          background-color 140ms ease;
+      }
+
+      .file-drop:hover,
+      .file-drop.is-dragging {
+        border-color: var(--brand);
+        background: #edf7f2;
+      }
+
+      .file-drop.has-file {
+        min-height: 120px;
+        border-style: solid;
+        background: #f8fbf9;
+      }
+
+      .upload-icon {
+        display: grid;
+        width: 38px;
+        height: 38px;
+        place-items: center;
+        margin: 0 auto 9px;
+        border: 1px solid #d4e5de;
+        border-radius: 11px;
+        color: var(--brand);
+        background: #fff;
+        font-size: 18px;
+      }
+
+      .file-drop strong {
+        display: block;
+        font-size: 12px;
+      }
+
+      .file-drop p {
+        margin-top: 4px;
+        color: var(--muted);
+        font-size: 10px;
+      }
+
+      .drop-action {
+        margin-top: 12px;
+        padding: 6px 10px;
+        border: 1px solid var(--line-strong);
+        border-radius: 6px;
+        color: var(--brand-deep);
+        background: #fff;
+        font-size: 10px;
+        font-weight: 650;
+      }
+
+      .file-details {
+        width: min(100%, 430px);
+        justify-content: space-between;
+        gap: 12px;
+        margin: 0 auto;
+        padding: 9px 11px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: #fff;
+        text-align: left;
+      }
+
+      .file-name {
+        min-width: 0;
+        overflow: hidden;
+        font-size: 11px;
+        font-weight: 650;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .file-size {
+        flex: 0 0 auto;
+        color: var(--muted);
+        font-size: 10px;
+      }
+
+      .parse-result {
+        margin-top: 15px;
+        padding: 13px 14px;
+        border: 1px solid #d6e8dc;
+        border-radius: 9px;
+        background: #f4faf5;
+      }
+
+      .parse-result h3 {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        font-size: 12px;
+      }
+
+      .parse-result p {
+        margin-top: 5px;
+        color: var(--muted);
+        font-size: 10px;
+      }
+
+      .parse-stats {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 7px;
+        margin-top: 10px;
+      }
+
+      .parse-stats span {
+        padding: 4px 8px;
+        border-radius: 5px;
+        color: #4e6860;
+        background: #e8f2ec;
+        font-size: 10px;
+      }
+
+      .concept-list {
+        display: grid;
+        gap: 8px;
+      }
+
+      .concept-row {
+        display: grid;
+        grid-template-columns: 20px minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 10px;
+        padding: 11px 12px;
+        border: 1px solid #e2eae6;
+        border-radius: 8px;
+        background: #fff;
+      }
+
+      .concept-row input {
+        width: 15px;
+        height: 15px;
+        accent-color: var(--brand);
+      }
+
+      .concept-name {
+        font-size: 11px;
+        font-weight: 650;
+      }
+
+      .concept-source {
+        margin-top: 2px;
+        color: var(--muted);
+        font-size: 9px;
+      }
+
+      .source-tag {
+        padding: 4px 7px;
+        border-radius: 5px;
+        color: #58716a;
+        background: #f0f5f2;
+        font-size: 9px;
+        white-space: nowrap;
+      }
+
+      .weight-list {
+        overflow: hidden;
+        border: 1px solid #e1e9e5;
+        border-radius: 9px;
+      }
+
+      .weight-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 112px 18px;
+        align-items: center;
+        gap: 10px;
+        padding: 11px 13px;
+        background: #fff;
+      }
+
+      .weight-row + .weight-row {
+        border-top: 1px solid #edf1ef;
+      }
+
+      .weight-row label {
+        font-size: 11px;
+        font-weight: 630;
+      }
+
+      .weight-input-wrap {
+        position: relative;
+      }
+
+      .weight-input {
+        width: 100%;
+        min-height: 34px;
+        padding: 6px 28px 6px 10px;
+        border: 1px solid var(--line-strong);
+        border-radius: 6px;
+        background: #fff;
+        font-variant-numeric: tabular-nums;
+        text-align: right;
+      }
+
+      .weight-percent {
+        position: absolute;
+        top: 50%;
+        right: 10px;
+        color: var(--muted);
+        font-size: 10px;
+        transform: translateY(-50%);
+      }
+
+      .weight-total {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-top: 12px;
+        padding: 11px 13px;
+        border-radius: 8px;
+        background: #f4f7f5;
+      }
+
+      .weight-total span {
+        color: #4d605b;
+        font-size: 11px;
+        font-weight: 650;
+      }
+
+      .weight-total strong {
+        font-size: 15px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .weight-total.is-valid {
+        color: var(--success);
+        background: var(--success-soft);
+      }
+
+      .weight-total.is-invalid {
+        color: #9b4f34;
+        background: #fff3ed;
+      }
+
+      .completion-panel {
+        padding: 32px 24px;
+        text-align: center;
+      }
+
+      .completion-mark {
+        display: grid;
+        width: 56px;
+        height: 56px;
+        place-items: center;
+        margin: 0 auto 13px;
+        border-radius: 18px;
+        color: var(--success);
+        background: var(--success-soft);
+        font-size: 27px;
+      }
+
+      .completion-panel p {
+        max-width: 420px;
+        margin: 7px auto 18px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .helper-link {
+        gap: 6px;
+        margin-top: 14px;
+        color: var(--brand);
+        font-size: 11px;
+        font-weight: 650;
+      }
+
+      .prototype-note {
+        margin-top: 11px;
+        color: #82918d;
+        font-size: 10px;
+        text-align: right;
+      }
+
+      [hidden] {
+        display: none !important;
+      }
+
+      .toast {
+        position: fixed;
+        right: 24px;
+        bottom: 22px;
+        z-index: 5;
+        max-width: min(360px, calc(100vw - 32px));
+        padding: 11px 14px;
+        border: 1px solid #cfe2d8;
+        border-radius: 9px;
+        color: #315d4d;
+        background: #f3faf5;
+        box-shadow: 0 10px 30px rgb(25 54 44 / 14%);
+        font-size: 12px;
+        opacity: 0;
+        pointer-events: none;
+        transform: translateY(8px);
+        transition:
+          opacity 160ms ease,
+          transform 160ms ease;
+      }
+
+      .toast.is-visible {
+        opacity: 1;
+        transform: translateY(0);
+      }
+
+      @media (max-width: 1120px) {
+        .builder-grid {
+          grid-template-columns: 220px minmax(0, 1fr);
+        }
+
+        .guidance {
+          display: grid;
+          grid-column: 1 / -1;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 12px;
+        }
+
+        .guide-card + .guide-card {
+          margin-top: 0;
+        }
+      }
+
+      @media (max-width: 720px) {
+        .topbar-inner,
+        .page-shell {
+          width: min(100% - 28px, 600px);
+        }
+
+        main {
+          padding-top: 16px;
+        }
+
+        .course-hero {
+          align-items: flex-start;
+          flex-direction: column;
+          gap: 14px;
+          padding-top: 20px;
+        }
+
+        .hero-actions {
+          width: 100%;
+        }
+
+        .progress-card {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 12px;
+          padding: 14px;
+        }
+
+        .progress-caption {
+          grid-column: auto;
+        }
+
+        .builder-grid {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 12px;
+        }
+
+        .step-rail {
+          position: static;
+          padding: 13px;
+        }
+
+        .steps {
+          grid-template-columns: repeat(4, minmax(125px, 1fr));
+          overflow-x: auto;
+          margin-right: -3px;
+          padding-bottom: 3px;
+        }
+
+        .step-button {
+          min-height: 86px;
+          grid-template-columns: 25px minmax(0, 1fr);
+          gap: 7px;
+          padding: 9px 7px;
+        }
+
+        .step-status {
+          grid-column: 2;
+          padding-top: 0;
+        }
+
+        .work-card-header {
+          padding: 18px 17px 15px;
+        }
+
+        .work-content {
+          min-height: 0;
+          padding: 18px 17px;
+        }
+
+        .work-footer {
+          align-items: flex-start;
+          flex-direction: column;
+          padding: 13px 17px;
+        }
+
+        .footer-actions {
+          width: 100%;
+          justify-content: flex-end;
+        }
+
+        .guidance {
+          grid-template-columns: minmax(0, 1fr);
+        }
+
+        .form-grid {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+
+      @media (max-width: 420px) {
+        .top-actions span {
+          display: none;
+        }
+
+        .top-actions {
+          gap: 8px;
+        }
+
+        .course-tags .tag:last-child {
+          display: none;
+        }
+
+        .weight-row {
+          grid-template-columns: minmax(0, 1fr) 86px 15px;
+          padding: 9px;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          scroll-behavior: auto !important;
+          transition-duration: 0.01ms !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="brand-lockup" href="#top" aria-label="智学课堂教师端">
+          <span class="brand-mark" aria-hidden="true">知</span>
+          <span class="brand-name">
+            <strong>智学课堂</strong>
+            <span>教师工作台</span>
+          </span>
+        </a>
+        <div class="top-actions">
+          <span>课程建设引导</span>
+          <button class="text-button" id="exit-setup" type="button">
+            返回课程
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main id="top" class="page-shell">
+      <nav class="breadcrumbs" aria-label="面包屑">
+        <a href="#">课程管理</a>
+        <span class="crumb-separator" aria-hidden="true">/</span>
+        <a href="#">我的课程</a>
+        <span class="crumb-separator" aria-hidden="true">/</span>
+        <span class="current">课程建设</span>
+      </nav>
+
+      <section class="course-hero" aria-labelledby="course-title">
+        <div>
+          <p class="eyebrow">课程建设工作区</p>
+          <h1 id="course-title">Python 程序设计</h1>
+          <div class="course-tags" aria-label="课程信息">
+            <span class="tag">课程号 CS102</span>
+            <span class="tag">2026–2027 学年 · 第 1 学期</span>
+            <span class="tag">课程已创建</span>
+          </div>
+        </div>
+        <div class="hero-actions">
+          <button class="button button-small" id="edit-course" type="button">
+            编辑课程资料
+          </button>
+        </div>
+      </section>
+
+      <section class="progress-card" aria-label="课程建设总进度">
+        <div class="progress-summary">
+          <div>
+            <p class="progress-title">完成四项基础准备</p>
+            <p class="progress-hint">
+              跟着推荐步骤完成课程开课前的准备，系统会提示依赖条件。
+            </p>
+          </div>
+          <div class="progress-count" aria-live="polite">
+            <strong id="progress-number">0</strong>
+            <span>/ 4 已完成</span>
+          </div>
+        </div>
+        <div
+          class="progress-track"
+          role="progressbar"
+          aria-label="课程建设完成度"
+          aria-valuemin="0"
+          aria-valuemax="4"
+          aria-valuenow="0"
+          id="progress-track"
+        >
+          <div class="progress-fill" id="progress-fill"></div>
+        </div>
+        <p class="progress-caption" id="progress-caption">
+          建议顺序：先建教学班，再审核大纲；大纲发布后生成知识图谱。考核方案可与图谱建设并行。
+        </p>
+      </section>
+
+      <div class="builder-grid">
+        <aside class="step-rail" aria-label="课程建设步骤">
+          <div class="rail-heading">
+            <strong>建设路线</strong>
+            <span>预计 15–25 分钟</span>
+          </div>
+          <div class="created-course">
+            <span class="created-check" aria-hidden="true">✓</span>
+            <span>
+              <strong>课程基础信息</strong>
+              <small>已在创建课程时完成</small>
+            </span>
+          </div>
+          <ol class="steps" id="step-list">
+            <li>
+              <button
+                class="step-button"
+                type="button"
+                data-step="0"
+                aria-current="step"
+              >
+                <span class="step-number">1</span>
+                <span class="step-copy">
+                  <span class="step-title-line"
+                    ><strong>教学班与名单</strong></span
+                  >
+                  <span class="step-subtitle">建立班级，准备学生名单</span>
+                </span>
+                <span class="step-status">当前</span>
+              </button>
+            </li>
+            <li>
+              <button class="step-button" type="button" data-step="1" disabled>
+                <span class="step-number">2</span>
+                <span class="step-copy">
+                  <span class="step-title-line"><strong>教学大纲</strong></span>
+                  <span class="step-subtitle">上传、解析、审核并发布</span>
+                </span>
+                <span class="step-status">待开始</span>
+              </button>
+            </li>
+            <li>
+              <button class="step-button" type="button" data-step="2" disabled>
+                <span class="step-number">3</span>
+                <span class="step-copy">
+                  <span class="step-title-line"><strong>知识图谱</strong></span>
+                  <span class="step-subtitle">从正式大纲生成并审核</span>
+                </span>
+                <span class="step-status">需先发布大纲</span>
+              </button>
+            </li>
+            <li>
+              <button class="step-button" type="button" data-step="3" disabled>
+                <span class="step-number">4</span>
+                <span class="step-copy">
+                  <span class="step-title-line"><strong>考核方案</strong></span>
+                  <span class="step-subtitle">设置成绩项目与权重</span>
+                </span>
+                <span class="step-status">可与图谱并行</span>
+              </button>
+            </li>
+          </ol>
+        </aside>
+
+        <section class="work-card" aria-live="polite">
+          <div class="work-card-header">
+            <div class="panel-topline">
+              <span class="panel-step-label" id="panel-step-label"
+                >STEP 01 / 04</span
+              >
+              <span class="time-estimate" id="time-estimate">◷ 约 3 分钟</span>
+            </div>
+            <h2 id="panel-title">先建立教学班</h2>
+            <p class="work-intro" id="panel-intro">
+              教学班用于组织学生名单、签到、作业和考试。可以先建班，也可以稍后补充名单。
+            </p>
+          </div>
+
+          <section
+            class="work-content"
+            data-panel="0"
+            aria-labelledby="panel-title"
+          >
+            <div class="form-grid">
+              <div class="field">
+                <label class="field-label" for="class-name">教学班名称</label>
+                <input
+                  class="field-control"
+                  id="class-name"
+                  name="class-name"
+                  value="计算机 2601 班"
+                  autocomplete="off"
+                />
+                <span class="field-help"
+                  >建议使用专业、年级或行政班名称，方便教师区分。</span
+                >
+              </div>
+              <div class="field">
+                <label class="field-label" for="class-term">开课学期</label>
+                <select class="field-control" id="class-term" name="class-term">
+                  <option>2026–2027 学年 · 第 1 学期</option>
+                  <option>2026–2027 学年 · 第 2 学期</option>
+                  <option>2025–2026 学年 · 第 2 学期</option>
+                </select>
+                <span class="field-help">选择本教学班实际开课的学期。</span>
+              </div>
+            </div>
+            <div class="inline-note">
+              <span class="note-mark" aria-hidden="true">i</span>
+              <span>
+                一个课程可以关联多个教学班。创建班级后可立即导入学生名单；如果名单还没准备好，也可以先跳过，之后再补充。
+              </span>
+            </div>
+          </section>
+
+          <section
+            class="work-content"
+            data-panel="1"
+            hidden
+            aria-labelledby="panel-title"
+          >
+            <div
+              class="file-drop"
+              id="drop-zone"
+              tabindex="0"
+              role="button"
+              aria-label="选择或拖入教学大纲文件"
+            >
+              <div id="drop-empty">
+                <div class="upload-icon" aria-hidden="true">↥</div>
+                <strong>把教学大纲拖到这里</strong>
+                <p>支持 PDF、DOCX、DOC，文件不超过 20 MB</p>
+                <button class="drop-action" id="choose-file" type="button">
+                  选择文件
+                </button>
+              </div>
+              <div class="file-details" id="file-details" hidden>
+                <span class="file-name" id="file-name"></span>
+                <span class="file-size" id="file-size"></span>
+              </div>
+            </div>
+            <input
+              id="syllabus-file"
+              type="file"
+              accept=".pdf,.docx,.doc,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+              hidden
+            />
+            <div class="parse-result" id="parse-result" hidden>
+              <h3>
+                <span class="status-chip">✓</span>大纲解析完成，请教师核对
+              </h3>
+              <p>
+                AI
+                结果是待审核草稿。请先对照原文修正章节、课程目标与考核要求，再发布正式版本。
+              </p>
+              <div class="parse-stats">
+                <span>识别 8 个章节</span>
+                <span>提取 6 项课程目标</span>
+                <span>发现 2 条待确认内容</span>
+              </div>
+            </div>
+          </section>
+
+          <section
+            class="work-content"
+            data-panel="2"
+            hidden
+            aria-labelledby="panel-title"
+          >
+            <div class="inline-note" style="margin-top: 0; margin-bottom: 14px">
+              <span class="note-mark" aria-hidden="true">i</span>
+              <span
+                >图谱草稿来源于已发布的课程大纲。请确认节点名称、关系和出处后，再发布新版本。</span
+              >
+            </div>
+            <div class="concept-list">
+              <label class="concept-row">
+                <input class="graph-confirm" type="checkbox" checked />
+                <span>
+                  <span class="concept-name">数据类型与变量</span>
+                  <span class="concept-source">大纲第 2 章 · 基础语法</span>
+                </span>
+                <span class="source-tag">核心知识点</span>
+              </label>
+              <label class="concept-row">
+                <input class="graph-confirm" type="checkbox" checked />
+                <span>
+                  <span class="concept-name">分支与循环结构</span>
+                  <span class="concept-source">大纲第 3 章 · 程序控制结构</span>
+                </span>
+                <span class="source-tag">核心知识点</span>
+              </label>
+              <label class="concept-row">
+                <input class="graph-confirm" type="checkbox" />
+                <span>
+                  <span class="concept-name">函数与模块</span>
+                  <span class="concept-source">大纲第 4 章 · 函数设计</span>
+                </span>
+                <span class="source-tag">待核对</span>
+              </label>
+            </div>
+            <div class="inline-note">
+              <span class="note-mark" aria-hidden="true">i</span>
+              <span
+                >发布后用于题目关联、学习画像和练习推荐。新版本发布前会展示与上一版的差异。</span
+              >
+            </div>
+          </section>
+
+          <section
+            class="work-content"
+            data-panel="3"
+            hidden
+            aria-labelledby="panel-title"
+          >
+            <p class="field-help" style="margin: 0 0 13px">
+              设置各成绩项目的总评权重。所有项目合计必须为 100%。
+            </p>
+            <div class="weight-list">
+              <div class="weight-row">
+                <label for="weight-attendance">平时表现</label>
+                <span class="weight-input-wrap">
+                  <input
+                    class="weight-input"
+                    id="weight-attendance"
+                    type="number"
+                    min="0"
+                    max="100"
+                    value="20"
+                  />
+                  <span class="weight-percent">%</span>
+                </span>
+                <span aria-hidden="true">⋮</span>
+              </div>
+              <div class="weight-row">
+                <label for="weight-homework">作业与实验</label>
+                <span class="weight-input-wrap">
+                  <input
+                    class="weight-input"
+                    id="weight-homework"
+                    type="number"
+                    min="0"
+                    max="100"
+                    value="30"
+                  />
+                  <span class="weight-percent">%</span>
+                </span>
+                <span aria-hidden="true">⋮</span>
+              </div>
+              <div class="weight-row">
+                <label for="weight-exam">期末考核</label>
+                <span class="weight-input-wrap">
+                  <input
+                    class="weight-input"
+                    id="weight-exam"
+                    type="number"
+                    min="0"
+                    max="100"
+                    value="50"
+                  />
+                  <span class="weight-percent">%</span>
+                </span>
+                <span aria-hidden="true">⋮</span>
+              </div>
+            </div>
+            <div
+              class="weight-total is-valid"
+              id="weight-total"
+              aria-live="polite"
+            >
+              <span>权重合计</span>
+              <strong id="weight-sum">100%</strong>
+            </div>
+            <div class="inline-note">
+              <span class="note-mark" aria-hidden="true">i</span>
+              <span
+                >成绩方案发布前，系统会再次核对权重和评分项目；发布后修改会生成新版本。</span
+              >
+            </div>
+          </section>
+
+          <section
+            class="work-content completion-panel"
+            data-panel="4"
+            hidden
+            aria-labelledby="panel-title"
+          >
+            <div class="completion-mark" aria-hidden="true">✓</div>
+            <h2>课程基础准备已完成</h2>
+            <p>
+              班级、大纲、知识图谱和考核方案已就绪。接下来可以进入课程工作台，按教学安排开始授课。
+            </p>
+            <button
+              class="button button-primary"
+              id="open-workspace"
+              type="button"
+            >
+              进入课程工作台　→
+            </button>
+          </section>
+
+          <footer class="work-footer" id="work-footer">
+            <span class="footer-hint" id="footer-hint"
+              >名单可以之后导入，不影响先完成建班。</span
+            >
+            <div class="footer-actions">
+              <button
+                class="button button-small"
+                id="back-button"
+                type="button"
+                disabled
+              >
+                上一步
+              </button>
+              <button
+                class="button button-primary"
+                id="continue-button"
+                type="button"
+              >
+                创建教学班并继续　→
+              </button>
+            </div>
+          </footer>
+        </section>
+
+        <aside class="guidance" aria-label="步骤说明与提醒">
+          <section class="guide-card">
+            <div class="callout-heading">
+              <span class="guide-icon" aria-hidden="true">◎</span>
+              <span id="guide-title">为什么先建教学班？</span>
+            </div>
+            <p id="guide-copy">
+              教学班是名单、签到、作业和考试的组织范围。先创建班级，之后的教学活动就能直接关联到正确的学生群体。
+            </p>
+          </section>
+          <section class="guide-card">
+            <div class="callout-heading">
+              <span class="guide-icon" aria-hidden="true">✓</span>
+              <span>本步完成标准</span>
+            </div>
+            <ul class="guide-list" id="guide-checklist">
+              <li class="check-line">
+                <span class="check-mark">1</span><span>至少创建一个教学班</span>
+              </li>
+              <li class="check-line">
+                <span class="check-mark">2</span><span>选择正确的开课学期</span>
+              </li>
+            </ul>
+          </section>
+          <section class="guide-card rule-card">
+            <div class="callout-heading">
+              <span class="guide-icon" aria-hidden="true">!</span>
+              <span>流程提示</span>
+            </div>
+            <p id="rule-copy">
+              知识图谱必须基于已发布的大纲生成。考核方案不依赖图谱，可在图谱建设期间并行完成。
+            </p>
+            <a class="helper-link" href="#step-list" id="help-link"
+              >查看全部步骤　→</a
+            >
+          </section>
+        </aside>
+      </div>
+      <p class="prototype-note">
+        交互原型 ·
+        文件选择、解析与发布操作仅模拟页面状态，不会上传或保存真实课程数据。
+      </p>
+    </main>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script>
+      const state = {
+        active: 0,
+        classReady: false,
+        syllabusFile: null,
+        syllabusParsed: false,
+        syllabusReady: false,
+        graphReady: false,
+        assessmentReady: false,
+      };
+
+      const stepButtons = [...document.querySelectorAll("[data-step]")];
+      const panels = [...document.querySelectorAll("[data-panel]")];
+      const continueButton = document.getElementById("continue-button");
+      const backButton = document.getElementById("back-button");
+      const footerHint = document.getElementById("footer-hint");
+      const progressNumber = document.getElementById("progress-number");
+      const progressFill = document.getElementById("progress-fill");
+      const progressTrack = document.getElementById("progress-track");
+      const progressCaption = document.getElementById("progress-caption");
+      const toast = document.getElementById("toast");
+      let toastTimer;
+
+      const steps = [
+        {
+          title: "先建立教学班",
+          intro:
+            "教学班用于组织学生名单、签到、作业和考试。可以先建班，也可以稍后补充名单。",
+          time: "约 3 分钟",
+          hint: "名单可以之后导入，不影响先完成建班。",
+          guideTitle: "为什么先建教学班？",
+          guideCopy:
+            "教学班是名单、签到、作业和考试的组织范围。先创建班级，之后的教学活动就能直接关联到正确的学生群体。",
+          checklist: ["至少创建一个教学班", "选择正确的开课学期"],
+          action: "创建教学班并继续　→",
+        },
+        {
+          title: "上传并审核教学大纲",
+          intro:
+            "上传当前课程使用的教学大纲。系统提取出的内容先作为草稿，请对照原文核实后再发布。",
+          time: "约 5–10 分钟",
+          hint: "只接受 PDF、DOCX 或 DOC，单个文件最大 20 MB。",
+          guideTitle: "为什么要审核原文？",
+          guideCopy:
+            "课程目标、章节和考核要求会成为后续建设依据。AI 提取结果需要教师逐项确认，发布后才会成为正式大纲。",
+          checklist: [
+            "文件内容可读取",
+            "课程目标和章节已核对",
+            "确认发布正式版本",
+          ],
+          action: "开始解析大纲　→",
+        },
+        {
+          title: "核对并发布知识图谱",
+          intro:
+            "基于正式大纲生成图谱草稿。确认节点和关系都能在大纲中找到依据，再发布课程图谱版本。",
+          time: "约 5–8 分钟",
+          hint: "此步骤依赖已发布的教学大纲。",
+          guideTitle: "图谱会用于哪些功能？",
+          guideCopy:
+            "正式图谱用于题目关联、课程画像和练习推荐。未经教师确认的节点关联不会进入正式学习分析。",
+          checklist: [
+            "关键节点与课程内容一致",
+            "节点关系和层级合理",
+            "检查版本差异后发布",
+          ],
+          action: "确认图谱并继续　→",
+        },
+        {
+          title: "配置课程考核方案",
+          intro:
+            "定义课程成绩由哪些项目构成，并为每个项目设置权重。发布前系统会检查总权重。",
+          time: "约 3–5 分钟",
+          hint: "所有考核项目权重相加必须等于 100%。",
+          guideTitle: "配置时请核对什么？",
+          guideCopy:
+            "确认成绩组成、权重和评分方式符合课程要求。考核方案可与知识图谱并行准备，不需要等待图谱发布。",
+          checklist: [
+            "考核项目覆盖课程要求",
+            "各项权重之和为 100%",
+            "检查后发布方案",
+          ],
+          action: "保存并完成建设　→",
+        },
+        {
+          title: "课程基础准备已完成",
+          intro: "四项基础准备已经就绪，可以进入课程工作台开始教学。",
+          time: "4 项准备已完成",
+          hint: "课程启用状态仍在课程设置中单独管理。",
+          guideTitle: "接下来可以做什么？",
+          guideCopy:
+            "进入课程工作台后，可继续导入题目、发布作业和安排课堂活动。",
+          checklist: ["教学班已建立", "大纲、图谱和考核方案已发布"],
+          action: "进入课程工作台　→",
+        },
+      ];
+
+      function completedCount() {
+        return [
+          state.classReady,
+          state.syllabusReady,
+          state.graphReady,
+          state.assessmentReady,
+        ].filter(Boolean).length;
+      }
+
+      function nextIncompleteStep() {
+        const next = [
+          state.classReady,
+          state.syllabusReady,
+          state.graphReady,
+          state.assessmentReady,
+        ].findIndex((complete) => !complete);
+        return next === -1 ? 4 : next;
+      }
+
+      function showToast(message) {
+        toast.textContent = message;
+        toast.classList.add("is-visible");
+        window.clearTimeout(toastTimer);
+        toastTimer = window.setTimeout(() => {
+          toast.classList.remove("is-visible");
+        }, 2600);
+      }
+
+      function renderProgress() {
+        const done = completedCount();
+        const percent = (done / 4) * 100;
+        progressNumber.textContent = String(done);
+        progressFill.style.width = `${percent}%`;
+        progressTrack.setAttribute("aria-valuenow", String(done));
+        progressCaption.textContent =
+          done === 4
+            ? "四项基础准备已齐全。课程启用状态仍在课程设置中单独管理。"
+            : `当前进度 ${done} / 4。${
+                state.active === 2 && !state.syllabusReady
+                  ? "请先发布教学大纲，再生成知识图谱。"
+                  : "按步骤完成即可；考核方案可以和知识图谱并行准备。"
+              }`;
+      }
+
+      function canOpenStep(index) {
+        if (index === 0) return true;
+        if (index === 1) return state.classReady || state.active === 1;
+        if (index === 2) return state.syllabusReady || state.active === 2;
+        if (index === 3) return state.classReady || state.active === 3;
+        return false;
+      }
+
+      function renderSteps() {
+        stepButtons.forEach((button, index) => {
+          const done = [
+            state.classReady,
+            state.syllabusReady,
+            state.graphReady,
+            state.assessmentReady,
+          ][index];
+          button.disabled = !canOpenStep(index);
+          button.dataset.done = String(done);
+          button.removeAttribute("aria-current");
+          if (index === state.active)
+            button.setAttribute("aria-current", "step");
+          const status = button.querySelector(".step-status");
+          const number = button.querySelector(".step-number");
+          if (done) {
+            status.textContent = "已完成";
+            number.textContent = "✓";
+          } else if (index === state.active) {
+            status.textContent = "当前";
+            number.textContent = String(index + 1);
+          } else if (index === 2 && !state.syllabusReady) {
+            status.textContent = "需先发布大纲";
+            number.textContent = String(index + 1);
+          } else if (index === 3) {
+            status.textContent = "可与图谱并行";
+            number.textContent = String(index + 1);
+          } else {
+            status.textContent = "待开始";
+            number.textContent = String(index + 1);
+          }
+        });
+      }
+
+      function renderPanel() {
+        const item = steps[state.active];
+        const done = completedCount();
+        document.getElementById("panel-step-label").textContent =
+          `STEP ${String(state.active + 1).padStart(2, "0")} / 04`;
+        document.getElementById("panel-title").textContent = item.title;
+        document.getElementById("panel-intro").textContent = item.intro;
+        document.getElementById("time-estimate").textContent = `◷ ${item.time}`;
+        document.getElementById("guide-title").textContent = item.guideTitle;
+        document.getElementById("guide-copy").textContent = item.guideCopy;
+        document.getElementById("guide-checklist").innerHTML = item.checklist
+          .map(
+            (line, index) =>
+              `<li class="check-line"><span class="check-mark">${index + 1}</span><span>${line}</span></li>`,
+          )
+          .join("");
+        footerHint.textContent = item.hint;
+        continueButton.textContent = item.action;
+        backButton.disabled = state.active === 0;
+        panels.forEach((panel) => {
+          panel.hidden = Number(panel.dataset.panel) !== state.active;
+        });
+        document.getElementById("work-footer").hidden = state.active === 4;
+
+        if (state.active === 1 && state.syllabusParsed) {
+          continueButton.textContent = "确认发布大纲并继续　→";
+          document.getElementById("parse-result").hidden = false;
+          document.getElementById("footer-hint").textContent =
+            "请先对照大纲原文核验识别结果。";
+        }
+
+        continueButton.disabled =
+          (state.active === 1 && !state.syllabusFile) ||
+          (state.active === 2 &&
+            ![...document.querySelectorAll(".graph-confirm")].every(
+              (item) => item.checked,
+            ));
+        if (state.active === 3) updateWeightTotal();
+        if (state.active === 4) {
+          document.getElementById("panel-step-label").textContent = "ALL SET";
+          document.getElementById("time-estimate").textContent =
+            "4 项准备已完成";
+        }
+
+        renderSteps();
+        renderProgress();
+      }
+
+      function setActive(index) {
+        if (index < 0 || index > 3 || !canOpenStep(index)) return;
+        state.active = index;
+        renderPanel();
+      }
+
+      stepButtons.forEach((button) => {
+        button.addEventListener("click", () =>
+          setActive(Number(button.dataset.step)),
+        );
+      });
+
+      backButton.addEventListener("click", () => setActive(state.active - 1));
+
+      continueButton.addEventListener("click", () => {
+        if (state.active === 0) {
+          if (!state.classReady) {
+            const name = document.getElementById("class-name").value.trim();
+            if (!name) {
+              showToast("请先填写教学班名称。");
+              document.getElementById("class-name").focus();
+              return;
+            }
+            state.classReady = true;
+            showToast("教学班已创建。接下来上传课程大纲。");
+          }
+          state.active = nextIncompleteStep();
+        } else if (state.active === 1) {
+          if (!state.syllabusFile) {
+            showToast("请先选择或拖入教学大纲文件。");
+            document.getElementById("drop-zone").focus();
+            return;
+          }
+          if (!state.syllabusParsed) {
+            state.syllabusParsed = true;
+            showToast("解析已完成，请核对原文并确认发布。");
+            renderPanel();
+            return;
+          }
+          state.syllabusReady = true;
+          state.active = nextIncompleteStep();
+          showToast("教学大纲已发布，知识图谱步骤已解锁。");
+        } else if (state.active === 2) {
+          const confirmed = [...document.querySelectorAll(".graph-confirm")];
+          if (!confirmed.every((item) => item.checked)) {
+            showToast("请先核对所有知识点来源。");
+            return;
+          }
+          state.graphReady = true;
+          state.active = nextIncompleteStep();
+          showToast(
+            state.assessmentReady
+              ? "图谱已发布，课程基础准备完成。"
+              : "图谱已发布。接下来核对考核权重。",
+          );
+        } else if (state.active === 3) {
+          const total = [...document.querySelectorAll(".weight-input")].reduce(
+            (sum, input) => sum + Number(input.value || 0),
+            0,
+          );
+          if (total !== 100) {
+            showToast("考核方案权重合计需要等于 100%。");
+            return;
+          }
+          state.assessmentReady = true;
+          state.active = nextIncompleteStep();
+          showToast(
+            completedCount() === 4
+              ? "四项课程基础准备已完成。"
+              : "考核方案已保存，继续完成其他准备步骤。",
+          );
+        }
+        renderPanel();
+      });
+
+      const fileInput = document.getElementById("syllabus-file");
+      const dropZone = document.getElementById("drop-zone");
+      const fileDetails = document.getElementById("file-details");
+      const dropEmpty = document.getElementById("drop-empty");
+
+      function formatBytes(bytes) {
+        return bytes >= 1024 * 1024
+          ? `${(bytes / 1024 / 1024).toFixed(1)} MB`
+          : `${Math.max(bytes / 1024, 1).toFixed(0)} KB`;
+      }
+
+      function useFile(file) {
+        const extension = file.name.split(".").pop()?.toLowerCase();
+        if (!["pdf", "docx", "doc"].includes(extension)) {
+          showToast("只支持 PDF、DOCX 或 DOC 文件。");
+          return;
+        }
+        if (file.size > 20 * 1024 * 1024) {
+          showToast("教学大纲文件不能超过 20 MB。");
+          return;
+        }
+        state.syllabusFile = file;
+        state.syllabusParsed = false;
+        fileDetails.hidden = false;
+        dropEmpty.hidden = true;
+        dropZone.classList.add("has-file");
+        document.getElementById("file-name").textContent = file.name;
+        document.getElementById("file-size").textContent = formatBytes(
+          file.size,
+        );
+        document.getElementById("parse-result").hidden = true;
+        document.getElementById("continue-button").disabled = false;
+      }
+
+      document
+        .getElementById("choose-file")
+        .addEventListener("click", (event) => {
+          event.stopPropagation();
+          fileInput.click();
+        });
+      dropZone.addEventListener("click", (event) => {
+        if (event.target.closest("button")) return;
+        fileInput.click();
+      });
+      dropZone.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          fileInput.click();
+        }
+      });
+      fileInput.addEventListener("change", () => {
+        if (fileInput.files?.[0]) useFile(fileInput.files[0]);
+      });
+      ["dragenter", "dragover"].forEach((name) =>
+        dropZone.addEventListener(name, (event) => {
+          event.preventDefault();
+          dropZone.classList.add("is-dragging");
+        }),
+      );
+      ["dragleave", "drop"].forEach((name) =>
+        dropZone.addEventListener(name, (event) => {
+          event.preventDefault();
+          dropZone.classList.remove("is-dragging");
+        }),
+      );
+      dropZone.addEventListener("drop", (event) => {
+        const file = event.dataTransfer?.files?.[0];
+        if (file) useFile(file);
+      });
+
+      document.querySelectorAll(".graph-confirm").forEach((checkbox) => {
+        checkbox.addEventListener("change", () => {
+          const allChecked = [
+            ...document.querySelectorAll(".graph-confirm"),
+          ].every((item) => item.checked);
+          document.getElementById("continue-button").disabled = !allChecked;
+        });
+      });
+
+      function updateWeightTotal() {
+        const sum = [...document.querySelectorAll(".weight-input")].reduce(
+          (total, input) => total + Number(input.value || 0),
+          0,
+        );
+        const total = document.getElementById("weight-total");
+        const button = document.getElementById("continue-button");
+        document.getElementById("weight-sum").textContent = `${sum}%`;
+        total.classList.toggle("is-valid", sum === 100);
+        total.classList.toggle("is-invalid", sum !== 100);
+        button.disabled = sum !== 100;
+      }
+
+      document.querySelectorAll(".weight-input").forEach((input) => {
+        input.addEventListener("input", updateWeightTotal);
+      });
+
+      document
+        .getElementById("open-workspace")
+        .addEventListener("click", () => {
+          showToast("演示完成：这里会进入该课程的教学工作台。");
+        });
+      document.getElementById("edit-course").addEventListener("click", () => {
+        showToast("演示操作：打开课程基础信息编辑页。");
+      });
+      document.getElementById("exit-setup").addEventListener("click", () => {
+        showToast("演示操作：返回课程列表。");
+      });
+      document.getElementById("help-link").addEventListener("click", () => {
+        showToast("推荐路线：建班 → 发布大纲 → 发布图谱；考核方案可并行完成。");
+      });
+
+      renderPanel();
+      updateWeightTotal();
+    </script>
+  </body>
+</html>

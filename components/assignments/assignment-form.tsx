@@ -747,6 +747,17 @@ export function AssignmentForm({
       setConfirmation(null);
       toast("success", action.publish ? "作业已发布。" : "草稿已保存。");
       markTeacherWorkspaceDirty();
+    } catch (error) {
+      // 之前这里只有 finally，浏览器端异常（例如非安全上下文缺少
+      // crypto.randomUUID）会让请求直接不发出、弹窗也停在原地，
+      // 用户只看到"点了没反应"。统一转成可见的错误提示。
+      fail(
+        error instanceof Error && error.message
+          ? error.message
+          : action.publish
+            ? "发布失败，请刷新后重试"
+            : "保存失败，请刷新后重试",
+      );
     } finally {
       inFlight.current = false;
       setSubmittingAction(null);
