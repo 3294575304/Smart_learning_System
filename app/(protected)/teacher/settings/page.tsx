@@ -1,6 +1,7 @@
 import { Role } from "@prisma/client";
 
 import { PageHeader } from "@/components/dashboard/page-header";
+import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
 import { TeacherSettingsPanel } from "@/components/dashboard/teacher-settings-panel";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import { teacherEvaluationAssistantEnabled } from "@/services/course-analytics/evaluation-assistant";
@@ -28,7 +29,11 @@ export default async function TeacherSettingsPage() {
 
   return (
     <div className="mx-auto w-full max-w-4xl space-y-5">
-      <PageHeader title="设置" description="管理账号安全、工作台和教学偏好。" />
+      <PageHeader
+        actions={<TeacherBackLink href="/teacher">返回工作台</TeacherBackLink>}
+        title="设置"
+        description="管理账号安全、工作台和教学偏好。"
+      />
       <TeacherSettingsPanel
         account={account}
         email={teacher.email}

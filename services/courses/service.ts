@@ -255,6 +255,7 @@ function classroomViewFromRecord(
     id: classroom.id,
     name: classroom.name,
     description: classroom.description,
+    joinCode: classroom.joinCode,
     status: classroom.status,
     allowStudentLeave: classroom.allowStudentLeave,
     studentCount: classroom._count.memberships,

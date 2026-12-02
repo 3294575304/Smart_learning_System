@@ -11,8 +11,9 @@ import {
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { AttachmentDropZone } from "@/components/assignments/attachment-drop-zone";
 import { requestApi } from "@/components/courses/request-api";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { StatusBadge } from "@/components/ui/status-badge";
 import type { CourseSyllabusView } from "@/services/courses/types";
 
 type CourseSyllabusClientView = Omit<CourseSyllabusView, "uploadedAt"> & {
@@ -26,6 +27,24 @@ function formatFileSize(sizeBytes: number): string {
     return `${(sizeBytes / 1024 / 1024).toFixed(2)} MB`;
   }
   return `${Math.max(sizeBytes / 1024, 0.01).toFixed(2)} KB`;
+}
+
+function formatFileTypeLabel(mimeType: string, originalName: string): string {
+  const lower = originalName.toLowerCase();
+  if (mimeType === "application/pdf" || lower.endsWith(".pdf")) {
+    return "PDF 文档";
+  }
+  if (
+    mimeType ===
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
+    lower.endsWith(".docx")
+  ) {
+    return "Word 文档（DOCX）";
+  }
+  if (mimeType === "application/msword" || lower.endsWith(".doc")) {
+    return "Word 文档（DOC）";
+  }
+  return "大纲文档";
 }
 
 function clientFileError(file: File): string | null {
@@ -56,6 +75,10 @@ export function CourseSyllabusCard({ courseId }: { courseId: string }) {
   );
   const [isLoading, setIsLoading] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+  const [pendingReplaceFile, setPendingReplaceFile] = useState<File | null>(
+    null,
+  );
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
@@ -79,19 +102,7 @@ export function CourseSyllabusCard({ courseId }: { courseId: string }) {
     void loadSyllabus();
   }, [loadSyllabus]);
 
-  async function uploadFile(file: File) {
-    if (isLoading || isUploading) return;
-
-    const clientError = clientFileError(file);
-    if (clientError) {
-      setError(clientError);
-      return;
-    }
-
-    if (syllabus && !window.confirm("重新上传会替换当前教学大纲，是否继续？")) {
-      return;
-    }
-
+  async function executeUpload(file: File) {
     const formData = new FormData();
     formData.append("file", file);
     setIsUploading(true);
@@ -107,183 +118,317 @@ export function CourseSyllabusCard({ courseId }: { courseId: string }) {
     );
 
     setIsUploading(false);
+    setPendingReplaceFile(null);
     if (!result.success) {
       setError(result.error);
       return;
     }
 
+    const wasReplace = Boolean(syllabus);
     setSyllabus(result.data);
-    setSuccessMessage(syllabus ? "教学大纲已替换。" : "教学大纲已上传。");
+    setSuccessMessage(
+      wasReplace
+        ? "大纲文件已替换，请重新发起解析并审核发布。"
+        : "大纲文件已上传，请点击下方「开始解析」提取结构。",
+    );
     window.dispatchEvent(new CustomEvent("course-syllabus-updated"));
     router.refresh();
   }
 
+  function handleSelectedFile(file: File) {
+    if (isLoading || isUploading) return;
+
+    const clientError = clientFileError(file);
+    if (clientError) {
+      setError(clientError);
+      return;
+    }
+    setError(null);
+    if (syllabus) {
+      setPendingReplaceFile(file);
+      return;
+    }
+    void executeUpload(file);
+  }
+
   return (
-    <section className="bg-card rounded-xl border p-5">
+    <section className="bg-card rounded-[10px] border border-slate-200/90 p-5 shadow-[var(--shadow-card)]">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <h2 className="font-semibold">教学大纲</h2>
-          <p className="text-muted-foreground mt-1 text-sm">
-            课程已创建，请先上传教学大纲。支持 PDF、DOCX、DOC，文件大小不超过 20
-            MB。
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-base font-semibold text-slate-900">
+              1. 教学大纲原文件
+            </h2>
+            {syllabus ? (
+              <StatusBadge tone="success">已上传</StatusBadge>
+            ) : !isLoading ? (
+              <StatusBadge tone="neutral">未上传</StatusBadge>
+            ) : null}
+          </div>
+          <p className="text-muted-foreground mt-1 text-xs">
+            支持拖拽或点击上传。推荐文本型 PDF（可直接 AI 解析），也支持
+            DOCX、DOC，大小不超过 20 MB。
           </p>
         </div>
-        <button
-          className="inline-flex items-center justify-center gap-2 rounded-md border bg-white px-3 py-2 text-sm font-medium hover:bg-sky-50/70 disabled:opacity-60"
-          disabled={isLoading || isUploading}
-          onClick={() => fileInputRef.current?.click()}
-          type="button"
-        >
-          {isUploading ? (
-            <>
-              <RefreshCw className="h-4 w-4 animate-spin" />
-              上传中
-            </>
-          ) : (
-            <>
-              <Upload className="h-4 w-4" />
-              {syllabus ? "重新上传" : "上传教学大纲"}
-            </>
-          )}
-        </button>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {syllabus ? (
+            <a
+              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-[8px] border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+              href={`/api/teacher/courses/${courseId}/syllabus/download`}
+            >
+              <Download className="size-3.5" />
+              下载原文件
+            </a>
+          ) : null}
+          <button
+            className={
+              syllabus
+                ? "inline-flex items-center justify-center gap-1.5 rounded-[8px] border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:border-sky-300 hover:text-sky-700 disabled:opacity-60"
+                : "inline-flex items-center justify-center gap-1.5 rounded-[8px] bg-sky-700 px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-sky-800 disabled:opacity-60"
+            }
+            disabled={isLoading || isUploading}
+            onClick={() => fileInputRef.current?.click()}
+            type="button"
+          >
+            {isUploading ? (
+              <>
+                <RefreshCw className="size-3.5 animate-spin" />
+                上传中…
+              </>
+            ) : (
+              <>
+                <Upload className="size-3.5" />
+                {syllabus ? "替换大纲文件" : "上传教学大纲"}
+              </>
+            )}
+          </button>
+        </div>
       </div>
 
       <input
         accept=".pdf,.docx,.doc,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         className="sr-only"
-        disabled={isLoading || isUploading}
+        disabled={isUploading}
         onChange={(event) => {
           const file = event.target.files?.[0];
           event.target.value = "";
-          if (file) void uploadFile(file);
+          if (file) handleSelectedFile(file);
         }}
         ref={fileInputRef}
         type="file"
       />
 
-      <AttachmentDropZone
-        className="mt-4"
-        disabled={isLoading || isUploading}
-        label="教学大纲文件拖放区"
-        onFiles={(files) => {
-          if (files.length !== 1) {
-            setSuccessMessage(null);
-            setError("请一次拖入一个教学大纲文件。");
-            return;
-          }
-          const [file] = files;
-          void uploadFile(file);
-        }}
-      >
-        {isLoading ? (
-          <div className="rounded-lg border border-dashed p-5 text-sm text-gray-500">
-            正在读取教学大纲信息...
-          </div>
-        ) : syllabus ? (
-          <div className="rounded-lg border p-4">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-              <div className="flex min-w-0 gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-red-50 text-red-600">
-                  <FileText className="h-5 w-5" />
-                </div>
-                <div className="min-w-0">
-                  <h3 className="truncate font-medium">
-                    {syllabus.originalName}
-                  </h3>
-                  <dl className="text-muted-foreground mt-2 grid gap-1 text-sm sm:grid-cols-2">
-                    <div>
-                      <dt className="text-xs">文件大小</dt>
-                      <dd className="font-medium text-gray-900">
-                        {formatFileSize(syllabus.sizeBytes)}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs">上传时间</dt>
-                      <dd className="font-medium text-gray-900">
-                        {new Date(syllabus.uploadedAt).toLocaleString("zh-CN")}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs">上传教师</dt>
-                      <dd className="font-medium text-gray-900">
-                        {syllabus.uploadedBy.displayName ??
-                          syllabus.uploadedBy.email ??
-                          syllabus.uploadedBy.id}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs">文件类型</dt>
-                      <dd className="font-medium text-gray-900">
-                        {syllabus.mimeType}
-                      </dd>
-                    </div>
-                  </dl>
-                </div>
-              </div>
-              <a
-                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-md bg-sky-700 px-3 py-2 text-sm font-medium text-white hover:bg-sky-800"
-                href={`/api/teacher/courses/${courseId}/syllabus/download`}
-              >
-                <Download className="h-4 w-4" />
-                下载
-              </a>
+      {isLoading ? (
+        <div className="mt-4 rounded-[8px] border border-dashed border-slate-200 p-5 text-sm text-slate-500">
+          <RefreshCw className="mr-2 inline size-4 animate-spin text-sky-600" />
+          正在读取教学大纲信息…
+        </div>
+      ) : syllabus ? (
+        <div
+          className={`mt-4 rounded-[10px] border p-4 transition-colors ${
+            isDragging
+              ? "border-dashed border-sky-400 bg-sky-50/75 ring-2 ring-sky-200/70"
+              : "border-slate-200/90 bg-slate-50/50"
+          }`}
+          onDragEnter={(event) => {
+            event.preventDefault();
+            if (!isUploading) setIsDragging(true);
+          }}
+          onDragLeave={(event) => {
+            if (
+              event.currentTarget.contains(event.relatedTarget as Node | null)
+            )
+              return;
+            setIsDragging(false);
+          }}
+          onDragOver={(event) => {
+            event.preventDefault();
+            if (!isUploading) setIsDragging(true);
+          }}
+          onDrop={(event) => {
+            event.preventDefault();
+            setIsDragging(false);
+            if (isUploading) return;
+            const file = event.dataTransfer.files?.[0];
+            if (file) handleSelectedFile(file);
+          }}
+        >
+          <div className="flex min-w-0 items-start gap-3">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-[8px] border border-sky-100 bg-sky-50 text-sky-700">
+              <FileText className="size-5" />
             </div>
-            <p className="text-muted-foreground mt-3 text-sm">
-              将新文件拖到此处可替换教学大纲。
-            </p>
-          </div>
-        ) : (
-          <div className="rounded-lg border border-dashed p-5">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-sky-100/70 text-gray-500">
-                  <FileText className="h-5 w-5" />
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="truncate text-sm font-semibold text-slate-900">
+                  {syllabus.originalName}
+                </h3>
+                <span className="text-[11px] text-slate-400">
+                  {isDragging
+                    ? "松开鼠标即可替换大纲文件"
+                    : "可将新文件直接拖入此处替换"}
+                </span>
+              </div>
+              <dl className="mt-2.5 grid gap-x-6 gap-y-2 text-xs sm:grid-cols-2 lg:grid-cols-4">
+                <div>
+                  <dt className="text-slate-400">文件格式</dt>
+                  <dd className="mt-0.5 font-medium text-slate-700">
+                    {formatFileTypeLabel(
+                      syllabus.mimeType,
+                      syllabus.originalName,
+                    )}
+                  </dd>
                 </div>
                 <div>
-                  <h3 className="font-medium">教学大纲未上传</h3>
-                  <p className="text-muted-foreground mt-1 text-sm">
-                    将文本型 PDF、DOCX 或 DOC 文件拖到此处，或点击选择文件。
-                  </p>
+                  <dt className="text-slate-400">文件大小</dt>
+                  <dd className="mt-0.5 font-medium text-slate-700">
+                    {formatFileSize(syllabus.sizeBytes)}
+                  </dd>
                 </div>
-              </div>
-              <button
-                className="inline-flex items-center justify-center gap-2 rounded-md bg-sky-700 px-3 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-60"
-                disabled={isUploading}
-                onClick={() => fileInputRef.current?.click()}
-                type="button"
-              >
-                <Upload className="h-4 w-4" />
-                选择文件
-              </button>
+                <div>
+                  <dt className="text-slate-400">上传时间</dt>
+                  <dd className="mt-0.5 font-medium text-slate-700">
+                    {new Date(syllabus.uploadedAt).toLocaleString("zh-CN")}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-slate-400">上传教师</dt>
+                  <dd className="mt-0.5 truncate font-medium text-slate-700">
+                    {syllabus.uploadedBy.displayName ??
+                      syllabus.uploadedBy.email ??
+                      syllabus.uploadedBy.id}
+                  </dd>
+                </div>
+              </dl>
             </div>
           </div>
-        )}
-      </AttachmentDropZone>
+        </div>
+      ) : (
+        <div
+          className={`mt-4 cursor-pointer rounded-[10px] border border-dashed p-6 transition-colors ${
+            isDragging
+              ? "border-sky-400 bg-sky-50/75 ring-2 ring-sky-200/70"
+              : "border-slate-300/90 bg-slate-50/40 hover:border-sky-300"
+          }`}
+          onClick={(event) => {
+            if ((event.target as HTMLElement).closest("button")) return;
+            if (!isUploading) fileInputRef.current?.click();
+          }}
+          onDragEnter={(event) => {
+            event.preventDefault();
+            if (!isUploading) setIsDragging(true);
+          }}
+          onDragLeave={(event) => {
+            if (
+              event.currentTarget.contains(event.relatedTarget as Node | null)
+            )
+              return;
+            setIsDragging(false);
+          }}
+          onDragOver={(event) => {
+            event.preventDefault();
+            if (!isUploading) setIsDragging(true);
+          }}
+          onDrop={(event) => {
+            event.preventDefault();
+            setIsDragging(false);
+            if (isUploading) return;
+            const file = event.dataTransfer.files?.[0];
+            if (file) handleSelectedFile(file);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              if (!isUploading) fileInputRef.current?.click();
+            }
+          }}
+          role="button"
+          tabIndex={0}
+        >
+          <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+            <div className="flex items-start gap-3">
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-[8px] border border-sky-100 bg-sky-50 text-sky-700">
+                <Upload className="size-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900">
+                  {isDragging
+                    ? "松开鼠标即可上传教学大纲"
+                    : "将教学大纲拖拽到此处，或点击选择文件"}
+                </h3>
+                <p className="text-muted-foreground mt-1 text-xs">
+                  推荐上传文本型 PDF
+                  以自动提取目标、章节与考核权重；扫描件请更换文本版或人工补充。
+                </p>
+              </div>
+            </div>
+            <button
+              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-[8px] bg-sky-700 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-sky-800 disabled:opacity-60"
+              disabled={isUploading}
+              onClick={() => fileInputRef.current?.click()}
+              type="button"
+            >
+              <Upload className="size-4" />
+              选择文件
+            </button>
+          </div>
+        </div>
+      )}
 
       {successMessage ? (
-        <p className="mt-4 flex items-center gap-2 rounded-md bg-emerald-50 p-3 text-sm text-emerald-700">
-          <CheckCircle2 className="h-4 w-4" />
+        <p
+          className="mt-4 flex items-center gap-2 rounded-[8px] border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-800"
+          role="status"
+        >
+          <CheckCircle2 className="size-4 shrink-0 text-emerald-600" />
           {successMessage}
         </p>
       ) : null}
 
       {error ? (
-        <div className="mt-4 flex flex-col gap-3 rounded-md bg-red-50 p-3 text-sm text-red-700 sm:flex-row sm:items-center sm:justify-between">
+        <div
+          className="mt-4 flex flex-col gap-3 rounded-[8px] border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700 sm:flex-row sm:items-center sm:justify-between"
+          role="alert"
+        >
           <p className="flex items-center gap-2">
-            <AlertCircle className="h-4 w-4 shrink-0" />
+            <AlertCircle className="size-4 shrink-0" />
             {error}
           </p>
           <button
-            className="inline-flex items-center gap-2 font-medium"
-            disabled={isLoading || isUploading}
+            className="inline-flex items-center gap-1.5 rounded-[8px] border border-red-200 bg-white px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
             onClick={() => void loadSyllabus()}
             type="button"
           >
-            <RefreshCw className="h-4 w-4" />
+            <RefreshCw className="size-3.5" />
             重试
           </button>
         </div>
       ) : null}
+
+      <ConfirmDialog
+        busy={isUploading}
+        busyLabel="正在上传替换…"
+        cancelLabel="暂不替换"
+        confirmLabel="确认替换"
+        onCancel={() => setPendingReplaceFile(null)}
+        onConfirm={() => {
+          if (pendingReplaceFile) void executeUpload(pendingReplaceFile);
+        }}
+        open={pendingReplaceFile !== null}
+        title="确认替换当前教学大纲？"
+        tone="warning"
+      >
+        <p>
+          即将上传新文件「
+          <strong className="font-medium text-slate-900">
+            {pendingReplaceFile?.name}
+          </strong>
+          」并替换当前大纲文件。
+        </p>
+        <p className="text-xs text-slate-500">
+          已发布的正式版本会继续保留生效；新文件上传后需重新解析并发布才会覆盖正式版。
+        </p>
+      </ConfirmDialog>
     </section>
   );
 }

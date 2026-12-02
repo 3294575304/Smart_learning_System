@@ -9,13 +9,16 @@ import {
   CreateEntryProvider,
 } from "@/components/dashboard/create-entry";
 import { EmptyState } from "@/components/dashboard/empty-state";
+import { PageHeader } from "@/components/dashboard/page-header";
 import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
 import {
   readTeacherClassroomListFilters,
   teacherClassroomListHref,
 } from "@/lib/teacher-classroom-list-route";
+import { resolveTeacherReturnOrigin } from "@/lib/teacher-return-origin";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import {
+  listTeacherBindableCourses,
   listTeacherClassrooms,
   listTeacherHistoricalClassrooms,
 } from "@/services/classrooms/service";
@@ -33,7 +36,7 @@ async function HistoricalClassrooms({ teacherId }: { teacherId: string }) {
 
   return (
     <div className="bg-card overflow-x-auto rounded-xl border">
-      <table className="w-full table-fixed text-left text-sm">
+      <table className="tt-sticky-table w-full table-fixed text-left text-sm">
         <caption className="sr-only">历史班级记录</caption>
         <thead className="bg-slate-50 text-slate-600">
           <tr>
@@ -86,13 +89,22 @@ export default async function TeacherClassroomsPage({
   const params = await searchParams;
   const history = params.view === "history";
   const deleted = !history && params.deleted === "1";
+  const returnOrigin = resolveTeacherReturnOrigin(params);
 
   // 筛选条件从链接读回，保证刷新和分享链接能还原同一份结果
   const initialFilters = readTeacherClassroomListFilters(params);
 
-  const classrooms = history ? [] : await listTeacherClassrooms(teacher.id);
+  const [classrooms, bindableCourses] = history
+    ? [[], []]
+    : await Promise.all([
+        listTeacherClassrooms(teacher.id),
+        listTeacherBindableCourses(teacher.id),
+      ]);
   const activeClassrooms = classrooms.filter(
     (classroom) => classroom.status === "ACTIVE",
+  ).length;
+  const linkedClassrooms = classrooms.filter(
+    (classroom) => classroom.course !== null,
   ).length;
   const totalStudents = classrooms.reduce(
     (sum, classroom) => sum + classroom.studentCount,
@@ -109,26 +121,30 @@ export default async function TeacherClassroomsPage({
           班级已删除，列表已更新。学生账号及历史教学记录已保留。
         </p>
       )}
-      {history && (
-        <TeacherBackLink href={teacherClassroomListHref(initialFilters)}>
-          返回班级管理
-        </TeacherBackLink>
-      )}
-      <header className="tt-phead">
-        <div className="min-w-0">
-          <h1 className="tt-h1">{history ? "历史班级" : "班级管理"}</h1>
-          <p className="tt-sub">
-            {history
-              ? "已删除或解散的班级记录，仅作追溯用途"
-              : `共 ${classrooms.length} 个班级 · ${activeClassrooms} 个进行中 · 合计 ${totalStudents} 名学生`}
-          </p>
-        </div>
-        {!history && (
-          <div className="tt-phead-act">
-            <CreateEntry tone="cta" />
-          </div>
-        )}
-      </header>
+      <PageHeader
+        title={history ? "历史班级" : "班级管理"}
+        description={
+          history
+            ? "已删除或解散的班级记录，仅作追溯用途。"
+            : `共 ${classrooms.length} 个班级 · ${activeClassrooms} 个授课中 · ${linkedClassrooms} 个已关联课程 · 合计 ${totalStudents} 名学生`
+        }
+        actions={
+          history ? (
+            <TeacherBackLink href={teacherClassroomListHref(initialFilters)}>
+              返回班级管理
+            </TeacherBackLink>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              <CreateEntry tone="cta" />
+              {returnOrigin ? (
+                <TeacherBackLink href={returnOrigin.href}>
+                  {returnOrigin.label}
+                </TeacherBackLink>
+              ) : null}
+            </div>
+          )
+        }
+      />
       {history ? (
         <>
           <TeacherClassroomListNavigation filters={initialFilters} history />
@@ -138,6 +154,7 @@ export default async function TeacherClassroomsPage({
         <TeacherClassroomList
           initialClassrooms={classrooms}
           initialFilters={initialFilters}
+          availableCourses={bindableCourses}
           createEntry={<CreateEntry card />}
           emptyAction={<CreateEntry />}
         />
@@ -149,7 +166,7 @@ export default async function TeacherClassroomsPage({
   ) : (
     <CreateEntryProvider
       title="创建班级"
-      form={<ClassroomForm mode="create" />}
+      form={<ClassroomForm mode="create" courses={bindableCourses} />}
     >
       {page}
     </CreateEntryProvider>

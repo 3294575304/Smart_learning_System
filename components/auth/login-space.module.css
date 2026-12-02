@@ -294,7 +294,9 @@
   margin-top: 28px;
 }
 
-.field > label {
+/* 只读字段不是表单控件，标签用 span 承载，视觉与 label 保持一致。 */
+.field > label,
+.field > span {
   color: #344d5d;
   font-size: 13px;
   font-weight: 500;
@@ -333,6 +335,29 @@
 
 .field > div > span {
   display: none;
+}
+
+/* 只读学校字段：内容不是表单控件，不参与 :focus-within，仅按识别状态着色。 */
+.field > div[data-state] > p {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 0 10px 12px;
+  color: #253f50;
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.field > div[data-state="pending"] > p {
+  color: #929fa8;
+}
+
+.field > div[data-state="unresolved"] {
+  border-color: #dc7a7e;
+}
+
+.field > div[data-state="unresolved"] > p {
+  color: #bd3b43;
 }
 
 .field input,

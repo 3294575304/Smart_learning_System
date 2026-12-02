@@ -1,12 +1,17 @@
+import { AssessmentWorkspaceHeader } from "@/components/assignments/assessment-workspace-header";
+import { buildAssessmentWorkspaceHeaderProps } from "@/components/assignments/assessment-header-model";
 import { AssignmentStateRefresh } from "@/components/assignments/state-refresh";
 import { personalWorkHref } from "@/services/assignments/personal-work-navigation";
 import { safeStudentWorkReturn } from "@/services/assignments/student-query";
 import { getAssignmentPublicationState } from "@/services/assignments/manual-grading";
 import { hundredPointScore } from "@/services/assignments/presentation";
+import { getTeacherAssessmentHeaderSummary } from "@/services/assignments/workspace-header";
 import { TeacherAssignmentNav } from "@/components/assignments/teacher-assignment-nav";
+import { EmptyState } from "@/components/dashboard/empty-state";
+import { PageHeader } from "@/components/dashboard/page-header";
 import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
 import { Role, SubmissionStatus } from "@prisma/client";
-import { Eye } from "lucide-react";
+import { BarChart3, ClipboardList, Eye, Users } from "lucide-react";
 import { notFound, redirect } from "next/navigation";
 
 import { ResultsPagination } from "@/components/assignment-results/pagination";
@@ -148,34 +153,40 @@ export default async function AssignmentResultsPage({
         );
       }
       return (
-        <section className="min-w-0 space-y-4">
+        <section className="w-full min-w-0 space-y-5">
           <AssignmentStateRefresh renderedAt={Date.now()} />
-          <TeacherBackLink href={backHref}>
-            {returnTo ? "返回该学生的作业" : "返回班级成绩"}
-          </TeacherBackLink>
-          <h1 className="text-2xl font-semibold">个人作答详情</h1>
-          <div className="rounded-xl border border-dashed bg-white p-8 text-center">
-            <p className="font-medium">
-              {personal.detail.student.displayName} · 学号：
-              {personal.detail.student.studentNo ?? "未设置"}
-            </p>
-            <p className="mt-2 text-slate-600">
-              {examSessionId
-                ? "尚未交卷，暂无个人作答。"
-                : "尚未提交该作业，暂无个人作答；成绩与答题统计暂不计算。"}
-            </p>
-            <p className="mt-2 text-sm text-slate-500">
-              {personal.assignment.title} · {personal.assignment.classroom.name}
-            </p>
-          </div>
+          <PageHeader
+            actions={
+              <TeacherBackLink href={backHref}>
+                {returnTo ? "返回该学生的作业" : "返回班级成绩"}
+              </TeacherBackLink>
+            }
+            description={`${personal.assignment.title} · ${personal.assignment.classroom.name}`}
+            title="个人作答详情"
+          />
+          <EmptyState
+            description={
+              examSessionId
+                ? `${personal.detail.student.displayName}（学号：${personal.detail.student.studentNo ?? "未设置"}）尚未交卷，暂无个人作答。`
+                : `${personal.detail.student.displayName}（学号：${personal.detail.student.studentNo ?? "未设置"}）尚未提交该作业，成绩与答题统计暂不计算。`
+            }
+            icon={ClipboardList}
+            title={examSessionId ? "学生尚未交卷" : "学生尚未提交"}
+          />
         </section>
       );
     }
-    const results = await getTeacherAssignmentResults(
-      teacher.id,
-      parsedId.data,
-      parsedQuery.data,
-    );
+    const [results, headerSummary, publication] = await Promise.all([
+      getTeacherAssignmentResults(teacher.id, parsedId.data, parsedQuery.data),
+      getTeacherAssessmentHeaderSummary(
+        teacher.id,
+        parsedId.data,
+        examSessionId,
+      ),
+      examSessionId
+        ? null
+        : getAssignmentPublicationState(teacher.id, parsedId.data),
+    ]);
     if (parsedQuery.data.page !== results.students.page) {
       redirect(
         examWorkspaceHref(
@@ -190,134 +201,111 @@ export default async function AssignmentResultsPage({
       );
     }
 
-    const publication = examSessionId
-      ? null
-      : await getAssignmentPublicationState(teacher.id, parsedId.data);
+    const headerProps = buildAssessmentWorkspaceHeaderProps({
+      summary: headerSummary,
+      activeTab: "results",
+      listContext,
+      analyticsBackHref,
+    });
     return (
-      <section className="space-y-6">
+      <section className="w-full min-w-0 space-y-5">
         <AssignmentStateRefresh renderedAt={Date.now()} />
-        <header>
-          <TeacherBackLink
-            href={
-              examSessionId
-                ? examWorkspaceHref(
-                    `/teacher/exams/${examSessionId}`,
-                    listContext,
-                  )
-                : (analyticsBackHref ?? "/teacher/assignments")
-            }
-          >
-            {examSessionId
-              ? "返回考试场次"
-              : analyticsBackHref
-                ? "返回学情分析"
-                : "返回作业管理"}
-          </TeacherBackLink>
-          <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <h1 className="text-2xl font-semibold">
-                {results.assignment.title}
-              </h1>
-              <p className="text-muted-foreground mt-2 text-sm">
-                {results.assignment.classroom.name} · 满分{" "}
-                {results.assignment.totalPoints} 分
-              </p>
-            </div>
-            <div className="flex flex-col items-end gap-2">
-              {publication && (
-                <PublishResultsButton
-                  assignmentId={results.assignment.id}
-                  publication={publication}
-                />
-              )}
-              <span className="rounded-full bg-gray-100 px-3 py-1 text-xs">
-                基于每名学生最新有效提交
-              </span>
-            </div>
-          </div>
-        </header>
+        <AssessmentWorkspaceHeader {...headerProps} />
         <TeacherAssignmentNav
           assignmentId={parsedId.data}
           active="results"
           examSessionId={examSessionId}
           classroomId={results.assignment.classroom.id}
           listContext={listContext}
+          hint={`基于每名学生最新有效提交；按百分制展示（原始得分÷${results.assignment.totalPoints}×100），原始成绩保留。`}
         />
-        <p className="text-xs leading-5 text-slate-500">
-          统计统一按百分制展示（原始得分÷原始满分×100）；题目分值及历史成绩保持原记录。原始满分为
-          {results.assignment.totalPoints}分。
-        </p>
-
-        {results.summary.studentCount === 0 ? (
-          <div className="text-muted-foreground rounded-xl border border-dashed bg-white p-10 text-center">
-            当前班级暂无在班学生，暂时无法生成成绩统计。
-          </div>
-        ) : results.summary.submittedCount === 0 ? (
-          <div className="text-muted-foreground rounded-xl border border-dashed bg-white p-8 text-center">
-            {examSessionId
-              ? "暂无学生交卷。页面仍会展示班级名单和未提交状态。"
-              : "暂无学生提交作业。页面仍会展示班级名单和未提交状态。"}
-          </div>
+        {publication ? (
+          <PublishResultsButton
+            assignmentId={results.assignment.id}
+            publication={publication}
+            layout="bar"
+          />
         ) : null}
 
-        <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-          <div className="bg-card rounded-xl border p-5">
-            <dt className="text-muted-foreground text-sm">班级平均分</dt>
-            <dd className="mt-2 text-2xl font-semibold">
+        {results.summary.studentCount === 0 ? (
+          <EmptyState
+            compact
+            description="班级加入学生并产生有效提交后，即可自动生成成绩分布与题目正确率。"
+            icon={Users}
+            title="当前班级暂无在班学生"
+          />
+        ) : results.summary.submittedCount === 0 ? (
+          <EmptyState
+            compact
+            description="页面下方仍会展示班级名单与未提交状态，待学生交卷后自动更新统计。"
+            icon={BarChart3}
+            title={examSessionId ? "暂无学生交卷" : "暂无学生提交作业"}
+          />
+        ) : null}
+
+        <dl className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-5">
+          <div className="bg-card rounded-xl border border-slate-200 p-4">
+            <dt className="text-muted-foreground text-xs">班级平均分</dt>
+            <dd className="mt-1.5 text-2xl font-semibold text-sky-800 tabular-nums">
               {scoreText(
                 results.summary.averageScore,
                 results.assignment.totalPoints,
               )}
             </dd>
-            <p className="text-muted-foreground mt-2 text-xs">
+            <p className="text-muted-foreground mt-1.5 text-xs tabular-nums">
               已完成批改 {results.summary.finalizedCount} 人
             </p>
           </div>
-          <div className="bg-card rounded-xl border p-5">
-            <dt className="text-muted-foreground text-sm">最高分</dt>
-            <dd className="mt-2 text-2xl font-semibold">
+          <div className="bg-card rounded-xl border border-slate-200 p-4">
+            <dt className="text-muted-foreground text-xs">最高分</dt>
+            <dd className="mt-1.5 text-2xl font-semibold text-slate-900 tabular-nums">
               {scoreText(
                 results.summary.highestScore,
                 results.assignment.totalPoints,
               )}
             </dd>
           </div>
-          <div className="bg-card rounded-xl border p-5">
-            <dt className="text-muted-foreground text-sm">最低分</dt>
-            <dd className="mt-2 text-2xl font-semibold">
+          <div className="bg-card rounded-xl border border-slate-200 p-4">
+            <dt className="text-muted-foreground text-xs">最低分</dt>
+            <dd className="mt-1.5 text-2xl font-semibold text-slate-900 tabular-nums">
               {scoreText(
                 results.summary.lowestScore,
                 results.assignment.totalPoints,
               )}
             </dd>
           </div>
-          <div className="bg-card rounded-xl border p-5">
-            <dt className="text-muted-foreground text-sm">提交人数</dt>
-            <dd className="mt-2 text-2xl font-semibold">
+          <div className="bg-card rounded-xl border border-slate-200 p-4">
+            <dt className="text-muted-foreground text-xs">提交人数</dt>
+            <dd className="mt-1.5 text-2xl font-semibold text-emerald-700 tabular-nums">
               {results.summary.submittedCount}
             </dd>
-            <p className="text-muted-foreground mt-2 text-xs">
+            <p className="text-muted-foreground mt-1.5 text-xs tabular-nums">
               班级共 {results.summary.studentCount} 人
             </p>
           </div>
-          <div className="bg-card rounded-xl border p-5">
-            <dt className="text-muted-foreground text-sm">未提交人数</dt>
-            <dd className="mt-2 text-2xl font-semibold">
+          <div className="bg-card rounded-xl border border-slate-200 p-4">
+            <dt className="text-muted-foreground text-xs">未提交人数</dt>
+            <dd className="mt-1.5 text-2xl font-semibold text-slate-900 tabular-nums">
               {results.summary.unsubmittedCount}
             </dd>
-            <p className="text-muted-foreground mt-2 text-xs">
+            <p className="text-muted-foreground mt-1.5 text-xs">
               作答中仍按未提交计
             </p>
           </div>
         </dl>
 
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="grid gap-5 lg:grid-cols-2">
           <ScoreDistribution buckets={results.distribution} />
-          <section className="bg-card rounded-xl border p-5">
-            <h2 className="font-semibold">高频错题</h2>
+          <section className="bg-card rounded-xl border border-slate-200 p-5">
+            <h2 className="font-semibold text-slate-900">高频错题</h2>
             {results.frequentWrongQuestions.length === 0 ? (
-              <div className="text-muted-foreground mt-4 rounded-lg border border-dashed p-8 text-center text-sm">
-                暂无已判定的错误答案。
+              <div className="mt-4">
+                <EmptyState
+                  compact
+                  description="完成批改且出现错误作答后，将按错误人数自动汇总高频错题。"
+                  icon={BarChart3}
+                  title="暂无已判定的错误答案"
+                />
               </div>
             ) : (
               <ol className="mt-4 space-y-3">
@@ -349,15 +337,20 @@ export default async function AssignmentResultsPage({
           </section>
         </div>
 
-        <section className="bg-card rounded-xl border p-5">
-          <h2 className="font-semibold">每道题正确率</h2>
+        <section className="bg-card rounded-xl border border-slate-200 p-5">
+          <h2 className="font-semibold text-slate-900">每道题正确率</h2>
           {results.questionAccuracy.length === 0 ? (
-            <div className="text-muted-foreground mt-4 rounded-lg border border-dashed p-8 text-center text-sm">
-              该作业暂无题目。
+            <div className="mt-4">
+              <EmptyState
+                compact
+                description="添加并发布题目后，将按批改结果统计每道题的得分与正确率。"
+                icon={ClipboardList}
+                title="该任务暂无题目"
+              />
             </div>
           ) : (
             <div className="mt-4 overflow-x-auto">
-              <table className="w-full min-w-[680px] text-left text-sm">
+              <table className="tt-sticky-table w-full min-w-[680px] text-left text-sm">
                 <thead className="text-muted-foreground border-b">
                   <tr>
                     <th className="py-3 pr-4 font-medium">题目</th>
@@ -373,13 +366,19 @@ export default async function AssignmentResultsPage({
                       className="border-b last:border-0"
                       key={question.assignmentQuestionId}
                     >
-                      <td className="py-3 pr-4 font-medium">
+                      <td className="py-3 pr-4 font-medium text-slate-900">
                         {question.sortOrder}. {question.title}
                       </td>
-                      <td className="py-3 pr-4">{question.points}</td>
-                      <td className="py-3 pr-4">{question.judgedCount}</td>
-                      <td className="py-3 pr-4">{question.correctCount}</td>
-                      <td className="py-3">
+                      <td className="py-3 pr-4 tabular-nums">
+                        {question.points}
+                      </td>
+                      <td className="py-3 pr-4 tabular-nums">
+                        {question.judgedCount}
+                      </td>
+                      <td className="py-3 pr-4 tabular-nums">
+                        {question.correctCount}
+                      </td>
+                      <td className="py-3 tabular-nums">
                         {accuracyText(question.accuracy)}
                       </td>
                     </tr>
@@ -390,20 +389,25 @@ export default async function AssignmentResultsPage({
           )}
         </section>
 
-        <section className="bg-card rounded-xl border p-5">
+        <section className="bg-card rounded-xl border border-slate-200 p-5">
           <div className="flex flex-wrap items-baseline justify-between gap-3">
-            <h2 className="font-semibold">学生成绩列表</h2>
+            <h2 className="font-semibold text-slate-900">学生成绩列表</h2>
             <p className="text-muted-foreground text-xs">
               待人工批改提交不进入平均分和成绩分布
             </p>
           </div>
           {results.students.items.length === 0 ? (
-            <div className="text-muted-foreground mt-4 rounded-lg border border-dashed p-8 text-center text-sm">
-              暂无学生成绩数据。
+            <div className="mt-4">
+              <EmptyState
+                compact
+                description="有在班学生提交并批改后，成绩记录会显示在此处。"
+                icon={Users}
+                title="暂无学生成绩数据"
+              />
             </div>
           ) : (
             <div className="mt-4 overflow-x-auto">
-              <table className="w-full min-w-[820px] text-left text-sm">
+              <table className="tt-sticky-table w-full min-w-[820px] text-left text-sm">
                 <thead className="text-muted-foreground border-b">
                   <tr>
                     <th className="py-3 pr-4 font-medium">学生</th>
@@ -426,12 +430,14 @@ export default async function AssignmentResultsPage({
                         id={`student-${student.studentId}`}
                       >
                         <td className="py-3 pr-4">
-                          <p className="font-medium">{student.displayName}</p>
+                          <p className="font-medium text-slate-900">
+                            {student.displayName}
+                          </p>
                           <p className="text-muted-foreground">
                             {student.email}
                           </p>
                         </td>
-                        <td className="py-3 pr-4">
+                        <td className="py-3 pr-4 tabular-nums">
                           {student.studentNo ?? "—"}
                         </td>
                         <td className="py-3 pr-4">
@@ -442,7 +448,7 @@ export default async function AssignmentResultsPage({
                             ? ` · 第 ${student.attemptNumber} 次`
                             : ""}
                         </td>
-                        <td className="py-3 pr-4 font-medium">
+                        <td className="py-3 pr-4 font-medium tabular-nums">
                           {finalized &&
                           student.score !== null &&
                           student.maxScore !== null ? (
@@ -458,14 +464,14 @@ export default async function AssignmentResultsPage({
                             "—"
                           )}
                         </td>
-                        <td className="py-3 pr-4">
+                        <td className="py-3 pr-4 tabular-nums">
                           {student.submittedAt?.toLocaleString("zh-CN") ?? "—"}
                         </td>
                         <td className="py-3">
                           {student.submissionId ? (
                             <a
                               aria-label={`查看 ${student.displayName} 的作答`}
-                              className="inline-flex items-center gap-1.5 rounded-md border border-gray-200 bg-white px-2.5 py-2 text-xs font-medium text-gray-700 transition hover:bg-gray-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:text-sm"
+                              className="tt-btn-line"
                               href={studentDetailHref(
                                 results.assignment.id,
                                 student.studentId,

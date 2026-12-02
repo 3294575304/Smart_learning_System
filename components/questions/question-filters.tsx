@@ -8,7 +8,7 @@ import {
   X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useId, useState, useTransition } from "react";
+import React, { useEffect, useId, useState, useTransition } from "react";
 
 import {
   QUESTION_TYPE_GROUPS,
@@ -45,7 +45,11 @@ export function QuestionFilters({
   const router = useRouter();
   const [keyword, setKeyword] = useState(query.keyword ?? "");
   const [pending, startTransition] = useTransition();
+  useEffect(() => {
+    setKeyword(query.keyword ?? "");
+  }, [query.keyword]);
   const advancedFilterCount = [
+    query.status,
     query.courseConceptId,
     query.defaultObjectiveKind,
     query.objectiveCode,
@@ -85,6 +89,7 @@ export function QuestionFilters({
       params.set("keyword", keyword.trim());
     }
     if (query.type) params.set("type", query.type);
+    if (query.status) params.set("status", query.status);
     if (query.defaultObjectiveKind)
       params.set("defaultObjectiveKind", query.defaultObjectiveKind);
     if (query.objectiveCode) params.set("objectiveCode", query.objectiveCode);
@@ -265,7 +270,22 @@ export function QuestionFilters({
           ) : null}
         </div>
         <div hidden={!advancedOpen} id={advancedId} className="tt-fbar-extra">
-          <div className="grid max-w-2xl gap-3 sm:grid-cols-2">
+          <div className="grid max-w-4xl gap-3 sm:grid-cols-3">
+            <label className="space-y-1">
+              <span className="text-xs font-medium text-slate-600">
+                题目状态
+              </span>
+              <select
+                aria-label="题目状态"
+                className="w-full rounded-md border px-3 py-2"
+                value={query.status ?? ""}
+                onChange={(event) => update("status", event.target.value)}
+              >
+                <option value="">全部状态</option>
+                <option value="ACTIVE">使用中</option>
+                <option value="DRAFT">草稿 · 待配置</option>
+              </select>
+            </label>
             <label className="space-y-1">
               <span className="text-xs font-medium text-slate-600">
                 课程知识点

@@ -17,6 +17,7 @@ import {
 import Link from "next/link";
 import { TeacherAssignmentProgress } from "@/components/dashboard/teacher-assignment-progress";
 import { TeacherCardClassroomFilter } from "@/components/dashboard/teacher-card-classroom-filter";
+import { withTeacherReturnOrigin } from "@/lib/teacher-return-origin";
 import { filterDashboardClassroomItems } from "@/services/dashboard/teacher-dashboard-view";
 import type { TeacherDashboardData } from "@/services/dashboard/teacher-dashboard";
 
@@ -78,6 +79,10 @@ export function TeacherWorkspaceCards({
     return `/teacher/assignments?${params.toString()}`;
   }
   const base = `/teacher/courses/${workspace.course.id}`;
+  const workbenchOrigin = {
+    type: "workbench" as const,
+    courseId: workspace.course.id,
+  };
   const assignmentParams = new URLSearchParams({
     courseId: workspace.course.id,
   });
@@ -89,42 +94,66 @@ export function TeacherWorkspaceCards({
   const quickLinks = [
     {
       label: "作业管理",
-      accent: { backgroundColor: "#e8f2fb", color: "#2c648b" },
+      accent: {
+        background: "#eff6ff",
+        borderColor: "#dbeafe",
+        color: "#1d4ed8",
+      },
       description: "布置、批改与公布成绩",
       href: assignmentsHref,
       icon: ClipboardList,
     },
     {
       label: "班级管理",
-      accent: { backgroundColor: "#f1ebfb", color: "#7253a8" },
+      accent: {
+        background: "#f5f3ff",
+        borderColor: "#ede9fe",
+        color: "#6d28d9",
+      },
       description: "管理班级、成员与邀请码",
       href: "/teacher/classrooms",
       icon: School,
     },
     {
       label: "考试管理",
-      accent: { backgroundColor: "#eaeefd", color: "#4e62ab" },
+      accent: {
+        background: "#eef2ff",
+        borderColor: "#e0e7ff",
+        color: "#4338ca",
+      },
       description: "组卷、安排考试与查看详情",
       href: `/teacher/exams?courseId=${workspace.course.id}`,
       icon: FilePenLine,
     },
     {
       label: "课程题库",
-      accent: { backgroundColor: "#e0f2f0", color: "#246f6b" },
+      accent: {
+        background: "#ecfdf5",
+        borderColor: "#d1fae5",
+        color: "#047857",
+      },
       description: "查看当前课程题目",
       href: `/teacher/questions?courseId=${workspace.course.id}`,
       icon: BookOpenCheck,
     },
     {
       label: "学情分析",
-      accent: { backgroundColor: "#fbf1db", color: "#8e671f" },
+      accent: {
+        background: "#fffbeb",
+        borderColor: "#fef3c7",
+        color: "#b45309",
+      },
       description: "学情分析与课程评价",
       href: `/teacher/results?${resultsParams.toString()}`,
       icon: BarChart3,
     },
     {
       label: "课程通知",
-      accent: { backgroundColor: "#faeade", color: "#9b5b2e" },
+      accent: {
+        background: "#fff1f2",
+        borderColor: "#ffe4e6",
+        color: "#be123c",
+      },
       description: "发布通知与管理历史记录",
       href: `${base}/announcements`,
       icon: Megaphone,
@@ -189,11 +218,11 @@ export function TeacherWorkspaceCards({
             ({ label, description, href, icon: Icon, accent }) => (
               <Link
                 key={label}
-                href={href}
+                href={withTeacherReturnOrigin(href, workbenchOrigin)}
                 className={`${styles.shortcut} group flex min-w-0 items-center gap-3 border p-3 focus-visible:outline-2 focus-visible:outline-sky-600 active:bg-teal-50`}
               >
                 <span
-                  className={`${styles.shortcutIcon} rounded-xl p-2.5 ring-1 ring-inset`}
+                  className={`${styles.shortcutIcon} border p-2.5`}
                   style={accent}
                 >
                   <Icon aria-hidden="true" className="size-4" />
@@ -206,7 +235,7 @@ export function TeacherWorkspaceCards({
                 </div>
                 <ArrowRight
                   aria-hidden="true"
-                  className="hidden size-3 shrink-0 text-slate-300 group-hover:text-teal-600 sm:block"
+                  className="hidden size-3.5 shrink-0 text-slate-300 transition-transform group-hover:translate-x-0.5 group-hover:text-sky-700 sm:block"
                 />
               </Link>
             ),
@@ -325,7 +354,10 @@ export function TeacherWorkspaceCards({
           >
             教学概况
           </h2>
-          <Link className="text-xs text-sky-700 hover:underline" href={base}>
+          <Link
+            className="text-xs text-sky-700 hover:underline"
+            href={withTeacherReturnOrigin(base, workbenchOrigin)}
+          >
             课程详情 →
           </Link>
         </div>
@@ -341,7 +373,7 @@ export function TeacherWorkspaceCards({
           {stats.map(({ label, value, href, icon: Icon }, index) => (
             <Link
               key={label}
-              href={href}
+              href={withTeacherReturnOrigin(href, workbenchOrigin)}
               className={`${styles.metric} group flex min-w-0 flex-col gap-2 border p-3 ${statSpan(index)} ${
                 index === stats.length - 1 && stats.length % 2 === 1
                   ? "col-span-2"
@@ -375,7 +407,10 @@ export function TeacherWorkspaceCards({
           </h2>
           <Link
             className="text-xs font-medium text-sky-700 hover:underline"
-            href={scopedAssignmentsHref(activityClass)}
+            href={withTeacherReturnOrigin(
+              scopedAssignmentsHref(activityClass),
+              workbenchOrigin,
+            )}
           >
             全部作业 →
           </Link>

@@ -33,7 +33,13 @@ function localDate(date: Date) {
     .toISOString()
     .slice(0, 16);
 }
-export function AssignmentMakeupControls({ data }: { data: Data }) {
+export function AssignmentMakeupControls({
+  data,
+  embedded = false,
+}: {
+  data: Data;
+  embedded?: boolean;
+}) {
   const router = useRouter();
   const [mode, setMode] = useState<"extend" | "grant" | "revoke" | null>(null);
   const [target, setTarget] = useState<Grant | null>(null);
@@ -207,7 +213,11 @@ export function AssignmentMakeupControls({ data }: { data: Data }) {
         : "撤销补交／重做授权";
   return (
     <section
-      className="mt-4 min-w-0 space-y-3 border-t border-sky-100 pt-4"
+      className={
+        embedded
+          ? "min-w-0 space-y-2.5"
+          : "mt-4 min-w-0 space-y-3 border-t border-slate-100 pt-4"
+      }
       aria-label="延期与补交管理"
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -219,17 +229,17 @@ export function AssignmentMakeupControls({ data }: { data: Data }) {
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           <button
             type="button"
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-sky-200 bg-white px-3 text-sm font-medium text-sky-700 shadow-sm transition duration-150 hover:border-sky-400 hover:bg-sky-50 hover:shadow focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 active:scale-[0.97] active:bg-sky-100 disabled:pointer-events-none disabled:opacity-50 motion-reduce:transform-none"
+            className="tt-btn-line"
             disabled={pending || Boolean(blocked)}
             title={blocked ?? undefined}
             onClick={() => open("extend")}
           >
-            <Clock3 className="h-4 w-4" aria-hidden="true" />
+            <Clock3 className="size-3.5" aria-hidden="true" />
             延长截止
           </button>
           <button
             type="button"
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-sky-200 bg-white px-3 text-sm font-medium text-sky-700 shadow-sm transition duration-150 hover:border-sky-400 hover:bg-sky-50 hover:shadow focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 active:scale-[0.97] active:bg-sky-100 disabled:pointer-events-none disabled:opacity-50 motion-reduce:transform-none"
+            className="tt-btn-line"
             disabled={
               pending ||
               Boolean(blocked) ||
@@ -238,7 +248,7 @@ export function AssignmentMakeupControls({ data }: { data: Data }) {
             title={blocked ?? "截止后可开放一次补交或重做"}
             onClick={() => open("grant")}
           >
-            <RotateCcw className="h-4 w-4" aria-hidden="true" />
+            <RotateCcw className="size-3.5" aria-hidden="true" />
             补交／重做
           </button>
         </div>
@@ -454,7 +464,7 @@ export function AssignmentMakeupControls({ data }: { data: Data }) {
             </button>
             <button
               type="submit"
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-sky-700 px-4 text-sm font-medium text-white shadow-sm transition hover:bg-sky-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 active:scale-[0.97] disabled:opacity-50"
+              className="tt-btn h-10 px-4 text-sm disabled:opacity-50"
               disabled={pending}
             >
               {pending ? (

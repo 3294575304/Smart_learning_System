@@ -1,67 +1,34 @@
-import { DraftManagementMenu } from "@/components/assignments/draft-management-menu";
-import { assignmentDraftAction } from "@/services/assignments/draft-action";
-import { AssignmentCategoryBadge } from "@/components/assignments/category-badge";
+import { Role } from "@prisma/client";
+import { ClipboardList, Plus, SearchX } from "lucide-react";
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+
+import { AssignmentListCard } from "@/components/assignments/assignment-list-card";
 import { AssignmentListFilters } from "@/components/assignments/assignment-list-filters";
 import { AssignmentManagementTabs } from "@/components/assignments/management-tabs";
 import { TeacherStudentAssignmentsView } from "@/components/assignments/student-query-view";
-import {
-  studentListHref,
-  teacherStudentQuerySchema,
-} from "@/services/assignments/student-query";
-import { CLASSROOM_STATUS_LABELS } from "@/services/classrooms/presentation";
-import { AssignmentStatus, Role } from "@prisma/client";
-import {
-  BarChart3,
-  ClipboardCheck,
-  ClipboardList,
-  Eye,
-  Pencil,
-  Plus,
-  SearchX,
-} from "lucide-react";
-import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
-import { ResourceNotFoundError } from "@/services/auth/policy";
-
 import { EmptyState } from "@/components/dashboard/empty-state";
-import { PageIndex } from "@/components/dashboard/page-index";
 import { PageHeader } from "@/components/dashboard/page-header";
-import { requirePageRole } from "@/services/auth/page-authorization";
+import { PageIndex } from "@/components/dashboard/page-index";
+import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
+import { resolveTeacherReturnOrigin } from "@/lib/teacher-return-origin";
+import {
+  assignmentStatusOptions,
+  type AssignmentFilterStatus,
+} from "@/services/assignments/presentation";
 import {
   assignmentListQuerySchema,
   type AssignmentListQuery,
 } from "@/services/assignments/schemas";
 import { listTeacherAssignments } from "@/services/assignments/service";
+import {
+  studentListHref,
+  teacherStudentQuerySchema,
+} from "@/services/assignments/student-query";
+import { requirePageRole } from "@/services/auth/page-authorization";
+import { ResourceNotFoundError } from "@/services/auth/policy";
 import { listTeacherClassrooms } from "@/services/classrooms/service";
 import { listTeacherCourses } from "@/services/courses/service";
-import {
-  ASSIGNMENT_FILTER_LABELS,
-  assignmentDisplayStatus,
-  assignmentStatusOptions,
-  type AssignmentFilterStatus,
-} from "@/services/assignments/presentation";
-
-const STATUS_LABELS: Record<AssignmentStatus, string> = {
-  DRAFT: "草稿",
-  PUBLISHED: "已发布",
-  CLOSED: "已关闭",
-  ARCHIVED: "已归档",
-  REVOKED: "已撤销",
-};
-
-const STATUS_STYLES: Record<AssignmentFilterStatus, string> = {
-  DRAFT: "bg-gray-100 text-gray-700",
-  PUBLISHED: "bg-emerald-50 text-emerald-700",
-  CLOSED: "bg-amber-50 text-amber-700",
-  ARCHIVED: "bg-slate-100 text-slate-600",
-  REVOKED: "bg-rose-50 text-rose-800",
-  UPCOMING: "bg-sky-50 text-sky-700",
-  IN_PROGRESS: "bg-emerald-50 text-emerald-700",
-  EXPIRED: "bg-amber-50 text-amber-700",
-};
-
-const actionLinkClassName =
-  "inline-flex shrink-0 items-center gap-1.5 rounded-md border border-sky-200 bg-white px-2.5 py-2 text-xs font-medium text-sky-700 transition hover:bg-sky-50 focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:outline-none sm:text-sm";
 
 interface Props {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -79,18 +46,8 @@ function queryHref(query: AssignmentListQuery, page: number): string {
   if (query.classroomId) params.set("classroomId", query.classroomId);
   if (query.courseId) params.set("courseId", query.courseId);
   if (query.keyword) params.set("keyword", query.keyword);
+  if (query.pendingOnly) params.set("pendingOnly", "1");
   return `/teacher/assignments?${params.toString()}`;
-}
-
-function displayStatus(input: {
-  status: AssignmentStatus;
-  publishedAt: Date | null;
-  dueAt: Date | null;
-}): string {
-  if (input.status !== AssignmentStatus.PUBLISHED) {
-    return STATUS_LABELS[input.status];
-  }
-  return ASSIGNMENT_FILTER_LABELS[assignmentDisplayStatus(input)];
 }
 
 export default async function TeacherAssignmentsPage({ searchParams }: Props) {
@@ -122,6 +79,7 @@ export default async function TeacherAssignmentsPage({ searchParams }: Props) {
   const parsed = assignmentListQuerySchema.safeParse(rawQuery);
   if (!parsed.success) notFound();
   const query = parsed.data;
+  const returnOrigin = resolveTeacherReturnOrigin(rawQuery);
   const [assignments, allClassrooms, courses] = await Promise.all([
     listTeacherAssignments(teacher.id, query).catch((error: unknown) => {
       if (error instanceof ResourceNotFoundError) notFound();
@@ -158,9 +116,14 @@ export default async function TeacherAssignmentsPage({ searchParams }: Props) {
     query.classroomId ||
     query.category ||
     query.status ||
+    query.pendingOnly ||
     query.sort !== "CREATED_DESC",
   );
   const showFilters = hasFilters || assignments.pagination.total > 0;
+  const pendingToggleHref = queryHref(
+    { ...query, pendingOnly: !query.pendingOnly },
+    1,
+  );
   const resetHref = queryHref(
     {
       ...query,
@@ -169,6 +132,7 @@ export default async function TeacherAssignmentsPage({ searchParams }: Props) {
       classroomId: undefined,
       category: undefined,
       status: undefined,
+      pendingOnly: false,
       sort: "CREATED_DESC",
     },
     1,
@@ -178,13 +142,17 @@ export default async function TeacherAssignmentsPage({ searchParams }: Props) {
     <section className="w-full min-w-0 space-y-5">
       <PageHeader
         actions={
-          <Link
-            className="tt-btn-cta flex items-center gap-2 rounded-md bg-sky-700 px-4 py-2 text-sm font-medium text-white transition hover:bg-sky-800"
-            href="/teacher/assignments/new"
-          >
-            <Plus className="h-4 w-4" />
-            创建作业
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link className="tt-btn-cta" href="/teacher/assignments/new">
+              <Plus className="h-4 w-4" />
+              创建作业
+            </Link>
+            {returnOrigin ? (
+              <TeacherBackLink href={returnOrigin.href}>
+                {returnOrigin.label}
+              </TeacherBackLink>
+            ) : null}
+          </div>
         }
         description="当前作业用于日常教学；班级结课或关闭后，作业自动转入历史，仍可批改和发布成绩。"
         title="作业管理"
@@ -205,15 +173,6 @@ export default async function TeacherAssignmentsPage({ searchParams }: Props) {
       {showFilters ? (
         <>
           <AssignmentListFilters
-            key={JSON.stringify([
-              query.section,
-              query.category,
-              query.keyword,
-              query.status,
-              query.classroomId,
-              query.sort,
-              query.courseId,
-            ])}
             allClassrooms={allClassrooms.map((item) => ({
               id: item.id,
               courseId: item.course?.id ?? null,
@@ -230,13 +189,15 @@ export default async function TeacherAssignmentsPage({ searchParams }: Props) {
               term: course.term,
             }))}
             notice={rawQuery.scopeChanged === "1"}
+            pendingToggleHref={pendingToggleHref}
             query={query}
+            resetHref={resetHref}
             statusOptions={statusOptions}
           />
 
-          <div className="flex items-center justify-between text-sm text-gray-500">
+          <div className="text-muted-foreground flex items-center justify-between text-sm">
             <span>共 {assignments.pagination.total} 份作业</span>
-            <span>
+            <span className="text-xs tabular-nums">
               第 {assignments.pagination.page} /{" "}
               {Math.max(assignments.pagination.totalPages, 1)} 页
             </span>
@@ -248,13 +209,20 @@ export default async function TeacherAssignmentsPage({ searchParams }: Props) {
         hasFilters ? (
           <EmptyState
             action={
-              <Link className="tt-btn-line" href={resetHref}>
-                清除筛选条件
-              </Link>
+              <a
+                className="tt-btn-line"
+                href={query.pendingOnly ? pendingToggleHref : resetHref}
+              >
+                {query.pendingOnly ? "关闭待批改筛选" : "清除筛选条件"}
+              </a>
             }
-            description="当前筛选条件下未找到匹配作业，可调整筛选条件或一键清空查看全部。"
+            description={
+              query.pendingOnly
+                ? "当前范围内暂无待批改提交。关闭该筛选可查看同一范围内的其他作业。"
+                : "当前筛选条件下未找到匹配作业，可调整筛选条件或一键清空查看全部。"
+            }
             icon={SearchX}
-            title="没有符合条件的作业"
+            title={query.pendingOnly ? "暂无待批改作业" : "没有符合条件的作业"}
           />
         ) : query.section === "HISTORY" ? (
           <EmptyState
@@ -284,146 +252,13 @@ export default async function TeacherAssignmentsPage({ searchParams }: Props) {
         )
       ) : (
         <div className="space-y-3">
-          {assignments.items.map((assignment) => {
-            const batchSize = assignment.batchId
-              ? assignments.items.filter(
-                  (item) => item.batchId === assignment.batchId,
-                ).length
-              : 0;
-            const draftAction =
-              assignmentDraftAction(assignment) ??
-              (assignment.revocableSubmissionCount !== undefined
-                ? "REVOKE"
-                : assignment.status === "REVOKED" &&
-                    assignment.classroom.status === "ACTIVE"
-                  ? "COPY_REVOKED"
-                  : null);
-            return (
-              <article
-                className="rounded-xl border bg-white p-5"
-                key={assignment.id}
-              >
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div className="min-w-0 flex-1 basis-64">
-                    <h2 className="flex min-w-0 flex-wrap items-center gap-2 font-semibold">
-                      <Link
-                        className="max-w-full min-w-0 [overflow-wrap:anywhere] text-slate-900 hover:text-sky-700 hover:underline"
-                        href={`/teacher/assignments/${assignment.id}`}
-                      >
-                        {assignment.title}
-                      </Link>
-                      <AssignmentCategoryBadge
-                        category={assignment.category ?? "PRACTICE"}
-                      />
-                      {batchSize > 1 ? (
-                        <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-800 ring-1 ring-sky-200 ring-inset">
-                          同批 {batchSize} 个班级
-                        </span>
-                      ) : null}
-                    </h2>
-                    <p className="mt-1 text-sm text-gray-500">
-                      {assignment.classroom.name}
-                      {assignment.classroom.status !== "ACTIVE"
-                        ? `（${CLASSROOM_STATUS_LABELS[assignment.classroom.status]}）`
-                        : ""}{" "}
-                      · {assignment.questions.length} 题 ·{" "}
-                      {assignment.totalPoints} 分
-                    </p>
-                    <p className="mt-2 text-xs text-gray-500">
-                      发布：
-                      {assignment.publishedAt
-                        ? assignment.publishedAt.toLocaleString("zh-CN")
-                        : "未设置"}
-                      <span className="mx-2">·</span>
-                      截止：
-                      {assignment.dueAt
-                        ? assignment.dueAt.toLocaleString("zh-CN")
-                        : "未设置"}
-                    </p>
-                  </div>
-                  <div className="ms-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2">
-                    <span
-                      className={`rounded-full px-3 py-1 text-xs ${STATUS_STYLES[assignmentDisplayStatus(assignment)]}`}
-                    >
-                      {query.section === "HISTORY"
-                        ? STATUS_LABELS[assignment.status]
-                        : displayStatus(assignment)}
-                    </span>
-                    <Link
-                      className={actionLinkClassName}
-                      href={`/teacher/assignments/${assignment.id}`}
-                      aria-label={`查看作业：${assignment.title}`}
-                    >
-                      <Eye aria-hidden="true" className="size-4" />
-                      详情
-                    </Link>
-                    {assignment.status === AssignmentStatus.DRAFT &&
-                    assignment.classroom.status === "ACTIVE" ? (
-                      <Link
-                        aria-label={
-                          batchSize > 1
-                            ? `编辑作业（同时作用于 ${batchSize} 个班级）`
-                            : "编辑作业"
-                        }
-                        className={actionLinkClassName}
-                        href={`/teacher/assignments/${assignment.id}/edit`}
-                        title={
-                          batchSize > 1
-                            ? `一次编辑 ${batchSize} 个班级的草稿`
-                            : "编辑作业"
-                        }
-                      >
-                        <Pencil aria-hidden="true" className="size-4" />
-                        <span>编辑</span>
-                      </Link>
-                    ) : assignment.status !== AssignmentStatus.DRAFT ? (
-                      <>
-                        <Link
-                          aria-label={
-                            assignment.status === "REVOKED"
-                              ? "查看提交"
-                              : "批改提交"
-                          }
-                          className={actionLinkClassName}
-                          href={`/teacher/assignments/${assignment.id}/submissions`}
-                          title="批改提交"
-                        >
-                          <ClipboardCheck
-                            aria-hidden="true"
-                            className="size-4"
-                          />
-                          <span>
-                            {assignment.status === "REVOKED"
-                              ? "提交记录"
-                              : "批改"}
-                          </span>
-                        </Link>
-                        <Link
-                          aria-label="成绩统计"
-                          className={actionLinkClassName}
-                          href={`/teacher/assignments/${assignment.id}/results`}
-                          title="成绩统计"
-                        >
-                          <BarChart3 aria-hidden="true" className="size-4" />
-                          <span>成绩</span>
-                        </Link>
-                      </>
-                    ) : null}
-                    {draftAction && (
-                      <DraftManagementMenu
-                        id={assignment.id}
-                        title={assignment.title}
-                        classroom={assignment.classroom.name}
-                        action={draftAction}
-                        submissionCount={assignment.revocableSubmissionCount}
-                        updatedAt={assignment.updatedAt.toISOString()}
-                      />
-                    )}
-                  </div>
-                </div>
-              </article>
-            );
-          })}
+          {assignments.items.map((assignment) => (
+            <AssignmentListCard
+              key={assignment.id}
+              assignment={assignment}
+              section={query.section}
+            />
+          ))}
         </div>
       )}
 

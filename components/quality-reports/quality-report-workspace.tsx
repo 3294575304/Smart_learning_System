@@ -9,7 +9,7 @@ import { SectionPanel } from "@/components/ui/workspace";
 import { WorkflowNavigation } from "@/components/ui/workflow-navigation";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { AttachmentDropZone } from "@/components/assignments/attachment-drop-zone";
+import { FileDropzone } from "@/components/ui/file-dropzone";
 import { REPORT_WORKFLOW_STEPS, reportWorkflowStage } from "./workflow";
 
 interface GradebookOption {
@@ -829,46 +829,25 @@ export function QualityReportWorkspace({
             </label>
           ) : (
             <div className="grid gap-4 md:grid-cols-2">
-              <label className="block text-sm">
-                成绩文件（XLS/XLSX/CSV，最大 10 MB）
-                <AttachmentDropZone
-                  className="mt-1"
+              <div className="space-y-1.5 text-sm">
+                <span className="font-medium">
+                  成绩文件（XLS/XLSX/CSV，最大 10 MB）
+                </span>
+                <FileDropzone
+                  accept=".xls,.xlsx,.csv"
+                  ariaLabel="上传成绩文件"
+                  buttonLabel="选择成绩文件"
+                  compact
+                  description="按正式考核方案识别成绩列与权重；关联教学班后逐行核对名单，外班记录将阻止生成。课程目标达成度按有效分项逐人计算。"
                   disabled={busy || templateBusy}
-                  label="成绩文件拖放区"
-                  onFiles={(files) => {
-                    if (files.length !== 1) {
-                      setFile(null);
-                      setError("请一次选择一个成绩文件。");
-                      return;
-                    }
+                  onFilesSelected={(files) => {
                     setError(null);
-                    setFile(files[0]);
+                    setFile(files[0] ?? null);
                   }}
-                >
-                  <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50/60 p-3 transition-colors hover:border-sky-400 hover:bg-sky-50/60">
-                    <input
-                      accept=".xls,.xlsx,.csv"
-                      aria-describedby="quality-report-file-hint"
-                      className="block w-full rounded-md border bg-white px-3 py-2"
-                      disabled={busy || templateBusy}
-                      onChange={(event) => {
-                        setError(null);
-                        setFile(event.target.files?.[0] ?? null);
-                      }}
-                      type="file"
-                    />
-                    <span className="text-muted-foreground mt-2 block text-xs">
-                      {file?.name ?? "也可以将成绩文件拖到此处。"}
-                    </span>
-                    <span
-                      className="mt-1 block text-xs text-amber-700"
-                      id="quality-report-file-hint"
-                    >
-                      按正式考核方案识别成绩列与权重；关联教学班后逐行核对名单，外班记录将阻止生成。课程目标达成度按有效分项逐人计算。
-                    </span>
-                  </div>
-                </AttachmentDropZone>
-              </label>
+                  selectedSummary={file?.name ?? null}
+                  title="将成绩文件拖拽到此处，或点击选择"
+                />
+              </div>
               <label className="block text-sm">
                 关联教学班（核对名单并关联问卷）
                 <select

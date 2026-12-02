@@ -14,8 +14,9 @@
   gap: 10px 12px;
   padding: 0 16px 14px;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: 10px;
   background: var(--card);
+  box-shadow: var(--shadow-card);
 }
 [data-shell-role="TEACHER"] .tc-course-filters .tt-tabs {
   flex-basis: 100%;
@@ -56,8 +57,9 @@
 [data-shell-role="TEACHER"] .tc-course-catalog {
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: 10px;
   background: var(--card);
+  box-shadow: var(--shadow-card);
 }
 [data-shell-role="TEACHER"] .tc-course-row {
   display: grid;
@@ -177,8 +179,9 @@
 [data-shell-role="TEACHER"] .tc-course-scope {
   padding: 14px 18px;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: 10px;
   background: var(--card);
+  box-shadow: var(--shadow-card);
   font-size: 12px;
 }
 [data-shell-role="TEACHER"] .tc-course-navigation {
@@ -210,21 +213,36 @@
 }
 [data-shell-role="TEACHER"] .tc-course-navigation [role="tabpanel"] a {
   min-height: 88px;
+  border-radius: 10px;
   background: var(--card);
   border-color: var(--border);
+  box-shadow: 0 1px 2px rgb(15 37 55 / 0.03);
+  transition:
+    transform 0.16s ease,
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    box-shadow 0.16s ease;
 }
 [data-shell-role="TEACHER"] .tc-course-navigation [role="tabpanel"] a:hover {
-  background: var(--muted);
-  border-color: var(--line);
+  transform: translateY(-1px);
+  background: var(--card);
+  border-color: #93c5fd;
+  box-shadow: 0 6px 16px -10px rgb(3 105 161 / 0.2);
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-shell-role="TEACHER"] .tc-course-navigation [role="tabpanel"] a:hover {
+    transform: none;
+  }
 }
 [data-shell-role="TEACHER"]
   .tc-course-navigation
   [role="tabpanel"]
   a
   > span:first-child {
-  background: var(--surface);
-  border: 0;
-  color: var(--ok);
+  border: 1px solid #d6eaf8;
+  border-radius: 8px;
+  background: #edf6fc;
+  color: var(--brand);
 }
 [data-shell-role="TEACHER"] .tc-foundation-grid {
   display: grid;
@@ -369,143 +387,6 @@
 @media (min-width: 1280px) {
   [data-shell-role="TEACHER"] .tc-course-navigation [role="region"] {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-/* 日常教学留在主栏，课程准备与题库维护放在辅助栏。 */
-[data-shell-role="TEACHER"] .tc-workspace-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 20px;
-  align-items: start;
-}
-[data-shell-role="TEACHER"] .tc-workspace-main,
-[data-shell-role="TEACHER"] .tc-workspace-support {
-  display: grid;
-  min-width: 0;
-  gap: 16px;
-  align-content: start;
-}
-[data-shell-role="TEACHER"]
-  :is(.tc-workspace-support, .tc-construction-top)
-  .tc-foundation-card {
-  min-width: 0;
-  padding: 14px;
-}
-[data-shell-role="TEACHER"]
-  :is(.tc-workspace-support, .tc-construction-top)
-  .tc-foundation-card
-  h2 {
-  font-size: 13px;
-  line-height: 1.6;
-}
-[data-shell-role="TEACHER"]
-  :is(.tc-workspace-support, .tc-construction-top)
-  .tc-foundation-card
-  h3 {
-  font-size: 12px;
-  line-height: 1.6;
-}
-[data-shell-role="TEACHER"]
-  :is(.tc-workspace-support, .tc-construction-top)
-  .tc-foundation-card
-  :is(p, summary) {
-  font-size: 11px;
-  line-height: 1.7;
-}
-[data-shell-role="TEACHER"]
-  :is(.tc-workspace-support, .tc-construction-top)
-  .tc-foundation-card
-  summary {
-  padding: 6px 8px;
-}
-[data-shell-role="TEACHER"]
-  :is(.tc-workspace-support, .tc-construction-top)
-  .tc-foundation-card
-  [role="progressbar"] {
-  height: 5px;
-}
-[data-shell-role="TEACHER"]
-  :is(.tc-workspace-support, .tc-construction-top)
-  .tc-foundation-card
-  a {
-  min-height: 52px;
-  gap: 9px;
-  padding: 9px;
-  background: var(--card);
-  border-color: var(--border);
-}
-[data-shell-role="TEACHER"]
-  :is(.tc-workspace-support, .tc-construction-top)
-  .tc-foundation-card
-  a:hover {
-  background: var(--muted);
-}
-[data-shell-role="TEACHER"]
-  :is(.tc-workspace-support, .tc-construction-top)
-  .tc-foundation-card
-  a
-  > span:first-child {
-  width: 28px;
-  height: 28px;
-  border: 0;
-  background: var(--surface);
-  color: var(--ok);
-}
-[data-shell-role="TEACHER"]
-  :is(.tc-workspace-support, .tc-construction-top)
-  .tc-foundation-card
-  a
-  > span:first-child
-  svg {
-  width: 15px;
-  height: 15px;
-}
-[data-shell-role="TEACHER"]
-  :is(.tc-workspace-support, .tc-construction-top)
-  .tc-foundation-card
-  a
-  > svg:last-child {
-  width: 13px;
-  height: 13px;
-}
-[data-shell-role="TEACHER"]
-  :is(.tc-workspace-support, .tc-construction-top)
-  .tc-foundation-card
-  a
-  :is(.text-xs, .text-sm) {
-  font-size: 11px;
-  line-height: 1.6;
-}
-[data-shell-role="TEACHER"]
-  :is(.tc-workspace-support, .tc-construction-top)
-  .tc-foundation-card
-  a
-  ul {
-  margin-top: 5px;
-}
-[data-shell-role="TEACHER"]
-  :is(.tc-workspace-support, .tc-construction-top)
-  .tc-foundation-card
-  > .grid {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
-}
-@media (min-width: 800px) and (max-width: 1279px) {
-  [data-shell-role="TEACHER"] .tc-workspace-support {
-    grid-template-columns: minmax(0, 1fr);
-    align-items: start;
-  }
-}
-@media (min-width: 1280px) {
-  [data-shell-role="TEACHER"] .tc-workspace-layout {
-    grid-template-columns: minmax(0, 1fr) 300px;
-  }
-  [data-shell-role="TEACHER"]
-    .tc-workspace-main
-    .tc-course-navigation
-    [role="region"] {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

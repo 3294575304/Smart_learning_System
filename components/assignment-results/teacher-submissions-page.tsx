@@ -1,10 +1,14 @@
+import { AssessmentWorkspaceHeader } from "@/components/assignments/assessment-workspace-header";
+import { buildAssessmentWorkspaceHeaderProps } from "@/components/assignments/assessment-header-model";
 import { AssignmentStateRefresh } from "@/components/assignments/state-refresh";
 import { personalWorkHref } from "@/services/assignments/personal-work-navigation";
 import { getAssignmentPublicationState } from "@/services/assignments/manual-grading";
+import { getTeacherAssessmentHeaderSummary } from "@/services/assignments/workspace-header";
 import { TeacherAssignmentNav } from "@/components/assignments/teacher-assignment-nav";
-import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
+import { EmptyState } from "@/components/dashboard/empty-state";
+import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
 import { Role, SubmissionStatus } from "@prisma/client";
-import { ClipboardCheck, Eye } from "lucide-react";
+import { ClipboardCheck, ClipboardList, Eye } from "lucide-react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
@@ -39,6 +43,16 @@ const filters: Array<{
   { label: "待批改", status: SubmissionStatus.PENDING_REVIEW },
   { label: "已批改", status: SubmissionStatus.GRADED },
 ];
+
+function submissionStatusTone(status: SubmissionStatus): StatusTone {
+  if (status === SubmissionStatus.PENDING_REVIEW) return "warning";
+  if (
+    status === SubmissionStatus.GRADED ||
+    status === SubmissionStatus.PUBLISHED
+  )
+    return "success";
+  return "neutral";
+}
 
 function pageHref(
   base: string,
@@ -90,51 +104,33 @@ export default async function TeacherSubmissionsPage({
   }
 
   try {
-    const result = await listTeacherAssignmentSubmissions(
-      teacher.id,
-      assignmentId.data,
-      query.data,
-    );
+    const [result, headerSummary, publication] = await Promise.all([
+      listTeacherAssignmentSubmissions(
+        teacher.id,
+        assignmentId.data,
+        query.data,
+      ),
+      getTeacherAssessmentHeaderSummary(
+        teacher.id,
+        assignmentId.data,
+        examSessionId,
+      ),
+      examSessionId
+        ? null
+        : getAssignmentPublicationState(teacher.id, assignmentId.data),
+    ]);
     if (query.data.page !== result.pagination.page) {
       redirect(pageHref(base, query.data, result.pagination.page, listContext));
     }
-    const publication = examSessionId
-      ? null
-      : await getAssignmentPublicationState(teacher.id, assignmentId.data);
+    const headerProps = buildAssessmentWorkspaceHeaderProps({
+      summary: headerSummary,
+      activeTab: "submissions",
+      listContext,
+    });
     return (
-      <section className="space-y-6">
+      <section className="w-full min-w-0 space-y-5">
         <AssignmentStateRefresh renderedAt={Date.now()} />
-        <header className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <TeacherBackLink
-              href={
-                examSessionId
-                  ? examWorkspaceHref(
-                      `/teacher/exams/${examSessionId}`,
-                      listContext,
-                    )
-                  : "/teacher/assignments"
-              }
-            >
-              {examSessionId ? "返回考试场次" : "返回作业管理"}
-            </TeacherBackLink>
-            <h1 className="mt-3 text-2xl font-semibold">
-              {examSessionId ? "答卷与批改" : "批改提交"}
-            </h1>
-            <p className="text-muted-foreground mt-2 text-sm">
-              {result.assignment.title} · {result.assignment.classroomName} ·
-              满分 {result.assignment.totalPoints}
-            </p>
-          </div>
-          {publication && result.totalSubmitted > 0 ? (
-            <div className="flex flex-col items-end gap-2">
-              <PublishResultsButton
-                assignmentId={assignmentId.data}
-                publication={publication}
-              />
-            </div>
-          ) : null}
-        </header>
+        <AssessmentWorkspaceHeader {...headerProps} />
 
         <TeacherAssignmentNav
           assignmentId={assignmentId.data}
@@ -142,81 +138,87 @@ export default async function TeacherSubmissionsPage({
           examSessionId={examSessionId}
           classroomId={result.assignment.classroomId}
           listContext={listContext}
+          hint={`已交 ${result.totalSubmitted} 份有效作答。`}
         />
+        {publication && result.totalSubmitted > 0 ? (
+          <PublishResultsButton
+            assignmentId={assignmentId.data}
+            publication={publication}
+            layout="bar"
+          />
+        ) : null}
         {result.totalSubmitted > 0 || !examSessionId ? (
-          <nav
-            aria-label="提交状态筛选"
-            className="flex flex-wrap items-center gap-2"
-          >
-            <span className="mr-1 text-xs text-slate-500">提交状态</span>
-            {filters.map((filter) => {
-              const active = filter.status === query.data.status;
-              const href = filter.status
-                ? `${base}/submissions?status=${filter.status}`
-                : `${base}/submissions`;
-              return (
-                <Link
-                  aria-current={active ? "page" : undefined}
-                  className={
-                    active
-                      ? "rounded-full bg-sky-700 px-4 py-2 text-sm text-white"
-                      : "rounded-full border bg-white px-4 py-2 text-sm"
-                  }
-                  href={examWorkspaceHref(href, listContext)}
-                  key={filter.label}
-                >
-                  {filter.label}
-                </Link>
-              );
-            })}
-          </nav>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-xs font-medium text-slate-500">提交状态</span>
+            <nav aria-label="提交状态筛选" className="tt-seg-tabs">
+              {filters.map((filter) => {
+                const active = filter.status === query.data.status;
+                const href = filter.status
+                  ? `${base}/submissions?status=${filter.status}`
+                  : `${base}/submissions`;
+                return (
+                  <Link
+                    aria-current={active ? "page" : undefined}
+                    className="tt-seg-tab focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
+                    href={examWorkspaceHref(href, listContext)}
+                    key={filter.label}
+                  >
+                    {filter.label}
+                  </Link>
+                );
+              })}
+            </nav>
+          </div>
         ) : null}
 
         {result.items.length === 0 ? (
-          <div className="rounded-xl border border-dashed bg-white p-8 text-center">
-            <h2 className="font-medium text-slate-800">
-              {query.data.status === SubmissionStatus.IN_PROGRESS
-                ? "暂无未提交草稿"
-                : result.totalSubmitted === 0
+          <EmptyState
+            action={
+              <Link
+                className="tt-btn-line"
+                href={examWorkspaceHref(
+                  result.totalSubmitted === 0 && examSessionId
+                    ? examMonitorHref(
+                        examSessionId,
+                        result.assignment.classroomId,
+                      )
+                    : result.totalSubmitted === 0
+                      ? base
+                      : `${base}/submissions`,
+                  listContext,
+                )}
+              >
+                {result.totalSubmitted === 0
                   ? examSessionId
-                    ? "学生尚未交卷"
-                    : "学生尚未提交作业"
-                  : "该状态下暂无提交记录"}
-            </h2>
-            <p className="mt-2 text-sm leading-6 text-slate-500">
-              {query.data.status === SubmissionStatus.IN_PROGRESS
+                    ? "查看班级监考"
+                    : "查看作业内容"
+                  : "查看全部提交"}
+              </Link>
+            }
+            description={
+              query.data.status === SubmissionStatus.IN_PROGRESS
                 ? "这里保留学生已保存、尚未提交的作答，截止后仍可只读查看。草稿不计入已交数量和成绩。"
                 : result.totalSubmitted === 0
                   ? examSessionId
                     ? "交卷后可在这里查看答卷与批改记录。"
                     : "这里展示学生提交后的作答与批改记录。作业题目和任务要求可在“作业内容”中查看。"
-                  : "可切换其他提交状态，或查看全部提交记录。"}
-            </p>
-            <Link
-              className="mt-4 inline-flex rounded-lg border border-sky-200 px-4 py-2 text-sm text-sky-800"
-              href={examWorkspaceHref(
-                result.totalSubmitted === 0 && examSessionId
-                  ? examMonitorHref(
-                      examSessionId,
-                      result.assignment.classroomId,
-                    )
-                  : result.totalSubmitted === 0
-                    ? base
-                    : `${base}/submissions`,
-                listContext,
-              )}
-            >
-              {result.totalSubmitted === 0
-                ? examSessionId
-                  ? "查看班级监考"
-                  : "查看作业内容"
-                : "查看全部提交"}
-            </Link>
-          </div>
+                  : "可切换其他提交状态，或查看全部提交记录。"
+            }
+            icon={ClipboardList}
+            title={
+              query.data.status === SubmissionStatus.IN_PROGRESS
+                ? "暂无未提交草稿"
+                : result.totalSubmitted === 0
+                  ? examSessionId
+                    ? "学生尚未交卷"
+                    : "学生尚未提交作业"
+                  : "该状态下暂无提交记录"
+            }
+          />
         ) : (
-          <div className="overflow-x-auto rounded-xl border bg-white">
-            <table className="w-full min-w-[760px] text-left text-sm">
-              <thead className="text-muted-foreground border-b bg-gray-50">
+          <div className="bg-card overflow-x-auto rounded-xl border border-slate-200">
+            <table className="tt-sticky-table w-full min-w-[760px] text-left text-sm">
+              <thead className="text-muted-foreground border-b bg-slate-50/80">
                 <tr>
                   <th className="px-5 py-3 font-medium">学生</th>
                   <th className="px-4 py-3 font-medium">提交时间</th>
@@ -233,21 +235,23 @@ export default async function TeacherSubmissionsPage({
                     id={`submission-${submission.id}`}
                   >
                     <td className="px-5 py-4">
-                      <p className="font-medium">
+                      <p className="font-medium text-slate-900">
                         {submission.student.displayName}
                       </p>
-                      <p className="text-muted-foreground mt-1 text-xs">
+                      <p className="text-muted-foreground mt-1 text-xs tabular-nums">
                         {submission.student.studentNo ?? "无学号"} · 第{" "}
                         {submission.attemptNumber} 次
                       </p>
                     </td>
-                    <td className="px-4 py-4">
+                    <td className="px-4 py-4 tabular-nums">
                       {submission.submittedAt?.toLocaleString("zh-CN") ?? "—"}
                     </td>
                     <td className="px-4 py-4">
-                      <span className="inline-flex rounded-full bg-sky-50 px-2.5 py-1 text-xs font-medium text-sky-800">
+                      <StatusBadge
+                        tone={submissionStatusTone(submission.status)}
+                      >
                         {submission.displayStatus}
-                      </span>
+                      </StatusBadge>
                       {submission.gradingBlockedReason ? (
                         <p className="mt-1 max-w-52 text-xs leading-5 text-slate-500">
                           {submission.gradingBlockedReason}
@@ -279,7 +283,7 @@ export default async function TeacherSubmissionsPage({
                     <td className="px-5 py-4">
                       <Link
                         aria-label={`${!submission.gradingBlockedReason && submission.status === SubmissionStatus.PENDING_REVIEW ? "进入批改" : "查看详情"}：${submission.student.displayName}`}
-                        className="inline-flex items-center gap-1.5 rounded-md border border-gray-200 bg-white px-2.5 py-2 text-xs font-medium text-gray-700 transition hover:bg-gray-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:text-sm"
+                        className="tt-btn-line"
                         href={personalWorkHref(
                           assignmentId.data,
                           submission.id,

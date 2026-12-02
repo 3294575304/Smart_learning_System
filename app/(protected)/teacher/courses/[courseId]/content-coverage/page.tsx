@@ -1,6 +1,7 @@
 import { Role } from "@prisma/client";
 import { notFound } from "next/navigation";
 import { CourseContentCoverage } from "@/components/courses/course-content-coverage";
+import { PageHeader } from "@/components/dashboard/page-header";
 import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import { ResourceNotFoundError } from "@/services/auth/policy";
@@ -50,17 +51,18 @@ export default async function CourseCoveragePage({
   });
 
   return (
-    <section className="space-y-5">
-      <header className="space-y-3">
-        <TeacherBackLink
-          href={`/teacher/courses/${courseId}#course-content-coverage`}
-        >
-          返回课程
-        </TeacherBackLink>
-        <h1 className="text-foreground text-2xl font-semibold [overflow-wrap:anywhere]">
-          {coverage?.course.name ?? "课程"}
-        </h1>
-      </header>
+    <section className="w-full min-w-0 space-y-5">
+      <PageHeader
+        actions={
+          <TeacherBackLink
+            href={`/teacher/courses/${courseId}#course-content-coverage`}
+          >
+            返回课程
+          </TeacherBackLink>
+        }
+        description="核查正式知识图谱与题库覆盖情况，快速定位缺口知识点。"
+        title={`${coverage?.course.name ?? "课程"} · 内容覆盖自检`}
+      />
       <CourseContentCoverage
         courseId={courseId}
         coverage={coverage}

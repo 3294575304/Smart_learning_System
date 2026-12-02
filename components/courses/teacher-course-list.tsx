@@ -16,10 +16,12 @@ import {
 import Link from "next/link";
 import React, { useMemo, useState } from "react";
 
+import { EditorDialog } from "@/components/assignments/editor-dialog";
 import { requestApi } from "@/components/courses/request-api";
 import { CourseCover } from "@/components/courses/course-cover";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { useListFilterUrlSync } from "@/components/dashboard/use-list-filter-url-sync";
+import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
 import {
   hasActiveFilterCondition,
   matchesFilterKeyword,
@@ -35,11 +37,10 @@ const COURSE_STATUS_LABELS: Record<CourseStatus, string> = {
   ARCHIVED: "归档",
 };
 
-/** 行内徽标：浅底深字，不用描边，靠底色区分状态 */
-const COURSE_STATUS_STYLES: Record<CourseStatus, string> = {
-  DRAFT: "tt-badge tt-badge-draft",
-  ACTIVE: "tt-badge tt-badge-ok",
-  ARCHIVED: "tt-badge tt-badge-line",
+const COURSE_STATUS_TONES: Record<CourseStatus, StatusTone> = {
+  DRAFT: "info",
+  ACTIVE: "success",
+  ARCHIVED: "neutral",
 };
 
 /** 排序方式：默认按最近更新，教师最关心「哪门课刚动过」 */
@@ -139,95 +140,69 @@ function CourseDeleteAction({
         <span className="hidden lg:inline">删除</span>
       </button>
 
-      {dialogOpen ? (
-        <div
-          aria-labelledby={`delete-course-title-${course.id}`}
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-sky-950/25 p-4 backdrop-blur-[1px]"
-          role="alertdialog"
-        >
-          <div className="w-full max-w-md rounded-xl border bg-white p-6 shadow-xl">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <h2
-                  className="text-lg font-semibold"
-                  id={`delete-course-title-${course.id}`}
-                >
-                  确认删除课程
-                </h2>
-                <p className="text-muted-foreground mt-2 text-sm">
-                  课程将从课程管理中移除；关联班级、作业、成绩和其他历史教学数据会完整保留。
-                </p>
-              </div>
-              <button
-                aria-label="关闭删除确认框"
-                className="rounded-md p-1 text-gray-500 hover:bg-sky-100/70 disabled:cursor-not-allowed disabled:opacity-50"
-                disabled={isDeleting}
-                onClick={closeDialog}
-                type="button"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
+      <EditorDialog
+        open={dialogOpen}
+        title="确认删除课程"
+        busy={isDeleting}
+        showCloseButton
+        onClose={closeDialog}
+      >
+        <p className="text-muted-foreground mt-2 text-sm">
+          课程将从课程管理中移除；关联班级、作业、成绩和其他历史教学数据会完整保留。
+        </p>
 
-            <div className="mt-5 rounded-lg border bg-sky-50/70 p-4 text-sm">
-              <p className="font-medium">{course.name}</p>
-              <p className="text-muted-foreground mt-1">
-                课程号：{course.courseNo}
-              </p>
-            </div>
-
-            <p className="text-destructive mt-4 text-sm font-medium">
-              当前不提供恢复入口，请确认不再使用此课程开展教学。
-            </p>
-
-            {error ? (
-              <div
-                aria-live="polite"
-                className="bg-destructive/10 text-destructive mt-4 rounded-md p-3 text-sm"
-              >
-                {error}
-              </div>
-            ) : null}
-
-            <div className="mt-6 flex justify-end gap-3">
-              <button
-                className="rounded-md border px-4 py-2 text-sm font-medium hover:bg-sky-50/70 disabled:cursor-not-allowed disabled:opacity-50"
-                disabled={isDeleting}
-                onClick={closeDialog}
-                type="button"
-              >
-                取消
-              </button>
-              <button
-                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-rose-300 bg-rose-50 px-4 text-sm font-semibold text-rose-800 transition-[background-color,border-color,color,scale] duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-700 enabled:hover:border-rose-400 enabled:hover:bg-rose-100 enabled:active:bg-rose-200 disabled:cursor-not-allowed disabled:opacity-60 motion-safe:enabled:active:scale-[0.96]"
-                disabled={isDeleting}
-                onClick={() => void confirmDelete()}
-                type="button"
-              >
-                {isDeleting ? (
-                  <>
-                    <LoaderCircle
-                      aria-hidden="true"
-                      className="size-4 motion-safe:animate-spin"
-                    />
-                    删除中...
-                  </>
-                ) : (
-                  <>
-                    <Trash2
-                      aria-hidden="true"
-                      className="size-4"
-                      strokeWidth={2}
-                    />
-                    确认删除
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
+        <div className="mt-5 rounded-lg border bg-sky-50/70 p-4 text-sm">
+          <p className="font-medium">{course.name}</p>
+          <p className="text-muted-foreground mt-1">
+            课程号：{course.courseNo}
+          </p>
         </div>
-      ) : null}
+
+        <p className="text-destructive mt-4 text-sm font-medium">
+          当前不提供恢复入口，请确认不再使用此课程开展教学。
+        </p>
+
+        {error ? (
+          <div
+            aria-live="polite"
+            className="bg-destructive/10 text-destructive mt-4 rounded-md p-3 text-sm"
+          >
+            {error}
+          </div>
+        ) : null}
+
+        <div className="mt-6 flex justify-end gap-3">
+          <button
+            className="rounded-md border px-4 py-2 text-sm font-medium hover:bg-sky-50/70 disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={isDeleting}
+            onClick={closeDialog}
+            type="button"
+          >
+            取消
+          </button>
+          <button
+            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-rose-300 bg-rose-50 px-4 text-sm font-semibold text-rose-800 transition-[background-color,border-color,color,scale] duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-700 enabled:hover:border-rose-400 enabled:hover:bg-rose-100 enabled:active:bg-rose-200 disabled:cursor-not-allowed disabled:opacity-60 motion-safe:enabled:active:scale-[0.96]"
+            disabled={isDeleting}
+            onClick={() => void confirmDelete()}
+            type="button"
+          >
+            {isDeleting ? (
+              <>
+                <LoaderCircle
+                  aria-hidden="true"
+                  className="size-4 motion-safe:animate-spin"
+                />
+                删除中...
+              </>
+            ) : (
+              <>
+                <Trash2 aria-hidden="true" className="size-4" strokeWidth={2} />
+                确认删除
+              </>
+            )}
+          </button>
+        </div>
+      </EditorDialog>
     </>
   );
 }
@@ -503,9 +478,9 @@ export function TeacherCourseList({
                           {course.name}
                         </h3>
                       </Link>
-                      <span className={COURSE_STATUS_STYLES[course.status]}>
+                      <StatusBadge tone={COURSE_STATUS_TONES[course.status]}>
                         {COURSE_STATUS_LABELS[course.status]}
-                      </span>
+                      </StatusBadge>
                     </div>
                     <p className="mt-2 text-xs leading-5 text-slate-500">
                       {course.courseNo} · {course.term}
@@ -515,7 +490,7 @@ export function TeacherCourseList({
                         {course.description}
                       </p>
                     )}
-                    <div className="tt-course-facts mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
+                    <div className="tt-course-facts mt-auto flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-slate-100 pt-3 text-xs text-slate-600 tabular-nums">
                       <span>
                         <strong className="font-semibold text-slate-900">
                           {course.classroomCount}

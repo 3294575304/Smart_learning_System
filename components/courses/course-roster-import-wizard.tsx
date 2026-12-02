@@ -18,6 +18,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { requestApi } from "@/components/courses/request-api";
 import { RosterImportMappingForm } from "@/components/courses/roster-import-mapping-form";
+import { FileDropzone } from "@/components/ui/file-dropzone";
 import {
   BATCH_STATUS_LABELS,
   EXECUTION_ACTION_LABELS,
@@ -689,6 +690,24 @@ export function CourseRosterImportWizard({
               </select>
             </label>
           )}
+
+          <FileDropzone
+            accept={ACCEPTED_ROSTER_TYPES}
+            ariaLabel="上传名单文件"
+            buttonLabel={isUploading ? "正在上传…" : "选择名单文件"}
+            compact={files.length > 0}
+            description="支持固定模板的 .xls、同表头 .xlsx，并兼容 CSV。学号始终按文本读取；每次上传都会保留独立历史版本。"
+            disabled={isUploading}
+            onFilesSelected={(selected) => {
+              const file = selected[0];
+              if (file) void uploadRoster(file);
+            }}
+            title={
+              files.length > 0
+                ? "拖拽新名单文件到此处上传新版本，或点击选择"
+                : "将学生名单文件拖拽到此处，或点击选择文件"
+            }
+          />
 
           <div>
             <div className="mb-3 flex items-center justify-between gap-3">

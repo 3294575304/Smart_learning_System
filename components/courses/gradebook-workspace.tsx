@@ -7,7 +7,8 @@ import { useRememberedSelection } from "@/components/dashboard/navigation-memory
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Download, FileUp, RefreshCw, Send, ArrowUpRight } from "lucide-react";
+import { FileDropzone } from "@/components/ui/file-dropzone";
+import { Download, RefreshCw, Send, ArrowUpRight } from "lucide-react";
 import { correctGradeEntrySchema } from "@/services/gradebook/schemas";
 import { examTypeLabel } from "@/services/exams/exam-types";
 
@@ -762,41 +763,39 @@ export function GradebookWorkspace({
         className="rounded-2xl border bg-white p-5 sm:p-6"
       >
         <h2 className="font-semibold">导入外部成绩</h2>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <label
-            className={`inline-flex min-w-0 items-center gap-2 rounded-md border bg-white px-3 py-2 text-sm text-slate-700 ${busy ? "opacity-50" : "cursor-pointer hover:border-sky-300"}`}
-          >
-            <FileUp className="h-4 w-4 shrink-0 text-slate-500" />
-            <span className="max-w-[220px] truncate">
-              {file ? file.name : "选择文件"}
-            </span>
-            <input
-              key={fileInputVersion}
-              aria-label="选择外部成绩文件"
-              className="hidden"
-              disabled={busy}
-              type="file"
-              accept=".xls,.xlsx"
-              onChange={(event) => {
-                setFile(event.target.files?.[0] ?? null);
-                setPreview(null);
-              }}
-            />
-          </label>
-          <button
-            disabled={busy || !file}
-            className="rounded-md border px-3 py-2 text-sm"
-            onClick={() => void upload()}
-          >
-            上传并预览
-          </button>
-          <a
-            className="inline-flex items-center gap-2 rounded-md px-2 py-2 text-sm text-sky-700 hover:bg-sky-50"
-            href={`/api/teacher/gradebooks/${gradebookId}/import-template`}
-          >
-            <Download size={16} />
-            下载导入模板
-          </a>
+        <div className="mt-3 space-y-3">
+          <FileDropzone
+            key={fileInputVersion}
+            accept=".xls,.xlsx"
+            ariaLabel="选择外部成绩文件"
+            buttonLabel="选择成绩表"
+            compact
+            description="支持 .xls、.xlsx 成绩模板文件，可拖拽到此区域或点击选择。"
+            disabled={busy}
+            onFilesSelected={(files) => {
+              setFile(files[0] ?? null);
+              setPreview(null);
+            }}
+            selectedSummary={file?.name ?? null}
+            title="将外部成绩 Excel 文件拖拽到此处，或点击选择"
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              disabled={busy || !file}
+              className="rounded-[8px] border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              onClick={() => void upload()}
+              type="button"
+            >
+              上传并预览
+            </button>
+            <a
+              className="inline-flex items-center gap-2 rounded-[8px] px-2.5 py-2 text-sm text-sky-700 hover:bg-sky-50"
+              href={`/api/teacher/gradebooks/${gradebookId}/import-template`}
+            >
+              <Download size={16} />
+              下载导入模板
+            </a>
+          </div>
         </div>
         {preview ? (
           <div className="mt-4 rounded-lg bg-sky-50/70 p-4 text-sm">

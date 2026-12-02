@@ -1,13 +1,15 @@
 import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
 import { CourseStatus, Role } from "@prisma/client";
+import { BookOpen, Calendar, School, Users } from "lucide-react";
 import { notFound } from "next/navigation";
-import Link from "next/link";
 
+import { CourseEmptyOnboarding } from "@/components/courses/course-empty-onboarding";
+import { CourseSettingsDialog } from "@/components/courses/course-settings-dialog";
 import { CourseSetupChecklist } from "@/components/courses/course-setup-checklist";
 import { CourseWorkspaceNavigation } from "@/components/courses/course-workspace-navigation";
-import { CourseForm } from "@/components/courses/course-form";
-import { CourseDetailDisclosure } from "@/components/courses/course-detail-disclosure";
 import { PageHeader } from "@/components/dashboard/page-header";
+import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
+import { resolveTeacherReturnOrigin } from "@/lib/teacher-return-origin";
 import { ResourceNotFoundError } from "@/services/auth/authorization";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import { courseIdSchema } from "@/services/courses/schemas";
@@ -29,10 +31,10 @@ const COURSE_STATUS_LABELS: Record<CourseStatus, string> = {
   ARCHIVED: "归档",
 };
 
-const COURSE_STATUS_STYLES: Record<CourseStatus, string> = {
-  DRAFT: "bg-sky-100/70 text-gray-700",
-  ACTIVE: "bg-emerald-50 text-emerald-700",
-  ARCHIVED: "bg-sky-100/70 text-slate-600",
+const COURSE_STATUS_TONES: Record<CourseStatus, StatusTone> = {
+  DRAFT: "info",
+  ACTIVE: "success",
+  ARCHIVED: "neutral",
 };
 
 export default async function TeacherCourseDetailPage({
@@ -65,6 +67,9 @@ export default async function TeacherCourseDetailPage({
   }
 
   const query = await searchParams;
+  const returnOrigin = resolveTeacherReturnOrigin(query);
+  const backHref = returnOrigin?.href ?? "/teacher/courses";
+  const backLabel = returnOrigin?.label ?? "返回课程列表";
   const requestedClassroomId = query.classroomId;
   if (
     requestedClassroomId !== undefined &&
@@ -74,152 +79,131 @@ export default async function TeacherCourseDetailPage({
       ))
   )
     notFound();
+
+  const settingsTrigger = (
+    <CourseSettingsDialog
+      categories={categories}
+      courseId={course.id}
+      courseNo={course.courseNo}
+      defaultValues={{
+        templateId: course.template.id,
+        courseNo: course.courseNo,
+        questionCategoryId: course.questionCategoryId,
+        term: course.term,
+        name: course.name,
+        description: course.description ?? "",
+      }}
+      statusLabel={COURSE_STATUS_LABELS[course.status]}
+      statusTone={COURSE_STATUS_TONES[course.status]}
+      template={course.template}
+      templates={templates}
+      term={course.term}
+    />
+  );
+
+  const activeClassrooms = course.linkedClassrooms
+    .filter((classroom) => classroom.status === "ACTIVE")
+    .map(({ id, name, studentCount, joinCode }) => ({
+      id,
+      name,
+      studentCount,
+      joinCode,
+    }));
+
   return (
-    <section className="tc-course-workspace space-y-6">
-      <PageHeader
-        actions={
-          <TeacherBackLink href="/teacher/courses">
-            返回课程列表
-          </TeacherBackLink>
-        }
-        description={`${course.courseNo} · ${course.term}`}
-        title={course.name}
-      />
-
-      <div className="tc-course-scope flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-slate-600">
-        <span
-          className={`rounded-full px-2.5 py-1 text-xs ${COURSE_STATUS_STYLES[course.status]}`}
-        >
-          {COURSE_STATUS_LABELS[course.status]}
-        </span>
-        <span>
-          开课班级{" "}
-          <strong className="text-slate-900">
-            {course.activeClassroomCount}
-          </strong>
-        </span>
-        <span>
-          在读学生（去重）{" "}
-          <strong className="text-slate-900">
-            {setupProgress.activeStudentCount}
-          </strong>
-        </span>
-        <span>{course.term}</span>
-      </div>
-      <div className="tc-construction-top">
-        <CourseSetupChecklist
-          courseId={course.id}
-          progress={setupProgress}
-          section="construction"
-        />
-      </div>
-      <div className="tc-workspace-layout">
-        <div className="tc-workspace-main">
-          <CourseWorkspaceNavigation
-            courseId={course.id}
-            initialClassroomId={requestedClassroomId}
-            classrooms={course.linkedClassrooms
-              .filter((classroom) => classroom.status === "ACTIVE")
-              .map(({ id, name }) => ({ id, name }))}
-          />
-
-          <CourseDetailDisclosure
-            id="course-classrooms"
-            title="授课班级"
-            summary={`${course.linkedClassrooms.length} 个课程班级 · 按班级分别管理教学记录`}
-            revealOnHash={false}
-          >
-            <p className="text-muted-foreground text-sm">
-              在班级页面逐个创建班级、导入名单并管理已有班级。
-            </p>
-            <Link
-              href={`/teacher/courses/${course.id}/classrooms`}
-              className="mt-4 inline-flex min-h-11 items-center rounded-lg border border-sky-200 bg-sky-50 px-4 py-2 text-sm font-medium text-sky-700 hover:bg-sky-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
-            >
-              查看和创建班级
-            </Link>
-          </CourseDetailDisclosure>
-          <CourseDetailDisclosure
-            id="course-basics"
-            title="课程信息与设置"
-            summary={`${course.courseNo} · ${course.template.name}`}
-          >
-            <div className="bg-card scroll-mt-20 rounded-xl border p-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="font-semibold">课程概览</h2>
-                  <p className="text-muted-foreground mt-1 text-sm">
-                    课程号 {course.courseNo} · 学期 {course.term}
-                  </p>
-                </div>
-                <span
-                  className={`rounded-full px-2.5 py-1 text-xs ${COURSE_STATUS_STYLES[course.status]}`}
-                >
-                  {COURSE_STATUS_LABELS[course.status]}
-                </span>
+    <section className="tc-course-workspace w-full min-w-0 space-y-4">
+      {setupProgress.needsInitialOnboarding ? (
+        <>
+          <PageHeader
+            actions={
+              <div className="flex flex-wrap items-center gap-2">
+                {settingsTrigger}
+                <TeacherBackLink href={backHref}>{backLabel}</TeacherBackLink>
               </div>
-              <div className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
-                <div>
-                  <p className="text-muted-foreground text-xs">模板</p>
-                  <p className="mt-1 font-medium">
-                    {course.template.name}
-                    <span className="text-muted-foreground mt-1 block text-xs break-all">
-                      {course.template.code}
+            }
+            description={`${course.courseNo} · ${course.term}`}
+            title={course.name}
+          />
+          <CourseEmptyOnboarding
+            courseId={course.id}
+            courseName={course.name}
+            progress={setupProgress}
+          />
+        </>
+      ) : (
+        <>
+          <header className="tt-hero-card tt-hero-assignment">
+            <div className="p-5">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="min-w-0 flex-1 basis-64">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <h1 className="min-w-0 text-xl font-semibold tracking-tight [overflow-wrap:anywhere] text-slate-900 sm:text-2xl">
+                      {course.name}
+                    </h1>
+                    <StatusBadge tone={COURSE_STATUS_TONES[course.status]}>
+                      {COURSE_STATUS_LABELS[course.status]}
+                    </StatusBadge>
+                  </div>
+                  <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                    <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200/85 bg-slate-50/90 px-2.5 py-1 text-slate-700 tabular-nums">
+                      <Calendar
+                        aria-hidden="true"
+                        className="size-3.5 text-slate-400"
+                      />
+                      {course.courseNo} · {course.term}
                     </span>
-                  </p>
+                    <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200/85 bg-slate-50/90 px-2.5 py-1 text-slate-700 tabular-nums">
+                      <School
+                        aria-hidden="true"
+                        className="size-3.5 text-slate-400"
+                      />
+                      开课班级{" "}
+                      <strong className="font-semibold text-slate-900">
+                        {course.activeClassroomCount}
+                      </strong>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200/85 bg-slate-50/90 px-2.5 py-1 text-slate-700 tabular-nums">
+                      <Users
+                        aria-hidden="true"
+                        className="size-3.5 text-slate-400"
+                      />
+                      在读学生（去重）{" "}
+                      <strong className="font-semibold text-slate-900">
+                        {setupProgress.activeStudentCount}
+                      </strong>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200/85 bg-slate-50/90 px-2.5 py-1 text-slate-700">
+                      <BookOpen
+                        aria-hidden="true"
+                        className="size-3.5 text-slate-400"
+                      />
+                      {course.template.name}
+                    </span>
+                  </div>
                 </div>
-                <div>
-                  <p className="text-muted-foreground text-xs">版本</p>
-                  <p className="mt-1 font-medium">{course.template.version}</p>
-                </div>
-                <div>
-                  <p className="text-muted-foreground text-xs">创建时间</p>
-                  <p className="mt-1 font-medium">
-                    {course.createdAt.toLocaleString("zh-CN")}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-muted-foreground text-xs">更新时间</p>
-                  <p className="mt-1 font-medium">
-                    {course.updatedAt.toLocaleString("zh-CN")}
-                  </p>
+                <div className="ms-auto flex shrink-0 flex-wrap items-center justify-end gap-2">
+                  {settingsTrigger}
+                  <TeacherBackLink href={backHref}>{backLabel}</TeacherBackLink>
                 </div>
               </div>
             </div>
+          </header>
 
-            <details className="bg-card group rounded-xl border p-5">
-              <summary className="cursor-pointer rounded-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-4">
-                编辑课程基础信息
-              </summary>
-              <p className="text-muted-foreground mt-1 mb-5 text-sm">
-                可修改课程模板（同时更换课程封面）、课程号、学期、名称和描述，不影响班级关联。
-              </p>
-              <CourseForm
-                courseId={course.id}
-                defaultValues={{
-                  templateId: course.template.id,
-                  courseNo: course.courseNo,
-                  questionCategoryId: course.questionCategoryId,
-                  term: course.term,
-                  name: course.name,
-                  description: course.description ?? "",
-                }}
-                mode="edit"
-                categories={categories}
-                template={course.template}
-                templates={templates}
-              />
-            </details>
-          </CourseDetailDisclosure>
-        </div>
-        <aside className="tc-workspace-support" aria-label="题目与题库工具">
-          <CourseSetupChecklist
+          <div className="tc-construction-top">
+            <CourseSetupChecklist
+              courseId={course.id}
+              progress={setupProgress}
+              section="construction"
+            />
+          </div>
+
+          <CourseWorkspaceNavigation
+            classrooms={activeClassrooms}
             courseId={course.id}
-            progress={setupProgress}
-            section="questions"
+            initialClassroomId={requestedClassroomId}
           />
-        </aside>
-      </div>
+        </>
+      )}
     </section>
   );
 }

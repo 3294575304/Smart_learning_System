@@ -1,6 +1,7 @@
 import { Role } from "@prisma/client";
 import { notFound } from "next/navigation";
 
+import { PageHeader } from "@/components/dashboard/page-header";
 import { PaperDraftEditor } from "@/components/exams/paper-draft-editor";
 import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
 import { getTeacherAssignmentEditorOptions } from "@/services/assignments/service";
@@ -21,13 +22,16 @@ export default async function ExamDraftPage({
       getTeacherAssignmentEditorOptions(teacher.id),
     ]);
     return (
-      <section className="space-y-5">
-        <header className="flex flex-wrap items-center gap-3">
-          <TeacherBackLink href="/teacher/exams">返回考试管理</TeacherBackLink>
-          <h1 className="text-2xl font-semibold text-slate-950">
-            审核试卷草稿
-          </h1>
-        </header>
+      <section className="w-full min-w-0 space-y-5">
+        <PageHeader
+          actions={
+            <TeacherBackLink href="/teacher/exams">
+              返回考试管理
+            </TeacherBackLink>
+          }
+          description="逐题核对解析结果、分值与目标教学班，确认无误后发布考试。"
+          title="审核试卷草稿"
+        />
         <PaperDraftEditor
           initial={draft}
           classrooms={options.classrooms}

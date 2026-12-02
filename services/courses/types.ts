@@ -38,6 +38,7 @@ export interface TeacherCourseClassroomView {
   id: string;
   name: string;
   description: string | null;
+  joinCode?: string;
   status: ClassroomStatus;
   allowStudentLeave: boolean;
   studentCount: number;

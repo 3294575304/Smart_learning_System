@@ -3,12 +3,11 @@ import { useCallback, useEffect, useState } from "react";
 import {
   CheckCircle2,
   FileText,
-  Upload,
   ChevronDown,
   AlertCircle,
   Search,
-  Loader2,
 } from "lucide-react";
+import { FileDropzone } from "@/components/ui/file-dropzone";
 import {
   reportTemplateFields,
   type TemplateManifest,
@@ -154,28 +153,19 @@ export function QualityReportTemplatePicker({
             </select>
           </div>
         </label>
-        <label
-          className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-sm font-medium text-sky-700 ${disabled || busy ? "opacity-50" : "cursor-pointer bg-sky-50 hover:bg-sky-100"}`}
-        >
-          {busy ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <Upload className="h-4 w-4" />
-          )}
-          {busy ? "识别模板中…" : "上传模板"}
-          <input
-            aria-label="上传新报告模板"
-            type="file"
-            accept=".docx"
-            className="sr-only"
-            disabled={disabled || busy}
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = "";
-              if (file) void upload(file);
-            }}
-          />
-        </label>
+        <FileDropzone
+          accept=".docx"
+          ariaLabel="上传新报告模板"
+          buttonLabel={busy ? "识别模板中…" : "上传模板"}
+          compact
+          description="支持拖拽或点击上传 .docx 教学质量报告模板。"
+          disabled={disabled || busy}
+          onFilesSelected={(files) => {
+            const file = files[0];
+            if (file) void upload(file);
+          }}
+          title="将 .docx 报告模板拖拽到此处，或点击上传"
+        />
       </div>
       {error && (
         <p

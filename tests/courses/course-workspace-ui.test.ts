@@ -60,6 +60,8 @@ function renderSetup(overrides: Partial<CourseSetupInput> = {}) {
 }
 
 function constructionEntries(html: string) {
+  const detailsStart = html.indexOf('id="course-construction-details"');
+  const slice = detailsStart >= 0 ? html.slice(detailsStart) : html;
   const paths: Record<string, string> = {
     "/classrooms": "classrooms",
     "/syllabus": "syllabus",
@@ -67,31 +69,78 @@ function constructionEntries(html: string) {
     "/assessment-scheme": "assessment",
   };
   return [
-    ...html.matchAll(
+    ...slice.matchAll(
       /<a\b[^>]*href="\/teacher\/courses\/course-a(\/classrooms|\/syllabus|\/knowledge-graph|\/assessment-scheme)"/g,
     ),
   ].map((match) => paths[match[1]]);
 }
 
-test("班级选择器仅显示关联班级，三个分类的入口都携带默认班级", () => {
+test("方案 H3 紧凑班级胶囊切换器 + 左 3 Tab 统一短条与班级速览 + 右常驻课堂活动，入口携带默认班级", () => {
   const html = renderToStaticMarkup(
     React.createElement(CourseWorkspaceNavigation, {
       courseId: "course-a",
       classrooms: [
-        { id: "class-b", name: "Python 二班" },
-        { id: "class-a", name: "Python 一班" },
+        {
+          id: "class-b",
+          name: "Python 二班",
+          studentCount: 48,
+          joinCode: "K8M2P9QA",
+        },
+        {
+          id: "class-a",
+          name: "Python 一班",
+          studentCount: 42,
+          joinCode: "A1B2C3D4",
+        },
       ],
     }),
   );
-  assert.match(html, /aria-label="选择课程关联班级"/u);
-  assert.match(html, /<option value="class-b" selected="">Python 二班/u);
-  assert.match(html, /<option value="class-a">Python 一班/u);
+  assert.match(html, /aria-label="授课班级切换"/u);
+  assert.match(html, /aria-pressed="true"[\s\S]*?Python 二班[\s\S]*?当前选中/u);
+  assert.match(html, /aria-pressed="false"[\s\S]*?Python 一班/u);
+  assert.match(html, /当前作用于：Python 二班/u);
+  assert.match(html, /aria-label="当前班级速览"/u);
+  assert.match(html, /加入码 K8M2P9QA/u);
+  assert.match(html, /导入本班名单/u);
+  assert.match(html, /进入班级详情/u);
+  assert.doesNotMatch(html, /本班教学进度/u);
+  assert.doesNotMatch(html, /min-h-\[156px\]/u);
+  assert.match(html, /sm:col-span-2/u);
+  assert.match(html, /aria-label="课堂活动"/u);
   const links = [...html.matchAll(/href="([^"]+)"/g)].map(
     (match) => new URL(match[1].replaceAll("&amp;", "&"), "http://localhost"),
   );
-  assert.equal(links.length, 12);
+  // 12 个班级级日常入口 + 3 个课程级题库入口 + 1 个班级管理入口 + 2 个班级速览快捷入口（导入名单、班级详情）
+  assert.equal(links.length, 18);
+  const classroomScopedLinks = links.filter(
+    (url) =>
+      url.pathname !== "/teacher/courses/course-a/classrooms" &&
+      url.pathname !== "/teacher/courses/course-a/question-mapping" &&
+      url.pathname !== "/teacher/questions" &&
+      url.pathname !== "/teacher/courses/course-a/content-coverage" &&
+      url.pathname !== "/teacher/courses/course-a/students/import" &&
+      url.pathname !== "/teacher/classrooms/class-b",
+  );
+  assert.equal(classroomScopedLinks.length, 12);
   assert.ok(
-    links.every((url) => url.searchParams.get("classroomId") === "class-b"),
+    classroomScopedLinks.every(
+      (url) => url.searchParams.get("classroomId") === "class-b",
+    ),
+  );
+  assert.ok(
+    links.some(
+      (url) =>
+        url.pathname === "/teacher/courses/course-a/students/import" &&
+        url.searchParams.get("classroomId") === "class-b" &&
+        url.searchParams.get("from") === "course",
+    ),
+  );
+  assert.ok(
+    links.some(
+      (url) =>
+        url.pathname === "/teacher/classrooms/class-b" &&
+        url.searchParams.get("from") === "course",
+    ),
   );
   assert.ok(
     links.some(
@@ -100,7 +149,10 @@ test("班级选择器仅显示关联班级，三个分类的入口都携带默�
         url.searchParams.get("courseId") === "course-a",
     ),
   );
-  assert.match(html, /教学管理[\s\S]*课堂活动[\s\S]*评价分析/u);
+  assert.match(
+    html,
+    /教学管理[\s\S]*评价分析[\s\S]*题目与题库[\s\S]*课堂活动/u,
+  );
   assert.ok(
     links.some((url) => url.pathname === "/teacher/courses/course-a/check-in"),
   );
@@ -122,15 +174,31 @@ test("班级选择器仅显示关联班级，三个分类的入口都携带默�
       (url) => url.pathname === "/teacher/courses/course-a/random-picker",
     ),
   );
-  // 「课堂活动」下新增课程通知入口，与同组其他入口一样携带默认班级。
   assert.ok(
     links.some(
       (url) => url.pathname === "/teacher/courses/course-a/announcements",
     ),
   );
+  assert.ok(
+    links.some(
+      (url) => url.pathname === "/teacher/courses/course-a/question-mapping",
+    ),
+  );
+  assert.ok(
+    links.some(
+      (url) =>
+        url.pathname === "/teacher/questions" &&
+        url.searchParams.get("courseId") === "course-a",
+    ),
+  );
+  assert.ok(
+    links.some(
+      (url) => url.pathname === "/teacher/courses/course-a/content-coverage",
+    ),
+  );
 });
 
-test("课程建设集中在原清单，三个日常分类不重复提供建设入口", async () => {
+test("课程建设集中在原清单，四个工作台分类不重复提供建设入口", async () => {
   const html = renderToStaticMarkup(
     React.createElement(CourseWorkspaceNavigation, {
       courseId: "course-a",
@@ -139,8 +207,10 @@ test("课程建设集中在原清单，三个日常分类不重复提供建设�
   );
   assert.match(html, /aria-selected="true"[^>]*>教学管理/u);
   assert.equal((html.match(/role="tab"/g) ?? []).length, 3);
+  assert.match(html, /<aside[^>]*aria-label="课堂活动"/u);
   assert.doesNotMatch(html, /课程建设/u);
   assert.match(html, /id="course-workspace-评价分析"[^>]*hidden/u);
+  assert.match(html, /id="course-workspace-题目与题库"[^>]*hidden/u);
   const construction = renderToStaticMarkup(
     React.createElement(CourseSetupChecklist, {
       courseId: "course-a",
@@ -150,6 +220,7 @@ test("课程建设集中在原清单，三个日常分类不重复提供建设�
         completedCount: 0,
         percentage: 0,
         nextStep: null,
+        needsInitialOnboarding: false,
         archived: true,
         activeStudentCount: 0,
       },
@@ -158,29 +229,24 @@ test("课程建设集中在原清单，三个日常分类不重复提供建设�
   );
   assert.match(construction, /课程建设/u);
   assert.match(construction, /课程已归档/u);
-  const questionTools = renderToStaticMarkup(
-    React.createElement(CourseSetupChecklist, {
-      courseId: "course-a",
-      progress: setupProgress(),
-      section: "questions",
-    }),
-  );
   const entryPaths = [
-    ...(html + construction + questionTools).matchAll(
+    ...(html + construction).matchAll(
       /href="\/teacher\/courses\/course-a\/([a-z-]+)(?:#[^"]*)?"/g,
     ),
   ].map((match) => match[1]);
   const paths = [...new Set(entryPaths)];
+  // 5 个课堂活动未建班兜底入口 + 1 个「创建课程班级」虚线卡片
   assert.equal(
     (html.match(/href="\/teacher\/courses\/course-a\/classrooms"/g) ?? [])
       .length,
-    5,
+    6,
   );
   for (const path of [
     "syllabus",
     "knowledge-graph",
     "assessment-scheme",
     "question-mapping",
+    "content-coverage",
   ]) {
     assert.equal(
       entryPaths.filter((entryPath) => entryPath === path).length,
@@ -193,12 +259,10 @@ test("课程建设集中在原清单，三个日常分类不重复提供建设�
     /课程信息与模板|教学进度|核对学生名单与认领/u,
   );
   assert.match(
-    questionTools,
+    html,
     /href="\/teacher\/questions\?courseId=course-a"[\s\S]*题库管理/u,
   );
-  assert.ok(
-    questionTools.indexOf("题目关联") < questionTools.indexOf("题库管理"),
-  );
+  assert.ok(html.indexOf("题目关联") < html.indexOf("题库管理"));
   assert.match(html, /请先创建课程班级/u);
   assert.doesNotMatch(html, /href="\/teacher\/assignments\/new"/u);
   const analyticsLink = [...html.matchAll(/href="([^"]+)"/g)]
@@ -208,7 +272,7 @@ test("课程建设集中在原清单，三个日常分类不重复提供建设�
   for (const path of paths)
     await access(`app/(protected)/teacher/courses/[courseId]/${path}/page.tsx`);
 });
-test("大纲上传与审核共用卡片状态，下一步保留文字提示", () => {
+test("大纲上传与审核共用卡片状态，五态清晰且下一步引导可直接跳转", () => {
   const step = {
     id: "syllabus",
     title: "教学大纲",
@@ -226,6 +290,7 @@ test("大纲上传与审核共用卡片状态，下一步保留文字提示", ()
         completedCount: 1,
         percentage: 25,
         nextStep: step,
+        needsInitialOnboarding: true,
         archived: false,
         activeStudentCount: 0,
       },
@@ -234,18 +299,16 @@ test("大纲上传与审核共用卡片状态，下一步保留文字提示", ()
   );
   assert.match(html, /教学大纲/u);
   assert.match(html, /已完成/u);
-  assert.match(html, /未完成/u);
+  assert.match(html, /需处理/u);
   assert.match(html, /本次解析失败，请查看诊断并重试。/u);
   assert.match(html, /下一步：教学大纲/u);
+  assert.match(html, /aria-label="当前步骤引导"/u);
   assert.match(html, /aria-valuenow="1"/u);
   assert.match(html, /aria-valuemax="4"/u);
   assert.match(html, /role="progressbar"/u);
-  const hrefs = [...html.matchAll(/href="([^"]+)"/g)].map((match) => match[1]);
-  assert.equal(hrefs.length, 3);
-  assert.equal(new Set(hrefs).size, 3);
   assert.match(
     html,
-    /href="\/teacher\/courses\/course-a\/syllabus"[^>]*>[\s\S]*?教学大纲[\s\S]*?未完成/u,
+    /href="\/teacher\/courses\/course-a\/syllabus"[^>]*>[\s\S]*?教学大纲[\s\S]*?需处理/u,
   );
   assert.match(
     html,
@@ -262,7 +325,7 @@ test("大纲上传与审核共用卡片状态，下一步保留文字提示", ()
   );
 });
 
-test("课程准备进度随完成情况变化，四项始终保留直接入口", () => {
+test("课程准备进度随完成情况变化，消除双层套娃折叠并完整展示五态与摘要", () => {
   const empty = renderSetup({
     activeClassroomCount: 0,
     syllabus: null,
@@ -285,60 +348,42 @@ test("课程准备进度随完成情况变化，四项始终保留直接入口",
     assert.match(html, /aria-valuenow="[01]"/u);
     assert.match(html, /bg-brand/u);
     assert.match(html, /<details id="course-construction-details" open=""/u);
+    assert.match(html, /需先发布大纲/u);
+    assert.match(html, /查看前置条件/u);
   }
   assert.match(complete, /已完成 4 \/ 4 项基础准备/u);
   assert.doesNotMatch(complete, /role="progressbar"/u);
   assert.match(complete, /<details id="course-construction-details" class=/u);
-  for (const [html, detailsCount] of [
-    [empty, 1],
-    [partial, 2],
-    [complete, 2],
-  ] as const) {
-    assert.equal((html.match(/<details\b/g) ?? []).length, detailsCount);
+  assert.match(complete, /开课班级 1/u);
+  assert.match(complete, /大纲 v1/u);
+  assert.match(complete, /图谱 v1/u);
+  assert.match(complete, /考核方案 v1/u);
+  for (const html of [empty, partial, complete]) {
+    assert.equal((html.match(/<details\b/g) ?? []).length, 1);
+    assert.doesNotMatch(html, /id="course-completed-setup-details"/u);
     const toolSection = html.indexOf(
       'aria-labelledby="course-question-tools-title"',
     );
-    assert.equal((html.slice(0, toolSection).match(/<a\b/g) ?? []).length, 4);
     assert.equal((html.slice(toolSection).match(/<a\b/g) ?? []).length, 3);
     assert.doesNotMatch(html, /展开详情|收起详情|data-setup-entry/u);
   }
-  assert.doesNotMatch(empty, /id="course-completed-setup-details"/u);
-  assert.match(
-    partial,
-    /<details id="course-completed-setup-details" class="group\/completed"/u,
-  );
-  assert.match(partial, /已完成 1 项/u);
-  const completedGroup = partial.indexOf('id="course-completed-setup-details"');
-  assert.ok(
-    partial.indexOf('href="/teacher/courses/course-a/syllabus"') <
-      completedGroup,
-  );
-  assert.ok(
-    partial.indexOf('href="/teacher/courses/course-a/classrooms"') >
-      completedGroup,
-  );
-  assert.match(
-    complete,
-    /<details id="course-completed-setup-details" open="" class="group\/completed"/u,
-  );
-  assert.match(complete, /已完成 4 项/u);
   assert.deepEqual(constructionEntries(empty), [
-    "classrooms",
     "syllabus",
-    "graph",
+    "classrooms",
     "assessment",
+    "graph",
   ]);
   assert.deepEqual(constructionEntries(partial), [
     "syllabus",
-    "graph",
     "assessment",
+    "graph",
     "classrooms",
   ]);
   assert.deepEqual(constructionEntries(complete), [
-    "classrooms",
     "syllabus",
-    "graph",
+    "classrooms",
     "assessment",
+    "graph",
   ]);
   for (const [path, title] of [
     ["/classrooms", "创建课程班级"],
@@ -355,15 +400,15 @@ test("课程准备进度随完成情况变化，四项始终保留直接入口",
   }
 });
 
-test("完成项排到折叠区，状态回退后重新排到前面", () => {
+test("未完成项优先排在前面，状态回退后重新排到前面", () => {
   const graphPending = renderSetup({ graph: null });
   assert.deepEqual(constructionEntries(graphPending), [
     "graph",
-    "classrooms",
     "syllabus",
+    "classrooms",
     "assessment",
   ]);
-  assert.match(graphPending, /已完成 3 项/u);
+  assert.match(graphPending, /待开始/u);
 
   const syllabusNeedsReview = renderSetup({
     syllabus: { id: "file-b", versionNumber: 2, parseStatus: "SUCCEEDED" },
@@ -371,14 +416,15 @@ test("完成项排到折叠区，状态回退后重新排到前面", () => {
   assert.deepEqual(constructionEntries(syllabusNeedsReview), [
     "syllabus",
     "classrooms",
-    "graph",
     "assessment",
+    "graph",
   ]);
   assert.match(
     syllabusNeedsReview,
     /<details id="course-construction-details" open=""/u,
   );
   assert.match(syllabusNeedsReview, /正式第 1 版继续生效/u);
+  assert.match(syllabusNeedsReview, /需处理/u);
 });
 
 test("题目入口独立于准备区域并始终可见，班级操作进入独立页面", () => {
@@ -435,13 +481,16 @@ test("授课班级卡片默认收起", () => {
   assert.match(html, /展开管理/u);
 });
 
-test("建设清单位于日常功能上方，课程信息、名单和教学进度仍可达", async () => {
-  const courseDetail = await readFile(
-    "app/(protected)/teacher/courses/[courseId]/page.tsx",
-    "utf8",
-  );
-  assert.match(courseDetail, /id="course-basics"/u);
-  assert.match(courseDetail, /<CourseForm/u);
+test("方案 D 建设清单位于日常功能上方，移除底部双层折叠并通过顶部弹窗提供课程设置", async () => {
+  const [courseDetail, settingsDialog, workspaceNav] = await Promise.all([
+    readFile("app/(protected)/teacher/courses/[courseId]/page.tsx", "utf8"),
+    readFile("components/courses/course-settings-dialog.tsx", "utf8"),
+    readFile("components/courses/course-workspace-navigation.tsx", "utf8"),
+  ]);
+  assert.match(courseDetail, /<CourseSettingsDialog/u);
+  assert.doesNotMatch(courseDetail, /<CourseDetailDisclosure/u);
+  assert.match(settingsDialog, /id="course-basics"/u);
+  assert.match(settingsDialog, /<CourseForm/u);
   assert.doesNotMatch(
     courseDetail,
     /\b(?:CourseContentCoverage|getTeacherCourseContentCoverage)\b/u,
@@ -450,15 +499,13 @@ test("建设清单位于日常功能上方，课程信息、名单和教学进�
     courseDetail.indexOf("<CourseSetupChecklist") <
       courseDetail.indexOf("<CourseWorkspaceNavigation"),
   );
+  assert.match(courseDetail, /tt-hero-card/u);
+  assert.match(workspaceNav, /id="course-classrooms"/u);
   assert.ok(
-    courseDetail.indexOf("<CourseWorkspaceNavigation") <
-      courseDetail.indexOf('section="questions"'),
+    workspaceNav.includes("href={`/teacher/courses/${courseId}/classrooms`}"),
   );
-  assert.match(courseDetail, /id="course-classrooms"/u);
-  assert.ok(
-    courseDetail.includes("href={`/teacher/courses/${course.id}/classrooms`}"),
-  );
-  assert.ok(courseDetail.includes("revealOnHash={false}"));
+  assert.match(workspaceNav, /xl:items-stretch/u);
+  assert.match(workspaceNav, /aria-label="课堂活动"/u);
   const dashboard = await readFile(
     "components/dashboard/teacher-workspace-cards.tsx",
     "utf8",
@@ -467,4 +514,37 @@ test("建设清单位于日常功能上方，课程信息、名单和教学进�
   for (const path of ["classrooms", "students", "teaching-progress"]) {
     await access(`app/(protected)/teacher/courses/[courseId]/${path}/page.tsx`);
   }
+});
+
+test("方案 D 三处精修：多班收敛（>6 班默认展示 5 张并确保选中班可见）、设置弹窗保存闭环、清理旧两栏死样式", async () => {
+  const manyClassrooms = Array.from({ length: 8 }, (_, index) => ({
+    id: `cls-${index + 1}`,
+    name: `平行班 ${index + 1}`,
+    studentCount: 30 + index,
+  }));
+  const html = renderToStaticMarkup(
+    React.createElement(CourseWorkspaceNavigation, {
+      courseId: "course-a",
+      initialClassroomId: "cls-8",
+      classrooms: manyClassrooms,
+    }),
+  );
+  // 8 个班默认只展示 5 张卡片 + 展开按钮 + 快速切换下拉，且第 8 班被选中时保证可见
+  assert.equal((html.match(/aria-pressed="/g) ?? []).length, 5);
+  assert.match(html, /展开全部 8 个班/u);
+  assert.match(html, /aria-pressed="true"[\s\S]*?平行班 8[\s\S]*?当前选中/u);
+  assert.match(html, /aria-label="选择课程关联班级"/u);
+
+  const [settingsDialog, courseForm, coursesCss] = await Promise.all([
+    readFile("components/courses/course-settings-dialog.tsx", "utf8"),
+    readFile("components/courses/course-form.tsx", "utf8"),
+    readFile("app/teacher-courses.css", "utf8"),
+  ]);
+  assert.match(courseForm, /onSaved\?: \(\) => void/u);
+  assert.match(settingsDialog, /onSaved=\{\(\) => \{/u);
+  assert.match(settingsDialog, /课程基础信息已保存/u);
+  assert.doesNotMatch(
+    coursesCss,
+    /\.tc-workspace-layout|\.tc-workspace-support|\.tc-workspace-main/u,
+  );
 });

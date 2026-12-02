@@ -8,7 +8,6 @@ import styles from "@/components/auth/login-space.module.css";
 import { roleHomePath } from "@/services/auth/authorization";
 import { getCurrentUser } from "@/services/auth/session";
 import { getPublicSystemConfig } from "@/services/system-config/service";
-import { getAvailableSchools } from "@/services/schools/service";
 
 export default async function LoginPage() {
   const user = await getCurrentUser();
@@ -20,10 +19,7 @@ export default async function LoginPage() {
         : roleHomePath(user.role),
     );
   }
-  const [config, schools] = await Promise.all([
-    getPublicSystemConfig(),
-    getAvailableSchools(),
-  ]);
+  const config = await getPublicSystemConfig();
 
   return (
     <SpaceAuthLayout
@@ -45,7 +41,6 @@ export default async function LoginPage() {
         allowRegistration={
           config.allowSelfRegistration && !config.maintenanceMode
         }
-        schools={schools}
       />
     </SpaceAuthLayout>
   );

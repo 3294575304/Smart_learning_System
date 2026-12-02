@@ -14,7 +14,7 @@
   --tt-brand-ink: var(--brand);
   --tt-brand-soft: var(--brand-soft);
   --tt-cta: var(--brand);
-  --radius: 4px;
+  --radius: 10px;
   --destructive: #b23e35;
   --mark-danger: #b23e35;
 }
@@ -60,15 +60,48 @@
   letter-spacing: -0.02em;
 }
 #dashboard-main[data-workspace-theme="staff"]
-  :where(.rounded-2xl, .rounded-xl, .rounded-lg, .rounded-md) {
-  border-radius: 4px;
+  :where(.rounded-2xl, .rounded-xl) {
+  border-radius: 10px;
+}
+#dashboard-main[data-workspace-theme="staff"] :where(.rounded-lg, .rounded-md) {
+  border-radius: 8px;
 }
 #dashboard-main[data-workspace-theme="staff"] :is(.workspace-panel, .tt-panel) {
   border-color: var(--border);
   background: var(--card);
-  border-radius: 4px;
+  border-radius: 10px;
   padding: 20px;
-  box-shadow: none;
+  box-shadow: var(--shadow-card);
+}
+#dashboard-main[data-workspace-theme="staff"]
+  :where(
+    section.bg-card.rounded-xl,
+    div.bg-card.rounded-xl,
+    dl.bg-card.rounded-xl,
+    details.bg-card.rounded-xl
+  ) {
+  box-shadow: var(--shadow-card);
+}
+#dashboard-main[data-workspace-theme="staff"]
+  :where(article.bg-card, li.bg-card, .tt-course-card) {
+  box-shadow: var(--shadow-card);
+  transition:
+    transform 0.18s ease,
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+#dashboard-main[data-workspace-theme="staff"]
+  :where(article.bg-card, li.bg-card, .tt-course-card):hover {
+  transform: translateY(-1px);
+  box-shadow:
+    0 4px 12px rgb(3 105 161 / 0.07),
+    0 14px 28px -16px rgb(15 37 55 / 0.12);
+}
+@media (prefers-reduced-motion: reduce) {
+  #dashboard-main[data-workspace-theme="staff"]
+    :where(article.bg-card, li.bg-card, .tt-course-card):hover {
+    transform: none;
+  }
 }
 #dashboard-main[data-workspace-theme="staff"] .workspace-page-header {
   margin-bottom: 24px;
@@ -109,6 +142,7 @@
   background: var(--brand);
   border-color: var(--brand);
   color: #fff;
+  box-shadow: none;
 }
 #dashboard-main[data-workspace-theme="staff"]
   :is(button, a):is(
@@ -151,18 +185,21 @@
   gap: 10px 12px;
   padding: 14px 16px;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: 10px;
   background: var(--card);
+  box-shadow: var(--shadow-card);
 }
 [data-workspace-theme="staff"] .tt-fbar-card {
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: 10px;
   background: var(--card);
+  box-shadow: var(--shadow-card);
 }
 [data-workspace-theme="staff"] .tt-fbar-card > .tt-fbar {
   border: 0;
   border-radius: 0;
   background: transparent;
+  box-shadow: none;
 }
 [data-workspace-theme="staff"] .tt-fbar-extra {
   padding: 12px 16px 14px;
@@ -174,16 +211,21 @@
   min-height: 36px;
   height: 36px;
   padding-block: 0;
+  border-radius: 8px;
   font-size: 12.5px;
 }
 [data-workspace-theme="staff"] .tt-fbar :where(.tt-btn-line, .tt-btn-ghost) {
   min-height: 36px;
+  border-radius: 8px;
 }
 [data-workspace-theme="staff"] .tt-search {
   min-height: 36px;
   height: 36px;
   border-color: var(--border);
-  border-radius: 4px;
+  border-radius: 8px;
+  background: #f8fbfd;
+}
+[data-workspace-theme="staff"] .tt-search:focus-within {
   background: var(--card);
 }
 [data-workspace-theme="staff"] .tt-search > input {
@@ -271,7 +313,7 @@
 [data-workspace-theme="staff"] .workspace-search-field {
   min-height: 40px;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: 8px;
   padding-inline: 12px;
   background: var(--card);
   color: var(--foreground);
@@ -329,4 +371,248 @@
 [data-workspace-theme="staff"] .workspace-brand-row,
 [data-workspace-theme="staff"] .workspace-school-brand {
   background: #fff;
+}
+
+/* 宽表首列粘性固定：平板/窄屏横向滚动时保持学号/姓名锚定并绘制右分割线。 */
+[data-workspace-theme="staff"] .tt-sticky-table :is(th, td):first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  box-shadow: inset -1px 0 0 var(--border);
+}
+[data-workspace-theme="staff"] .tt-sticky-table thead th:first-child {
+  z-index: 2;
+  background: var(--muted);
+}
+[data-workspace-theme="staff"] .tt-sticky-table tbody td:first-child {
+  background: var(--card);
+}
+
+/* 精致主题功能头卡（AI 出题 / 多格式导入）：3px 语义顶线 + 角落微光 + 轻浮投影。 */
+[data-workspace-theme="staff"] .tt-hero-card {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: var(--shadow-card);
+}
+[data-workspace-theme="staff"] .tt-hero-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 3px;
+}
+[data-workspace-theme="staff"] .tt-hero-ai {
+  background:
+    radial-gradient(circle at 92% 15%, rgb(139 92 246 / 0.09), transparent 46%),
+    radial-gradient(circle at 78% 90%, rgb(14 165 233 / 0.06), transparent 40%),
+    var(--card);
+}
+[data-workspace-theme="staff"] .tt-hero-ai::before {
+  background: linear-gradient(90deg, #6d4fd1, #8b5cf6, #0ea5e9);
+}
+[data-workspace-theme="staff"] .tt-hero-import {
+  background:
+    radial-gradient(circle at 90% 18%, rgb(6 182 212 / 0.1), transparent 48%),
+    radial-gradient(circle at 75% 88%, rgb(16 185 129 / 0.06), transparent 42%),
+    var(--card);
+}
+[data-workspace-theme="staff"] .tt-hero-import::before {
+  background: linear-gradient(90deg, #0284c7, #06b6d4, #10b981);
+}
+[data-workspace-theme="staff"] .tt-hero-assignment {
+  background:
+    radial-gradient(circle at 92% 14%, rgb(14 165 233 / 0.08), transparent 45%),
+    radial-gradient(circle at 76% 92%, rgb(16 185 129 / 0.05), transparent 40%),
+    var(--card);
+}
+[data-workspace-theme="staff"] .tt-hero-assignment::before {
+  background: linear-gradient(90deg, #0369a1, #0ea5e9, #10b981);
+}
+[data-workspace-theme="staff"] .tt-hero-exam {
+  background:
+    radial-gradient(circle at 92% 14%, rgb(99 102 241 / 0.08), transparent 46%),
+    radial-gradient(circle at 76% 92%, rgb(14 165 233 / 0.06), transparent 40%),
+    var(--card);
+}
+[data-workspace-theme="staff"] .tt-hero-exam::before {
+  background: linear-gradient(90deg, #0369a1, #6366f1, #0ea5e9);
+}
+[data-workspace-theme="staff"] .tt-hero-icon-ai {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid #e4ddfc;
+  border-radius: 10px;
+  background: #f5f3ff;
+  color: #6d4fd1;
+}
+[data-workspace-theme="staff"] .tt-hero-icon-import {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid #cfe8f8;
+  border-radius: 10px;
+  background: #edf6fc;
+  color: var(--brand);
+}
+
+/* 温润浅蓝空态舞台。 */
+[data-workspace-theme="staff"] .tt-empty-card {
+  border-style: solid;
+  border-color: var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: var(--shadow-card);
+}
+[data-workspace-theme="staff"] .tt-empty-halo {
+  width: 50px;
+  height: 50px;
+  border: 1px solid #cfe8f8;
+  border-radius: 12px;
+  background: #edf6fc;
+  color: var(--brand);
+}
+
+/* 柔和紫哑光 AI 入口按钮，与 AI 出题页形成呼应。 */
+[data-workspace-theme="staff"] .tt-btn-ai {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding-inline: 14px;
+  border: 1px solid #ddd6fe;
+  border-radius: 8px;
+  background: #f5f3ff;
+  background-image: none;
+  color: #5b21b6;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: none;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+[data-workspace-theme="staff"] .tt-btn-ai:hover {
+  border-color: #c4b5fd;
+  background: #ede9fe;
+}
+
+/* 教师端所有显式按钮保持干净现代哑光态，禁止拟物 3D 凸起投影或垂直高光。 */
+[data-workspace-theme="staff"]
+  :where(.tt-btn, .tt-btn-cta, .tt-btn-line, .tt-btn-ghost, .tt-btn-ai) {
+  background-image: none;
+  box-shadow: none;
+}
+
+/* 课程建设轻量小消息框与右下角完成引导浮窗（微极光柔晕 + 通透多层柔影）。 */
+[data-workspace-theme="staff"] .tt-guide-popover {
+  position: relative;
+  border: 1px solid #d5e4f0;
+  border-radius: 12px;
+  background:
+    radial-gradient(circle at 94% 8%, rgb(14 165 233 / 0.09), transparent 46%),
+    radial-gradient(circle at 8% 96%, rgb(16 185 129 / 0.05), transparent 42%),
+    var(--card);
+  box-shadow:
+    0 14px 34px -14px rgb(15 37 55 / 0.15),
+    0 2px 6px rgb(15 37 55 / 0.04);
+}
+[data-workspace-theme="staff"] .tt-guide-popover::after {
+  content: "";
+  position: absolute;
+  left: 28px;
+  bottom: -6px;
+  width: 10px;
+  height: 10px;
+  background: var(--card);
+  border-right: 1px solid #d5e4f0;
+  border-bottom: 1px solid #d5e4f0;
+  transform: rotate(45deg);
+}
+[data-workspace-theme="staff"] .tt-guide-toast {
+  border: 1px solid #d5e4f0;
+  border-radius: 14px;
+  background:
+    radial-gradient(circle at 95% 6%, rgb(16 185 129 / 0.1), transparent 48%),
+    radial-gradient(circle at 12% 96%, rgb(14 165 233 / 0.06), transparent 44%),
+    var(--card);
+  box-shadow:
+    0 18px 42px -16px rgb(15 37 55 / 0.18),
+    0 3px 10px rgb(15 37 55 / 0.05);
+}
+
+/* 空课程全尺寸单页引导主画布与当前推荐聚焦卡片。 */
+[data-workspace-theme="staff"] .tt-onboarding-hero {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid #d5e4f0;
+  border-radius: 14px;
+  background:
+    radial-gradient(circle at 92% 10%, rgb(14 165 233 / 0.11), transparent 44%),
+    radial-gradient(circle at 76% 96%, rgb(99 102 241 / 0.06), transparent 42%),
+    var(--card);
+  box-shadow:
+    0 18px 42px -22px rgb(15 37 55 / 0.16),
+    0 2px 8px rgb(15 37 55 / 0.04);
+}
+[data-workspace-theme="staff"] .tt-onboarding-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 3px;
+  background: linear-gradient(90deg, #0369a1, #0ea5e9, #10b981);
+}
+[data-workspace-theme="staff"] .tt-onboarding-spotlight {
+  border: 1.5px solid #0ea5e9;
+  border-radius: 12px;
+  background:
+    radial-gradient(circle at 96% 18%, rgb(14 165 233 / 0.08), transparent 48%),
+    var(--card);
+  box-shadow:
+    0 14px 32px -16px rgb(3 105 161 / 0.2),
+    0 0 0 4px rgb(14 165 233 / 0.08);
+}
+
+/* 统一浅底槽分段导航（用于班级视图与作业分区切换）。 */
+[data-workspace-theme="staff"] .tt-seg-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 100%;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface) 78%, var(--page));
+}
+[data-workspace-theme="staff"] .tt-seg-tab {
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 14px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+[data-workspace-theme="staff"] .tt-seg-tab:hover {
+  color: var(--foreground);
+}
+[data-workspace-theme="staff"] .tt-seg-tab[aria-current="page"] {
+  background: var(--card);
+  color: var(--brand);
+  box-shadow: 0 1px 3px rgb(15 37 55 / 0.09);
 }

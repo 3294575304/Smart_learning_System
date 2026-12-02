@@ -160,7 +160,7 @@ export function QuestionList({
                       <span className="tq-tag-label">标签</span>
                     ) : null}
                     {question.tags.map((tag) => (
-                      <span className="tq-tag" key={tag}>
+                      <span className="tq-tag tq-tag-plain" key={tag}>
                         #{tag}
                       </span>
                     ))}

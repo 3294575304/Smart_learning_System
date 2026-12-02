@@ -5,10 +5,12 @@ import {
 } from "@/services/exams/classroom-navigation";
 import { Role } from "@prisma/client";
 import { notFound } from "next/navigation";
-import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
+import { AssessmentWorkspaceHeader } from "@/components/assignments/assessment-workspace-header";
+import { buildAssessmentWorkspaceHeaderProps } from "@/components/assignments/assessment-header-model";
 import { TeacherAssignmentNav } from "@/components/assignments/teacher-assignment-nav";
 import { ExamMonitorPanel } from "@/components/exams/exam-monitor-panel";
 import { ExamResultManagement } from "@/components/exams/exam-result-management";
+import { getTeacherAssessmentHeaderSummary } from "@/services/assignments/workspace-header";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import { ResourceNotFoundError } from "@/services/auth/policy";
 import { getExamMonitor } from "@/services/exams/monitor";
@@ -38,25 +40,22 @@ export default async function ExamMonitorPage({
   );
   try {
     const initial = await getExamMonitor(teacher.id, examId, classroomId);
-    const management = await getExamResultManagement(
-      teacher.id,
-      initial.assignmentId,
-    );
+    const [management, headerSummary] = await Promise.all([
+      getExamResultManagement(teacher.id, initial.assignmentId),
+      getTeacherAssessmentHeaderSummary(
+        teacher.id,
+        initial.assignmentId,
+        examId,
+      ),
+    ]);
+    const headerProps = buildAssessmentWorkspaceHeaderProps({
+      summary: headerSummary,
+      activeTab: "monitor",
+      listContext,
+    });
     return (
-      <section className="space-y-5">
-        <header className="space-y-3">
-          <TeacherBackLink
-            href={examWorkspaceHref(`/teacher/exams/${examId}`, listContext)}
-          >
-            返回考试场次
-          </TeacherBackLink>
-          <div>
-            <h1 className="text-2xl font-semibold">监考与公布</h1>
-            <p className="mt-1 text-sm [overflow-wrap:anywhere] text-slate-600">
-              {initial.title} · {initial.classroomName}
-            </p>
-          </div>
-        </header>
+      <section className="w-full min-w-0 space-y-5">
+        <AssessmentWorkspaceHeader {...headerProps} />
         <TeacherAssignmentNav
           assignmentId={initial.assignmentId}
           examSessionId={examId}

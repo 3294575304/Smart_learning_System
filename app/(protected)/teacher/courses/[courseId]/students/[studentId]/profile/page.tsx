@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/dashboard/page-header";
 import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
 import { Role } from "@prisma/client";
 import { notFound } from "next/navigation";
@@ -40,27 +41,24 @@ export default async function TeacherStudentProfilePage({
       path.data.studentId,
     );
     return (
-      <section className="space-y-6">
-        <header>
-          <TeacherBackLink
-            href={keepAnalyticsOrigin(
-              withClassroomQuery(
-                `/teacher/courses/${path.data.courseId}/profiles`,
-                classroom?.id,
-              ),
-              { from: query.from, section: query.section },
-            )}
-          >
-            返回班级画像
-          </TeacherBackLink>
-          <h1 className="mt-3 text-2xl font-semibold">
-            {profile.student.displayName} · 课程画像
-          </h1>
-          <p className="text-muted-foreground mt-2 text-sm">
-            {profile.course.name} · {profile.student.studentNo ?? "无学号"} ·{" "}
-            {profile.student.email}
-          </p>
-        </header>
+      <section className="w-full min-w-0 space-y-5">
+        <PageHeader
+          actions={
+            <TeacherBackLink
+              href={keepAnalyticsOrigin(
+                withClassroomQuery(
+                  `/teacher/courses/${path.data.courseId}/profiles`,
+                  classroom?.id,
+                ),
+                { from: query.from, section: query.section },
+              )}
+            >
+              返回班级画像
+            </TeacherBackLink>
+          }
+          description={`${profile.course.name} · ${profile.student.studentNo ?? "无学号"} · ${profile.student.email}`}
+          title={`${profile.student.displayName} · 课程画像`}
+        />
         <LearnerProfileDetail profile={profile} />
       </section>
     );

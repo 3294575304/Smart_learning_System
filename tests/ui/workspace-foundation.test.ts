@@ -64,32 +64,41 @@ test("报告阶段只在成功且已审核时进入正式下载，失败返回�
     assert.ok(html.includes(`href="#${step.id}"`));
 });
 
-test("显式合法班级优先，日常入口携带同一班级且不重复课程建设", () => {
+test("显式合法班级优先，班级卡切换与日常入口携带同一班级且不重复课程建设", () => {
   const html = renderToStaticMarkup(
     React.createElement(CourseWorkspaceNavigation, {
       courseId: "course-a",
       initialClassroomId: "class-b",
       classrooms: [
-        { id: "class-a", name: "一班" },
-        { id: "class-b", name: "二班" },
+        { id: "class-a", name: "一班", studentCount: 30 },
+        { id: "class-b", name: "二班", studentCount: 45 },
       ],
     }),
   );
-  assert.match(html, /value="class-b" selected/u);
+  assert.match(html, /aria-pressed="true"[\s\S]*?二班[\s\S]*?当前选中/u);
+  assert.match(html, /当前作用于：二班/u);
   const links = [...html.matchAll(/href="([^"]+)"/g)].map(
     (m) => new URL(m[1].replaceAll("&amp;", "&"), "http://local"),
   );
-  assert.ok(
-    links.every((url) => url.searchParams.get("classroomId") === "class-b"),
+  const classroomLinks = links.filter(
+    (url) =>
+      url.pathname !== "/teacher/courses/course-a/classrooms" &&
+      url.pathname !== "/teacher/courses/course-a/question-mapping" &&
+      url.pathname !== "/teacher/questions" &&
+      url.pathname !== "/teacher/courses/course-a/content-coverage",
   );
-  assert.equal((html.match(/role="tab"/g) ?? []).length, 3);
+  assert.equal(classroomLinks.length, 12);
+  assert.ok(
+    classroomLinks.every(
+      (url) => url.searchParams.get("classroomId") === "class-b",
+    ),
+  );
+  assert.equal((html.match(/role="tab"/g) ?? []).length, 4);
   assert.doesNotMatch(
     html,
     /课程建设|\/syllabus|\/knowledge-graph|\/assessment-scheme/u,
   );
-  assert.match(html, /向下滚动查看更多/u);
-  assert.match(html, /sm:max-h-\[168px\]/u);
-  assert.doesNotMatch(html, /xl:grid-cols-3/u);
+  assert.match(html, /lg:grid-cols-3/u);
 });
 
 test("容器显式选择密度和阅读宽度，不需要角色级padding补丁", () => {

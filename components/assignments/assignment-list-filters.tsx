@@ -1,9 +1,9 @@
 "use client";
 
 import type { ClassroomStatus } from "@prisma/client";
-import { RotateCcw, Search, X } from "lucide-react";
+import { ClipboardCheck, RotateCcw, Search, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import React, { useEffect, useState, useTransition } from "react";
 
 import { ASSIGNMENT_CATEGORY_LABELS } from "@/services/assignments/category";
 import {
@@ -33,6 +33,8 @@ export function AssignmentListFilters({
   allClassrooms,
   statusOptions,
   notice,
+  pendingToggleHref,
+  resetHref,
 }: {
   query: AssignmentListQuery;
   courses: CourseOption[];
@@ -40,10 +42,16 @@ export function AssignmentListFilters({
   allClassrooms: Array<{ id: string; courseId: string | null }>;
   statusOptions: AssignmentFilterStatus[];
   notice: boolean;
+  pendingToggleHref: string;
+  resetHref: string;
 }) {
   const router = useRouter();
   const [keyword, setKeyword] = useState(query.keyword ?? "");
   const [pending, startTransition] = useTransition();
+
+  useEffect(() => {
+    setKeyword(query.keyword ?? "");
+  }, [query.keyword]);
 
   useEffect(() => {
     if (!notice) return;
@@ -63,6 +71,7 @@ export function AssignmentListFilters({
     query.classroomId ||
     query.category ||
     query.status ||
+    query.pendingOnly ||
     query.sort !== "CREATED_DESC",
   );
 
@@ -116,6 +125,7 @@ export function AssignmentListFilters({
     if (nextClassroomId) params.set("classroomId", nextClassroomId);
     if (nextCategory) params.set("category", nextCategory);
     if (nextStatus) params.set("status", nextStatus);
+    if (query.pendingOnly) params.set("pendingOnly", "1");
     if (scopeChanged) params.set("scopeChanged", "1");
 
     startTransition(() => {
@@ -128,21 +138,6 @@ export function AssignmentListFilters({
   function clearKeyword() {
     setKeyword("");
     if (query.keyword) navigate({ keyword: "" });
-  }
-
-  function resetAll() {
-    setKeyword("");
-    const params = new URLSearchParams({
-      page: "1",
-      pageSize: String(query.pageSize),
-      sort: "CREATED_DESC",
-      section: query.section,
-    });
-    startTransition(() => {
-      router.replace(`/teacher/assignments?${params.toString()}`, {
-        scroll: false,
-      });
-    });
   }
 
   const courseSelectEmpty = courses.length === 0 && !query.courseId;
@@ -292,15 +287,23 @@ export function AssignmentListFilters({
           </select>
         </label>
 
+        <a
+          href={pendingToggleHref}
+          className={
+            query.pendingOnly
+              ? "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border border-amber-400 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
+              : "tt-btn-line shrink-0 text-xs"
+          }
+        >
+          <ClipboardCheck aria-hidden="true" className="size-3.5" />
+          {query.pendingOnly ? "关闭待批改筛选" : "仅看待批改"}
+        </a>
+
         {hasFilters ? (
-          <button
-            className="tt-btn-ghost shrink-0"
-            onClick={resetAll}
-            type="button"
-          >
+          <a className="tt-btn-ghost shrink-0" href={resetHref}>
             <RotateCcw aria-hidden="true" className="size-3.5" />
             重置
-          </button>
+          </a>
         ) : null}
       </form>
       {notice ? (

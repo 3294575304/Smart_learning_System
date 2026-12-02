@@ -118,8 +118,8 @@ export async function TeacherStudentAssignmentsView({
           />
         )
       ) : (
-        <div className="overflow-x-auto rounded-xl border bg-white">
-          <table className="w-full min-w-[850px] text-left text-sm">
+        <div className="bg-card overflow-x-auto rounded-xl border border-slate-200">
+          <table className="tt-sticky-table w-full min-w-[850px] text-left text-sm">
             <thead className="border-b bg-slate-50">
               <tr>
                 {[

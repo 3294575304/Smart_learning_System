@@ -1,7 +1,25 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import {
+  AlertCircle,
+  ArrowRight,
+  CheckCircle2,
+  ClipboardCheck,
+  RefreshCw,
+  Save,
+  Send,
+  Sparkles,
+} from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { evaluateAssessmentSchemeReadiness } from "@/components/courses/assessment-scheme-readiness";
+import { CourseSetupCompletionToast } from "@/components/courses/course-setup-guide-controls";
+import { requestApi } from "@/components/courses/request-api";
+import { EmptyState } from "@/components/dashboard/empty-state";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { StatusBadge } from "@/components/ui/status-badge";
 import type { AssessmentSchemeStructure } from "@/services/assessment-schemes/schemas";
 
 interface Workspace {
@@ -46,79 +64,237 @@ function numberOrNull(value: string): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-async function requestJson(url: string, init?: RequestInit) {
-  const response = await fetch(url, init);
-  const payload = (await response.json()) as {
-    success: boolean;
-    data?: unknown;
-    error?: string;
-  };
-  if (!response.ok || !payload.success) {
-    throw new Error(payload.error ?? "请求失败，请稍后重试。");
-  }
-  return payload.data;
-}
-
 export function AssessmentSchemeWorkspace({ courseId }: { courseId: string }) {
+  const router = useRouter();
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [structure, setStructure] = useState<AssessmentSchemeStructure | null>(
     null,
   );
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [dirty, setDirty] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [publishToastOpen, setPublishToastOpen] = useState(false);
+  const [regenerateDialogOpen, setRegenerateDialogOpen] = useState(false);
+  const [publishDialogOpen, setPublishDialogOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
-    try {
-      const data = (await requestJson(
-        `/api/teacher/courses/${courseId}/assessment-scheme`,
-      )) as Workspace;
-      setWorkspace(data);
-      setStructure(data.draft?.structure ?? null);
-    } catch (caught: unknown) {
-      setError(caught instanceof Error ? caught.message : "加载失败。");
-    } finally {
-      setLoading(false);
+    const result = await requestApi<Workspace>(
+      `/api/teacher/courses/${courseId}/assessment-scheme`,
+    );
+    setLoading(false);
+    if (!result.success) {
+      setError(result.error);
+      return;
     }
+    setWorkspace(result.data);
+    setStructure(
+      result.data.draft?.structure
+        ? structuredClone(result.data.draft.structure)
+        : null,
+    );
+    setDirty(false);
   }, [courseId]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  const perform = async (
-    operation: () => Promise<unknown>,
-    success: string,
+  useEffect(() => {
+    const guard = (event: BeforeUnloadEvent) => {
+      if (!dirty) return;
+      event.preventDefault();
+    };
+    window.addEventListener("beforeunload", guard);
+    return () => window.removeEventListener("beforeunload", guard);
+  }, [dirty]);
+
+  const mutateStructure = (
+    updater: (draft: AssessmentSchemeStructure) => void,
   ) => {
+    setStructure((current) => {
+      if (!current) return current;
+      const next = structuredClone(current);
+      updater(next);
+      return next;
+    });
+    setDirty(true);
+    setMessage(null);
+    setError(null);
+  };
+
+  const readiness = useMemo(
+    () => (structure ? evaluateAssessmentSchemeReadiness(structure) : null),
+    [structure],
+  );
+
+  const [highlightedTargetId, setHighlightedTargetId] = useState<string | null>(
+    null,
+  );
+
+  function jumpToTarget(targetId: string) {
+    setPublishDialogOpen(false);
+    setHighlightedTargetId(targetId);
+    window.setTimeout(() => {
+      const element = document.getElementById(targetId);
+      if (!element) return;
+      element.scrollIntoView({ behavior: "smooth", block: "center" });
+      const focusable = element.querySelector<HTMLElement>(
+        "input:not([disabled]), select:not([disabled]), textarea:not([disabled])",
+      );
+      focusable?.focus({ preventScroll: true });
+    }, 60);
+    window.setTimeout(() => {
+      setHighlightedTargetId((current) =>
+        current === targetId ? null : current,
+      );
+    }, 2600);
+  }
+
+  async function executeGenerate() {
+    if (!workspace) return;
     setSubmitting(true);
     setError(null);
     setMessage(null);
-    try {
-      await operation();
-      setMessage(success);
-      await load();
-    } catch (caught: unknown) {
-      setError(caught instanceof Error ? caught.message : "操作失败。");
-    } finally {
-      setSubmitting(false);
+    const result = await requestApi<unknown>(
+      `/api/teacher/courses/${courseId}/assessment-scheme`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ force: Boolean(workspace.draft) }),
+      },
+    );
+    setSubmitting(false);
+    setRegenerateDialogOpen(false);
+    if (!result.success) {
+      setError(result.error);
+      return;
     }
-  };
+    setMessage(
+      workspace.draft
+        ? "已从当前正式大纲重新生成草稿。"
+        : "考核方案草稿已生成。",
+    );
+    await load();
+    router.refresh();
+  }
+
+  function handleGenerateClick() {
+    if (!workspace) return;
+    if (workspace.draft) {
+      setRegenerateDialogOpen(true);
+      return;
+    }
+    void executeGenerate();
+  }
+
+  async function saveDraft(): Promise<string | null> {
+    if (!workspace?.draft || !structure) return null;
+    setSubmitting(true);
+    setError(null);
+    setMessage(null);
+    const result = await requestApi<{ reviewRevisionId?: string }>(
+      `/api/teacher/courses/${courseId}/assessment-scheme`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          expectedRevisionNumber: workspace.draft.revisionNumber,
+          structure,
+        }),
+      },
+    );
+    setSubmitting(false);
+    if (!result.success) {
+      setError(result.error);
+      return null;
+    }
+    setMessage("考核方案审核草稿已保存。");
+    await load();
+    return result.data.reviewRevisionId ?? null;
+  }
+
+  async function executePublish() {
+    if (!workspace?.draft || !structure || !readiness?.ready) return;
+    const latestReview = workspace.reviews[0] ?? null;
+    const needsSaveFirst = dirty || !latestReview;
+
+    setSubmitting(true);
+    setError(null);
+    setMessage(null);
+
+    let reviewRevisionId: string | null = latestReview?.id ?? null;
+    if (needsSaveFirst) {
+      const saved = await requestApi<{ reviewRevisionId?: string }>(
+        `/api/teacher/courses/${courseId}/assessment-scheme`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            expectedRevisionNumber: workspace.draft.revisionNumber,
+            structure,
+          }),
+        },
+      );
+      if (!saved.success) {
+        setSubmitting(false);
+        setPublishDialogOpen(false);
+        setError(saved.error);
+        return;
+      }
+      reviewRevisionId = saved.data.reviewRevisionId ?? null;
+    }
+
+    if (!reviewRevisionId) {
+      setSubmitting(false);
+      setPublishDialogOpen(false);
+      setError("未获取到审核修订版本，请先保存后重试。");
+      return;
+    }
+
+    const published = await requestApi<unknown>(
+      `/api/teacher/courses/${courseId}/assessment-scheme/publish`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reviewRevisionId }),
+      },
+    );
+    setSubmitting(false);
+    setPublishDialogOpen(false);
+    if (!published.success) {
+      setError(published.error);
+      await load();
+      return;
+    }
+    setMessage("正式考核方案已发布。");
+    setPublishToastOpen(true);
+    await load();
+    router.refresh();
+  }
 
   if (loading) {
     return (
-      <div className="rounded-xl border bg-white p-6">正在加载考核方案…</div>
+      <div className="bg-card rounded-[10px] border border-slate-200/90 p-6 text-sm text-slate-500 shadow-[var(--shadow-card)]">
+        <RefreshCw className="mr-2 inline size-4 animate-spin text-sky-600" />
+        正在加载考核方案工作区…
+      </div>
     );
   }
   if (!workspace) {
     return (
-      <div className="rounded-xl border border-red-200 bg-red-50 p-6 text-sm text-red-700">
-        <p>{error ?? "无法读取考核方案。"}</p>
+      <div className="rounded-[10px] border border-red-200 bg-red-50 p-6 text-sm text-red-700">
+        <p className="flex items-center gap-2 font-medium">
+          <AlertCircle className="size-4 shrink-0" />
+          {error ?? "无法读取考核方案。"}
+        </p>
         <button
-          className="mt-3 rounded-md border px-3 py-2"
+          className="mt-3 rounded-[8px] border border-red-200 bg-white px-3.5 py-2 text-xs font-medium text-red-700 transition-colors hover:bg-red-50"
           onClick={() => void load()}
+          type="button"
         >
           重新加载
         </button>
@@ -127,390 +303,707 @@ export function AssessmentSchemeWorkspace({ courseId }: { courseId: string }) {
   }
 
   const latestReview = workspace.reviews[0] ?? null;
+  const hasPublishedSyllabus = Boolean(
+    workspace.currentPublishedSyllabusStructureId,
+  );
+  const needsSaveBeforePublish = dirty || !latestReview;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 pb-20">
       {error ? (
-        <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-          {error}
-          <button className="ml-3 underline" onClick={() => void load()}>
+        <div
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+          role="alert"
+        >
+          <span className="flex items-center gap-2">
+            <AlertCircle className="size-4 shrink-0" />
+            {error}
+          </span>
+          <button
+            className="inline-flex items-center gap-1 rounded-[8px] border border-red-200 bg-white px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
+            onClick={() => void load()}
+            type="button"
+          >
+            <RefreshCw className="size-3.5" />
             刷新恢复
           </button>
         </div>
       ) : null}
+
       {message ? (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700">
+        <div
+          className="flex items-center gap-2 rounded-[10px] border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
+          role="status"
+        >
+          <CheckCircle2 className="size-4 shrink-0 text-emerald-600" />
           {message}
         </div>
       ) : null}
 
-      <section className="rounded-xl border bg-white p-5">
+      <section className="bg-card rounded-[10px] border border-slate-200/90 p-5 shadow-[var(--shadow-card)]">
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h2 className="font-semibold">正式方案状态</h2>
-            <p className="text-muted-foreground mt-1 text-sm">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-base font-semibold text-slate-900">
+                正式方案状态
+              </h2>
+              {workspace.current ? (
+                workspace.current.isSourceOutdated ? (
+                  <StatusBadge tone="warning">来源已更新 · 需核对</StatusBadge>
+                ) : (
+                  <StatusBadge tone="success">
+                    已发布 v{workspace.current.versionNumber}
+                  </StatusBadge>
+                )
+              ) : (
+                <StatusBadge tone="neutral">未发布</StatusBadge>
+              )}
+            </div>
+            <p className="text-muted-foreground text-sm">
               {workspace.current
-                ? `当前为版本 ${workspace.current.versionNumber}`
-                : "尚未发布正式考核方案"}
+                ? `当前正式考核方案为第 ${workspace.current.versionNumber} 版，已用于成绩总评与课程目标达成度计算。`
+                : "从已发布的正式教学大纲提取考核权重与课程目标比例，核对无误后发布生效。"}
             </p>
             {workspace.current?.isSourceOutdated ? (
-              <p className="mt-2 text-sm text-amber-700">
-                当前方案来源已过期，请从最新正式大纲重新生成草稿。
+              <p className="mt-1 flex items-center gap-1.5 text-xs font-medium text-amber-800">
+                <AlertCircle className="size-3.5 shrink-0" />
+                正式教学大纲已更新，请重新生成草稿并核对发布新版考核方案。
               </p>
             ) : null}
           </div>
-          <button
-            className="rounded-md bg-sky-700 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
-            disabled={submitting}
-            onClick={() =>
-              void perform(
-                () =>
-                  requestJson(
-                    `/api/teacher/courses/${courseId}/assessment-scheme`,
-                    {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({ force: Boolean(workspace.draft) }),
-                    },
-                  ),
-                workspace.draft
-                  ? "已从当前正式大纲重新生成草稿。"
-                  : "草稿已生成。",
-              )
-            }
-          >
-            {workspace.draft ? "从正式大纲重新生成" : "生成考核方案草稿"}
-          </button>
+
+          {hasPublishedSyllabus ? (
+            <button
+              className="inline-flex items-center gap-1.5 rounded-[8px] bg-sky-700 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-sky-800 disabled:opacity-50"
+              disabled={submitting}
+              onClick={handleGenerateClick}
+              type="button"
+            >
+              <Sparkles className="size-4" />
+              {workspace.draft ? "从正式大纲重新生成" : "生成考核方案草稿"}
+            </button>
+          ) : (
+            <Link
+              className="inline-flex items-center gap-1.5 rounded-[8px] bg-sky-700 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-sky-800"
+              href={`/teacher/courses/${courseId}/syllabus`}
+            >
+              前往发布教学大纲
+              <ArrowRight className="size-4" />
+            </Link>
+          )}
         </div>
+
+        {!hasPublishedSyllabus ? (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-amber-200 bg-amber-50/80 px-4 py-3 text-sm text-amber-900">
+            <span className="flex items-center gap-2">
+              <AlertCircle className="size-4 shrink-0 text-amber-700" />
+              需先审核并发布正式教学大纲后，才能从大纲提取课程目标与考核项目草稿。
+            </span>
+          </div>
+        ) : null}
       </section>
 
-      {structure && workspace.draft ? (
-        <section className="space-y-5 rounded-xl border bg-white p-5">
-          <div>
-            <h2 className="font-semibold">
-              审核草稿 · 修订 {workspace.draft.revisionNumber}
-            </h2>
-            <p className="text-muted-foreground mt-1 text-sm">
-              大纲来源页码不可改写；满分、成绩来源和缺失比例需确认后才能发布。
-            </p>
+      {structure && workspace.draft && readiness ? (
+        <section className="bg-card space-y-6 rounded-[10px] border border-slate-200/90 p-5 shadow-[var(--shadow-card)]">
+          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-4">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-semibold text-slate-900">
+                  审核草稿 · 修订 {workspace.draft.revisionNumber}
+                </h2>
+                <StatusBadge tone="info">
+                  {structure.calculationMethod === "FORWARD_DECOMPOSITION"
+                    ? "正向分解法"
+                    : "逆向矩阵法"}
+                </StatusBadge>
+                {dirty ? (
+                  <StatusBadge tone="warning">有未保存修改</StatusBadge>
+                ) : null}
+              </div>
+              <p className="text-muted-foreground mt-1 text-xs">
+                大纲来源页码不可改写；请确保所有启用项目的总评权重合计
+                100%，且每项内课程目标比例合计 100%。
+              </p>
+            </div>
+
+            <div
+              className={`min-w-[220px] scroll-mt-24 rounded-[10px] border px-4 py-2.5 text-sm transition-shadow ${
+                readiness.weightValid
+                  ? "border-emerald-200 bg-emerald-50/70 text-emerald-900"
+                  : "border-amber-200 bg-amber-50/80 text-amber-950"
+              } ${highlightedTargetId === "assessment-weight-summary" ? "ring-2 ring-amber-400" : ""}`}
+              id="assessment-weight-summary"
+              role="status"
+            >
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-xs font-medium opacity-80">
+                  总评权重实时合计
+                </span>
+                <span className="font-mono text-base font-bold">
+                  {readiness.totalWeight}% / 100%
+                </span>
+              </div>
+              <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/80">
+                <div
+                  className={`h-full transition-all ${
+                    readiness.weightValid
+                      ? "bg-emerald-500"
+                      : readiness.totalWeight > 100
+                        ? "bg-red-500"
+                        : "bg-amber-500"
+                  }`}
+                  style={{
+                    width: `${Math.min(Math.max(readiness.totalWeight, 0), 100)}%`,
+                  }}
+                />
+              </div>
+              <p className="mt-1 text-xs">
+                {readiness.weightValid
+                  ? `已启用 ${readiness.enabledCount} 项，总权重校验通过`
+                  : readiness.enabledCount === 0
+                    ? "请至少启用 1 个考核项目"
+                    : readiness.weightDelta > 0
+                      ? `还差 ${readiness.weightDelta}% 达到 100%`
+                      : `已超出 ${Math.abs(readiness.weightDelta)}%，请调低权重`}
+              </p>
+            </div>
           </div>
 
           {structure.warnings.length ? (
-            <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
-              {structure.warnings.map((warning) => (
-                <p key={warning}>• {warning}</p>
-              ))}
+            <div className="rounded-[8px] border border-amber-200 bg-amber-50/80 p-4 text-sm text-amber-900">
+              <p className="font-medium">大纲提取提醒</p>
+              <ul className="mt-1.5 list-disc space-y-1 pl-5 text-xs">
+                {structure.warnings.map((warning) => (
+                  <li key={warning}>{warning}</li>
+                ))}
+              </ul>
             </div>
           ) : null}
 
-          <div className="rounded-lg border bg-sky-50/60 p-4 text-sm">
-            <p className="font-medium">
+          <div
+            className={`scroll-mt-24 rounded-[10px] border border-sky-200/80 bg-sky-50/50 p-4 text-sm transition-shadow ${
+              highlightedTargetId === "assessment-threshold-confirm"
+                ? "ring-2 ring-amber-400"
+                : ""
+            }`}
+            id="assessment-threshold-confirm"
+          >
+            <p className="font-semibold text-slate-900">
+              计算方式说明（
               {structure.calculationMethod === "FORWARD_DECOMPOSITION"
                 ? "正向分解法"
                 : "逆向矩阵法"}
+              ）
             </p>
-            <p className="text-muted-foreground mt-1">
+            <p className="mt-1 text-xs leading-5 text-slate-600">
               课程目标达成度 = 目标实际得分 ÷ 目标可得满分；每个考核项目满分默认
-              100 分，总评按项目权重计算。
+              100 分，总评按项目权重加权计算。
               {structure.calculationMethod === "FORWARD_DECOMPOSITION"
-                ? "每个最小计分项单独录入成绩，分组与分值来自大纲原表。"
-                : "每个考核方式内的课程目标分配比例合计为 100%。"}
+                ? "正向分解模式下，每个最小计分项均须单独人工录入成绩。"
+                : "逆向矩阵模式下，每个启用考核项目内的课程目标分配比例合计须为 100%。"}
             </p>
-            <label className="mt-3 flex items-center gap-2">
+            <label className="mt-3 flex cursor-pointer items-center gap-2.5 text-sm font-medium text-slate-800">
               <input
-                type="checkbox"
                 checked={structure.thresholdConfirmed === true}
+                className="size-4 rounded border-slate-300 text-sky-700"
                 onChange={(event) => {
-                  const next = structuredClone(structure);
-                  next.thresholdConfirmed = event.target.checked;
-                  setStructure(next);
+                  mutateStructure((draft) => {
+                    draft.thresholdConfirmed = event.target.checked;
+                  });
                 }}
+                type="checkbox"
               />
-              我已对照大纲核对计分分值、计算方法及各课程目标的达成线（默认 60%）
+              <span>
+                我已对照教学大纲核对计分分值、计算方法及各课程目标的达成线（默认
+                60%）
+              </span>
             </label>
           </div>
 
-          <div className="space-y-3">
-            <h3 className="text-sm font-semibold">课程目标与达成阈值</h3>
-            {structure.outcomes.map((outcome, outcomeIndex) => (
-              <div
-                className="grid gap-3 rounded-lg border p-4 md:grid-cols-[100px_1fr_180px]"
-                key={outcome.code}
-              >
-                <div className="font-mono text-sm">{outcome.code}</div>
-                <div>
-                  <p className="font-medium">{outcome.title}</p>
-                  <p className="text-muted-foreground mt-1 text-xs">
-                    {outcome.description}
-                  </p>
-                  <p className="text-muted-foreground mt-1 text-xs">
-                    来源页：
-                    {outcome.sourceRefs.map((ref) => ref.page).join("、") ||
-                      "教师补充"}
-                  </p>
+          <div className="space-y-3" id="assessment-outcomes-section">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-slate-900">
+                1. 课程目标与达成阈值（{structure.outcomes.length}）
+              </h3>
+              <span className="text-muted-foreground text-xs">
+                调整阈值后需重新勾选上方确认框
+              </span>
+            </div>
+            <div className="space-y-2.5">
+              {structure.outcomes.map((outcome, outcomeIndex) => (
+                <div
+                  className={`grid scroll-mt-24 items-center gap-3 rounded-[10px] border border-slate-200/90 bg-slate-50/40 p-4 transition-shadow md:grid-cols-[96px_1fr_180px] ${
+                    highlightedTargetId === `assessment-outcome-${outcome.code}`
+                      ? "ring-2 ring-amber-400"
+                      : ""
+                  }`}
+                  id={`assessment-outcome-${outcome.code}`}
+                  key={outcome.code}
+                >
+                  <span className="inline-flex w-fit rounded-md bg-white px-2.5 py-1 font-mono text-xs font-semibold text-slate-700 ring-1 ring-slate-200">
+                    {outcome.code}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-slate-900">
+                      {outcome.title}
+                    </p>
+                    <p className="text-muted-foreground mt-1 text-xs leading-5">
+                      {outcome.description}
+                    </p>
+                    <p className="mt-1 text-[11px] text-slate-400">
+                      来源页：
+                      {outcome.sourceRefs
+                        .map((ref) => `第 ${ref.page} 页`)
+                        .join("、") || "教师补充"}
+                    </p>
+                  </div>
+                  <label className="text-xs font-medium text-slate-700">
+                    达成阈值（百分制）
+                    <input
+                      className="border-input mt-1 w-full rounded-[8px] border bg-white px-3 py-2 text-sm text-slate-900"
+                      inputMode="decimal"
+                      placeholder="例如：60"
+                      value={outcome.attainmentThreshold ?? ""}
+                      onChange={(event) => {
+                        mutateStructure((draft) => {
+                          draft.outcomes[outcomeIndex]!.attainmentThreshold =
+                            numberOrNull(event.target.value);
+                          draft.thresholdConfirmed = false;
+                        });
+                      }}
+                    />
+                  </label>
                 </div>
-                <label className="text-sm">
-                  达成阈值（百分制）
-                  <input
-                    className="mt-1 w-full rounded-md border px-3 py-2"
-                    inputMode="decimal"
-                    value={outcome.attainmentThreshold ?? ""}
-                    onChange={(event) => {
-                      const next = structuredClone(structure);
-                      next.outcomes[outcomeIndex]!.attainmentThreshold =
-                        numberOrNull(event.target.value);
-                      next.thresholdConfirmed = false;
-                      setStructure(next);
-                    }}
-                  />
-                </label>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
 
-          <div className="space-y-4">
-            <h3 className="text-sm font-semibold">考核项目</h3>
-            {structure.components.map((component, componentIndex) => (
-              <div
-                className="space-y-4 rounded-lg border p-4"
-                key={component.code}
-              >
-                <div className="grid gap-3 md:grid-cols-4">
-                  <label className="text-sm md:col-span-2">
-                    项目名称
-                    <input
-                      className="mt-1 w-full rounded-md border px-3 py-2"
-                      value={component.name}
-                      onChange={(event) => {
-                        const next = structuredClone(structure);
-                        next.components[componentIndex]!.name =
-                          event.target.value;
-                        setStructure(next);
-                      }}
-                    />
-                  </label>
-                  <label className="text-sm">
-                    项目满分（默认 100）
-                    <input
-                      className="mt-1 w-full rounded-md border px-3 py-2"
-                      inputMode="decimal"
-                      value={component.fullScore ?? ""}
-                      onChange={(event) => {
-                        const next = structuredClone(structure);
-                        next.components[componentIndex]!.fullScore =
-                          numberOrNull(event.target.value);
-                        setStructure(next);
-                      }}
-                    />
-                  </label>
-                  <label className="text-sm">
-                    总评权重（%）
-                    <input
-                      className="mt-1 w-full rounded-md border px-3 py-2"
-                      inputMode="decimal"
-                      value={component.weight ?? ""}
-                      onChange={(event) => {
-                        const next = structuredClone(structure);
-                        next.components[componentIndex]!.weight = numberOrNull(
-                          event.target.value,
-                        );
-                        setStructure(next);
-                      }}
-                    />
-                  </label>
-                  <label className="text-sm md:col-span-2">
-                    成绩来源
-                    <select
-                      className="mt-1 w-full rounded-md border px-3 py-2"
-                      value={component.sourceType ?? ""}
-                      onChange={(event) => {
-                        const next = structuredClone(structure);
-                        next.components[componentIndex]!.sourceType = (event
-                          .target.value || null) as typeof component.sourceType;
-                        next.components[
-                          componentIndex
-                        ]!.assignmentAggregationConfirmed = false;
-                        setStructure(next);
-                      }}
-                    >
-                      <option value="">请选择</option>
-                      {SOURCE_OPTIONS.filter(
-                        ([value]) =>
-                          structure.calculationMethod !==
-                            "FORWARD_DECOMPOSITION" || value === "MANUAL",
-                      ).map(([value, label]) => (
-                        <option key={value} value={value}>
-                          {label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  {component.sourceType === "PLATFORM_ASSIGNMENT" &&
-                  [
-                    "REGULAR_PERFORMANCE",
-                    "COURSE_ASSIGNMENT",
-                    "COURSE_EXPERIMENT",
-                  ].includes(component.type) ? (
-                    <label className="flex items-start gap-2 text-sm md:col-span-2">
+          <div className="space-y-3.5" id="assessment-components-section">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-slate-900">
+                2. 考核项目与目标分配比例（{structure.components.length}）
+              </h3>
+              <span className="text-muted-foreground text-xs">
+                每个启用项目下方的课程目标比例合计须为 100%
+              </span>
+            </div>
+
+            {structure.components.map((component, componentIndex) => {
+              const componentState = readiness.componentStates[componentIndex]!;
+              return (
+                <div
+                  className={`scroll-mt-24 space-y-4 rounded-[10px] border p-4 transition-all ${
+                    component.enabled
+                      ? componentState.issues.length > 0
+                        ? "border-amber-200/90 bg-white"
+                        : "border-slate-200/90 bg-white"
+                      : "border-slate-200/70 bg-slate-50/70 opacity-75"
+                  } ${
+                    highlightedTargetId ===
+                    `assessment-component-${component.code}`
+                      ? "ring-2 ring-amber-400"
+                      : ""
+                  }`}
+                  id={`assessment-component-${component.code}`}
+                  key={component.code}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-900">
+                        <input
+                          checked={component.enabled}
+                          className="size-4 rounded border-slate-300 text-sky-700"
+                          onChange={(event) => {
+                            mutateStructure((draft) => {
+                              draft.components[componentIndex]!.enabled =
+                                event.target.checked;
+                            });
+                          }}
+                          type="checkbox"
+                        />
+                        <span>{component.name || component.code}</span>
+                      </label>
+                      <StatusBadge
+                        tone={component.enabled ? "info" : "neutral"}
+                      >
+                        {component.enabled ? "已启用" : "已停用"}
+                      </StatusBadge>
+                      {component.enabled && componentState.issues.length > 0 ? (
+                        <StatusBadge tone="warning">
+                          {componentState.issues[0]}
+                        </StatusBadge>
+                      ) : null}
+                    </div>
+                    <p className="text-[11px] text-slate-400">
+                      来源页：
+                      {component.sourceRefs.map((ref) => ref.page).join("、") ||
+                        "无"}
+                      {component.sourceGroup
+                        ? ` · 分组：${component.sourceGroup}`
+                        : ""}
+                      {component.sourcePoints
+                        ? ` · 原表分值：${component.sourcePoints}`
+                        : ""}
+                    </p>
+                  </div>
+
+                  <div className="grid gap-3 md:grid-cols-4">
+                    <label className="text-xs font-medium text-slate-700 md:col-span-2">
+                      项目名称
                       <input
-                        type="checkbox"
-                        checked={
-                          component.assignmentAggregationConfirmed ?? false
-                        }
+                        className="border-input mt-1 w-full rounded-[8px] border bg-white px-3 py-2 text-sm text-slate-900"
+                        value={component.name}
                         onChange={(event) => {
-                          const next = structuredClone(structure);
-                          next.components[
-                            componentIndex
-                          ]!.assignmentAggregationConfirmed =
-                            event.target.checked;
-                          setStructure(next);
+                          mutateStructure((draft) => {
+                            draft.components[componentIndex]!.name =
+                              event.target.value;
+                          });
                         }}
                       />
-                      <span>
-                        经核对大纲，此项目完全由对应类别作业构成，各作业换算百分制后等权平均。含出勤、课堂表现等混合构成时不要勾选；项目总评占比仍以上方确认值为准。
-                      </span>
                     </label>
-                  ) : null}
-                  <label className="flex items-center gap-2 text-sm">
-                    <input
-                      checked={component.enabled}
-                      type="checkbox"
-                      onChange={(event) => {
-                        const next = structuredClone(structure);
-                        next.components[componentIndex]!.enabled =
-                          event.target.checked;
-                        setStructure(next);
-                      }}
-                    />
-                    启用此项目
-                  </label>
-                  <p className="text-muted-foreground self-end text-xs">
-                    大纲来源页：
-                    {component.sourceRefs.map((ref) => ref.page).join("、") ||
-                      "无"}
-                    {component.sourceGroup
-                      ? ` · 原表分组：${component.sourceGroup}`
-                      : ""}
-                    {component.sourcePoints
-                      ? ` · 原表总评分值：${component.sourcePoints}`
-                      : ""}
-                  </p>
-                </div>
-                <div className="grid gap-3 md:grid-cols-3">
-                  {component.mappings.map((mapping, mappingIndex) => {
-                    const outcome = structure.outcomes.find(
-                      (item) => item.code === mapping.objectiveCode,
-                    );
-                    return (
-                      <label className="text-sm" key={mapping.objectiveCode}>
-                        {outcome?.title ?? mapping.objectiveCode} 分配比例（%）
-                        <input
-                          className="mt-1 w-full rounded-md border px-3 py-2"
-                          inputMode="decimal"
-                          value={mapping.allocationRate ?? ""}
-                          onChange={(event) => {
-                            const next = structuredClone(structure);
-                            next.components[componentIndex]!.mappings[
-                              mappingIndex
-                            ]!.allocationRate = numberOrNull(
-                              event.target.value,
-                            );
-                            setStructure(next);
-                          }}
-                        />
-                      </label>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
-          </div>
+                    <label className="text-xs font-medium text-slate-700">
+                      项目满分（默认 100）
+                      <input
+                        className="border-input mt-1 w-full rounded-[8px] border bg-white px-3 py-2 text-sm text-slate-900"
+                        inputMode="decimal"
+                        placeholder="100"
+                        value={component.fullScore ?? ""}
+                        onChange={(event) => {
+                          mutateStructure((draft) => {
+                            draft.components[componentIndex]!.fullScore =
+                              numberOrNull(event.target.value);
+                          });
+                        }}
+                      />
+                    </label>
+                    <label className="text-xs font-medium text-slate-700">
+                      总评权重（%）
+                      <input
+                        className="border-input mt-1 w-full rounded-[8px] border bg-white px-3 py-2 text-sm text-slate-900"
+                        inputMode="decimal"
+                        placeholder="例如：30"
+                        value={component.weight ?? ""}
+                        onChange={(event) => {
+                          mutateStructure((draft) => {
+                            draft.components[componentIndex]!.weight =
+                              numberOrNull(event.target.value);
+                          });
+                        }}
+                      />
+                    </label>
 
-          <div className="flex flex-wrap gap-3">
-            <button
-              className="rounded-md border px-4 py-2 text-sm font-medium disabled:opacity-50"
-              disabled={submitting}
-              onClick={() =>
-                void perform(
-                  () =>
-                    requestJson(
-                      `/api/teacher/courses/${courseId}/assessment-scheme`,
-                      {
-                        method: "PATCH",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({
-                          expectedRevisionNumber:
-                            workspace.draft!.revisionNumber,
-                          structure,
-                        }),
-                      },
-                    ),
-                  "考核方案审核修订已保存。",
-                )
-              }
-            >
-              保存审核修订
-            </button>
-            <button
-              className="rounded-md bg-emerald-700 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
-              disabled={submitting || !latestReview}
-              onClick={() => {
-                if (!latestReview) return;
-                void perform(
-                  () =>
-                    requestJson(
-                      `/api/teacher/courses/${courseId}/assessment-scheme/publish`,
-                      {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({
-                          reviewRevisionId: latestReview.id,
-                        }),
-                      },
-                    ),
-                  "正式考核方案已发布。",
-                );
-              }}
-            >
-              发布最新审核修订
-            </button>
+                    <label className="text-xs font-medium text-slate-700 md:col-span-2">
+                      成绩来源
+                      <select
+                        className="border-input mt-1 w-full rounded-[8px] border bg-white px-3 py-2 text-sm text-slate-900"
+                        value={component.sourceType ?? ""}
+                        onChange={(event) => {
+                          mutateStructure((draft) => {
+                            draft.components[componentIndex]!.sourceType =
+                              (event.target.value ||
+                                null) as typeof component.sourceType;
+                            draft.components[
+                              componentIndex
+                            ]!.assignmentAggregationConfirmed = false;
+                          });
+                        }}
+                      >
+                        <option value="">请选择成绩来源</option>
+                        {SOURCE_OPTIONS.filter(
+                          ([value]) =>
+                            structure.calculationMethod !==
+                              "FORWARD_DECOMPOSITION" || value === "MANUAL",
+                        ).map(([value, label]) => (
+                          <option key={value} value={value}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    {component.sourceType === "PLATFORM_ASSIGNMENT" &&
+                    [
+                      "REGULAR_PERFORMANCE",
+                      "COURSE_ASSIGNMENT",
+                      "COURSE_EXPERIMENT",
+                    ].includes(component.type) ? (
+                      <label className="flex items-start gap-2 rounded-[8px] border border-sky-100 bg-sky-50/50 p-2.5 text-xs text-slate-700 md:col-span-2">
+                        <input
+                          checked={
+                            component.assignmentAggregationConfirmed ?? false
+                          }
+                          className="mt-0.5 size-4 rounded border-slate-300 text-sky-700"
+                          onChange={(event) => {
+                            mutateStructure((draft) => {
+                              draft.components[
+                                componentIndex
+                              ]!.assignmentAggregationConfirmed =
+                                event.target.checked;
+                            });
+                          }}
+                          type="checkbox"
+                        />
+                        <span>
+                          经核对大纲，此项目完全由对应类别作业构成，各作业换算百分制后等权平均（含出勤等混合构成时请勿勾选）。
+                        </span>
+                      </label>
+                    ) : null}
+                  </div>
+
+                  <div className="rounded-[8px] border border-slate-100 bg-slate-50/60 p-3.5">
+                    <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-slate-700">
+                        各课程目标分配比例（%）
+                      </span>
+                      <span
+                        className={`font-mono text-xs font-semibold ${
+                          !component.enabled
+                            ? "text-slate-400"
+                            : componentState.mappingValid
+                              ? "text-emerald-700"
+                              : "text-amber-700"
+                        }`}
+                      >
+                        本项合计：{componentState.mappingTotal}% / 100%
+                      </span>
+                    </div>
+                    <div className="grid gap-3 md:grid-cols-3">
+                      {component.mappings.map((mapping, mappingIndex) => {
+                        const outcome = structure.outcomes.find(
+                          (item) => item.code === mapping.objectiveCode,
+                        );
+                        return (
+                          <label
+                            className="text-xs text-slate-700"
+                            key={mapping.objectiveCode}
+                          >
+                            <span className="line-clamp-1 font-medium">
+                              {outcome?.title ?? mapping.objectiveCode}
+                            </span>
+                            <input
+                              className="border-input mt-1 w-full rounded-[8px] border bg-white px-3 py-1.5 text-sm text-slate-900"
+                              inputMode="decimal"
+                              placeholder="0 ~ 100"
+                              value={mapping.allocationRate ?? ""}
+                              onChange={(event) => {
+                                mutateStructure((draft) => {
+                                  draft.components[componentIndex]!.mappings[
+                                    mappingIndex
+                                  ]!.allocationRate = numberOrNull(
+                                    event.target.value,
+                                  );
+                                });
+                              }}
+                            />
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </section>
       ) : (
-        <div className="rounded-xl border border-dashed bg-white p-8 text-center text-sm text-gray-500">
-          尚无考核方案草稿，请先从正式教学大纲生成。
+        <div className="bg-card rounded-[10px] border border-slate-200/90 p-6 shadow-[var(--shadow-card)]">
+          <EmptyState
+            compact
+            description={
+              hasPublishedSyllabus
+                ? "点击上方「生成考核方案草稿」，系统将自动从已发布的正式教学大纲中提取考核项目与课程目标。"
+                : "请先完成第 1 步「教学大纲」的解析与发布，随后即可回到这里生成考核方案草稿。"
+            }
+            icon={ClipboardCheck}
+            title="尚无考核方案草稿"
+          />
         </div>
       )}
 
-      <section className="rounded-xl border bg-white p-5">
-        <h2 className="font-semibold">正式版本历史</h2>
+      <section className="bg-card rounded-[10px] border border-slate-200/90 p-5 shadow-[var(--shadow-card)]">
+        <h2 className="text-base font-semibold text-slate-900">正式版本历史</h2>
         {workspace.history.length ? (
-          <div className="mt-3 divide-y text-sm">
+          <div className="mt-3 divide-y divide-slate-100 text-sm">
             {workspace.history.map((item) => (
               <div
-                className="flex flex-wrap justify-between gap-2 py-3"
+                className="flex flex-wrap items-center justify-between gap-2 py-3"
                 key={item.id}
               >
-                <span>版本 {item.versionNumber}</span>
-                <span
-                  className={
-                    item.isSourceOutdated
-                      ? "text-amber-700"
-                      : "text-emerald-700"
-                  }
-                >
-                  {item.isSourceOutdated ? "来源已过期" : "来源为当前正式大纲"}
+                <span className="font-medium text-slate-900">
+                  版本 v{item.versionNumber}
                 </span>
-                <span className="text-muted-foreground">
+                <StatusBadge
+                  tone={item.isSourceOutdated ? "warning" : "success"}
+                >
+                  {item.isSourceOutdated
+                    ? "来源大纲已更新"
+                    : "来自当前正式大纲"}
+                </StatusBadge>
+                <span className="text-muted-foreground text-xs">
                   {new Date(item.publishedAt).toLocaleString("zh-CN")}
                 </span>
               </div>
             ))}
           </div>
         ) : (
-          <p className="text-muted-foreground mt-3 text-sm">暂无正式版本。</p>
+          <p className="text-muted-foreground mt-2 text-sm">
+            暂无已发布的正式版本。
+          </p>
         )}
       </section>
+
+      {structure && workspace.draft && readiness ? (
+        <div className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-slate-200/90 bg-white/95 py-3 pr-16 pl-4 shadow-[0_10px_28px_-14px_rgba(15,23,42,0.22)] backdrop-blur">
+          <div className="min-w-0 flex-1 text-xs">
+            {readiness.ready ? (
+              <p className="flex items-center gap-1.5 font-medium text-emerald-700">
+                <CheckCircle2 className="size-4 shrink-0" />
+                所有发布项校验已通过（总权重 {readiness.totalWeight}%）
+                {dirty ? " · 有未保存修改" : ""}
+              </p>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2 font-medium text-amber-800">
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <AlertCircle className="size-4 shrink-0" />
+                  <span className="truncate">
+                    发布前需完善：{readiness.blockingItems[0]?.message}
+                  </span>
+                </span>
+                {readiness.blockingItems.length > 1 ? (
+                  <span className="shrink-0 text-amber-700/80">
+                    （共 {readiness.blockingItems.length} 项）
+                  </span>
+                ) : null}
+                {readiness.blockingItems[0] ? (
+                  <button
+                    className="inline-flex shrink-0 items-center gap-1 rounded-[6px] border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-900 transition-colors hover:bg-amber-100"
+                    onClick={() =>
+                      jumpToTarget(readiness.blockingItems[0]!.targetId)
+                    }
+                    type="button"
+                  >
+                    去定位
+                    <ArrowRight className="size-3" />
+                  </button>
+                ) : null}
+              </div>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              className="inline-flex items-center gap-1.5 rounded-[8px] border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50"
+              disabled={submitting || (!dirty && Boolean(latestReview))}
+              onClick={() => void saveDraft()}
+              type="button"
+            >
+              <Save className="size-4" />
+              保存审核修订
+            </button>
+            <button
+              className="inline-flex items-center gap-1.5 rounded-[8px] bg-sky-700 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-sky-800 disabled:opacity-50"
+              disabled={submitting}
+              onClick={() => setPublishDialogOpen(true)}
+              type="button"
+            >
+              <Send className="size-4" />
+              {needsSaveBeforePublish ? "保存并发布正式方案" : "发布正式方案"}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      <ConfirmDialog
+        busy={submitting}
+        busyLabel="正在重新生成…"
+        cancelLabel="保留当前草稿"
+        confirmLabel="确认重新生成"
+        onCancel={() => setRegenerateDialogOpen(false)}
+        onConfirm={() => void executeGenerate()}
+        open={regenerateDialogOpen}
+        title="确认从正式大纲重新生成？"
+        tone="warning"
+      >
+        <p>
+          重新生成会用当前正式教学大纲覆盖现有草稿中的未发布调整，是否继续？
+        </p>
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        busy={submitting}
+        busyLabel={
+          needsSaveBeforePublish ? "正在保存并发布…" : "正在发布考核方案…"
+        }
+        cancelLabel={readiness?.ready ? "返回继续核对" : "返回完善"}
+        confirmLabel={
+          needsSaveBeforePublish ? "确认已审核，保存并发布" : "确认发布"
+        }
+        hideConfirm={!readiness?.ready}
+        onCancel={() => setPublishDialogOpen(false)}
+        onConfirm={() => void executePublish()}
+        open={publishDialogOpen}
+        title={
+          !readiness?.ready
+            ? "发布前还需完善以下内容"
+            : needsSaveBeforePublish
+              ? "确认已完成审核并发布考核方案？"
+              : "确认发布考核方案？"
+        }
+        tone={!readiness?.ready || needsSaveBeforePublish ? "warning" : "info"}
+      >
+        {!readiness?.ready ? (
+          <ul className="space-y-2 text-sm text-amber-950">
+            {(readiness?.blockingItems ?? []).map((item) => (
+              <li
+                className="flex items-center justify-between gap-3 rounded-[8px] border border-amber-200/80 bg-amber-50/70 px-3 py-2 text-xs"
+                key={item.message}
+              >
+                <span>{item.message}</span>
+                <button
+                  className="inline-flex shrink-0 items-center gap-1 rounded-[6px] border border-amber-300 bg-white px-2.5 py-1 text-xs font-medium text-amber-900 transition-colors hover:bg-amber-50"
+                  onClick={() => jumpToTarget(item.targetId)}
+                  type="button"
+                >
+                  去完善
+                  <ArrowRight className="size-3" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <>
+            <p>
+              {needsSaveBeforePublish
+                ? "检测到您有尚未保存的修改。确认无误后，系统将自动保存并发布生效。"
+                : "当前考核方案已校验通过，发布后将作为本课程成绩核算依据。"}
+            </p>
+            <div className="flex flex-wrap gap-2 pt-1">
+              <span className="rounded-[6px] border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700">
+                已启用 {readiness.enabledCount} 个考核项
+              </span>
+              <span className="rounded-[6px] border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">
+                总评权重 {readiness.totalWeight}%
+              </span>
+            </div>
+          </>
+        )}
+      </ConfirmDialog>
+
+      <CourseSetupCompletionToast
+        description="考核权重与评分标准已正式生效，可供成绩台账自动汇总。接下来可完成最后一步「知识图谱」，或直接进入成绩台账。"
+        onClose={() => setPublishToastOpen(false)}
+        open={publishToastOpen}
+        primaryAction={{
+          label: "下一步：生成知识图谱",
+          href: `/teacher/courses/${courseId}/knowledge-graph`,
+        }}
+        progressPercent={75}
+        secondaryAction={{
+          label: "进入成绩台账",
+          href: `/teacher/courses/${courseId}/gradebook`,
+        }}
+        stepLabel="3 / 4"
+        title="正式考核方案已发布"
+      />
     </div>
   );
 }

@@ -2,15 +2,27 @@
 
 import {
   AlertCircle,
+  ArrowRight,
   CheckCircle2,
+  GitBranch,
   Plus,
   RefreshCw,
+  Save,
   Search,
+  Send,
+  Sparkles,
   Trash2,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CourseSetupCompletionToast } from "@/components/courses/course-setup-guide-controls";
 import { KnowledgeGraphDirectory } from "@/components/courses/knowledge-graph-directory";
 import { KnowledgePointQuestionPanel } from "@/components/courses/knowledge-point-question-panel";
+import { EmptyState } from "@/components/dashboard/empty-state";
+import { AutoResizeTextarea } from "@/components/ui/auto-resize-textarea";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { StatusBadge } from "@/components/ui/status-badge";
 import type { GraphQuestionCoverage } from "@/services/question-graph-bindings/types";
 import { KnowledgeGraphCanvas } from "@/components/courses/knowledge-graph-canvas";
 import { filterKnowledgeGraph } from "@/components/courses/knowledge-graph-filter";
@@ -120,11 +132,16 @@ export function KnowledgeGraphWorkspace({
   courseId: string;
   conceptId?: string;
 }) {
+  const router = useRouter();
   const [state, setState] = useState<State | null>(null);
   const [graph, setGraph] = useState<KnowledgeGraphStructure | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const dirtyRef = useRef(false);
+  useEffect(() => {
+    dirtyRef.current = dirty;
+  }, [dirty]);
   const [query, setQuery] = useState("");
   const [chapterKey, setChapterKey] = useState("ALL");
   const [nodeType, setNodeType] = useState<"ALL" | keyof typeof nodeTypeLabel>(
@@ -142,6 +159,13 @@ export function KnowledgeGraphWorkspace({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [warning, setWarning] = useState<string | null>(null);
+  const [publishedToastVersion, setPublishedToastVersion] = useState<
+    number | null
+  >(null);
+  const [publishDialogOpen, setPublishDialogOpen] = useState(false);
+  const [pendingRemoveEdgeKey, setPendingRemoveEdgeKey] = useState<
+    string | null
+  >(null);
   const [coverage, setCoverage] = useState<GraphQuestionCoverage | null>(null);
   const [coverageError, setCoverageError] = useState<string | null>(null);
   const [coverageLoading, setCoverageLoading] = useState(true);
@@ -169,21 +193,29 @@ export function KnowledgeGraphWorkspace({
     return () => controller.abort();
   }, [courseId, state?.published.current?.id, coverageRefresh]);
   const load = useCallback(
-    async (preserveNotice = false) => {
-      setLoading(true);
+    async (preserveNotice = false, options?: { silent?: boolean }) => {
+      const silent = Boolean(options?.silent);
+      if (!silent) setLoading(true);
       const result = await requestApi<State>(
         `/api/teacher/courses/${courseId}/knowledge-graph`,
       );
-      setLoading(false);
+      if (!silent) setLoading(false);
       if (!result.success) return setError(apiFailureMessage(result));
       setState(result.data);
-      setGraph(
-        structuredClone(
-          result.data.review?.structure ?? result.data.draft?.structure ?? null,
-        ),
+      const nextGraph = structuredClone(
+        result.data.review?.structure ?? result.data.draft?.structure ?? null,
       );
-      setSelectedKey(null);
-      setDirty(false);
+      if (!(silent && dirtyRef.current)) {
+        setGraph(nextGraph);
+        setSelectedKey((previous) =>
+          silent &&
+          previous &&
+          nextGraph?.nodes.some((node) => node.key === previous)
+            ? previous
+            : null,
+        );
+        setDirty(false);
+      }
       const presentation = presentKnowledgeGraphGeneration(result.data.draft);
       if (presentation.kind === "failed") {
         setNotice(null);
@@ -215,7 +247,10 @@ export function KnowledgeGraphWorkspace({
       state?.draft?.aiEnhancementStatus !== "PROCESSING"
     )
       return;
-    const timer = window.setInterval(() => void load(), 2000);
+    const timer = window.setInterval(
+      () => void load(false, { silent: true }),
+      2000,
+    );
     return () => window.clearInterval(timer);
   }, [state?.draft?.status, state?.draft?.aiEnhancementStatus, load]);
   useEffect(() => {
@@ -326,10 +361,13 @@ export function KnowledgeGraphWorkspace({
     );
     setNotice("知识图谱生成任务已提交，请稍候。");
   }
-  async function save() {
-    if (!graph || !state?.draft) return;
+  async function save(
+    reloadAfter = true,
+  ): Promise<{ id: string; revisionNumber: number } | null> {
+    if (!graph || !state?.draft) return null;
     setBusy(true);
-    const result = await requestApi<unknown>(
+    setError(null);
+    const result = await requestApi<{ id: string; revisionNumber: number }>(
       `/api/teacher/courses/${courseId}/knowledge-graph/drafts/${state.draft.id}/review`,
       {
         method: "PATCH",
@@ -341,42 +379,67 @@ export function KnowledgeGraphWorkspace({
       },
     );
     setBusy(false);
-    if (!result.success)
-      return setError(
+    if (!result.success) {
+      setError(
         result.status === 409
           ? `${apiFailureMessage(result)} 本地修改仍保留。`
           : apiFailureMessage(result),
       );
-    setNotice("知识图谱审核稿已保存。");
-    await load(true);
+      return null;
+    }
+    if (reloadAfter) {
+      setNotice("知识图谱审核草稿已保存。");
+      await load(true);
+    }
+    return result.data;
   }
   async function publish() {
-    if (
-      !state?.draft ||
-      !state.review ||
-      !state.sourceSyllabusStructureId ||
-      dirty ||
-      !window.confirm("发布后将生成新的不可变知识图谱版本，确认发布吗？")
-    )
-      return;
+    if (!state?.draft || !state.sourceSyllabusStructureId || !graph) return;
     setBusy(true);
     setError(null);
+    let publishPayload: {
+      reviewRevisionId: string;
+      expectedRevisionNumber: number;
+      publishedSyllabusStructureId: string;
+    };
+    if (dirty || !state.review) {
+      const saved = await save(false);
+      if (!saved) {
+        setBusy(false);
+        setPublishDialogOpen(false);
+        return;
+      }
+      publishPayload = {
+        reviewRevisionId: saved.id,
+        expectedRevisionNumber: saved.revisionNumber,
+        publishedSyllabusStructureId: state.sourceSyllabusStructureId,
+      };
+    } else {
+      publishPayload = {
+        reviewRevisionId: state.review.id,
+        expectedRevisionNumber: state.review.revisionNumber,
+        publishedSyllabusStructureId: state.sourceSyllabusStructureId,
+      };
+    }
     const result = await requestApi<{ versionNumber: number }>(
       `/api/teacher/courses/${courseId}/knowledge-graph/drafts/${state.draft.id}/publish`,
       {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          reviewRevisionId: state.review.id,
-          expectedRevisionNumber: state.review.revisionNumber,
-          publishedSyllabusStructureId: state.sourceSyllabusStructureId,
-        }),
+        body: JSON.stringify(publishPayload),
       },
     );
     setBusy(false);
-    if (!result.success) return setError(apiFailureMessage(result));
+    setPublishDialogOpen(false);
+    if (!result.success) {
+      setError(apiFailureMessage(result));
+      await load(true);
+      return;
+    }
     setNotice(`知识图谱第 ${result.data.versionNumber} 版已发布。`);
+    setPublishedToastVersion(result.data.versionNumber);
     await load(true);
+    router.refresh();
   }
   async function retryAiEnhancement() {
     if (!state?.draft || state.draft.aiEnhancementStatus !== "FAILED") return;
@@ -490,7 +553,11 @@ export function KnowledgeGraphWorkspace({
     setNotice(null);
   }
   function removeEdge(key: string) {
-    if (!window.confirm("确认从当前审核稿中移除这条关系吗？")) return;
+    setPendingRemoveEdgeKey(key);
+  }
+  function confirmRemoveEdge() {
+    if (!pendingRemoveEdgeKey) return;
+    const key = pendingRemoveEdgeKey;
     setGraph((value) =>
       value
         ? { ...value, edges: value.edges.filter((edge) => edge.key !== key) }
@@ -498,6 +565,7 @@ export function KnowledgeGraphWorkspace({
     );
     setDirty(true);
     setNotice(null);
+    setPendingRemoveEdgeKey(null);
   }
   const handleSelectNode = useCallback(
     (key: string) => {
@@ -556,60 +624,95 @@ export function KnowledgeGraphWorkspace({
     );
   }
   return (
-    <section className="space-y-5" aria-live="polite">
-      <div className="rounded-xl border bg-white p-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 className="font-semibold">正式大纲驱动的课程知识图谱</h2>
-            <p className="mt-1 text-sm text-gray-500">
-              按章节浏览中文知识点，查看教学重点、来源与关联题目。
+    <section className="space-y-5 pb-20" aria-live="polite">
+      <div className="bg-card rounded-[10px] border border-slate-200/90 p-5 shadow-[var(--shadow-card)]">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-base font-semibold text-slate-900">
+                正式大纲驱动的课程知识图谱
+              </h2>
+              {state?.published.current ? (
+                state.published.current.isSourceCurrent ? (
+                  <StatusBadge tone="success">
+                    已发布 v{state.published.current.versionNumber}
+                  </StatusBadge>
+                ) : (
+                  <StatusBadge tone="warning">来源大纲已更新</StatusBadge>
+                )
+              ) : (
+                <StatusBadge tone="neutral">未发布</StatusBadge>
+              )}
+            </div>
+            <p className="text-muted-foreground text-xs">
+              按章节浏览中文知识点，查看教学重点、来源与关联题目；点击节点可在右侧面板直接审核属性。
             </p>
           </div>
-          <button
-            className="rounded-md bg-sky-700 px-4 py-2 text-sm text-white disabled:opacity-50"
-            disabled={
-              busy ||
-              !state?.sourceSyllabusStructureId ||
-              state?.draft?.status === "SUCCEEDED"
-            }
-            onClick={() => void generate()}
-          >
-            {busy ? "处理中..." : "生成基础草稿"}
-          </button>
+          {!state?.sourceSyllabusStructureId && !loading ? (
+            <Link
+              className="inline-flex items-center gap-1.5 rounded-[8px] bg-sky-700 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-sky-800"
+              href={`/teacher/courses/${courseId}/syllabus`}
+            >
+              前往发布教学大纲
+              <ArrowRight className="size-4" />
+            </Link>
+          ) : (
+            <button
+              className="inline-flex items-center gap-1.5 rounded-[8px] bg-sky-700 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-sky-800 disabled:opacity-50"
+              disabled={
+                busy ||
+                !state?.sourceSyllabusStructureId ||
+                state?.draft?.status === "SUCCEEDED"
+              }
+              onClick={() => void generate()}
+              type="button"
+            >
+              <Sparkles className="size-4" />
+              {busy
+                ? "处理中..."
+                : state?.draft?.status === "SUCCEEDED"
+                  ? "当前大纲草稿已就绪"
+                  : "生成基础草稿"}
+            </button>
+          )}
         </div>
         {!state?.sourceSyllabusStructureId && !loading ? (
-          <p className="mt-4 rounded bg-amber-50 p-3 text-sm text-amber-800">
-            请先审核并发布正式教学大纲结构。
+          <p className="mt-4 flex items-center gap-2 rounded-[8px] border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-sm text-amber-900">
+            <AlertCircle className="size-4 shrink-0 text-amber-700" />
+            请先审核并发布正式教学大纲结构，随后即可基于正式大纲生成知识图谱。
           </p>
         ) : null}
         {state?.published.current &&
         !state.published.current.isSourceCurrent ? (
-          <p className="mt-4 flex gap-2 rounded bg-amber-50 p-3 text-sm text-amber-800">
-            <AlertCircle className="h-4 w-4" />
+          <p className="mt-4 flex items-center gap-2 rounded-[8px] border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-sm text-amber-900">
+            <AlertCircle className="size-4 shrink-0 text-amber-700" />
             当前正式图谱来自旧正式大纲，请重新生成、审核并发布。
           </p>
         ) : null}
         {state?.draft?.status === "PENDING" ||
         state?.draft?.status === "PROCESSING" ||
         state?.draft?.status === "RUNNING" ? (
-          <p className="mt-4 flex gap-2 rounded bg-blue-50 p-3 text-sm text-blue-700">
-            <RefreshCw className="h-4 w-4 animate-spin" />
+          <p className="mt-4 flex items-center gap-2 rounded-[8px] border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-sm text-sky-800">
+            <RefreshCw className="size-4 shrink-0 animate-spin" />
             知识图谱生成中，进度 {state.draft.progress}%
           </p>
         ) : null}
       </div>
       {loading ? (
-        <p className="rounded-xl border border-dashed p-5 text-sm text-gray-500">
-          正在读取图谱状态...
+        <p className="bg-card rounded-[10px] border border-dashed border-slate-200 p-5 text-sm text-slate-500">
+          <RefreshCw className="mr-2 inline size-4 animate-spin text-sky-600" />
+          正在读取图谱状态…
         </p>
       ) : null}
       {coverageLoading ? (
-        <p className="text-sm text-gray-500">正在读取正式图谱的题库覆盖情况…</p>
+        <p className="text-xs text-slate-500">
+          正在读取正式图谱的题库覆盖情况…
+        </p>
       ) : null}
       {coverageError ? (
         <p
           role="alert"
-          className="rounded border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+          className="rounded-[8px] border border-red-200 bg-red-50 p-3 text-sm text-red-700"
         >
           {coverageError}{" "}
           <button type="button" className="underline" onClick={refreshCoverage}>
@@ -618,10 +721,12 @@ export function KnowledgeGraphWorkspace({
         </p>
       ) : null}
       {coverage?.graphVersionId ? (
-        <div className="rounded-xl border bg-white p-4">
+        <div className="bg-card rounded-[10px] border border-slate-200/90 p-4 shadow-[var(--shadow-card)]">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-semibold">正式图谱题库覆盖</h3>
-            <span className="text-sm text-gray-500">
+            <h3 className="text-sm font-semibold text-slate-900">
+              正式图谱题库覆盖
+            </h3>
+            <span className="text-xs font-medium text-slate-600">
               v{coverage.versionNumber} ·{" "}
               {coverage.points.length - uncoveredPoints.length} /{" "}
               {coverage.points.length} 个知识点已有题目
@@ -629,18 +734,18 @@ export function KnowledgeGraphWorkspace({
           </div>
           <div className="mt-2 h-2 overflow-hidden rounded-full bg-sky-100/70">
             <div
-              className="h-full bg-emerald-500"
+              className="h-full bg-emerald-500 transition-[width] duration-300"
               style={{
                 width: `${coverage.points.length ? ((coverage.points.length - uncoveredPoints.length) / coverage.points.length) * 100 : 0}%`,
               }}
             />
           </div>
-          <p className="mt-2 text-xs text-gray-500">
+          <p className="mt-2 text-xs text-slate-500">
             统计您可管理的题目。草稿、已停用题目仍可维护关联，是否用于作业和推荐由原有规则控制。
           </p>
           {uncoveredPoints.length ? (
             <details className="mt-3">
-              <summary className="cursor-pointer text-sm text-amber-800">
+              <summary className="cursor-pointer text-xs font-medium text-amber-800">
                 待补充题目的知识点（{uncoveredPoints.length}）
               </summary>
               <div className="mt-2 flex max-h-40 flex-wrap gap-2 overflow-auto">
@@ -653,7 +758,7 @@ export function KnowledgeGraphWorkspace({
                       key={point.conceptId}
                       type="button"
                       disabled={!node}
-                      className="rounded border px-2 py-1 text-xs text-sky-800 disabled:text-gray-400"
+                      className="rounded-[6px] border border-slate-200 bg-white px-2.5 py-1 text-xs text-sky-800 transition-colors hover:border-sky-300 hover:bg-sky-50 disabled:text-slate-400"
                       title={
                         node
                           ? "定位知识点并关联题目"
@@ -671,17 +776,15 @@ export function KnowledgeGraphWorkspace({
             </details>
           ) : null}
         </div>
-      ) : !coverageLoading && !coverageError ? (
-        <p className="rounded border border-sky-200 bg-sky-50 p-3 text-sm text-sky-800">
-          图谱审核发布后，即可为知识点关联题目并查看题库覆盖情况。
-        </p>
       ) : null}
       {graph ? (
-        <div className="rounded-xl border bg-white p-5">
+        <div className="bg-card rounded-[10px] border border-slate-200/90 p-5 shadow-[var(--shadow-card)]">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 className="font-semibold">图谱审核</h3>
-              <p className="text-sm text-gray-500">
+              <h3 className="text-base font-semibold text-slate-900">
+                图谱审核工作台
+              </h3>
+              <p className="text-muted-foreground text-xs">
                 当前显示 {nodes.length} 个节点 · {edges.length} 条关系（共{" "}
                 {graph.nodes.length} 个节点 · {graph.edges.length} 条关系）
               </p>
@@ -689,7 +792,7 @@ export function KnowledgeGraphWorkspace({
             <div className="flex flex-wrap gap-2">
               <select
                 aria-label="按章节筛选"
-                className="max-w-64 rounded-md border px-3 py-2 text-sm"
+                className="border-input max-w-64 rounded-[8px] border bg-white px-3 py-2 text-sm"
                 value={chapterKey}
                 onChange={(event) => {
                   setChapterKey(event.target.value);
@@ -703,8 +806,8 @@ export function KnowledgeGraphWorkspace({
                   </option>
                 ))}
               </select>
-              <label className="flex items-center gap-2 rounded-md border px-3 py-2">
-                <Search className="h-4 w-4" />
+              <label className="border-input flex items-center gap-2 rounded-[8px] border bg-white px-3 py-2 text-sm">
+                <Search className="size-4 text-slate-400" />
                 <input
                   className="outline-none"
                   placeholder="搜索编码或名称"
@@ -717,8 +820,8 @@ export function KnowledgeGraphWorkspace({
               </label>
             </div>
           </div>
-          <details className="mt-3 rounded-lg border p-3 text-sm">
-            <summary className="cursor-pointer text-slate-600">
+          <details className="mt-3 rounded-[8px] border border-slate-200/80 bg-slate-50/50 p-3 text-sm">
+            <summary className="cursor-pointer text-xs font-medium text-slate-600">
               更多筛选 · 节点与关系
             </summary>
             <div className="mt-3 flex flex-wrap gap-3">
@@ -731,7 +834,7 @@ export function KnowledgeGraphWorkspace({
                   );
                   setSelectedKey(null);
                 }}
-                className="rounded-md border p-2"
+                className="border-input rounded-[8px] border bg-white px-3 py-1.5 text-sm"
               >
                 <option value="ALL">全部节点类型</option>
                 {Object.entries(nodeTypeLabel).map(([value, label]) => (
@@ -748,7 +851,7 @@ export function KnowledgeGraphWorkspace({
                     event.target.value as "ALL" | keyof typeof edgeTypeLabel,
                   )
                 }
-                className="rounded-md border p-2"
+                className="border-input rounded-[8px] border bg-white px-3 py-1.5 text-sm"
               >
                 <option value="ALL">全部关系类型</option>
                 {Object.entries(edgeTypeLabel).map(([value, label]) => (
@@ -759,9 +862,9 @@ export function KnowledgeGraphWorkspace({
               </select>
             </div>
           </details>
-          <div className="mt-4 grid min-w-0 items-start gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
+          <div className="mt-4 grid min-w-0 items-start gap-4 lg:grid-cols-[15rem_minmax(0,1fr)] xl:grid-cols-[15rem_minmax(0,1fr)_21rem]">
             <aside
-              className="min-w-0 rounded-xl border border-slate-200 bg-white"
+              className="min-w-0 rounded-[10px] border border-slate-200 bg-white"
               aria-label="章节与知识点目录"
             >
               <KnowledgeGraphDirectory
@@ -783,8 +886,21 @@ export function KnowledgeGraphWorkspace({
                 selectedKey={selectedKey}
               />
             </div>
-            <aside className="min-w-0 rounded-2xl border bg-white p-4 shadow-sm lg:col-span-2">
-              <h4 className="font-medium">节点详情与审核</h4>
+            <aside className="min-w-0 rounded-[10px] border border-slate-200/90 bg-slate-50/40 p-4 lg:col-span-2 xl:sticky xl:top-4 xl:col-span-1 xl:max-h-[calc(100vh-7rem)] xl:overflow-y-auto">
+              <div className="flex items-center justify-between gap-2 border-b border-slate-200/70 pb-2.5">
+                <h4 className="text-sm font-semibold text-slate-900">
+                  节点详情与审核
+                </h4>
+                {selectedNode ? (
+                  <button
+                    className="text-xs text-slate-500 hover:text-slate-800"
+                    onClick={() => setSelectedKey(null)}
+                    type="button"
+                  >
+                    取消选中
+                  </button>
+                ) : null}
+              </div>
               {selectedNode ? (
                 <div className="mt-3 space-y-3 text-sm">
                   <div className="grid grid-cols-2 gap-2">
@@ -820,8 +936,9 @@ export function KnowledgeGraphWorkspace({
                   </label>
                   <label className="block space-y-1">
                     <span className="text-xs text-gray-500">说明</span>
-                    <textarea
-                      className="min-h-24 w-full rounded border px-2 py-1.5"
+                    <AutoResizeTextarea
+                      className="min-h-28 w-full rounded-[8px] border border-slate-200 bg-white px-2.5 py-2 text-sm leading-6"
+                      minRows={3}
                       value={selectedNode.description ?? ""}
                       onChange={(event) =>
                         updateSelectedNode((node) => ({
@@ -1007,46 +1124,59 @@ export function KnowledgeGraphWorkspace({
                 添加关系
               </button>
             </div>
-            <div className="mt-4 max-h-80 space-y-2 overflow-auto">
-              {graph.edges.map((edge) => (
-                <div
-                  className="grid items-center gap-2 rounded bg-sky-50/60 p-3 text-sm md:grid-cols-[90px_1fr_1fr_1fr_auto]"
-                  key={edge.key}
-                >
-                  <span>{edgeTypeLabel[edge.type]}</span>
-                  <span className="truncate">
-                    {graph.nodes.find((node) => node.key === edge.from)?.name ??
-                      edge.from}
-                  </span>
-                  <span className="truncate">
-                    {graph.nodes.find((node) => node.key === edge.to)?.name ??
-                      edge.to}
-                  </span>
-                  <input
-                    aria-label="关系说明"
-                    className="rounded border bg-white px-2 py-1"
-                    placeholder="补充关系说明"
-                    value={edge.description ?? ""}
-                    onChange={(event) =>
-                      updateEdgeDescription(edge.key, event.target.value)
-                    }
-                  />
-                  <button
-                    aria-label="移除关系"
-                    className="rounded border p-1.5 text-red-600 disabled:opacity-30"
-                    disabled={edge.type === "CONTAINS"}
-                    onClick={() => removeEdge(edge.key)}
-                    title={
-                      edge.type === "CONTAINS"
-                        ? "包含关系用于维持图谱层级，不能直接移除"
-                        : "移除关系"
-                    }
-                    type="button"
+            <div className="mt-4 overflow-hidden rounded-[8px] border border-slate-200/90">
+              <div className="hidden grid-cols-[90px_1fr_1fr_1fr_44px] gap-2 border-b border-slate-200/80 bg-slate-50/80 px-3 py-2 text-xs font-semibold text-slate-600 md:grid">
+                <span>关系类型</span>
+                <span>起点知识点</span>
+                <span>终点知识点</span>
+                <span>关系说明</span>
+                <span className="text-center">操作</span>
+              </div>
+              <div className="max-h-80 divide-y divide-slate-100 overflow-auto bg-white">
+                {graph.edges.map((edge) => (
+                  <div
+                    className="grid items-center gap-2 p-3 text-sm md:grid-cols-[90px_1fr_1fr_1fr_44px]"
+                    key={edge.key}
                   >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-              ))}
+                    <span className="inline-flex w-fit rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
+                      {edgeTypeLabel[edge.type]}
+                    </span>
+                    <span className="truncate text-slate-800">
+                      {graph.nodes.find((node) => node.key === edge.from)
+                        ?.name ?? edge.from}
+                    </span>
+                    <span className="truncate text-slate-800">
+                      {graph.nodes.find((node) => node.key === edge.to)?.name ??
+                        edge.to}
+                    </span>
+                    <input
+                      aria-label="关系说明"
+                      className="rounded-[6px] border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                      placeholder="补充关系说明"
+                      value={edge.description ?? ""}
+                      onChange={(event) =>
+                        updateEdgeDescription(edge.key, event.target.value)
+                      }
+                    />
+                    <div className="flex justify-center">
+                      <button
+                        aria-label="移除关系"
+                        className="rounded-[6px] border border-slate-200 p-1.5 text-red-600 transition-colors hover:bg-red-50 disabled:opacity-30"
+                        disabled={edge.type === "CONTAINS"}
+                        onClick={() => removeEdge(edge.key)}
+                        title={
+                          edge.type === "CONTAINS"
+                            ? "包含关系用于维持图谱层级，不能直接移除"
+                            : "移除关系"
+                        }
+                        type="button"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
           </details>
           {pendingDiff ? (
@@ -1060,80 +1190,183 @@ export function KnowledgeGraphWorkspace({
               </p>
             </div>
           ) : null}
-          <div className="mt-5 flex flex-wrap items-center gap-3">
-            <button
-              className="rounded-md border px-4 py-2 text-sm disabled:opacity-50"
-              disabled={busy || (!dirty && Boolean(state?.review))}
-              onClick={() => void save()}
-            >
-              保存审核稿
-            </button>
-            <button
-              className="rounded-md bg-sky-700 px-4 py-2 text-sm text-white disabled:opacity-50"
-              disabled={busy || dirty || !state?.review}
-              onClick={() => void publish()}
-            >
-              发布知识图谱
-            </button>
-            {state?.draft?.aiEnhancementStatus === "FAILED" ? (
+          <div className="sticky bottom-3 z-20 mt-5 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-slate-200/90 bg-white/95 py-3 pr-16 pl-4 shadow-[0_10px_28px_-14px_rgba(15,23,42,0.22)] backdrop-blur">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              {dirty ? (
+                <span className="font-medium text-amber-800">
+                  有未保存修改 · 可直接点击发布，系统将提示自动保存
+                </span>
+              ) : !state?.review ? (
+                <span className="font-medium text-slate-600">
+                  核对节点与关系后，可直接点击发布（系统将自动保存审核草稿）
+                </span>
+              ) : (
+                <span className="font-medium text-sky-800">
+                  审核草稿 v{state.review.revisionNumber}{" "}
+                  已就绪，随时可发布为正式知识图谱
+                </span>
+              )}
+              {state?.draft?.aiEnhancementStatus === "PROCESSING" ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-amber-700">
+                  <RefreshCw className="size-3.5 animate-spin" />
+                  正在重试 AI 增强
+                </span>
+              ) : null}
+            </div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              {state?.draft?.aiEnhancementStatus === "FAILED" ? (
+                <button
+                  className="inline-flex items-center gap-1.5 rounded-[8px] border border-amber-300 bg-amber-50/70 px-3.5 py-2 text-sm font-medium text-amber-800 transition-colors hover:bg-amber-100/70 disabled:opacity-50"
+                  disabled={busy}
+                  onClick={() => void retryAiEnhancement()}
+                  type="button"
+                >
+                  <RefreshCw className="size-4" />
+                  重试 AI 增强
+                </button>
+              ) : null}
               <button
-                className="rounded-md border border-amber-300 px-4 py-2 text-sm text-amber-800 disabled:opacity-50"
-                disabled={busy}
-                onClick={() => void retryAiEnhancement()}
+                className="inline-flex items-center gap-1.5 rounded-[8px] border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50"
+                disabled={busy || (!dirty && Boolean(state?.review))}
+                onClick={() => void save()}
+                type="button"
               >
-                重试 AI 增强
+                <Save className="size-4" />
+                保存审核稿
               </button>
-            ) : null}
-            {state?.draft?.aiEnhancementStatus === "PROCESSING" ? (
-              <span className="flex items-center gap-1 text-sm text-amber-700">
-                <RefreshCw className="h-4 w-4 animate-spin" />
-                正在重试 AI 增强
-              </span>
-            ) : null}
-            {dirty ? (
-              <span className="text-sm text-amber-700">有未保存修改</span>
-            ) : null}
+              <button
+                className="inline-flex items-center gap-1.5 rounded-[8px] bg-sky-700 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-sky-800 disabled:opacity-50"
+                disabled={busy}
+                onClick={() => setPublishDialogOpen(true)}
+                type="button"
+              >
+                <Send className="size-4" />
+                发布知识图谱
+              </button>
+            </div>
           </div>
         </div>
       ) : !loading &&
         state?.draft?.status !== "PENDING" &&
         state?.draft?.status !== "PROCESSING" &&
         state?.draft?.status !== "RUNNING" ? (
-        <p className="rounded-xl border border-dashed p-5 text-sm text-gray-500">
-          尚无知识图谱草稿。
-        </p>
+        <div className="bg-card rounded-[10px] border border-slate-200/90 p-6 shadow-[var(--shadow-card)]">
+          <EmptyState
+            compact
+            description={
+              state?.sourceSyllabusStructureId
+                ? "点击上方「生成基础草稿」，系统将从已发布的正式教学大纲中自动构建章节与知识点图谱。"
+                : "请先完成第 1 步「教学大纲」的解析与发布，再回到此处生成知识图谱。"
+            }
+            icon={GitBranch}
+            title="尚无知识图谱草稿"
+          />
+        </div>
       ) : null}
       {state?.published.history.length ? (
-        <details className="rounded-xl border bg-white p-5">
-          <summary className="cursor-pointer font-medium">正式版本历史</summary>
-          <ul className="mt-3 space-y-1 text-sm">
+        <details className="bg-card rounded-[10px] border border-slate-200/90 p-5 shadow-[var(--shadow-card)]">
+          <summary className="cursor-pointer text-sm font-semibold text-slate-900">
+            正式版本历史（{state.published.history.length}）
+          </summary>
+          <ul className="mt-3 space-y-1.5 text-sm">
             {state.published.history.map((item) => (
-              <li key={item.id}>
-                正式 v{item.versionNumber} ·{" "}
-                {item.isSourceCurrent ? "当前大纲" : "历史大纲"}
+              <li className="flex items-center gap-2" key={item.id}>
+                <span className="font-medium text-slate-800">
+                  正式 v{item.versionNumber}
+                </span>
+                <StatusBadge
+                  tone={item.isSourceCurrent ? "success" : "warning"}
+                >
+                  {item.isSourceCurrent ? "当前大纲" : "历史大纲"}
+                </StatusBadge>
               </li>
             ))}
           </ul>
         </details>
       ) : null}
       {notice && !error ? (
-        <p className="flex gap-2 rounded bg-emerald-50 p-3 text-sm text-emerald-700">
-          <CheckCircle2 className="h-4 w-4" />
+        <p className="flex items-center gap-2 rounded-[8px] border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-800">
+          <CheckCircle2 className="size-4 shrink-0 text-emerald-600" />
           {notice}
         </p>
       ) : null}
       {warning && !error ? (
-        <p className="flex gap-2 rounded bg-amber-50 p-3 text-sm text-amber-800">
-          <AlertCircle className="h-4 w-4" />
+        <p className="flex items-center gap-2 rounded-[8px] border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-800">
+          <AlertCircle className="size-4 shrink-0" />
           {warning}
         </p>
       ) : null}
       {error ? (
-        <p className="flex gap-2 rounded bg-red-50 p-3 text-sm text-red-700">
-          <AlertCircle className="h-4 w-4" />
+        <p className="flex items-center gap-2 rounded-[8px] border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
+          <AlertCircle className="size-4 shrink-0" />
           {error}
         </p>
       ) : null}
+      <ConfirmDialog
+        busy={busy}
+        busyLabel={
+          dirty || !state?.review ? "正在保存并发布…" : "正在发布知识图谱…"
+        }
+        cancelLabel="返回继续核对"
+        confirmLabel={
+          dirty || !state?.review ? "确认已审核，保存并发布" : "确认发布"
+        }
+        onCancel={() => setPublishDialogOpen(false)}
+        onConfirm={() => void publish()}
+        open={publishDialogOpen}
+        title={
+          dirty || !state?.review
+            ? "确认已完成审核并发布知识图谱？"
+            : "确认发布知识图谱？"
+        }
+        tone={dirty || !state?.review ? "warning" : "info"}
+      >
+        <p>
+          {dirty || !state?.review
+            ? "检测到尚未保存的审核内容。确认无误后，系统将自动保存并发布为正式知识图谱。"
+            : "当前审核草稿已保存，发布后将供题目关联、学情画像与学生练习使用。"}
+        </p>
+        {graph ? (
+          <div className="flex flex-wrap gap-2 pt-1">
+            <span className="rounded-[6px] border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700">
+              {graph.nodes.length} 个节点
+            </span>
+            <span className="rounded-[6px] border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700">
+              {graph.edges.length} 条关系
+            </span>
+          </div>
+        ) : null}
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        busy={false}
+        cancelLabel="取消"
+        confirmLabel="确认移除"
+        onCancel={() => setPendingRemoveEdgeKey(null)}
+        onConfirm={confirmRemoveEdge}
+        open={pendingRemoveEdgeKey !== null}
+        title="确认移除这条知识点关系？"
+        tone="danger"
+      >
+        <p>移除后将从当前审核草稿中删除该关系，保存或发布后生效。</p>
+      </ConfirmDialog>
+
+      <CourseSetupCompletionToast
+        description="正式知识图谱已生效，四步课程基础建设已全部齐备。现在可返回课程工作区开展教学，或前往批量关联题目。"
+        onClose={() => setPublishedToastVersion(null)}
+        open={publishedToastVersion !== null}
+        primaryAction={{
+          label: "返回课程工作区",
+          href: `/teacher/courses/${courseId}`,
+        }}
+        progressPercent={100}
+        secondaryAction={{
+          label: "批量关联题目",
+          href: `/teacher/courses/${courseId}/question-mapping`,
+        }}
+        stepLabel="4 / 4"
+        title={`知识图谱 v${publishedToastVersion ?? 1} 已发布`}
+      />
     </section>
   );
 }

@@ -169,6 +169,10 @@ export const assignmentListQuerySchema = z
     sort: z
       .enum(["CREATED_DESC", "PUBLISHED_DESC", "DUE_ASC", "DUE_DESC"])
       .default("CREATED_DESC"),
+    pendingOnly: z.preprocess(
+      (value) => value === "1" || value === "true" || value === true,
+      z.boolean(),
+    ),
   })
   .transform((query) => ({
     ...query,

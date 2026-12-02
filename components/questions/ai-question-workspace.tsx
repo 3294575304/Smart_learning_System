@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
 import { requestQuestionApi } from "@/components/questions/request-api";
+import { FileDropzone } from "@/components/ui/file-dropzone";
 import { QUESTION_TYPE_LABELS } from "@/services/questions/constants";
 import type { QuestionUpsertData } from "@/services/questions/schemas";
 import type { ProgrammingConfigRevisionInput } from "@/services/programming-questions/schemas";
@@ -470,18 +471,21 @@ export function AIQuestionWorkspace({
             </label>
           ) : null}
           {mode === "FILE" ? (
-            <label className="mt-4 block space-y-1 text-sm">
-              上传课程资料（PDF、DOCX、DOC、TXT，最多 20 MB）
-              <input
-                className="block w-full rounded-lg border p-2"
-                type="file"
-                accept=".pdf,.docx,.doc,.txt"
-                onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-              />
-              <span className="block text-xs text-slate-500">
-                仅本次任务使用；原文件私有保存，结束 30 天后清理。
+            <div className="mt-4 space-y-1.5 text-sm">
+              <span className="font-medium">
+                上传课程资料（PDF、DOCX、DOC、TXT，最多 20 MB）
               </span>
-            </label>
+              <FileDropzone
+                accept=".pdf,.docx,.doc,.txt"
+                ariaLabel="上传课程资料"
+                buttonLabel="选择课程资料"
+                compact
+                description="仅本次任务使用；原文件私有保存，结束 30 天后清理。"
+                onFilesSelected={(files) => setFile(files[0] ?? null)}
+                selectedSummary={file?.name ?? null}
+                title="将课程资料拖拽到此处，或点击选择文件"
+              />
+            </div>
           ) : null}
           <fieldset className="mt-5">
             <legend className="text-sm font-medium">

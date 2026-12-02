@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/dashboard/page-header";
 import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
 import { Role } from "@prisma/client";
 import Link from "next/link";
@@ -70,16 +71,14 @@ export default async function QuestionMappingPage({
       );
     }
     return (
-      <section className="space-y-6">
-        <header>
-          <TeacherBackLink href={backHref}>{backLabel}</TeacherBackLink>
-          <h1 className="mt-3 text-2xl font-semibold">
-            {result.course.name} · 一键关联绑定题目
-          </h1>
-          <p className="text-muted-foreground mt-2 text-sm">
-            为未绑定题目匹配课程知识点。逐题选择“仅关联最合适的”或“关联所有匹配项”，预览后由教师确认；已有人工绑定不会被覆盖。
-          </p>
-        </header>
+      <section className="w-full min-w-0 space-y-5">
+        <PageHeader
+          actions={
+            <TeacherBackLink href={backHref}>{backLabel}</TeacherBackLink>
+          }
+          description="为未绑定题目匹配课程知识点。逐题选择“仅关联最合适的”或“关联所有匹配项”，预览后由教师确认；已有人工绑定不会被覆盖。"
+          title={`${result.course.name} · 一键关联绑定题目`}
+        />
         <BatchMappingPanel
           courseId={path.data.courseId}
           totalQuestions={result.total}
