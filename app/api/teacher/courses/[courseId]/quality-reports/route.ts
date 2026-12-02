@@ -48,42 +48,77 @@ export async function POST(request: Request, context: Context) {
     const contentType = request.headers.get("content-type") ?? "";
     let queued;
     if (contentType.includes("multipart/form-data")) {
+      if (Number(request.headers.get("content-length") ?? 0) > 22 * 1024 * 1024)
+        return apiError("上传文件总大小超过 22 MB。", 413);
       const form = await request.formData();
       const file = form.get("file");
-      let templateMappings: unknown;
-      try {
-        templateMappings = form.has("templateMappings")
-          ? JSON.parse(String(form.get("templateMappings")))
-          : undefined;
-      } catch {
-        return apiError("模板字段对应关系格式无效，请重新确认。", 400);
+      const survey = form.get("survey");
+      if (form.has("input")) {
+        let input: unknown;
+        try {
+          input = JSON.parse(String(form.get("input")));
+        } catch {
+          return apiError("报告设置格式无效。", 400);
+        }
+        if (
+          input &&
+          typeof input === "object" &&
+          "sourceType" in input &&
+          input.sourceType === "PLATFORM"
+        ) {
+          queued = await queuePlatformQualityReport(
+            teacher.id,
+            courseId.data,
+            input,
+            requestContext,
+            survey instanceof File ? survey : null,
+          );
+        } else {
+          queued = await queueUploadedQualityReport(
+            teacher.id,
+            courseId.data,
+            input,
+            file instanceof File ? file : null,
+            requestContext,
+            survey instanceof File ? survey : null,
+          );
+        }
+      } else {
+        let templateMappings: unknown;
+        try {
+          templateMappings = form.has("templateMappings")
+            ? JSON.parse(String(form.get("templateMappings")))
+            : undefined;
+        } catch {
+          return apiError("模板字段对应关系格式无效，请重新确认。", 400);
+        }
+        queued = await queueUploadedQualityReport(
+          teacher.id,
+          courseId.data,
+          {
+            sourceType: "UPLOAD",
+            classroomId: String(form.get("classroomId") ?? "") || undefined,
+            courseNature: String(form.get("courseNature") ?? ""),
+            credits: String(form.get("credits") ?? "0"),
+            majorClass: String(form.get("majorClass") ?? ""),
+            college: String(form.get("college") ?? ""),
+            major: String(form.get("major") ?? ""),
+            teachingMethodDetails: String(
+              form.get("teachingMethodDetails") ?? "",
+            ),
+            scoringCriteria: String(form.get("scoringCriteria") ?? ""),
+            templateFileVersionId:
+              String(form.get("templateFileVersionId") ?? "") || undefined,
+            templateMappingConfirmed: form.has("templateMappingConfirmed")
+              ? form.get("templateMappingConfirmed") === "true"
+              : undefined,
+            templateMappings,
+            regenerate: form.get("regenerate") === "true",
+          },
+          file instanceof File ? file : null,
+          requestContext,
+        );
       }
-      queued = await queueUploadedQualityReport(
-        teacher.id,
-        courseId.data,
-        {
-          sourceType: "UPLOAD",
-          classroomId: String(form.get("classroomId") ?? "") || undefined,
-          courseNature: String(form.get("courseNature") ?? ""),
-          credits: String(form.get("credits") ?? "0"),
-          majorClass: String(form.get("majorClass") ?? ""),
-          college: String(form.get("college") ?? ""),
-          major: String(form.get("major") ?? ""),
-          teachingMethodDetails: String(
-            form.get("teachingMethodDetails") ?? "",
-          ),
-          scoringCriteria: String(form.get("scoringCriteria") ?? ""),
-          templateFileVersionId:
-            String(form.get("templateFileVersionId") ?? "") || undefined,
-          templateMappingConfirmed: form.has("templateMappingConfirmed")
-            ? form.get("templateMappingConfirmed") === "true"
-            : undefined,
-          templateMappings,
-          regenerate: form.get("regenerate") === "true",
-        },
-        file instanceof File ? file : null,
-        requestContext,
-      );
     } else {
       let body: unknown;
       try {

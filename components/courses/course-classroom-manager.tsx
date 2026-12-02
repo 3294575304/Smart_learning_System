@@ -116,6 +116,7 @@ export function CourseClassroomManager({
 
   const submit = handleSubmit(async (input) => {
     setServerError(null);
+    const isFirstCourseClassroom = classrooms.length === 0;
     const result = await requestApi<{ id: string; name: string }>(
       `/api/teacher/courses/${courseId}/classrooms`,
       {
@@ -157,9 +158,9 @@ export function CourseClassroomManager({
     };
 
     setCreated((items) => [...items, newClassroom]);
-    setRecentClassroomId(result.data.id);
+    setRecentClassroomId(isFirstCourseClassroom ? result.data.id : null);
     setBoundClassroom(null);
-    setCreatedToastName(result.data.name);
+    setCreatedToastName(isFirstCourseClassroom ? result.data.name : null);
     setShowCreateForm(false);
     reset({ name: "", description: "", allowStudentLeave: true });
     router.refresh();
@@ -167,6 +168,8 @@ export function CourseClassroomManager({
 
   function openCreateForm() {
     setServerError(null);
+    setRecentClassroomId(null);
+    setCreatedToastName(null);
     setBoundClassroom(null);
     setImportClassroomId(null);
     setShowCreateForm(true);
@@ -497,7 +500,7 @@ export function CourseClassroomManager({
                 为「{importClassroom.name}」导入学生名单
               </h2>
               <p className="text-muted-foreground mt-0.5 text-xs">
-                导入名单仅创建待认领身份与预分配记录，可随时收起并于后续补导。
+                导入时会为没有账号的学生自动注册账号并加入班级，可随时收起并于后续补导。
               </p>
             </div>
             <button

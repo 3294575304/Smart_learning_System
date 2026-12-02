@@ -135,6 +135,7 @@ export interface StudentImportSummary {
 }
 
 export type StudentImportExecutionAction =
+  | "CREATED_ACCOUNT"
   | "CREATED_IDENTITY"
   | "MATCHED_EXISTING_USER"
   | "ALREADY_ENROLLED"
@@ -144,6 +145,8 @@ export type StudentImportExecutionAction =
 export interface StudentImportExecutionSummary {
   totalRows: number;
   createdUserRows: number;
+  /** Legacy batches may not include the count of pending identities. */
+  createdIdentityRows?: number;
   matchedExistingUserRows: number;
   alreadyEnrolledRows: number;
   skippedRows: number;

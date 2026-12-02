@@ -30,7 +30,9 @@ function mappingDefaults(
   ) as StudentImportMappingFormInput;
 
   for (const mapping of config.fieldMappings) {
-    defaults[mapping.field] = String(mapping.sourceColumnIndex);
+    if (requiredFieldSet.has(mapping.field)) {
+      defaults[mapping.field] = String(mapping.sourceColumnIndex);
+    }
   }
   return defaults;
 }
@@ -73,11 +75,10 @@ export function RosterImportMappingForm({
           <span>识别状态</span>
         </div>
         <div className="divide-y">
-          {studentImportFields.map((field) => {
+          {requiredStudentImportFields.map((field) => {
             const current = config.fieldMappings.find(
               (mapping) => mapping.field === field,
             );
-            const required = requiredFieldSet.has(field);
             return (
               <div
                 className="grid gap-2 px-4 py-3 md:grid-cols-[minmax(170px,0.8fr)_minmax(240px,1.2fr)_120px] md:items-center md:gap-4"
@@ -88,15 +89,9 @@ export function RosterImportMappingForm({
                   htmlFor={`roster-mapping-${field}`}
                 >
                   {studentImportFieldLabels[field]}
-                  {required ? (
-                    <span className="ml-1 text-red-600" aria-label="必填">
-                      *
-                    </span>
-                  ) : (
-                    <span className="text-muted-foreground ml-2 text-xs">
-                      可选
-                    </span>
-                  )}
+                  <span className="ml-1 text-red-600" aria-label="必填">
+                    *
+                  </span>
                 </label>
                 <div>
                   <select
@@ -105,7 +100,7 @@ export function RosterImportMappingForm({
                     className="border-input focus:ring-ring w-full rounded-md border bg-white px-3 py-2 text-sm outline-none focus:ring-2"
                     id={`roster-mapping-${field}`}
                   >
-                    <option value="">不导入此字段</option>
+                    <option value="">请选择源文件列</option>
                     {config.sourceColumns.map((column) => (
                       <option
                         disabled={column.isBlank}
@@ -148,7 +143,7 @@ export function RosterImportMappingForm({
       </div>
 
       <p className="rounded-md bg-blue-50 px-4 py-3 text-sm text-blue-800">
-        只有学号和姓名必须映射，其余字段（学年学期、课程号、班级、邮箱等）都可以不导入。学号按文本处理，请重点核对学号与姓名两列。
+        名单仅导入学号和姓名。学号按文本处理，请核对两列是否对应。
       </p>
 
       <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">

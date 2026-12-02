@@ -102,6 +102,8 @@ def load(path):
                 raise ValueError("模板包含不安全的 XML 声明")
             root = etree.fromstring(data, etree.XMLParser(resolve_entities=False, no_network=True))
             if name.endswith(".rels") and any(e.get("TargetMode") == "External" for e in root):
+                if name.startswith("word/charts/"):
+                    raise ValueError("模板中的图表链接到外部数据源，请断开图表链接或将该图表替换为图片后重新上传")
                 raise ValueError("请移除模板中的外部链接或外部图片后上传")
             if name == "word/document.xml" or re.fullmatch(r"word/(header|footer)\d+\.xml", name):
                 if root.findall(".//" + W + "altChunk"):

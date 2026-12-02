@@ -8,6 +8,7 @@ import { useRememberedSelection } from "@/components/dashboard/navigation-memory
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { FileDropzone } from "@/components/ui/file-dropzone";
+import { TemplateFormatHint } from "@/components/ui/template-format-hint";
 import { Download, RefreshCw, Send, ArrowUpRight } from "lucide-react";
 import { correctGradeEntrySchema } from "@/services/gradebook/schemas";
 import { examTypeLabel } from "@/services/exams/exam-types";
@@ -770,7 +771,7 @@ export function GradebookWorkspace({
             ariaLabel="选择外部成绩文件"
             buttonLabel="选择成绩表"
             compact
-            description="支持 .xls、.xlsx 成绩模板文件，可拖拽到此区域或点击选择。"
+            description="支持 .xls、.xlsx 成绩工作簿。系统模板中“总评”页的总评成绩列为正式成绩，加权计算参考列仅供核对。"
             disabled={busy}
             onFilesSelected={(files) => {
               setFile(files[0] ?? null);
@@ -788,14 +789,18 @@ export function GradebookWorkspace({
             >
               上传并预览
             </button>
-            <a
+            <Link
               className="inline-flex items-center gap-2 rounded-[8px] px-2.5 py-2 text-sm text-sky-700 hover:bg-sky-50"
-              href={`/api/teacher/gradebooks/${gradebookId}/import-template`}
+              download
+              href="/api/teacher/gradebooks/system-template"
             >
               <Download size={16} />
-              下载导入模板
-            </a>
+              下载系统通用模板
+            </Link>
           </div>
+          <TemplateFormatHint>
+            如果因文件格式或表头原因预览失败，请下载系统通用模板，填写后重新上传。
+          </TemplateFormatHint>
         </div>
         {preview ? (
           <div className="mt-4 rounded-lg bg-sky-50/70 p-4 text-sm">

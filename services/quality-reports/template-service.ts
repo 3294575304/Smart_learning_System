@@ -1,5 +1,7 @@
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import {
   AuditAction,
   AuditTargetType,
@@ -12,6 +14,10 @@ import { getStorageService } from "@/services/storage";
 import { writeGovernanceAuditLog } from "@/services/audit/repository";
 import type { AuditRequestContext } from "@/services/audit/types";
 import { QualityReportOperationError } from "./errors";
+import {
+  DEFAULT_REPORT_TEMPLATE_NAME,
+  QUALITY_REPORT_TEMPLATE_CHECKSUM,
+} from "./constants";
 import { inspectReportTemplate } from "./template-runtime";
 import {
   templateManifestSchema,
@@ -21,6 +27,39 @@ import {
 } from "./template-schema";
 
 type TemplateManifest = ReturnType<typeof templateManifestSchema.parse>;
+
+export async function getSystemReportTemplateDownload() {
+  const templatePath = path.join(
+    process.cwd(),
+    "assets",
+    "report-templates",
+    "quality-report-2024.docx",
+  );
+  let data: Buffer;
+  try {
+    data = await readFile(templatePath);
+  } catch {
+    throw new QualityReportOperationError(
+      "系统报告模板暂不可用，请稍后重试。",
+      503,
+      "SYSTEM_REPORT_TEMPLATE_UNAVAILABLE",
+    );
+  }
+
+  const checksum = createHash("sha256").update(data).digest("hex");
+  if (checksum !== QUALITY_REPORT_TEMPLATE_CHECKSUM) {
+    throw new QualityReportOperationError(
+      "系统报告模板校验失败，请联系管理员。",
+      500,
+      "SYSTEM_REPORT_TEMPLATE_INVALID",
+    );
+  }
+
+  return {
+    data,
+    fileName: `${DEFAULT_REPORT_TEMPLATE_NAME.replaceAll(" · ", "-")}.docx`,
+  };
+}
 
 /** 解析规则升级后，让同文件的历史记录也用上新的填写位置。 */
 async function refreshTemplateManifest(id: string, manifest: TemplateManifest) {

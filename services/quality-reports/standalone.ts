@@ -1,3 +1,4 @@
+import { reportSurveyMappingSchema } from "./schemas";
 import "server-only";
 
 import { createHash } from "node:crypto";
@@ -100,7 +101,8 @@ export const standaloneInputSchema = z
         countColumn: column,
         meanColumn: column,
       })
-      .strict(),
+      .strict()
+      .optional(),
     ...templateSelectionShape,
   })
   .strict()
@@ -152,7 +154,7 @@ export const standaloneInputSchema = z
           message: `成绩项目 ${code} 对各目标的分配比例必须合计 100%。`,
         });
     }
-    if (value.survey.responseCount > value.survey.eligibleCount)
+    if (value.survey && value.survey.responseCount > value.survey.eligibleCount)
       ctx.addIssue({
         code: "custom",
         message: "问卷有效回答数不能超过应答人数。",
@@ -244,6 +246,163 @@ export async function previewStandaloneWorkbook(file: ReportUploadFile | null) {
   };
 }
 
+function parseStandaloneSurvey(
+  surveySheet: Sheet,
+  mapping: NonNullable<z.output<typeof standaloneInputSchema>["survey"]>,
+  courseOutcomes: readonly { code: string }[],
+) {
+  const surveyHeader = cells(surveySheet.rows[0]!),
+    surveyRows = rows(surveySheet);
+  if (!surveyRows.length || surveyRows.length > 200)
+    throw new QualityReportOperationError(
+      "问卷汇总文件须包含 1–200 行指标。",
+      400,
+    );
+  const kind = field(surveyHeader, mapping.kindColumn),
+    code = field(surveyHeader, mapping.codeColumn, false),
+    title = field(surveyHeader, mapping.titleColumn),
+    count = field(surveyHeader, mapping.countColumn),
+    mean = field(surveyHeader, mapping.meanColumn);
+  const outcomes: Array<{
+      code: string;
+      title: string;
+      count: number;
+      mean: number;
+    }> = [],
+    dimensions: Array<{
+      code: string;
+      title: string;
+      count: number;
+      mean: number;
+    }> = [],
+    themes: Array<{ key: string; label: string; count: number }> = [];
+  let overallMean: number | null = null;
+  let hasOverall = false;
+  const surveyOutcomeCodes = new Set<string>();
+  const expectedOutcomeCodes = new Set(
+    courseOutcomes.map((item) =>
+      item.code.normalize("NFKC").replace(/\s+/gu, "").toLowerCase(),
+    ),
+  );
+  for (const row of surveyRows) {
+    const values = cells(row),
+      rowKind = values[kind]?.toUpperCase(),
+      rowCount = Number(values[count]);
+    if (
+      !Number.isInteger(rowCount) ||
+      rowCount < 0 ||
+      rowCount > mapping.responseCount
+    )
+      throw new QualityReportOperationError(
+        `问卷第 ${row.rowNumber} 行样本数无效。`,
+        400,
+      );
+    const label = values[title] ?? "",
+      rowCode = code >= 0 ? values[code] || label : label;
+    if (!label)
+      throw new QualityReportOperationError(
+        `问卷第 ${row.rowNumber} 行缺少指标名称。`,
+        400,
+      );
+    if (rowKind === "THEME" || rowKind === "主题") {
+      if (rowCount) themes.push({ key: rowCode, label, count: rowCount });
+      continue;
+    }
+    const rowMean = Number(values[mean]);
+    if (rowCount && (!Number.isFinite(rowMean) || rowMean < 1 || rowMean > 5))
+      throw new QualityReportOperationError(
+        `问卷第 ${row.rowNumber} 行均值须为 1–5。`,
+        400,
+      );
+    if (rowKind === "OVERALL" || rowKind === "总体") {
+      if (hasOverall)
+        throw new QualityReportOperationError(
+          "问卷汇总文件只能有一行总体指标。",
+          400,
+        );
+      hasOverall = true;
+      overallMean = rowCount ? rowMean : null;
+    } else if (rowKind === "OUTCOME" || rowKind === "目标") {
+      const normalizedCode = rowCode
+        .normalize("NFKC")
+        .replace(/\s+/gu, "")
+        .toLowerCase();
+      if (!expectedOutcomeCodes.has(normalizedCode))
+        throw new QualityReportOperationError(
+          `问卷第 ${row.rowNumber} 行目标编码与上方课程目标不一致。`,
+          400,
+        );
+      if (surveyOutcomeCodes.has(normalizedCode))
+        throw new QualityReportOperationError(
+          `问卷第 ${row.rowNumber} 行课程目标重复。`,
+          400,
+        );
+      surveyOutcomeCodes.add(normalizedCode);
+      if (rowCount)
+        outcomes.push({
+          code: rowCode,
+          title: label,
+          count: rowCount,
+          mean: rowMean,
+        });
+    } else if (rowKind === "DIMENSION" || rowKind === "维度") {
+      if (rowCount)
+        dimensions.push({
+          code: rowCode,
+          title: label,
+          count: rowCount,
+          mean: rowMean,
+        });
+    } else
+      throw new QualityReportOperationError(
+        `问卷第 ${row.rowNumber} 行类型须为总体、目标、维度或主题。`,
+        400,
+      );
+  }
+  if (
+    mapping.responseCount > 0 &&
+    !outcomes.length &&
+    !dimensions.length &&
+    overallMean === null
+  )
+    throw new QualityReportOperationError(
+      "问卷汇总文件缺少可用的量表或目标统计。",
+      400,
+    );
+  const suppressed = mapping.responseCount < COURSE_SURVEY_MIN_SAMPLE_SIZE;
+  return {
+    surveyId: null,
+    title: "外部问卷汇总",
+    mode: "ANONYMOUS" as const,
+    summaryRevisionId: null,
+    summaryRevisionNumber: 1,
+    responseCount: mapping.responseCount,
+    eligibleCount: mapping.eligibleCount,
+    responseRate: mapping.responseCount / mapping.eligibleCount,
+    minSampleSize: COURSE_SURVEY_MIN_SAMPLE_SIZE,
+    isSuppressed: suppressed,
+    overallMean: suppressed ? null : overallMean,
+    outcomes: suppressed ? [] : outcomes,
+    dimensions: suppressed ? [] : dimensions,
+    themes: suppressed ? [] : themes,
+    themeNarrative: suppressed
+      ? "样本不足，已隐藏开放题主题。"
+      : themes.length
+        ? themes.map((item) => `${item.label}（${item.count}）`).join("；")
+        : "暂无开放题主题。",
+    ruleVersion: "standalone-survey-v1",
+  };
+}
+
+export async function readUploadedReportSurvey(
+  file: ReportUploadFile | null,
+  mapping: z.output<typeof reportSurveyMappingSchema>,
+  outcomes: readonly { code: string }[],
+) {
+  const data = await readFile(file, "问卷汇总文件");
+  return parseStandaloneSurvey(workbook(data), mapping, outcomes);
+}
+
 export async function prepareStandaloneQualityReport(
   teacherId: string,
   rawInput: unknown,
@@ -254,12 +413,17 @@ export async function prepareStandaloneQualityReport(
   templateCourseId: string | null = null,
 ) {
   const input = standaloneInputSchema.parse(rawInput);
+  if (Boolean(input.survey) !== Boolean(surveyFile)) {
+    throw new QualityReportOperationError(
+      "请同时提供问卷汇总文件和字段映射。",
+      400,
+    );
+  }
   const [grade, survey] = await Promise.all([
     readFile(gradeFile, "成绩文件"),
-    readFile(surveyFile, "问卷汇总文件"),
+    surveyFile ? readFile(surveyFile, "问卷汇总文件") : null,
   ]);
-  const gradeSheet = workbook(grade),
-    surveySheet = workbook(survey);
+  const gradeSheet = workbook(grade);
   const gradeHeader = cells(gradeSheet.rows[0]!);
   const gradeRows = rows(gradeSheet);
   if (!gradeRows.length || gradeRows.length > QUALITY_REPORT_MAX_ROWS)
@@ -348,147 +512,10 @@ export async function prepareStandaloneQualityReport(
       totalScore,
     };
   });
-  const surveyHeader = cells(surveySheet.rows[0]!),
-    surveyRows = rows(surveySheet);
-  if (!surveyRows.length || surveyRows.length > 200)
-    throw new QualityReportOperationError(
-      "问卷汇总文件须包含 1–200 行指标。",
-      400,
-    );
-  const kind = field(surveyHeader, input.survey.kindColumn),
-    code = field(surveyHeader, input.survey.codeColumn, false),
-    title = field(surveyHeader, input.survey.titleColumn),
-    count = field(surveyHeader, input.survey.countColumn),
-    mean = field(surveyHeader, input.survey.meanColumn);
-  const outcomes: Array<{
-      code: string;
-      title: string;
-      count: number;
-      mean: number;
-    }> = [],
-    dimensions: Array<{
-      code: string;
-      title: string;
-      count: number;
-      mean: number;
-    }> = [],
-    themes: Array<{ key: string; label: string; count: number }> = [];
-  let overallMean: number | null = null;
-  let hasOverall = false;
-  const surveyOutcomeCodes = new Set<string>();
-  const expectedOutcomeCodes = new Set(
-    input.outcomes.map((item) =>
-      item.code.normalize("NFKC").replace(/\s+/gu, "").toLowerCase(),
-    ),
-  );
-  for (const row of surveyRows) {
-    const values = cells(row),
-      rowKind = values[kind]?.toUpperCase(),
-      rowCount = Number(values[count]);
-    if (
-      !Number.isInteger(rowCount) ||
-      rowCount < 0 ||
-      rowCount > input.survey.responseCount
-    )
-      throw new QualityReportOperationError(
-        `问卷第 ${row.rowNumber} 行样本数无效。`,
-        400,
-      );
-    const label = values[title] ?? "",
-      rowCode = code >= 0 ? values[code] || label : label;
-    if (!label)
-      throw new QualityReportOperationError(
-        `问卷第 ${row.rowNumber} 行缺少指标名称。`,
-        400,
-      );
-    if (rowKind === "THEME" || rowKind === "主题") {
-      if (rowCount) themes.push({ key: rowCode, label, count: rowCount });
-      continue;
-    }
-    const rowMean = Number(values[mean]);
-    if (rowCount && (!Number.isFinite(rowMean) || rowMean < 1 || rowMean > 5))
-      throw new QualityReportOperationError(
-        `问卷第 ${row.rowNumber} 行均值须为 1–5。`,
-        400,
-      );
-    if (rowKind === "OVERALL" || rowKind === "总体") {
-      if (hasOverall)
-        throw new QualityReportOperationError(
-          "问卷汇总文件只能有一行总体指标。",
-          400,
-        );
-      hasOverall = true;
-      overallMean = rowCount ? rowMean : null;
-    } else if (rowKind === "OUTCOME" || rowKind === "目标") {
-      const normalizedCode = rowCode
-        .normalize("NFKC")
-        .replace(/\s+/gu, "")
-        .toLowerCase();
-      if (!expectedOutcomeCodes.has(normalizedCode))
-        throw new QualityReportOperationError(
-          `问卷第 ${row.rowNumber} 行目标编码与上方课程目标不一致。`,
-          400,
-        );
-      if (surveyOutcomeCodes.has(normalizedCode))
-        throw new QualityReportOperationError(
-          `问卷第 ${row.rowNumber} 行课程目标重复。`,
-          400,
-        );
-      surveyOutcomeCodes.add(normalizedCode);
-      if (rowCount)
-        outcomes.push({
-          code: rowCode,
-          title: label,
-          count: rowCount,
-          mean: rowMean,
-        });
-    } else if (rowKind === "DIMENSION" || rowKind === "维度") {
-      if (rowCount)
-        dimensions.push({
-          code: rowCode,
-          title: label,
-          count: rowCount,
-          mean: rowMean,
-        });
-    } else
-      throw new QualityReportOperationError(
-        `问卷第 ${row.rowNumber} 行类型须为总体、目标、维度或主题。`,
-        400,
-      );
-  }
-  if (
-    input.survey.responseCount > 0 &&
-    !outcomes.length &&
-    !dimensions.length &&
-    overallMean === null
-  )
-    throw new QualityReportOperationError(
-      "问卷汇总文件缺少可用的量表或目标统计。",
-      400,
-    );
-  const suppressed = input.survey.responseCount < COURSE_SURVEY_MIN_SAMPLE_SIZE;
-  const reportSurvey = {
-    surveyId: null,
-    title: "外部问卷汇总",
-    mode: "ANONYMOUS" as const,
-    summaryRevisionId: null,
-    summaryRevisionNumber: 1,
-    responseCount: input.survey.responseCount,
-    eligibleCount: input.survey.eligibleCount,
-    responseRate: input.survey.responseCount / input.survey.eligibleCount,
-    minSampleSize: COURSE_SURVEY_MIN_SAMPLE_SIZE,
-    isSuppressed: suppressed,
-    overallMean: suppressed ? null : overallMean,
-    outcomes: suppressed ? [] : outcomes,
-    dimensions: suppressed ? [] : dimensions,
-    themes: suppressed ? [] : themes,
-    themeNarrative: suppressed
-      ? "样本不足，已隐藏开放题主题。"
-      : themes.length
-        ? themes.map((item) => `${item.label}（${item.count}）`).join("；")
-        : "暂无开放题主题。",
-    ruleVersion: "standalone-survey-v1",
-  };
+  const reportSurvey =
+    survey && input.survey
+      ? parseStandaloneSurvey(workbook(survey), input.survey, input.outcomes)
+      : null;
   const components = input.grade.components.map(
     ({ code: itemCode, name, weight }) => ({ code: itemCode, name, weight }),
   );
@@ -574,10 +601,12 @@ export async function prepareStandaloneQualityReport(
       gradeChecksumSha256: createHash("sha256")
         .update(grade.data)
         .digest("hex"),
-      surveyFileName: survey.name,
-      surveyChecksumSha256: createHash("sha256")
-        .update(survey.data)
-        .digest("hex"),
+      ...(survey && {
+        surveyFileName: survey.name,
+        surveyChecksumSha256: createHash("sha256")
+          .update(survey.data)
+          .digest("hex"),
+      }),
     },
   });
   return {

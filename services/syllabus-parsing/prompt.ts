@@ -32,7 +32,7 @@ warnings=string[]。Ref={page:正整数,verified:false}，仅在必要时增加 
 4. 章节、实践项目、重点、难点、考核项目和资料的 description 保留能够区分内容范围与教学要求的具体原文要点，单项最长 300 字；不要在 warnings 或不同条目中机械重复大段原文。
 5. 章节和知识点按大纲实际层级提取。chapter 表示章/教学单元；knowledgePoints 必须解析到章标题的下一级具体小知识点（如大纲中的节、小节、条目、概念、语法结构、方法或技能点），不得把章标题、宽泛主题或整段“教学内容”原样当作唯一知识点。若原文在一个条目中并列多个可独立教学的概念，应拆成多个知识点；不要把单纯的教学要求措辞重复拆点。
 6. KnowledgePoint.name 使用原文中的具体小知识点名称；description 具体记录其内容边界、操作要点或教学要求，原文有信息时不得留空。知识点按原文顺序输出，并使用 KP-章序-点序（如 KP-2-3）编码。
-7. 无法确定的课程字段和权重用 null；不得用 0 代替缺失学分；weight 使用百分数值，如 10% 输出 10。
+7. 无法确定的课程字段和权重用 null；credits 只能在原文明确出现与“学分”字段直接对应的数值时填写，不得根据总学时推算，也不得把“总学时⁴”一类上标脚注编号当作学分；不得用 0 代替缺失学分；weight 使用百分数值，如 10% 输出 10。
 8. importance 只能是 CORE、NORMAL、EXTENDED。
 9. 稳定编码使用 OBJ-1、CH-1、KP-1-1、ASSESS-1 等短格式。
 10. 所有引用编码必须真实存在：映射引用 objectives/assessments 的 code，先修和 Topic 引用 knowledgePoints 的 code，practiceItems.relatedChapterCodes 引用 chapters 的 code。

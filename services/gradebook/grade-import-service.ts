@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import {
   AuditAction,
@@ -16,6 +17,10 @@ import {
 import { prisma } from "@/lib/prisma";
 import type { CourseFileUploadFile } from "@/services/course-files/types";
 import {
+  GRADEBOOK_COMPONENT_HEADERS,
+  GRADEBOOK_TEMPLATE_SHEETS,
+  GRADEBOOK_TEMPLATE_VERSION,
+  GRADEBOOK_TOTAL_HEADERS,
   GRADE_TEMPLATE_HEADERS,
   GRADE_TEMPLATE_MAX_BYTES,
   GRADE_TEMPLATE_VERSION,
@@ -26,8 +31,12 @@ import {
   calculateStudentGradeInTransaction,
   gradeFingerprint,
 } from "@/services/gradebook/service";
-import { buildGradeTemplateXlsx } from "@/services/gradebook/xlsx-writer";
-import { parseSpreadsheetWorkbook } from "@/services/student-imports/spreadsheet-parser";
+import {
+  parseSpreadsheetWorkbook,
+  type ParsedSpreadsheetCell,
+  type ParsedSpreadsheetRow,
+  type ParsedSpreadsheetWorkbook,
+} from "@/services/student-imports/spreadsheet-parser";
 import { getStorageService } from "@/services/storage";
 import type { StorageService } from "@/services/storage/types";
 import { ResourceNotFoundError } from "@/services/auth/policy";
@@ -77,18 +86,6 @@ function specialStatus(value: string): GradeValueStatus | null | undefined {
   return mapping[normalized];
 }
 
-function statusLabel(status: GradeValueStatus, reason: string | null): string {
-  const labels: Partial<Record<GradeValueStatus, string>> = {
-    ABSENT: "缺考",
-    DEFERRED: "缓考",
-    LEAVE: "请假",
-    EXEMPT: "免修",
-    CHEATING: "作弊",
-    OTHER: reason || "其他",
-  };
-  return labels[status] ?? "";
-}
-
 async function ownedGradebookOrThrow(teacherId: string, gradebookId: string) {
   const gradebook = await prisma.courseGradebook.findFirst({
     where: {
@@ -103,6 +100,29 @@ async function ownedGradebookOrThrow(teacherId: string, gradebookId: string) {
   });
   if (!gradebook) throw new ResourceNotFoundError("成绩台账不存在。");
   return gradebook;
+}
+
+export async function getSystemGradeImportTemplateDownload() {
+  const templatePath = path.join(
+    process.cwd(),
+    "assets",
+    "gradebook-templates",
+    "成绩导入系统通用模板.xlsx",
+  );
+  let data: Buffer;
+  try {
+    data = await readFile(templatePath);
+  } catch {
+    throw new GradebookOperationError(
+      "系统成绩模板暂不可用，请稍后重试。",
+      503,
+      "GRADEBOOK_TEMPLATE_UNAVAILABLE",
+    );
+  }
+  return {
+    data,
+    fileName: "成绩导入系统通用模板.xlsx",
+  };
 }
 
 function rowValues(row: {
@@ -140,13 +160,171 @@ export function describeWorkbookShapeProblem(
     (sheets.some((sheet) => /总评|成绩单/u.test(normalize(sheet.name))) ||
       sheets.every((sheet) => firstHeader(sheet).includes("学号")));
   if (looksLikeTranscript) {
-    return `这个文件是系统导出的「完整成绩单」，包含 ${sheets.length} 个工作表（${names}），只能用于查看，不能直接导入。请点「下载导入模板」，填写后再上传。`;
+    return `成绩工作簿包含 ${sheets.length} 个工作表（${names}），请使用系统统一的 7 工作表成绩模板，并在“总评”表填写正式总评后重新上传。`;
   }
   if (sheets.length !== 1) {
-    return `导入模板只能包含 1 个工作表，当前文件有 ${sheets.length} 个（${names}）。请点「下载导入模板」重新获取。`;
+    return `成绩模板工作表结构不匹配，当前有 ${sheets.length} 个工作表（${names}）。请下载系统通用模板后重新上传。`;
   }
   const only = sheets[0]!;
-  return `导入模板的工作表必须命名为 sheet 且保持可见，当前为「${only.name}」${only.hidden ? "（已隐藏）" : ""}。请点「下载导入模板」重新获取。`;
+  return `旧版单表模板工作表必须命名为 sheet 且保持可见，当前为「${only.name}」${only.hidden ? "（已隐藏）" : ""}。请下载系统通用模板后重新上传。`;
+}
+
+interface NormalizedGradeImportRow {
+  rowNumber: number;
+  values: string[];
+  studentNoCell: ParsedSpreadsheetCell | undefined;
+  term: string;
+  courseNo: string;
+  studentNo: string;
+  studentName: string;
+  className: string;
+  scoreText: string;
+  specialText: string;
+  specialReason: string | null;
+  gradeType: string;
+}
+
+function valuesByColumn(row: ParsedSpreadsheetRow | undefined, count: number) {
+  const cells = new Map(row?.cells.map((cell) => [cell.columnIndex, cell]));
+  return Array.from({ length: count }, (_, index) =>
+    normalize(cells.get(index)?.value ?? ""),
+  );
+}
+
+function isGradebookTemplate(workbook: ParsedSpreadsheetWorkbook) {
+  return (
+    workbook.sheets.length === GRADEBOOK_TEMPLATE_SHEETS.length &&
+    GRADEBOOK_TEMPLATE_SHEETS.every(
+      (name, index) => workbook.sheets[index]?.name === name,
+    )
+  );
+}
+
+function validateGradebookTemplate(workbook: ParsedSpreadsheetWorkbook) {
+  if (!isGradebookTemplate(workbook)) return false;
+  if (workbook.sheets.some((sheet) => sheet.hidden)) {
+    throw new GradebookOperationError("系统成绩模板工作表不能隐藏。", 422);
+  }
+  if (workbook.sheets.some((sheet) => sheet.mergedRanges.length > 0)) {
+    throw new GradebookOperationError("系统成绩模板不能包含合并单元格。", 422);
+  }
+  const total = workbook.sheets[0]!;
+  const totalHeader = total.rows.find((row) => row.rowNumber === 1);
+  if (
+    !totalHeader ||
+    valuesByColumn(totalHeader, GRADEBOOK_TOTAL_HEADERS.length).some(
+      (value, index) => value !== normalize(GRADEBOOK_TOTAL_HEADERS[index]!),
+    )
+  ) {
+    throw new GradebookOperationError("总评工作表表头与系统模板不一致。", 422);
+  }
+  for (const [index, sheetName] of GRADEBOOK_TEMPLATE_SHEETS.entries()) {
+    if (index === 0 || sheetName === "导出说明") continue;
+    const sheet = workbook.sheets[index]!;
+    const header = sheet.rows.find((row) => row.rowNumber === 1);
+    const expected =
+      GRADEBOOK_COMPONENT_HEADERS[
+        sheetName as keyof typeof GRADEBOOK_COMPONENT_HEADERS
+      ];
+    if (
+      !header ||
+      valuesByColumn(header, expected.length).some(
+        (value, columnIndex) => value !== normalize(expected[columnIndex]!),
+      )
+    ) {
+      throw new GradebookOperationError(
+        `“${sheetName}”工作表表头与系统模板不一致。`,
+        422,
+      );
+    }
+  }
+  const notes = workbook.sheets[6]!;
+  const notesHeader = notes.rows.find((row) => row.rowNumber === 1);
+  if (
+    !notesHeader ||
+    valuesByColumn(notesHeader, 2).some(
+      (value, index) => value !== ["项目", "内容"][index],
+    )
+  ) {
+    throw new GradebookOperationError(
+      "导出说明工作表表头与系统模板不一致。",
+      422,
+    );
+  }
+  const allowedFormulaColumns = new Map<string, Set<number>>([
+    ["总评", new Set([2, 3, 4, 5, 6, 9])],
+    ...GRADEBOOK_TEMPLATE_SHEETS.slice(1, 6).map(
+      (name) => [name, new Set([0, 1])] as const,
+    ),
+  ]);
+  for (const sheet of workbook.sheets) {
+    const allowed = allowedFormulaColumns.get(sheet.name) ?? new Set<number>();
+    for (const row of sheet.rows) {
+      for (const cell of row.cells) {
+        if (cell.hasFormula && !allowed.has(cell.columnIndex)) {
+          throw new GradebookOperationError(
+            "模板中的学号、姓名、成绩和特殊状态必须填写具体内容，不能使用公式。",
+            422,
+            "GRADEBOOK_TEMPLATE_INPUT_FORMULA",
+          );
+        }
+      }
+    }
+  }
+  return true;
+}
+
+function transcriptImportRows(
+  workbook: ParsedSpreadsheetWorkbook,
+  gradebook: Awaited<ReturnType<typeof ownedGradebookOrThrow>>,
+): NormalizedGradeImportRow[] {
+  const [total, ...components] = workbook.sheets;
+  if (!total) return [];
+  const totalRows = new Map(total.rows.map((row) => [row.rowNumber, row]));
+  const componentRows = components
+    .slice(0, 5)
+    .map((sheet) => new Map(sheet.rows.map((row) => [row.rowNumber, row])));
+  const rowNumbers = new Set<number>();
+  for (const row of total.rows) {
+    if (
+      row.rowNumber > 1 &&
+      [0, 1, 7, 8, 10].some((index) => valuesByColumn(row, 11)[index])
+    ) {
+      rowNumbers.add(row.rowNumber);
+    }
+  }
+  for (const rows of componentRows) {
+    for (const [rowNumber, row] of rows) {
+      if (
+        rowNumber > 1 &&
+        [2, 3].some((index) => valuesByColumn(row, 4)[index])
+      ) {
+        rowNumbers.add(rowNumber);
+      }
+    }
+  }
+  return [...rowNumbers]
+    .sort((left, right) => left - right)
+    .map((rowNumber) => {
+      const values = valuesByColumn(totalRows.get(rowNumber), 11);
+      const studentNoCell = totalRows
+        .get(rowNumber)
+        ?.cells.find((cell) => cell.columnIndex === 0);
+      return {
+        rowNumber,
+        values,
+        studentNoCell,
+        term: normalize(gradebook.course.term),
+        courseNo: normalize(gradebook.course.courseNo),
+        studentNo: values[0] ?? "",
+        studentName: values[1] ?? "",
+        className: normalize(gradebook.classroom.name),
+        scoreText: values[7] ?? "",
+        specialText: values[8] ?? "",
+        specialReason: values[10] || values[8] || null,
+        gradeType: "百分制",
+      };
+    });
 }
 
 export async function previewTeacherGradeImport(
@@ -183,36 +361,70 @@ export async function previewTeacherGradeImport(
       "GRADE_TEMPLATE_DAMAGED",
     );
   }
-  if (
-    workbook.sheets.length !== 1 ||
-    workbook.sheets[0]?.name !== "sheet" ||
-    workbook.sheets[0].hidden
-  ) {
-    throw new GradebookOperationError(
-      describeWorkbookShapeProblem(workbook.sheets),
-      422,
-      "GRADE_TEMPLATE_SHEET_INVALID",
-    );
-  }
-  const sheet = workbook.sheets[0];
-  if (sheet.mergedRanges.length > 0) {
-    throw new GradebookOperationError("固定成绩模板不能包含合并单元格。", 422);
-  }
-  const header = sheet.rows.find((row) => row.rowNumber === 1);
-  if (!header) throw new GradebookOperationError("成绩模板缺少表头。", 422);
-  const headers = rowValues(header);
-  if (
-    headers.length !== GRADE_TEMPLATE_HEADERS.length ||
-    headers.some((value, index) => value !== GRADE_TEMPLATE_HEADERS[index])
-  ) {
-    throw new GradebookOperationError(
-      "成绩模板表头或列顺序与固定模板不一致。",
-      422,
-      "GRADE_TEMPLATE_HEADER_INVALID",
-    );
-  }
-  if (sheet.rows.some((row) => row.cells.some((cell) => cell.hasFormula))) {
-    throw new GradebookOperationError("固定成绩模板不能包含公式。", 422);
+  const isSystemTemplate = validateGradebookTemplate(workbook);
+  let sourceSheetName: string;
+  let templateVersion: string;
+  let importRows: NormalizedGradeImportRow[];
+  if (isSystemTemplate) {
+    sourceSheetName = "总评";
+    templateVersion = GRADEBOOK_TEMPLATE_VERSION;
+    importRows = transcriptImportRows(workbook, gradebook);
+  } else {
+    const sheet = workbook.sheets[0];
+    if (
+      workbook.sheets.length !== 1 ||
+      sheet?.name !== "sheet" ||
+      sheet.hidden
+    ) {
+      throw new GradebookOperationError(
+        describeWorkbookShapeProblem(workbook.sheets),
+        422,
+        "GRADE_TEMPLATE_SHEET_INVALID",
+      );
+    }
+    if (sheet.mergedRanges.length > 0) {
+      throw new GradebookOperationError(
+        "固定成绩模板不能包含合并单元格。",
+        422,
+      );
+    }
+    const header = sheet.rows.find((row) => row.rowNumber === 1);
+    if (!header) throw new GradebookOperationError("成绩模板缺少表头。", 422);
+    const headers = rowValues(header);
+    if (
+      headers.length !== GRADE_TEMPLATE_HEADERS.length ||
+      headers.some((value, index) => value !== GRADE_TEMPLATE_HEADERS[index])
+    ) {
+      throw new GradebookOperationError(
+        "成绩模板表头或列顺序与固定模板不一致。",
+        422,
+        "GRADE_TEMPLATE_HEADER_INVALID",
+      );
+    }
+    if (sheet.rows.some((row) => row.cells.some((cell) => cell.hasFormula))) {
+      throw new GradebookOperationError("固定成绩模板不能包含公式。", 422);
+    }
+    sourceSheetName = sheet.name;
+    templateVersion = GRADE_TEMPLATE_VERSION;
+    importRows = sheet.rows
+      .filter((row) => row.rowNumber > 1 && rowValues(row).some(Boolean))
+      .map((row) => {
+        const values = rowValues(row);
+        return {
+          rowNumber: row.rowNumber,
+          values,
+          studentNoCell: row.cells.find((cell) => cell.columnIndex === 2),
+          term: values[0] ?? "",
+          courseNo: values[1] ?? "",
+          studentNo: values[2] ?? "",
+          studentName: values[3] ?? "",
+          className: values[4] ?? "",
+          scoreText: values[6] ?? "",
+          specialText: values[7] ?? "",
+          specialReason: values[9] || values[7] || null,
+          gradeType: values[8] ?? "",
+        };
+      });
   }
   const memberships = await prisma.classMembership.findMany({
     where: {
@@ -235,38 +447,36 @@ export async function previewTeacherGradeImport(
         (item) => [normalize(item.student.profile!.studentNo!), item] as const,
       ),
   );
-  const dataRows = sheet.rows.filter(
-    (row) => row.rowNumber > 1 && rowValues(row).some(Boolean),
-  );
-  const studentNos = dataRows.map((row) => rowValues(row)[2] ?? "");
+  const studentNos = importRows.map((row) => row.studentNo);
   const duplicateNos = new Set(
     studentNos.filter(
       (studentNo, index) =>
         studentNo && studentNos.indexOf(studentNo) !== index,
     ),
   );
-  const parsedRows = dataRows.map((row) => {
-    const values = rowValues(row);
-    const [
+  const parsedRows = importRows.map((row) => {
+    const {
+      rowNumber,
+      values,
+      studentNoCell,
       term,
       courseNo,
       studentNo,
       studentName,
       className,
-      ,
       scoreText,
-      reason,
+      specialText,
+      specialReason,
       gradeType,
-    ] = values;
-    const studentNoCell = row.cells.find((cell) => cell.columnIndex === 2);
+    } = row;
     let previewStatus: GradeImportPreviewStatus =
       GradeImportPreviewStatus.VALID;
     let errorCode: string | null = null;
     let errorMessage: string | null = null;
     let finalScore: number | null = null;
     let status: GradeValueStatus = GradeValueStatus.NOT_ENTERED;
-    const parsedSpecial = specialStatus(reason ?? "");
-    const matched = studentsByNo.get(studentNo ?? "");
+    const parsedSpecial = specialStatus(specialText);
+    const matched = studentsByNo.get(studentNo);
     const fail = (
       nextStatus: GradeImportPreviewStatus,
       code: string,
@@ -277,10 +487,11 @@ export async function previewTeacherGradeImport(
       errorMessage = message;
     };
     if (
-      term !== normalize(gradebook.course.term) ||
-      courseNo?.toUpperCase() !==
-        normalize(gradebook.course.courseNo).toUpperCase() ||
-      className !== normalize(gradebook.classroom.name)
+      !isSystemTemplate &&
+      (term !== normalize(gradebook.course.term) ||
+        courseNo.toUpperCase() !==
+          normalize(gradebook.course.courseNo).toUpperCase() ||
+        className !== normalize(gradebook.classroom.name))
     ) {
       fail(
         GradeImportPreviewStatus.COURSE_MISMATCH,
@@ -358,13 +569,13 @@ export async function previewTeacherGradeImport(
       status = parsedSpecial!;
     }
     return {
-      rowNumber: row.rowNumber,
+      rowNumber,
       values,
-      studentNo: studentNo ?? "",
-      studentName: studentName ?? "",
+      studentNo,
+      studentName,
       finalScore,
       specialStatus: status,
-      specialReason: reason || null,
+      specialReason,
       matchedStudentId: matched?.studentId ?? null,
       previewStatus,
       errorCode,
@@ -420,8 +631,8 @@ export async function previewTeacherGradeImport(
             sizeBytes: data.length,
             checksumSha256: sourceChecksum,
             metadata: {
-              templateVersion: GRADE_TEMPLATE_VERSION,
-              sheetName: sheet.name,
+              templateVersion,
+              sheetName: sourceSheetName,
               rowCount: parsedRows.length,
             },
           },
@@ -439,8 +650,8 @@ export async function previewTeacherGradeImport(
             idempotencyKey,
             sourceFileName: file.name,
             sourceFileChecksum: sourceChecksum,
-            sourceSheetName: sheet.name,
-            templateVersion: GRADE_TEMPLATE_VERSION,
+            sourceSheetName,
+            templateVersion,
             totalRows: parsedRows.length,
             validRows,
             invalidRows: parsedRows.length - validRows,
@@ -472,12 +683,12 @@ export async function previewTeacherGradeImport(
           action: AuditAction.GRADE_IMPORT_PREVIEWED,
           targetType: AuditTargetType.GRADE_IMPORT_BATCH,
           targetId: batch.id,
-          summary: "预览固定模板成绩导入",
+          summary: "预览系统成绩模板导入",
           beforeData: null,
           afterData: {
             gradebookId,
             sourceFileVersionId: fileVersion.id,
-            templateVersion: GRADE_TEMPLATE_VERSION,
+            templateVersion,
             totalRows: parsedRows.length,
             validRows,
             invalidRows: parsedRows.length - validRows,
@@ -644,106 +855,31 @@ export async function executeTeacherGradeImport(
   }
 }
 
-/**
- * 导出可回填的固定 10 列导入模板。
- *
- * 已发布台账填入发布快照成绩，未发布台账只给名单和空成绩，
- * 这样老师在「待发布」状态下也能拿到可直接填写的导入文件。
- */
+/** 导出所有课程与班级共用的系统成绩工作簿模板。 */
 export async function exportTeacherGradeTemplate(
   teacherId: string,
   gradebookId: string,
   context: AuditRequestContext,
 ) {
-  const gradebook = await ownedGradebookOrThrow(teacherId, gradebookId);
-  const publication = gradebook.currentPublicationId
-    ? await prisma.gradebookPublication.findUnique({
-        where: { id: gradebook.currentPublicationId },
-        include: {
-          students: {
-            include: {
-              student: {
-                select: {
-                  profile: { select: { studentNo: true, displayName: true } },
-                },
-              },
-              gradeRevision: true,
-            },
-          },
-        },
-      })
-    : null;
-
-  const seeds = publication
-    ? publication.students.map((row) => ({
-        studentNo: row.student.profile?.studentNo ?? "",
-        displayName: row.student.profile?.displayName ?? "",
-        score:
-          row.gradeRevision.effectiveStatus === GradeValueStatus.SCORED &&
-          row.gradeRevision.effectiveScore
-            ? row.gradeRevision.effectiveScore.toFixed(2).replace(/\.00$/u, "")
-            : "",
-        reason: statusLabel(row.gradeRevision.effectiveStatus, null),
-      }))
-    : (
-        await prisma.classMembership.findMany({
-          where: {
-            classroomId: gradebook.classroomId,
-            status: MembershipStatus.ACTIVE,
-          },
-          select: {
-            student: {
-              select: {
-                profile: { select: { studentNo: true, displayName: true } },
-              },
-            },
-          },
-        })
-      ).map((membership) => ({
-        studentNo: membership.student.profile?.studentNo ?? "",
-        displayName: membership.student.profile?.displayName ?? "",
-        score: "",
-        reason: "",
-      }));
-
-  const rows: string[][] = [Array.from(GRADE_TEMPLATE_HEADERS)];
-  seeds
-    .sort((left, right) => left.studentNo.localeCompare(right.studentNo))
-    .forEach((seed) => {
-      rows.push([
-        gradebook.course.term,
-        gradebook.course.courseNo,
-        seed.studentNo,
-        seed.displayName,
-        gradebook.classroom.name,
-        "",
-        seed.score,
-        seed.reason,
-        "百分制",
-        "",
-      ]);
-    });
-  const data = buildGradeTemplateXlsx(rows);
+  await ownedGradebookOrThrow(teacherId, gradebookId);
+  const file = await getSystemGradeImportTemplateDownload();
   await prisma.$transaction(async (transaction) => {
     await writeGovernanceAuditLog(transaction, {
       actorId: teacherId,
       action: AuditAction.GRADE_EXPORT_DOWNLOADED,
       targetType: AuditTargetType.GRADEBOOK,
       targetId: gradebookId,
-      summary: "导出固定 10 列成绩导入模板",
+      summary: "下载系统通用成绩导入模板",
       beforeData: null,
       afterData: {
-        publicationId: publication?.id ?? null,
-        publicationVersion: publication?.versionNumber ?? null,
-        rowCount: seeds.length,
-        templateVersion: GRADE_TEMPLATE_VERSION,
+        rowCount: 0,
+        templateVersion: GRADEBOOK_TEMPLATE_VERSION,
       },
       context,
     });
   });
   return {
-    data,
-    fileName: `${gradebook.course.courseNo}-${gradebook.classroom.name}-成绩导入模板.xlsx`,
-    rowCount: seeds.length,
+    ...file,
+    rowCount: 0,
   };
 }

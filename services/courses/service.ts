@@ -7,6 +7,7 @@ import {
   Prisma,
 } from "@prisma/client";
 import { createHash, randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { PDFDocument } from "pdf-lib";
 import { extractQuestionFile } from "@/services/question-import/file-extractor";
@@ -777,6 +778,40 @@ export async function downloadTeacherCourseSyllabus(
     logger.error("Failed to read course syllabus file", error);
     throw new CourseOperationError(
       "教学大纲文件暂时无法下载，请稍后重试。",
+      500,
+    );
+  }
+}
+
+export async function downloadSystemTeacherCourseSyllabusTemplate(
+  teacherId: string,
+  courseId: string,
+) {
+  const course = await findTeacherCourseById(teacherId, courseId);
+  if (!course) {
+    throw new ResourceNotFoundError("课程不存在。");
+  }
+
+  return getSystemSyllabusTemplateDownload();
+}
+
+export async function getSystemSyllabusTemplateDownload() {
+  try {
+    return {
+      data: await readFile(
+        path.join(
+          process.cwd(),
+          "assets",
+          "syllabus-templates",
+          "python-programming-2024.pdf",
+        ),
+      ),
+      fileName: "Python程序设计（2024版）-教学大纲.pdf",
+      mimeType: "application/pdf",
+    };
+  } catch {
+    throw new CourseOperationError(
+      "系统教学大纲模板暂时无法下载，请稍后重试。",
       500,
     );
   }

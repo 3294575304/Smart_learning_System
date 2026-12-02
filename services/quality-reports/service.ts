@@ -1,3 +1,4 @@
+import type { z } from "zod";
 import "server-only";
 
 import { createHash, randomUUID } from "node:crypto";
@@ -226,6 +227,7 @@ function syllabusOnlyOutcomes(structure: SyllabusParseOutput | null) {
 async function latestSurveySnapshot(
   courseId: string,
   classroomId: string | null,
+  surveyId?: string,
 ) {
   if (!classroomId) return null;
   const survey = await prisma.courseSurvey.findFirst({
@@ -233,6 +235,7 @@ async function latestSurveySnapshot(
       courseId,
       classroomId,
       status: "CLOSED",
+      ...(surveyId ? { id: surveyId } : {}),
       summaryRevisions: { some: {} },
     },
     orderBy: [{ closedAt: "desc" }, { createdAt: "desc" }],
@@ -426,7 +429,9 @@ export async function getTeacherQualityReportPlatformSource(
   const attended = attendance.filter((item) =>
     ["PRESENT", "LATE", "EARLY_LEAVE"].includes(item.currentStatus),
   ).length;
-  const survey = await latestSurveySnapshot(courseId, gradebook.classroomId);
+  const survey = input.surveySelection
+    ? null
+    : await latestSurveySnapshot(courseId, gradebook.classroomId);
   const syllabusStructure = parsedSyllabus(
     gradebook.course.currentPublishedSyllabusStructure,
   );
@@ -623,7 +628,9 @@ async function uploadSource(
             })),
           ],
   });
-  const survey = await latestSurveySnapshot(courseId, classroom.id);
+  const survey = metadata.surveySelection
+    ? null
+    : await latestSurveySnapshot(courseId, classroom.id);
   const syllabusStructure = parsedSyllabus(
     course.currentPublishedSyllabusStructure,
   );
@@ -961,11 +968,48 @@ export async function queueReport(
   }
 }
 
+async function applyReportSurveySelection(
+  courseId: string,
+  source: QualityReportSourceSnapshot,
+  selection: z.output<
+    typeof qualityReportPlatformInputSchema
+  >["surveySelection"],
+  file: ReportUploadFile | null,
+) {
+  if (selection?.mode !== "UPLOAD" && file)
+    throw new QualityReportOperationError("请选择上传问卷结果。", 400);
+  if (!selection) return source;
+  if (selection.mode === "NONE") return { ...source, survey: null };
+  if (selection.mode === "UPLOAD") {
+    const { readUploadedReportSurvey } = await import("./standalone");
+    return {
+      ...source,
+      survey: await readUploadedReportSurvey(
+        file,
+        selection.mapping,
+        source.outcomes,
+      ),
+    };
+  }
+  const survey = await latestSurveySnapshot(
+    courseId,
+    source.classroom.id,
+    selection.surveyId,
+  );
+  if (!survey)
+    throw new QualityReportOperationError(
+      "所选问卷不属于当前教学班，或尚无可用汇总。",
+      400,
+    );
+  return { ...source, survey };
+}
+
 export async function queuePlatformQualityReport(
   teacherId: string,
   courseId: string,
   input: unknown,
   context: AuditRequestContext,
+  surveyFile: ReportUploadFile | null = null,
 ) {
   const parsedInput = qualityReportPlatformInputSchema.parse(input);
   const reportTemplate = await resolveReportTemplate(
@@ -1003,17 +1047,24 @@ export async function queuePlatformQualityReport(
         context,
       )
     ).id;
-  return queueReport(
+  const source = await getTeacherQualityReportPlatformSource(
     teacherId,
     courseId,
     {
-      ...(await getTeacherQualityReportPlatformSource(teacherId, courseId, {
-        ...parsedInput,
-        expectedPublicationId: ownedGradebook.currentPublicationId ?? undefined,
-        outcomeAttainmentRunId,
-      })),
-      ...(reportTemplate ? { reportTemplate } : {}),
+      ...parsedInput,
+      expectedPublicationId: ownedGradebook.currentPublicationId ?? undefined,
+      outcomeAttainmentRunId,
     },
+  );
+  return queueReport(
+    teacherId,
+    courseId,
+    await applyReportSurveySelection(
+      courseId,
+      { ...source, ...(reportTemplate ? { reportTemplate } : {}) },
+      parsedInput.surveySelection,
+      surveyFile,
+    ),
     context,
     undefined,
     0,
@@ -1027,6 +1078,7 @@ export async function queueUploadedQualityReport(
   metadata: unknown,
   file: ReportUploadFile | null,
   context: AuditRequestContext,
+  surveyFile: ReportUploadFile | null = null,
 ) {
   if (!file) throw new QualityReportOperationError("请选择成绩文件。");
   const parsedMetadata = qualityReportUploadMetadataSchema.parse(metadata);
@@ -1039,7 +1091,12 @@ export async function queueUploadedQualityReport(
   return queueReport(
     teacherId,
     courseId,
-    { ...upload.snapshot, ...(reportTemplate ? { reportTemplate } : {}) },
+    await applyReportSurveySelection(
+      courseId,
+      { ...upload.snapshot, ...(reportTemplate ? { reportTemplate } : {}) },
+      parsedMetadata.surveySelection,
+      surveyFile,
+    ),
     context,
     upload,
     0,
@@ -1397,7 +1454,7 @@ export async function getTeacherQualityReports(
 ) {
   const course = await ownedCourse(teacherId, courseId);
   await getTeacherCourseClassroom(teacherId, courseId, classroomId);
-  const [gradebooks, reports, classrooms] = await Promise.all([
+  const [gradebooks, reports, classrooms, surveys] = await Promise.all([
     prisma.courseGradebook.findMany({
       where: {
         courseId,
@@ -1452,11 +1509,23 @@ export async function getTeacherQualityReports(
       select: { id: true, name: true },
       orderBy: [{ name: "asc" }, { id: "asc" }],
     }),
+    prisma.courseSurvey.findMany({
+      where: {
+        courseId,
+        classroom: { teacherId },
+        ...(classroomId ? { classroomId } : {}),
+        status: "CLOSED",
+        summaryRevisions: { some: {} },
+      },
+      select: { id: true, title: true, classroomId: true },
+      orderBy: [{ closedAt: "desc" }, { id: "asc" }],
+    }),
   ]);
   const structure = parsedSyllabus(course.currentPublishedSyllabusStructure);
   return {
     gradebooks,
     classrooms,
+    surveys,
     reports: reports.map(({ sourceSnapshotJson, ...report }) => {
       const source =
         qualityReportSourceSnapshotSchema.safeParse(sourceSnapshotJson);

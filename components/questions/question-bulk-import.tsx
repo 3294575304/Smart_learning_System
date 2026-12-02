@@ -2,6 +2,7 @@
 
 import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
 import { FileDropzone } from "@/components/ui/file-dropzone";
+import { TemplateFormatHint } from "@/components/ui/template-format-hint";
 import { useState } from "react";
 
 import { requestQuestionApi } from "@/components/questions/request-api";
@@ -157,6 +158,10 @@ export function QuestionBulkImport({
           selectedSummary={file?.name ?? null}
           title="将题库 JSON 文件拖拽到此处，或点击选择"
         />
+        <TemplateFormatHint>
+          如果因 JSON
+          格式或字段不匹配而导入失败，请下载上方系统模板，按示例修改后重新上传。
+        </TemplateFormatHint>
       </div>
       {message ? (
         <p

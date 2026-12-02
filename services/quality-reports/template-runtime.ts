@@ -103,7 +103,12 @@ export async function runTemplateTool(
           ],
           // 自定义模板现在也要画图（Pillow 渲染 5 张左右），比纯文字填充慢，
           // 超时按渲染模式放宽，避免大模板在慢机器上被误判成失败。
-          { windowsHide: true, timeout: payload ? 60_000 : 20_000, maxBuffer: 200_000 },
+          {
+            windowsHide: true,
+            timeout: payload ? 60_000 : 20_000,
+            maxBuffer: 200_000,
+            env: { ...process.env, PYTHONIOENCODING: "utf-8" },
+          },
         );
         return await fs.readFile(output);
       } catch (error) {
@@ -136,7 +141,7 @@ export async function runTemplateTool(
         const reported = /ValueError:\s*([^|\n]+)/u.exec(stderr)?.[1]?.trim();
         throw new QualityReportOperationError(
           reported
-            ? `模板无法按当前对应关系填充：${reported}`
+            ? `${payload ? "模板无法按当前对应关系填充" : "模板无法通过上传检查"}：${reported}`
             : "模板无法解析或含不支持的内容。请使用无宏、无外部链接的 DOCX，保留 {{字段名}} 占位符或空白表格填写位置。",
           400,
           "REPORT_TEMPLATE_INVALID",

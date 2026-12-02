@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Download,
   FileSpreadsheet,
   RefreshCw,
   ShieldAlert,
@@ -206,7 +207,7 @@ function PreviewSummary({ preview }: { preview: StudentImportPreviewPage }) {
   const summary = preview.batch.summary;
   const items = [
     ["总记录", summary.totalRows],
-    ["新增待认领身份", summary.newUserRows],
+    ["将自动注册账号", summary.newUserRows],
     ["已有账号", summary.existingUserRows],
     ["已在班级", summary.alreadyEnrolledRows],
     ["警告记录", summary.warningRows],
@@ -729,9 +730,16 @@ export function CourseRosterImportWizard({
               <h2 className="font-semibold">第一步：上传名单文件</h2>
               <p className="text-muted-foreground mt-1 text-sm">
                 支持固定模板的 .xls、同表头 .xlsx，并兼容
-                CSV。学号始终按文本读取。
+                CSV。学号始终按文本读取；若因格式或表头问题导入失败，请下载右侧系统通用模板，修改后重新上传。
               </p>
             </div>
+            <a
+              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-[8px] border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:border-sky-300 hover:text-sky-700"
+              href="/api/teacher/student-imports/roster-template"
+            >
+              <Download aria-hidden="true" className="size-4" />
+              下载系统通用模板
+            </a>
           </div>
 
           {linkedClassrooms.length === 0 ? (
@@ -742,12 +750,7 @@ export function CourseRosterImportWizard({
                 返回课程
               </TeacherBackLink>
             </div>
-          ) : lockedClassroomId ? (
-            <p className="rounded-lg border border-sky-200 bg-sky-50 p-4 text-sm text-sky-900">
-              目标班级：<strong>{selectedClassroom?.name}</strong>
-              。本次预览确认的有效名单行都会进入此班级，请核对文件内容。
-            </p>
-          ) : (
+          ) : !lockedClassroomId ? (
             <label className="block text-sm">
               <span className="font-medium">目标班级</span>
               <select
@@ -765,14 +768,14 @@ export function CourseRosterImportWizard({
                 ))}
               </select>
             </label>
-          )}
+          ) : null}
 
           <FileDropzone
             accept={ACCEPTED_ROSTER_TYPES}
             ariaLabel="上传名单文件"
             buttonLabel={isUploading ? "正在上传…" : "选择名单文件"}
             compact={files.length > 0}
-            description="支持固定模板的 .xls、同表头 .xlsx，并兼容 CSV。学号始终按文本读取；每次上传都会保留独立历史版本。"
+            description="学号列请保持文本格式；每次上传都会保留独立历史版本。"
             disabled={isUploading}
             onFilesSelected={(selected) => {
               const file = selected[0];
@@ -784,7 +787,6 @@ export function CourseRosterImportWizard({
                 : "将学生名单文件拖拽到此处，或点击选择文件"
             }
           />
-
           <div>
             <div className="mb-3 flex items-center justify-between gap-3">
               <h3 className="text-sm font-semibold">名单文件历史版本</h3>
@@ -849,7 +851,7 @@ export function CourseRosterImportWizard({
           <div>
             <h2 className="font-semibold">第三步：数据预览与错误处理</h2>
             <p className="text-muted-foreground mt-1 text-sm">
-              正式导入前不会创建账号或修改班级。展开每行校验信息可查看完整错误。
+              正式导入时，系统会为没有现有账号的学生自动注册账号并加入班级；展开每行校验信息可查看完整错误。
             </p>
           </div>
           <PreviewSummary preview={preview} />
@@ -896,7 +898,7 @@ export function CourseRosterImportWizard({
               <div>
                 <p className="font-semibold">预览校验通过</p>
                 <p className="mt-1">
-                  可以正式导入。已有账号不会重置密码，已在班级的记录会保持不变。
+                  可以正式导入。已有账号不会重置密码；新账号初始密码为学号末尾四位，首次登录后必须修改。
                 </p>
               </div>
             </div>
@@ -996,9 +998,9 @@ export function CourseRosterImportWizard({
       {currentStep === 4 ? (
         <section className="space-y-5 rounded-xl border bg-white p-5">
           <div>
-            <h2 className="font-semibold">第四步：导入结果与注册指引</h2>
+            <h2 className="font-semibold">第四步：导入结果与账号信息</h2>
             <p className="text-muted-foreground mt-1 text-sm">
-              平台不会生成或发送初始密码。请通知学生使用名单中的学号和姓名完成账号认领。
+              没有现有账号的有效记录已自动注册为学生账号。初始密码为学号末尾四位，学生首次登录后必须修改。
             </p>
           </div>
 
@@ -1012,14 +1014,14 @@ export function CourseRosterImportWizard({
                 正在正式导入学生名单
               </p>
               <p className="mt-1 text-sm text-blue-800">
-                系统正在事务内匹配已有账号、创建待认领身份并预分配班级，请勿重复提交或关闭页面。
+                系统正在事务内匹配已有账号、注册新学生账号并加入班级，请勿重复提交或关闭页面。
               </p>
             </div>
           ) : execution && preview ? (
             <>
               <div
                 aria-label="导入数据概览"
-                className="grid scroll-mt-24 gap-3 sm:grid-cols-3 xl:grid-cols-5"
+                className="grid scroll-mt-24 gap-3 sm:grid-cols-3 xl:grid-cols-7"
                 ref={resultOverviewRef}
                 role="region"
                 tabIndex={-1}
@@ -1034,18 +1036,30 @@ export function CourseRosterImportWizard({
                 ))}
               </div>
 
-              {execution.summary.createdUserRows === 0 ? (
+              {execution.summary.createdUserRows === 0 &&
+              (execution.summary.createdIdentityRows ?? 0) === 0 ? (
                 <div className="rounded-lg border bg-sky-50/70 p-4 text-sm text-gray-700">
-                  本批次没有新增待认领学生身份。
+                  本批次没有新建账号；已有账号已按预览结果处理。
                 </div>
               ) : (
-                <div className="rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-800">
-                  <p className="font-semibold">
-                    已新增 {execution.summary.createdUserRows} 个待认领学生身份
-                  </p>
-                  <p className="mt-1">
-                    请通知学生使用名单中的学号和姓名在注册页认领账号。导入过程不会创建默认密码。
-                  </p>
+                <div className="space-y-3">
+                  {execution.summary.createdUserRows > 0 ? (
+                    <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
+                      <p className="font-semibold">
+                        已自动注册 {execution.summary.createdUserRows}{" "}
+                        个学生账号
+                      </p>
+                      <p className="mt-1">
+                        登录账号为学号，初始密码为学号末尾四位。首次登录后系统会要求学生修改密码，请通过安全方式通知学生。
+                      </p>
+                    </div>
+                  ) : null}
+                  {(execution.summary.createdIdentityRows ?? 0) > 0 ? (
+                    <div className="rounded-lg border bg-sky-50/70 p-4 text-sm text-gray-700">
+                      另有 {execution.summary.createdIdentityRows ?? 0}{" "}
+                      条历史待认领身份记录。
+                    </div>
+                  ) : null}
                 </div>
               )}
 
@@ -1129,9 +1143,12 @@ export function CourseRosterImportWizard({
           {selectedClassroom?.name ?? "目标班级"}”吗？
         </p>
         <p>
-          将新增 {preview?.batch.summary.newUserRows ?? 0} 个待认领身份，匹配{" "}
+          将自动注册 {preview?.batch.summary.newUserRows ?? 0} 个学生账号，匹配{" "}
           {preview?.batch.summary.existingUserRows ?? 0} 个已有账号。
         </p>
+        {(preview?.batch.summary.newUserRows ?? 0) > 0 ? (
+          <p>新账号初始密码为学号末尾四位，首次登录后必须修改。</p>
+        ) : null}
       </ConfirmDialog>
     </div>
   );

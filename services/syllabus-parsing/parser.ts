@@ -103,6 +103,67 @@ function verifySourceReferences(
   return verified;
 }
 
+function verifyCourseCreditEvidence(
+  output: SyllabusParseOutput,
+  input: SyllabusParseInput,
+): SyllabusParseOutput {
+  const explicitCredits = new Set<number>();
+  for (const page of input.pages) {
+    const text = page.text.normalize("NFKC").replace(/\s+/gu, "");
+    for (const match of text.matchAll(/学分(?:为|[:：])?(\d+(?:\.\d+)?)/gu)) {
+      explicitCredits.add(Number(match[1]));
+    }
+  }
+
+  const warnings = new Set(
+    output.warnings.filter((warning) => !/未提取到学分/u.test(warning)),
+  );
+  const [explicitCredit] = explicitCredits;
+  if (explicitCredits.size === 1 && explicitCredit !== undefined) {
+    if (
+      output.courseInfo.credits === null ||
+      Math.abs(output.courseInfo.credits - explicitCredit) > 0.000001
+    ) {
+      warnings.add(`学分已按原文明确标注值校正为 ${explicitCredit}。`);
+      return {
+        ...output,
+        courseInfo: { ...output.courseInfo, credits: explicitCredit },
+        warnings: [...warnings],
+      };
+    }
+    return warnings.size === output.warnings.length
+      ? output
+      : { ...output, warnings: [...warnings] };
+  }
+
+  if (explicitCredits.size > 1) {
+    warnings.add(
+      "原文中发现多个不同的学分数值，已清除自动提取值，请人工核对。",
+    );
+    return {
+      ...output,
+      courseInfo:
+        output.courseInfo.credits === null
+          ? output.courseInfo
+          : { ...output.courseInfo, credits: null },
+      warnings: [...warnings],
+    };
+  }
+
+  if (output.courseInfo.credits !== null) {
+    warnings.add(
+      "原文未找到与“学分”字段直接对应的数值，已清除自动推测值，请人工核对。",
+    );
+    return {
+      ...output,
+      courseInfo: { ...output.courseInfo, credits: null },
+      warnings: [...warnings],
+    };
+  }
+
+  return output;
+}
+
 function objectiveTitleBefore(
   documentText: string,
   sourceStart: number,
@@ -591,7 +652,10 @@ export async function parseSyllabusStructure(
           verifySourceReferences(
             verifyAndEnrichObjectiveTexts(
               enrichObjectiveAssessmentMatrix(
-                syllabusParseOutputSchema.parse(json),
+                verifyCourseCreditEvidence(
+                  syllabusParseOutputSchema.parse(json),
+                  input,
+                ),
                 input,
               ),
               input,

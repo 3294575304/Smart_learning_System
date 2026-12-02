@@ -533,13 +533,16 @@ export function CourseRosterManager({
             </div>
           </div>
         )}
-        <div className="mt-4 overflow-x-auto" aria-busy={loading}>
-          <table className="tt-sticky-table w-full text-left text-sm">
+        <div
+          className="mt-4 overflow-x-auto rounded-[8px] border border-slate-200"
+          aria-busy={loading}
+        >
+          <table className="tt-sticky-table w-full border-collapse text-left text-sm">
             <thead>
-              <tr className="border-b text-slate-500">
+              <tr className="border-b border-slate-200 text-slate-500">
                 {["学号", "姓名", "班级", "状态", "操作"].map((h) => (
                   <th
-                    className="px-3 py-3 font-medium whitespace-nowrap"
+                    className="border-r border-slate-200 px-3 py-3 font-medium whitespace-nowrap last:border-r-0"
                     key={h}
                   >
                     {h}
@@ -551,16 +554,23 @@ export function CourseRosterManager({
               {!loading &&
                 !error &&
                 data.items.map((r) => (
-                  <tr className="border-b" key={r.kind + r.id}>
-                    <td className="px-3 py-3 whitespace-nowrap">
+                  <tr
+                    className="border-b border-slate-200 last:border-b-0"
+                    key={r.kind + r.id}
+                  >
+                    <td className="border-r border-slate-200 px-3 py-3 whitespace-nowrap last:border-r-0">
                       {r.studentNo || "—"}
                     </td>
-                    <td className="px-3 py-3">{r.name}</td>
-                    <td className="px-3 py-3">{r.classroomName}</td>
-                    <td className="px-3 py-3 whitespace-nowrap">
+                    <td className="border-r border-slate-200 px-3 py-3 last:border-r-0">
+                      {r.name}
+                    </td>
+                    <td className="border-r border-slate-200 px-3 py-3 last:border-r-0">
+                      {r.classroomName}
+                    </td>
+                    <td className="border-r border-slate-200 px-3 py-3 whitespace-nowrap last:border-r-0">
                       {labels[r.status]}
                     </td>
-                    <td className="px-3 py-3">
+                    <td className="border-r border-slate-200 px-3 py-3 last:border-r-0">
                       <div className="flex gap-3 whitespace-nowrap">
                         {r.canEdit && (
                           <button

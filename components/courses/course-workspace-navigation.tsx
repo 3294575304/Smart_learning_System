@@ -505,9 +505,9 @@ export function CourseWorkspaceNavigation({
           {activeClassroom ? (
             <section
               aria-label="当前班级速览"
-              className="mt-auto flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-sky-200/80 bg-gradient-to-br from-sky-50/60 via-white to-white px-4 py-3.5 shadow-[var(--shadow-card)]"
+              className="flex min-w-0 flex-1 flex-col justify-between gap-5 rounded-[10px] border border-sky-200/80 bg-gradient-to-br from-sky-50/60 via-white to-white px-4 py-4 shadow-[var(--shadow-card)]"
             >
-              <div className="min-w-0 space-y-1.5">
+              <div className="min-w-0 space-y-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[11px] font-semibold tracking-wide text-sky-700">
                     当前班级速览
@@ -519,6 +519,9 @@ export function CourseWorkspaceNavigation({
                     授课中
                   </span>
                 </div>
+                <p className="text-xs leading-5 text-slate-500">
+                  可在这里查看班级人数、复制加入码，或快速管理名单并进入班级详情。
+                </p>
                 <div className="flex flex-wrap items-center gap-2.5 text-xs text-slate-600">
                   {typeof activeClassroom.studentCount === "number" ? (
                     <span className="tabular-nums">

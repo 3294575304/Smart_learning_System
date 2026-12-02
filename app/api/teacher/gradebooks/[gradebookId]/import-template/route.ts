@@ -12,7 +12,7 @@ interface RouteContext {
 }
 
 /**
- * 下载固定 10 列成绩导入模板。未发布台账也能下载，此时只预填名单、成绩留空。
+ * 下载课程与班级共用的系统成绩工作簿模板。
  */
 export async function GET(request: Request, context: RouteContext) {
   const id = gradebookIdSchema.safeParse((await context.params).gradebookId);

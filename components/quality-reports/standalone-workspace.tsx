@@ -1,9 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { AutoResizeTextarea } from "@/components/ui/auto-resize-textarea";
+import { ReportStatusField, ReportStatusIcon } from "./report-status-field";
 import { QualityReportTemplatePicker } from "./quality-report-template-picker";
 import { ReviewEditor, type ReportItem } from "./quality-report-workspace";
 import { FileDropzone } from "@/components/ui/file-dropzone";
+import Link from "next/link";
+import { TemplateFormatHint } from "@/components/ui/template-format-hint";
 import type { TemplateSelection } from "@/services/quality-reports/template-schema";
 
 type Preview = { headers: string[]; rowCount: number; sheetName: string };
@@ -119,6 +123,10 @@ function ColumnSelect({
 }
 
 export function StandaloneQualityReportWorkspace() {
+  const [teachingContent, setTeachingContent] = useState("");
+  const teachingItemCount = teachingContent
+    .split("\n")
+    .filter((line) => line.trim()).length;
   const formRef = useRef<HTMLFormElement>(null);
   const [syllabusFile, setSyllabusFile] = useState<File | null>(null);
   const [syllabusJob, setSyllabusJob] = useState<SyllabusJob | null>(null);
@@ -128,6 +136,8 @@ export function StandaloneQualityReportWorkspace() {
   const [template, setTemplate] = useState<TemplateSelection>({});
   const [templateBusy, setTemplateBusy] = useState(false);
   const [gradeFile, setGradeFile] = useState<File | null>(null);
+  const [readingGradeName, setReadingGradeName] = useState("");
+  const [gradeReadError, setGradeReadError] = useState("");
   const [surveyFile, setSurveyFile] = useState<File | null>(null);
   const [gradePreview, setGradePreview] = useState<Preview | null>(null);
   const [surveyPreview, setSurveyPreview] = useState<Preview | null>(null);
@@ -254,11 +264,11 @@ export function StandaloneQualityReportWorkspace() {
     fill("courseName", result.courseInfo.courseName);
     fill("courseNo", result.courseInfo.courseCode);
     fill("term", result.courseInfo.offeredTerm);
-    fill("credits", result.courseInfo.credits);
+    fill("credits", result.courseInfo.credits ?? "");
     fill("courseNature", result.courseInfo.courseNature);
     fill("college", result.courseInfo.teachingCollege);
     fill("major", result.courseInfo.applicableMajors);
-    fill("teachingContent", result.teachingContent.join("\n"));
+    setTeachingContent(result.teachingContent.join("\n"));
     fill(
       "scoringCriteria",
       result.assessments
@@ -357,6 +367,24 @@ export function StandaloneQualityReportWorkspace() {
       });
     }
   }
+  async function readGradeFile(file: File) {
+    setReadingGradeName(file.name);
+    setGradeReadError("");
+    setGradeFile(null);
+    setGradePreview(null);
+    setCalculationPreview(null);
+    setPreviewKey("");
+    try {
+      await preview(file, "grade");
+    } catch (reason: unknown) {
+      setGradeReadError(
+        reason instanceof Error ? reason.message : "成绩文件读取失败",
+      );
+    } finally {
+      setReadingGradeName("");
+    }
+  }
+
   function changeComponent(index: number, patch: Partial<Component>) {
     setComponents((current) =>
       current.map((item, i) => (i === index ? { ...item, ...patch } : item)),
@@ -372,8 +400,8 @@ export function StandaloneQualityReportWorkspace() {
     setError("");
     setSuccess("");
     try {
-      if (!gradeFile || !surveyFile || !gradePreview || !surveyPreview)
-        throw new Error("请先上传并预览成绩和问卷文件。");
+      if (!gradeFile || !gradePreview)
+        throw new Error("请先上传并预览成绩文件。");
       if (template.templateFileVersionId && !template.templateMappingConfirmed)
         throw new Error(
           "所选模板还有填写位置没确认对应内容，请在「报告模板」里补齐后再生成。",
@@ -432,22 +460,24 @@ export function StandaloneQualityReportWorkspace() {
                 ) / 100,
             })),
         })),
-        survey: {
-          responseCount: Number(values.get("responseCount")),
-          eligibleCount: Number(values.get("eligibleCount")),
-          kindColumn: surveyColumns.kind,
-          codeColumn: surveyColumns.code || undefined,
-          titleColumn: surveyColumns.title,
-          countColumn: surveyColumns.count,
-          meanColumn: surveyColumns.mean,
-        },
+        survey: surveyFile
+          ? {
+              responseCount: Number(values.get("responseCount")),
+              eligibleCount: Number(values.get("eligibleCount")),
+              kindColumn: surveyColumns.kind,
+              codeColumn: surveyColumns.code || undefined,
+              titleColumn: surveyColumns.title,
+              countColumn: surveyColumns.count,
+              meanColumn: surveyColumns.mean,
+            }
+          : undefined,
         ...template,
       };
       const body = new FormData();
       body.set("input", JSON.stringify(input));
       body.set("grade", gradeFile);
-      body.set("survey", surveyFile);
-      const key = `${JSON.stringify(input)}:${gradeFile.name}:${gradeFile.size}:${gradeFile.lastModified}:${surveyFile.name}:${surveyFile.size}:${surveyFile.lastModified}`;
+      if (surveyFile) body.set("survey", surveyFile);
+      const key = `${JSON.stringify(input)}:${gradeFile.name}:${gradeFile.size}:${gradeFile.lastModified}:${surveyFile?.name ?? ""}:${surveyFile?.size ?? ""}:${surveyFile?.lastModified ?? ""}`;
       if (previewKey !== key) {
         const response = await fetch(`${base}/preview`, {
           method: "POST",
@@ -466,7 +496,7 @@ export function StandaloneQualityReportWorkspace() {
       const submitBody = new FormData();
       submitBody.set("input", JSON.stringify(input));
       submitBody.set("grade", gradeFile);
-      submitBody.set("survey", surveyFile);
+      if (surveyFile) submitBody.set("survey", surveyFile);
       submitBody.set("regenerate", "true");
       const response = await fetch(base, { method: "POST", body: submitBody });
       const payload = (await response.json()) as Envelope<unknown>;
@@ -504,7 +534,16 @@ export function StandaloneQualityReportWorkspace() {
           onBusyChange={setTemplateBusy}
         />
         <section className="space-y-3 border-t pt-5">
-          <h3 className="font-semibold">教学大纲（可选）</h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-semibold">教学大纲（可选）</h3>
+            <Link
+              className={buttonClass}
+              href={`${base}/syllabus-template`}
+              download
+            >
+              下载教学大纲模板
+            </Link>
+          </div>
           <p className="text-sm text-slate-600">
             上传文本型 PDF 或 DOCX，由 AI
             提取课程信息、考核方式和课程目标。解析建议须由教师核对后应用；也可直接在下方自行填写。
@@ -637,8 +676,15 @@ export function StandaloneQualityReportWorkspace() {
               ["college", "学院", false],
               ["major", "专业", false],
             ].map(([name, label, required]) => (
-              <label key={String(name)} className="space-y-1 text-sm">
-                <span>{label}</span>
+              <ReportStatusField
+                key={String(name)}
+                label={
+                  <>
+                    {" "}
+                    <span>{label}</span>{" "}
+                  </>
+                }
+              >
                 <input
                   className={inputClass}
                   name={String(name)}
@@ -647,37 +693,39 @@ export function StandaloneQualityReportWorkspace() {
                   min={name === "credits" ? 0 : undefined}
                   max={name === "credits" ? 20 : undefined}
                   step={name === "credits" ? 0.5 : undefined}
-                  defaultValue={name === "credits" ? 0 : undefined}
                 />
-              </label>
+              </ReportStatusField>
             ))}
           </div>
-          <label className="block space-y-1 text-sm">
-            教学内容与章节（每行一项）
-            <textarea
+          <ReportStatusField
+            label={
+              <> 教学内容与章节（每行一项） · 共 {teachingItemCount} 项 </>
+            }
+          >
+            <AutoResizeTextarea
               className={inputClass}
               name="teachingContent"
               maxLength={6000}
-              rows={4}
+              minRows={4}
+              value={teachingContent}
+              onChange={(event) => setTeachingContent(event.target.value)}
             />
-          </label>
+          </ReportStatusField>
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="space-y-1 text-sm">
-              教学方式说明
+            <ReportStatusField label="教学方式说明" optional>
               <textarea
                 className={inputClass}
                 name="teachingMethodDetails"
                 maxLength={2000}
               />
-            </label>
-            <label className="space-y-1 text-sm">
-              评分标准说明
+            </ReportStatusField>
+            <ReportStatusField label="评分标准说明" optional>
               <textarea
                 className={inputClass}
                 name="scoringCriteria"
                 maxLength={2000}
               />
-            </label>
+            </ReportStatusField>
           </div>
         </section>
         <section className="space-y-4 border-t pt-5">
@@ -685,17 +733,13 @@ export function StandaloneQualityReportWorkspace() {
           <FileDropzone
             accept=".xls,.xlsx,.csv"
             ariaLabel="上传成绩文件"
-            buttonLabel="选择成绩文件"
+            buttonLabel={readingGradeName ? "正在读取…" : "选择成绩文件"}
             compact
+            disabled={Boolean(readingGradeName) || busy}
             description="支持 .xls、.xlsx、.csv，拖拽或点击选择后自动预览表头。"
             onFilesSelected={(files) => {
               const file = files[0];
-              if (file)
-                void preview(file, "grade").catch((reason: unknown) =>
-                  setError(
-                    reason instanceof Error ? reason.message : "成绩预览失败",
-                  ),
-                );
+              if (file) void readGradeFile(file);
             }}
             selectedSummary={
               gradePreview
@@ -704,6 +748,38 @@ export function StandaloneQualityReportWorkspace() {
             }
             title="将成绩文件拖拽到此处，或点击选择"
           />
+          <div role="status">
+            {readingGradeName ? (
+              <p className="flex items-center gap-2 text-sm text-sky-700">
+                <span
+                  aria-hidden="true"
+                  className="size-4 shrink-0 animate-spin rounded-full border-2 border-current border-r-transparent motion-reduce:animate-none"
+                />
+                正在上传并读取「{readingGradeName}」的表头，请稍候…
+              </p>
+            ) : gradePreview ? (
+              <p className="text-sm text-emerald-700">
+                成绩文件已读取，识别到 {gradePreview.rowCount}{" "}
+                行数据，可以核对下方的分项映射。
+              </p>
+            ) : null}
+          </div>
+          {gradeReadError && (
+            <p className="text-sm text-red-700" role="alert">
+              读取失败。{gradeReadError} 请重新选择成绩文件。
+            </p>
+          )}
+          <TemplateFormatHint>
+            如果因文件格式或表头原因识别失败，请
+            <Link
+              className="mx-1 font-medium text-sky-700 underline underline-offset-2 hover:text-sky-900"
+              download
+              href="/api/teacher/gradebooks/system-template"
+            >
+              下载系统通用模板
+            </Link>
+            ，填写后重新上传。
+          </TemplateFormatHint>
           {gradePreview && (
             <>
               <p className="text-sm text-slate-600">
@@ -716,15 +792,17 @@ export function StandaloneQualityReportWorkspace() {
                   ["姓名", nameColumn, setNameColumn],
                   ["特殊状态", statusColumn, setStatusColumn],
                 ].map(([label, value, setter]) => (
-                  <label key={String(label)} className="space-y-1 text-sm">
-                    {String(label)}
+                  <ReportStatusField
+                    key={String(label)}
+                    label={<> {String(label)} </>}
+                  >
                     <ColumnSelect
                       headers={gradePreview.headers}
                       value={value as string}
                       onChange={setter as (value: string) => void}
                       optional
                     />
-                  </label>
+                  </ReportStatusField>
                 ))}
               </div>
               {components.map((item, index) => (
@@ -732,8 +810,7 @@ export function StandaloneQualityReportWorkspace() {
                   key={index}
                   className="grid gap-2 rounded-lg border p-3 sm:grid-cols-[1fr_1fr_1fr_auto]"
                 >
-                  <label className="text-sm">
-                    项目名称
+                  <ReportStatusField label={<> 项目名称 </>}>
                     <input
                       className={inputClass}
                       value={item.name}
@@ -742,9 +819,8 @@ export function StandaloneQualityReportWorkspace() {
                       }
                       required
                     />
-                  </label>
-                  <label className="text-sm">
-                    成绩列
+                  </ReportStatusField>
+                  <ReportStatusField label={<> 成绩列 </>}>
                     <ColumnSelect
                       headers={gradePreview.headers}
                       value={item.column}
@@ -752,9 +828,8 @@ export function StandaloneQualityReportWorkspace() {
                         changeComponent(index, { column: value })
                       }
                     />
-                  </label>
-                  <label className="text-sm">
-                    权重 %
+                  </ReportStatusField>
+                  <ReportStatusField label={<> 权重 % </>}>
                     <input
                       className={inputClass}
                       type="number"
@@ -769,7 +844,7 @@ export function StandaloneQualityReportWorkspace() {
                       }
                       required
                     />
-                  </label>
+                  </ReportStatusField>
                   <button
                     className={buttonClass}
                     type="button"
@@ -811,7 +886,10 @@ export function StandaloneQualityReportWorkspace() {
             每项成绩在所有课程目标间的分配比例须合计 100%。
           </p>
           {outcomes.map((item, index) => (
-            <div key={index} className="space-y-3 rounded-lg border p-3">
+            <div
+              key={index}
+              className="relative space-y-3 rounded-lg border p-3 pr-11"
+            >
               <div className="grid gap-2 sm:grid-cols-[8rem_1fr_8rem_auto]">
                 <label className="text-sm">
                   目标编码
@@ -890,6 +968,24 @@ export function StandaloneQualityReportWorkspace() {
                   </label>
                 ))}
               </div>
+              <span className="absolute top-1/2 right-3 -translate-y-1/2">
+                <ReportStatusIcon
+                  filled={
+                    Boolean(item.code.trim() && item.title.trim()) &&
+                    [
+                      item.threshold,
+                      ...components.map(
+                        (part) =>
+                          item.allocations[part.code] ??
+                          (outcomes.length === 1 ? 100 : 0),
+                      ),
+                    ].every(
+                      (value) =>
+                        Number.isFinite(value) && value >= 0 && value <= 100,
+                    )
+                  }
+                />
+              </span>
             </div>
           ))}
           <button
@@ -920,9 +1016,9 @@ export function StandaloneQualityReportWorkspace() {
           </button>
         </section>
         <section className="space-y-4 border-t pt-5">
-          <h3 className="font-semibold">问卷汇总文件与字段映射</h3>
+          <h3 className="font-semibold">问卷汇总文件与字段映射（选填）</h3>
           <p className="text-sm text-slate-600">
-            文件每行一个汇总指标；类型使用“总体、目标、维度、主题”，均值为
+            没有问卷可以直接跳过。文件每行一个汇总指标；类型使用“总体、目标、维度、主题”，均值为
             1–5。目标编码须与上方课程目标一致。请勿上传逐份答卷。
           </p>
           <FileDropzone
@@ -947,30 +1043,40 @@ export function StandaloneQualityReportWorkspace() {
             }
             title="将问卷汇总文件拖拽到此处，或点击选择"
           />
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="text-sm">
-              有效回答数
-              <input
-                className={inputClass}
-                name="responseCount"
-                type="number"
-                min="0"
-                required
-              />
-            </label>
-            <label className="text-sm">
-              应答人数
-              <input
-                className={inputClass}
-                name="eligibleCount"
-                type="number"
-                min="1"
-                required
-              />
-            </label>
-          </div>
           {surveyPreview && (
             <>
+              <button
+                type="button"
+                className={buttonClass}
+                onClick={() => {
+                  setSurveyFile(null);
+                  setSurveyPreview(null);
+                  setCalculationPreview(null);
+                  setPreviewKey("");
+                }}
+              >
+                移除问卷
+              </button>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <ReportStatusField label={<> 有效回答数 </>}>
+                  <input
+                    className={inputClass}
+                    name="responseCount"
+                    type="number"
+                    min="0"
+                    required
+                  />
+                </ReportStatusField>
+                <ReportStatusField label={<> 应答人数 </>}>
+                  <input
+                    className={inputClass}
+                    name="eligibleCount"
+                    type="number"
+                    min="1"
+                    required
+                  />
+                </ReportStatusField>
+              </div>
               <p className="text-sm text-slate-600">
                 {surveyPreview.sheetName} · {surveyPreview.rowCount} 行
               </p>
@@ -984,8 +1090,7 @@ export function StandaloneQualityReportWorkspace() {
                     ["mean", "量表均值"],
                   ] as const
                 ).map(([key, label]) => (
-                  <label key={key} className="space-y-1 text-sm">
-                    {label}
+                  <ReportStatusField key={key} label={<> {label} </>}>
                     <ColumnSelect
                       headers={surveyPreview.headers}
                       value={surveyColumns[key]}
@@ -997,7 +1102,7 @@ export function StandaloneQualityReportWorkspace() {
                       }
                       optional={key === "code"}
                     />
-                  </label>
+                  </ReportStatusField>
                 ))}
               </div>
             </>
@@ -1069,7 +1174,7 @@ export function StandaloneQualityReportWorkspace() {
           </p>
         )}
         <button
-          disabled={busy || templateBusy}
+          disabled={busy || templateBusy || Boolean(readingGradeName)}
           className="rounded-lg bg-sky-700 px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
           type="submit"
         >

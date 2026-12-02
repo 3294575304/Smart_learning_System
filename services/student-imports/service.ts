@@ -11,6 +11,7 @@ import {
   StudentImportExecutionStatus,
   StudentImportPreviewStatus,
   StudentIdentityStatus,
+  UserStatus,
 } from "@prisma/client";
 import { createHash } from "node:crypto";
 import path from "node:path";
@@ -18,7 +19,11 @@ import path from "node:path";
 import { prisma } from "@/lib/prisma";
 import { requireAdminSchoolId } from "@/services/admin/school-scope";
 import { ResourceNotFoundError } from "@/services/auth/policy";
-import { writeGovernanceAuditLog } from "@/services/audit/repository";
+import { hashPasswordCore } from "@/services/auth/password-core";
+import {
+  writeGovernanceAuditLog,
+  writeUserAuditLog,
+} from "@/services/audit/repository";
 import type {
   AuditConfigSnapshot,
   AuditRequestContext,
@@ -222,6 +227,7 @@ const executionBatchSelect =
         courseId: true,
         status: true,
         name: true,
+        teacher: { select: { schoolId: true } },
       },
     },
     sourceFileVersion: {
@@ -743,6 +749,11 @@ function normalizeCourseNo(value: string): string {
   return normalizeFieldValue(value).toUpperCase();
 }
 
+function initialStudentPassword(studentNo: string): string | null {
+  const suffix = normalizeStudentNo(studentNo).slice(-4);
+  return /^\d{4}$/u.test(suffix) ? suffix : null;
+}
+
 function numericStudentNoAsText(cell: ParsedSpreadsheetCell): string | null {
   if (cell.type !== "number" || cell.hasFormula) return null;
 
@@ -1260,6 +1271,15 @@ function applyUserMatches(
           { field: "email" },
         ),
       );
+    } else if (studentNo && !initialStudentPassword(studentNo)) {
+      issues.push(
+        issue(
+          "error",
+          "INITIAL_PASSWORD_REQUIRES_FOUR_DIGITS",
+          "该学号末尾不足 4 位数字，无法按规则创建初始密码。请先核对学号。",
+          { field: "studentNo" },
+        ),
+      );
     }
 
     return {
@@ -1285,7 +1305,7 @@ async function applyStudentIdentityConflicts(
 
   const identities = await prisma.studentIdentity.findMany({
     where: { studentNo: { in: studentNos } },
-    select: { studentNo: true, name: true, status: true },
+    select: { studentNo: true, name: true, status: true, userId: true },
   });
   const byStudentNo = new Map(
     identities.map((identity) => [identity.studentNo, identity]),
@@ -1316,6 +1336,19 @@ async function applyStudentIdentityConflicts(
           "error",
           "STUDENT_IDENTITY_DISABLED",
           "该学生身份已停用，不能继续导入。",
+          { field: "studentNo" },
+        ),
+      );
+    }
+    if (
+      !row.matchedUserId &&
+      (identity.status === StudentIdentityStatus.ACTIVATED || identity.userId)
+    ) {
+      issues.push(
+        issue(
+          "error",
+          "STUDENT_IDENTITY_ALREADY_ACTIVATED",
+          "该学号已绑定账号，但系统未能匹配到对应学生账号，不能重复注册。请先核对账号信息。",
           { field: "studentNo" },
         ),
       );
@@ -1808,7 +1841,7 @@ function executionActionForRow(
   }
 
   if (row.createdUserId) {
-    return "CREATED_IDENTITY";
+    return "CREATED_ACCOUNT";
   }
 
   if (row.studentIdentityId && !row.matchedUserId) {
@@ -1848,6 +1881,7 @@ function summarizeExecutionRows(
   const summary: StudentImportExecutionSummary = {
     totalRows: rows.length,
     createdUserRows: 0,
+    createdIdentityRows: 0,
     matchedExistingUserRows: 0,
     alreadyEnrolledRows: 0,
     skippedRows: 0,
@@ -1857,8 +1891,12 @@ function summarizeExecutionRows(
 
   for (const row of rows) {
     switch (row.action) {
-      case "CREATED_IDENTITY":
+      case "CREATED_ACCOUNT":
         summary.createdUserRows += 1;
+        summary.importedRows += 1;
+        break;
+      case "CREATED_IDENTITY":
+        summary.createdIdentityRows = (summary.createdIdentityRows ?? 0) + 1;
         summary.importedRows += 1;
         break;
       case "MATCHED_EXISTING_USER":
@@ -2291,6 +2329,9 @@ async function applyExecutableImportRow(
   row: StudentImportRowRecord,
   batch: StudentImportExecutionBatchRecord,
   now: Date,
+  actor: StudentImportActor,
+  context: AuditRequestContext,
+  initialPasswordHashes: ReadonlyMap<string, string>,
 ): Promise<void> {
   if (row.previewStatus === StudentImportPreviewStatus.PENDING) {
     await importDatabaseOperation("SKIP_EMPTY_IMPORT_ROW", row.rowNumber, () =>
@@ -2399,7 +2440,21 @@ async function applyExecutableImportRow(
     () =>
       transaction.studentIdentity.findUnique({
         where: { studentNo },
-        select: { id: true, name: true, status: true, userId: true },
+        select: {
+          id: true,
+          name: true,
+          status: true,
+          userId: true,
+          assignments: {
+            select: {
+              classroomId: true,
+              withdrawnAt: true,
+              classroom: {
+                select: { teacher: { select: { schoolId: true } } },
+              },
+            },
+          },
+        },
       }),
   );
 
@@ -2422,20 +2477,128 @@ async function applyExecutableImportRow(
     });
   }
 
-  const identity = existingIdentity
-    ? await transaction.studentIdentity.update({
-        where: { id: existingIdentity.id },
-        data: { email: email || undefined },
-        select: { id: true, userId: true },
-      })
-    : await transaction.studentIdentity.create({
+  if (
+    existingIdentity?.status === StudentIdentityStatus.ACTIVATED ||
+    existingIdentity?.userId
+  ) {
+    throwRowExecutionFailure({
+      code: "STUDENT_IDENTITY_ALREADY_ACTIVATED",
+      message:
+        "该学号已绑定账号，但系统未能匹配到对应学生账号，请重新预览并核对。",
+      rowNumber: row.rowNumber,
+    });
+  }
+
+  if (row.previewStatus !== StudentImportPreviewStatus.NEW_USER) {
+    throwRowExecutionFailure({
+      code: "STUDENT_ACCOUNT_CHANGED_REPREVIEW",
+      message: "该行账号状态已变化，请重新预览名单后再导入。",
+      rowNumber: row.rowNumber,
+    });
+  }
+
+  const schoolId = batch.classroom?.teacher.schoolId;
+  if (!schoolId) {
+    throwRowExecutionFailure({
+      code: "STUDENT_SCHOOL_UNAVAILABLE",
+      message: "当前班级未关联所属学校，无法为学生创建账号。",
+      rowNumber: row.rowNumber,
+    });
+  }
+  const targetClassroomId = batch.classroomId;
+
+  if (
+    existingIdentity?.assignments.some(
+      (assignment) => assignment.classroom.teacher.schoolId !== schoolId,
+    )
+  ) {
+    throwRowExecutionFailure({
+      code: "STUDENT_IDENTITY_SCHOOL_CONFLICT",
+      message: "该学号已分配到其他学校的班级，不能在当前学校重复建号。",
+      rowNumber: row.rowNumber,
+    });
+  }
+
+  const initialPassword = initialStudentPassword(studentNo);
+  const passwordHash = initialPasswordHashes.get(row.id);
+  if (!initialPassword || !passwordHash) {
+    throwRowExecutionFailure({
+      code: "STUDENT_INITIAL_PASSWORD_UNAVAILABLE",
+      message: "无法按学号末尾四位生成初始密码，请重新预览并核对学号。",
+      rowNumber: row.rowNumber,
+    });
+  }
+
+  const phone = normalizeFieldValue(mappedValues.phone ?? "");
+  const user = await importDatabaseOperation(
+    "CREATE_STUDENT_ACCOUNT",
+    row.rowNumber,
+    () =>
+      transaction.user.create({
         data: {
-          studentNo,
-          name: normalizeStudentName(row.studentName),
           email: email || null,
+          passwordHash,
+          role: Role.STUDENT,
+          status: UserStatus.ACTIVE,
+          schoolId,
+          mustChangePassword: true,
+          profile: {
+            create: {
+              displayName: normalizeStudentName(row.studentName),
+              studentNo,
+              phone: phone || null,
+            },
+          },
         },
-        select: { id: true, userId: true },
-      });
+        select: { id: true },
+      }),
+  );
+
+  await writeUserAuditLog(transaction, {
+    actorId: actor.id,
+    action: AuditAction.USER_CREATED,
+    targetId: user.id,
+    summary: "通过学生名单导入自动创建学生账号",
+    beforeData: null,
+    afterData: {
+      displayName: normalizeStudentName(row.studentName),
+      email: email || null,
+      role: Role.STUDENT,
+      status: UserStatus.ACTIVE,
+    },
+    context,
+  });
+
+  const identity = existingIdentity
+    ? await importDatabaseOperation(
+        "ACTIVATE_STUDENT_IDENTITY",
+        row.rowNumber,
+        () =>
+          transaction.studentIdentity.update({
+            where: { id: existingIdentity.id },
+            data: {
+              email: email || undefined,
+              status: StudentIdentityStatus.ACTIVATED,
+              userId: user.id,
+            },
+            select: { id: true },
+          }),
+      )
+    : await importDatabaseOperation(
+        "CREATE_ACTIVATED_STUDENT_IDENTITY",
+        row.rowNumber,
+        () =>
+          transaction.studentIdentity.create({
+            data: {
+              studentNo,
+              name: normalizeStudentName(row.studentName),
+              email: email || null,
+              status: StudentIdentityStatus.ACTIVATED,
+              userId: user.id,
+            },
+            select: { id: true },
+          }),
+      );
 
   await importDatabaseOperation(
     "CREATE_STUDENT_CLASSROOM_ASSIGNMENT",
@@ -2456,8 +2619,58 @@ async function applyExecutableImportRow(
         update: { withdrawnAt: null },
       }),
   );
+
+  const assignments = new Map<string, { withdrawnAt: Date | null }>(
+    (existingIdentity?.assignments ?? []).map((assignment) => [
+      assignment.classroomId,
+      { withdrawnAt: assignment.withdrawnAt },
+    ]),
+  );
+  assignments.set(targetClassroomId, { withdrawnAt: null });
+
+  let targetMembershipId: string | null = null;
+  for (const [classroomId, assignment] of assignments) {
+    await assertSchoolMembership(classroomId, user.id, transaction);
+    const membershipStatus = assignment.withdrawnAt
+      ? MembershipStatus.REMOVED
+      : MembershipStatus.ACTIVE;
+    const membership = await importDatabaseOperation(
+      "CREATE_STUDENT_ACCOUNT_MEMBERSHIP",
+      row.rowNumber,
+      () =>
+        transaction.classMembership.upsert({
+          where: { classroomId_studentId: { classroomId, studentId: user.id } },
+          create: {
+            classroomId,
+            studentId: user.id,
+            status: membershipStatus,
+            joinedAt: now,
+            endedAt: assignment.withdrawnAt,
+          },
+          update: {
+            status: membershipStatus,
+            ...(assignment.withdrawnAt
+              ? { endedAt: assignment.withdrawnAt }
+              : { joinedAt: now, endedAt: null }),
+          },
+          select: { id: true },
+        }),
+    );
+    if (classroomId === targetClassroomId) {
+      targetMembershipId = membership.id;
+    }
+  }
+
+  if (!targetMembershipId) {
+    throwRowExecutionFailure({
+      code: "TARGET_CLASS_MEMBERSHIP_MISSING",
+      message: "未能将新建学生账号加入目标班级，请重新导入。",
+      rowNumber: row.rowNumber,
+    });
+  }
+
   await importDatabaseOperation(
-    "UPDATE_PENDING_IDENTITY_IMPORT_ROW",
+    "UPDATE_CREATED_ACCOUNT_IMPORT_ROW",
     row.rowNumber,
     () =>
       transaction.studentImportRow.update({
@@ -2465,8 +2678,8 @@ async function applyExecutableImportRow(
         data: {
           executionStatus: StudentImportExecutionStatus.APPLIED,
           studentIdentityId: identity.id,
-          createdUserId: null,
-          createdMembershipId: null,
+          createdUserId: user.id,
+          createdMembershipId: targetMembershipId,
           matchedUserId: null,
           matchedMembershipId: null,
           errorCode: null,
@@ -2483,6 +2696,7 @@ async function executeClaimedImportBatch(
   batchId: string,
   now: Date,
   context: AuditRequestContext,
+  initialPasswordHashes: ReadonlyMap<string, string>,
 ): Promise<StudentImportExecutionResult> {
   const claim = await importDatabaseOperation("CLAIM_IMPORT_BATCH", null, () =>
     transaction.studentImportBatch.updateMany({
@@ -2541,7 +2755,15 @@ async function executeClaimedImportBatch(
   });
 
   for (const row of rows) {
-    await applyExecutableImportRow(transaction, row, batch, now);
+    await applyExecutableImportRow(
+      transaction,
+      row,
+      batch,
+      now,
+      actor,
+      context,
+      initialPasswordHashes,
+    );
   }
 
   const appliedRows = await loadExecutionRows(batchId, transaction);
@@ -2812,12 +3034,39 @@ async function executeStudentImportBatchForActor(
   const executionDependencies = {
     now: dependencies.now ?? (() => new Date()),
     logger: dependencies.logger ?? console,
+    passwordHasher: dependencies.passwordHasher ?? hashPasswordCore,
     transactionTimeoutMs:
       dependencies.transactionTimeoutMs ?? IMPORT_TRANSACTION_TIMEOUT_MS,
   };
 
   try {
     const executionStartedAt = executionDependencies.now();
+    const initialPasswordHashes = new Map<string, string>(
+      await Promise.all(
+        rows
+          .filter(
+            (row) =>
+              row.previewStatus === StudentImportPreviewStatus.NEW_USER &&
+              !rowHasBlockingExecutionIssue(row),
+          )
+          .map(async (row) => {
+            const initialPassword = initialStudentPassword(row.studentNo);
+            if (!initialPassword) {
+              throw new StudentImportExecutionFailureError({
+                code: "INITIAL_PASSWORD_REQUIRES_FOUR_DIGITS",
+                message: "该学号末尾不足 4 位数字，无法生成初始密码。",
+                rowNumber: row.rowNumber,
+                retryable: false,
+                status: 400,
+              });
+            }
+            return [
+              row.id,
+              await executionDependencies.passwordHasher(initialPassword),
+            ] as const;
+          }),
+      ),
+    );
     return await serializableImportTransaction(
       (transaction) =>
         executeClaimedImportBatch(
@@ -2826,6 +3075,7 @@ async function executeStudentImportBatchForActor(
           batchId,
           executionStartedAt,
           context,
+          initialPasswordHashes,
         ),
       executionDependencies.transactionTimeoutMs,
     );

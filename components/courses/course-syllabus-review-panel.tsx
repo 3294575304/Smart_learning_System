@@ -2,6 +2,7 @@
 
 import {
   AlertCircle,
+  ArrowRight,
   ChevronLeft,
   CheckCircle2,
   FileSearch,
@@ -77,6 +78,14 @@ interface ParseState {
 
 function isUnparsed(value: string | number | null | undefined): boolean {
   return value == null || (typeof value === "string" && value.trim() === "");
+}
+
+function compactPercentageInputValue(
+  value: number | string | null | undefined,
+): number | "" {
+  if (value == null || value === "") return "";
+  const normalized = Number(value);
+  return Number.isFinite(normalized) ? normalized : "";
 }
 
 function objectivePendingCount(
@@ -378,7 +387,35 @@ function prepareObjectiveEditor(
       objective.sourceObjectiveCode = match?.code ?? objective.code;
     }
   }
-  if (hasOverallRates || !autoFillOverall) return next;
+  const normalizeNearIntegerRates = () => {
+    const numericRates: number[] = [];
+    for (const objective of next.objectives) {
+      const rate = objective.overallAllocationRate;
+      if (rate == null || !Number.isFinite(rate)) return;
+      numericRates.push(rate);
+    }
+    if (numericRates.length === 0) return;
+    const roundedRates = numericRates.map(Math.round);
+    if (
+      Math.abs(numericRates.reduce((sum, rate) => sum + rate, 0) - 100) >
+        0.01 ||
+      numericRates.some(
+        (rate, index) => Math.abs(rate - roundedRates[index]!) > 0.01,
+      ) ||
+      roundedRates.reduce((sum, rate) => sum + rate, 0) !== 100
+    ) {
+      return;
+    }
+
+    next.objectives.forEach((objective, index) => {
+      objective.overallAllocationRate = roundedRates[index]!;
+    });
+  };
+
+  if (hasOverallRates || !autoFillOverall) {
+    normalizeNearIntegerRates();
+    return next;
+  }
   if (
     next.assessmentMethod === "FORWARD_DECOMPOSITION" &&
     next.forwardAssessmentTable &&
@@ -418,6 +455,7 @@ function prepareObjectiveEditor(
       );
     });
   }
+  normalizeNearIntegerRates();
   return next;
 }
 
@@ -438,6 +476,9 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
   >(null);
   const [publishDialogOpen, setPublishDialogOpen] = useState(false);
   const [syllabusNavOpen, setSyllabusNavOpen] = useState(false);
+  const [highlightedReviewTarget, setHighlightedReviewTarget] = useState<
+    string | null
+  >(null);
   const [pendingDeleteObjective, setPendingDeleteObjective] = useState<{
     index: number;
     title: string;
@@ -473,16 +514,25 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
       const original = result.data.current?.hasFieldSourceRefs
         ? (result.data.current.result as SyllabusParseOutput | null)
         : null;
-      setStructure(
-        editable
-          ? prepareObjectiveEditor(
-              editable,
-              original ?? undefined,
-              !result.data.review,
-            )
-          : null,
+      const prepared = editable
+        ? prepareObjectiveEditor(
+            editable,
+            original ?? undefined,
+            !result.data.review,
+          )
+        : null;
+      setStructure(prepared);
+      setDirty(
+        Boolean(
+          editable &&
+          prepared &&
+          editable.objectives.some(
+            (objective, index) =>
+              objective.overallAllocationRate !==
+              prepared.objectives[index]?.overallAllocationRate,
+          ),
+        ),
       );
-      setDirty(false);
       return result.data;
     },
     [courseId],
@@ -581,6 +631,44 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
     Math.abs(assessmentWeightTotal - 100) < 0.000001;
   const assessmentPending = structure ? assessmentPendingCount(structure) : 0;
   const materialsPending = structure ? materialsPendingCount(structure) : 0;
+  const unresolvedReviewSections = structure
+    ? [
+        {
+          id: "syllabus-info",
+          label: "课程基本信息",
+          pendingCount: courseInfoPendingCount,
+        },
+        {
+          id: "syllabus-objectives",
+          label: "课程目标与达成阈值",
+          pendingCount: objectivesPendingCount,
+        },
+        {
+          id: "syllabus-chapters",
+          label: "章节、知识点、重点与难点",
+          pendingCount: chaptersPending,
+        },
+        {
+          id: "syllabus-practice",
+          label: "实践教学",
+          pendingCount: practicePending,
+        },
+        {
+          id: "syllabus-assessments",
+          label: "考核项目与目标分配",
+          pendingCount: assessmentPending,
+        },
+        {
+          id: "syllabus-materials",
+          label: "教材与资料",
+          pendingCount: materialsPending,
+        },
+      ].filter((item) => item.pendingCount > 0)
+    : [];
+  const unresolvedReviewTotal = unresolvedReviewSections.reduce(
+    (total, item) => total + item.pendingCount,
+    0,
+  );
   const statusLabel = useMemo(() => {
     if (!current) return "未解析";
     return {
@@ -600,6 +688,26 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
     });
     setDirty(true);
     setNotice(null);
+  }
+
+  function jumpToReviewTarget(targetId: string) {
+    setPublishDialogOpen(false);
+    setHighlightedReviewTarget(targetId);
+    window.setTimeout(() => {
+      const element = document.getElementById(targetId);
+      if (!element) return;
+      element.scrollIntoView({ behavior: "smooth", block: "center" });
+      element
+        .querySelector<HTMLElement>(
+          "input:not([disabled]), select:not([disabled]), textarea:not([disabled])",
+        )
+        ?.focus({ preventScroll: true });
+    }, 60);
+    window.setTimeout(() => {
+      setHighlightedReviewTarget((current) =>
+        current === targetId ? null : current,
+      );
+    }, 2600);
   }
 
   async function parse() {
@@ -710,7 +818,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
 
   return (
     <section
-      className="bg-card rounded-[10px] border border-slate-200/90 px-8 py-6 shadow-[var(--shadow-card)]"
+      className="bg-card rounded-[10px] border border-slate-200/90 px-5 py-6 shadow-[var(--shadow-card)] sm:px-8"
       aria-live="polite"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -880,7 +988,10 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
             </div>
           </div>
 
-          <div className="scroll-mt-20" id="syllabus-info">
+          <div
+            className={`scroll-mt-20 transition-shadow ${highlightedReviewTarget === "syllabus-info" ? "rounded-[8px] ring-2 ring-amber-400" : ""}`}
+            id="syllabus-info"
+          >
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
               <div>
                 <h3 className="text-sm font-semibold text-slate-900">
@@ -1111,7 +1222,10 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
             </div>
           </div>
 
-          <div className="scroll-mt-20" id="syllabus-objectives">
+          <div
+            className={`scroll-mt-20 transition-shadow ${highlightedReviewTarget === "syllabus-objectives" ? "rounded-[8px] ring-2 ring-amber-400" : ""}`}
+            id="syllabus-objectives"
+          >
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-2.5">
               <h3 className="text-sm font-semibold text-slate-900">
                 2. 课程目标
@@ -1223,7 +1337,9 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                         placeholder="选填"
                         step="0.01"
                         type="number"
-                        value={objective.overallAllocationRate ?? ""}
+                        value={compactPercentageInputValue(
+                          objective.overallAllocationRate,
+                        )}
                         onChange={(event) =>
                           change((draft) => {
                             draft.objectives[index]!.overallAllocationRate =
@@ -1259,7 +1375,10 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
             </div>
           </div>
 
-          <div className="scroll-mt-20" id="syllabus-chapters">
+          <div
+            className={`scroll-mt-20 transition-shadow ${highlightedReviewTarget === "syllabus-chapters" ? "rounded-[8px] ring-2 ring-amber-400" : ""}`}
+            id="syllabus-chapters"
+          >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
               <div>
                 <h3 className="text-sm font-semibold text-slate-900">
@@ -1418,7 +1537,10 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
             </div>
           </div>
 
-          <div className="scroll-mt-20" id="syllabus-practice">
+          <div
+            className={`scroll-mt-20 transition-shadow ${highlightedReviewTarget === "syllabus-practice" ? "rounded-[8px] ring-2 ring-amber-400" : ""}`}
+            id="syllabus-practice"
+          >
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-2.5">
               <div>
                 <h3 className="text-sm font-semibold text-slate-900">
@@ -1531,7 +1653,10 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
             )}
           </div>
 
-          <div className="scroll-mt-20" id="syllabus-assessments">
+          <div
+            className={`scroll-mt-20 transition-shadow ${highlightedReviewTarget === "syllabus-assessments" ? "rounded-[8px] ring-2 ring-amber-400" : ""}`}
+            id="syllabus-assessments"
+          >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
               <div>
                 <h3 className="text-sm font-semibold text-slate-900">
@@ -1846,7 +1971,10 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
             ) : null}
           </div>
 
-          <div className="scroll-mt-20" id="syllabus-materials">
+          <div
+            className={`scroll-mt-20 transition-shadow ${highlightedReviewTarget === "syllabus-materials" ? "rounded-[8px] ring-2 ring-amber-400" : ""}`}
+            id="syllabus-materials"
+          >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
               <h3 className="text-sm font-semibold text-slate-900">
                 6. 教材与参考资料
@@ -2018,41 +2146,85 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
         busyLabel={
           dirty || !state?.review ? "正在保存并发布…" : "正在发布教学大纲…"
         }
-        cancelLabel="返回继续核对"
+        cancelLabel={
+          unresolvedReviewSections.length > 0 ? "返回完善" : "返回继续核对"
+        }
         confirmLabel={
           dirty || !state?.review ? "确认已审核，保存并发布" : "确认发布"
         }
+        hideConfirm={unresolvedReviewSections.length > 0}
+        flushBody
         onCancel={() => setPublishDialogOpen(false)}
         onConfirm={() => void publish()}
         open={publishDialogOpen}
         title={
-          dirty || !state?.review
-            ? "确认已完成审核并发布教学大纲？"
-            : "确认发布教学大纲？"
+          unresolvedReviewSections.length > 0
+            ? "发布前还需完善以下内容"
+            : dirty || !state?.review
+              ? "确认已完成审核并发布教学大纲？"
+              : "确认发布教学大纲？"
         }
-        tone={dirty || !state?.review ? "warning" : "info"}
+        compactIcon
+        tone={
+          unresolvedReviewSections.length > 0
+            ? "danger"
+            : dirty || !state?.review
+              ? "warning"
+              : "info"
+        }
       >
-        <p>
-          {dirty || !state?.review
-            ? "检测到您有尚未保存的审核内容。确认无误后，系统将自动为您保存并立即发布生效。"
-            : "当前审核草稿已保存，发布后将作为本课程的正式教学大纲生效。"}
-        </p>
-        {structure ? (
-          <div className="flex flex-wrap gap-2 pt-1">
-            <span className="rounded-[6px] border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700">
-              {structure.objectives.length} 个课程目标
-            </span>
-            <span className="rounded-[6px] border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700">
-              {structure.chapters.length} 个理论章节
-            </span>
-            <span className="rounded-[6px] border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700">
-              {structure.practiceItems.length} 项实践教学
-            </span>
-          </div>
+        {unresolvedReviewSections.length > 0 ? (
+          <>
+            <p className="mb-2 text-xs text-amber-900">
+              共 {unresolvedReviewTotal} 项带感叹号的内容，请逐项完善。
+            </p>
+            <ul className="space-y-2 text-sm text-amber-950">
+              {unresolvedReviewSections.map((item) => (
+                <li
+                  className="flex items-center justify-between gap-3 rounded-[8px] border border-amber-200/80 bg-amber-50/70 px-3 py-2 text-xs"
+                  key={item.id}
+                >
+                  <span className="min-w-0">
+                    {item.label}：{item.pendingCount} 项仍带感叹号，请核对。
+                  </span>
+                  <button
+                    className="inline-flex shrink-0 items-center gap-1 rounded-[6px] border border-amber-300 bg-white px-2.5 py-1 text-xs font-medium text-amber-900 transition-colors hover:bg-amber-50"
+                    onClick={() => jumpToReviewTarget(item.id)}
+                    type="button"
+                  >
+                    去完善
+                    <ArrowRight className="size-3" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
         ) : null}
-        <p className="rounded-[8px] bg-slate-50 px-3 py-2 text-xs text-slate-500">
-          发布后可继续配置考核方案与知识图谱，不影响已有作业和成绩。
-        </p>
+        {unresolvedReviewSections.length === 0 ? (
+          <>
+            <p>
+              {dirty || !state?.review
+                ? "检测到您有尚未保存的审核内容。确认无误后，系统将自动为您保存并立即发布生效。"
+                : "当前审核草稿已保存，发布后将作为本课程的正式教学大纲生效。"}
+            </p>
+            {structure ? (
+              <div className="flex flex-wrap gap-2 pt-1">
+                <span className="rounded-[6px] border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700">
+                  {structure.objectives.length} 个课程目标
+                </span>
+                <span className="rounded-[6px] border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700">
+                  {structure.chapters.length} 个理论章节
+                </span>
+                <span className="rounded-[6px] border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700">
+                  {structure.practiceItems.length} 项实践教学
+                </span>
+              </div>
+            ) : null}
+            <p className="rounded-[8px] bg-slate-50 px-3 py-2 text-xs text-slate-500">
+              发布后可继续配置考核方案与知识图谱，不影响已有作业和成绩。
+            </p>
+          </>
+        ) : null}
       </ConfirmDialog>
 
       <ConfirmDialog

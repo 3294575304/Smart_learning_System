@@ -15,8 +15,23 @@ export function AutoResizeTextarea({
   useEffect(() => {
     const element = ref.current;
     if (!element) return;
-    element.style.height = "auto";
-    element.style.height = `${element.scrollHeight}px`;
+    let width = element.clientWidth;
+    function fit(textarea: HTMLTextAreaElement) {
+      if (!textarea.clientWidth) return;
+      textarea.style.height = "auto";
+      const borderHeight = textarea.offsetHeight - textarea.clientHeight;
+      textarea.style.height = `${textarea.scrollHeight + borderHeight}px`;
+    }
+
+    fit(element);
+    const observer = new ResizeObserver(() => {
+      const nextWidth = element.clientWidth;
+      if (nextWidth === width) return;
+      width = nextWidth;
+      fit(element);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
   }, [value]);
 
   return (

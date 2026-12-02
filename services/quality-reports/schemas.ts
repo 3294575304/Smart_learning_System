@@ -5,10 +5,40 @@ import {
   templateSnapshotSchema,
 } from "./template-schema";
 
+const surveyColumn = z.string().trim().min(1).max(300);
+
+export const reportSurveyMappingSchema = z
+  .object({
+    responseCount: z.number().int().nonnegative(),
+    eligibleCount: z.number().int().positive(),
+    kindColumn: surveyColumn,
+    codeColumn: surveyColumn.optional(),
+    titleColumn: surveyColumn,
+    countColumn: surveyColumn,
+    meanColumn: surveyColumn,
+  })
+  .strict()
+  .refine((value) => value.responseCount <= value.eligibleCount, {
+    message: "问卷有效回答数不能超过应答人数。",
+  });
+
+const surveySelection = z
+  .discriminatedUnion("mode", [
+    z.object({ mode: z.literal("NONE") }).strict(),
+    z
+      .object({ mode: z.literal("PLATFORM"), surveyId: z.string().cuid() })
+      .strict(),
+    z
+      .object({ mode: z.literal("UPLOAD"), mapping: reportSurveyMappingSchema })
+      .strict(),
+  ])
+  .optional();
+
 export const qualityReportPlatformInputSchema = z
   .object({
     sourceType: z.literal(QualityReportSourceType.PLATFORM),
     ...templateSelectionShape,
+    surveySelection,
     gradebookId: z.string().cuid(),
     expectedPublicationId: z.string().cuid().optional(),
     outcomeAttainmentRunId: z.string().cuid().optional(),
@@ -28,6 +58,7 @@ export const qualityReportUploadMetadataSchema = z
   .object({
     sourceType: z.literal(QualityReportSourceType.UPLOAD),
     ...templateSelectionShape,
+    surveySelection,
     classroomId: z.string().cuid().optional(),
     courseNature: z.string().trim().max(50).default(""),
     credits: z.coerce.number().min(0).max(20).default(0),

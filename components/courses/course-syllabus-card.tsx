@@ -152,7 +152,7 @@ export function CourseSyllabusCard({ courseId }: { courseId: string }) {
   }
 
   return (
-    <section className="bg-card rounded-[10px] border border-slate-200/90 p-5 shadow-[var(--shadow-card)]">
+    <section className="bg-card rounded-[10px] border border-slate-200/90 px-5 py-5 shadow-[var(--shadow-card)] sm:px-8">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
@@ -167,11 +167,20 @@ export function CourseSyllabusCard({ courseId }: { courseId: string }) {
           </div>
           <p className="text-muted-foreground mt-1 text-xs">
             支持拖拽或点击上传。推荐文本型 PDF（可直接 AI 解析），也支持
-            DOCX、DOC，大小不超过 20 MB。
+            DOCX、DOC，大小不超过 20
+            MB。若因文件格式等原因解析失败，请下载系统模板，调整后重新上传。
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <a
+            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-[8px] border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:border-sky-300 hover:text-sky-700"
+            download
+            href={`/api/teacher/courses/${courseId}/syllabus/system-template`}
+          >
+            <Download aria-hidden="true" className="size-3.5" />
+            下载系统模板
+          </a>
           {syllabus ? (
             <a
               className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-[8px] border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
@@ -181,28 +190,6 @@ export function CourseSyllabusCard({ courseId }: { courseId: string }) {
               下载原文件
             </a>
           ) : null}
-          <button
-            className={
-              syllabus
-                ? "inline-flex items-center justify-center gap-1.5 rounded-[8px] border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:border-sky-300 hover:text-sky-700 disabled:opacity-60"
-                : "inline-flex items-center justify-center gap-1.5 rounded-[8px] bg-sky-700 px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-sky-800 disabled:opacity-60"
-            }
-            disabled={isLoading || isUploading}
-            onClick={() => fileInputRef.current?.click()}
-            type="button"
-          >
-            {isUploading ? (
-              <>
-                <RefreshCw className="size-3.5 animate-spin" />
-                上传中…
-              </>
-            ) : (
-              <>
-                <Upload className="size-3.5" />
-                {syllabus ? "替换大纲文件" : "上传教学大纲"}
-              </>
-            )}
-          </button>
         </div>
       </div>
 
@@ -263,11 +250,26 @@ export function CourseSyllabusCard({ courseId }: { courseId: string }) {
                 <h3 className="truncate text-sm font-semibold text-slate-900">
                   {syllabus.originalName}
                 </h3>
-                <span className="text-[11px] text-slate-400">
-                  {isDragging
-                    ? "松开鼠标即可替换大纲文件"
-                    : "可将新文件直接拖入此处替换"}
-                </span>
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <span className="text-[11px] text-slate-400">
+                    {isDragging
+                      ? "松开鼠标即可替换大纲文件"
+                      : "可将新文件直接拖入此处替换"}
+                  </span>
+                  <button
+                    className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-[8px] border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-sky-300 hover:text-sky-700 disabled:opacity-60"
+                    disabled={isUploading}
+                    onClick={() => fileInputRef.current?.click()}
+                    type="button"
+                  >
+                    {isUploading ? (
+                      <RefreshCw className="size-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="size-3.5" />
+                    )}
+                    {isUploading ? "上传中…" : "替换大纲文件"}
+                  </button>
+                </div>
               </div>
               <dl className="mt-2.5 grid gap-x-6 gap-y-2 text-xs sm:grid-cols-2 lg:grid-cols-4">
                 <div>
@@ -368,8 +370,12 @@ export function CourseSyllabusCard({ courseId }: { courseId: string }) {
               onClick={() => fileInputRef.current?.click()}
               type="button"
             >
-              <Upload className="size-4" />
-              选择文件
+              {isUploading ? (
+                <RefreshCw className="size-4 animate-spin" />
+              ) : (
+                <Upload className="size-4" />
+              )}
+              {isUploading ? "上传中…" : "选择文件"}
             </button>
           </div>
         </div>

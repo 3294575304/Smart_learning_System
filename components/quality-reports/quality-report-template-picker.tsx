@@ -6,8 +6,11 @@ import {
   ChevronDown,
   AlertCircle,
   Search,
+  Download,
 } from "lucide-react";
+import Link from "next/link";
 import { FileDropzone } from "@/components/ui/file-dropzone";
+import { TemplateFormatHint } from "@/components/ui/template-format-hint";
 import {
   reportTemplateFields,
   type TemplateManifest,
@@ -141,25 +144,35 @@ export function QualityReportTemplatePicker({
         >
           报告模板
         </label>
-        <div className="relative min-w-0">
-          <FileText
-            aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-3 z-10 size-5 -translate-y-1/2 text-sky-600"
-          />
-          <select
-            className="w-full min-w-0 rounded-md border bg-white px-3 py-2 pl-10! focus:border-sky-600! focus:outline-none! open:border-sky-600! open:outline-none!"
-            id={templateSelectId}
-            value={selected}
-            disabled={disabled || busy || loading}
-            onChange={(event) => choose(event.target.value)}
+        <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="relative min-w-0 flex-1">
+            <FileText
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 left-3 z-10 size-5 -translate-y-1/2 text-sky-600"
+            />
+            <select
+              className="w-full min-w-0 rounded-md border bg-white px-3 py-2 pl-10! open:border-sky-600! open:outline-none! focus:border-sky-600! focus:outline-none!"
+              id={templateSelectId}
+              value={selected}
+              disabled={disabled || busy || loading}
+              onChange={(event) => choose(event.target.value)}
+            >
+              <option value="">系统默认 · 2024 版</option>
+              {templates.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <Link
+            className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-md border border-sky-200 bg-white px-3 text-sm font-medium text-sky-800 transition-colors hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
+            download
+            href="/api/teacher/quality-reports/system-template"
           >
-            <option value="">系统默认 · 2024 版</option>
-            {templates.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}
-              </option>
-            ))}
-          </select>
+            <Download aria-hidden="true" className="size-4" />
+            下载系统模板
+          </Link>
         </div>
         <FileDropzone
           accept=".docx"
@@ -174,6 +187,9 @@ export function QualityReportTemplatePicker({
           }}
           title="将 .docx 报告模板拖拽到此处，或点击上传"
         />
+        <TemplateFormatHint>
+          如果报告因格式或填写位置无法识别，请下载系统模板参考格式，调整后重新上传。
+        </TemplateFormatHint>
       </div>
       {error && (
         <p
