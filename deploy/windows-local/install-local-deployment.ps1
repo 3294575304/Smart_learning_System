@@ -228,25 +228,14 @@ foreach ($process in $deploymentProcesses) {
   Stop-Process -Id $process.ProcessId -Force -ErrorAction Stop
 }
 
-$preferredAppPort = 3000
-if (Test-Path -LiteralPath $configPath) {
-  try {
-    $previousConfig = Get-Content -LiteralPath $configPath -Raw -Encoding UTF8 | ConvertFrom-Json
-    if ([int]$previousConfig.appPort -ge 1 -and [int]$previousConfig.appPort -le 65535) {
-      $preferredAppPort = [int]$previousConfig.appPort
-    }
-  } catch {
-    $preferredAppPort = 3000
-  }
-}
-$appPort = @($preferredAppPort, 3000) + @(3100..3199) |
-  Select-Object -Unique |
+$appPort = @(3000) + @(3100..3199) |
   Where-Object { Test-LocalAppPort -Port $_ } |
   Select-Object -First 1
 if ($null -eq $appPort) {
   throw "No available local application port (3000 or 3100-3199)."
 }
 
+$computerName = [Environment]::MachineName
 $config = [ordered]@{
   repoRoot = $RepoRoot
   logRoot = $logRoot
@@ -261,11 +250,11 @@ $config = [ordered]@{
     NEXT_DIST_DIR = $nextRuntimeDirectory
     BACKGROUND_JOB_WORKER_SECRET = $workerSecret
     APPLICATION_INTERNAL_URL = "http://127.0.0.1:$appPort"
-    PROGRAMMING_JUDGE_WORKER_ID = "windows-local-$($env:COMPUTERNAME.ToLowerInvariant())"
+    PROGRAMMING_JUDGE_WORKER_ID = "windows-local-$($computerName.ToLowerInvariant())"
     PROGRAMMING_JUDGE_POLL_INTERVAL_MS = "1000"
     PROGRAMMING_JUDGE_LEASE_DURATION_MS = "30000"
     PROGRAMMING_JUDGE_RECOVERY_INTERVAL_MS = "30000"
-    BACKGROUND_LONG_TASK_WORKER_ID = "windows-local-long-task-$($env:COMPUTERNAME.ToLowerInvariant())"
+    BACKGROUND_LONG_TASK_WORKER_ID = "windows-local-long-task-$($computerName.ToLowerInvariant())"
     BACKGROUND_LONG_TASK_WORKER_POLL_INTERVAL_MS = "2000"
     BACKGROUND_LONG_TASK_WORKER_LEASE_DURATION_MS = "120000"
     BACKGROUND_LONG_TASK_WORKER_RECOVERY_INTERVAL_MS = "30000"
@@ -288,7 +277,7 @@ $currentUser = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
 if ($LASTEXITCODE -ne 0) {
   throw "Unable to restrict the local deployment directory ACL"
 }
-$workspaceToolUser = "$env:COMPUTERNAME\codexsandboxoffline"
+$workspaceToolUser = "$computerName\codexsandboxoffline"
 if (Get-LocalUser -Name "codexsandboxoffline" -ErrorAction SilentlyContinue) {
   & icacls.exe $runtimeRoot /grant:r "${workspaceToolUser}:(OI)(CI)(RX)" | Out-Null
   if ($LASTEXITCODE -ne 0) {

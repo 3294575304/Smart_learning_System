@@ -1232,13 +1232,14 @@ export function AssessmentSchemeWorkspace({
         onClose={() => setPublishToastOpen(false)}
         open={publishToastOpen}
         primaryAction={{
-          label: "为班级建立新版台账",
-          href: `/teacher/courses/${courseId}/gradebook`,
-        }}
-        progressPercent={75}
-        secondaryAction={{
           label: "下一步：生成知识图谱",
           href: `/teacher/courses/${courseId}/knowledge-graph`,
+        }}
+        primaryActionFirst
+        progressPercent={75}
+        secondaryAction={{
+          label: "为班级建立新版台账",
+          href: `/teacher/courses/${courseId}/gradebook`,
         }}
         stepLabel="3 / 4"
         title="正式考核方案已发布"

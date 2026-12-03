@@ -1454,15 +1454,19 @@ export async function getTeacherQualityReports(
 ) {
   const course = await ownedCourse(teacherId, courseId);
   await getTeacherCourseClassroom(teacherId, courseId, classroomId);
+  const currentScheme = course.currentPublishedAssessmentScheme;
   const [gradebooks, reports, classrooms, surveys] = await Promise.all([
     prisma.courseGradebook.findMany({
       where: {
         courseId,
         course: { teacherId },
-        ...(classroomId ? { classroomId } : {}),
+        classroom: { teacherId },
+        schemeId: { in: currentScheme ? [currentScheme.id] : [] },
+        currentPublicationId: { not: null },
       },
       include: {
         classroom: { select: { id: true, name: true } },
+        scheme: { select: { versionNumber: true } },
         currentPublication: {
           select: { id: true, versionNumber: true, publishedAt: true },
         },
@@ -1513,7 +1517,6 @@ export async function getTeacherQualityReports(
       where: {
         courseId,
         classroom: { teacherId },
-        ...(classroomId ? { classroomId } : {}),
         status: "CLOSED",
         summaryRevisions: { some: {} },
       },

@@ -15,14 +15,18 @@ test("DashboardShell 采用全宽通栏顶栏解耦校名并提供桌面端可�
   );
   const globalsCss = readFileSync(path.join(root, "app/globals.css"), "utf8");
 
-  // 1. 顶部通栏置顶（在桌面侧栏 aside 之前），包含 SchoolIdentity、折叠按钮与面包屑
+  // 1. 顶部通栏位于桌面侧栏之前，折叠按钮位于侧栏内
   const headerIdx = shellSrc.indexOf("<header");
   const asideIdx = shellSrc.indexOf('id="desktop-sidebar-nav"');
   assert.ok(headerIdx > 0 && asideIdx > headerIdx);
 
   // 2. 桌面端折叠按钮与状态持久化
   assert.match(shellSrc, /SIDEBAR_COLLAPSE_STORAGE_KEY/);
-  assert.match(shellSrc, /data-sidebar-toggle="true"/);
+  const sidebarEnd = shellSrc.indexOf("</aside>", asideIdx);
+  assert.match(
+    shellSrc.slice(asideIdx, sidebarEnd),
+    /data-sidebar-toggle="true"/,
+  );
   assert.match(shellSrc, /收起左侧栏/);
   assert.match(shellSrc, /展开左侧栏/);
   assert.match(shellSrc, /aria-controls="desktop-sidebar-nav"/);

@@ -9,8 +9,6 @@ import {
   GraduationCap,
   KeyRound,
   Menu,
-  PanelLeftClose,
-  PanelLeftOpen,
   Search,
   Settings,
   Users,
@@ -541,7 +539,7 @@ export function DashboardShell({
         跳到正文
       </a>
 
-      {/* 全宽通栏顶栏：校徽校名独立置左与侧栏解耦，紧邻桌面端侧栏折叠键与面包屑。 */}
+      {/* 全宽通栏顶栏：校徽校名独立置左与侧栏解耦，与面包屑相邻。 */}
       <header
         data-exam-navigation=""
         className="workspace-topbar sticky top-0 z-40 border-b bg-white/95 backdrop-blur"
@@ -587,23 +585,6 @@ export function DashboardShell({
             aria-hidden="true"
             className="hidden h-5 w-px shrink-0 bg-slate-200 lg:block"
           />
-
-          <button
-            aria-controls="desktop-sidebar-nav"
-            aria-expanded={!sidebarCollapsed}
-            aria-label={sidebarCollapsed ? "展开左侧栏" : "收起左侧栏"}
-            className="hidden size-8 shrink-0 items-center justify-center rounded-[5px] border border-slate-200 bg-white text-slate-600 transition-colors hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 lg:inline-flex"
-            data-sidebar-toggle="true"
-            onClick={toggleSidebarCollapsed}
-            title={sidebarCollapsed ? "展开左侧栏" : "收起左侧栏"}
-            type="button"
-          >
-            {sidebarCollapsed ? (
-              <PanelLeftOpen aria-hidden="true" className="size-4" />
-            ) : (
-              <PanelLeftClose aria-hidden="true" className="size-4" />
-            )}
-          </button>
 
           <div className="flex min-w-0 flex-1 flex-col justify-center">
             {/* 桌面端侧栏已高亮当前模块、面包屑末项也给出当前位置，标题只服务于移动端。 */}
@@ -745,6 +726,21 @@ export function DashboardShell({
           railClass,
         )}
       >
+        <button
+          aria-controls="desktop-sidebar-nav"
+          aria-expanded={!sidebarCollapsed}
+          aria-label={sidebarCollapsed ? "展开左侧栏" : "收起左侧栏"}
+          className="absolute top-1/2 right-0 z-10 grid h-8 w-5 -translate-y-1/2 place-items-center rounded-l-md text-slate-500 transition-colors hover:bg-sky-100/70 hover:text-sky-800 focus-visible:bg-sky-100/70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sky-600"
+          data-sidebar-toggle="true"
+          onClick={toggleSidebarCollapsed}
+          title={sidebarCollapsed ? "展开左侧栏" : "收起左侧栏"}
+          type="button"
+        >
+          <ChevronRight
+            aria-hidden="true"
+            className={cn("size-3.5", !sidebarCollapsed && "rotate-180")}
+          />
+        </button>
         <div className="flex flex-1 flex-col overflow-x-hidden overflow-y-auto">
           {!isSuperAdmin && !sidebarCollapsed ? (
             <div className="px-3.5 pt-3.5 pb-1">

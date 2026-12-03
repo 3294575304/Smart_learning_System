@@ -1390,7 +1390,7 @@ export async function getTeacherGradebookWorkspace(
   gradebookId: string,
 ) {
   const gradebook = await ownedGradebookOrThrow(teacherId, gradebookId);
-  const [items, memberships, states, publications, assignments] =
+  const [items, memberships, states, publications, assignments, overrides] =
     await Promise.all([
       prisma.gradeItem.findMany({
         where: { gradebookId },
@@ -1449,7 +1449,37 @@ export async function getTeacherGradebookWorkspace(
           categoryNeedsReview: true,
         },
       }),
+      prisma.studentFinalGradeOverride.findMany({
+        where: { gradebookId },
+        select: {
+          studentId: true,
+          revisions: {
+            orderBy: { revisionNumber: "desc" },
+            take: 1,
+            select: { sourceType: true },
+          },
+        },
+      }),
     ]);
+  const activeStudentIds = new Set(
+    memberships.map(({ studentId }) => studentId),
+  );
+  const currentGradeSources = new Set<GradeSourceType>();
+  for (const item of items) {
+    if (!item.enabled) continue;
+    for (const entry of item.entries) {
+      const revision = entry.revisions[0];
+      if (revision && activeStudentIds.has(entry.studentId)) {
+        currentGradeSources.add(revision.sourceType);
+      }
+    }
+  }
+  for (const override of overrides) {
+    const revision = override.revisions[0];
+    if (revision && activeStudentIds.has(override.studentId)) {
+      currentGradeSources.add(revision.sourceType);
+    }
+  }
   const latestByStudent = new Map(
     states
       .filter((state) => state.revisions[0])
@@ -1458,6 +1488,7 @@ export async function getTeacherGradebookWorkspace(
   return {
     gradebook,
     items,
+    currentGradeSources: [...currentGradeSources],
     students: memberships.map((membership) => ({
       id: membership.studentId,
       studentNo: membership.student.profile?.studentNo ?? null,

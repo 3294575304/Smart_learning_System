@@ -21,6 +21,7 @@ import { REPORT_WORKFLOW_STEPS, reportWorkflowStage } from "./workflow";
 interface GradebookOption {
   id: string;
   classroom: { id: string; name: string };
+  scheme: { versionNumber: number };
   currentPublication: { id: string; versionNumber: number } | null;
   outcomeAttainmentRuns: Array<{
     id: string;
@@ -43,6 +44,17 @@ export interface ReportItem {
   reviewComment: string | null;
   createdAt: string;
   backgroundJob: { progress: number; errorCode: string | null } | null;
+}
+
+function SourceReadyIndicator({ label }: { label: string }) {
+  return (
+    <CircleCheck
+      aria-label={label}
+      role="img"
+      className="size-5 shrink-0 fill-emerald-700 text-white"
+      strokeWidth={2.5}
+    />
+  );
 }
 
 function ReviewCompletionIndicator({
@@ -116,6 +128,12 @@ interface QualityAudit {
   counts: { errors: number; warnings: number; info: number };
   issues: QualityAuditIssue[];
 }
+
+const qualityAuditSeverity = {
+  ERROR: { order: 0, label: "严重", color: "bg-red-50 text-red-700" },
+  WARNING: { order: 1, label: "待完善", color: "bg-amber-50 text-amber-800" },
+  INFO: { order: 2, label: "提示", color: "bg-sky-50 text-sky-800" },
+} as const;
 
 interface ReportMetadata {
   courseNature: string;
@@ -208,6 +226,11 @@ export function ReviewEditor({
 }) {
   const initial = narrativeValue(report.narrativeSnapshotJson);
   const qualityAudit = qualityAuditValue(report.narrativeSnapshotJson);
+  const auditIssues = qualityAudit?.issues.sort(
+    (left, right) =>
+      qualityAuditSeverity[left.severity].order -
+      qualityAuditSeverity[right.severity].order,
+  );
   const [draft, setDraft] = useState<Narrative | null>(initial);
   const [reviewComment, setReviewComment] = useState("");
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -260,50 +283,36 @@ export function ReviewEditor({
     { key: "improvementMeasures", label: "持续改进措施" },
   ];
   return (
-    <div className="mt-4 min-w-0 space-y-6 rounded-lg border border-amber-200 bg-amber-50/40 p-4 sm:p-5">
-      <p className="font-medium">AI 分析初稿 · 待教师人工审核</p>
-      {qualityAudit ? (
-        <div
-          id={`quality-report-audit-${report.id}`}
-          className={`rounded-lg border p-4 ${qualityAudit.status === "INCOMPLETE" ? "border-red-300 bg-red-50" : qualityAudit.status === "NEEDS_REVIEW" ? "border-amber-300 bg-amber-50" : "border-emerald-300 bg-emerald-50"}`}
-        >
-          <p className="font-medium">AI 初稿自动完整性审查</p>
-          <p className="mt-1 text-xs text-gray-700">
-            {qualityAudit.status === "READY"
-              ? qualityAudit.issues.length
-                ? `未发现阻断问题，有 ${qualityAudit.issues.length} 项提示，仍需教师核对。`
-                : "未发现问题，仍需教师核对。"
-              : `发现 ${qualityAudit.counts.errors} 项严重缺口、${qualityAudit.counts.warnings} 项待完善和 ${qualityAudit.counts.info} 项提示。`}
-          </p>
-          {qualityAudit.issues.length ? (
-            <ul className="mt-3 space-y-2">
-              {qualityAudit.issues.map((auditIssue) => (
+    <div className="mt-5 min-w-0 space-y-6 border-t border-slate-200 pt-5">
+      <h3 className="text-base font-semibold text-slate-900">AI 分析初稿</h3>
+      {auditIssues?.length ? (
+        <section aria-label="初稿完整性审查">
+          <ul className="divide-y divide-slate-200 border-y border-slate-200">
+            {auditIssues.map((issue) => {
+              const { label, color } = qualityAuditSeverity[issue.severity];
+              return (
                 <li
-                  className="rounded-md border bg-white p-3 text-sm"
-                  key={auditIssue.code}
+                  className="grid grid-cols-[4rem_minmax(0,1fr)] items-center gap-3 py-3 text-sm"
+                  key={issue.code}
                 >
-                  <p className="font-medium">
-                    {auditIssue.severity === "ERROR"
-                      ? "严重"
-                      : auditIssue.severity === "WARNING"
-                        ? "待完善"
-                        : "提示"}
-                    · {auditIssue.title}
-                  </p>
-                  <p className="mt-1 text-gray-700">{auditIssue.message}</p>
-                  <p className="mt-1 text-xs text-blue-800">
-                    建议操作：{auditIssue.action}
-                  </p>
+                  <span
+                    className={`justify-self-center rounded-full px-2.5 py-1 text-center text-xs font-semibold whitespace-nowrap ${color}`}
+                  >
+                    {label}
+                  </span>
+                  <div className="min-w-0 space-y-1">
+                    <p className="font-medium text-slate-900">{issue.title}</p>
+                    <p className="text-slate-700">{issue.message}</p>
+                    <p className="text-xs leading-5 text-slate-600">
+                      建议操作 {issue.action}
+                    </p>
+                  </div>
                 </li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
-      ) : (
-        <p className="rounded-md bg-sky-100/70 p-3 text-xs text-slate-700">
-          该报告生成于自动完整性审查上线前；建议重新生成新版本以获得缺失数据提示。
-        </p>
-      )}
+              );
+            })}
+          </ul>
+        </section>
+      ) : null}
       {fields.slice(0, 2).map((field) => (
         <label
           className="block text-base font-medium text-slate-800"
@@ -391,7 +400,7 @@ export function ReviewEditor({
           value={reviewComment}
         />
       </label>
-      <div className="rounded-lg border bg-white p-3 text-sm">
+      <div className="border-t border-slate-200 pt-4 text-sm">
         <p className="font-medium">课程总结 · 四项内容核对</p>
         <ul className="mt-2 grid gap-2 sm:grid-cols-2">
           {courseSummaryCoverage(draft.courseSummary).map((topic) => (
@@ -520,12 +529,19 @@ export function QualityReportWorkspace({
         throw new Error(payload.error ?? "报告工作区加载失败");
       setWorkspace(payload.data);
       setRefreshError(null);
-      const defaultGradebook = payload.data.gradebooks.find(
-        (item) =>
-          item.currentPublication &&
-          (!initialGradebookId || item.id === initialGradebookId),
+      const availableGradebooks = payload.data.gradebooks.filter(
+        (item) => item.currentPublication,
       );
-      setGradebookId((current) => current || defaultGradebook?.id || "");
+      const defaultGradebook =
+        availableGradebooks.find((item) => item.id === initialGradebookId) ??
+        availableGradebooks.find((item) => item.classroom.id === classroomId) ??
+        availableGradebooks[0];
+      setGradebookId(
+        (current) =>
+          availableGradebooks.find((item) => item.id === current)?.id ??
+          defaultGradebook?.id ??
+          "",
+      );
       setUploadClassroomId(
         (current) => current || defaultGradebook?.classroom.id || "",
       );
@@ -550,7 +566,7 @@ export function QualityReportWorkspace({
           },
       );
     },
-    [courseId, listClassroomId, initialGradebookId],
+    [courseId, classroomId, listClassroomId, initialGradebookId],
   );
   useEffect(() => {
     void load().catch((reason: unknown) =>
@@ -591,6 +607,8 @@ export function QualityReportWorkspace({
     "NONE",
   );
   const [surveyFile, setSurveyFile] = useState<File | null>(null);
+  const [selectedSurveyId, setSelectedSurveyId] = useState("");
+  const [surveyFieldsReady, setSurveyFieldsReady] = useState(false);
   const [surveyHeaders, setSurveyHeaders] = useState<string[]>([]);
   const [surveyBusy, setSurveyBusy] = useState(false);
   const [surveyError, setSurveyError] = useState("");
@@ -603,11 +621,15 @@ export function QualityReportWorkspace({
     workspace?.surveys.filter(
       (item) => item.classroomId === surveyClassroomId,
     ) ?? [];
+  const selectedSurvey = surveyOptions.find(
+    (item) => item.id === selectedSurveyId,
+  );
 
   async function previewSurvey(selected: File) {
     setSurveyBusy(true);
     setSurveyError("");
     setSurveyFile(null);
+    setSurveyFieldsReady(false);
     setSurveyHeaders([]);
     try {
       const body = new FormData();
@@ -744,7 +766,7 @@ export function QualityReportWorkspace({
           ? listClassroomId
           : undefined;
       if (nextScope !== listClassroomId) setListClassroomId(nextScope);
-      await load(nextScope);
+      else await load();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "报告生成请求失败");
     } finally {
@@ -831,12 +853,9 @@ export function QualityReportWorkspace({
       >
         <div className="flex flex-wrap items-start justify-between gap-3 border-b pb-5">
           <div>
-            <h2 className="text-lg font-semibold text-slate-900">
+            <h2 className="text-xl font-semibold text-slate-900">
               新建分析报告
             </h2>
-            <p className="mt-1 text-sm text-slate-500">
-              选择样式与成绩来源，生成后核对分析内容并下载。
-            </p>
           </div>
           <span className="bg-brand-soft text-brand-strong rounded-md px-3 py-1.5 text-xs font-medium">
             生成审核稿 → 教师核对 → 下载正式报告
@@ -848,6 +867,11 @@ export function QualityReportWorkspace({
               1
             </span>
             报告样式
+            {!templateBusy &&
+            (!templateSelection.templateFileVersionId ||
+              templateSelection.templateMappingConfirmed) ? (
+              <SourceReadyIndicator label="报告样式已配置" />
+            ) : null}
           </h3>
           <QualityReportTemplatePicker
             courseId={courseId}
@@ -862,6 +886,16 @@ export function QualityReportWorkspace({
               2
             </span>
             成绩来源
+            {(
+              sourceType === "PLATFORM"
+                ? workspace.gradebooks.some(
+                    (item) =>
+                      item.id === gradebookId && item.currentPublication,
+                  )
+                : Boolean(file)
+            ) ? (
+              <SourceReadyIndicator label="成绩来源已选择" />
+            ) : null}
           </h3>
           <div className="flex flex-col items-start gap-3 lg:flex-row lg:items-end">
             <div className="flex w-fit flex-wrap gap-1 rounded-xl bg-slate-100 p-1">
@@ -935,11 +969,6 @@ export function QualityReportWorkspace({
                     (item) => item.id === gradebookId,
                   )?.classroom.name;
                   setGradebookId(event.target.value);
-                  setReportClassroomId(
-                    workspace.gradebooks.find(
-                      (item) => item.id === event.target.value,
-                    )?.classroom.id ?? "ALL",
-                  );
                   setMetadata((current) =>
                     current &&
                     next &&
@@ -951,15 +980,18 @@ export function QualityReportWorkspace({
                 required
                 value={gradebookId}
               >
-                <option value="">请选择</option>
-                {workspace?.gradebooks
-                  .filter((item) => item.currentPublication)
-                  .map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.classroom.name} · 成绩版本 v
-                      {item.currentPublication!.versionNumber}
-                    </option>
-                  ))}
+                <option value="">
+                  {workspace.gradebooks.length
+                    ? "请选择"
+                    : "最新考核方案暂无已发布成绩"}
+                </option>
+                {workspace.gradebooks.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.classroom.name} · 考核方案 v
+                    {item.scheme.versionNumber} · 成绩版本 v
+                    {item.currentPublication!.versionNumber}
+                  </option>
+                ))}
               </select>
             </label>
           ) : (
@@ -1001,6 +1033,15 @@ export function QualityReportWorkspace({
               3
             </span>
             问卷来源（选填）
+            {(surveyMode === "NONE" ||
+              (surveyMode === "PLATFORM" && selectedSurvey) ||
+              (surveyMode === "UPLOAD" && surveyFile && surveyFieldsReady)) && (
+              <SourceReadyIndicator
+                label={
+                  surveyMode === "NONE" ? "已选择跳过问卷" : "问卷来源已配置"
+                }
+              />
+            )}
           </h3>
           <div className="flex flex-wrap gap-1">
             {(
@@ -1015,7 +1056,10 @@ export function QualityReportWorkspace({
                 type="button"
                 aria-pressed={surveyMode === mode}
                 className={`rounded-md border px-3 py-2 text-sm ${surveyMode === mode ? "bg-sky-100 text-sky-800" : "bg-white text-slate-600"}`}
-                onClick={() => setSurveyMode(mode)}
+                onClick={() => {
+                  if (surveyMode !== mode) setSurveyFieldsReady(false);
+                  setSurveyMode(mode);
+                }}
               >
                 {label}
               </button>
@@ -1028,7 +1072,8 @@ export function QualityReportWorkspace({
                 key={surveyClassroomId}
                 name="surveyId"
                 required
-                defaultValue=""
+                value={selectedSurvey?.id ?? ""}
+                onChange={(event) => setSelectedSurveyId(event.target.value)}
                 className="w-full rounded-md border bg-white px-3 py-2"
               >
                 <option value="">
@@ -1084,7 +1129,14 @@ export function QualityReportWorkspace({
                 </p>
               )}
               {surveyFile && (
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <div
+                  className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
+                  onChange={(event) =>
+                    setSurveyFieldsReady(
+                      !event.currentTarget.querySelector(":invalid"),
+                    )
+                  }
+                >
                   {(
                     [
                       ["responseCount", "有效回答数", 0],
@@ -1354,9 +1406,6 @@ export function QualityReportWorkspace({
         >
           {busy ? "正在提交…" : "生成分析报告"}
         </button>
-        <p className="text-xs text-slate-500">
-          点击生成会采用当前模板设置，固定保存本次数据；审核通过后才提供正式报告。
-        </p>
       </form>
 
       <section
