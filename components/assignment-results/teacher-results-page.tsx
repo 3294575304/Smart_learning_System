@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { AssessmentWorkspaceHeader } from "@/components/assignments/assessment-workspace-header";
 import { buildAssessmentWorkspaceHeaderProps } from "@/components/assignments/assessment-header-model";
 import { AssignmentStateRefresh } from "@/components/assignments/state-refresh";
@@ -5,7 +6,10 @@ import { personalWorkHref } from "@/services/assignments/personal-work-navigatio
 import { safeStudentWorkReturn } from "@/services/assignments/student-query";
 import { getAssignmentPublicationState } from "@/services/assignments/manual-grading";
 import { hundredPointScore } from "@/services/assignments/presentation";
-import { getTeacherAssessmentHeaderSummary } from "@/services/assignments/workspace-header";
+import {
+  getTeacherAssessmentHeaderSummary,
+  type TeacherAssessmentHeaderSummary,
+} from "@/services/assignments/workspace-header";
 import { TeacherAssignmentNav } from "@/components/assignments/teacher-assignment-nav";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { PageHeader } from "@/components/dashboard/page-header";
@@ -74,10 +78,15 @@ function studentDetailHref(
     : base;
 }
 
-export default async function AssignmentResultsPage({
+export default function AssignmentResultsPage(props: ResultsPageProps) {
+  return <TeacherResultsContent {...props} />;
+}
+
+export async function TeacherResultsContent({
   params,
   searchParams,
-}: ResultsPageProps) {
+  examReviewHeader,
+}: ResultsPageProps & { examReviewHeader?: TeacherAssessmentHeaderSummary }) {
   const teacher = await requirePageRole(Role.TEACHER);
   const rawParams = await params;
   const parsedId = assignmentIdSchema.safeParse(rawParams.assignmentId);
@@ -111,13 +120,15 @@ export default async function AssignmentResultsPage({
       params.set("section", analyticsSection);
     return params;
   };
-  const examSessionId = await resolveTeacherAssessmentPage(
-    teacher.id,
-    parsedId.data,
-    rawParams.examId,
-    "/results",
-    rawQuery,
-  );
+  const examSessionId = examReviewHeader
+    ? examReviewHeader.examSessionId
+    : await resolveTeacherAssessmentPage(
+        teacher.id,
+        parsedId.data,
+        rawParams.examId,
+        "/results",
+        rawQuery,
+      );
   const base = teacherAssessmentHref(parsedId.data, examSessionId);
   const listContext = examSessionId ? examListContext(rawQuery.examList) : "";
 
@@ -178,11 +189,12 @@ export default async function AssignmentResultsPage({
     }
     const [results, headerSummary, publication] = await Promise.all([
       getTeacherAssignmentResults(teacher.id, parsedId.data, parsedQuery.data),
-      getTeacherAssessmentHeaderSummary(
-        teacher.id,
-        parsedId.data,
-        examSessionId,
-      ),
+      examReviewHeader ??
+        getTeacherAssessmentHeaderSummary(
+          teacher.id,
+          parsedId.data,
+          examSessionId,
+        ),
       examSessionId
         ? null
         : getAssignmentPublicationState(teacher.id, parsedId.data),
@@ -209,9 +221,12 @@ export default async function AssignmentResultsPage({
     });
     return (
       <section className="w-full min-w-0 space-y-5">
-        <AssignmentStateRefresh renderedAt={Date.now()} />
+        {examReviewHeader ? null : (
+          <AssignmentStateRefresh renderedAt={Date.now()} />
+        )}
         <AssessmentWorkspaceHeader {...headerProps} />
         <TeacherAssignmentNav
+          localExamReview={Boolean(examReviewHeader)}
           assignmentId={parsedId.data}
           active="results"
           examSessionId={examSessionId}
@@ -469,7 +484,8 @@ export default async function AssignmentResultsPage({
                         </td>
                         <td className="px-4 py-3">
                           {student.submissionId ? (
-                            <a
+                            <Link
+                              prefetch={false}
                               aria-label={`查看 ${student.displayName} 的作答`}
                               className="tt-btn-line"
                               href={studentDetailHref(
@@ -485,7 +501,7 @@ export default async function AssignmentResultsPage({
                             >
                               <Eye aria-hidden="true" className="size-4" />
                               查看作答
-                            </a>
+                            </Link>
                           ) : (
                             <span className="text-sm text-slate-400">
                               未提交，暂无作答

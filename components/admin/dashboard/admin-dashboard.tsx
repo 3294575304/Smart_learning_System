@@ -1,5 +1,7 @@
 "use client";
 
+import { RefreshFeedback } from "@/components/ui/refresh-feedback";
+
 import { RefreshCw } from "lucide-react";
 import {
   useCallback,
@@ -145,18 +147,19 @@ export function AdminDashboard() {
     <section className="space-y-7">
       <PageHeader
         actions={
-          <button
-            className="inline-flex items-center gap-2 rounded-lg border bg-white px-3 py-2 text-sm font-medium hover:bg-sky-50/70 disabled:cursor-wait disabled:opacity-60"
-            disabled={refreshing}
-            onClick={refresh}
-            type="button"
-          >
-            <RefreshCw
-              aria-hidden="true"
-              className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`}
-            />
-            刷新数据
-          </button>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <RefreshFeedback active={refreshing} />
+            <button
+              className="inline-flex items-center gap-2 rounded-lg border bg-white px-3 py-2 text-sm font-medium hover:bg-sky-50/70 disabled:cursor-wait disabled:opacity-60"
+              disabled={refreshing}
+              aria-busy={refreshing}
+              onClick={refresh}
+              type="button"
+            >
+              <RefreshCw aria-hidden="true" className="h-4 w-4" />
+              刷新数据
+            </button>
+          </div>
         }
         description="查看本校用户、教学、题库与 AI 使用情况。数据仅在首次进入和点击“刷新数据”时更新。"
         eyebrow="Admin dashboard"

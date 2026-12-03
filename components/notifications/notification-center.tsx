@@ -1,5 +1,7 @@
 "use client";
 
+import { RefreshFeedback } from "@/components/ui/refresh-feedback";
+
 import { NotificationPriority, NotificationType } from "@prisma/client";
 import {
   AlarmClock,
@@ -560,10 +562,9 @@ export function NotificationCenter({
       ) : null}
 
       <div className="flex flex-col gap-2 text-sm text-slate-500 sm:flex-row sm:items-center sm:justify-between">
-        <span role="status">
-          {loading
-            ? "正在更新通知…"
-            : `共 ${result.pagination.total} 条通知 · 按时间倒序`}
+        <span>
+          共 {result.pagination.total} 条通知 · 按时间倒序
+          <RefreshFeedback active={loading} className="ms-2" />
         </span>
         <div className="flex flex-wrap items-center justify-end gap-3">
           {allowRemoval && result.items.length > 0 && (

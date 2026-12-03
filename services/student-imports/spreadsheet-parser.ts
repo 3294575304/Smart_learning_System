@@ -52,6 +52,7 @@ export interface ParsedSpreadsheetCell {
   rawValue: string;
   type: "blank" | "boolean" | "error" | "number" | "string";
   hasFormula: boolean;
+  isPercentage?: boolean;
 }
 
 export interface ParsedSpreadsheetRow {
@@ -613,33 +614,38 @@ function parseXlsxCellValue(
 function parseXlsxRows(
   xml: string,
   sharedStrings: readonly string[],
+  percentageStyles: ReadonlySet<number>,
 ): ParsedSpreadsheetRow[] {
   const rows: ParsedSpreadsheetRow[] = [];
   const rowPattern =
-    /<(?:[A-Za-z_][\w.-]*:)?row\b([^>]*)>([\s\S]*?)<\/(?:[A-Za-z_][\w.-]*:)?row>|<(?:[A-Za-z_][\w.-]*:)?row\b([^>]*)\/>/gu;
+    /<(?:[A-Za-z_][\w.-]*:)?row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:[A-Za-z_][\w.-]*:)?row>)/gu;
   let fallbackRowNumber = 1;
   let rowMatch: RegExpExecArray | null;
   while ((rowMatch = rowPattern.exec(xml)) !== null) {
-    const rowAttributes = parseXmlAttributes(rowMatch[1] ?? rowMatch[3] ?? "");
+    const rowAttributes = parseXmlAttributes(rowMatch[1] ?? "");
     const rowNumber = Number(rowAttributes.r) || fallbackRowNumber;
     fallbackRowNumber = rowNumber + 1;
     const rowBody = rowMatch[2] ?? "";
     const cells: ParsedSpreadsheetCell[] = [];
     const cellPattern =
-      /<(?:[A-Za-z_][\w.-]*:)?c\b([^>]*)>([\s\S]*?)<\/(?:[A-Za-z_][\w.-]*:)?c>|<(?:[A-Za-z_][\w.-]*:)?c\b([^>]*)\/>/gu;
+      /<(?:[A-Za-z_][\w.-]*:)?c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:[A-Za-z_][\w.-]*:)?c>)/gu;
     let fallbackColumnIndex = 0;
     let cellMatch: RegExpExecArray | null;
     while ((cellMatch = cellPattern.exec(rowBody)) !== null) {
-      const attributes = parseXmlAttributes(cellMatch[1] ?? cellMatch[3] ?? "");
+      const attributes = parseXmlAttributes(cellMatch[1] ?? "");
       const ref = attributes.r ? parseCellReference(attributes.r) : null;
       const columnIndex = ref?.columnIndex ?? fallbackColumnIndex;
       const body = cellMatch[2] ?? "";
       const value = parseXlsxCellValue(attributes, body, sharedStrings);
+      const isPercentage =
+        value.type === "number" &&
+        percentageStyles.has(Number(attributes.s ?? "0"));
       cells.push({
         rowNumber,
         columnIndex,
         columnName: columnNameFromIndex(columnIndex),
         hasFormula: /<(?:[A-Za-z_][\w.-]*:)?f\b/iu.test(body),
+        ...(isPercentage ? { isPercentage: true } : {}),
         ...value,
       });
       fallbackColumnIndex = columnIndex + 1;
@@ -652,6 +658,41 @@ function parseXlsxRows(
   return rows;
 }
 
+function percentageFormatIds(formats: Iterable<readonly [number, string]>) {
+  const ids = new Set([9, 10]);
+  for (const [id, code] of formats) {
+    const tokens = code.replace(/"[^"]*"|\\.|_.|\*.|\[[^\]]*\]/gu, "");
+    if (tokens.includes("%")) ids.add(id);
+  }
+  return ids;
+}
+
+function xlsxPercentageStyles(xml: string) {
+  const formats = Array.from(
+    xml.matchAll(/<(?:[\w.-]+:)?numFmt\b([^>]+)>/gu),
+    ([, tag]) => {
+      const attributes = parseXmlAttributes(tag ?? "");
+      return [
+        Number(attributes.numFmtId),
+        attributes.formatCode ?? "",
+      ] as const;
+    },
+  );
+  const percentageIds = percentageFormatIds(formats);
+  const cellXfs =
+    /<(?:[\w.-]+:)?cellXfs\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?cellXfs>/u.exec(
+      xml,
+    )?.[1] ?? "";
+  const styles = new Set<number>();
+  for (const [index, [, tag]] of Array.from(
+    cellXfs.matchAll(/<(?:[\w.-]+:)?xf\b([^>]*)>/gu),
+  ).entries()) {
+    if (percentageIds.has(Number(parseXmlAttributes(tag ?? "").numFmtId)))
+      styles.add(index);
+  }
+  return styles;
+}
+
 function parseXlsxWorkbook(data: Buffer): ParsedSpreadsheetWorkbook {
   const entries = parseZipEntries(data);
   const entryByName = new Map(entries.map((entry) => [entry.name, entry]));
@@ -662,6 +703,9 @@ function parseXlsxWorkbook(data: Buffer): ParsedSpreadsheetWorkbook {
 
   const sharedStrings = parseSharedStrings(
     zipEntryText(data, entryByName, "xl/sharedStrings.xml"),
+  );
+  const percentageStyles = xlsxPercentageStyles(
+    zipEntryText(data, entryByName, "xl/styles.xml") ?? "",
   );
   const sheets = parseWorkbookSheets(
     workbookXml,
@@ -690,7 +734,7 @@ function parseXlsxWorkbook(data: Buffer): ParsedSpreadsheetWorkbook {
         name: sheet.name,
         index,
         hidden: sheet.hidden,
-        rows: parseXlsxRows(sheetXml, sharedStrings),
+        rows: parseXlsxRows(sheetXml, sharedStrings, percentageStyles),
         mergedRanges: parseXlsxMergedRanges(sheetXml),
       };
     }),
@@ -1035,6 +1079,7 @@ function parseXlsSheet(
   sheet: XlsSheetMeta,
   sheetIndex: number,
   sharedStrings: readonly string[],
+  percentageStyles: ReadonlySet<number>,
 ): ParsedSpreadsheetSheet {
   const rows = new Map<number, Map<number, ParsedSpreadsheetCell>>();
   const mergedRanges: ParsedSpreadsheetMergedRange[] = [];
@@ -1042,6 +1087,18 @@ function parseXlsSheet(
     (record) => record.startOffset === sheet.startOffset,
   );
   const initialIndex = startIndex >= 0 ? startIndex : 0;
+  const numericCell = (
+    rowNumber: number,
+    columnIndex: number,
+    value: number,
+    style: number,
+    hasFormula = false,
+  ) => {
+    const cell = biffNumericCell(rowNumber, columnIndex, value, hasFormula);
+    if (cell.type === "number" && percentageStyles.has(style))
+      cell.isPercentage = true;
+    setBiffCell(rows, cell);
+  };
 
   for (let index = initialIndex; index < records.length; index += 1) {
     const record = records[index];
@@ -1084,13 +1141,11 @@ function parseXlsSheet(
     if (record.type === 0x0203 && record.payload.length >= 14) {
       const base = biffCellBase(record.payload);
       if (!base) continue;
-      setBiffCell(
-        rows,
-        biffNumericCell(
-          base.rowNumber,
-          base.columnIndex,
-          record.payload.readDoubleLE(6),
-        ),
+      numericCell(
+        base.rowNumber,
+        base.columnIndex,
+        record.payload.readDoubleLE(6),
+        record.payload.readUInt16LE(4),
       );
       continue;
     }
@@ -1098,13 +1153,11 @@ function parseXlsSheet(
     if (record.type === 0x027e && record.payload.length >= 10) {
       const base = biffCellBase(record.payload);
       if (!base) continue;
-      setBiffCell(
-        rows,
-        biffNumericCell(
-          base.rowNumber,
-          base.columnIndex,
-          decodeRkNumber(record.payload.readUInt32LE(6)),
-        ),
+      numericCell(
+        base.rowNumber,
+        base.columnIndex,
+        decodeRkNumber(record.payload.readUInt32LE(6)),
+        record.payload.readUInt16LE(4),
       );
       continue;
     }
@@ -1117,9 +1170,11 @@ function parseXlsSheet(
       for (let column = firstColumn; column <= lastColumn; column += 1) {
         if (offset + 6 > record.payload.length - 2) break;
         const rk = record.payload.readUInt32LE(offset + 2);
-        setBiffCell(
-          rows,
-          biffNumericCell(rowNumber, column, decodeRkNumber(rk)),
+        numericCell(
+          rowNumber,
+          column,
+          decodeRkNumber(rk),
+          record.payload.readUInt16LE(offset),
         );
         offset += 6;
       }
@@ -1147,9 +1202,12 @@ function parseXlsSheet(
       const base = biffCellBase(record.payload);
       if (!base) continue;
       const value = record.payload.readDoubleLE(6);
-      setBiffCell(
-        rows,
-        biffNumericCell(base.rowNumber, base.columnIndex, value, true),
+      numericCell(
+        base.rowNumber,
+        base.columnIndex,
+        value,
+        record.payload.readUInt16LE(4),
+        true,
       );
       continue;
     }
@@ -1186,6 +1244,28 @@ function parseXlsWorkbook(data: Buffer): ParsedSpreadsheetWorkbook {
   }
 
   const sharedStrings = parseXlsSharedStrings(records);
+  const globalsEnd = records.findIndex((record) => record.type === 0x000a);
+  const globals = records.slice(
+    0,
+    globalsEnd < 0 ? records.length : globalsEnd,
+  );
+  const formats = globals.flatMap(({ type, payload }) => {
+    if (type !== 0x041e || payload.length < 5) return [];
+    return [
+      [
+        payload.readUInt16LE(0),
+        readBiffUnicodeString(payload, 2)?.value ?? "",
+      ] as const,
+    ];
+  });
+  const percentageIds = percentageFormatIds(formats);
+  const percentageStyles = new Set<number>();
+  const cellXfs = globals.filter(
+    ({ type, payload }) => type === 0x00e0 && payload.length >= 4,
+  );
+  for (const [index, { payload }] of cellXfs.entries()) {
+    if (percentageIds.has(payload.readUInt16LE(2))) percentageStyles.add(index);
+  }
   const boundSheets = parseXlsBoundSheets(records).filter(
     (sheet) => sheet.sheetType === 0,
   );
@@ -1213,7 +1293,7 @@ function parseXlsWorkbook(data: Buffer): ParsedSpreadsheetWorkbook {
   return {
     format: "xls",
     sheets: fallbackSheets.map((sheet, index) =>
-      parseXlsSheet(records, sheet, index, sharedStrings),
+      parseXlsSheet(records, sheet, index, sharedStrings, percentageStyles),
     ),
   };
 }

@@ -255,7 +255,10 @@ export async function listTeacherQuestionCategoryOptions(teacherId: string) {
   );
 }
 
-export async function listTeacherQuestionCourseOptions(teacherId: string) {
+export async function listTeacherQuestionCourseOptions(
+  teacherId: string,
+  selectedCourseId?: string,
+) {
   const courses = await prisma.course.findMany({
     where: {
       teacherId,
@@ -270,27 +273,6 @@ export async function listTeacherQuestionCourseOptions(teacherId: string) {
       courseNo: true,
       term: true,
       classrooms: { orderBy: { name: "asc" }, select: { name: true } },
-      currentPublishedKnowledgeGraphVersion: {
-        select: {
-          nodes: {
-            where: { nodeType: { in: ["CHAPTER", "KNOWLEDGE_POINT"] } },
-            orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
-            select: {
-              id: true,
-              conceptId: true,
-              code: true,
-              name: true,
-              nodeType: true,
-              sortOrder: true,
-            },
-          },
-          edges: {
-            where: { relationType: "CONTAINS" },
-            select: { fromNodeId: true, toNodeId: true },
-          },
-        },
-      },
-      currentPublishedSyllabusStructure: { select: { structureJson: true } },
     },
   });
   const groups = new Map<
@@ -334,33 +316,75 @@ export async function listTeacherQuestionCourseOptions(teacherId: string) {
       groups.set(key, group);
     }
     group.courseIds.push(course.id);
-    if (course.id === group.id) {
-      const syllabus = storedPublishableSyllabusStructureSchema.safeParse(
-        course.currentPublishedSyllabusStructure?.structureJson,
-      );
-      group.objectives = syllabus.success
-        ? syllabus.data.objectives.map(({ code, title }) => ({ code, title }))
-        : [];
-    }
     group.classrooms.push(
       ...course.classrooms.map((classroom) => classroom.name),
     );
-    const graph = course.currentPublishedKnowledgeGraphVersion;
-    for (const concept of graph
-      ? orderedCourseConceptOptions(graph.nodes, graph.edges)
-      : []) {
-      const conceptKey = concept.code;
-      if (!group.concepts.has(conceptKey))
-        group.concepts.set(conceptKey, {
-          conceptId: `CODE:${concept.code}`,
-          code: concept.code,
-          name: concept.name,
-          chapterName: concept.chapterName,
-          chapterOrder: concept.chapterOrder,
-          sortOrder: concept.sortOrder,
-        });
-    }
     groups.set(key, group);
+  }
+  const selectedGroup = [...groups.values()].find((group) =>
+    group.courseIds.some((id) => id === selectedCourseId),
+  );
+  if (selectedGroup) {
+    const scopedCourses = await prisma.course.findMany({
+      where: {
+        id: { in: selectedGroup.courseIds },
+        teacherId,
+        status: { not: "ARCHIVED" },
+      },
+      orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
+      select: {
+        id: true,
+        currentPublishedKnowledgeGraphVersion: {
+          select: {
+            nodes: {
+              where: { nodeType: { in: ["CHAPTER", "KNOWLEDGE_POINT"] } },
+              orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+              select: {
+                id: true,
+                conceptId: true,
+                code: true,
+                name: true,
+                nodeType: true,
+                sortOrder: true,
+              },
+            },
+            edges: {
+              where: { relationType: "CONTAINS" },
+              select: { fromNodeId: true, toNodeId: true },
+            },
+          },
+        },
+        currentPublishedSyllabusStructure: { select: { structureJson: true } },
+      },
+    });
+    const selected = scopedCourses.find(
+      (course) => course.id === selectedCourseId,
+    );
+    const syllabus = storedPublishableSyllabusStructureSchema.safeParse(
+      selected?.currentPublishedSyllabusStructure?.structureJson,
+    );
+    if (syllabus.success) {
+      selectedGroup.objectives = syllabus.data.objectives.map(
+        ({ code, title }) => ({
+          code,
+          title,
+        }),
+      );
+    }
+    for (const course of scopedCourses) {
+      const graph = course.currentPublishedKnowledgeGraphVersion;
+      if (!graph) continue;
+      for (const concept of orderedCourseConceptOptions(
+        graph.nodes,
+        graph.edges,
+      )) {
+        if (!selectedGroup.concepts.has(concept.code))
+          selectedGroup.concepts.set(concept.code, {
+            ...concept,
+            conceptId: `CODE:${concept.code}`,
+          });
+      }
+    }
   }
   return [...groups.values()].map((group) => ({
     ...group,
@@ -560,7 +584,6 @@ export async function listTeacherQuestions(
     string,
     Array<{ code: string; title: string }>
   >();
-  let aiCandidates = new Set<string>();
   if (query.courseId && syllabusStructureId) {
     const objectiveMappings = await prisma.questionCourseObjective.findMany({
       where: {
@@ -568,13 +591,8 @@ export async function listTeacherQuestions(
         syllabusStructureId,
         questionId: { in: records.map(({ id }) => id) },
       },
-      select: { questionId: true, objectiveCode: true, source: true },
+      select: { questionId: true, objectiveCode: true },
     });
-    aiCandidates = new Set(
-      objectiveMappings
-        .filter((item) => item.source === "AI")
-        .map((item) => item.questionId),
-    );
     for (const { questionId, objectiveCode } of objectiveMappings) {
       const title =
         syllabusObjectives.find(({ code }) => code === objectiveCode)?.title ??
@@ -653,14 +671,6 @@ export async function listTeacherQuestions(
   }
 
   return {
-    ...(syllabusStructureId && syllabusObjectives.length
-      ? {
-          objectiveScope: {
-            syllabusStructureId,
-            objectives: syllabusObjectives,
-          },
-        }
-      : {}),
     items: records.map((question) => ({
       ...listItemFromRecord(teacherId, question),
       ...(query.courseId && syllabusStructureId
@@ -668,9 +678,6 @@ export async function listTeacherQuestions(
             courseObjectives: (objectiveByQuestion.get(question.id) ?? []).sort(
               (a, b) => a.code.localeCompare(b.code),
             ),
-            canReclassifyCourseObjective:
-              aiCandidates.has(question.id) &&
-              objectiveByQuestion.get(question.id)?.length === 1,
           }
         : (objectiveByQuestion.get(question.id)?.length ?? 0) > 0
           ? {

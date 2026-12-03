@@ -1,4 +1,6 @@
 "use client";
+
+import { RefreshFeedback } from "@/components/ui/refresh-feedback";
 import { withStudentAnalysisReturn } from "@/services/student-experience/analysis-navigation";
 import { QuestionType } from "@prisma/client";
 import { useEffect, useState } from "react";
@@ -345,8 +347,9 @@ export function WrongQuestionFilters({
         </div>
       ) : null}
       <div className="mt-3 flex items-center justify-between gap-3 text-xs text-slate-500">
-        <span role="status" aria-live="polite">
-          {pending ? "正在筛选…" : `找到 ${total} 道错题 · 选择条件后自动筛选`}
+        <span>
+          找到 {total} 道错题 · 选择条件后自动筛选
+          <RefreshFeedback active={pending} className="ms-2" />
         </span>
         {active ? (
           <Link

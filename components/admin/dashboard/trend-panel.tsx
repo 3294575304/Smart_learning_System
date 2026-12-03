@@ -1,5 +1,7 @@
 "use client";
 
+import { RefreshFeedback } from "@/components/ui/refresh-feedback";
+
 import { useId, useState } from "react";
 
 import {
@@ -335,10 +337,9 @@ export function TrendPanel({
         </div>
       )}
       {data && !error ? (
-        <p className="mt-3 text-xs text-slate-500" role="status">
-          {loading
-            ? "正在更新趋势…"
-            : "按北京时间逐日统计，无记录日期显示为 0；图例数字为本时段合计。"}
+        <p className="mt-3 text-xs text-slate-500">
+          按北京时间逐日统计，无记录日期显示为 0；图例数字为本时段合计。
+          <RefreshFeedback active={loading} className="ms-2" />
         </p>
       ) : null}
       {error && data ? (

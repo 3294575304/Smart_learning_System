@@ -1,64 +1,245 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFile } from "node:fs/promises";
 
-import { describeWorkbookShapeProblem } from "@/services/gradebook/grade-import-service";
-
-type SheetShape = Parameters<typeof describeWorkbookShapeProblem>[0][number];
+import { GradebookOperationError } from "@/services/gradebook/errors";
+import { readExternalGradeWorkbook } from "@/services/gradebook/external-grade-workbook";
+import {
+  columnNameFromIndex,
+  parseSpreadsheetWorkbook,
+  type ParsedSpreadsheetCell,
+  type ParsedSpreadsheetSheet,
+} from "@/services/student-imports/spreadsheet-parser";
 
 function sheet(
   name: string,
-  headers: string[],
-  options: { hidden?: boolean } = {},
-): SheetShape {
+  rows: Array<Array<string | Partial<ParsedSpreadsheetCell>>>,
+  hidden = false,
+): ParsedSpreadsheetSheet {
   return {
     name,
-    hidden: options.hidden ?? false,
-    rows: [
-      {
-        rowNumber: 1,
-        cells: headers.map((value) => ({ value })),
-      },
-    ],
+    index: 0,
+    hidden,
+    mergedRanges: [],
+    rows: rows.map((row, index) => ({
+      rowNumber: index + 1,
+      cells: row.map((entry, columnIndex) => {
+        const data = typeof entry === "string" ? { value: entry } : entry;
+        return {
+          rowNumber: index + 1,
+          columnIndex,
+          columnName: columnNameFromIndex(columnIndex),
+          value: data.value ?? "",
+          rawValue: data.value ?? "",
+          type: data.value ? "string" : "blank",
+          hasFormula: false,
+          ...data,
+        };
+      }),
+    })),
   };
 }
 
-test("多工作表完整成绩单提示改用导入模板", () => {
-  const message = describeWorkbookShapeProblem([
-    sheet("总评", ["学号", "姓名", "平时表现（10%）"]),
-    sheet("平时表现", ["学号", "姓名", "平时表现（100分）"]),
-    sheet("期末考试", ["学号", "姓名", "期末考试（100分）"]),
-  ]);
-  assert.match(message, /完整成绩单/u);
-  assert.match(message, /3 个工作表/u);
-  assert.match(message, /下载导入模板/u);
-});
-
-test("缺少总评表但仍按学号列可识别为成绩单", () => {
-  const message = describeWorkbookShapeProblem([
-    sheet("明细", ["学号", "姓名", "成绩"]),
-    sheet("汇总", ["学号", "姓名", "成绩"]),
-  ]);
-  assert.match(message, /完整成绩单/u);
-});
-
-test("普通多工作表只说明只能有一个工作表", () => {
-  const message = describeWorkbookShapeProblem([
-    sheet("班级名单", ["序号", "姓名"]),
-    sheet("说明", ["项目", "内容"]),
-  ]);
-  assert.match(message, /只能包含 1 个工作表/u);
-  assert.doesNotMatch(message, /完整成绩单/u);
-});
-
-test("单工作表命名不符时指出实际名称", () => {
-  assert.match(
-    describeWorkbookShapeProblem([sheet("Sheet1", ["学年学期(文本)"])]),
-    /当前为「Sheet1」/u,
-  );
-  assert.match(
-    describeWorkbookShapeProblem([
-      sheet("sheet", ["学年学期(文本)"], { hidden: true }),
+test("含分项的外部工作簿读取课程总评及公式缓存", () => {
+  const { sheetName, scoreHeader, importRows } = readExternalGradeWorkbook({
+    format: "xlsx",
+    sheets: [
+      sheet("期中考试", [
+        ["学号", "姓名", "总成绩"],
+        ["00123", "学生甲", "20"],
+      ]),
+      sheet("成绩汇总", [
+        ["课程成绩报表"],
+        ["学生姓名", "学生学号", "平时成绩", "总评成绩", "备注"],
+        [
+          "学生甲",
+          "00123",
+          "90",
+          { value: "87.12345", type: "number", hasFormula: true },
+          "",
+        ],
+        ["学生乙", { value: "124", type: "number" }, "0", "0", ""],
+        ["平均分", "", "", "43.5617"],
+      ]),
+      sheet("期末成绩", [["学号", "姓名", "总成绩"]]),
+      sheet("参考", [["学号", "姓名", "总评成绩"]]),
+    ],
+  });
+  assert.equal(sheetName, "成绩汇总");
+  assert.equal(scoreHeader, "总评成绩");
+  assert.deepEqual(
+    importRows.map(({ rowNumber, studentNo, scoreText }) => [
+      rowNumber,
+      studentNo,
+      scoreText,
     ]),
-    /（已隐藏）/u,
+    [
+      [3, "00123", "87.1235"],
+      [4, "124", "0"],
+    ],
+  );
+});
+
+test("普通单表支持通用表头、缺考及可选班级信息", () => {
+  const { importRows } = readExternalGradeWorkbook({
+    format: "xls",
+    sheets: [
+      sheet("Sheet1", [
+        ["成绩（百分制）", "姓名", "学号", "教学班", "特殊状态"],
+        ["", "学生甲", "00123", "一班", "缺考"],
+        [
+          { value: "0.854321", type: "number", isPercentage: true },
+          "学生乙",
+          "00124",
+          "一班",
+          "",
+        ],
+        ["70%", "学生丙", "00125", "一班", ""],
+      ]),
+    ],
+  });
+  assert.equal(importRows[0]?.specialText, "缺考");
+  assert.equal(importRows[0]?.className, "一班");
+  assert.equal(importRows[1]?.scoreText, "85.4321");
+  assert.equal(importRows[2]?.scoreText, "70");
+});
+
+test("无缓存、公式错误和超范围原值会标记具体行", () => {
+  const { importRows } = readExternalGradeWorkbook({
+    format: "xlsx",
+    sheets: [
+      sheet("Sheet1", [
+        ["Student ID", "Student Name", "Final Grade"],
+        ["001", "学生甲", { hasFormula: true }],
+        [
+          "002",
+          "学生乙",
+          { value: "#DIV/0!", type: "error", hasFormula: true },
+        ],
+        ["003", "学生丙", { value: "100.00001", type: "number" }],
+      ]),
+    ],
+  });
+  assert.deepEqual(
+    importRows.map((row) => row.sourceError?.code),
+    ["SCORE_FORMULA_NO_VALUE", "SCORE_CELL_INVALID", "SCORE_OUT_OF_RANGE"],
+  );
+});
+
+test("总评列旁的五项汇总按考核类型读取，保留零分与公式文本数值", () => {
+  const { importRows } = readExternalGradeWorkbook({
+    format: "xlsx",
+    sheets: [
+      sheet("总评", [
+        [
+          "学号",
+          "姓名",
+          "平时表现（10%）",
+          "课程作业",
+          "期中考试",
+          "课程实验",
+          "期末成绩",
+          "总评成绩",
+        ],
+        [
+          "001",
+          "学生甲",
+          "0",
+          "87",
+          "80",
+          "88",
+          { value: "95.375", type: "string", hasFormula: true },
+          "86",
+        ],
+        ["002", "学生乙", "", "93", "", "", "", "90"],
+      ]),
+    ],
+  });
+  assert.equal(importRows[0]?.scoreText, "86");
+  assert.deepEqual(
+    importRows[0]?.components?.map(({ type, scoreText }) => [type, scoreText]),
+    [
+      ["REGULAR_PERFORMANCE", "0"],
+      ["COURSE_ASSIGNMENT", "87"],
+      ["MIDTERM_EXAM", "80"],
+      ["COURSE_EXPERIMENT", "88"],
+      ["FINAL_EXAM", "95.375"],
+    ],
+  );
+  assert.deepEqual(
+    importRows[1]?.components?.map(({ type }) => type),
+    ["COURSE_ASSIGNMENT"],
+  );
+});
+
+test("单项筛选使用所选分项汇总，只有考核总览展示课程总评", async () => {
+  const component = await readFile(
+    new URL(
+      "../../components/courses/gradebook-workspace.tsx",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  assert.match(component, /selectedComponent\.name\}汇总/u);
+  assert.match(component, /selectedComponent && visibleItems\.length === 0/u);
+  assert.match(component, /!itemFilter &&\s*\(\s*<th[^>]*>\s*总评/u);
+  assert.match(
+    component,
+    /!itemFilter &&\s*\(\s*<td[^>]*>\s*\{student\.latestGrade/u,
+  );
+});
+
+test("无课程总评、隐藏工作表和多个同等成绩来源不会被猜测导入", () => {
+  const headers = ["学号", "姓名", "成绩"];
+  assert.throws(
+    () =>
+      readExternalGradeWorkbook({
+        format: "xlsx",
+        sheets: [
+          sheet("期中考试", [headers]),
+          sheet("隐藏汇总", [headers], true),
+        ],
+      }),
+    (error) =>
+      error instanceof GradebookOperationError &&
+      error.code === "EXTERNAL_GRADE_HEADER_MISSING",
+  );
+  assert.throws(
+    () =>
+      readExternalGradeWorkbook({
+        format: "xlsx",
+        sheets: [sheet("成绩甲", [headers]), sheet("成绩乙", [headers])],
+      }),
+    (error) =>
+      error instanceof GradebookOperationError &&
+      error.code === "EXTERNAL_GRADE_HEADER_AMBIGUOUS",
+  );
+});
+
+test("系统模板的空白单元格不会吞掉下一列的计算公式", async () => {
+  const data = await readFile(
+    new URL(
+      "../../assets/gradebook-templates/成绩导入系统通用模板.xlsx",
+      import.meta.url,
+    ),
+  );
+  const { sheets } = parseSpreadsheetWorkbook("xlsx", data);
+  const total = sheets.find(({ name }) => name === "总评");
+  assert.ok(total);
+  const firstDataRow = total.rows.find(({ rowNumber }) => rowNumber === 2);
+  assert.ok(firstDataRow);
+  assert.deepEqual(
+    firstDataRow.cells
+      .filter(({ hasFormula }) => hasFormula)
+      .map(({ columnName }) => columnName),
+    ["C", "D", "E", "F", "G", "J"],
+  );
+  assert.equal(
+    firstDataRow.cells.find(({ columnName }) => columnName === "A")?.value,
+    "",
+  );
+  assert.equal(
+    firstDataRow.cells.find(({ columnName }) => columnName === "H")?.value,
+    "",
   );
 });

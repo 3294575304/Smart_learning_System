@@ -188,7 +188,7 @@ export function ExamAIGeneration({
           </p>
           <div className="h-2 overflow-hidden rounded bg-slate-200">
             <div
-              className="h-full bg-violet-600"
+              className="ui-job-progress h-full bg-violet-600"
               style={{ width: `${batch.job?.progress ?? 0}%` }}
             />
           </div>

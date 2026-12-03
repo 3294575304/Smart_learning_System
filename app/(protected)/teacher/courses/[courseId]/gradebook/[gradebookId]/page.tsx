@@ -13,17 +13,14 @@ import {
   isAnalyticsOrigin,
 } from "@/lib/analytics-origin";
 import { withClassroomQuery } from "@/lib/course-classroom";
+import { resolveTeacherReturnOrigin } from "@/lib/teacher-return-origin";
 
 export default async function GradebookPage({
   params,
   searchParams,
 }: {
   params: Promise<{ courseId: string; gradebookId: string }>;
-  searchParams: Promise<{
-    classroomId?: string;
-    section?: string;
-    from?: string;
-  }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const teacher = await requirePageRole(Role.TEACHER);
   const values = await params;
@@ -31,37 +28,41 @@ export default async function GradebookPage({
   const gradebookId = gradebookIdSchema.safeParse(values.gradebookId);
   if (!courseId.success || !gradebookId.success) notFound();
   const query = await searchParams;
+  const classroomIdQuery =
+    typeof query.classroomId === "string" ? query.classroomId : undefined;
+  const fromQuery = typeof query.from === "string" ? query.from : undefined;
+  const sectionQuery =
+    typeof query.section === "string" ? query.section : undefined;
   const classroom = await getTeacherCourseClassroomForPage(
     teacher.id,
     courseId.data,
-    query.classroomId,
+    classroomIdQuery,
   );
+  const returnOrigin = resolveTeacherReturnOrigin(query);
   // 学情分析的「最近作业与考试」会直接跳到台账详情，返回入口要回到学情分析。
-  const analyticsBackHref = isAnalyticsOrigin(query.from)
+  const analyticsBackHref = isAnalyticsOrigin(fromQuery)
     ? `/teacher/results?${analyticsSearchParams({
         courseId: courseId.data,
         classroomId: classroom?.id,
-        section: query.section,
+        section: sectionQuery,
       }).toString()}`
     : null;
+  const backHref =
+    analyticsBackHref ??
+    returnOrigin?.href ??
+    withClassroomQuery(
+      `/teacher/courses/${courseId.data}/gradebook`,
+      classroom?.id,
+    );
+  const backLabel = analyticsBackHref
+    ? "返回学情分析"
+    : (returnOrigin?.label ?? "返回台账列表");
   return (
     <section className="space-y-6">
       <PageHeader
         title="班级成绩台账"
         description="查看班级成绩，按考核项目录入、核对并发布。"
-        actions={
-          <TeacherBackLink
-            href={
-              analyticsBackHref ??
-              withClassroomQuery(
-                `/teacher/courses/${courseId.data}/gradebook`,
-                classroom?.id,
-              )
-            }
-          >
-            {analyticsBackHref ? "返回学情分析" : "返回台账列表"}
-          </TeacherBackLink>
-        }
+        actions={<TeacherBackLink href={backHref}>{backLabel}</TeacherBackLink>}
       />
       <GradebookWorkspace
         key={gradebookId.data}

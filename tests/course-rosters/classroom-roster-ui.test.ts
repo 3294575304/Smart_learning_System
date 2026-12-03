@@ -55,3 +55,19 @@ test("课程名单保留跨班筛选，班级管理锁定当前班级并保留�
   assert.match(locked, /搜索姓名或学号/);
   assert.match(locked, /disabled=""[^>]*>重置筛选/);
 });
+
+test("名单默认看在读及待认领，并可单独筛选待认领或已移出", () => {
+  for (const html of [render(), render("class-a")]) {
+    const status = html.match(
+      /<select\b[^>]*aria-label="名单状态"[^>]*>(.*?)<\/select>/u,
+    )?.[1];
+    assert.ok(status);
+    assert.match(
+      status,
+      /value="ACTIVE" selected="">当前名单（在读及待认领）/u,
+    );
+    assert.match(status, /value="PENDING">待认领/u);
+    assert.match(status, /value="REMOVED">已移出/u);
+    assert.doesNotMatch(status, /value="ALL"|全部记录/u);
+  }
+});

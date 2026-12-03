@@ -1,9 +1,8 @@
 .stage {
-  border-color: #e0d5bd;
-  background-color: #f5eddc;
-  background-image: none;
+  border-color: #bae6fd;
+  background: linear-gradient(180deg, #f0f9ff 0%, #ffffff 100%);
 }
 
 .name {
-  color: #171717;
+  color: #0369a1;
 }

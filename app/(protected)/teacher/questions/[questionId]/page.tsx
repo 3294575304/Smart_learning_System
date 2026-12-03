@@ -29,6 +29,7 @@ interface QuestionDetailPageProps {
     from?: string | string[];
     assignmentId?: string | string[];
     classroomId?: string | string[];
+    returnQuery?: string | string[];
   }>;
 }
 
@@ -73,7 +74,16 @@ export default async function QuestionDetailPage({
     from,
     assignmentId,
     classroomId,
+    returnQuery,
   } = await searchParams;
+  const safeReturnQuery =
+    typeof returnQuery === "string" &&
+    returnQuery.length > 0 &&
+    returnQuery.length <= 500 &&
+    !returnQuery.includes("://") &&
+    !returnQuery.startsWith("/")
+      ? `?${returnQuery}`
+      : "";
   const editId = assignmentIdSchema.safeParse(assignmentId);
   const classroom = classroomIdSchema.safeParse(classroomId);
   const createPreview = from === "assignment-create";
@@ -92,7 +102,7 @@ export default async function QuestionDetailPage({
         ? `/teacher/assignments/${editId.data}/edit`
         : coverageCourse
           ? `/teacher/courses/${coverageCourse.id}/content-coverage?open=gaps&limit=all#course-content-coverage`
-          : "/teacher/questions";
+          : `/teacher/questions${safeReturnQuery}`;
   const backLabel = examPreview
     ? "返回新建考试"
     : createPreview
@@ -159,7 +169,10 @@ export default async function QuestionDetailPage({
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200/85 bg-slate-50/90 px-2.5 py-1 text-slate-700">
-                    <Tag aria-hidden="true" className="size-3.5 text-slate-400" />
+                    <Tag
+                      aria-hidden="true"
+                      className="size-3.5 text-slate-400"
+                    />
                     通用目标：{objectiveKindLabel}
                   </span>
                 )}

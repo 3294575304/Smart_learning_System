@@ -312,7 +312,8 @@ export async function getTeacherCategorySharedSummary(
 }
 
 /**
- * 课程工作区与四步引导查询：返回当前课程所属同校分类的共享基线摘要（排除当前课程自身版本）。
+ * 课程工作区与四步引导查询：返回当前课程所属同校分类的共享基线摘要（排除当前课程自身版本），
+ * 并附带本课程当前草稿/正式版与同校最新基线的关联状态，便于第一栏直接展示预载来源与同步提示。
  */
 export async function getCourseSharedBaselineSummary(
   teacherId: string,
@@ -325,6 +326,9 @@ export async function getCourseSharedBaselineSummary(
       select: {
         id: true,
         questionCategoryId: true,
+        currentPublishedSyllabusStructureId: true,
+        currentPublishedAssessmentSchemeId: true,
+        currentPublishedKnowledgeGraphVersionId: true,
         questionCategory: { select: { schoolId: true } },
       },
     }),
@@ -332,11 +336,83 @@ export async function getCourseSharedBaselineSummary(
   if (!course || !schoolId || course.questionCategory.schoolId !== schoolId) {
     return null;
   }
-  return loadCategorySharedSummaryInternal(
-    course.questionCategoryId,
-    schoolId,
-    course.id,
-  );
+  const [summary, latestSyllabus, assessmentDraft, graphDraft] =
+    await Promise.all([
+      loadCategorySharedSummaryInternal(
+        course.questionCategoryId,
+        schoolId,
+        course.id,
+      ),
+      prisma.courseSyllabus.findFirst({
+        where: { courseId: course.id },
+        orderBy: [{ versionNumber: "desc" }, { createdAt: "desc" }],
+        select: {
+          id: true,
+          sharedFromSyllabusId: true,
+          parseDrafts: {
+            orderBy: { createdAt: "desc" },
+            take: 1,
+            select: { sharedFromStructureId: true },
+          },
+        },
+      }),
+      prisma.assessmentSchemeDraft.findUnique({
+        where: { courseId: course.id },
+        select: { id: true, sharedFromSchemeId: true },
+      }),
+      prisma.knowledgeGraphDraft.findFirst({
+        where: {
+          courseId: course.id,
+          ...(course.currentPublishedSyllabusStructureId
+            ? {
+                sourceSyllabusStructureId:
+                  course.currentPublishedSyllabusStructureId,
+              }
+            : {}),
+        },
+        orderBy: { updatedAt: "desc" },
+        select: { id: true, sharedFromGraphVersionId: true },
+      }),
+    ]);
+
+  if (!summary) return null;
+
+  if (summary.syllabus) {
+    const latestParseSharedStructureId =
+      latestSyllabus?.parseDrafts[0]?.sharedFromStructureId ?? null;
+    summary.syllabus.localLink = {
+      isFromShared: Boolean(
+        latestSyllabus?.sharedFromSyllabusId || latestParseSharedStructureId,
+      ),
+      matchesLatestShared:
+        latestParseSharedStructureId === summary.syllabus.structureId,
+      hasLocalContent: Boolean(latestSyllabus),
+      hasPublished: Boolean(course.currentPublishedSyllabusStructureId),
+    };
+  }
+
+  if (summary.assessment) {
+    summary.assessment.localLink = {
+      isFromShared: Boolean(assessmentDraft?.sharedFromSchemeId),
+      matchesLatestShared:
+        assessmentDraft?.sharedFromSchemeId === summary.assessment.schemeId,
+      hasLocalContent: Boolean(assessmentDraft),
+      hasPublished: Boolean(course.currentPublishedAssessmentSchemeId),
+    };
+  }
+
+  if (summary.knowledgeGraph) {
+    summary.knowledgeGraph.localLink = {
+      isFromShared: Boolean(graphDraft?.sharedFromGraphVersionId),
+      matchesLatestShared:
+        graphDraft?.sharedFromGraphVersionId ===
+        summary.knowledgeGraph.graphVersionId,
+      hasLocalContent: Boolean(graphDraft),
+      hasPublished: Boolean(course.currentPublishedKnowledgeGraphVersionId),
+    };
+  }
+
+  return summary;
 }
 
 /**
@@ -418,6 +494,17 @@ export async function upsertCategorySharedBaseline(
   };
 }
 
+class SkipSharedPreloadError extends Error {
+  constructor() {
+    super("SKIP_SHARED_PRELOAD");
+  }
+}
+
+const AUTO_PRELOAD_AUDIT_CONTEXT: AuditRequestContext = {
+  ipAddress: null,
+  userAgent: "system:shared-baseline-auto-preload",
+};
+
 /**
  * 载入同校共享教学大纲为本课程的待审核草稿（复制 PDF 到本课受控存储键 + 建解析稿 + 建初始审核稿）。
  * 不自动发布，保留教师核对与显式发布流程。
@@ -429,6 +516,7 @@ export async function importSharedSyllabusToCourse(
   dependencies: {
     storage?: StorageService;
     logger?: Pick<Console, "error">;
+    onlyWhenEmpty?: boolean;
   } = {},
 ) {
   const schoolId = await loadTeacherSchoolId(teacherId);
@@ -531,6 +619,9 @@ export async function importSharedSyllabusToCourse(
         orderBy: [{ versionNumber: "desc" }, { createdAt: "desc" }],
         select: { versionNumber: true },
       });
+      if (dependencies.onlyWhenEmpty && previousSyllabus) {
+        throw new SkipSharedPreloadError();
+      }
       const now = new Date();
       const createdSyllabus = await tx.courseSyllabus.create({
         data: {
@@ -602,6 +693,9 @@ export async function importSharedSyllabusToCourse(
     });
   } catch (error) {
     await cleanupStorageKey(storage, newStorageKey, logger);
+    if (error instanceof SkipSharedPreloadError) {
+      return null;
+    }
     throw error;
   }
 }
@@ -613,6 +707,7 @@ export async function importSharedAssessmentSchemeToCourse(
   teacherId: string,
   courseId: string,
   context: AuditRequestContext,
+  options: { onlyWhenEmpty?: boolean } = {},
 ) {
   const schoolId = await loadTeacherSchoolId(teacherId);
   const course = await prisma.course.findFirst({
@@ -678,9 +773,21 @@ export async function importSharedAssessmentSchemeToCourse(
 
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT "id" FROM "Course" WHERE "id" = ${courseId} FOR UPDATE`;
-    const existing = await tx.assessmentSchemeDraft.findUnique({
-      where: { courseId },
-    });
+    const [existing, publishedCourse] = await Promise.all([
+      tx.assessmentSchemeDraft.findUnique({
+        where: { courseId },
+      }),
+      tx.course.findUnique({
+        where: { id: courseId },
+        select: { currentPublishedAssessmentSchemeId: true },
+      }),
+    ]);
+    if (
+      options.onlyWhenEmpty &&
+      (existing || publishedCourse?.currentPublishedAssessmentSchemeId)
+    ) {
+      return null;
+    }
     const revisionNumber = (existing?.revisionNumber ?? 0) + 1;
     const draft = existing
       ? await tx.assessmentSchemeDraft.update({
@@ -753,6 +860,7 @@ export async function importSharedKnowledgeGraphToCourse(
   teacherId: string,
   courseId: string,
   context: AuditRequestContext,
+  options: { onlyWhenEmpty?: boolean } = {},
 ) {
   const schoolId = await loadTeacherSchoolId(teacherId);
   const course = await prisma.course.findFirst({
@@ -828,6 +936,29 @@ export async function importSharedKnowledgeGraphToCourse(
 
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT "id" FROM "Course" WHERE "id" = ${courseId} FOR UPDATE`;
+    if (options.onlyWhenEmpty) {
+      const [existingDraft, publishedCourse] = await Promise.all([
+        tx.knowledgeGraphDraft.findUnique({
+          where: {
+            sourceSyllabusStructureId_generatorVersion: {
+              sourceSyllabusStructureId: currentSyllabus.id,
+              generatorVersion: KNOWLEDGE_GRAPH_GENERATOR_VERSION,
+            },
+          },
+          select: { id: true },
+        }),
+        tx.course.findUnique({
+          where: { id: courseId },
+          select: { currentPublishedKnowledgeGraphVersionId: true },
+        }),
+      ]);
+      if (
+        existingDraft ||
+        publishedCourse?.currentPublishedKnowledgeGraphVersionId
+      ) {
+        return null;
+      }
+    }
     const now = new Date();
     const draft = await tx.knowledgeGraphDraft.upsert({
       where: {
@@ -913,6 +1044,184 @@ export async function importSharedKnowledgeGraphToCourse(
       sourceVersionNumber: sourceGraph.versionNumber,
     };
   });
+}
+
+/**
+ * 首次进入「教学大纲」工作区时，若本课尚未上传任何大纲且同校已有可复用的共享正式大纲，
+ * 幂等自动预载为待审核草稿（不自动发布，教师核对后显式发布即可）。
+ */
+export async function ensureSharedSyllabusPreloadedForCourse(
+  teacherId: string,
+  courseId: string,
+): Promise<boolean> {
+  try {
+    const course = await prisma.course.findFirst({
+      where: { id: courseId, teacherId },
+      select: {
+        id: true,
+        status: true,
+        questionCategoryId: true,
+        _count: { select: { syllabi: true } },
+      },
+    });
+    if (
+      !course ||
+      course.status === CourseStatus.ARCHIVED ||
+      course._count.syllabi > 0
+    ) {
+      return false;
+    }
+    const baseline = await prisma.courseCategorySharedBaseline.findUnique({
+      where: { questionCategoryId: course.questionCategoryId },
+      select: {
+        latestSyllabusStructure: { select: { id: true, courseId: true } },
+      },
+    });
+    const source = baseline?.latestSyllabusStructure;
+    if (!source || source.courseId === course.id) {
+      return false;
+    }
+    const imported = await importSharedSyllabusToCourse(
+      teacherId,
+      courseId,
+      AUTO_PRELOAD_AUDIT_CONTEXT,
+      { onlyWhenEmpty: true },
+    );
+    return Boolean(imported);
+  } catch (error) {
+    console.error("[shared-syllabus-auto-preload-failed]", error);
+    return false;
+  }
+}
+
+/**
+ * 首次进入「考核方案」工作区时，若正式教学大纲已发布、本课尚无考核方案草稿/正式版，
+ * 且同校已有可复用共享考核方案，则幂等自动预载为待审核草稿。
+ */
+export async function ensureSharedAssessmentPreloadedForCourse(
+  teacherId: string,
+  courseId: string,
+): Promise<boolean> {
+  try {
+    const [course, existingDraft] = await Promise.all([
+      prisma.course.findFirst({
+        where: { id: courseId, teacherId },
+        select: {
+          id: true,
+          status: true,
+          questionCategoryId: true,
+          currentPublishedSyllabusStructureId: true,
+          currentPublishedAssessmentSchemeId: true,
+        },
+      }),
+      prisma.assessmentSchemeDraft.findUnique({
+        where: { courseId },
+        select: { id: true },
+      }),
+    ]);
+    if (
+      !course ||
+      course.status === CourseStatus.ARCHIVED ||
+      !course.currentPublishedSyllabusStructureId ||
+      course.currentPublishedAssessmentSchemeId ||
+      existingDraft
+    ) {
+      return false;
+    }
+    const baseline = await prisma.courseCategorySharedBaseline.findUnique({
+      where: { questionCategoryId: course.questionCategoryId },
+      select: {
+        latestAssessmentScheme: { select: { id: true, courseId: true } },
+      },
+    });
+    const source = baseline?.latestAssessmentScheme;
+    if (!source || source.courseId === course.id) {
+      return false;
+    }
+    const imported = await importSharedAssessmentSchemeToCourse(
+      teacherId,
+      courseId,
+      AUTO_PRELOAD_AUDIT_CONTEXT,
+      { onlyWhenEmpty: true },
+    );
+    return Boolean(imported);
+  } catch (error) {
+    console.error("[shared-assessment-auto-preload-failed]", error);
+    return false;
+  }
+}
+
+/**
+ * 首次进入「知识图谱」工作区时，若最新教学大纲已发布、本课尚无图谱草稿/正式版，
+ * 且同校已有可复用共享知识图谱，则幂等自动预载为待审核草稿。
+ */
+export async function ensureSharedKnowledgeGraphPreloadedForCourse(
+  teacherId: string,
+  courseId: string,
+): Promise<boolean> {
+  try {
+    const course = await prisma.course.findFirst({
+      where: { id: courseId, teacherId },
+      select: {
+        id: true,
+        status: true,
+        questionCategoryId: true,
+        currentPublishedKnowledgeGraphVersionId: true,
+        currentPublishedSyllabusStructure: {
+          select: { id: true, syllabusId: true },
+        },
+        syllabi: {
+          orderBy: [{ versionNumber: "desc" }, { createdAt: "desc" }],
+          take: 1,
+          select: { id: true },
+        },
+      },
+    });
+    const currentSyllabus = course?.currentPublishedSyllabusStructure;
+    const latestSyllabus = course?.syllabi[0];
+    if (
+      !course ||
+      course.status === CourseStatus.ARCHIVED ||
+      course.currentPublishedKnowledgeGraphVersionId ||
+      !currentSyllabus ||
+      !latestSyllabus ||
+      currentSyllabus.syllabusId !== latestSyllabus.id
+    ) {
+      return false;
+    }
+    const existingDraft = await prisma.knowledgeGraphDraft.findUnique({
+      where: {
+        sourceSyllabusStructureId_generatorVersion: {
+          sourceSyllabusStructureId: currentSyllabus.id,
+          generatorVersion: KNOWLEDGE_GRAPH_GENERATOR_VERSION,
+        },
+      },
+      select: { id: true },
+    });
+    if (existingDraft) {
+      return false;
+    }
+    const baseline = await prisma.courseCategorySharedBaseline.findUnique({
+      where: { questionCategoryId: course.questionCategoryId },
+      select: {
+        latestKnowledgeGraphVersion: { select: { id: true, courseId: true } },
+      },
+    });
+    const source = baseline?.latestKnowledgeGraphVersion;
+    if (!source || source.courseId === course.id) {
+      return false;
+    }
+    const imported = await importSharedKnowledgeGraphToCourse(
+      teacherId,
+      courseId,
+      AUTO_PRELOAD_AUDIT_CONTEXT,
+      { onlyWhenEmpty: true },
+    );
+    return Boolean(imported);
+  } catch (error) {
+    console.error("[shared-graph-auto-preload-failed]", error);
+    return false;
+  }
 }
 
 /**

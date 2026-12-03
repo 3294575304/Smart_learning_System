@@ -615,9 +615,10 @@
   color: var(--muted-foreground);
   white-space: nowrap;
   transition:
-    background-color 0.15s ease,
-    color 0.15s ease,
-    box-shadow 0.15s ease;
+    background-color var(--motion-fast) var(--motion-ease),
+    border-color var(--motion-fast) var(--motion-ease),
+    color var(--motion-fast) var(--motion-ease),
+    box-shadow var(--motion-fast) var(--motion-ease);
 }
 [data-workspace-theme="staff"] .tt-seg-tab:hover {
   color: var(--foreground);

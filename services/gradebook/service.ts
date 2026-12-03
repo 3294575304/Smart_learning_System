@@ -17,7 +17,10 @@ import {
   type FinalGradeOverrideInput,
   type GradeCalculationComponent,
 } from "@/services/gradebook/calculation";
-import { COURSE_GRADE_RULE_VERSION } from "@/services/gradebook/constants";
+import {
+  COURSE_GRADE_RULE_VERSION,
+  importedComponentSourceKey,
+} from "@/services/gradebook/constants";
 import { GradebookOperationError } from "@/services/gradebook/errors";
 import type { AuditRequestContext } from "@/services/audit/types";
 import { writeGovernanceAuditLog } from "@/services/audit/repository";
@@ -261,7 +264,7 @@ interface AppendGradeRevisionInput {
   expectedRevisionNumber?: number;
 }
 
-async function appendGradeRevision(
+export async function appendGradeRevision(
   transaction: Prisma.TransactionClient,
   input: AppendGradeRevisionInput,
 ) {
@@ -819,14 +822,25 @@ export async function calculateStudentGradeInTransaction(
       }
     : null;
   const components: GradeCalculationComponent[] =
-    gradebook.scheme.components.map((component) => ({
-      componentId: component.id,
-      code: component.code,
-      name: component.name,
-      weight: component.weight,
-      entries: gradebook.gradeItems
-        .filter((item) => item.componentId === component.id)
-        .map((item) => {
+    gradebook.scheme.components.map((component) => {
+      const items = gradebook.gradeItems.filter(
+        (item) => item.componentId === component.id,
+      );
+      const importKey = importedComponentSourceKey(component.id);
+      const imported = items.find((item) => item.sourceKey === importKey);
+      const importRevision = imported?.entries[0]?.revisions[0];
+      const evidenceItems =
+        imported &&
+        importRevision &&
+        importRevision.status !== GradeValueStatus.NOT_ENTERED
+          ? [imported]
+          : items.filter((item) => item.sourceKey !== importKey);
+      return {
+        componentId: component.id,
+        code: component.code,
+        name: component.name,
+        weight: component.weight,
+        entries: evidenceItems.map((item) => {
           const revision = item.entries[0]?.revisions[0];
           return {
             revisionId: revision?.id ?? null,
@@ -838,7 +852,8 @@ export async function calculateStudentGradeInTransaction(
             score: revision?.score ?? null,
           };
         }),
-    }));
+      };
+    });
   const result = calculateCourseGrade(components, override);
   const inputSnapshot = {
     schemeId: gradebook.schemeId,

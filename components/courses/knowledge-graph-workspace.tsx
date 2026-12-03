@@ -628,25 +628,18 @@ export function KnowledgeGraphWorkspace({
       </section>
     );
   }
+  const hasReadyGraphDraft = state?.draft?.status === "SUCCEEDED";
+  const isSharedGraphReady = Boolean(
+    sharedGraph?.localLink?.isFromShared && hasReadyGraphDraft,
+  );
+  const hasNewerSharedGraph = Boolean(
+    sharedGraph &&
+    state?.sourceSyllabusStructureId &&
+    !sharedGraph.localLink?.matchesLatestShared,
+  );
+
   return (
     <section className="space-y-5 pb-20" aria-live="polite">
-      {sharedGraph ? (
-        <SharedCourseAssetBanner
-          asset={sharedGraph}
-          assetType="graph"
-          blockedReason={
-            !loading && !state?.sourceSyllabusStructureId
-              ? "请先完成第 1 步「教学大纲」核对并发布正式大纲，随后即可一键载入共享知识图谱。"
-              : null
-          }
-          courseId={courseId}
-          hasExistingLocalContent={Boolean(state?.draft?.structure)}
-          onImported={async () => {
-            await load(false);
-            refreshCoverage();
-          }}
-        />
-      ) : null}
       <div className="bg-card rounded-[10px] border border-slate-200/90 p-5 shadow-[var(--shadow-card)]">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
@@ -662,12 +655,30 @@ export function KnowledgeGraphWorkspace({
                 ) : (
                   <StatusBadge tone="warning">来源大纲已更新</StatusBadge>
                 )
+              ) : isSharedGraphReady ? (
+                <StatusBadge tone="success">草稿已就绪</StatusBadge>
               ) : (
                 <StatusBadge tone="neutral">未发布</StatusBadge>
               )}
+              {isSharedGraphReady ? (
+                <span className="inline-flex items-center rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-800">
+                  {state?.published.current
+                    ? "同校共享已载入"
+                    : "同校共享预载 · 待审核发布"}
+                </span>
+              ) : !state?.sourceSyllabusStructureId &&
+                !loading &&
+                sharedGraph ? (
+                <span className="inline-flex items-center rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-800">
+                  同校已有共享图谱 v{sharedGraph.versionNumber}（
+                  {sharedGraph.knowledgePointCount} 知识点）
+                </span>
+              ) : null}
             </div>
             <p className="text-muted-foreground text-xs">
-              按章节浏览中文知识点，查看教学重点、来源与关联题目；点击节点可在右侧面板直接审核属性。
+              {isSharedGraphReady && !state?.published.current && sharedGraph
+                ? `已自动载入同校共享知识图谱（${sharedGraph.teacherName} · ${sharedGraph.sourceTerm} · v${sharedGraph.versionNumber}）为本课待审核草稿，无需重新等待 AI 生成。`
+                : "按章节浏览中文知识点，查看教学重点、来源与关联题目；点击节点可在右侧面板直接审核属性。"}
             </p>
           </div>
           {!state?.sourceSyllabusStructureId && !loading ? (
@@ -680,11 +691,13 @@ export function KnowledgeGraphWorkspace({
             </Link>
           ) : (
             <button
-              className="inline-flex items-center gap-1.5 rounded-[8px] bg-sky-700 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-sky-800 disabled:opacity-50"
+              className={
+                hasReadyGraphDraft
+                  ? "tt-btn-line inline-flex items-center gap-1.5 disabled:opacity-50"
+                  : "inline-flex items-center gap-1.5 rounded-[8px] bg-sky-700 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-sky-800 disabled:opacity-50"
+              }
               disabled={
-                busy ||
-                !state?.sourceSyllabusStructureId ||
-                state?.draft?.status === "SUCCEEDED"
+                busy || !state?.sourceSyllabusStructureId || hasReadyGraphDraft
               }
               onClick={() => void generate()}
               type="button"
@@ -692,16 +705,49 @@ export function KnowledgeGraphWorkspace({
               <Sparkles className="size-4" />
               {busy
                 ? "处理中..."
-                : state?.draft?.status === "SUCCEEDED"
+                : hasReadyGraphDraft
                   ? "当前大纲草稿已就绪"
                   : "生成基础草稿"}
             </button>
           )}
         </div>
+
+        {isSharedGraphReady && sharedGraph && !state?.published.current ? (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5 rounded-[9px] border border-sky-200/90 bg-gradient-to-br from-sky-50/55 via-white to-white px-4 py-3 text-xs">
+            <span className="font-semibold text-slate-900 tabular-nums">
+              {sharedGraph.chapterCount} 个章节 ·{" "}
+              {sharedGraph.knowledgePointCount} 个知识点 ·{" "}
+              {sharedGraph.edgeCount} 条关系
+            </span>
+            {sharedGraph.confirmedBindingCount > 0 ? (
+              <span className="inline-flex items-center rounded-md bg-indigo-50 px-2.5 py-0.5 font-medium text-indigo-800 tabular-nums">
+                发布后自动复用 {sharedGraph.confirmedBindingCount}{" "}
+                条同校题库绑题
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+
+        {hasNewerSharedGraph && sharedGraph ? (
+          <SharedCourseAssetBanner
+            asset={sharedGraph}
+            assetType="graph"
+            courseId={courseId}
+            hasExistingLocalContent={Boolean(state?.draft?.structure)}
+            onImported={async () => {
+              await load(false);
+              refreshCoverage();
+            }}
+            variant="inline"
+          />
+        ) : null}
+
         {!state?.sourceSyllabusStructureId && !loading ? (
           <p className="mt-4 flex items-center gap-2 rounded-[8px] border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-sm text-amber-900">
             <AlertCircle className="size-4 shrink-0 text-amber-700" />
-            请先审核并发布正式教学大纲结构，随后即可基于正式大纲生成知识图谱。
+            {sharedGraph
+              ? `完成并发布第 01 步「教学大纲」后，系统将自动为您预载同校共享知识图谱草稿（${sharedGraph.knowledgePointCount} 个知识点）${sharedGraph.confirmedBindingCount > 0 ? `，发布后自动复用 ${sharedGraph.confirmedBindingCount} 条同校题库绑题` : ""}。`
+              : "请先审核并发布正式教学大纲结构，随后即可基于正式大纲生成知识图谱。"}
           </p>
         ) : null}
         {state?.published.current &&

@@ -406,3 +406,268 @@
     grid-column: 1;
   }
 }
+
+/* 方案 A（利落效率派 · 160ms）：干脆利落的轻移淡入、按压微缩与 2px 智学蓝进度条反馈 */
+:root {
+  --motion-fast: 150ms;
+  --motion-base: 160ms;
+  --motion-panel: 170ms;
+  --motion-feedback-delay: 0ms;
+  --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-press-scale: 0.98;
+}
+
+@keyframes uiPanelEnter {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes uiDialogEnter {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes uiBackdropFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes uiCountPop {
+  0% {
+    background-color: #dbeafe;
+    color: #1d4ed8;
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+@keyframes uiShimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+@keyframes uiToastEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.ui-panel-enter {
+  animation: uiPanelEnter var(--motion-panel) var(--motion-ease) both;
+}
+
+.ui-count-pop {
+  animation: uiCountPop 480ms var(--motion-ease);
+  border-radius: 3px;
+}
+
+.ui-shimmer {
+  background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+  background-size: 200% 100%;
+  animation: uiShimmer 1.25s infinite linear;
+}
+
+.ui-toast-enter {
+  animation: uiToastEnter var(--motion-base) var(--motion-ease) both;
+}
+
+.ui-interactive-card {
+  transition:
+    border-color var(--motion-fast) var(--motion-ease),
+    background-color var(--motion-fast) var(--motion-ease),
+    box-shadow var(--motion-fast) var(--motion-ease),
+    transform var(--motion-fast) var(--motion-ease);
+}
+
+.ui-interactive-card:hover {
+  border-color: #bfd4ff;
+  box-shadow: 0 2px 8px rgba(27, 86, 232, 0.06);
+}
+
+.ui-interactive-card:active {
+  transform: scale(0.99);
+}
+
+/* 全站按钮与页签统一平滑过渡 + 轻按压触感 */
+#dashboard-main :where(button, a.tt-btn, a.tt-btn-line, [role="tab"]) {
+  transition:
+    background-color var(--motion-fast) var(--motion-ease),
+    border-color var(--motion-fast) var(--motion-ease),
+    color var(--motion-fast) var(--motion-ease),
+    box-shadow var(--motion-fast) var(--motion-ease),
+    opacity var(--motion-fast) var(--motion-ease),
+    transform var(--motion-fast) var(--motion-ease);
+}
+
+#dashboard-main
+  :where(
+    button:not(:disabled),
+    a.tt-btn:not([aria-disabled="true"]),
+    a.tt-btn-line:not([aria-disabled="true"]),
+    [role="tab"]:not([aria-disabled="true"])
+  ):active {
+  transform: scale(var(--motion-press-scale));
+}
+
+/* 表格行柔和悬停过渡 */
+#dashboard-main table tbody tr {
+  transition: background-color var(--motion-fast) var(--motion-ease);
+}
+
+/* 表单控件平滑聚焦环 */
+#dashboard-main :where(input, select, textarea) {
+  transition:
+    border-color var(--motion-fast) var(--motion-ease),
+    box-shadow var(--motion-fast) var(--motion-ease),
+    background-color var(--motion-fast) var(--motion-ease);
+}
+
+/* ConfirmDialog 与原生 <dialog> 平滑弹出 */
+dialog[open] {
+  animation: uiDialogEnter var(--motion-base) var(--motion-ease) both;
+}
+
+dialog[open]::backdrop {
+  animation: uiBackdropFade var(--motion-base) var(--motion-ease) both;
+}
+
+/* 原生 <details> 展开内容柔和淡入 */
+#dashboard-main details[open] > :not(summary) {
+  animation: uiPanelEnter var(--motion-base) var(--motion-ease) both;
+}
+
+.ui-refresh-feedback {
+  animation: uiPanelEnter var(--motion-fast) var(--motion-ease) both;
+}
+
+.ui-refresh-bar {
+  position: relative;
+  height: 2px;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(27, 86, 232, 0.14);
+}
+
+.ui-refresh-bar::after {
+  content: "";
+  display: block;
+  width: 32%;
+  height: 100%;
+  background: #1b56e8;
+  animation: uiPageNavigation 0.9s var(--motion-ease) infinite;
+}
+
+.ui-page-navigation {
+  animation: uiPanelEnter var(--motion-fast) var(--motion-ease) both;
+}
+
+@keyframes uiPageNavigation {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(400%);
+  }
+}
+
+.ui-page-navigation::after {
+  content: "";
+  display: block;
+  width: 30%;
+  height: 100%;
+  background: #1b56e8;
+  animation: uiPageNavigation 0.95s var(--motion-ease) infinite;
+}
+
+.ui-job-progress {
+  transition: width var(--motion-fast) var(--motion-ease);
+}
+
+/* 样式 A：目标锚点引导高亮光圈与小卡片气泡 */
+@keyframes uiGuideSpotlight {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 3px rgba(27, 86, 232, 0.24),
+      0 0 0 6px rgba(27, 86, 232, 0.08);
+  }
+  50% {
+    box-shadow:
+      0 0 0 4px rgba(27, 86, 232, 0.44),
+      0 0 0 9px rgba(27, 86, 232, 0.14);
+  }
+}
+
+.ui-guide-spotlight {
+  position: relative;
+  z-index: 25;
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+  border-radius: 4px;
+  animation: uiGuideSpotlight 1.5s infinite ease-in-out;
+}
+
+.ui-guide-popover {
+  animation: uiDialogEnter var(--motion-base) var(--motion-ease) both;
+}
+
+/* 无障碍降级：遵循系统减少动态效果设置 */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-fast: 0ms;
+    --motion-base: 0ms;
+    --motion-panel: 0ms;
+    --motion-press-scale: 1;
+  }
+
+  .ui-panel-enter,
+  .ui-count-pop,
+  .ui-shimmer,
+  .ui-refresh-feedback,
+  .ui-refresh-bar::after,
+  .ui-page-navigation::after,
+  .ui-guide-spotlight,
+  .ui-guide-popover,
+  .animate-spin,
+  .animate-pulse,
+  .ui-toast-enter,
+  dialog[open],
+  dialog[open]::backdrop,
+  #dashboard-main details[open] > :not(summary) {
+    animation: none !important;
+  }
+
+  #dashboard-main :where(button, a, [role="tab"], input, select, textarea, tr),
+  .ui-interactive-card,
+  .ui-job-progress {
+    transition: none !important;
+    transform: none !important;
+  }
+}

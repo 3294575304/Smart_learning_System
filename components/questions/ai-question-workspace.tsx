@@ -251,7 +251,11 @@ export function AIQuestionWorkspace({
   // 条件轮询：仅在 PENDING / RUNNING 状态每 3 秒拉取，进入终态立即停止
   useEffect(() => {
     if (!batchId) return;
-    if (batch && batch.id === batchId && isAiBatchTerminalStatus(batch.status)) {
+    if (
+      batch &&
+      batch.id === batchId &&
+      isAiBatchTerminalStatus(batch.status)
+    ) {
       return;
     }
     const interval = window.setInterval(() => {
@@ -429,29 +433,45 @@ export function AIQuestionWorkspace({
     <div className="grid gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(260px,0.45fr)]">
       <div className="space-y-4">
         {/* 真实动态步骤条 */}
-        <div className="flex flex-wrap items-center gap-2 rounded-[6px] border border-slate-200 bg-white px-4 py-2.5 text-xs">
+        <div className="flex flex-wrap items-center gap-2.5 rounded-[6px] border border-slate-200 bg-white px-4 py-2.5 text-xs">
           <button
             type="button"
             onClick={() => setConfigCollapsed(false)}
-            className={`inline-flex items-center gap-1.5 rounded-[4px] border px-2.5 py-1 font-medium transition ${
+            className={`inline-flex items-center gap-2 rounded-[4px] border px-3 py-1.5 font-medium transition ${
               inReviewStep
-                ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100/70"
                 : "border-[#1b56e8] bg-[#eef4ff] text-[#1b56e8]"
             }`}
           >
-            {inReviewStep ? <Check className="h-3.5 w-3.5" /> : <span>1</span>}
-            1. 出题要求
+            <span
+              className={`inline-flex h-4 w-4 items-center justify-center rounded-full text-[11px] font-semibold ${
+                inReviewStep
+                  ? "bg-emerald-600 text-white"
+                  : "bg-[#1b56e8] text-white"
+              }`}
+            >
+              {inReviewStep ? <Check className="h-3 w-3" /> : "1"}
+            </span>
+            <span>出题要求</span>
           </button>
-          <span className="h-px w-6 bg-slate-200" aria-hidden="true" />
+          <span className="h-px w-8 bg-slate-200" aria-hidden="true" />
           <span
-            className={`inline-flex items-center gap-1.5 rounded-[4px] border px-2.5 py-1 font-medium ${
+            className={`inline-flex items-center gap-2 rounded-[4px] border px-3 py-1.5 font-medium ${
               inReviewStep
                 ? "border-[#1b56e8] bg-[#eef4ff] text-[#1b56e8]"
                 : "border-slate-200 bg-slate-50 text-slate-500"
             }`}
           >
-            <span>2</span>
-            2. 候选题审核与入库
+            <span
+              className={`inline-flex h-4 w-4 items-center justify-center rounded-full text-[11px] font-semibold ${
+                inReviewStep
+                  ? "bg-[#1b56e8] text-white"
+                  : "bg-slate-200 text-slate-600"
+              }`}
+            >
+              2
+            </span>
+            <span>候选题审核与入库</span>
           </span>
         </div>
 
@@ -465,9 +485,7 @@ export function AIQuestionWorkspace({
               <span className="font-semibold text-slate-900">
                 {course?.name ?? "未选课程"}
               </span>
-              <span className="text-slate-600">
-                共设置 {total} 道题
-              </span>
+              <span className="text-slate-600">共设置 {total} 道题</span>
             </div>
             <button
               type="button"
@@ -479,11 +497,9 @@ export function AIQuestionWorkspace({
             </button>
           </div>
         ) : (
-          <div className="rounded-[6px] border border-slate-200 bg-white p-5 space-y-5">
+          <div className="space-y-5 rounded-[6px] border border-slate-200 bg-white p-5">
             <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
-              <h2 className="text-sm font-semibold text-slate-900">
-                出题配置
-              </h2>
+              <h2 className="text-sm font-semibold text-slate-900">出题配置</h2>
               {batch ? (
                 <button
                   type="button"
@@ -562,7 +578,7 @@ export function AIQuestionWorkspace({
             </div>
 
             <div>
-              <span className="block text-xs font-semibold text-slate-700 mb-2">
+              <span className="mb-2 block text-xs font-semibold text-slate-700">
                 出题模式
               </span>
               <div
@@ -599,13 +615,13 @@ export function AIQuestionWorkspace({
                   <FieldRequirement />
                 </span>
                 <div className="relative">
-                  <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
+                  <Search className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-slate-400" />
                   <input
                     type="search"
                     value={sourceSearch}
                     onChange={(event) => setSourceSearch(event.target.value)}
                     placeholder="输入关键词快速筛选原题标题或题型…"
-                    className="w-full rounded-[4px] border border-slate-300 bg-white py-1.5 pl-8 pr-3 text-xs text-slate-900 outline-none focus:border-[#1b56e8]"
+                    className="w-full rounded-[4px] border border-slate-300 bg-white py-1.5 pr-3 pl-8 text-xs text-slate-900 outline-none focus:border-[#1b56e8]"
                   />
                 </div>
                 <select
@@ -897,7 +913,7 @@ export function AIQuestionWorkspace({
 
             <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
               <div
-                className="h-full bg-[#1b56e8] transition-all"
+                className="ui-job-progress h-full bg-[#1b56e8]"
                 style={{ width: `${batch.job?.progress ?? 0}%` }}
               />
             </div>
@@ -967,7 +983,7 @@ export function AIQuestionWorkspace({
                 当前状态下暂无候选题。
               </p>
             ) : (
-              <div className="space-y-3">
+              <div key={candidateFilter} className="space-y-3">
                 {filteredCandidates.map((item) => (
                   <CandidateReview
                     key={`${item.id}:${item.revision}`}

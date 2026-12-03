@@ -1,7 +1,12 @@
 export const COURSE_GRADE_RULE_VERSION = "course-grade-v1";
 export const GRADE_TEMPLATE_VERSION = "python-final-grade-template-v1";
 export const GRADEBOOK_TEMPLATE_VERSION = "course-gradebook-template-v2";
+export const EXTERNAL_GRADE_WORKBOOK_VERSION = "external-grade-workbook-v1";
 export const GRADE_TEMPLATE_MAX_BYTES = 5 * 1024 * 1024;
+
+export function importedComponentSourceKey(componentId: string) {
+  return `component:${componentId}:import-summary`;
+}
 
 export const GRADEBOOK_TEMPLATE_SHEETS = [
   "总评",

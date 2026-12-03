@@ -1,11 +1,13 @@
 "use client";
 
+import { RefreshFeedback } from "@/components/ui/refresh-feedback";
+
 import { FieldRequirement } from "@/components/ui/field-requirement";
 import { personalWorkHref } from "@/services/assignments/personal-work-navigation";
 import { Eye, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { requestAssignmentApi } from "@/components/assignments/request-api";
 import { PublishResultsButton } from "@/components/assignment-results/publish-results-button";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -43,6 +45,7 @@ export function ExamResultManagement({
   monitorHref: string;
 }) {
   const router = useRouter();
+  const [refreshing, startRefresh] = useTransition();
   const { publication, policy, reviews } = data;
   const [mode, setMode] = useState<Mode>(policy?.mode ?? "MANUAL");
   const [scheduledAt, setScheduledAt] = useState(
@@ -114,14 +117,19 @@ export function ExamResultManagement({
             </div>
           </dl>
         </div>
-        <button
-          type="button"
-          className="tt-btn-line"
-          onClick={() => router.refresh()}
-        >
-          <RefreshCw aria-hidden="true" className="size-3.5" />
-          刷新成绩与复核
-        </button>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <RefreshFeedback active={refreshing} />
+          <button
+            type="button"
+            className="tt-btn-line"
+            disabled={refreshing}
+            aria-busy={refreshing}
+            onClick={() => startRefresh(() => router.refresh())}
+          >
+            <RefreshCw aria-hidden="true" className="size-3.5" />
+            刷新成绩与复核
+          </button>
+        </div>
       </header>
       {publication.blockedReason && (
         <p className="text-xs leading-5 text-slate-500">

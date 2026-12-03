@@ -723,6 +723,54 @@ export async function createQuestionMappingBatch(
   return getQuestionMappingBatch(teacherId, created.id);
 }
 
+export async function dismissQuestionMappingBatch(
+  teacherId: string,
+  batchId: string,
+) {
+  const updated = await prisma.aIQuestionMappingBatch.updateMany({
+    where: {
+      id: batchId,
+      createdById: teacherId,
+      status: AIQuestionMappingBatchStatus.READY,
+    },
+    data: {
+      status: AIQuestionMappingBatchStatus.FAILED,
+      failureCode: "TEACHER_DISMISSED",
+      failureSummary: "教师已放弃该待确认批次",
+    },
+  });
+  if (updated.count === 0) {
+    throw new ResourceNotFoundError("待确认候选批次不存在或状态已变更");
+  }
+  return { id: batchId, dismissed: true };
+}
+
+export async function getLatestActiveQuestionMappingBatch(
+  teacherId: string,
+  courseId: string,
+) {
+  const course = await findOwnedCourse(teacherId, courseId);
+  if (!course.currentPublishedKnowledgeGraphVersionId) return null;
+  const latest = await prisma.aIQuestionMappingBatch.findFirst({
+    where: {
+      courseId,
+      createdById: teacherId,
+      graphVersionId: course.currentPublishedKnowledgeGraphVersionId,
+      status: {
+        in: [
+          AIQuestionMappingBatchStatus.PENDING,
+          AIQuestionMappingBatchStatus.PROCESSING,
+          AIQuestionMappingBatchStatus.READY,
+        ],
+      },
+    },
+    orderBy: [{ createdAt: "desc" }],
+    select: { id: true },
+  });
+  if (!latest) return null;
+  return getQuestionMappingBatch(teacherId, latest.id);
+}
+
 export async function getQuestionMappingBatch(
   teacherId: string,
   batchId: string,

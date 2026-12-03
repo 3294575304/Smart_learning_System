@@ -17,21 +17,16 @@ import { storedPublishableSyllabusStructureSchema } from "@/services/syllabus-pa
 
 type ObjectiveScope = { courseId: string; syllabusStructureId: string };
 
-export async function appendQuestionObjectiveInTransaction(
+export async function supplementUnlabeledQuestionObjectiveInTransaction(
   tx: Prisma.TransactionClient,
   key: ObjectiveScope & { questionId: string },
   objectiveCode: string,
-  onlyIfUnlabeled = false,
 ) {
-  const existing = await tx.questionCourseObjective.findMany({
+  const existing = await tx.questionCourseObjective.findFirst({
     where: key,
-    select: { objectiveCode: true },
-    orderBy: { objectiveCode: "asc" },
+    select: { id: true },
   });
-  const previous = existing.map((item) => item.objectiveCode);
-  if (previous.includes(objectiveCode) || (onlyIfUnlabeled && previous.length))
-    return { status: "unchanged" as const };
-  if (previous.length >= 3) return { status: "limitReached" as const };
+  if (existing) return false;
 
   // Advance the revision so a previously queued classifier cannot overwrite this decision.
   await tx.question.update({
@@ -42,87 +37,7 @@ export async function appendQuestionObjectiveInTransaction(
   await tx.questionCourseObjective.create({
     data: { ...key, objectiveCode, source: "TEACHER" },
   });
-  return {
-    status: "added" as const,
-    previous,
-    objectiveCodes: [...previous, objectiveCode].sort(),
-  };
-}
-
-export async function appendQuestionCourseObjectiveBatch(
-  teacherId: string,
-  input: ObjectiveScope & { questionIds: string[]; objectiveCode: string },
-  context: AuditRequestContext,
-) {
-  const { courseId, syllabusStructureId, objectiveCode, questionIds } = input;
-  const scope = { courseId, syllabusStructureId };
-  return runAssignmentSerializable(
-    async (tx) => {
-      const course = await tx.course.findFirst({
-        where: {
-          id: courseId,
-          teacherId,
-          status: { not: "ARCHIVED" },
-          currentPublishedSyllabusStructureId: syllabusStructureId,
-        },
-        select: {
-          questionCategoryId: true,
-          currentPublishedSyllabusStructure: {
-            select: { structureJson: true },
-          },
-        },
-      });
-      if (!course)
-        throw new ResourceNotFoundError("课程不存在或大纲版本已变化");
-      const syllabus = storedPublishableSyllabusStructureSchema.safeParse(
-        course.currentPublishedSyllabusStructure?.structureJson,
-      );
-      if (
-        !syllabus.success ||
-        !syllabus.data.objectives.some(({ code }) => code === objectiveCode)
-      )
-        throw new QuestionOperationError("课程目标不在当前正式大纲中");
-
-      const questions = await tx.question.findMany({
-        where: {
-          id: { in: questionIds },
-          ...teacherQuestionAccessWhere(teacherId),
-          deletedAt: null,
-          status: { in: [QuestionStatus.ACTIVE, QuestionStatus.DRAFT] },
-          questionCategoryId: course.questionCategoryId,
-          isAssignmentOnly: false,
-        },
-        select: { id: true, title: true },
-        orderBy: { id: "asc" },
-      });
-      if (questions.length !== questionIds.length)
-        throw new ResourceNotFoundError("部分题目已不可用，请刷新后重试");
-
-      const counts = { added: 0, unchanged: 0, limitReached: 0 };
-      for (const question of questions) {
-        const result = await appendQuestionObjectiveInTransaction(
-          tx,
-          { ...scope, questionId: question.id },
-          objectiveCode,
-        );
-        counts[result.status] += 1;
-        if (result.status !== "added") continue;
-        await writeGovernanceAuditLog(tx, {
-          actorId: teacherId,
-          action: AuditAction.QUESTION_UPDATED,
-          targetType: AuditTargetType.QUESTION,
-          targetId: question.id,
-          summary: `批量追加题目课程目标：${question.title}`,
-          beforeData: { ...scope, objectiveCodes: result.previous },
-          afterData: { ...scope, objectiveCodes: result.objectiveCodes },
-          context,
-        });
-      }
-      return counts;
-    },
-    "课程目标已被其他页面修改，请刷新后重试",
-    15_000,
-  );
+  return true;
 }
 
 export async function listQuestionObjectiveCourses(

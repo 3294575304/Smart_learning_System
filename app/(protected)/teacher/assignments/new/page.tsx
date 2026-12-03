@@ -8,6 +8,8 @@ import { Role } from "@prisma/client";
 import { notFound } from "next/navigation";
 
 import { AssignmentForm } from "@/components/assignments/assignment-form";
+import { withClassroomQuery } from "@/lib/course-classroom";
+import { resolveTeacherReturnOrigin } from "@/lib/teacher-return-origin";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import { getTeacherAssignmentEditorOptions } from "@/services/assignments/service";
 import { getTeacherTeachingPreferences } from "@/services/dashboard/teacher-settings";
@@ -16,10 +18,12 @@ import { getSystemConfigValue } from "@/services/system-config/service";
 export default async function NewAssignmentPage({
   searchParams,
 }: {
-  searchParams: Promise<{ classroomId?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const teacher = await requirePageRole(Role.TEACHER);
-  const { classroomId } = await searchParams;
+  const rawQuery = await searchParams;
+  const returnOrigin = resolveTeacherReturnOrigin(rawQuery);
+  const classroomId = rawQuery.classroomId;
   if (classroomId !== undefined && typeof classroomId !== "string") notFound();
   const [options, platformDueDays, preferences, recentDrafts] =
     await Promise.all([
@@ -32,6 +36,17 @@ export default async function NewAssignmentPage({
     ? options.classrooms.find((item) => item.id === classroomId)
     : null;
   if (classroomId && !selectedClassroom) notFound();
+  const backHref =
+    returnOrigin?.href ??
+    (selectedClassroom?.courseId
+      ? withClassroomQuery(
+          `/teacher/courses/${selectedClassroom.courseId}`,
+          selectedClassroom.id,
+        )
+      : "/teacher/assignments");
+  const backLabel =
+    returnOrigin?.label ??
+    (selectedClassroom?.courseId ? "返回课程" : "返回作业管理");
   return (
     <section className="w-full min-w-0 space-y-5">
       <PageHeader
@@ -43,15 +58,7 @@ export default async function NewAssignmentPage({
             >
               草稿管理
             </Link>
-            <TeacherBackLink
-              href={
-                selectedClassroom?.courseId
-                  ? `/teacher/courses/${selectedClassroom.courseId}`
-                  : "/teacher/assignments"
-              }
-            >
-              {selectedClassroom?.courseId ? "返回课程" : "返回作业管理"}
-            </TeacherBackLink>
+            <TeacherBackLink href={backHref}>{backLabel}</TeacherBackLink>
           </div>
         }
         description="选择教学班与题目组建作业，可保存草稿或直接发布给学生。"
@@ -125,6 +132,8 @@ export default async function NewAssignmentPage({
               defaultAllowResubmission={preferences.allowAssignmentResubmission}
               initialClassroomId={selectedClassroom?.id}
               mode="create"
+              returnHref={backHref}
+              returnLabel={backLabel}
               {...options}
             />
           </div>

@@ -116,6 +116,8 @@ interface AssignmentFormProps {
   defaultDueDays?: number;
   defaultAllowResubmission?: boolean;
   initialClassroomId?: string;
+  returnHref?: string;
+  returnLabel?: string;
 }
 
 interface PreparedAction {
@@ -157,6 +159,8 @@ export function AssignmentForm({
   defaultDueDays = 7,
   defaultAllowResubmission = false,
   initialClassroomId,
+  returnHref,
+  returnLabel,
 }: AssignmentFormProps) {
   const [confirmation, setConfirmation] = useState<PreparedAction | null>(null);
   const questionPreviewSource = new URLSearchParams(
@@ -301,6 +305,7 @@ export function AssignmentForm({
     () => mode === "create" || isAssignmentQuestionOrderOrganized(selected),
   );
   const [orderFeedback, setOrderFeedback] = useState<string | null>(null);
+  const [questionTab, setQuestionTab] = useState<"bank" | "selected">("bank");
   const [confirmClear, setConfirmClear] = useState(false);
   const [submittingAction, setSubmittingAction] = useState<
     "save" | "publish" | null
@@ -322,6 +327,17 @@ export function AssignmentForm({
         assignment?.allowResubmission ?? defaultAllowResubmission,
     },
   });
+
+  useEffect(() => {
+    if (result) return;
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (form.formState.isDirty || selected.length > 0) {
+        event.preventDefault();
+      }
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [form.formState.isDirty, result, selected.length]);
 
   useEffect(() => {
     if (!defaultHundredPoints || selected.length === 0) return;
@@ -863,12 +879,19 @@ export function AssignmentForm({
             </li>
           ))}
         </ul>
-        <Link
-          className="inline-flex h-10 items-center rounded-lg bg-sky-700 px-4 text-sm text-white"
-          href={`/teacher/assignments${publishCourseId ? `?courseId=${publishCourseId}` : ""}`}
-        >
-          返回作业管理
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            className="tt-btn"
+            href={`/teacher/assignments${publishCourseId ? `?courseId=${publishCourseId}` : ""}`}
+          >
+            返回作业管理
+          </Link>
+          {returnHref && returnHref !== "/teacher/assignments" ? (
+            <Link className="tt-btn-line" href={returnHref}>
+              {returnLabel ?? "返回来源课程"}
+            </Link>
+          ) : null}
+        </div>
       </section>
     );
   return (
@@ -1109,8 +1132,51 @@ export function AssignmentForm({
                   </label>
                 </section>
               ) : (
-                <div className="grid items-start gap-5">
-                  <section className="min-w-0">
+                <div className="space-y-4">
+                  <div
+                    role="tablist"
+                    aria-label="作业选题与已选题目切换"
+                    className="inline-flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-slate-100/80 p-1"
+                  >
+                    <button
+                      role="tab"
+                      type="button"
+                      aria-selected={questionTab === "bank"}
+                      onClick={() => setQuestionTab("bank")}
+                      className={`min-h-9 rounded-lg px-3.5 text-sm font-medium transition-colors ${
+                        questionTab === "bank"
+                          ? "bg-white text-sky-800 shadow-xs"
+                          : "text-slate-600 hover:text-slate-900"
+                      }`}
+                    >
+                      从题库选择题目
+                      <span className="ml-1.5 text-xs text-slate-500 tabular-nums">
+                        {available.length}
+                      </span>
+                    </button>
+                    <button
+                      role="tab"
+                      type="button"
+                      aria-selected={questionTab === "selected"}
+                      onClick={() => setQuestionTab("selected")}
+                      className={`min-h-9 rounded-lg px-3.5 text-sm font-medium transition-colors ${
+                        questionTab === "selected"
+                          ? "bg-white text-sky-800 shadow-xs"
+                          : "text-slate-600 hover:text-slate-900"
+                      }`}
+                    >
+                      已选作业题目
+                      <span className="ml-1.5 rounded-full bg-sky-50 px-1.5 py-0.5 text-xs font-semibold text-sky-700 tabular-nums">
+                        {selected.length} 题 ·{" "}
+                        {Math.round(
+                          selected.reduce((sum, item) => sum + item.points, 0) *
+                            100,
+                        ) / 100}{" "}
+                        分
+                      </span>
+                    </button>
+                  </div>
+                  <section className="min-w-0" hidden={questionTab !== "bank"}>
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <h2 className="font-semibold">从题库选择题目</h2>
                       <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600">
@@ -1260,7 +1326,7 @@ export function AssignmentForm({
                     </div>
                     <div className="mt-4 max-h-[40rem] space-y-2 overflow-y-auto pr-1">
                       {available.length === 0 ? (
-                        <p className="text-sm text-gray-500">
+                        <p className="text-sm text-slate-500">
                           没有符合条件的题目，请调整筛选。
                         </p>
                       ) : (
@@ -1311,24 +1377,26 @@ export function AssignmentForm({
                           })
                       )}
                     </div>
-                    <div className="mt-4 flex items-center justify-between text-xs">
-                      <span>
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs text-slate-600">
+                      <span className="tabular-nums">
                         {available.length} 道可选 · 已选 {selected.length} 道
                       </span>
-                      <div className="flex gap-3">
+                      <div className="flex items-center gap-2">
                         <button
                           type="button"
+                          className="inline-flex min-h-8 items-center rounded-lg border border-slate-200 bg-white px-2.5 font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
                           disabled={page <= 1}
                           onClick={() => setPage(page - 1)}
                         >
                           上一页
                         </button>
-                        <span>
+                        <span className="tabular-nums">
                           {page} /{" "}
                           {Math.max(1, Math.ceil(available.length / 12))}
                         </span>
                         <button
                           type="button"
+                          className="inline-flex min-h-8 items-center rounded-lg border border-slate-200 bg-white px-2.5 font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
                           disabled={page * 12 >= available.length}
                           onClick={() => setPage(page + 1)}
                         >
@@ -1338,7 +1406,10 @@ export function AssignmentForm({
                     </div>
                   </section>
 
-                  <section className="border-border min-w-0 border-t pt-5">
+                  <section
+                    className="min-w-0"
+                    hidden={questionTab !== "selected"}
+                  >
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <h2 className="font-semibold">已选作业题目</h2>
                       <span className="rounded-full bg-sky-50 px-3 py-1 text-sm font-medium text-sky-800">
@@ -1525,7 +1596,7 @@ export function AssignmentForm({
                       ) : null}
                     </div>
                     {selected.length === 0 ? (
-                      <p className="mt-4 rounded-md border border-dashed p-8 text-center text-sm text-gray-500">
+                      <p className="mt-4 rounded-md border border-dashed p-8 text-center text-sm text-slate-500">
                         尚未选择题目
                       </p>
                     ) : (
@@ -1628,7 +1699,7 @@ export function AssignmentForm({
           </div>
           <section
             aria-labelledby="assignment-publish-heading"
-            className="workspace-panel min-w-0 space-y-3"
+            className="workspace-panel min-w-0 space-y-3 xl:sticky xl:top-20"
           >
             <h2 id="assignment-publish-heading" className="font-semibold">
               发布设置

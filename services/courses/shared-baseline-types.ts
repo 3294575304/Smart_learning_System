@@ -1,3 +1,10 @@
+export interface SharedAssetLocalLink {
+  isFromShared: boolean;
+  matchesLatestShared: boolean;
+  hasLocalContent: boolean;
+  hasPublished: boolean;
+}
+
 export interface SharedSyllabusSummary {
   structureId: string;
   syllabusId: string;
@@ -11,6 +18,7 @@ export interface SharedSyllabusSummary {
   objectiveCount: number;
   chapterCount: number;
   assessmentCount: number;
+  localLink?: SharedAssetLocalLink;
 }
 
 export interface SharedAssessmentComponentSummary {
@@ -28,6 +36,7 @@ export interface SharedAssessmentSummary {
   updatedAt: string;
   componentSummary: string;
   components: SharedAssessmentComponentSummary[];
+  localLink?: SharedAssetLocalLink;
 }
 
 export interface SharedKnowledgeGraphSummary {
@@ -42,6 +51,7 @@ export interface SharedKnowledgeGraphSummary {
   knowledgePointCount: number;
   edgeCount: number;
   confirmedBindingCount: number;
+  localLink?: SharedAssetLocalLink;
 }
 
 export interface CourseCategorySharedSummary {

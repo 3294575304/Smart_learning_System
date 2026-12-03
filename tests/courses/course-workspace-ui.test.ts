@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { access, readFile } from "node:fs/promises";
 import test from "node:test";
+import { SearchParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { CourseWorkspaceNavigation } from "../../components/courses/course-workspace-navigation";
@@ -75,27 +76,114 @@ function constructionEntries(html: string) {
   ].map((match) => paths[match[1]]);
 }
 
-test("方案 H3 紧凑班级胶囊切换器 + 左 3 Tab 统一短条与班级速览 + 右常驻课堂活动，入口携带默认班级", () => {
+test("从单班进入课程后，清除班级参数可切回全部班级", () => {
+  const navigation = React.createElement(CourseWorkspaceNavigation, {
+    courseId: "course-a",
+    initialClassroomId: "class-a",
+    classrooms: [
+      { id: "class-a", name: "一班" },
+      { id: "class-b", name: "二班" },
+    ],
+  });
+  const renderScope = (search: string) =>
+    renderToStaticMarkup(
+      React.createElement(
+        SearchParamsContext.Provider,
+        { value: new URLSearchParams(search) },
+        navigation,
+      ),
+    );
+
+  assert.match(renderScope("classroomId=class-a"), /当前作用于：一班/u);
+  assert.match(renderScope("classroomId=class-b"), /当前作用于：二班/u);
+  const allHtml = renderScope("from=courses");
+  assert.match(allHtml, /当前作用于：全部班级（全课汇总）/u);
+  assert.match(allHtml, /aria-label="全课班级总览"/u);
+  const rosterHref = allHtml.match(
+    /href="([^"]*\/course-a\/students\?[^"/]*)"/u,
+  );
+  assert.ok(rosterHref);
+  assert.doesNotMatch(rosterHref[1], /classroomId=/iu);
+});
+
+test("方案 H3 + A：多班默认「全部班级」汇总视图 + 右侧课堂活动目标班防呆，切单班时精准聚焦单班与速览", () => {
+  const twoClassrooms = [
+    {
+      id: "class-b",
+      name: "Python 二班",
+      studentCount: 48,
+      joinCode: "K8M2P9QA",
+    },
+    {
+      id: "class-a",
+      name: "Python 一班",
+      studentCount: 42,
+      joinCode: "A1B2C3D4",
+    },
+  ];
+
+  // 1. 多班无 classroomId 时默认选中「全部班级」
+  const allHtml = renderToStaticMarkup(
+    React.createElement(CourseWorkspaceNavigation, {
+      courseId: "course-a",
+      classrooms: twoClassrooms,
+      totalStudentCount: 88,
+    }),
+  );
+  assert.match(allHtml, /aria-label="授课班级切换"/u);
+  assert.match(
+    allHtml,
+    /aria-pressed="true"[\s\S]*?全部班级[\s\S]*?2班 · 88人/u,
+  );
+  assert.match(allHtml, /当前作用于：全部班级（全课汇总）/u);
+  assert.match(allHtml, /aria-label="全课班级总览"/u);
+  assert.match(allHtml, /批量导入名单/u);
+  assert.match(allHtml, /管理全部班级/u);
+  assert.match(allHtml, /aria-label="课堂活动目标班级"/u);
+  const allLinks = [...allHtml.matchAll(/href="([^"]+)"/g)].map(
+    (match) => new URL(match[1].replaceAll("&amp;", "&"), "http://localhost"),
+  );
+  // 评价分析（学情/问卷/质量报告）、教学管理（名单/成绩/出勤/画像）与考试管理在「全部班级」下均不锁死 classroomId
+  for (const pathname of [
+    "/teacher/results",
+    "/teacher/courses/course-a/surveys",
+    "/teacher/courses/course-a/quality-report",
+    "/teacher/courses/course-a/students",
+    "/teacher/courses/course-a/gradebook",
+    "/teacher/courses/course-a/attendance",
+    "/teacher/courses/course-a/profiles",
+    "/teacher/exams",
+  ]) {
+    const match = allLinks.find((url) => url.pathname === pathname);
+    assert.ok(match, `应包含入口 ${pathname}`);
+    assert.equal(
+      match.searchParams.get("classroomId"),
+      null,
+      `全部班级下 ${pathname} 不应锁定单班 classroomId`,
+    );
+  }
+  // 强单班实时课堂活动仍携带右侧目标上课班级 class-b
+  for (const pathname of [
+    "/teacher/courses/course-a/check-in",
+    "/teacher/assignments/new",
+    "/teacher/courses/course-a/announcements",
+    "/teacher/courses/course-a/random-picker",
+  ]) {
+    const match = allLinks.find((url) => url.pathname === pathname);
+    assert.ok(match, `应包含课堂活动入口 ${pathname}`);
+    assert.equal(match.searchParams.get("classroomId"), "class-b");
+  }
+
+  // 2. 选中具体班级（initialClassroomId = class-b）时聚焦单班并展示当前班级速览
   const html = renderToStaticMarkup(
     React.createElement(CourseWorkspaceNavigation, {
       courseId: "course-a",
-      classrooms: [
-        {
-          id: "class-b",
-          name: "Python 二班",
-          studentCount: 48,
-          joinCode: "K8M2P9QA",
-        },
-        {
-          id: "class-a",
-          name: "Python 一班",
-          studentCount: 42,
-          joinCode: "A1B2C3D4",
-        },
-      ],
+      initialClassroomId: "class-b",
+      classrooms: twoClassrooms,
     }),
   );
   assert.match(html, /aria-label="授课班级切换"/u);
+  assert.match(html, /aria-pressed="false"[\s\S]*?全部班级/u);
   assert.match(html, /aria-pressed="true"[\s\S]*?Python 二班[\s\S]*?当前选中/u);
   assert.match(html, /aria-pressed="false"[\s\S]*?Python 一班/u);
   assert.match(html, /当前作用于：Python 二班/u);
@@ -107,6 +195,7 @@ test("方案 H3 紧凑班级胶囊切换器 + 左 3 Tab 统一短条与班级速
   assert.doesNotMatch(html, /min-h-\[156px\]/u);
   assert.match(html, /sm:col-span-2/u);
   assert.match(html, /aria-label="课堂活动"/u);
+  assert.doesNotMatch(html, /aria-label="课堂活动目标班级"/u);
   const links = [...html.matchAll(/href="([^"]+)"/g)].map(
     (match) => new URL(match[1].replaceAll("&amp;", "&"), "http://localhost"),
   );
@@ -142,6 +231,16 @@ test("方案 H3 紧凑班级胶囊切换器 + 左 3 Tab 统一短条与班级速
         url.searchParams.get("from") === "course",
     ),
   );
+
+  // 3. 单班课程自动隐藏「全部班级」胶囊，无冗余项
+  const singleHtml = renderToStaticMarkup(
+    React.createElement(CourseWorkspaceNavigation, {
+      courseId: "course-a",
+      classrooms: [twoClassrooms[0]],
+    }),
+  );
+  assert.doesNotMatch(singleHtml, /全部班级/u);
+  assert.match(singleHtml, /当前作用于：Python 二班/u);
   assert.ok(
     links.some(
       (url) =>
@@ -188,7 +287,8 @@ test("方案 H3 紧凑班级胶囊切换器 + 左 3 Tab 统一短条与班级速
     links.some(
       (url) =>
         url.pathname === "/teacher/questions" &&
-        url.searchParams.get("courseId") === "course-a",
+        url.searchParams.get("courseId") === "course-a" &&
+        url.searchParams.get("from") === "course",
     ),
   );
   assert.ok(
@@ -231,7 +331,7 @@ test("课程建设集中在原清单，四个工作台分类不重复提供建�
   assert.match(construction, /课程已归档/u);
   const entryPaths = [
     ...(html + construction).matchAll(
-      /href="\/teacher\/courses\/course-a\/([a-z-]+)(?:#[^"]*)?"/g,
+      /href="\/teacher\/courses\/course-a\/([a-z-]+)(?:\?[^"]*)?(?:#[^"]*)?"/g,
     ),
   ].map((match) => match[1]);
   const paths = [...new Set(entryPaths)];
@@ -260,7 +360,7 @@ test("课程建设集中在原清单，四个工作台分类不重复提供建�
   );
   assert.match(
     html,
-    /href="\/teacher\/questions\?courseId=course-a"[\s\S]*题库管理/u,
+    /href="\/teacher\/questions\?courseId=course-a&amp;from=course"[\s\S]*题库管理/u,
   );
   assert.ok(html.indexOf("题目关联") < html.indexOf("题库管理"));
   assert.match(html, /请先创建课程班级/u);
@@ -529,11 +629,12 @@ test("方案 D 三处精修：多班收敛（>6 班默认展示 5 张并确保�
       classrooms: manyClassrooms,
     }),
   );
-  // 8 个班默认只展示 5 张卡片 + 展开按钮 + 快速切换下拉，且第 8 班被选中时保证可见
-  assert.equal((html.match(/aria-pressed="/g) ?? []).length, 5);
+  // 8 个班默认展示 1 个「全部班级」+ 5 个折叠班级胶囊 + 展开按钮 + 快速切换下拉，且第 8 班被选中时保证可见
+  assert.equal((html.match(/aria-pressed="/g) ?? []).length, 6);
   assert.match(html, /展开全部 8 个班/u);
   assert.match(html, /aria-pressed="true"[\s\S]*?平行班 8[\s\S]*?当前选中/u);
   assert.match(html, /aria-label="选择课程关联班级"/u);
+  assert.match(html, /全部班级（8 个班）/u);
 
   const [settingsDialog, courseForm, coursesCss] = await Promise.all([
     readFile("components/courses/course-settings-dialog.tsx", "utf8"),
@@ -640,4 +741,223 @@ test("课程归档联动结课、归档前班级管理核对引导与全链路�
   assert.match(classroomDetail, /本班已停止新学生加入，历史无在读学生记录/u);
   assert.match(classroomForm, /（已归档）/u);
   assert.match(classroomControls, /原关联课程已归档/u);
+});
+
+test("15 个子模块三波次落地回归：统一返回闭环、4 处真实 Bug 清零、P0 重塑与零 window.confirm", async () => {
+  const [
+    surveysList,
+    surveyEditor,
+    announcements,
+    roster,
+    cancelBtn,
+    examsPage,
+    attendance,
+    checkIn,
+    picker,
+    pickerCss,
+    mappingPanel,
+    mappingPage,
+    gradebookWs,
+    gradebooksWs,
+    profilesPage,
+    assignmentForm,
+    coverageComp,
+    questionsWs,
+  ] = await Promise.all([
+    readFile("components/course-surveys/survey-list-workspace.tsx", "utf8"),
+    readFile("components/course-surveys/survey-editor.tsx", "utf8"),
+    readFile("components/courses/course-announcement-manager.tsx", "utf8"),
+    readFile("components/courses/course-roster-manager.tsx", "utf8"),
+    readFile("components/exams/cancel-button.tsx", "utf8"),
+    readFile("app/(protected)/teacher/exams/page.tsx", "utf8"),
+    readFile("components/courses/attendance-workspace.tsx", "utf8"),
+    readFile("components/courses/course-check-in-workspace.tsx", "utf8"),
+    readFile("components/courses/random-student-picker.tsx", "utf8"),
+    readFile("components/courses/random-student-picker.module.css", "utf8"),
+    readFile("components/question-mapping/batch-mapping-panel.tsx", "utf8"),
+    readFile(
+      "app/(protected)/teacher/courses/[courseId]/question-mapping/page.tsx",
+      "utf8",
+    ),
+    readFile("components/courses/gradebook-workspace.tsx", "utf8"),
+    readFile("components/courses/course-gradebooks-workspace.tsx", "utf8"),
+    readFile(
+      "app/(protected)/teacher/courses/[courseId]/profiles/page.tsx",
+      "utf8",
+    ),
+    readFile("components/assignments/assignment-form.tsx", "utf8"),
+    readFile("components/courses/course-content-coverage.tsx", "utf8"),
+    readFile("components/questions/question-list-workspace.tsx", "utf8"),
+  ]);
+
+  // 1. 零原生 window.confirm 残留（本次覆盖的全部 5 个教师端组件）
+  for (const source of [
+    surveyEditor,
+    announcements,
+    cancelBtn,
+    checkIn,
+    gradebookWs,
+  ]) {
+    assert.doesNotMatch(source, /window\.confirm/u);
+    assert.match(source, /<ConfirmDialog/u);
+  }
+
+  // 2. 4 处真实 Bug 清零验证
+  assert.doesNotMatch(surveysList, /defaultValue="Python 程序设计/u);
+  assert.match(surveysList, /EditorDialog/u);
+  assert.match(announcements, /展开全文/u);
+  assert.match(announcements, /上一页/u);
+  assert.match(announcements, /下一页/u);
+  assert.doesNotMatch(
+    examsPage,
+    /overflow-hidden rounded-xl border border-slate-200 p-4 pl-5/u,
+  );
+  assert.match(roster, /resolvedImportHref/u);
+
+  // 3. P0 模块重塑核心特性
+  assert.match(attendance, /<EditorDialog/u);
+  assert.match(attendance, /发起课堂签到/u);
+  assert.doesNotMatch(attendance, /setData\(null\)/u);
+  assert.doesNotMatch(pickerCss, /#f5eddc/i);
+  assert.match(picker, /sessionStorage/u);
+  assert.match(picker, /event\.code !== "Space"/u);
+  assert.match(mappingPage, /getLatestActiveQuestionMappingBatch/u);
+  assert.doesNotMatch(mappingPanel, /主 Concept|次 Concept/u);
+  assert.match(mappingPanel, /主知识点/u);
+  assert.match(checkIn, /defaultStartsAt/u);
+  assert.match(checkIn, /切换课堂签到班级/u);
+
+  // 4. P1/P2 统一打磨特性
+  assert.match(gradebooksWs, /当前方案台账/u);
+  assert.match(gradebooksWs, /历史归档台账/u);
+  assert.match(gradebooksWs, /gradebook-history-tab/u);
+  assert.doesNotMatch(gradebooksWs, /<details/u);
+  assert.match(profilesPage, /<PageIndex/u);
+  assert.match(assignmentForm, /xl:sticky xl:top-20/u);
+  assert.match(assignmentForm, /beforeunload/u);
+  assert.match(coverageComp, /hideHeading/u);
+  assert.match(questionsWs, /zhixue:teacher-question-view-mode/u);
+});
+
+test("A-D 组全量推进回归：宽幅弹窗审核、SSR 预载、跨页后端检索、批量操作与邻近页面零 window.confirm", async () => {
+  const [
+    qualityReport,
+    gradebookPage,
+    gradebooksWs,
+    assignmentForm,
+    profilesService,
+    profilesWs,
+    announcementsService,
+    announcementsMgr,
+    attendancePage,
+    attendanceWs,
+    examsPage,
+    checkInWs,
+    coverageComp,
+    coverageList,
+    questionsWs,
+    questionDetail,
+    mappingService,
+    mappingRoute,
+    mappingPanel,
+    rosterMgr,
+    picker,
+    surveyEditor,
+    paperDraftEditor,
+    kpQuestionPanel,
+    programmingActions,
+    removeStudentBtn,
+    courseTemplateActions,
+  ] = await Promise.all([
+    readFile("components/quality-reports/quality-report-workspace.tsx", "utf8"),
+    readFile(
+      "app/(protected)/teacher/courses/[courseId]/gradebook/page.tsx",
+      "utf8",
+    ),
+    readFile("components/courses/course-gradebooks-workspace.tsx", "utf8"),
+    readFile("components/assignments/assignment-form.tsx", "utf8"),
+    readFile("services/learner-profiles/service.ts", "utf8"),
+    readFile("components/courses/course-profiles-workspace.tsx", "utf8"),
+    readFile("services/course-announcements/service.ts", "utf8"),
+    readFile("components/courses/course-announcement-manager.tsx", "utf8"),
+    readFile(
+      "app/(protected)/teacher/courses/[courseId]/attendance/page.tsx",
+      "utf8",
+    ),
+    readFile("components/courses/attendance-workspace.tsx", "utf8"),
+    readFile("app/(protected)/teacher/exams/page.tsx", "utf8"),
+    readFile("components/courses/course-check-in-workspace.tsx", "utf8"),
+    readFile("components/courses/course-content-coverage.tsx", "utf8"),
+    readFile("components/courses/course-coverage-point-list.tsx", "utf8"),
+    readFile("components/questions/question-list-workspace.tsx", "utf8"),
+    readFile("app/(protected)/teacher/questions/[questionId]/page.tsx", "utf8"),
+    readFile("services/question-mapping/service.ts", "utf8"),
+    readFile(
+      "app/api/teacher/question-mapping-batches/[batchId]/route.ts",
+      "utf8",
+    ),
+    readFile("components/question-mapping/batch-mapping-panel.tsx", "utf8"),
+    readFile("components/courses/course-roster-manager.tsx", "utf8"),
+    readFile("components/courses/random-student-picker.tsx", "utf8"),
+    readFile("components/course-surveys/survey-editor.tsx", "utf8"),
+    readFile("components/exams/paper-draft-editor.tsx", "utf8"),
+    readFile("components/courses/knowledge-point-question-panel.tsx", "utf8"),
+    readFile(
+      "components/assignment-results/programming-attempt-actions.tsx",
+      "utf8",
+    ),
+    readFile("components/classrooms/remove-student-button.tsx", "utf8"),
+    readFile("components/courses/course-template-actions.tsx", "utf8"),
+  ]);
+
+  // A 组：质量报告宽幅弹窗审核、成绩台账 SSR 预载 + 班级下拉、发布作业 Tab 化选题
+  assert.match(qualityReport, /<EditorDialog/u);
+  assert.match(qualityReport, /reviewingReport/u);
+  assert.match(gradebookPage, /getTeacherGradebookOverview/u);
+  assert.match(gradebookPage, /initialData=/u);
+  assert.match(gradebooksWs, /aria-label="按班级筛选台账"/u);
+  assert.match(assignmentForm, /role="tablist"/u);
+  assert.match(assignmentForm, /questionTab/u);
+
+  // B 组：画像与通知跨页后端检索、出勤 SSR + 筛选分页、考试分页、签到名单搜索、覆盖自检章节筛选
+  assert.match(profilesService, /keyword/u);
+  assert.match(profilesService, /evidenceState/u);
+  assert.match(profilesWs, /router\.replace/u);
+  assert.match(announcementsService, /keyword/u);
+  assert.match(announcementsMgr, /keyword/u);
+  assert.match(attendancePage, /getTeacherCourseAttendance/u);
+  assert.match(attendancePage, /initialData=/u);
+  assert.match(attendanceWs, /sessionKeyword/u);
+  assert.match(examsPage, /<PageIndex/u);
+  assert.match(checkInWs, /rosterKeyword/u);
+  assert.match(coverageComp, /<CoveragePointList/u);
+  assert.match(coverageList, /chapterFilter/u);
+
+  // C 组：题库批量归档 + 详情返筛、题目关联放弃批次、名单批量移出与数字页码、随机选人已答标记与提示音
+  assert.match(questionsWs, /批量归档/u);
+  assert.match(questionsWs, /returnQuery/u);
+  assert.match(questionDetail, /returnQuery/u);
+  assert.match(mappingService, /dismissQuestionMappingBatch/u);
+  assert.match(mappingRoute, /export async function DELETE/u);
+  assert.match(mappingPanel, /放弃本次批次/u);
+  assert.match(rosterMgr, /批量移出/u);
+  assert.match(picker, /soundEnabled/u);
+  assert.match(picker, /已答/u);
+
+  // D 组：视觉令牌统一与邻近教师端组件零 window.confirm / prompt / alert
+  assert.match(surveyEditor, /<StatusBadge/u);
+  assert.doesNotMatch(surveyEditor, /text-gray-/u);
+  for (const source of [
+    paperDraftEditor,
+    kpQuestionPanel,
+    programmingActions,
+    removeStudentBtn,
+    courseTemplateActions,
+  ]) {
+    assert.doesNotMatch(
+      source,
+      /window\.confirm|window\.prompt|window\.alert/u,
+    );
+    assert.match(source, /<ConfirmDialog/u);
+  }
 });

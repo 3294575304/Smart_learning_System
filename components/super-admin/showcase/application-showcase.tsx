@@ -1,5 +1,7 @@
 "use client";
 
+import { RefreshFeedback } from "@/components/ui/refresh-feedback";
+
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
@@ -124,6 +126,7 @@ export function ApplicationShowcase({
           </p>
         </div>
         <div className={styles.actions}>
+          <RefreshFeedback active={pending} />
           <button
             onClick={() => startTransition(() => router.refresh())}
             type="button"
@@ -131,11 +134,8 @@ export function ApplicationShowcase({
             aria-busy={pending}
             title="刷新学校应用数据"
           >
-            <RefreshCw
-              className={`size-4 ${pending ? "animate-spin" : ""}`}
-              aria-hidden="true"
-            />
-            {pending ? "刷新中" : "刷新"}
+            <RefreshCw className="size-4" aria-hidden="true" />
+            刷新
           </button>
           <button
             onClick={toggleFullscreen}
