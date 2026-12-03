@@ -394,8 +394,7 @@ export function CourseClassroomManager({
                   <span>
                     班级名称
                     <FieldRequirement />
-                  </span>{" "}
-                  <span className="text-red-500">*</span>
+                  </span>
                 </label>
                 <input
                   {...nameField}

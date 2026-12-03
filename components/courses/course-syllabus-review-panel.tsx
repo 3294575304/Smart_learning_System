@@ -335,7 +335,7 @@ function Field({
     <label className="space-y-1 text-sm">
       <span className="font-medium">
         {label}
-        <FieldRequirement optional />
+        <FieldRequirement />
       </span>
       {missing === undefined ? (
         children
@@ -1340,14 +1340,14 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                     <label className="space-y-1 text-xs font-medium text-slate-600">
                       <span>
                         总体比例（%）
-                        <FieldRequirement optional />
+                        <FieldRequirement />
                       </span>
                       <input
                         aria-label={`目标 ${index + 1} 总体比例`}
                         className={inputClass}
                         max="100"
                         min="0"
-                        placeholder="选填"
+                        placeholder="请输入比例"
                         step="0.01"
                         type="number"
                         value={compactPercentageInputValue(
@@ -1486,10 +1486,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                       </div>
                       <div className="divide-y divide-slate-100">
                         {chapter.knowledgePoints.map((point, pointIndex) => (
-                          <div
-                            className="space-y-2 p-3"
-                            key={`${point.code}-${pointIndex}`}
-                          >
+                          <div className="space-y-2 p-3" key={pointIndex}>
                             <div className="grid items-center gap-2 sm:grid-cols-[120px_1fr_120px]">
                               <input
                                 aria-label="知识点编码"
