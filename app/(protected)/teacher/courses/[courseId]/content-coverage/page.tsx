@@ -1,8 +1,10 @@
 import { Role } from "@prisma/client";
 import { notFound } from "next/navigation";
 import { CourseContentCoverage } from "@/components/courses/course-content-coverage";
+import { CourseFeatureGuide } from "@/components/courses/course-feature-guide";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
+import { resolveTeacherReturnOrigin } from "@/lib/teacher-return-origin";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import { ResourceNotFoundError } from "@/services/auth/policy";
 import { getTeacherCourseContentCoverage } from "@/services/courses/content-coverage";
@@ -25,17 +27,14 @@ export default async function CourseCoveragePage({
   searchParams,
 }: {
   params: Promise<{ courseId: string }>;
-  searchParams: Promise<{
-    open?: string | string[];
-    limit?: string | string[];
-    created?: string | string[];
-  }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const teacher = await requirePageRole(Role.TEACHER);
   const scope = courseIdSchema.safeParse((await params).courseId);
   if (!scope.success) notFound();
   const courseId = scope.data;
   const search = await searchParams;
+  const returnOrigin = resolveTeacherReturnOrigin(search);
   const open = parseOpen(firstValue(search.open));
   const createdName = firstValue(search.created)?.slice(0, 40);
   const coverage = await getTeacherCourseContentCoverage(
@@ -55,17 +54,54 @@ export default async function CourseCoveragePage({
       <PageHeader
         actions={
           <TeacherBackLink
-            href={`/teacher/courses/${courseId}#course-content-coverage`}
+            href={returnOrigin?.href ?? `/teacher/courses/${courseId}`}
           >
-            返回课程
+            {returnOrigin?.label ?? "返回课程"}
           </TeacherBackLink>
         }
         description="核查正式知识图谱与题库覆盖情况，快速定位缺口知识点。"
         title={`${coverage?.course.name ?? "课程"} · 内容覆盖自检`}
       />
+      <CourseFeatureGuide
+        courseId={courseId}
+        featureKey="content-coverage"
+        title="内容覆盖自检"
+        autoShow={!coverage?.graphVersion}
+        steps={[
+          {
+            title: "查看知识图谱题目与证据覆盖率",
+            description:
+              "顶部指标卡汇总当前正式知识图谱的总知识点数、已绑题比例及已有评分证据比例。",
+            targetSelector: '[data-guide-target="coverage-metrics"]',
+          },
+          {
+            title: "定位 0 题缺口知识点并直接补题",
+            description:
+              "在未绑题知识点列表中，可为任意缺口直接新建题目或跳转 AI 出题自动绑定。",
+            targetSelector: '[data-guide-target="coverage-gaps"]',
+          },
+          {
+            title: "批量关联已有题库或补齐目标映射",
+            description:
+              "点击右上角「批量关联题目」或「知识点—目标映射」，快速完善课程内容闭环。",
+            targetSelector: '[data-guide-target="coverage-actions"]',
+          },
+        ]}
+        prerequisites={[
+          {
+            label: coverage?.graphVersion
+              ? `已发布正式知识图谱 v${coverage.graphVersion}`
+              : "尚未发布正式知识图谱",
+            ready: Boolean(coverage?.graphVersion),
+            actionLabel: "去发布知识图谱",
+            actionHref: `/teacher/courses/${courseId}/knowledge-graph`,
+          },
+        ]}
+      />
       <CourseContentCoverage
         courseId={courseId}
         coverage={coverage}
+        hideHeading
         notice={
           createdName
             ? `已创建题目并绑定到「${createdName}」，该知识点已计入覆盖。可继续补下一个。`

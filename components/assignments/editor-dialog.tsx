@@ -11,6 +11,7 @@ export function EditorDialog({
   showCloseButton = false,
   placement = "center",
   dialogId,
+  closeLabel,
   panelClassName,
   onClose,
   onAfterClose,
@@ -22,6 +23,7 @@ export function EditorDialog({
   showCloseButton?: boolean;
   placement?: "center" | "right";
   dialogId?: string;
+  closeLabel?: string;
   panelClassName?: string;
   onClose: () => void;
   onAfterClose?: () => void;
@@ -49,7 +51,7 @@ export function EditorDialog({
       className={
         "overflow-y-auto overscroll-contain border-slate-200/90 bg-white p-5 text-slate-800 shadow-xl backdrop:bg-slate-900/30 sm:p-6 " +
         (isDrawer
-          ? "inset-y-0 right-0 left-auto m-0 h-dvh max-h-dvh w-full max-w-[min(100%,25rem)] border-l"
+          ? `inset-y-0 start-auto end-0 m-0 h-dvh max-h-dvh w-full border-s ${panelClassName ?? "max-w-[min(100%,25rem)]"}`
           : `m-auto max-h-[90dvh] w-[calc(100%_-_2rem)] rounded-[14px] border ${panelClassName ?? "max-w-xl"}`)
       }
       onCancel={(event) => {
@@ -69,7 +71,7 @@ export function EditorDialog({
         </h2>
         {showCloseButton && (
           <button
-            aria-label={isDrawer ? "收起答题卡" : "关闭弹窗"}
+            aria-label={closeLabel ?? (isDrawer ? "收起答题卡" : "关闭弹窗")}
             className="inline-flex min-h-10 shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-sm text-slate-700 hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-sky-700"
             disabled={busy}
             onClick={onClose}

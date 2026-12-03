@@ -8,8 +8,6 @@ import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
 import { resolveTeacherReturnOrigin } from "@/lib/teacher-return-origin";
 import { QuestionFilters } from "@/components/questions/question-filters";
 import { QuestionListWorkspace } from "@/components/questions/question-list-workspace";
-import { QuestionObjectiveAppend } from "@/components/questions/question-objective-append";
-import { QuestionObjectiveBatch } from "@/components/questions/question-objective-batch";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import {
   questionListQuerySchema,
@@ -33,7 +31,11 @@ function firstValues(values: Record<string, string | string[] | undefined>) {
   );
 }
 
-function pageHref(query: QuestionListQuery, page: number): string {
+function pageHref(
+  query: QuestionListQuery,
+  page: number,
+  rawParams?: Record<string, string | string[] | undefined>,
+): string {
   const params = new URLSearchParams({
     page: String(page),
     pageSize: String(query.pageSize),
@@ -50,6 +52,14 @@ function pageHref(query: QuestionListQuery, page: number): string {
   if (query.categoryId) params.set("categoryId", query.categoryId);
   if (query.courseConceptId)
     params.set("courseConceptId", query.courseConceptId);
+  if (rawParams) {
+    for (const key of ["from", "fromCourseId", "fromClassroomId"] as const) {
+      const value = rawParams[key];
+      if (typeof value === "string" && value.trim()) {
+        params.set(key, value);
+      }
+    }
+  }
   return `/teacher/questions?${params.toString()}`;
 }
 
@@ -60,18 +70,20 @@ export default async function QuestionsPage({
   const rawParams = await searchParams;
   const archivedNotice = rawParams.archived === "1";
   const returnOrigin = resolveTeacherReturnOrigin(rawParams);
-  const parsed = questionListQuerySchema.safeParse(firstValues(rawParams));
+  const params = firstValues(rawParams);
+  // A course already identifies its question category, including in older links.
+  if (params.courseId) delete params.categoryId;
+  const parsed = questionListQuerySchema.safeParse(params);
   const query = parsed.success
     ? parsed.data
     : questionListQuerySchema.parse({});
   const [questions, courseOptions, categories] = await Promise.all([
     listTeacherQuestions(teacher.id, query),
-    listTeacherQuestionCourseOptions(teacher.id),
-    listTeacherQuestionCategoryOptions(teacher.id),
+    listTeacherQuestionCourseOptions(teacher.id, query.courseId),
+    query.categoryId
+      ? listTeacherQuestionCategoryOptions(teacher.id)
+      : Promise.resolve([]),
   ]);
-  const batchCandidates = questions.items.filter(
-    (item) => item.canReclassifyCourseObjective,
-  );
   const hasFacetFilters = Boolean(
     query.keyword ||
     query.type ||
@@ -84,7 +96,9 @@ export default async function QuestionsPage({
   const hasScopeFilters = Boolean(query.courseId || query.categoryId);
   const hasFilters = hasFacetFilters || hasScopeFilters;
   const selectedCourseOption = query.courseId
-    ? (courseOptions.find((course) => course.id === query.courseId) ?? null)
+    ? (courseOptions.find((course) =>
+        course.courseIds.some((id) => id === query.courseId),
+      ) ?? null)
     : null;
   const selectedCategoryOption = query.categoryId
     ? (categories.find((category) => category.id === query.categoryId) ?? null)
@@ -93,12 +107,6 @@ export default async function QuestionsPage({
     ? (selectedCourseOption?.name ?? selectedCategoryOption?.name ?? null)
     : null;
   const showFilters = hasFilters || questions.pagination.total > 0;
-  const showObjectiveAppend = Boolean(
-    query.courseId && questions.objectiveScope && questions.items.length > 0,
-  );
-  const showObjectiveBatch = Boolean(
-    query.courseId && batchCandidates.length > 0,
-  );
 
   return (
     <section className="w-full min-w-0 space-y-5">
@@ -132,52 +140,15 @@ export default async function QuestionsPage({
             ) : null}
           </div>
         }
-        description="教师共同维护的课程题库。可按课程目标、知识点、题型、状态和标签筛选。"
+        description="教师共同维护的课程题库。可按课程、题型、课程目标、知识点和状态筛选，也可搜索标签。"
         title="题库管理"
       />
       {showFilters ? (
         <QuestionFilters
-          categories={categories}
           courses={courseOptions}
+          legacyScopeLabel={selectedCategoryOption?.name}
           query={query}
         />
-      ) : null}
-      {showObjectiveAppend || showObjectiveBatch ? (
-        <div
-          className={
-            showObjectiveAppend && showObjectiveBatch
-              ? "grid gap-3 lg:grid-cols-2"
-              : undefined
-          }
-        >
-          {showObjectiveAppend && query.courseId && questions.objectiveScope ? (
-            <QuestionObjectiveAppend
-              key={JSON.stringify([
-                query,
-                questions.objectiveScope.syllabusStructureId,
-              ])}
-              courseId={query.courseId}
-              scope={questions.objectiveScope}
-              candidates={questions.items.map(
-                ({ id, title, courseObjectives }) => ({
-                  id,
-                  title,
-                  codes: courseObjectives?.map(({ code }) => code) ?? [],
-                }),
-              )}
-            />
-          ) : null}
-          {showObjectiveBatch && query.courseId ? (
-            <QuestionObjectiveBatch
-              key={JSON.stringify(query)}
-              courseId={query.courseId}
-              candidates={batchCandidates.map(({ id, title }) => ({
-                id,
-                title,
-              }))}
-            />
-          ) : null}
-        </div>
       ) : null}
       <QuestionListWorkspace
         items={questions.items}
@@ -191,7 +162,7 @@ export default async function QuestionsPage({
       {questions.pagination.totalPages > 1 ? (
         <PageIndex
           ariaLabel="题库分页"
-          hrefForPage={(page) => pageHref(query, page)}
+          hrefForPage={(page) => pageHref(query, page, rawParams)}
           page={questions.pagination.page}
           totalPages={questions.pagination.totalPages}
         />

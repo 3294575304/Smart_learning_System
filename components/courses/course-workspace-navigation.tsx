@@ -29,6 +29,7 @@ import { withTeacherReturnOrigin } from "@/lib/teacher-return-origin";
 
 const COLLAPSED_CLASSROOM_LIMIT = 5;
 const CLASSROOM_COLLAPSE_THRESHOLD = 6;
+const ALL_CLASSROOMS_SCOPE = "__ALL__";
 
 type WorkspaceGroupTone = "sky" | "indigo" | "amber" | "emerald";
 
@@ -184,6 +185,7 @@ export function CourseWorkspaceNavigation({
   courseId,
   classrooms,
   initialClassroomId,
+  totalStudentCount,
 }: {
   courseId: string;
   classrooms: Array<{
@@ -193,29 +195,62 @@ export function CourseWorkspaceNavigation({
     joinCode?: string;
   }>;
   initialClassroomId?: string;
+  totalStudentCount?: number;
 }) {
   const query = useSearchParams();
+  const supportsAllScope = classrooms.length > 1;
+  const resolvedTotalStudents =
+    typeof totalStudentCount === "number"
+      ? totalStudentCount
+      : classrooms.reduce((sum, item) => sum + (item.studentCount ?? 0), 0);
+
   const [activeGroup, setActiveGroup] = useRememberedSelection<string>(
     "workspace-group",
     "教学管理",
     LEFT_TAB_GROUPS.map((group) => group.title),
   );
-  const [rememberedClassroomId, setClassroomId] = useRememberedSelection(
+  const allowedScopeValues = supportsAllScope
+    ? [ALL_CLASSROOMS_SCOPE, ...classrooms.map((classroom) => classroom.id)]
+    : classrooms.map((classroom) => classroom.id);
+  const defaultScope = supportsAllScope
+    ? ALL_CLASSROOMS_SCOPE
+    : (classrooms[0]?.id ?? "");
+
+  const [rememberedScope, setRememberedScope] = useRememberedSelection(
     "workspace-classroom",
-    classrooms[0]?.id ?? "",
-    classrooms.map((classroom) => classroom.id),
+    defaultScope,
+    allowedScopeValues,
   );
+  const [rememberedActivityClassId, setRememberedActivityClassId] =
+    useRememberedSelection(
+      "workspace-activity-classroom",
+      classrooms[0]?.id ?? "",
+      classrooms.map((classroom) => classroom.id),
+    );
+
   const requestedClassroomId = query?.get("classroomId") ?? initialClassroomId;
-  const classroomId = classrooms.some(
+  const selectedScope = classrooms.some(
     (item) => item.id === requestedClassroomId,
   )
     ? (requestedClassroomId ?? "")
-    : classrooms.some((item) => item.id === rememberedClassroomId)
-      ? rememberedClassroomId
-      : (classrooms[0]?.id ?? "");
+    : rememberedScope === ALL_CLASSROOMS_SCOPE && supportsAllScope
+      ? ALL_CLASSROOMS_SCOPE
+      : classrooms.some((item) => item.id === rememberedScope)
+        ? rememberedScope
+        : defaultScope;
 
-  const activeClassroom =
-    classrooms.find((item) => item.id === classroomId) ?? null;
+  const isAllScope = supportsAllScope && selectedScope === ALL_CLASSROOMS_SCOPE;
+  const activeClassroom = isAllScope
+    ? null
+    : (classrooms.find((item) => item.id === selectedScope) ?? null);
+  const effectiveActivityClassroomId = activeClassroom
+    ? activeClassroom.id
+    : classrooms.some((item) => item.id === rememberedActivityClassId)
+      ? rememberedActivityClassId
+      : (classrooms[0]?.id ?? "");
+  const effectiveActivityClassroom =
+    classrooms.find((item) => item.id === effectiveActivityClassroomId) ?? null;
+
   const activeTabMeta =
     LEFT_TAB_GROUPS.find((group) => group.title === activeGroup) ??
     LEFT_TAB_GROUPS[0];
@@ -241,52 +276,121 @@ export function CourseWorkspaceNavigation({
         })()
       : classrooms;
 
-  function selectClassroom(nextId: string) {
-    setClassroomId(nextId);
+  function selectScope(nextScope: string) {
+    setRememberedScope(nextScope);
+    if (nextScope !== ALL_CLASSROOMS_SCOPE) {
+      setRememberedActivityClassId(nextScope);
+    }
     if (typeof window !== "undefined") {
       const url = new URL(window.location.href);
-      url.searchParams.set("classroomId", nextId);
+      if (nextScope === ALL_CLASSROOMS_SCOPE) {
+        url.searchParams.delete("classroomId");
+      } else {
+        url.searchParams.set("classroomId", nextScope);
+      }
       window.history.replaceState(null, "", url);
     }
   }
 
   function resolveItemHref(group: WorkspaceGroup, path: string): string {
+    const returnOrigin = {
+      type: "course" as const,
+      courseId,
+      classroomId: activeClassroom?.id ?? null,
+    };
     if (!group.classroomScoped) {
       if (path === "/teacher/questions") {
-        return `/teacher/questions?courseId=${encodeURIComponent(courseId)}`;
+        return withTeacherReturnOrigin(
+          `/teacher/questions?courseId=${encodeURIComponent(courseId)}`,
+          returnOrigin,
+        );
       }
-      return `/teacher/courses/${courseId}/${path}`;
-    }
-    if (group.title === "评价分析" && path === "analytics") {
-      return withClassroomQuery(
-        `/teacher/results?courseId=${encodeURIComponent(courseId)}`,
-        classroomId,
+      return withTeacherReturnOrigin(
+        `/teacher/courses/${courseId}/${path}`,
+        returnOrigin,
       );
     }
-    if (group.title === "课堂活动" && !classroomId) {
-      return `/teacher/courses/${courseId}/classrooms`;
+    if (group.title === "评价分析" && path === "analytics") {
+      return withTeacherReturnOrigin(
+        withClassroomQuery(
+          `/teacher/results?courseId=${encodeURIComponent(courseId)}`,
+          activeClassroom?.id ?? "",
+        ),
+        returnOrigin,
+      );
+    }
+    if (group.title === "课堂活动") {
+      if (classrooms.length === 0) {
+        return `/teacher/courses/${courseId}/classrooms`;
+      }
+      if (path === "/teacher/exams") {
+        return withTeacherReturnOrigin(
+          withClassroomQuery(
+            `${path}?courseId=${encodeURIComponent(courseId)}&fromCourseId=${encodeURIComponent(courseId)}`,
+            activeClassroom?.id ?? "",
+          ),
+          returnOrigin,
+        );
+      }
+      const activityTargetId = effectiveActivityClassroomId;
+      const baseHref = path.startsWith("/")
+        ? path
+        : `/teacher/courses/${courseId}/${path}`;
+      return withTeacherReturnOrigin(
+        withClassroomQuery(baseHref, activityTargetId),
+        returnOrigin,
+      );
     }
     const baseHref = path.startsWith("/")
-      ? path === "/teacher/exams"
-        ? `${path}?courseId=${encodeURIComponent(courseId)}&fromCourseId=${encodeURIComponent(courseId)}`
-        : path
+      ? path
       : `/teacher/courses/${courseId}/${path}`;
-    return withClassroomQuery(baseHref, classroomId);
+    return withTeacherReturnOrigin(
+      withClassroomQuery(baseHref, activeClassroom?.id ?? ""),
+      returnOrigin,
+    );
   }
 
   return (
     <div className="space-y-4">
-      {/* 方案 H：紧凑班级胶囊切换栏（消除单班大片留白，同时保留多班收敛与快速切换） */}
+      {/* 方案 A：支持「全部班级」与单班自由切换（≥2 班自动展示全部班级，单班无冗余） */}
       <section
         aria-label="授课班级切换"
         className="bg-card flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-slate-200/90 px-4 py-3 shadow-[var(--shadow-card)]"
       >
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
           <span className="shrink-0 text-xs font-semibold text-slate-600">
-            当前授课班级：
+            {supportsAllScope ? "当前查看范围：" : "当前授课班级："}
           </span>
+          {supportsAllScope ? (
+            <>
+              <button
+                aria-pressed={isAllScope}
+                className={`inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-[8px] border px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 ${
+                  isAllScope
+                    ? "border-emerald-600 bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200"
+                    : "border-slate-200 bg-white text-slate-700 hover:border-emerald-300 hover:bg-emerald-50/40 hover:text-emerald-800"
+                }`}
+                onClick={() => selectScope(ALL_CLASSROOMS_SCOPE)}
+                type="button"
+              >
+                <span>全部班级</span>
+                <span
+                  className={`shrink-0 font-normal tabular-nums ${
+                    isAllScope ? "text-emerald-700/90" : "text-slate-400"
+                  }`}
+                >
+                  {classrooms.length}班 · {resolvedTotalStudents}人
+                </span>
+                {isAllScope ? <span className="sr-only">当前选中</span> : null}
+              </button>
+              <span
+                aria-hidden="true"
+                className="mx-0.5 hidden h-5 w-px bg-slate-200 sm:inline-block"
+              />
+            </>
+          ) : null}
           {visibleClassrooms.map((classroom) => {
-            const selected = classroom.id === classroomId;
+            const selected = !isAllScope && classroom.id === selectedScope;
             return (
               <button
                 aria-pressed={selected}
@@ -296,7 +400,7 @@ export function CourseWorkspaceNavigation({
                     : "border-slate-200 bg-white text-slate-700 hover:border-sky-300 hover:bg-sky-50/40 hover:text-sky-800"
                 }`}
                 key={classroom.id}
-                onClick={() => selectClassroom(classroom.id)}
+                onClick={() => selectScope(classroom.id)}
                 type="button"
               >
                 <span className="truncate">{classroom.name}</span>
@@ -351,9 +455,14 @@ export function CourseWorkspaceNavigation({
               <select
                 aria-label="选择课程关联班级"
                 className="min-h-8 rounded-[8px] border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-900"
-                onChange={(event) => selectClassroom(event.target.value)}
-                value={classroomId}
+                onChange={(event) => selectScope(event.target.value)}
+                value={selectedScope}
               >
+                {supportsAllScope ? (
+                  <option value={ALL_CLASSROOMS_SCOPE}>
+                    全部班级（{classrooms.length} 个班）
+                  </option>
+                ) : null}
                 {classrooms.map((classroom) => (
                   <option key={classroom.id} value={classroom.id}>
                     {classroom.name}
@@ -365,7 +474,7 @@ export function CourseWorkspaceNavigation({
         </div>
       </section>
 
-      {/* 方案 H3：左侧 3 Tab 统一 2 行短条 + 底部当前班级速览 ＋ 右侧常驻「课堂活动（5）」自然等高 */}
+      {/* 方案 H3 + A：左侧 3 Tab 短条 + 底部自适应总览/速览 ＋ 右侧常驻「课堂活动（5）」 */}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(18.5rem,1fr)] xl:items-stretch">
         <div className="flex min-w-0 flex-col gap-4">
           <nav
@@ -433,7 +542,7 @@ export function CourseWorkspaceNavigation({
 
               <span
                 className={`inline-flex items-center rounded-md px-2.5 py-1 text-xs font-medium ${
-                  !activeTabMeta.classroomScoped
+                  !activeTabMeta.classroomScoped || isAllScope
                     ? "bg-emerald-50 text-emerald-800"
                     : activeClassroom
                       ? "bg-sky-50 text-sky-800"
@@ -442,9 +551,11 @@ export function CourseWorkspaceNavigation({
               >
                 {!activeTabMeta.classroomScoped
                   ? "课程级通用"
-                  : activeClassroom
-                    ? `当前作用于：${activeClassroom.name}`
-                    : "请先创建课程班级"}
+                  : isAllScope
+                    ? "当前作用于：全部班级（全课汇总）"
+                    : activeClassroom
+                      ? `当前作用于：${activeClassroom.name}`
+                      : "请先创建课程班级"}
               </span>
             </div>
 
@@ -502,7 +613,47 @@ export function CourseWorkspaceNavigation({
             ) : null}
           </nav>
 
-          {activeClassroom ? (
+          {isAllScope ? (
+            <section
+              aria-label="全课班级总览"
+              className="flex min-w-0 flex-1 flex-col justify-between gap-4 rounded-[10px] border border-emerald-200/80 bg-gradient-to-br from-emerald-50/55 via-white to-white px-4 py-4 shadow-[var(--shadow-card)]"
+            >
+              <div className="min-w-0 space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-semibold tracking-wide text-emerald-700">
+                    全课班级总览
+                  </span>
+                  <span className="text-sm font-semibold text-slate-900 tabular-nums">
+                    {classrooms.length} 个授课中班级
+                  </span>
+                  <span className="inline-flex items-center rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 tabular-nums">
+                    共 {resolvedTotalStudents} 名在读学生
+                  </span>
+                </div>
+                <p className="text-xs leading-5 text-slate-500">
+                  当前处于「全部班级」视角，进入评价分析或教学管理将默认汇总整门课程；点击上方任意单个班级可查看加入码或进入单班详情。
+                </p>
+              </div>
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
+                <Link
+                  className="inline-flex min-h-8 items-center gap-1 rounded-[8px] border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-emerald-300 hover:bg-emerald-50/50 hover:text-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
+                  href={withTeacherReturnOrigin(
+                    `/teacher/courses/${courseId}/students/import`,
+                    { type: "course", courseId },
+                  )}
+                >
+                  批量导入名单
+                </Link>
+                <Link
+                  className="inline-flex min-h-8 items-center gap-1 rounded-[8px] border border-emerald-200 bg-emerald-50/80 px-3 py-1.5 text-xs font-semibold text-emerald-800 transition-colors hover:border-emerald-300 hover:bg-emerald-100/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
+                  href={`/teacher/courses/${courseId}/classrooms`}
+                >
+                  管理全部班级
+                  <ChevronRight aria-hidden="true" className="size-3.5" />
+                </Link>
+              </div>
+            </section>
+          ) : activeClassroom ? (
             <section
               aria-label="当前班级速览"
               className="flex min-w-0 flex-1 flex-col justify-between gap-5 rounded-[10px] border border-sky-200/80 bg-gradient-to-br from-sky-50/60 via-white to-white px-4 py-4 shadow-[var(--shadow-card)]"
@@ -577,7 +728,7 @@ export function CourseWorkspaceNavigation({
           ) : null}
         </div>
 
-        {/* 右侧常驻：课堂活动（5 项高频动作零切换直达） */}
+        {/* 右侧常驻：课堂活动（5 项高频动作零切换直达；选「全部班级」时自带紧凑上课班级选择器） */}
         <aside
           aria-label="课堂活动"
           className="bg-card flex flex-col rounded-[10px] border border-t-[3px] border-indigo-200/80 border-t-indigo-600 p-4 shadow-[var(--shadow-card)] sm:p-5"
@@ -586,17 +737,37 @@ export function CourseWorkspaceNavigation({
             <h2 className="text-sm font-semibold text-slate-900">
               {CLASSROOM_ACTIVITY_GROUP.title}
             </h2>
-            <span
-              className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium ${
-                activeClassroom
-                  ? "bg-indigo-50 text-indigo-800"
-                  : "bg-amber-50 text-amber-800"
-              }`}
-            >
-              {activeClassroom
-                ? `${activeClassroom.name} · ${CLASSROOM_ACTIVITY_GROUP.items.length} 项`
-                : "需先创建班级"}
-            </span>
+            {isAllScope && classrooms.length > 1 ? (
+              <label className="flex items-center gap-1.5 text-xs text-indigo-800">
+                <span className="shrink-0 font-medium">上课班级</span>
+                <select
+                  aria-label="课堂活动目标班级"
+                  className="max-w-[11rem] rounded-[7px] border border-indigo-200 bg-indigo-50/75 px-2 py-1 text-xs font-semibold text-indigo-900 outline-none focus:border-indigo-400"
+                  onChange={(event) =>
+                    setRememberedActivityClassId(event.target.value)
+                  }
+                  value={effectiveActivityClassroomId}
+                >
+                  {classrooms.map((classroom) => (
+                    <option key={classroom.id} value={classroom.id}>
+                      {classroom.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <span
+                className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium ${
+                  effectiveActivityClassroom
+                    ? "bg-indigo-50 text-indigo-800"
+                    : "bg-amber-50 text-amber-800"
+                }`}
+              >
+                {effectiveActivityClassroom
+                  ? `${effectiveActivityClassroom.name} · ${CLASSROOM_ACTIVITY_GROUP.items.length} 项`
+                  : "需先创建班级"}
+              </span>
+            )}
           </div>
 
           <div className="flex flex-1 flex-col justify-between gap-2">

@@ -1,14 +1,49 @@
 const SAFE_CUID_PATTERN = /^c[a-z0-9]{8,40}$/i;
 
+export const COURSE_SUBPAGE_LABELS = {
+  syllabus: "返回教学大纲",
+  "assessment-scheme": "返回考核方案",
+  classrooms: "返回班级管理",
+  students: "返回学生名单",
+  gradebook: "返回成绩台账",
+  attendance: "返回出勤台账",
+  profiles: "返回课程画像",
+  surveys: "返回结课问卷",
+  "quality-report": "返回教学质量报告",
+  "question-mapping": "返回题目关联",
+  "content-coverage": "返回覆盖自检",
+  "check-in": "返回课堂签到",
+  announcements: "返回课程通知",
+  "random-picker": "返回随机选人",
+} as const;
+
+export type CourseSubpageKey = keyof typeof COURSE_SUBPAGE_LABELS;
+
+function isCourseSubpageKey(value?: string | null): value is CourseSubpageKey {
+  return Boolean(value && value in COURSE_SUBPAGE_LABELS);
+}
+
 export type TeacherReturnOriginInput =
   | { type: "workbench"; courseId?: string | null }
   | { type: "courses" }
   | { type: "course"; courseId: string; classroomId?: string | null }
+  | {
+      type: "course-subpage";
+      courseId: string;
+      subpage: CourseSubpageKey;
+      classroomId?: string | null;
+    }
   | { type: "classroom"; classroomId: string }
   | { type: "classrooms" };
 
 export interface ResolvedTeacherReturnOrigin {
-  type: "workbench" | "courses" | "course" | "classroom" | "classrooms";
+  type:
+    | "workbench"
+    | "courses"
+    | "course"
+    | "course-subpage"
+    | "classroom"
+    | "classrooms";
   href: string;
   label: string;
 }
@@ -45,6 +80,16 @@ export function withTeacherReturnOrigin(
     if (courseId) {
       url.searchParams.set("fromCourseId", courseId);
     }
+    const classroomId = safeCuid(origin.classroomId);
+    if (classroomId) {
+      url.searchParams.set("fromClassroomId", classroomId);
+    }
+  } else if (origin.type === "course-subpage") {
+    const courseId = safeCuid(origin.courseId);
+    if (courseId) {
+      url.searchParams.set("fromCourseId", courseId);
+    }
+    url.searchParams.set("fromSubpage", origin.subpage);
     const classroomId = safeCuid(origin.classroomId);
     if (classroomId) {
       url.searchParams.set("fromClassroomId", classroomId);
@@ -95,6 +140,26 @@ export function resolveTeacherReturnOrigin(
         ? `/teacher/courses/${encodeURIComponent(courseId)}?classroomId=${encodeURIComponent(classroomId)}`
         : `/teacher/courses/${encodeURIComponent(courseId)}`,
       label: "返回课程详情",
+    };
+  }
+  if (from === "course-subpage") {
+    const courseId = safeCuid(firstParam(searchParams.fromCourseId));
+    const subpage = firstParam(searchParams.fromSubpage);
+    if (!courseId || !isCourseSubpageKey(subpage)) {
+      return {
+        type: "courses",
+        href: "/teacher/courses",
+        label: "返回课程列表",
+      };
+    }
+    const classroomId = safeCuid(firstParam(searchParams.fromClassroomId));
+    const baseHref = `/teacher/courses/${encodeURIComponent(courseId)}/${subpage}`;
+    return {
+      type: "course-subpage",
+      href: classroomId
+        ? `${baseHref}?classroomId=${encodeURIComponent(classroomId)}`
+        : baseHref,
+      label: COURSE_SUBPAGE_LABELS[subpage],
     };
   }
   if (from === "classroom") {

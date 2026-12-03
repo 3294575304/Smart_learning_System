@@ -9,10 +9,9 @@ import {
 import Link from "next/link";
 
 import { MetricTile, Panel, SectionHeading } from "@/components/ui/panel";
-import type {
-  ContentCoveragePoint,
-  CourseContentCoverage,
-} from "@/services/courses/content-coverage";
+import { StatusBadge as SharedStatusBadge } from "@/components/ui/status-badge";
+import type { CourseContentCoverage } from "@/services/courses/content-coverage";
+import { CoveragePointList } from "./course-coverage-point-list";
 import { CourseCoverageRetry } from "./course-coverage-retry";
 
 const quietLink =
@@ -26,17 +25,23 @@ const summaryClass =
  * 达标状态不能只靠底色灰度传达（AGENTS.md §10）。
  * 文字 + 图标 + 颜色三重编码，色觉障碍或投屏场景同样可读。
  */
-function StatusBadge({ done, pending }: { done: boolean; pending: string }) {
+function CoverageStatusBadge({
+  done,
+  pending,
+}: {
+  done: boolean;
+  pending: string;
+}) {
   return done ? (
-    <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
+    <SharedStatusBadge tone="success">
       <CheckCircle2 aria-hidden="true" className="size-3" />
       已达标
-    </span>
+    </SharedStatusBadge>
   ) : (
-    <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-900">
+    <SharedStatusBadge tone="warning">
       <AlertTriangle aria-hidden="true" className="size-3" />
       {pending}
-    </span>
+    </SharedStatusBadge>
   );
 }
 
@@ -50,57 +55,13 @@ function Ratio({ covered, total }: { covered: number; total: number }) {
   );
 }
 
-function CoveragePointList({
-  points,
-  courseId,
-  mode,
-}: {
-  points: ContentCoveragePoint[];
-  courseId: string;
-  mode: "create" | "view";
-}) {
-  return (
-    <ul className="mt-2 divide-y">
-      {points.map((point) => {
-        const create = mode === "create";
-        const href = create
-          ? `/teacher/questions/new?${new URLSearchParams({ courseId, conceptId: point.conceptId })}`
-          : `/teacher/courses/${courseId}/knowledge-graph?${new URLSearchParams({ conceptId: point.conceptId })}`;
-        const label = create ? "创建题目" : "查看已绑题目";
-
-        return (
-          <li
-            className="flex flex-wrap items-center justify-between gap-2 py-2"
-            key={point.conceptId}
-          >
-            <div className="min-w-0 text-sm [overflow-wrap:anywhere]">
-              <span className="text-ink-soft mr-1.5 text-xs">{point.code}</span>
-              <span>{point.name}</span>
-              <p className="text-ink-soft mt-0.5 text-xs">
-                {point.chapterName ?? "未归章"}
-                {create ? null : ` · ${point.questionCount} 道有效题目`}
-              </p>
-            </div>
-            <Link
-              aria-label={`${label}（${point.name}）`}
-              className={quietLink}
-              href={href}
-            >
-              {label}
-            </Link>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
 export function CourseContentCoverage({
   courseId,
   coverage,
   open,
   showAllGaps = false,
   notice,
+  hideHeading = false,
 }: {
   courseId: string;
   coverage: CourseContentCoverage | null;
@@ -110,6 +71,8 @@ export function CourseContentCoverage({
   showAllGaps?: boolean;
   /** 补题成功后的回执文案。 */
   notice?: string | null;
+  /** 独立页面已有 PageHeader 时隐藏内部重复标题。 */
+  hideHeading?: boolean;
 }) {
   if (!coverage) {
     return (
@@ -169,9 +132,15 @@ export function CourseContentCoverage({
 
   return (
     <Panel id="course-content-coverage" className="scroll-mt-24">
-      <SectionHeading
-        actions={
-          <div className="flex flex-wrap gap-2">
+      {hideHeading ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-ink-soft text-xs">
+            按课程汇总题目覆盖与评分证据，仅作备课提示，不作为教学考核依据。
+          </p>
+          <div
+            data-guide-target="coverage-actions"
+            className="flex flex-wrap gap-2"
+          >
             <Link
               className={quietLink}
               href={`/teacher/courses/${courseId}/objective-map`}
@@ -187,13 +156,37 @@ export function CourseContentCoverage({
               批量关联题目
             </Link>
           </div>
-        }
-        description="按课程汇总题目覆盖与评分证据，供备课时参考。仅作备课提示，不作为教学考核依据。"
-        icon={
-          <PackageOpen aria-hidden="true" className="text-ink-soft size-5" />
-        }
-        title="内容覆盖自检"
-      />
+        </div>
+      ) : (
+        <SectionHeading
+          actions={
+            <div
+              data-guide-target="coverage-actions"
+              className="flex flex-wrap gap-2"
+            >
+              <Link
+                className={quietLink}
+                href={`/teacher/courses/${courseId}/objective-map`}
+              >
+                <Target aria-hidden="true" className="size-3.5" />
+                知识点—目标映射
+              </Link>
+              <Link
+                className={quietLink}
+                href={`/teacher/courses/${courseId}/question-mapping`}
+              >
+                <ListChecks aria-hidden="true" className="size-3.5" />
+                批量关联题目
+              </Link>
+            </div>
+          }
+          description="按课程汇总题目覆盖与评分证据，供备课时参考。仅作备课提示，不作为教学考核依据。"
+          icon={
+            <PackageOpen aria-hidden="true" className="text-ink-soft size-5" />
+          }
+          title="内容覆盖自检"
+        />
+      )}
       {notice ? (
         <p
           className="mt-4 flex gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900"
@@ -203,7 +196,10 @@ export function CourseContentCoverage({
           <span>{notice}</span>
         </p>
       ) : null}
-      <div className="mt-4 grid gap-3 sm:grid-cols-3">
+      <div
+        data-guide-target="coverage-metrics"
+        className="mt-4 grid gap-3 sm:grid-cols-3"
+      >
         <MetricTile
           detail={`当前正式图谱 v${coverage.graphVersion}`}
           label="知识点"
@@ -212,7 +208,7 @@ export function CourseContentCoverage({
         <MetricTile
           detail={
             <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <StatusBadge
+              <CoverageStatusBadge
                 done={boundPending === 0}
                 pending={`待补 ${boundPending} 个`}
               />
@@ -233,7 +229,7 @@ export function CourseContentCoverage({
         <MetricTile
           detail={
             <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <StatusBadge
+              <CoverageStatusBadge
                 done={evidencePending === 0}
                 pending={`待补 ${evidencePending} 个`}
               />
@@ -270,7 +266,7 @@ export function CourseContentCoverage({
         </span>
       </p>
       {topGaps.length ? (
-        <div className="mt-4">
+        <div data-guide-target="coverage-gaps" className="mt-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h3 className="text-ink text-sm font-medium">
               尚未绑定题目的知识点
@@ -329,18 +325,39 @@ export function CourseContentCoverage({
       <details className={disclosureClass} open={openAll}>
         <summary className={summaryClass}>按章节查看覆盖</summary>
         <ul className="mt-2 divide-y">
-          {chapters.map((chapter) => (
-            <li
-              className="flex flex-wrap items-baseline justify-between gap-2 py-2 text-sm"
-              key={chapter.key}
-            >
-              <span className="[overflow-wrap:anywhere]">{chapter.name}</span>
-              <span className="text-ink-soft text-xs tabular-nums">
-                有题 {chapter.boundConceptCount}/{chapter.conceptCount} · 有证据{" "}
-                {chapter.evidencedConceptCount}/{chapter.conceptCount}
-              </span>
-            </li>
-          ))}
+          {chapters.map((chapter) => {
+            const bindPct =
+              chapter.conceptCount > 0
+                ? Math.round(
+                    (chapter.boundConceptCount / chapter.conceptCount) * 100,
+                  )
+                : 0;
+            return (
+              <li
+                className="grid gap-2 py-2.5 text-sm sm:grid-cols-[minmax(0,1fr)_8rem_auto] sm:items-center"
+                key={chapter.key}
+              >
+                <span className="[overflow-wrap:anywhere]">{chapter.name}</span>
+                <div
+                  aria-label={`${chapter.name}绑题覆盖率 ${bindPct}%`}
+                  className="h-1.5 overflow-hidden rounded-full bg-slate-100"
+                  role="progressbar"
+                  aria-valuenow={bindPct}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                >
+                  <div
+                    className={`h-full rounded-full ${bindPct === 100 ? "bg-emerald-500" : bindPct >= 60 ? "bg-sky-500" : "bg-amber-500"}`}
+                    style={{ width: `${bindPct}%` }}
+                  />
+                </div>
+                <span className="text-ink-soft text-xs tabular-nums sm:text-right">
+                  有题 {chapter.boundConceptCount}/{chapter.conceptCount} ·
+                  有证据 {chapter.evidencedConceptCount}/{chapter.conceptCount}
+                </span>
+              </li>
+            );
+          })}
         </ul>
       </details>
       <details className={disclosureClass}>

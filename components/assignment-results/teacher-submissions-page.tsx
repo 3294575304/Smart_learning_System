@@ -3,7 +3,10 @@ import { buildAssessmentWorkspaceHeaderProps } from "@/components/assignments/as
 import { AssignmentStateRefresh } from "@/components/assignments/state-refresh";
 import { personalWorkHref } from "@/services/assignments/personal-work-navigation";
 import { getAssignmentPublicationState } from "@/services/assignments/manual-grading";
-import { getTeacherAssessmentHeaderSummary } from "@/services/assignments/workspace-header";
+import {
+  getTeacherAssessmentHeaderSummary,
+  type TeacherAssessmentHeaderSummary,
+} from "@/services/assignments/workspace-header";
 import { TeacherAssignmentNav } from "@/components/assignments/teacher-assignment-nav";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
@@ -68,10 +71,15 @@ function pageHref(
   return examWorkspaceHref(`${base}/submissions?${params}`, listContext);
 }
 
-export default async function TeacherSubmissionsPage({
+export default function TeacherSubmissionsPage(props: Props) {
+  return <TeacherSubmissionsContent {...props} />;
+}
+
+export async function TeacherSubmissionsContent({
   params,
   searchParams,
-}: Props) {
+  examReviewHeader,
+}: Props & { examReviewHeader?: TeacherAssessmentHeaderSummary }) {
   const teacher = await requirePageRole(Role.TEACHER);
   const route = await params;
   const assignmentId = assignmentIdSchema.safeParse(route.assignmentId);
@@ -83,13 +91,15 @@ export default async function TeacherSubmissionsPage({
     status: typeof raw.status === "string" ? raw.status : undefined,
   });
   if (!query.success) notFound();
-  const examSessionId = await resolveTeacherAssessmentPage(
-    teacher.id,
-    assignmentId.data,
-    route.examId,
-    "/submissions",
-    raw,
-  );
+  const examSessionId = examReviewHeader
+    ? examReviewHeader.examSessionId
+    : await resolveTeacherAssessmentPage(
+        teacher.id,
+        assignmentId.data,
+        route.examId,
+        "/submissions",
+        raw,
+      );
   const base = teacherAssessmentHref(assignmentId.data, examSessionId);
   const listContext = examSessionId ? examListContext(raw.examList) : "";
   if (query.data.status === SubmissionStatus.PUBLISHED) {
@@ -110,11 +120,12 @@ export default async function TeacherSubmissionsPage({
         assignmentId.data,
         query.data,
       ),
-      getTeacherAssessmentHeaderSummary(
-        teacher.id,
-        assignmentId.data,
-        examSessionId,
-      ),
+      examReviewHeader ??
+        getTeacherAssessmentHeaderSummary(
+          teacher.id,
+          assignmentId.data,
+          examSessionId,
+        ),
       examSessionId
         ? null
         : getAssignmentPublicationState(teacher.id, assignmentId.data),
@@ -129,7 +140,9 @@ export default async function TeacherSubmissionsPage({
     });
     return (
       <section className="w-full min-w-0 space-y-5">
-        <AssignmentStateRefresh renderedAt={Date.now()} />
+        {examReviewHeader ? null : (
+          <AssignmentStateRefresh renderedAt={Date.now()} />
+        )}
         <AssessmentWorkspaceHeader {...headerProps} />
 
         <TeacherAssignmentNav
@@ -138,6 +151,7 @@ export default async function TeacherSubmissionsPage({
           examSessionId={examSessionId}
           classroomId={result.assignment.classroomId}
           listContext={listContext}
+          localExamReview={Boolean(examReviewHeader)}
           hint={`已交 ${result.totalSubmitted} 份有效作答。`}
         />
         {publication && result.totalSubmitted > 0 ? (
@@ -163,14 +177,15 @@ export default async function TeacherSubmissionsPage({
                     listContext,
                   );
                   return (
-                    <a
+                    <Link
+                      prefetch={false}
                       aria-current={active ? "page" : undefined}
                       className="tt-seg-tab focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
                       href={href}
                       key={filter.label}
                     >
                       {filter.label}
-                    </a>
+                    </Link>
                   );
                 })}
               </nav>
@@ -185,7 +200,8 @@ export default async function TeacherSubmissionsPage({
               <EmptyState
                 compact
                 action={
-                  <a
+                  <Link
+                    prefetch={false}
                     className="tt-btn-line"
                     href={
                       result.totalSubmitted > 0
@@ -211,7 +227,7 @@ export default async function TeacherSubmissionsPage({
                         ? "查看班级监考"
                         : "查看作业内容"
                       : "查看全部提交"}
-                  </a>
+                  </Link>
                 }
                 description={
                   query.data.status === SubmissionStatus.IN_PROGRESS
@@ -235,7 +251,10 @@ export default async function TeacherSubmissionsPage({
               />
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <div
+              key={query.data.status ?? "ALL"}
+              className="ui-panel-enter overflow-x-auto"
+            >
               <table className="tt-sticky-table w-full min-w-[760px] text-left text-sm">
                 <thead className="text-muted-foreground border-b bg-slate-50/80">
                   <tr>

@@ -209,7 +209,7 @@ export function PaperUpload({
             </div>
             <div className="bg-border mt-1.5 h-1.5 overflow-hidden rounded-full">
               <div
-                className="bg-brand h-full rounded-full transition-[width] duration-200"
+                className="ui-job-progress bg-brand h-full rounded-full"
                 style={{ width: `${progress}%` }}
               />
             </div>

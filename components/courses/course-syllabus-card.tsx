@@ -9,11 +9,13 @@ import {
   Upload,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 
 import { requestApi } from "@/components/courses/request-api";
+import { SharedCourseAssetBanner } from "@/components/courses/shared-course-asset-banner";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { StatusBadge } from "@/components/ui/status-badge";
+import type { SharedSyllabusSummary } from "@/services/courses/shared-baseline-types";
 import type { CourseSyllabusView } from "@/services/courses/types";
 
 type CourseSyllabusClientView = Omit<CourseSyllabusView, "uploadedAt"> & {
@@ -67,7 +69,13 @@ function clientFileError(file: File): string | null {
   return null;
 }
 
-export function CourseSyllabusCard({ courseId }: { courseId: string }) {
+export function CourseSyllabusCard({
+  courseId,
+  sharedSyllabus = null,
+}: {
+  courseId: string;
+  sharedSyllabus?: SharedSyllabusSummary | null;
+}) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [syllabus, setSyllabus] = useState<CourseSyllabusClientView | null>(
@@ -156,6 +164,17 @@ export function CourseSyllabusCard({ courseId }: { courseId: string }) {
     void executeUpload(file);
   }
 
+  const isPreloadedFromShared = Boolean(
+    syllabus && sharedSyllabus?.localLink?.isFromShared,
+  );
+  const hasUnpublishedSharedDraft =
+    isPreloadedFromShared && !sharedSyllabus?.localLink?.hasPublished;
+  const hasNewerSharedVersion = Boolean(
+    sharedSyllabus &&
+    syllabus &&
+    !sharedSyllabus.localLink?.matchesLatestShared,
+  );
+
   return (
     <section className="bg-card rounded-[10px] border border-slate-200/90 px-5 py-5 shadow-[var(--shadow-card)] sm:px-8">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -169,11 +188,18 @@ export function CourseSyllabusCard({ courseId }: { courseId: string }) {
             ) : !isLoading ? (
               <StatusBadge tone="neutral">未上传</StatusBadge>
             ) : null}
+            {isPreloadedFromShared ? (
+              <span className="inline-flex items-center rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-800">
+                {hasUnpublishedSharedDraft
+                  ? "同校共享预载 · 待审核发布"
+                  : "同校共享已载入"}
+              </span>
+            ) : null}
           </div>
           <p className="text-muted-foreground mt-1 text-xs">
-            支持拖拽或点击上传。推荐文本型 PDF（可直接 AI 解析），也支持
-            DOCX、DOC，大小不超过 20
-            MB。若因文件格式等原因解析失败，请下载系统模板，调整后重新上传。
+            {hasUnpublishedSharedDraft
+              ? "已自动为您载入同校最新正式大纲原文件与解析结构，您可以直接在下方核对并发布；如需使用自编大纲，可随时点击右侧替换或拖入本地文件。"
+              : "支持拖拽或点击上传。推荐文本型 PDF（可直接 AI 解析），也支持 DOCX、DOC，大小不超过 20 MB。若因文件格式等原因解析失败，请下载系统模板，调整后重新上传。"}
           </p>
         </div>
 
@@ -221,7 +247,9 @@ export function CourseSyllabusCard({ courseId }: { courseId: string }) {
           className={`mt-4 rounded-[10px] border p-4 transition-colors ${
             isDragging
               ? "border-dashed border-sky-400 bg-sky-50/75 ring-2 ring-sky-200/70"
-              : "border-slate-200/90 bg-slate-50/50"
+              : isPreloadedFromShared
+                ? "border-sky-200/90 bg-gradient-to-br from-sky-50/55 via-white to-white"
+                : "border-slate-200/90 bg-slate-50/50"
           }`}
           onDragEnter={(event) => {
             event.preventDefault();
@@ -252,9 +280,18 @@ export function CourseSyllabusCard({ courseId }: { courseId: string }) {
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="truncate text-sm font-semibold text-slate-900">
-                  {syllabus.originalName}
-                </h3>
+                <div className="min-w-0">
+                  <h3 className="truncate text-sm font-semibold text-slate-900">
+                    {syllabus.originalName}
+                  </h3>
+                  {isPreloadedFromShared && sharedSyllabus ? (
+                    <p className="mt-0.5 text-xs font-medium text-sky-800">
+                      来源：同校共享 · {sharedSyllabus.teacherName}（
+                      {sharedSyllabus.sourceTerm}）正式版 v
+                      {sharedSyllabus.versionNumber}
+                    </p>
+                  ) : null}
+                </div>
                 <div className="flex flex-wrap items-center justify-end gap-2">
                   <span className="text-[11px] text-slate-400">
                     {isDragging
@@ -292,98 +329,140 @@ export function CourseSyllabusCard({ courseId }: { courseId: string }) {
                     {formatFileSize(syllabus.sizeBytes)}
                   </dd>
                 </div>
-                <div>
-                  <dt className="text-slate-400">上传时间</dt>
-                  <dd className="mt-0.5 font-medium text-slate-700">
-                    {new Date(syllabus.uploadedAt).toLocaleString("zh-CN")}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-slate-400">上传教师</dt>
-                  <dd className="mt-0.5 truncate font-medium text-slate-700">
-                    {syllabus.uploadedBy.displayName ??
-                      syllabus.uploadedBy.email ??
-                      syllabus.uploadedBy.id}
-                  </dd>
-                </div>
+                {isPreloadedFromShared &&
+                sharedSyllabus?.localLink?.matchesLatestShared ? (
+                  <>
+                    <div>
+                      <dt className="text-slate-400">解析状态</dt>
+                      <dd className="mt-0.5 font-medium text-emerald-700">
+                        已就绪（免等待 AI）
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-slate-400">结构摘要</dt>
+                      <dd className="mt-0.5 font-medium text-slate-700 tabular-nums">
+                        {sharedSyllabus.objectiveCount} 目标 ·{" "}
+                        {sharedSyllabus.chapterCount} 章节 ·{" "}
+                        {sharedSyllabus.assessmentCount} 考核
+                      </dd>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div>
+                      <dt className="text-slate-400">上传时间</dt>
+                      <dd className="mt-0.5 font-medium text-slate-700">
+                        {new Date(syllabus.uploadedAt).toLocaleString("zh-CN")}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-slate-400">上传教师</dt>
+                      <dd className="mt-0.5 truncate font-medium text-slate-700">
+                        {syllabus.uploadedBy.displayName ??
+                          syllabus.uploadedBy.email ??
+                          syllabus.uploadedBy.id}
+                      </dd>
+                    </div>
+                  </>
+                )}
               </dl>
+              {hasNewerSharedVersion && sharedSyllabus ? (
+                <SharedCourseAssetBanner
+                  asset={sharedSyllabus}
+                  assetType="syllabus"
+                  courseId={courseId}
+                  hasExistingLocalContent
+                  variant="inline"
+                />
+              ) : null}
             </div>
           </div>
         </div>
       ) : (
-        <div
-          className={`mt-4 cursor-pointer rounded-[10px] border border-dashed p-6 transition-colors ${
-            isDragging
-              ? "border-sky-400 bg-sky-50/75 ring-2 ring-sky-200/70"
-              : "border-slate-300/90 bg-slate-50/40 hover:border-sky-300"
-          }`}
-          onClick={(event) => {
-            if ((event.target as HTMLElement).closest("button")) return;
-            if (!isUploading) fileInputRef.current?.click();
-          }}
-          onDragEnter={(event) => {
-            event.preventDefault();
-            if (!isUploading) setIsDragging(true);
-          }}
-          onDragLeave={(event) => {
-            if (
-              event.currentTarget.contains(event.relatedTarget as Node | null)
-            )
-              return;
-            setIsDragging(false);
-          }}
-          onDragOver={(event) => {
-            event.preventDefault();
-            if (!isUploading) setIsDragging(true);
-          }}
-          onDrop={(event) => {
-            event.preventDefault();
-            setIsDragging(false);
-            if (isUploading) return;
-            const file = event.dataTransfer.files?.[0];
-            if (file) handleSelectedFile(file);
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" || event.key === " ") {
-              event.preventDefault();
+        <>
+          {sharedSyllabus ? (
+            <SharedCourseAssetBanner
+              asset={sharedSyllabus}
+              assetType="syllabus"
+              courseId={courseId}
+              hasExistingLocalContent={false}
+              variant="inline"
+            />
+          ) : null}
+          <div
+            className={`mt-4 cursor-pointer rounded-[10px] border border-dashed p-6 transition-colors ${
+              isDragging
+                ? "border-sky-400 bg-sky-50/75 ring-2 ring-sky-200/70"
+                : "border-slate-300/90 bg-slate-50/40 hover:border-sky-300"
+            }`}
+            onClick={(event) => {
+              if ((event.target as HTMLElement).closest("button")) return;
               if (!isUploading) fileInputRef.current?.click();
-            }
-          }}
-          role="button"
-          tabIndex={0}
-        >
-          <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
-            <div className="flex items-start gap-3">
-              <div className="flex size-10 shrink-0 items-center justify-center rounded-[8px] border border-sky-100 bg-sky-50 text-sky-700">
-                <Upload className="size-5" />
+            }}
+            onDragEnter={(event) => {
+              event.preventDefault();
+              if (!isUploading) setIsDragging(true);
+            }}
+            onDragLeave={(event) => {
+              if (
+                event.currentTarget.contains(event.relatedTarget as Node | null)
+              )
+                return;
+              setIsDragging(false);
+            }}
+            onDragOver={(event) => {
+              event.preventDefault();
+              if (!isUploading) setIsDragging(true);
+            }}
+            onDrop={(event) => {
+              event.preventDefault();
+              setIsDragging(false);
+              if (isUploading) return;
+              const file = event.dataTransfer.files?.[0];
+              if (file) handleSelectedFile(file);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                if (!isUploading) fileInputRef.current?.click();
+              }
+            }}
+            role="button"
+            tabIndex={0}
+          >
+            <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+              <div className="flex items-start gap-3">
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-[8px] border border-sky-100 bg-sky-50 text-sky-700">
+                  <Upload className="size-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-900">
+                    {isDragging
+                      ? "松开鼠标即可上传教学大纲"
+                      : "将教学大纲拖拽到此处，或点击选择文件"}
+                  </h3>
+                  <p className="text-muted-foreground mt-1 text-xs">
+                    推荐上传文本型 PDF
+                    以自动提取目标、章节与考核权重；扫描件请更换文本版或人工补充。
+                  </p>
+                </div>
               </div>
-              <div>
-                <h3 className="text-sm font-semibold text-slate-900">
-                  {isDragging
-                    ? "松开鼠标即可上传教学大纲"
-                    : "将教学大纲拖拽到此处，或点击选择文件"}
-                </h3>
-                <p className="text-muted-foreground mt-1 text-xs">
-                  推荐上传文本型 PDF
-                  以自动提取目标、章节与考核权重；扫描件请更换文本版或人工补充。
-                </p>
-              </div>
+              <button
+                className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-[8px] bg-sky-700 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-sky-800 disabled:opacity-60"
+                disabled={isUploading}
+                onClick={() => fileInputRef.current?.click()}
+                type="button"
+              >
+                {isUploading ? (
+                  <RefreshCw className="size-4 animate-spin" />
+                ) : (
+                  <Upload className="size-4" />
+                )}
+                {isUploading ? "上传中…" : "选择文件"}
+              </button>
             </div>
-            <button
-              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-[8px] bg-sky-700 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-sky-800 disabled:opacity-60"
-              disabled={isUploading}
-              onClick={() => fileInputRef.current?.click()}
-              type="button"
-            >
-              {isUploading ? (
-                <RefreshCw className="size-4 animate-spin" />
-              ) : (
-                <Upload className="size-4" />
-              )}
-              {isUploading ? "上传中…" : "选择文件"}
-            </button>
           </div>
-        </div>
+        </>
       )}
 
       {successMessage ? (

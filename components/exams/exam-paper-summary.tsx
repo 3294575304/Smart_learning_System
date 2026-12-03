@@ -1,3 +1,4 @@
+import Link from "next/link";
 import {
   examClassroomHref,
   examWorkspaceHref,
@@ -37,7 +38,8 @@ export function ExamPaperSummary({
       {exam.assignments.length > 0 && (
         <nav className="mt-4 flex flex-wrap gap-2" aria-label="考试教学班">
           {exam.assignments.map((assignment) => (
-            <a
+            <Link
+              prefetch={false}
               key={assignment.id}
               href={examWorkspaceHref(
                 examClassroomHref(exam.id, assignment.id),
@@ -53,7 +55,7 @@ export function ExamPaperSummary({
               <span className="[overflow-wrap:anywhere]">
                 {assignment.classroom.name}
               </span>
-            </a>
+            </Link>
           ))}
         </nav>
       )}

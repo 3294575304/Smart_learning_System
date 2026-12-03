@@ -17,7 +17,7 @@ export const SECTION_TABS_LIST =
  */
 export function sectionTabClass(active: boolean) {
   return [
-    "flex min-h-11 min-w-0 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700",
+    "flex min-h-11 min-w-0 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-[background-color,color,box-shadow] duration-(--motion-fast) ease-(--motion-ease) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700",
     active
       ? "bg-brand-soft text-brand-strong shadow-[inset_0_-2px_0_0_var(--brand)]"
       : "text-ink-soft hover:bg-muted hover:text-ink-body",

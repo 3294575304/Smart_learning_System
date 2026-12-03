@@ -7,8 +7,8 @@ import {
   SlidersHorizontal,
   X,
 } from "lucide-react";
-import { useRouter } from "next/navigation";
-import React, { useEffect, useId, useState, useTransition } from "react";
+import React, { useEffect, useId, useState } from "react";
+import { navigateWorkspace } from "@/lib/workspace-navigation-feedback";
 
 import {
   QUESTION_TYPE_GROUPS,
@@ -18,11 +18,10 @@ import type { QuestionListQuery } from "@/services/questions/schemas";
 
 interface QuestionFiltersProps {
   query: QuestionListQuery;
-  categories: Array<{ id: string; name: string }>;
+  legacyScopeLabel?: string;
   courses: Array<{
     id: string;
     courseIds: string[];
-    questionCategoryId: string;
     name: string;
     term: string;
     courseNo: string;
@@ -37,14 +36,63 @@ interface QuestionFiltersProps {
   }>;
 }
 
+type FilterName =
+  | "keyword"
+  | "courseId"
+  | "type"
+  | "status"
+  | "courseConceptId"
+  | "objectiveCode"
+  | "defaultObjectiveKind";
+
+export function getQuestionFilterHref(
+  query: QuestionListQuery,
+  currentParams: URLSearchParams,
+  change?: { name: FilterName; value: string; keyword: string },
+) {
+  const params = new URLSearchParams();
+  if (change) {
+    const { name, value, keyword } = change;
+    params.set("pageSize", String(query.pageSize));
+    if (keyword.trim()) params.set("keyword", keyword.trim());
+    if (query.type) params.set("type", query.type);
+    if (query.status) params.set("status", query.status);
+    if (query.defaultObjectiveKind)
+      params.set("defaultObjectiveKind", query.defaultObjectiveKind);
+    if (query.objectiveCode) params.set("objectiveCode", query.objectiveCode);
+    if (query.courseId) params.set("courseId", query.courseId);
+    if (query.categoryId && !query.courseId)
+      params.set("categoryId", query.categoryId);
+    if (query.courseConceptId)
+      params.set("courseConceptId", query.courseConceptId);
+    if (query.knowledgePointId)
+      params.set("knowledgePointId", query.knowledgePointId);
+    if (value) params.set(name, value);
+    else params.delete(name);
+
+    if (name === "courseId") {
+      params.delete("courseConceptId");
+      params.delete("knowledgePointId");
+      params.delete("objectiveCode");
+      params.delete("defaultObjectiveKind");
+      params.delete("categoryId");
+    }
+    params.set("page", "1");
+  }
+  for (const key of ["from", "fromCourseId", "fromClassroomId"]) {
+    const value = currentParams.get(key);
+    if (value) params.set(key, value);
+  }
+  const search = params.toString();
+  return search ? `/teacher/questions?${search}` : "/teacher/questions";
+}
+
 export function QuestionFilters({
   query,
   courses,
-  categories,
+  legacyScopeLabel,
 }: QuestionFiltersProps) {
-  const router = useRouter();
   const [keyword, setKeyword] = useState(query.keyword ?? "");
-  const [pending, startTransition] = useTransition();
   useEffect(() => {
     setKeyword(query.keyword ?? "");
   }, [query.keyword]);
@@ -80,44 +128,19 @@ export function QuestionFilters({
     ]);
   }
 
-  function update(name: string, value: string) {
-    const params = new URLSearchParams();
-    params.set("pageSize", String(query.pageSize));
-    if (name === "keyword") {
-      if (value) params.set("keyword", value);
-    } else if (keyword.trim()) {
-      params.set("keyword", keyword.trim());
-    }
-    if (query.type) params.set("type", query.type);
-    if (query.status) params.set("status", query.status);
-    if (query.defaultObjectiveKind)
-      params.set("defaultObjectiveKind", query.defaultObjectiveKind);
-    if (query.objectiveCode) params.set("objectiveCode", query.objectiveCode);
-    if (query.courseId) params.set("courseId", query.courseId);
-    if (query.categoryId) params.set("categoryId", query.categoryId);
-    if (query.courseConceptId)
-      params.set("courseConceptId", query.courseConceptId);
-    if (name !== "keyword") params.set(name, value);
-    if (name === "courseId") {
-      params.delete("courseConceptId");
-      params.delete("objectiveCode");
-      params.delete("defaultObjectiveKind");
-      const course = courses.find((item) => item.id === value);
-      if (course) params.set("categoryId", course.questionCategoryId);
-    }
-    if (name === "categoryId") {
-      params.delete("courseId");
-      params.delete("courseConceptId");
-      params.delete("objectiveCode");
-    }
-    params.delete("knowledgePointId");
-    params.set("page", "1");
-    if (!value) params.delete(name);
-    startTransition(() => {
-      router.replace(`/teacher/questions?${params.toString()}`, {
-        scroll: false,
-      });
-    });
+  function navigate(change?: Parameters<typeof getQuestionFilterHref>[2]) {
+    // A document request can finish even if an App Router transition stalls.
+    navigateWorkspace(
+      getQuestionFilterHref(
+        query,
+        new URLSearchParams(window.location.search),
+        change,
+      ),
+    );
+  }
+
+  function update(name: FilterName, value: string) {
+    navigate({ name, value, keyword: name === "keyword" ? value : keyword });
   }
 
   function clearKeyword() {
@@ -131,22 +154,13 @@ export function QuestionFilters({
   }
 
   function resetAll() {
-    setKeyword("");
-    setAdvancedOpen(false);
-    startTransition(() => {
-      router.replace("/teacher/questions", { scroll: false });
-    });
+    navigate();
   }
 
-  const categorySelectEmpty = categories.length === 0 && !query.categoryId;
+  const courseSelectEmpty = courses.length === 0 && !selectedCourse;
 
   return (
-    <fieldset
-      disabled={pending}
-      aria-busy={pending}
-      aria-label="题库搜索与筛选"
-      className="min-w-0 space-y-2.5"
-    >
+    <fieldset aria-label="题库搜索与筛选" className="min-w-0 space-y-2.5">
       <div className="tt-fbar-card">
         <div className="tt-fbar">
           <form
@@ -188,22 +202,25 @@ export function QuestionFilters({
               className="shrink-0 text-xs font-medium text-sky-700 hover:text-sky-900"
               type="submit"
             >
-              {pending ? "更新中" : "搜索"}
+              搜索
             </button>
           </form>
           <select
-            aria-label="课程分类"
-            className="max-w-full sm:max-w-48"
-            disabled={categorySelectEmpty}
-            value={query.categoryId ?? ""}
-            onChange={(event) => update("categoryId", event.target.value)}
+            aria-label="课程"
+            className="max-w-full sm:max-w-56"
+            disabled={courseSelectEmpty}
+            value={selectedCourse?.id ?? ""}
+            onChange={(event) => update("courseId", event.target.value)}
           >
             <option value="">
-              {categorySelectEmpty ? "暂无可选分类" : "全部课程分类"}
+              {courseSelectEmpty ? "暂无可选课程" : "全部课程"}
             </option>
-            {categories.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.name}
+            {courses.map((course) => (
+              <option key={course.id} value={course.id}>
+                {course.name}
+                {courses.filter((item) => item.name === course.name).length > 1
+                  ? ` · ${course.term} · ${course.courseNo}`
+                  : ""}
               </option>
             ))}
           </select>
@@ -337,8 +354,8 @@ export function QuestionFilters({
         {selectedCourse
           ? `${selectedCourse.courseNo} · ${selectedCourse.term} · ${selectedCourse.classrooms.length} 个关联班级；`
           : ""}
-        {pending
-          ? "正在更新题目…"
+        {query.categoryId
+          ? `当前范围：${legacyScopeLabel ?? "旧链接指定的题库"}。重置后可查看全部题目。`
           : courses.length === 0
             ? "暂无可筛选课程，可先创建课程；题型与通用目标仍可筛选。"
             : query.courseId && !selectedCourse?.concepts.length

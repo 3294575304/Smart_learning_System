@@ -7,7 +7,7 @@ import { runAssignmentSerializable } from "@/services/assignments/transactions";
 import { writeTeachingAuditLog } from "@/services/audit/repository";
 import type { AuditRequestContext } from "@/services/audit/types";
 import { ResourceNotFoundError } from "@/services/auth/policy";
-import { appendQuestionObjectiveInTransaction } from "@/services/question-objectives/editing";
+import { supplementUnlabeledQuestionObjectiveInTransaction } from "@/services/question-objectives/editing";
 import { createProgrammingConfigInTransaction } from "@/services/programming-questions/service";
 import { storedPublishableSyllabusStructureSchema } from "@/services/syllabus-parsing/schemas";
 import {
@@ -315,14 +315,12 @@ export async function publishPaperDraft(
       if (input.labelUnmappedBankQuestions) {
         for (const { questionId, objectiveCode, createdInImport } of selected) {
           if (createdInImport) continue;
-          const result = await appendQuestionObjectiveInTransaction(
+          const added = await supplementUnlabeledQuestionObjectiveInTransaction(
             tx,
             { ...objectiveScope, questionId },
             objectiveCode,
-            true,
           );
-          if (result.status === "added")
-            supplemented.push({ questionId, objectiveCode });
+          if (added) supplemented.push({ questionId, objectiveCode });
         }
       }
       await tx.examPaperDraft.update({

@@ -8,9 +8,11 @@ import { ASSIGNMENT_STATE_REVISION } from "@/components/dashboard/teacher-worksp
 export function AssignmentStateRefresh({
   judging = false,
   renderedAt,
+  refreshKey,
 }: {
   judging?: boolean;
   renderedAt: number;
+  refreshKey?: string;
 }) {
   const router = useRouter();
   const revision = useRef<string | null>(null);
@@ -59,6 +61,6 @@ export function AssignmentStateRefresh({
       window.removeEventListener("storage", refresh);
       if (timer !== undefined) clearInterval(timer);
     };
-  }, [router, judging, renderedAt]);
+  }, [router, judging, renderedAt, refreshKey]);
   return null;
 }

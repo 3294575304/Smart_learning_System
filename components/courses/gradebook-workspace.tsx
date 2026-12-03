@@ -1,5 +1,6 @@
 "use client";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { CourseFeatureGuide } from "@/components/courses/course-feature-guide";
 import { FieldRequirement } from "@/components/ui/field-requirement";
 import {
   ASSIGNMENT_CATEGORY_LABELS,
@@ -741,15 +742,118 @@ export function GradebookWorkspace({
           </button>
         </div>
       ) : null}
-      <section className="rounded-2xl border bg-white p-5 sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
+      <CourseFeatureGuide
+        courseId={courseId}
+        featureKey="gradebook"
+        title="班级成绩台账"
+        autoShow={data.students.length === 0 || data.items.length === 0}
+        steps={[
+          {
+            title: "同步作业/考试或导入外部成绩",
+            description:
+              "切换到「同步与导入」页签，可将平台已批改的作业/考试成绩一键同步，或上传 Excel 导入线下成绩。",
+            targetSelector: '[data-guide-target="gradebook-sources"]',
+          },
+          {
+            title: "核对成绩明细与修正异常项",
+            description:
+              "在「成绩明细」中点击任意学生分项分数即可修订分数或标记缺考、缓考、免修等特殊状态。",
+            targetSelector: '[data-guide-target="gradebook-grades"]',
+          },
+          {
+            title: "计算总评并发布正式成绩",
+            description:
+              "核对无误后点击「计算总评」更新总分，再点击「发布正式成绩」，导出成绩单与教学质量报告将引用该版本。",
+            targetSelector: '[data-guide-target="gradebook-publish"]',
+          },
+        ]}
+        prerequisites={[
+          {
+            label:
+              data.students.length > 0
+                ? `本班已有 ${data.students.length} 名在读学生`
+                : "本班暂无在读学生，请先导入学生名单",
+            ready: data.students.length > 0,
+            actionLabel: "去导入学生名单",
+            actionHref: `/teacher/courses/${courseId}/students`,
+          },
+          {
+            label: `已绑定 ${data.gradebook.scheme.components.length} 项正式考核组成`,
+            ready: data.gradebook.scheme.components.length > 0,
+          },
+        ]}
+      />
+
+      {/* 顶部 4 格 KPI 摘要带 */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="rounded-[6px] border border-slate-200 bg-white px-4 py-3">
+          <p className="text-xs text-slate-500">当前台账状态</p>
+          <p className="mt-1">
+            <span
+              className={`inline-flex rounded-[3px] border px-2 py-0.5 text-xs font-semibold ${
+                data.currentPublication
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                  : "border-amber-200 bg-amber-50 text-amber-700"
+              }`}
+            >
+              {data.currentPublication
+                ? `已发布 · v${data.currentPublication.versionNumber}`
+                : "草稿 · 待发布"}
+            </span>
+          </p>
+        </div>
+        <div className="rounded-[6px] border border-slate-200 bg-white px-4 py-3">
+          <p className="text-xs text-slate-500">在读学生 / 考核组成</p>
+          <p className="mt-1 text-base font-bold text-slate-900 tabular-nums">
+            {data.students.length} 人{" "}
+            <span className="text-xs font-normal text-slate-400">
+              · {data.gradebook.scheme.components.length} 项考核
+            </span>
+          </p>
+        </div>
+        <div className="rounded-[6px] border border-slate-200 bg-white px-4 py-3">
+          <p className="text-xs text-slate-500">已计算总评均分</p>
+          <p className="mt-1 text-base font-bold text-[#1b56e8] tabular-nums">
+            {(() => {
+              const scored = data.students
+                .map((s) =>
+                  s.latestGrade?.effectiveStatus === "SCORED" &&
+                  s.latestGrade.effectiveScore != null
+                    ? Number(s.latestGrade.effectiveScore)
+                    : null,
+                )
+                .filter((v): v is number => v !== null && Number.isFinite(v));
+              return scored.length
+                ? (scored.reduce((a, b) => a + b, 0) / scored.length).toFixed(1)
+                : "—";
+            })()}
+          </p>
+        </div>
+        <div className="rounded-[6px] border border-slate-200 bg-white px-4 py-3">
+          <p className="text-xs text-slate-500">待计算 / 特殊状态</p>
+          <p className="mt-1 text-base font-bold text-slate-900 tabular-nums">
+            {
+              data.students.filter(
+                (s) =>
+                  !s.latestGrade || s.latestGrade.effectiveStatus !== "SCORED",
+              ).length
+            }{" "}
+            <span className="text-xs font-normal text-slate-400">人</span>
+          </p>
+        </div>
+      </div>
+
+      {/* 吸顶主操作与工作区切换条 */}
+      <section className="rounded-[6px] border border-slate-200 bg-white p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-lg font-semibold">
+            <h2 className="text-base font-semibold text-slate-900">
               {data.gradebook.classroom.name}
             </h2>
-            <p className="mt-2 text-sm text-slate-500">
-              {data.students.length} 位学生 ·{" "}
-              {data.gradebook.scheme.components.length} 项考核
+            <p className="mt-0.5 text-xs text-slate-500">
+              {needsCalculation
+                ? "分项已修改，总评待更新；发布时会自动重新计算。"
+                : "先核对分项与总评再发布；导出与教学质量报告均采用最近一次正式发布版本。"}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -891,27 +995,33 @@ export function GradebookWorkspace({
                   {itemFilter &&
                     visibleItems.map((item) => (
                       <th
-                        className="sticky top-0 z-10 min-w-36 bg-sky-50 p-3"
+                        className="sticky top-0 z-10 min-w-36 border-b border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-semibold text-slate-700"
                         key={item.id}
                       >
                         {item.name}
-                        <span className="block text-xs font-normal text-gray-500">
+                        <span className="block text-[11px] font-normal text-slate-500">
                           满分 {item.maxScore}
                         </span>
                       </th>
                     ))}
-                  <th className="sticky top-0 right-0 z-20 min-w-24 bg-sky-50 p-3">
+                  <th className="sticky top-0 right-0 z-20 min-w-24 border-b border-l border-slate-200 bg-[#f0f6ff] px-3 py-2.5 text-xs font-semibold text-[#1b56e8]">
                     总评
                   </th>
                 </tr>
               </thead>
               <tbody>
                 {visibleStudents.map((student) => (
-                  <tr className="border-b" key={student.id}>
-                    <td className="sticky left-0 z-10 bg-white p-3">
-                      {student.studentNo ?? "—"}
-                      <br />
-                      {student.displayName}
+                  <tr
+                    className="border-b border-slate-100 hover:bg-slate-50/70"
+                    key={student.id}
+                  >
+                    <td className="sticky left-0 z-10 border-r border-slate-200 bg-white px-3 py-2.5 text-xs">
+                      <span className="font-semibold text-slate-900">
+                        {student.studentNo ?? "—"}
+                      </span>
+                      <span className="block text-slate-600">
+                        {student.displayName}
+                      </span>
                     </td>
                     {!itemFilter &&
                       data.gradebook.scheme.components.map((component) => {
@@ -941,7 +1051,11 @@ export function GradebookWorkspace({
                         return (
                           <td className="p-2" key={item.id}>
                             <button
-                              className="rounded border px-2 py-1 text-left"
+                              className={`rounded-[3px] border px-2 py-1 text-left text-xs transition ${
+                                !current || current.status === "NOT_ENTERED"
+                                  ? "border-rose-200 bg-rose-50/70 text-rose-700 hover:bg-rose-100"
+                                  : "border-slate-200 bg-white text-slate-800 hover:border-[#1b56e8] hover:bg-[#eef4ff]"
+                              }`}
                               disabled={busy}
                               aria-label={`编辑${student.displayName}的${item.name}成绩`}
                               aria-haspopup="dialog"
@@ -957,7 +1071,7 @@ export function GradebookWorkspace({
                           </td>
                         );
                       })}
-                    <td className="sticky right-0 z-10 bg-white p-3 font-medium">
+                    <td className="sticky right-0 z-10 border-l border-slate-200 bg-[#fafcff] px-3 py-2.5 text-xs font-semibold text-[#1b56e8] tabular-nums">
                       {student.latestGrade
                         ? student.latestGrade.effectiveStatus === "SCORED"
                           ? student.latestGrade.effectiveScore == null

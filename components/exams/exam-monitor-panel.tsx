@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { requestAssignmentApi } from "@/components/assignments/request-api";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
+import { RefreshFeedback } from "@/components/ui/refresh-feedback";
 import { examAttendanceLabels } from "@/services/exams/monitor-state";
 import type { getExamMonitor } from "@/services/exams/monitor";
 
@@ -52,23 +53,26 @@ export function ExamMonitorPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const activeRequest = useRef<AbortController | null>(null);
-  const refresh = useCallback(async () => {
-    if (activeRequest.current) return;
-    const controller = new AbortController();
-    activeRequest.current = controller;
-    setBusy(true);
-    const result = await requestAssignmentApi<Monitor>(endpoint, {
-      cache: "no-store",
-      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]),
-    });
-    if (controller.signal.aborted) return;
-    activeRequest.current = null;
-    setBusy(false);
-    if (result.success) {
-      setMonitor(result.data);
-      setError("");
-    } else setError(result.error);
-  }, [endpoint]);
+  const refresh = useCallback(
+    async (manual = false) => {
+      if (manual) setBusy(true);
+      if (activeRequest.current) return;
+      const controller = new AbortController();
+      activeRequest.current = controller;
+      const result = await requestAssignmentApi<Monitor>(endpoint, {
+        cache: "no-store",
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]),
+      });
+      if (controller.signal.aborted) return;
+      activeRequest.current = null;
+      setBusy(false);
+      if (result.success) {
+        setMonitor(result.data);
+        setError("");
+      } else setError(result.error);
+    },
+    [endpoint],
+  );
 
   useEffect(() => {
     if (!monitor.live) return;
@@ -119,19 +123,18 @@ export function ExamMonitorPanel({
           <p className="mt-1 text-xs leading-5 text-slate-500 tabular-nums">
             上次更新 {time(monitor.checkedAt)} · 允许切屏{" "}
             {monitor.allowedSwitches} 次{monitor.live && " · 每 5 秒刷新"}
+            <RefreshFeedback active={busy} className="ms-2" />
           </p>
         </div>
         <button
           type="button"
           disabled={busy}
-          onClick={() => void refresh()}
+          aria-busy={busy}
+          onClick={() => void refresh(true)}
           className="tt-btn-line disabled:opacity-50"
         >
-          <RefreshCw
-            aria-hidden="true"
-            className={`size-3.5 ${busy ? "animate-spin" : ""}`}
-          />
-          {busy ? "刷新中…" : "刷新状态"}
+          <RefreshCw aria-hidden="true" className="size-3.5" />
+          刷新状态
         </button>
       </header>
       {error && (
@@ -159,7 +162,10 @@ export function ExamMonitorPanel({
         </div>
       </div>
       {rows.length ? (
-        <div className="overflow-x-auto rounded-lg border border-slate-200/85">
+        <div
+          key={filter}
+          className="ui-panel-enter overflow-x-auto rounded-lg border border-slate-200/85"
+        >
           <table className="tt-sticky-table w-full min-w-[680px] text-left text-sm">
             <thead className="text-muted-foreground border-b bg-slate-50/80">
               <tr>

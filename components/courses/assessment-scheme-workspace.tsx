@@ -372,23 +372,17 @@ export function AssessmentSchemeWorkspace({
       workspace.currentPublishedSyllabusStructureId,
   );
   const needsSaveBeforePublish = dirty || !latestReview;
+  const isSharedDraftReady = Boolean(
+    sharedAssessment?.localLink?.isFromShared && workspace.draft,
+  );
+  const hasNewerSharedAssessment = Boolean(
+    sharedAssessment &&
+    hasPublishedSyllabus &&
+    !sharedAssessment.localLink?.matchesLatestShared,
+  );
 
   return (
     <div className="space-y-5 pb-20">
-      {sharedAssessment ? (
-        <SharedCourseAssetBanner
-          asset={sharedAssessment}
-          assetType="assessment"
-          blockedReason={
-            hasPublishedSyllabus
-              ? null
-              : "请先完成第 1 步「教学大纲」核对并发布正式大纲，随后即可一键载入共享考核方案。"
-          }
-          courseId={courseId}
-          hasExistingLocalContent={Boolean(workspace.draft)}
-          onImported={load}
-        />
-      ) : null}
       {error ? (
         <div
           className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
@@ -434,14 +428,29 @@ export function AssessmentSchemeWorkspace({
                     已发布 v{workspace.current.versionNumber}
                   </StatusBadge>
                 )
+              ) : isSharedDraftReady ? (
+                <StatusBadge tone="success">草稿已就绪</StatusBadge>
               ) : (
                 <StatusBadge tone="neutral">未发布</StatusBadge>
               )}
+              {isSharedDraftReady ? (
+                <span className="inline-flex items-center rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-800">
+                  {workspace.current
+                    ? "同校共享已载入"
+                    : "同校共享预载 · 待审核发布"}
+                </span>
+              ) : !hasPublishedSyllabus && sharedAssessment ? (
+                <span className="inline-flex items-center rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-800">
+                  同校已有共享方案 v{sharedAssessment.versionNumber}
+                </span>
+              ) : null}
             </div>
             <p className="text-muted-foreground text-sm">
               {workspace.current
                 ? `当前正式考核方案为第 ${workspace.current.versionNumber} 版，已用于成绩总评与课程目标达成度计算。`
-                : "从已发布的正式教学大纲提取考核权重与课程目标比例，核对无误后发布生效。"}
+                : isSharedDraftReady && sharedAssessment
+                  ? `已自动载入同校共享正式方案（${sharedAssessment.teacherName} · ${sharedAssessment.sourceTerm} · v${sharedAssessment.versionNumber}）作为本课草稿，核对或微调权重后即可发布生效。`
+                  : "从已发布的正式教学大纲提取考核权重与课程目标比例，核对无误后发布生效。"}
             </p>
             {workspace.current?.isSourceOutdated ? (
               <p className="mt-1 flex items-center gap-1.5 text-xs font-medium text-amber-800">
@@ -456,7 +465,11 @@ export function AssessmentSchemeWorkspace({
 
           {hasPublishedSyllabus ? (
             <button
-              className="inline-flex items-center gap-1.5 rounded-[8px] bg-sky-700 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-sky-800 disabled:opacity-50"
+              className={
+                workspace.draft
+                  ? "tt-btn-line inline-flex items-center gap-1.5 disabled:opacity-50"
+                  : "inline-flex items-center gap-1.5 rounded-[8px] bg-sky-700 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-sky-800 disabled:opacity-50"
+              }
               disabled={submitting}
               onClick={handleGenerateClick}
               type="button"
@@ -475,11 +488,57 @@ export function AssessmentSchemeWorkspace({
           )}
         </div>
 
+        {isSharedDraftReady && sharedAssessment && !workspace.current ? (
+          <div className="mt-4 rounded-[9px] border border-sky-200/90 bg-gradient-to-br from-sky-50/55 via-white to-white px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-slate-900">
+                已预载同校共享考核构成
+              </span>
+              <span className="text-sky-800">
+                来源：{sharedAssessment.teacherName}（
+                {sharedAssessment.sourceTerm}）v{sharedAssessment.versionNumber}
+              </span>
+            </div>
+            {sharedAssessment.components.length > 0 ? (
+              <div className="mt-2 flex flex-wrap gap-2">
+                {sharedAssessment.components.map((component) => (
+                  <span
+                    className="inline-flex items-center gap-1.5 rounded-[7px] border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700 tabular-nums"
+                    key={`${component.name}:${component.weight}`}
+                  >
+                    <span>{component.name}</span>
+                    <strong className="font-semibold text-sky-800">
+                      {component.weight}%
+                    </strong>
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-1 text-xs text-slate-600">
+                {sharedAssessment.componentSummary}
+              </p>
+            )}
+          </div>
+        ) : null}
+
+        {hasNewerSharedAssessment && sharedAssessment ? (
+          <SharedCourseAssetBanner
+            asset={sharedAssessment}
+            assetType="assessment"
+            courseId={courseId}
+            hasExistingLocalContent={Boolean(workspace.draft)}
+            onImported={load}
+            variant="inline"
+          />
+        ) : null}
+
         {!hasPublishedSyllabus ? (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-amber-200 bg-amber-50/80 px-4 py-3 text-sm text-amber-900">
             <span className="flex items-center gap-2">
               <AlertCircle className="size-4 shrink-0 text-amber-700" />
-              需先审核并发布正式教学大纲后，才能从大纲提取课程目标与考核项目草稿。
+              {sharedAssessment
+                ? `完成并发布第 01 步「教学大纲」后，系统将自动为您预载同校共享考核方案草稿（${sharedAssessment.componentSummary}），无需手动重新配置。`
+                : "需先审核并发布正式教学大纲后，才能从大纲提取课程目标与考核项目草稿。"}
             </span>
           </div>
         ) : null}

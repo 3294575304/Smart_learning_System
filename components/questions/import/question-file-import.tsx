@@ -14,6 +14,7 @@ import {
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { ActionToast } from "@/components/ui/action-toast";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FieldRequirement } from "@/components/ui/field-requirement";
 import { FileDropzone } from "@/components/ui/file-dropzone";
@@ -108,6 +109,7 @@ export function QuestionFileImport({
   const [confirmReplaceOpen, setConfirmReplaceOpen] = useState(false);
   const [confirmRemoveIssuesOpen, setConfirmRemoveIssuesOpen] = useState(false);
   const [pendingFile, setPendingFile] = useState<File | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
   const replaceInputRef = useRef<HTMLInputElement>(null);
 
   const objectiveOptions = useMemo(
@@ -286,6 +288,7 @@ export function QuestionFileImport({
           }
         : null,
     );
+    setToast("已从本次导入列表中移除该题");
   }
 
   function removeAllInvalidQuestions() {
@@ -398,10 +401,7 @@ export function QuestionFileImport({
         offset < questionsToCommit.length;
         offset += SYNC_CHUNK_SIZE
       ) {
-        const chunk = questionsToCommit.slice(
-          offset,
-          offset + SYNC_CHUNK_SIZE,
-        );
+        const chunk = questionsToCommit.slice(offset, offset + SYNC_CHUNK_SIZE);
         setCommitProgress({
           processed: offset,
           total: questionsToCommit.length,
@@ -449,21 +449,21 @@ export function QuestionFileImport({
   return (
     <div className="space-y-4">
       {/* 真实 3 步状态条 */}
-      <div className="flex flex-wrap items-center gap-2 rounded-[6px] border border-slate-200 bg-white px-4 py-2.5 text-xs">
+      <div className="flex flex-wrap items-center gap-2.5 rounded-[6px] border border-slate-200 bg-white px-4 py-2.5 text-xs">
         {[
-          { step: 1, label: "1. 上传与解析" },
-          { step: 2, label: "2. 分类与逐题核对" },
-          { step: 3, label: "3. 完成导入" },
+          { step: 1, label: "上传与解析" },
+          { step: 2, label: "分类与逐题核对" },
+          { step: 3, label: "完成导入" },
         ].map((item, idx) => {
           const done = activeStep > item.step;
           const active = activeStep === item.step;
           return (
-            <div key={item.step} className="flex items-center gap-2">
+            <div key={item.step} className="flex items-center gap-2.5">
               {idx > 0 ? (
-                <span className="h-px w-6 bg-slate-200" aria-hidden="true" />
+                <span className="h-px w-8 bg-slate-200" aria-hidden="true" />
               ) : null}
               <span
-                className={`inline-flex items-center gap-1.5 rounded-[4px] border px-2.5 py-1 font-medium ${
+                className={`inline-flex items-center gap-2 rounded-[4px] border px-3 py-1.5 font-medium ${
                   done
                     ? "border-emerald-200 bg-emerald-50 text-emerald-700"
                     : active
@@ -471,12 +471,18 @@ export function QuestionFileImport({
                       : "border-slate-200 bg-slate-50 text-slate-500"
                 }`}
               >
-                {done ? (
-                  <Check className="h-3.5 w-3.5" />
-                ) : (
-                  <span className="font-semibold">{item.step}</span>
-                )}
-                {item.label}
+                <span
+                  className={`inline-flex h-4 w-4 items-center justify-center rounded-full text-[11px] font-semibold ${
+                    done
+                      ? "bg-emerald-600 text-white"
+                      : active
+                        ? "bg-[#1b56e8] text-white"
+                        : "bg-slate-200 text-slate-600"
+                  }`}
+                >
+                  {done ? <Check className="h-3 w-3" /> : item.step}
+                </span>
+                <span>{item.label}</span>
               </span>
             </div>
           );
@@ -584,7 +590,7 @@ export function QuestionFileImport({
 
           {/* 警告提示（精简中性条） */}
           {preview.warnings.length > 0 ? (
-            <div className="rounded-[6px] border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs text-slate-600 space-y-1">
+            <div className="space-y-1 rounded-[6px] border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs text-slate-600">
               {preview.warnings.map((warning) => (
                 <div key={warning}>• {warning}</div>
               ))}
@@ -648,7 +654,7 @@ export function QuestionFileImport({
           </div>
 
           {/* 第 3 步：异常优先分流与核对列表 */}
-          <div className="rounded-[6px] border border-slate-200 bg-white p-4 space-y-3">
+          <div className="space-y-3 rounded-[6px] border border-slate-200 bg-white p-4">
             {/* 顶部筛选与批量治理工具栏 */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
               <div className="flex flex-wrap items-center gap-1.5">
@@ -709,7 +715,7 @@ export function QuestionFileImport({
             {/* 题型 + 关键词 + 每页条数 */}
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative min-w-[200px] flex-1">
-                <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
+                <Search className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-slate-400" />
                 <input
                   type="text"
                   value={keyword}
@@ -718,7 +724,7 @@ export function QuestionFileImport({
                     setPage(1);
                   }}
                   placeholder="按题目标题、题干或标签快速搜索…"
-                  className="w-full rounded-[4px] border border-slate-300 bg-white py-1.5 pl-8 pr-3 text-xs text-slate-900 outline-none focus:border-[#1b56e8]"
+                  className="w-full rounded-[4px] border border-slate-300 bg-white py-1.5 pr-3 pl-8 text-xs text-slate-900 outline-none focus:border-[#1b56e8]"
                 />
               </div>
 
@@ -833,7 +839,7 @@ export function QuestionFileImport({
                 </div>
                 <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
                   <div
-                    className="h-full bg-[#1b56e8] transition-all"
+                    className="ui-job-progress h-full bg-[#1b56e8]"
                     style={{
                       width: `${Math.min(100, Math.round((commitProgress.processed / Math.max(1, commitProgress.total)) * 100))}%`,
                     }}
@@ -879,7 +885,7 @@ export function QuestionFileImport({
 
       {/* 超 500 题后台异步任务实时进度卡 */}
       {asyncJob && !finishedResult ? (
-        <div className="rounded-[6px] border border-[#1b56e8]/30 bg-white p-5 space-y-3">
+        <div className="space-y-3 rounded-[6px] border border-[#1b56e8]/30 bg-white p-5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
               <LoaderCircle className="h-4 w-4 animate-spin text-[#1b56e8]" />
@@ -892,12 +898,13 @@ export function QuestionFileImport({
           </div>
           <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
             <div
-              className="h-full bg-[#1b56e8] transition-all"
-              style={{ width: `${Math.max(4, asyncJob.progress)}%` }}
+              className="ui-job-progress h-full bg-[#1b56e8]"
+              style={{ width: `${asyncJob.progress}%` }}
             />
           </div>
           <p className="text-xs text-slate-500">
-            总计 {asyncJob.totalCount} 题，后台 worker 正在按每 50 题分批写入共享题库，完成后会自动显示结果。
+            总计 {asyncJob.totalCount} 题，后台 worker 正在按每 50
+            题分批写入共享题库，完成后会自动显示结果。
           </p>
         </div>
       ) : null}
@@ -913,7 +920,8 @@ export function QuestionFileImport({
               </div>
               <p className="text-sm text-emerald-900/80">
                 文件「{finishedResult.fileName}」已成功写入{" "}
-                <strong>{finishedResult.createdCount}</strong> 道题目至本校共享题库
+                <strong>{finishedResult.createdCount}</strong>{" "}
+                道题目至本校共享题库
                 {finishedResult.skippedCount > 0
                   ? `，自动跳过重复 ${finishedResult.skippedCount} 道`
                   : ""}
@@ -962,7 +970,8 @@ export function QuestionFileImport({
         }}
       >
         <p className="text-sm text-slate-600">
-          当前已有 {allQuestions.length} 道待审核题目，更换文件将清空本次已做的校对修改。是否继续？
+          当前已有 {allQuestions.length}{" "}
+          道待审核题目，更换文件将清空本次已做的校对修改。是否继续？
         </p>
       </ConfirmDialog>
 
@@ -977,10 +986,13 @@ export function QuestionFileImport({
         onConfirm={removeAllInvalidQuestions}
       >
         <p className="text-sm text-slate-600">
-          将从本次预览列表中移除 <strong>{counts.issue}</strong> 道存在缺失或格式异常的题目，其余{" "}
-          <strong>{counts.total - counts.issue}</strong> 道题目保留并可直接导入。
+          将从本次预览列表中移除 <strong>{counts.issue}</strong>{" "}
+          道存在缺失或格式异常的题目，其余{" "}
+          <strong>{counts.total - counts.issue}</strong>{" "}
+          道题目保留并可直接导入。
         </p>
       </ConfirmDialog>
+      <ActionToast message={toast} onClose={() => setToast(null)} />
     </div>
   );
 }

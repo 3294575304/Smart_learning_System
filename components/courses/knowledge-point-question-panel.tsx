@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { requestApi } from "@/components/courses/request-api";
 import { planKnowledgePointBindingChange } from "@/components/courses/knowledge-point-binding-change";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type {
   GraphConceptQuestions,
   GraphQuestionPoint,
@@ -299,6 +300,7 @@ function PointBindingEditor({
   const [type, setType] = useState<"PRIMARY" | "SECONDARY">("SECONDARY");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
   const [refresh, setRefresh] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
@@ -332,13 +334,6 @@ function PointBindingEditor({
   const needsReview = binding?.bindings.some((item) => !item.currentNode);
   async function save(remove: boolean) {
     if (!binding || saving) return;
-    if (
-      remove &&
-      !window.confirm(
-        `确认移除“${question.title}”与“${point.name}”的关联？其他知识点关联将保留。`,
-      )
-    )
-      return;
     setError(null);
     let input;
     try {
@@ -350,6 +345,7 @@ function PointBindingEditor({
         remove ? null : type,
       );
     } catch (reason) {
+      setConfirmRemove(false);
       setError(reason instanceof Error ? reason.message : "请检查关联信息。");
       return;
     }
@@ -363,6 +359,7 @@ function PointBindingEditor({
       },
     );
     setSaving(false);
+    setConfirmRemove(false);
     if (!response.success) return setError(response.error);
     onSaved();
   }
@@ -447,7 +444,7 @@ function PointBindingEditor({
             type="button"
             disabled={saving || needsReview}
             className="rounded border bg-white px-3 py-2 text-xs text-red-700 transition hover:bg-red-50 active:scale-[0.98] disabled:cursor-wait disabled:opacity-50"
-            onClick={() => void save(true)}
+            onClick={() => setConfirmRemove(true)}
           >
             移除此关联
           </button>
@@ -461,6 +458,23 @@ function PointBindingEditor({
           取消
         </button>
       </div>
+      <ConfirmDialog
+        busy={saving}
+        busyLabel="正在移除…"
+        confirmLabel="确认移除关联"
+        onCancel={() => {
+          if (!saving) setConfirmRemove(false);
+        }}
+        onConfirm={() => void save(true)}
+        open={confirmRemove}
+        title="移除知识点关联"
+        tone="danger"
+      >
+        <p>
+          确认移除“{question.title}”与“{point.name}
+          ”的关联？其他知识点关联将保留。
+        </p>
+      </ConfirmDialog>
     </div>
   );
 }

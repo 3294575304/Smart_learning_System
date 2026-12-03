@@ -61,6 +61,7 @@ export const courseAnnouncementListQuerySchema = z
     courseId: courseIdSchema,
     classroomId: classroomIdSchema.optional(),
     status: z.nativeEnum(AnnouncementStatus).optional(),
+    keyword: z.string().trim().max(100).optional(),
     page: z.coerce.number().int().min(1).default(1),
     pageSize: z.coerce.number().int().min(1).max(50).default(20),
   })

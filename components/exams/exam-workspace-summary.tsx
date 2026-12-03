@@ -1,3 +1,4 @@
+import Link from "next/link";
 import {
   BarChart3,
   CalendarClock,
@@ -161,14 +162,15 @@ export function ExamWorkspaceSummary({
                     aria-label={`${assignment.classroom.name}的考试功能`}
                   >
                     {destinations.map(({ label, href, icon: Icon }) => (
-                      <a
+                      <Link
+                        prefetch={false}
                         key={label}
                         href={examWorkspaceHref(href, listContext)}
                         className="tt-btn-line shrink-0"
                       >
                         <Icon aria-hidden="true" className="size-3.5" />
                         <span>{label}</span>
-                      </a>
+                      </Link>
                     ))}
                   </nav>
                 </li>

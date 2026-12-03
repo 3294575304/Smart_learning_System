@@ -904,7 +904,12 @@ export async function getTeacherStudentLearnerProfile(
 export async function listTeacherCourseLearnerProfiles(
   teacherId: string,
   courseId: string,
-  options: { classroomId?: string; page?: number } = {},
+  options: {
+    classroomId?: string;
+    page?: number;
+    keyword?: string;
+    evidenceState?: string;
+  } = {},
 ) {
   const course = await assertTeacherAccess(teacherId, courseId);
   const classrooms = await prisma.classroom.findMany({
@@ -940,10 +945,110 @@ export async function listTeacherCourseLearnerProfiles(
       },
     },
   });
+  const keyword = options.keyword?.trim().toLocaleLowerCase() ?? "";
+  const evidenceStateFilter =
+    options.evidenceState === "NO_EVIDENCE" ||
+    options.evidenceState === "INSUFFICIENT_EVIDENCE" ||
+    options.evidenceState === "CONCLUSIVE"
+      ? options.evidenceState
+      : "";
   const unique = [
     ...new Map(memberships.map((item) => [item.studentId, item])).values(),
-  ];
+  ].filter((item) => {
+    if (!keyword) return true;
+    const displayName = (
+      item.student.profile?.displayName ??
+      item.student.email ??
+      ""
+    ).toLocaleLowerCase();
+    const studentNo = (
+      item.student.profile?.studentNo ?? ""
+    ).toLocaleLowerCase();
+    return displayName.includes(keyword) || studentNo.includes(keyword);
+  });
+
   const pageSize = 12;
+  if (evidenceStateFilter) {
+    const allStudentIds = unique.map((item) => item.studentId);
+    const allSnapshots = allStudentIds.length
+      ? await prisma.learnerProfileSnapshot.findMany({
+          where: {
+            courseId,
+            studentId: { in: allStudentIds },
+            calculationRuleVersion: LEARNER_PROFILE_RULE_VERSION,
+          },
+          orderBy: [{ studentId: "asc" }, { revisionNumber: "desc" }],
+          distinct: ["studentId"],
+          select: {
+            id: true,
+            studentId: true,
+            revisionNumber: true,
+            createdAt: true,
+            summary: true,
+            objectiveMasteryDimension: true,
+          },
+        })
+      : [];
+    const snapshotMap = new Map(
+      allSnapshots.map((snapshot) => [snapshot.studentId, snapshot]),
+    );
+    const matchedItems = [];
+    for (const membership of unique) {
+      let profile = snapshotMap.get(membership.studentId);
+      if (!profile) {
+        const snapshotId = await resolveSnapshot(
+          membership.studentId,
+          courseId,
+        );
+        profile = await prisma.learnerProfileSnapshot.findUniqueOrThrow({
+          where: { id: snapshotId },
+          select: {
+            id: true,
+            studentId: true,
+            revisionNumber: true,
+            createdAt: true,
+            summary: true,
+            objectiveMasteryDimension: true,
+          },
+        });
+      }
+      const objective = profile.objectiveMasteryDimension as {
+        evidenceState: string;
+        conclusiveAverageMastery: number | null;
+        conclusiveConceptCount: number;
+      };
+      if (objective.evidenceState !== evidenceStateFilter) continue;
+      matchedItems.push({
+        student: {
+          id: membership.studentId,
+          displayName:
+            membership.student.profile?.displayName ?? membership.student.email,
+          studentNo: membership.student.profile?.studentNo ?? null,
+        },
+        snapshotId: profile.id,
+        revisionNumber: profile.revisionNumber,
+        generatedAt: profile.createdAt,
+        summary: profile.summary,
+        evidenceState: objective.evidenceState,
+        conclusiveAverageMastery: objective.conclusiveAverageMastery,
+        conclusiveConceptCount: objective.conclusiveConceptCount,
+      });
+    }
+    const totalPages = Math.max(1, Math.ceil(matchedItems.length / pageSize));
+    const page = Math.min(totalPages, Math.max(1, options.page ?? 1));
+    return {
+      course,
+      items: matchedItems.slice((page - 1) * pageSize, page * pageSize),
+      classrooms,
+      pagination: {
+        page,
+        pageSize,
+        total: matchedItems.length,
+        totalPages,
+      },
+    };
+  }
+
   const totalPages = Math.max(1, Math.ceil(unique.length / pageSize));
   const page = Math.min(totalPages, Math.max(1, options.page ?? 1));
   const pageMemberships = unique.slice((page - 1) * pageSize, page * pageSize);

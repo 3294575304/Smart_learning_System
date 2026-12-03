@@ -50,9 +50,6 @@ test("课程建班内的名单导入锁定目标班级并允许稍后补导", ()
   const markup = renderToStaticMarkup(
     React.createElement(CourseRosterImportWizard, {
       courseId: "course-1",
-      courseName: "Python",
-      courseNo: "PY",
-      term: "2026-2027-1",
       initialClassroomId: "classroom-1",
       lockedClassroomId: "classroom-1",
       linkedClassrooms: [

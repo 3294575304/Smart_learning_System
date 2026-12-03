@@ -14,6 +14,7 @@ export function TeacherAssignmentNav({
   listContext,
   hint,
   label,
+  localExamReview = false,
 }: {
   assignmentId: string;
   active: "content" | "submissions" | "results" | "monitor";
@@ -22,10 +23,9 @@ export function TeacherAssignmentNav({
   listContext?: string;
   hint?: ReactNode;
   label?: string;
+  localExamReview?: boolean;
 }) {
   const base = teacherAssessmentHref(assignmentId, examSessionId);
-  // Match the exam classroom entry: use browser navigation for all exam tabs.
-  const TabLink = examSessionId ? "a" : Link;
   return (
     <div className="tt-underline-nav-row flex min-h-10 flex-wrap items-center justify-between gap-3">
       <nav
@@ -50,14 +50,20 @@ export function TeacherAssignmentNav({
               ]
             : []),
         ].map(([key, itemLabel, href]) => (
-          <TabLink
+          <Link
+            prefetch={false}
+            data-local-navigation={
+              localExamReview && (key === "submissions" || key === "results")
+                ? true
+                : undefined
+            }
             key={key}
             href={examWorkspaceHref(href, listContext)}
             aria-current={key === active ? "page" : undefined}
             className="tt-seg-tab focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
           >
             {itemLabel}
-          </TabLink>
+          </Link>
         ))}
       </nav>
       {hint ? <p className="text-xs leading-5 text-slate-500">{hint}</p> : null}

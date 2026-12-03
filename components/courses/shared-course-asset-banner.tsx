@@ -10,7 +10,7 @@ import {
   LoaderCircle,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import React, { useState } from "react";
 
 import { requestApi } from "@/components/courses/request-api";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -27,6 +27,7 @@ type SharedAssetBannerProps =
       asset: SharedSyllabusSummary;
       hasExistingLocalContent?: boolean;
       blockedReason?: string | null;
+      variant?: "banner" | "inline";
       onImported?: () => void | Promise<void>;
     }
   | {
@@ -35,6 +36,7 @@ type SharedAssetBannerProps =
       asset: SharedAssessmentSummary;
       hasExistingLocalContent?: boolean;
       blockedReason?: string | null;
+      variant?: "banner" | "inline";
       onImported?: () => void | Promise<void>;
     }
   | {
@@ -43,6 +45,7 @@ type SharedAssetBannerProps =
       asset: SharedKnowledgeGraphSummary;
       hasExistingLocalContent?: boolean;
       blockedReason?: string | null;
+      variant?: "banner" | "inline";
       onImported?: () => void | Promise<void>;
     };
 
@@ -54,6 +57,7 @@ export function SharedCourseAssetBanner(props: SharedAssetBannerProps) {
   const [success, setSuccess] = useState<string | null>(null);
 
   const isBlocked = Boolean(props.blockedReason);
+  const isInline = props.variant === "inline";
 
   const meta =
     props.assetType === "syllabus"
@@ -136,6 +140,77 @@ export function SharedCourseAssetBanner(props: SharedAssetBannerProps) {
       return;
     }
     void executeImport();
+  }
+
+  if (isInline) {
+    const inlineButtonLabel = props.hasExistingLocalContent
+      ? `同步 v${props.asset.versionNumber} 草稿`
+      : meta.buttonLabel;
+    const inlineSummary = props.hasExistingLocalContent
+      ? `同校共享${props.assetType === "syllabus" ? "大纲" : props.assetType === "assessment" ? "考核方案" : "知识图谱"}已更新至 v${props.asset.versionNumber}（${props.asset.teacherName} · ${props.asset.sourceTerm}），可按需同步新版草稿。`
+      : `${meta.title}，可一键载入为本课待审核草稿。`;
+
+    return (
+      <div
+        aria-label={meta.badge}
+        className="mt-3 space-y-2 rounded-[8px] border border-amber-200/90 bg-amber-50/75 px-3 py-2.5 text-xs text-amber-950"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex min-w-0 items-center gap-2">
+            <Icon
+              aria-hidden="true"
+              className="size-3.5 shrink-0 text-amber-700"
+            />
+            <span className="leading-5">{inlineSummary}</span>
+          </div>
+          <button
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-[7px] border border-amber-300 bg-white px-2.5 py-1 text-xs font-semibold text-amber-900 transition-colors hover:bg-amber-100/70 disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={busy || isBlocked}
+            onClick={handleActionClick}
+            type="button"
+          >
+            {busy ? (
+              <LoaderCircle className="size-3.5 animate-spin" />
+            ) : (
+              <DownloadCloud className="size-3.5" />
+            )}
+            {busy ? "载入中..." : inlineButtonLabel}
+          </button>
+        </div>
+
+        {error ? (
+          <div
+            className="flex items-start gap-2 rounded-[6px] border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs text-rose-700"
+            role="alert"
+          >
+            <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
+            <span>{error}</span>
+          </div>
+        ) : null}
+
+        {success ? (
+          <div
+            className="flex items-start gap-2 rounded-[6px] border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs text-emerald-800"
+            role="status"
+          >
+            <CheckCircle2 className="mt-0.5 size-3.5 shrink-0" />
+            <span>{success}</span>
+          </div>
+        ) : null}
+
+        <ConfirmDialog
+          busy={busy}
+          busyLabel="载入中..."
+          confirmLabel="确认载入草稿"
+          onCancel={() => setConfirmOpen(false)}
+          onConfirm={() => void executeImport()}
+          open={confirmOpen}
+          title={meta.confirmTitle}
+        >
+          <p>{meta.confirmDescription}</p>
+        </ConfirmDialog>
+      </div>
+    );
   }
 
   return (

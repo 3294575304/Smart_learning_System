@@ -215,6 +215,7 @@ export default async function TeacherCourseDetailPage({
             classrooms={activeClassrooms}
             courseId={course.id}
             initialClassroomId={requestedClassroomId}
+            totalStudentCount={setupProgress.activeStudentCount}
           />
         </>
       )}
