@@ -4,11 +4,18 @@
   [string]$SshKeyPath = "",
   [string]$KnownHostsPath = (Join-Path $HOME ".ssh\codex_sandbox_known_hosts_20260808"),
   [switch]$SkipBuild,
+  [switch]$SkipSandbox,
+  [switch]$EnableSandbox,
   [switch]$Dev
 )
 
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
+
+if ($SkipSandbox -and $EnableSandbox) {
+  throw "Specify either -SkipSandbox or -EnableSandbox, not both."
+}
+$SkipSandbox = $SkipSandbox -or -not $EnableSandbox
 
 if ([string]::IsNullOrWhiteSpace($SshKeyPath)) {
   $materialSuffix = -join @([char]0x6750, [char]0x6599)
@@ -56,15 +63,21 @@ function Test-LocalAppPort {
   }
 }
 
-foreach ($path in @($RepoRoot, $SshKeyPath, $KnownHostsPath)) {
-  if (-not (Test-Path -LiteralPath $path)) {
-    throw "Required path does not exist: $path"
-  }
+if (-not (Test-Path -LiteralPath $RepoRoot -PathType Container)) {
+  throw "Repository path does not exist: $RepoRoot"
 }
 
 $nodeExecutable = (Get-Command node.exe -ErrorAction Stop).Source
 $npmExecutable = (Get-Command npm.cmd -ErrorAction Stop).Source
-$sshExecutable = (Get-Command ssh.exe -ErrorAction Stop).Source
+$sshExecutable = ""
+if (-not $SkipSandbox) {
+  foreach ($path in @($SshKeyPath, $KnownHostsPath)) {
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+      throw "Required SSH file does not exist: $path"
+    }
+  }
+  $sshExecutable = (Get-Command ssh.exe -ErrorAction Stop).Source
+}
 $powershellExecutable = (Get-Command powershell.exe -ErrorAction Stop).Source
 $runtimeRoot = Join-Path $RepoRoot ".data/local-deployment"
 $logRoot = Join-Path $runtimeRoot "logs"
@@ -100,8 +113,11 @@ if (-not $SkipBuild) {
         throw "Next.js production build failed (exit code $nextBuildExitCode)"
       }
     }
-    & $npmExecutable run build:programming-judge-worker 2>&1 | ForEach-Object { Write-Output ([string]$_) }
-    $judgeWorkerBuildExitCode = $LASTEXITCODE
+    $judgeWorkerBuildExitCode = 0
+    if (-not $SkipSandbox) {
+      & $npmExecutable run build:programming-judge-worker 2>&1 | ForEach-Object { Write-Output ([string]$_) }
+      $judgeWorkerBuildExitCode = $LASTEXITCODE
+    }
     & $npmExecutable run build:background-worker 2>&1 | ForEach-Object { Write-Output ([string]$_) }
     $backgroundWorkerBuildExitCode = $LASTEXITCODE
     $ErrorActionPreference = "Stop"
@@ -135,17 +151,19 @@ if (-not $Dev) {
     throw "Next.js production routes manifest is invalid"
   }
 }
-if (-not (Test-Path -LiteralPath (Join-Path $workerBuildRoot "main.js"))) {
+if (-not $SkipSandbox -and -not (Test-Path -LiteralPath (Join-Path $workerBuildRoot "main.js"))) {
   throw "Programming judge worker build is missing"
 }
 if (-not (Test-Path -LiteralPath (Join-Path $backgroundWorkerBuildRoot "main.js"))) {
   throw "Persistent background worker build is missing"
 }
-[System.IO.File]::WriteAllText(
-  (Join-Path $workerBuildRoot "package.json"),
-  '{"type":"module"}',
-  [System.Text.UTF8Encoding]::new($false)
-)
+if (-not $SkipSandbox) {
+  [System.IO.File]::WriteAllText(
+    (Join-Path $workerBuildRoot "package.json"),
+    '{"type":"module"}',
+    [System.Text.UTF8Encoding]::new($false)
+  )
+}
 
 $existingSecret = ""
 if (Test-Path -LiteralPath $configPath) {
@@ -158,32 +176,40 @@ if (Test-Path -LiteralPath $configPath) {
 }
 $workerSecret = if ($existingSecret.Length -ge 32) { $existingSecret } else { New-RandomSecret }
 
-$ErrorActionPreference = "Continue"
-$executorApiKeyOutput = @(& $sshExecutable `
-  -i $SshKeyPath `
-  -o IdentitiesOnly=yes `
-  -o BatchMode=yes `
-  -o StrictHostKeyChecking=yes `
-  -o "UserKnownHostsFile=$KnownHostsPath" `
-  "root@$SandboxHost" `
-  "sed -n 's/^SANDBOX_EXECUTOR_API_KEY=//p' /etc/zhixue-sandbox-executor.env")
-$sshExitCode = $LASTEXITCODE
-$ErrorActionPreference = "Stop"
-if ($sshExitCode -ne 0) {
-  throw "SSH authentication or remote credential retrieval failed for root@$SandboxHost. Verify that the selected private key is authorized on the remote host."
-}
-$executorApiKey = ($executorApiKeyOutput -join "`n").Trim()
-if ($executorApiKey.Length -lt 32) {
-  throw "Unable to retrieve the remote executor credential"
+$executorApiKey = ""
+if (-not $SkipSandbox) {
+  $ErrorActionPreference = "Continue"
+  $executorApiKeyOutput = @(& $sshExecutable `
+    -i $SshKeyPath `
+    -o IdentitiesOnly=yes `
+    -o BatchMode=yes `
+    -o StrictHostKeyChecking=yes `
+    -o "UserKnownHostsFile=$KnownHostsPath" `
+    "root@$SandboxHost" `
+    "sed -n 's/^SANDBOX_EXECUTOR_API_KEY=//p' /etc/zhixue-sandbox-executor.env")
+  $sshExitCode = $LASTEXITCODE
+  $ErrorActionPreference = "Stop"
+  if ($sshExitCode -ne 0) {
+    throw "SSH authentication or remote credential retrieval failed for root@$SandboxHost. Verify that the selected private key is authorized on the remote host."
+  }
+  $executorApiKey = ($executorApiKeyOutput -join "`n").Trim()
+  if ($executorApiKey.Length -lt 32) {
+    throw "Unable to retrieve the remote executor credential"
+  }
 }
 
-$taskDefinitions = @(
+$allTaskDefinitions = @(
   @{ Name = "Zhixue-SSH-Tunnel"; Script = "run-tunnel.ps1" },
   @{ Name = "Zhixue-Next"; Script = "run-next.ps1" },
   @{ Name = "Zhixue-Judge-Worker"; Script = "run-worker.ps1" },
   @{ Name = "Zhixue-Background-Worker"; Script = "run-background-worker.ps1" }
 )
-foreach ($definition in $taskDefinitions) {
+$taskDefinitions = if ($SkipSandbox) {
+  @($allTaskDefinitions | Where-Object { $_.Name -notin @("Zhixue-SSH-Tunnel", "Zhixue-Judge-Worker") })
+} else {
+  $allTaskDefinitions
+}
+foreach ($definition in $allTaskDefinitions) {
   Stop-ScheduledTask -TaskName $definition.Name -ErrorAction SilentlyContinue
 }
 Start-Sleep -Seconds 1
@@ -235,8 +261,6 @@ $config = [ordered]@{
     NEXT_DIST_DIR = $nextRuntimeDirectory
     BACKGROUND_JOB_WORKER_SECRET = $workerSecret
     APPLICATION_INTERNAL_URL = "http://127.0.0.1:$appPort"
-    SANDBOX_EXECUTOR_URL = "http://127.0.0.1:18788"
-    SANDBOX_EXECUTOR_API_KEY = $executorApiKey
     PROGRAMMING_JUDGE_WORKER_ID = "windows-local-$($env:COMPUTERNAME.ToLowerInvariant())"
     PROGRAMMING_JUDGE_POLL_INTERVAL_MS = "1000"
     PROGRAMMING_JUDGE_LEASE_DURATION_MS = "30000"
@@ -248,6 +272,10 @@ $config = [ordered]@{
     BACKGROUND_LONG_TASK_WORKER_WAKE_PORT = "18789"
     BACKGROUND_LONG_TASK_WORKER_WAKE_URL = "http://127.0.0.1:18789/wake"
   }
+}
+if (-not $SkipSandbox) {
+  $config.environment.SANDBOX_EXECUTOR_URL = "http://127.0.0.1:18788"
+  $config.environment.SANDBOX_EXECUTOR_API_KEY = $executorApiKey
 }
 [System.IO.File]::WriteAllText(
   $configPath,
@@ -306,20 +334,26 @@ foreach ($definition in $taskDefinitions) {
   Register-ScheduledTask -TaskName $definition.Name -InputObject $task -Force | Out-Null
 }
 
-Start-ScheduledTask -TaskName "Zhixue-SSH-Tunnel"
-Wait-LocalPort -Port 18788 -TimeoutSeconds 60
+if (-not $SkipSandbox) {
+  Start-ScheduledTask -TaskName "Zhixue-SSH-Tunnel"
+  Wait-LocalPort -Port 18788 -TimeoutSeconds 60
+}
 Start-ScheduledTask -TaskName "Zhixue-Next"
 Wait-LocalPort -Port $appPort -TimeoutSeconds 60
-Start-ScheduledTask -TaskName "Zhixue-Judge-Worker"
+if (-not $SkipSandbox) {
+  Start-ScheduledTask -TaskName "Zhixue-Judge-Worker"
+}
 Start-ScheduledTask -TaskName "Zhixue-Background-Worker"
 Wait-LocalPort -Port 18789 -TimeoutSeconds 45
 Start-Sleep -Seconds 2
 
-$health = Invoke-RestMethod -Uri "http://127.0.0.1:18788/health" -Headers @{
-  Authorization = "Bearer $executorApiKey"
-} -TimeoutSec 10
-if ($health.status -ne "ok") {
-  throw "Remote executor health check failed"
+if (-not $SkipSandbox) {
+  $health = Invoke-RestMethod -Uri "http://127.0.0.1:18788/health" -Headers @{
+    Authorization = "Bearer $executorApiKey"
+  } -TimeoutSec 10
+  if ($health.status -ne "ok") {
+    throw "Remote executor health check failed"
+  }
 }
 
 $appTimeoutSeconds = if ($Dev) { 120 } else { 15 }

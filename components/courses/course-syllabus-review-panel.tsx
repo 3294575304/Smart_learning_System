@@ -826,9 +826,6 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
           <h2 className="text-base font-semibold text-slate-900">
             二、教学大纲解析与审核
           </h2>
-          <p className="text-muted-foreground mt-1 text-xs">
-            AI 解析结果需由教师审核并显式发布，发布不会生成知识图谱。
-          </p>
         </div>
         <StatusBadge tone={statusTone}>
           {noSyllabusYet ? "等待上传文件" : badgeLabel}

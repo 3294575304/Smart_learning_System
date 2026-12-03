@@ -65,6 +65,11 @@ function numberOrNull(value: string): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+function thresholdRatioToPercent(value: string): number | null {
+  const ratio = numberOrNull(value);
+  return ratio === null ? null : ratio * 100;
+}
+
 export function AssessmentSchemeWorkspace({ courseId }: { courseId: string }) {
   const router = useRouter();
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
@@ -461,18 +466,27 @@ export function AssessmentSchemeWorkspace({ courseId }: { courseId: string }) {
                       </p>
                     </div>
                     <label className="text-xs font-medium text-slate-700">
-                      达成阈值（百分制）
+                      达成阈值（0–1）
                       <input
                         className="border-input mt-1 w-full rounded-[8px] border bg-white px-3 py-2 text-sm text-slate-900"
                         inputMode="decimal"
-                        placeholder="例如：60"
-                        value={outcome.attainmentThreshold ?? ""}
+                        type="number"
+                        min={0}
+                        max={1}
+                        step="0.0001"
+                        placeholder="例如：0.6"
+                        value={
+                          outcome.attainmentThreshold === null
+                            ? ""
+                            : String(outcome.attainmentThreshold / 100)
+                        }
                         onKeyDown={(event) =>
                           completePlaceholderExampleOnTab(event, (example) => {
                             mutateStructure((draft) => {
                               draft.outcomes[
                                 outcomeIndex
-                              ]!.attainmentThreshold = numberOrNull(example);
+                              ]!.attainmentThreshold =
+                                thresholdRatioToPercent(example);
                               draft.thresholdConfirmed = false;
                             });
                           })
@@ -480,7 +494,7 @@ export function AssessmentSchemeWorkspace({ courseId }: { courseId: string }) {
                         onChange={(event) => {
                           mutateStructure((draft) => {
                             draft.outcomes[outcomeIndex]!.attainmentThreshold =
-                              numberOrNull(event.target.value);
+                              thresholdRatioToPercent(event.target.value);
                             draft.thresholdConfirmed = false;
                           });
                         }}
