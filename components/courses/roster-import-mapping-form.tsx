@@ -95,12 +95,12 @@ export function RosterImportMappingForm({
                   htmlFor={`roster-mapping-${field}`}
                 >
                   {studentImportFieldLabels[field]}
-                  <FieldRequirement optional={!required} />
+                  <FieldRequirement />
                 </label>
                 <div>
                   <select
                     {...register(field)}
-                    required={required}
+                    required
                     aria-invalid={errors[field] ? true : undefined}
                     className="border-input focus:ring-ring w-full rounded-md border bg-white px-3 py-2 text-sm outline-none focus:ring-2"
                     id={`roster-mapping-${field}`}
