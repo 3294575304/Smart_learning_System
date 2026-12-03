@@ -9,6 +9,7 @@ import { ResourceNotFoundError } from "@/services/auth/policy";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import { courseIdSchema } from "@/services/courses/schemas";
 import { getTeacherCourseSetupProgress } from "@/services/courses/setup-service";
+import { getCourseSharedBaselineSummary } from "@/services/courses/shared-baseline";
 
 export default async function AssessmentSchemePage({
   params,
@@ -19,11 +20,12 @@ export default async function AssessmentSchemePage({
   const courseId = courseIdSchema.safeParse((await params).courseId);
   if (!courseId.success) notFound();
   let setupProgress;
+  let sharedBaseline;
   try {
-    setupProgress = await getTeacherCourseSetupProgress(
-      teacher.id,
-      courseId.data,
-    );
+    [setupProgress, sharedBaseline] = await Promise.all([
+      getTeacherCourseSetupProgress(teacher.id, courseId.data),
+      getCourseSharedBaselineSummary(teacher.id, courseId.data),
+    ]);
   } catch (error: unknown) {
     if (error instanceof ResourceNotFoundError) notFound();
     throw error;
@@ -44,7 +46,10 @@ export default async function AssessmentSchemePage({
         currentStepId="assessment"
         progress={setupProgress}
       />
-      <AssessmentSchemeWorkspace courseId={courseId.data} />
+      <AssessmentSchemeWorkspace
+        courseId={courseId.data}
+        sharedAssessment={sharedBaseline?.assessment ?? null}
+      />
     </section>
   );
 }

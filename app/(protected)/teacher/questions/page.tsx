@@ -72,17 +72,26 @@ export default async function QuestionsPage({
   const batchCandidates = questions.items.filter(
     (item) => item.canReclassifyCourseObjective,
   );
-  const hasFilters = Boolean(
+  const hasFacetFilters = Boolean(
     query.keyword ||
-    query.categoryId ||
     query.type ||
     query.status ||
-    query.courseId ||
     query.knowledgePointId ||
     query.courseConceptId ||
     query.defaultObjectiveKind ||
     query.objectiveCode,
   );
+  const hasScopeFilters = Boolean(query.courseId || query.categoryId);
+  const hasFilters = hasFacetFilters || hasScopeFilters;
+  const selectedCourseOption = query.courseId
+    ? (courseOptions.find((course) => course.id === query.courseId) ?? null)
+    : null;
+  const selectedCategoryOption = query.categoryId
+    ? (categories.find((category) => category.id === query.categoryId) ?? null)
+    : null;
+  const scopeLabel = !hasFacetFilters
+    ? (selectedCourseOption?.name ?? selectedCategoryOption?.name ?? null)
+    : null;
   const showFilters = hasFilters || questions.pagination.total > 0;
   const showObjectiveAppend = Boolean(
     query.courseId && questions.objectiveScope && questions.items.length > 0,
@@ -174,6 +183,7 @@ export default async function QuestionsPage({
         items={questions.items}
         courseId={query.courseId}
         hasFilters={hasFilters}
+        scopeLabel={scopeLabel}
         total={questions.pagination.total}
         page={questions.pagination.page}
         totalPages={questions.pagination.totalPages}

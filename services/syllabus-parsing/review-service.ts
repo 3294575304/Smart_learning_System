@@ -10,6 +10,11 @@ import { prisma } from "@/lib/prisma";
 import { ResourceNotFoundError } from "@/services/auth/policy";
 import { writeGovernanceAuditLog } from "@/services/audit/repository";
 import type { AuditRequestContext } from "@/services/audit/types";
+import {
+  propagatePublishedSyllabusToSameSchoolCourses,
+  upsertCategorySharedBaseline,
+} from "@/services/courses/shared-baseline";
+import { canonicalJsonContentEqual } from "@/services/courses/shared-baseline-helpers";
 import { SyllabusParseOperationError } from "@/services/syllabus-parsing/errors";
 import { SYLLABUS_PARSER_VERSION } from "@/services/syllabus-parsing/constants";
 import {
@@ -502,7 +507,10 @@ async function publishTransaction(
             context,
           });
         }
-        return publishedView(existing, currentSyllabus.id);
+        return {
+          view: publishedView(existing, currentSyllabus.id),
+          shouldPropagateShared: false,
+        };
       }
       const reviewStructure = storedSyllabusParseOutputSchema.safeParse(
         review.structureJson,
@@ -522,6 +530,16 @@ async function publishTransaction(
           orderBy: [{ versionNumber: "desc" }, { publishedAt: "desc" }],
           select: { versionNumber: true },
         });
+      const sharedSource = draft.sharedFromStructureId
+        ? await transaction.publishedSyllabusStructure.findUnique({
+            where: { id: draft.sharedFromStructureId },
+            select: { id: true, structureJson: true },
+          })
+        : null;
+      const isUnchangedSharedConfirmation = Boolean(
+        sharedSource &&
+        canonicalJsonContentEqual(parsed.data, sharedSource.structureJson),
+      );
       const published = await transaction.publishedSyllabusStructure.create({
         data: {
           courseId,
@@ -529,6 +547,7 @@ async function publishTransaction(
           parseDraftId: draft.id,
           reviewRevisionId: review.id,
           publishedById: teacherId,
+          sharedFromStructureId: draft.sharedFromStructureId,
           versionNumber: (latestPublished?.versionNumber ?? 0) + 1,
           structureJson: jsonValue(parsed.data),
         },
@@ -540,6 +559,15 @@ async function publishTransaction(
         where: { id: courseId },
         data: { currentPublishedSyllabusStructureId: published.id },
       });
+      if (!isUnchangedSharedConfirmation) {
+        await upsertCategorySharedBaseline(transaction, {
+          courseId,
+          actorId: teacherId,
+          assetType: "syllabus",
+          assetId: published.id,
+          updatedAt: published.publishedAt,
+        });
+      }
       await writeGovernanceAuditLog(transaction, {
         actorId: teacherId,
         action: AuditAction.SYLLABUS_STRUCTURE_PUBLISHED,
@@ -558,10 +586,14 @@ async function publishTransaction(
           parseDraftId: draft.id,
           reviewRevisionId: review.id,
           versionNumber: published.versionNumber,
+          sharedFromStructureId: draft.sharedFromStructureId,
         },
         context,
       });
-      return publishedView(published, currentSyllabus.id);
+      return {
+        view: publishedView(published, currentSyllabus.id),
+        shouldPropagateShared: !isUnchangedSharedConfirmation,
+      };
     },
     { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
   );
@@ -576,13 +608,26 @@ export async function publishTeacherSyllabusReview(
 ) {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      return await publishTransaction(
+      const result = await publishTransaction(
         teacherId,
         courseId,
         draftId,
         reviewRevisionId,
         context,
       );
+      if (result.shouldPropagateShared) {
+        try {
+          await propagatePublishedSyllabusToSameSchoolCourses({
+            sourceCourseId: courseId,
+            sourceStructureId: result.view.id,
+            actorId: teacherId,
+            context,
+          });
+        } catch (error) {
+          console.error("[shared-syllabus-propagate-failed]", error);
+        }
+      }
+      return result.view;
     } catch (error: unknown) {
       if (
         attempt === 0 &&

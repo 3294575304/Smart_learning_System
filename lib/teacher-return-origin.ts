@@ -2,12 +2,13 @@ const SAFE_CUID_PATTERN = /^c[a-z0-9]{8,40}$/i;
 
 export type TeacherReturnOriginInput =
   | { type: "workbench"; courseId?: string | null }
+  | { type: "courses" }
   | { type: "course"; courseId: string; classroomId?: string | null }
   | { type: "classroom"; classroomId: string }
   | { type: "classrooms" };
 
 export interface ResolvedTeacherReturnOrigin {
-  type: "workbench" | "course" | "classroom" | "classrooms";
+  type: "workbench" | "courses" | "course" | "classroom" | "classrooms";
   href: string;
   label: string;
 }
@@ -69,6 +70,13 @@ export function resolveTeacherReturnOrigin(
         ? `/teacher?courseId=${encodeURIComponent(courseId)}`
         : "/teacher",
       label: "返回工作台",
+    };
+  }
+  if (from === "courses") {
+    return {
+      type: "courses",
+      href: "/teacher/courses",
+      label: "返回我的课程",
     };
   }
   if (from === "course") {

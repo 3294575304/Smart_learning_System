@@ -102,6 +102,7 @@ async function requireTeacherClassroom(
   id: string;
   joinCode: string;
   status: ClassroomStatus;
+  course: { status: CourseStatus } | null;
 }> {
   const classroom = await prisma.classroom.findFirst({
     where: {
@@ -109,7 +110,12 @@ async function requireTeacherClassroom(
       teacherId,
       status: { not: ClassroomStatus.ARCHIVED },
     },
-    select: { id: true, joinCode: true, status: true },
+    select: {
+      id: true,
+      joinCode: true,
+      status: true,
+      course: { select: { status: true } },
+    },
   });
 
   if (!classroom) {
@@ -387,10 +393,10 @@ export async function listTeacherBindableCourses(
   });
 }
 
-const COURSE_CHANGE_LOCK_REASON =
+export const COURSE_CHANGE_LOCK_REASON =
   "该班级已产生作业、名单导入、出勤、成绩或学情等课程数据，为保障历史数据归属一致，不能更改或解除已关联课程。";
 
-async function hasCourseBoundClassroomActivity(
+export async function hasCourseBoundClassroomActivity(
   client: Prisma.TransactionClient | typeof prisma,
   classroomId: string,
 ): Promise<boolean> {
@@ -552,6 +558,8 @@ export async function getTeacherClassroom(
   let courseLockReason: string | null = null;
   if (classroom.status !== ClassroomStatus.ACTIVE) {
     courseLockReason = "仅授课中的班级可以关联或调整课程。";
+  } else if (classroom.course?.status === CourseStatus.ARCHIVED) {
+    courseLockReason = "原关联课程已归档，如需开展新教学请新建班级。";
   } else if (!classroom.course) {
     canChangeCourse = true;
   } else {
@@ -699,6 +707,7 @@ export async function updateClassroom(
         name: true,
         status: true,
         courseId: true,
+        course: { select: { status: true } },
       },
     });
     if (!existing) {
@@ -714,6 +723,12 @@ export async function updateClassroom(
       if (existing.status !== ClassroomStatus.ACTIVE) {
         throw new ClassroomOperationError(
           "仅授课中的班级可以关联或调整课程",
+          409,
+        );
+      }
+      if (existing.course?.status === CourseStatus.ARCHIVED) {
+        throw new ClassroomOperationError(
+          "原关联课程已归档，不能再更改课程关联",
           409,
         );
       }
@@ -830,7 +845,10 @@ export async function regenerateClassroomJoinCode(
   const classroom = await requireTeacherClassroom(teacherId, classroomId);
 
   if (classroom.status !== ClassroomStatus.ACTIVE) {
-    throw new ClassroomOperationError("已关闭的班级不能重新生成邀请码");
+    throw new ClassroomOperationError("已结课或已关闭的班级不能重新生成邀请码");
+  }
+  if (classroom.course?.status === CourseStatus.ARCHIVED) {
+    throw new ClassroomOperationError("所属课程已归档，不能重新生成邀请码");
   }
 
   for (let attempt = 0; attempt < INVITE_CODE_ATTEMPTS; attempt += 1) {
@@ -927,9 +945,12 @@ export async function removeClassroomStudent(
   membershipId: string,
 ): Promise<{ membershipId: string }> {
   const classroom = await requireTeacherClassroom(teacherId, classroomId);
-  if (classroom.status !== ClassroomStatus.ACTIVE)
+  if (
+    classroom.status !== ClassroomStatus.ACTIVE ||
+    classroom.course?.status === CourseStatus.ARCHIVED
+  )
     throw new ClassroomOperationError(
-      "已结课或已关闭的班级保留历史名单，不能移除成员",
+      "已结课、已关闭或原课程已归档的班级保留历史名单，不能移除成员",
     );
   const result = await prisma.classMembership.updateMany({
     where: {
@@ -996,6 +1017,7 @@ export async function joinClassroom(
         id: true,
         status: true,
         joinCodeExpiresAt: true,
+        course: { select: { status: true } },
       },
     });
 
@@ -1006,10 +1028,18 @@ export async function joinClassroom(
     await transaction.$queryRaw`SELECT id FROM "Classroom" WHERE id = ${classroom.id} FOR SHARE`;
     classroom = await transaction.classroom.findUnique({
       where: { joinCode },
-      select: { id: true, status: true, joinCodeExpiresAt: true },
+      select: {
+        id: true,
+        status: true,
+        joinCodeExpiresAt: true,
+        course: { select: { status: true } },
+      },
     });
     if (!classroom) throw new ResourceNotFoundError("邀请码无效");
     assertClassroomCanAcceptStudents(classroom);
+    if (classroom.course?.status === CourseStatus.ARCHIVED) {
+      throw new ClassroomOperationError("所属课程已归档，班级已停止新学生加入");
+    }
     await assertSchoolMembership(classroom.id, studentId, transaction);
     const existing = await transaction.classMembership.findUnique({
       where: {
@@ -1067,7 +1097,13 @@ export async function leaveClassroom(
     select: {
       id: true,
       status: true,
-      classroom: { select: { allowStudentLeave: true, status: true } },
+      classroom: {
+        select: {
+          allowStudentLeave: true,
+          status: true,
+          course: { select: { status: true } },
+        },
+      },
     },
   });
 
@@ -1075,9 +1111,12 @@ export async function leaveClassroom(
     throw new ResourceNotFoundError("班级不存在");
   }
 
-  if (membership.classroom.status !== ClassroomStatus.ACTIVE)
+  if (
+    membership.classroom.status !== ClassroomStatus.ACTIVE ||
+    membership.classroom.course?.status === CourseStatus.ARCHIVED
+  )
     throw new ClassroomOperationError(
-      "已结课或已关闭的班级保留历史名单，不能主动退出",
+      "已结课、已关闭或原课程已归档的班级保留历史名单，不能主动退出",
     );
   assertStudentCanLeave({
     membershipStatus: membership.status,

@@ -2,6 +2,7 @@ import { AssignmentRevokedError } from "./errors";
 import {
   AssignmentStatus,
   ClassroomStatus,
+  CourseStatus,
   MembershipStatus,
   QuestionStatus,
 } from "@prisma/client";
@@ -14,13 +15,22 @@ import { AssignmentOperationError } from "@/services/assignments/errors";
 
 export function assertTeacherOwnsClassroom(
   teacherId: string,
-  classroom: { teacherId: string; status: ClassroomStatus } | null,
+  classroom: {
+    teacherId: string;
+    status: ClassroomStatus;
+    course?: { status?: CourseStatus } | null;
+  } | null,
 ): void {
   if (!classroom || classroom.teacherId !== teacherId) {
     throw new ResourceNotFoundError("班级不存在");
   }
   if (classroom.status !== ClassroomStatus.ACTIVE) {
     throw new AssignmentOperationError("只能向有效班级发布作业");
+  }
+  if (classroom.course?.status === CourseStatus.ARCHIVED) {
+    throw new AssignmentOperationError(
+      "所属课程已归档，不能向该班级创建或发布作业",
+    );
   }
 }
 
@@ -70,7 +80,10 @@ export function assertAssignmentAcceptsWork(
     status: AssignmentStatus;
     publishedAt: Date | null;
     dueAt: Date | null;
-    classroom?: { status: ClassroomStatus };
+    classroom?: {
+      status: ClassroomStatus;
+      course?: { status?: CourseStatus } | null;
+    };
   },
   now: Date,
 ): void {
@@ -80,6 +93,11 @@ export function assertAssignmentAcceptsWork(
   ) {
     throw new AssignmentOperationError(
       "班级已结课或已关闭，不能继续作答；已提交记录和成绩仍可查看",
+    );
+  }
+  if (assignment.classroom?.course?.status === CourseStatus.ARCHIVED) {
+    throw new AssignmentOperationError(
+      "原关联课程已归档，不能继续作答；已提交记录和成绩仍可查看",
     );
   }
   assertAssignmentIsVisible(assignment, now);

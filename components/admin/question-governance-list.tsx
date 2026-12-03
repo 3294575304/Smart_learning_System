@@ -4,7 +4,10 @@ import Link from "next/link";
 import { QuestionGovernanceAction } from "@/components/admin/question-governance-action";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import type { AdminQuestionView } from "@/services/admin/questions/types";
-import { QUESTION_TYPE_LABELS } from "@/services/questions/constants";
+import {
+  formatDefaultObjectiveKind,
+  QUESTION_TYPE_LABELS,
+} from "@/services/questions/constants";
 
 export function QuestionGovernanceList({
   questions,
@@ -49,7 +52,7 @@ export function QuestionGovernanceList({
               </td>
               <td className="px-4 py-3">
                 {QUESTION_TYPE_LABELS[question.type]} ·{" "}
-                {question.defaultObjectiveKind ?? "待分类"}
+                {formatDefaultObjectiveKind(question.defaultObjectiveKind)}
               </td>
               <td className="px-4 py-3">
                 {question.knowledgePoints.map((point) => point.name).join("、")}

@@ -49,6 +49,7 @@ const TYPE_LABELS: Record<NotificationType, string> = {
   CLASSROOM_DISSOLVED: "班级变更",
   COURSE_ANNOUNCEMENT: "课程通知",
   QUALITY_REPORT_RESULT: "教学质量报告",
+  COURSE_SHARED_ASSET_UPDATED: "课程共享更新",
 };
 
 const PRIORITY_LABELS: Record<NotificationPriority, string> = {
@@ -125,6 +126,11 @@ const TYPE_STYLES: Record<
     icon: Megaphone,
     accent: "bg-orange-50 text-orange-600 ring-orange-100",
     pill: "bg-orange-50 text-orange-700 ring-orange-200/70",
+  },
+  COURSE_SHARED_ASSET_UPDATED: {
+    icon: Sparkles,
+    accent: "bg-sky-50 text-sky-700 ring-sky-100",
+    pill: "bg-sky-50 text-sky-800 ring-sky-200/70",
   },
 };
 

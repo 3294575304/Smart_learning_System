@@ -2,6 +2,11 @@ import { QuestionType } from "@prisma/client";
 import { z } from "zod";
 import { AI_PROMPTS } from "@/services/ai/prompt-registry";
 import { maxExamConcepts } from "@/services/exams/concept-selection";
+import {
+  generationObjectiveCodes,
+  maxGenerationConcepts,
+  maxGenerationObjectives,
+} from "./selection";
 
 import { programmingConfigRevisionInputSchema } from "@/services/programming-questions/schemas";
 import {
@@ -12,7 +17,17 @@ import {
 export const AI_QUESTION_JOB_TYPE = "AI_QUESTION_GENERATION";
 export const AI_QUESTION_PROMPT_VERSION =
   AI_PROMPTS.question_generation.version;
-export const AI_QUESTION_RULE_VERSION = "ai-question-review-v2";
+export const AI_QUESTION_RULE_VERSION = "ai-question-review-v3";
+export const legacyQuestionPromptVersion = "ai-question-v2";
+
+const objectiveCode = z.string().trim().min(1).max(50);
+const objectiveCodes = z
+  .array(objectiveCode)
+  .max(
+    maxGenerationObjectives,
+    `最多选择 ${maxGenerationObjectives} 个课程目标`,
+  )
+  .refine((codes) => new Set(codes).size === codes.length, "课程目标不能重复");
 
 export const questionGenerationBatchPathSchema = z.object({
   batchId: z.string().cuid(),
@@ -26,15 +41,18 @@ export const questionGenerationRequestSchema = z
     conceptIds: z.array(z.string().cuid()).max(maxExamConcepts).default([]),
     balancedConcepts: z.boolean().optional(),
     sourceQuestionId: z.string().cuid().nullable().default(null),
-    bloomLevel: z.enum([
-      "REMEMBER",
-      "UNDERSTAND",
-      "APPLY",
-      "ANALYZE",
-      "EVALUATE",
-      "CREATE",
-    ]),
-    objectiveCode: z.string().trim().min(1).max(50).nullable().default(null),
+    bloomLevel: z
+      .enum([
+        "REMEMBER",
+        "UNDERSTAND",
+        "APPLY",
+        "ANALYZE",
+        "EVALUATE",
+        "CREATE",
+      ])
+      .optional(),
+    objectiveCode: objectiveCode.nullable().optional(),
+    objectiveCodes: objectiveCodes.optional(),
     counts: z.record(
       z.nativeEnum(QuestionType),
       z.number().int().min(0).max(10),
@@ -45,7 +63,9 @@ export const questionGenerationRequestSchema = z
   })
   .superRefine((value, ctx) => {
     const conceptLimit =
-      value.mode === "RANGE" && value.balancedConcepts ? maxExamConcepts : 20;
+      value.mode === "RANGE" && value.balancedConcepts
+        ? maxExamConcepts
+        : maxGenerationConcepts;
     if (value.conceptIds.length > conceptLimit)
       ctx.addIssue({
         code: "custom",
@@ -74,25 +94,37 @@ export const questionGenerationRequestSchema = z
         path: ["sourceQuestionId"],
         message: "当前模式不使用原题",
       });
-  });
+  })
+  .transform(({ objectiveCode, objectiveCodes, ...rest }) => ({
+    ...rest,
+    objectiveCodes: [
+      ...generationObjectiveCodes({ objectiveCode, objectiveCodes }),
+    ].sort(),
+  }));
 
 export const generatedQuestionSchema = z.object({
-  question: z.object({
-    title: z.string(),
-    content: z.string(),
-    type: z.nativeEnum(QuestionType),
-    objectiveCode: z.string().trim().min(1).max(50),
-    options: z.array(
-      z.object({
-        label: z.string(),
-        content: z.string(),
-        sortOrder: z.number(),
-      }),
+  question: z
+    .object({
+      title: z.string(),
+      content: z.string(),
+      type: z.nativeEnum(QuestionType),
+      objectiveCode: objectiveCode.optional(),
+      objectiveCodes: objectiveCodes.optional(),
+      options: z.array(
+        z.object({
+          label: z.string(),
+          content: z.string(),
+          sortOrder: z.number(),
+        }),
+      ),
+      answer: questionAnswerSchema,
+      explanation: z.string(),
+      tags: z.array(z.string()).default([]),
+    })
+    .refine(
+      (value) => generationObjectiveCodes(value).length > 0,
+      "请提供课程目标",
     ),
-    answer: questionAnswerSchema,
-    explanation: z.string(),
-    tags: z.array(z.string()).default([]),
-  }),
   programmingConfig: programmingConfigRevisionInputSchema.nullable(),
   sourceIds: z.array(z.string().min(1)).min(1).max(8),
   primaryConceptId: z.string().cuid().nullable(),
@@ -117,9 +149,13 @@ export const questionReviewOutputSchema = z.object({
     .max(10),
 });
 
+export const aiCandidateQuestionSchema = questionUpsertSchema.and(
+  z.object({ objectiveCodes: objectiveCodes.optional() }),
+);
+
 export const editCandidateSchema = z.object({
   expectedRevision: z.number().int().min(1),
-  question: questionUpsertSchema,
+  question: aiCandidateQuestionSchema,
   programmingConfig: programmingConfigRevisionInputSchema.nullable(),
   sourceIds: z.array(z.string().min(1)).min(1).max(8),
 });
@@ -151,6 +187,7 @@ export type QuestionGenerationRequest = z.output<
   typeof questionGenerationRequestSchema
 >;
 export type GeneratedQuestion = z.output<typeof generatedQuestionSchema>;
+export type AICandidateQuestion = z.output<typeof aiCandidateQuestionSchema>;
 
 export interface QuestionGenerationAIInput {
   mode: "RANGE" | "ANALOGY" | "FILE";
@@ -159,7 +196,11 @@ export interface QuestionGenerationAIInput {
   count: number;
   sequence: number;
   objectives: Array<{ code: string; title: string; description: string }>;
-  bloomLevel: string;
+  /** 本题分配的主考查课程目标代码（教师多选课程目标时按题序轮转分配，确保全部覆盖）。 */
+  targetObjectiveCode?: string;
+  /** Historical batches only. */
+  bloomLevel?: string;
+  maxObjectiveCodes?: number;
   optionCount: number | null;
   evidence: Array<{ id: string; locator: string; text: string }>;
   sourceQuestion: { title: string; content: string } | null;

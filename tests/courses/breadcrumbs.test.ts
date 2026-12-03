@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readdirSync } from "node:fs";
+import { relative, sep } from "node:path";
 import test from "node:test";
 
 import { buildBreadcrumbs } from "../../components/dashboard/breadcrumbs";
@@ -41,14 +43,13 @@ test("历史班级面包屑链接带筛选返回班级管理", () => {
 });
 
 test("新建与导入页面保留自己的名称，不被当作资源详情", () => {
-  for (const pathname of [
-    "/teacher/questions/new",
-    "/teacher/assignments/new",
-    "/teacher/courses/new",
-    "/teacher/questions/import",
+  for (const [pathname, label] of [
+    ["/teacher/questions/new", "新建题目"],
+    ["/teacher/assignments/new", "创建作业"],
+    ["/teacher/questions/import", "导入题目"],
   ]) {
     const leaf = buildBreadcrumbs(pathname).at(-1);
-    assert.equal(leaf?.label, pathname.endsWith("/new") ? "新建" : "导入");
+    assert.equal(leaf?.label, label);
     assert.equal(leaf?.linkable, false);
   }
 });
@@ -100,6 +101,89 @@ test("作业提交页可通过动态面包屑返回真实作业详情", () => {
     label: "作业详情",
     linkable: true,
   });
+  assert.equal(breadcrumbs.at(-1)?.label, "提交与批改");
+});
+
+test("考试四个页签同级，个人答卷的上一级保留考试列表筛选", () => {
+  const session = "/teacher/exams/exam-a";
+  const paper = `${session}/classes/assignment-a`;
+  const examList = "status=ENDED&courseId=course-a";
+  for (const [path, label] of [
+    [paper, "查看试卷"],
+    [`${paper}/submissions`, "答卷与批改"],
+    [`${paper}/results`, "成绩统计"],
+    [`${session}/monitor`, "监考与公布"],
+  ]) {
+    const crumbs = buildBreadcrumbs(path, undefined, { examList });
+    assert.deepEqual(
+      crumbs.map((item) => item.label),
+      ["教师工作台", "考试管理", "考试场次", label],
+    );
+    assert.equal(crumbs[1].href, `/teacher/exams?${examList}`);
+    assert.equal(
+      crumbs[2].href,
+      `${session}?examList=${encodeURIComponent(examList)}`,
+    );
+  }
+  const personal = buildBreadcrumbs(`${paper}/submissions/submission-a`);
+  assert.deepEqual(personal.slice(-2), [
+    { href: `${paper}/submissions`, label: "答卷与批改", linkable: true },
+    {
+      href: `${paper}/submissions/submission-a`,
+      label: "个人答卷详情",
+      linkable: false,
+    },
+  ]);
+});
+
+test("学生课程画像返回带原班级与分析范围的课程画像", () => {
+  const crumbs = buildBreadcrumbs(
+    "/teacher/courses/course-a/students/student-a/profile",
+    undefined,
+    {
+      profileScope: {
+        classroomId: "class-a",
+        from: "analytics",
+        section: "knowledge",
+      },
+    },
+  );
+  assert.deepEqual(crumbs.at(-2), {
+    href: "/teacher/courses/course-a/profiles?classroomId=class-a&from=analytics&section=knowledge",
+    label: "课程画像",
+    linkable: true,
+  });
+});
+
+test("教师端所有实际页面的上级面包屑都可点击且存在对应页面", () => {
+  const directory = "app/(protected)/teacher";
+  const routes = readdirSync(directory, {
+    recursive: true,
+    withFileTypes: true,
+  })
+    .filter((entry) => entry.name === "page.tsx")
+    .map((entry) =>
+      [
+        "/teacher",
+        ...relative(directory, entry.parentPath).split(sep).filter(Boolean),
+      ].join("/"),
+    );
+  assert.ok(routes.length > 30);
+  const matchers = routes.map(
+    (route) => new RegExp(`^${route.replace(/\[\w+\]/g, "[^/?#]+")}$`),
+  );
+  for (const route of routes) {
+    const path = route.replace(/\[(\w+)\]/g, "sample-$1");
+    const crumbs = buildBreadcrumbs(path);
+    assert.equal(crumbs.at(-1)?.linkable, false, path);
+    for (const item of crumbs.slice(0, -1)) {
+      assert.ok(item.linkable, `${path} → ${item.label}`);
+      assert.ok(
+        matchers.some((pattern) => pattern.test(item.href.split(/[?#]/, 1)[0])),
+        `${path} → ${item.href}`,
+      );
+    }
+  }
 });
 
 test("从考试管理进入试卷时，导航返回考试列表", () => {

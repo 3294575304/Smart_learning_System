@@ -408,148 +408,182 @@ export function TeacherClassroomList({
           ) : (
             <>
               <div className="grid gap-3.5 md:grid-cols-2 xl:grid-cols-3">
-                {pagedClassrooms.map((classroom) => (
-                  <article
-                    className="bg-card relative flex h-full flex-col overflow-hidden rounded-xl border border-slate-200 p-4 transition-colors hover:border-sky-300"
-                    key={classroom.id}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className={`absolute inset-x-0 top-0 h-[2.5px] ${
-                        classroom.status === "ACTIVE"
-                          ? "bg-sky-600/80"
-                          : classroom.status === "COMPLETED"
-                            ? "bg-emerald-600/70"
-                            : "bg-slate-300"
-                      }`}
-                    />
-
-                    <div className="flex items-start justify-between gap-2.5">
-                      <Link
-                        className="min-w-0 flex-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
-                        href={`/teacher/classrooms/${classroom.id}`}
-                        prefetch={false}
-                      >
-                        <h3 className="truncate font-semibold text-slate-900 hover:text-sky-700">
-                          {classroom.name}
-                        </h3>
-                        <p className="text-muted-foreground mt-1 line-clamp-2 min-h-[2.5rem] text-xs leading-5">
-                          {classroom.description ?? "暂无班级说明"}
-                        </p>
-                      </Link>
-                      <ClassroomStatusBadge status={classroom.status} />
-                    </div>
-
-                    <div className="mt-3 flex flex-wrap items-center gap-2">
-                      {classroom.course &&
-                      classroom.course.status !== "ARCHIVED" ? (
-                        <Link
-                          href={withTeacherReturnOrigin(
-                            `/teacher/courses/${classroom.course.id}`,
-                            { type: "classrooms" },
-                          )}
-                          className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-sky-200/80 bg-sky-50/75 px-2 py-0.5 text-xs font-medium text-sky-800 transition-colors hover:border-sky-300 hover:bg-sky-100/80"
-                          title={`进入课程：${classroom.course.name}`}
-                        >
-                          <BookOpen
-                            aria-hidden="true"
-                            className="size-3 shrink-0"
-                          />
-                          <span className="truncate">
-                            {classroom.course.name}
-                          </span>
-                        </Link>
-                      ) : classroom.course?.status === "ARCHIVED" ? (
-                        <span className="inline-flex max-w-full items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs text-slate-500">
-                          <BookOpen
-                            aria-hidden="true"
-                            className="size-3 shrink-0 text-slate-400"
-                          />
-                          <span className="truncate">
-                            {classroom.course.name}（已归档）
-                          </span>
-                        </span>
-                      ) : (
-                        <>
-                          <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs text-slate-500">
-                            未关联课程
-                          </span>
-                          {classroom.status === "ACTIVE" ? (
-                            <button
-                              type="button"
-                              onClick={() => setBindingTarget(classroom)}
-                              className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 transition-colors hover:border-amber-400 hover:bg-amber-100/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
-                            >
-                              <Link2 aria-hidden="true" className="size-3" />
-                              去关联
-                            </button>
-                          ) : null}
-                        </>
-                      )}
-                    </div>
-
-                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
-                      <span className="inline-flex items-center gap-1.5 tabular-nums">
-                        <Users
-                          aria-hidden="true"
-                          className="size-3.5 text-slate-400"
-                        />
-                        {classroom.studentCount} 名学生
-                      </span>
-                      {classroom.status === "ACTIVE" ? (
-                        <CopyJoinCodeButton
-                          compact
-                          joinCode={classroom.joinCode}
-                        />
-                      ) : (
-                        <span className="text-slate-400">历史记录保留</span>
-                      )}
-                    </div>
-
-                    <div className="mt-auto flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                      <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                        <Link
-                          href={`/teacher/classrooms/${classroom.id}`}
-                          prefetch={false}
-                          className="inline-flex items-center gap-1 rounded-md border border-sky-200/90 bg-sky-50/70 px-2.5 py-1 font-medium text-sky-800 transition-colors hover:border-sky-300 hover:bg-sky-100/80"
-                        >
-                          进入班级
-                          <ArrowRight aria-hidden="true" className="size-3" />
-                        </Link>
-                        <Link
-                          href={`/teacher/classrooms/${classroom.id}#classroom-roster`}
-                          className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-slate-700 transition-colors hover:border-sky-300 hover:text-sky-800"
-                        >
-                          <Users aria-hidden="true" className="size-3" />
-                          名单
-                        </Link>
-                        <Link
-                          href={withTeacherReturnOrigin(
-                            `/teacher/assignments?classroomId=${classroom.id}`,
-                            { type: "classrooms" },
-                          )}
-                          className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-slate-700 transition-colors hover:border-sky-300 hover:text-sky-800"
-                        >
-                          <ClipboardList
-                            aria-hidden="true"
-                            className="size-3"
-                          />
-                          作业
-                        </Link>
-                      </div>
-                      <DeleteClassroomButton
-                        classroomId={classroom.id}
-                        classroomName={classroom.name}
-                        compact
-                        onDeleted={(id) =>
-                          setClassrooms((rows) =>
-                            rows.filter((row) => row.id !== id),
-                          )
-                        }
+                {pagedClassrooms.map((classroom) => {
+                  const isCourseArchived =
+                    classroom.course?.status === "ARCHIVED";
+                  const effectivelyActive =
+                    classroom.status === "ACTIVE" && !isCourseArchived;
+                  return (
+                    <article
+                      className="bg-card relative flex h-full flex-col overflow-hidden rounded-xl border border-slate-200 p-4 transition-colors hover:border-sky-300"
+                      key={classroom.id}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`absolute inset-x-0 top-0 h-[2.5px] ${
+                          effectivelyActive
+                            ? "bg-sky-600/80"
+                            : classroom.status === "COMPLETED"
+                              ? "bg-emerald-600/70"
+                              : isCourseArchived
+                                ? "bg-amber-400/80"
+                                : "bg-slate-300"
+                        }`}
                       />
-                    </div>
-                  </article>
-                ))}
+
+                      <div className="flex items-start justify-between gap-2.5">
+                        <Link
+                          className="min-w-0 flex-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
+                          href={`/teacher/classrooms/${classroom.id}`}
+                          prefetch={true}
+                        >
+                          <h3 className="truncate font-semibold text-slate-900 hover:text-sky-700">
+                            {classroom.name}
+                          </h3>
+                          <p className="text-muted-foreground mt-1 line-clamp-2 min-h-[2.5rem] text-xs leading-5">
+                            {classroom.description ?? "暂无班级说明"}
+                          </p>
+                        </Link>
+                        {classroom.status === "ACTIVE" && isCourseArchived ? (
+                          <span className="inline-flex shrink-0 items-center rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">
+                            课程已归档
+                          </span>
+                        ) : (
+                          <ClassroomStatusBadge status={classroom.status} />
+                        )}
+                      </div>
+
+                      <div className="mt-3 flex items-center justify-between gap-2 text-xs">
+                        <div className="flex min-w-0 items-center gap-2">
+                          {classroom.course &&
+                          classroom.course.status !== "ARCHIVED" ? (
+                            <Link
+                              href={withTeacherReturnOrigin(
+                                `/teacher/courses/${classroom.course.id}`,
+                                { type: "classrooms" },
+                              )}
+                              className="inline-flex max-w-full min-w-0 items-center gap-1.5 font-medium text-sky-800 transition-colors hover:text-sky-950 hover:underline"
+                              title={`进入课程：${classroom.course.name}`}
+                            >
+                              <BookOpen
+                                aria-hidden="true"
+                                className="size-3.5 shrink-0 text-sky-700"
+                              />
+                              <span className="truncate">
+                                {classroom.course.name}
+                              </span>
+                            </Link>
+                          ) : classroom.course?.status === "ARCHIVED" ? (
+                            <span className="inline-flex max-w-full min-w-0 items-center gap-1.5 text-slate-500">
+                              <BookOpen
+                                aria-hidden="true"
+                                className="size-3.5 shrink-0 text-slate-400"
+                              />
+                              <span className="truncate">
+                                {classroom.course.name}（已归档）
+                              </span>
+                            </span>
+                          ) : (
+                            <>
+                              <span className="inline-flex shrink-0 items-center text-slate-500">
+                                未关联课程
+                              </span>
+                              {classroom.status === "ACTIVE" ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setBindingTarget(classroom)}
+                                  className="inline-flex shrink-0 items-center gap-1 rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-800 transition-colors hover:border-amber-400 hover:bg-amber-100/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
+                                >
+                                  <Link2
+                                    aria-hidden="true"
+                                    className="size-3"
+                                  />
+                                  去关联
+                                </button>
+                              ) : null}
+                            </>
+                          )}
+                        </div>
+                        <span className="inline-flex shrink-0 items-center gap-1 text-slate-500 tabular-nums">
+                          <Users
+                            aria-hidden="true"
+                            className="size-3.5 text-slate-400"
+                          />
+                          {classroom.studentCount} 名学生
+                        </span>
+                      </div>
+
+                      <div className="mt-3 mb-3">
+                        {effectivelyActive ? (
+                          <CopyJoinCodeButton
+                            variant="bar"
+                            joinCode={classroom.joinCode}
+                          />
+                        ) : (
+                          <div className="flex w-full items-center justify-between rounded-md border border-slate-200/70 bg-slate-50/70 px-2.5 py-1.5 text-xs text-slate-400">
+                            <span>
+                              {isCourseArchived
+                                ? "原课程已归档，已停止入班"
+                                : "已停止新学生加入"}
+                            </span>
+                            <span>历史记录保留</span>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="mt-auto flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                          <Link
+                            href={`/teacher/classrooms/${classroom.id}`}
+                            prefetch={true}
+                            className="inline-flex items-center gap-1 rounded-md border border-sky-200/90 bg-sky-50/70 px-2.5 py-1 font-medium text-sky-800 transition-colors hover:border-sky-300 hover:bg-sky-100/80"
+                          >
+                            进入班级
+                            <ArrowRight aria-hidden="true" className="size-3" />
+                          </Link>
+                          <Link
+                            href={`/teacher/classrooms/${classroom.id}#classroom-roster`}
+                            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-slate-700 transition-colors hover:border-sky-300 hover:text-sky-800"
+                          >
+                            <Users aria-hidden="true" className="size-3" />
+                            名单
+                          </Link>
+                          <Link
+                            href={withTeacherReturnOrigin(
+                              `/teacher/assignments?${new URLSearchParams({
+                                classroomId: classroom.id,
+                                section: effectivelyActive
+                                  ? "CURRENT"
+                                  : "HISTORY",
+                                ...(classroom.course && !isCourseArchived
+                                  ? { courseId: classroom.course.id }
+                                  : {}),
+                              }).toString()}`,
+                              { type: "classrooms" },
+                            )}
+                            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-slate-700 transition-colors hover:border-sky-300 hover:text-sky-800"
+                          >
+                            <ClipboardList
+                              aria-hidden="true"
+                              className="size-3"
+                            />
+                            作业
+                          </Link>
+                        </div>
+                        <DeleteClassroomButton
+                          classroomId={classroom.id}
+                          classroomName={classroom.name}
+                          compact
+                          onDeleted={(id) =>
+                            setClassrooms((rows) =>
+                              rows.filter((row) => row.id !== id),
+                            )
+                          }
+                        />
+                      </div>
+                    </article>
+                  );
+                })}
                 {createEntry && safePage === totalPages ? (
                   <React.Fragment key="create-entry">
                     {createEntry}

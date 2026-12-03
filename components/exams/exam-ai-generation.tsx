@@ -24,7 +24,6 @@ export function ExamAIGeneration({
   conceptIds,
   counts,
   graphNodes,
-  objectives,
   onConfirmed,
 }: {
   courseId: string;
@@ -36,7 +35,6 @@ export function ExamAIGeneration({
     code: string;
     name: string;
   }>;
-  objectives: Array<{ code: string; title: string }>;
   onConfirmed: (question: {
     id: string;
     title: string;
@@ -104,8 +102,6 @@ export function ExamAIGeneration({
         conceptIds,
         balancedConcepts: true,
         sourceQuestionId: null,
-        bloomLevel: "APPLY",
-        objectiveCode: null,
         counts,
         singleChoiceOptions: 4,
         multipleChoiceOptions: 4,
@@ -223,7 +219,8 @@ export function ExamAIGeneration({
                 candidate={candidate}
                 batchId={batch.id}
                 graphNodes={graphNodes}
-                objectives={objectives}
+                objectives={batch.objectives}
+                hasSyllabus={batch.hasSyllabus}
                 onChange={() => void loadBatch(batch.id)}
                 onError={setError}
                 selectedConceptId={

@@ -75,6 +75,7 @@ export function RegisterForm({ schools }: { schools: SchoolOption[] }) {
 
   return (
     <form
+      data-validate-required=""
       className={`${styles.form} ${styles.registerForm}`}
       onSubmit={onSubmit}
       noValidate

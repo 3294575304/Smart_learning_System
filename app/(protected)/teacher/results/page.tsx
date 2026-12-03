@@ -1,5 +1,5 @@
 import { Role } from "@prisma/client";
-import { BookOpenCheck, ChevronDown, Info } from "lucide-react";
+import { BarChart3, BookOpenCheck, ChevronDown, Info } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
@@ -166,7 +166,29 @@ export default async function TeacherResultsPage({ searchParams }: Props) {
               classroomId={classroomId}
               recentAssignments={recentResults?.items ?? []}
             />
-          ) : null}
+          ) : (
+            <EmptyState
+              action={
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  {courses.slice(0, 3).map((course, index) => (
+                    <Link
+                      key={course.id}
+                      className={index === 0 ? "tt-btn" : "tt-btn-line"}
+                      href={`/teacher/results?${new URLSearchParams({
+                        courseId: course.id,
+                        section: query.section,
+                      }).toString()}`}
+                    >
+                      查看「{course.name}」
+                    </Link>
+                  ))}
+                </div>
+              }
+              description="学情分析按课程维度汇总作业与考试表现、成绩走势及章节掌握度。请在上方选择课程，或直接点击下方快捷入口进入。"
+              icon={BarChart3}
+              title="请选择一门课程查看学情分析"
+            />
+          )}
         </>
       ) : (
         <EmptyState

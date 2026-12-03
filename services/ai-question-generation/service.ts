@@ -20,6 +20,7 @@ import {
   AI_QUESTION_JOB_TYPE,
   AI_QUESTION_PROMPT_VERSION,
   AI_QUESTION_RULE_VERSION,
+  aiCandidateQuestionSchema,
   candidateActionSchema,
   confirmAllCandidatesSchema,
   editCandidateSchema,
@@ -31,16 +32,17 @@ import { createProgrammingConfigInTransaction } from "@/services/programming-que
 import { programmingConfigRevisionInputSchema } from "@/services/programming-questions/schemas";
 import { createQuestionInTransaction } from "@/services/questions/service";
 import { confirmedQuestionOrigin } from "./provenance";
-import { questionUpsertSchema } from "@/services/questions/schemas";
+import {
+  generationObjectiveCodes,
+  genericGenerationObjectives,
+} from "./selection";
 import { getStorageService } from "@/services/storage";
 import { verifyProgrammingCandidate } from "@/services/ai-question-generation/verify-programming";
 import { storedPublishableSyllabusStructureSchema } from "@/services/syllabus-parsing/schemas";
 
 export const FILE_LIFETIME_MS = 30 * 24 * 60 * 60 * 1_000;
-const GENERIC_OBJECTIVE_CODES = ["KNOWLEDGE", "ABILITY", "LITERACY"] as const;
-
-async function allowedObjectiveCodes(syllabusStructureId: string | null) {
-  if (!syllabusStructureId) return [...GENERIC_OBJECTIVE_CODES];
+async function generationObjectives(syllabusStructureId: string | null) {
+  if (!syllabusStructureId) return genericGenerationObjectives;
   const syllabus = await prisma.publishedSyllabusStructure.findUnique({
     where: { id: syllabusStructureId },
     select: { structureJson: true },
@@ -50,7 +52,24 @@ async function allowedObjectiveCodes(syllabusStructureId: string | null) {
   );
   if (!parsed.success)
     throw new AIQuestionGenerationError("正式大纲目标已变化，请重新生成", 409);
-  return parsed.data.objectives.map(({ code }) => code);
+  return parsed.data.objectives.map(({ code, title }) => ({ code, title }));
+}
+
+async function validateCandidateObjectives(
+  question: Parameters<typeof generationObjectiveCodes>[0],
+  syllabusStructureId: string | null,
+) {
+  const codes = generationObjectiveCodes(question);
+  if (!codes.length)
+    throw new AIQuestionGenerationError("请至少选择一个课程目标");
+  if (!syllabusStructureId && codes.length !== 1)
+    throw new AIQuestionGenerationError("没有正式大纲时只能选择一个通用分类");
+  const allowed = await generationObjectives(syllabusStructureId);
+  if (
+    codes.some((code) => !allowed.some((objective) => objective.code === code))
+  )
+    throw new AIQuestionGenerationError("所选课程目标不属于该任务的正式大纲");
+  return codes;
 }
 
 function canonicalJson(value: unknown): string {
@@ -116,14 +135,20 @@ export async function listGenerationOptions(teacherId: string) {
           id: true,
           nodes: {
             where: { nodeType: { in: ["CHAPTER", "KNOWLEDGE_POINT"] } },
-            orderBy: [{ sortOrder: "asc" }],
             select: {
               id: true,
               conceptId: true,
               code: true,
               name: true,
               nodeType: true,
-              sourcePath: true,
+              sortOrder: true,
+              incomingEdges: {
+                where: {
+                  relationType: "CONTAINS",
+                  fromNode: { nodeType: "CHAPTER" },
+                },
+                select: { fromNodeId: true },
+              },
             },
           },
         },
@@ -152,6 +177,20 @@ export async function listGenerationOptions(teacherId: string) {
       );
       return {
         ...course,
+        currentPublishedKnowledgeGraphVersion:
+          course.currentPublishedKnowledgeGraphVersion
+            ? {
+                id: course.currentPublishedKnowledgeGraphVersion.id,
+                nodes: course.currentPublishedKnowledgeGraphVersion.nodes.map(
+                  ({ incomingEdges, ...node }) => ({
+                    ...node,
+                    chapterIds: incomingEdges.map(
+                      ({ fromNodeId }) => fromNodeId,
+                    ),
+                  }),
+                ),
+              }
+            : null,
         objectives: syllabus.success
           ? syllabus.data.objectives.map(({ code, title }) => ({ code, title }))
           : [],
@@ -247,7 +286,9 @@ export async function queueQuestionGeneration(
       : null;
     if (
       existing.teacherId !== teacherId ||
-      canonicalJson(existing.request) !== canonicalJson(input) ||
+      canonicalJson(
+        questionGenerationRequestSchema.safeParse(existing.request).data,
+      ) !== canonicalJson(input) ||
       existing.sourceFileChecksum !== suppliedChecksum
     )
       throw new AIQuestionGenerationError("重复请求参数不一致", 409);
@@ -259,9 +300,11 @@ export async function queueQuestionGeneration(
   );
   const allowedCodes = syllabus.success
     ? syllabus.data.objectives.map(({ code }) => code)
-    : ["KNOWLEDGE", "ABILITY", "LITERACY"];
-  if (input.objectiveCode && !allowedCodes.includes(input.objectiveCode))
+    : genericGenerationObjectives.map(({ code }) => code);
+  if (input.objectiveCodes.some((code) => !allowedCodes.includes(code)))
     throw new AIQuestionGenerationError("课程目标不属于当前正式大纲", 400);
+  if (!syllabus.success && input.objectiveCodes.length > 1)
+    throw new AIQuestionGenerationError("没有正式大纲时只能选择一个通用分类");
   await validateRange(course, input);
   if (input.mode === "ANALOGY") {
     const source = await prisma.question.findFirst({
@@ -411,7 +454,9 @@ export async function queueQuestionGeneration(
       if (
         winner &&
         winner.teacherId === teacherId &&
-        canonicalJson(winner.request) === canonicalJson(input) &&
+        canonicalJson(
+          questionGenerationRequestSchema.safeParse(winner.request).data,
+        ) === canonicalJson(input) &&
         winner.sourceFileChecksum === (source?.checksum ?? null)
       )
         return { id: winner.id, status: winner.status };
@@ -428,7 +473,11 @@ export async function getQuestionGenerationBatch(
   const batch = await ownedBatch(teacherId, batchId);
   const { sourceFileStorageKey: _secret, ...visible } = batch;
   void _secret;
-  return visible;
+  return {
+    ...visible,
+    objectives: await generationObjectives(batch.syllabusStructureId),
+    hasSyllabus: Boolean(batch.syllabusStructureId),
+  };
 }
 
 export async function listQuestionGenerationBatches(teacherId: string) {
@@ -529,16 +578,10 @@ export async function editQuestionCandidate(
     throw new AIQuestionGenerationError("候选题已变化，请刷新", 409);
   if (input.data.question.questionCategoryId !== batch.questionCategoryId)
     throw new AIQuestionGenerationError("课程分类不可修改", 409);
-  if (
-    !input.data.question.objectiveCode ||
-    !(await allowedObjectiveCodes(batch.syllabusStructureId)).includes(
-      input.data.question.objectiveCode,
-    )
-  )
-    throw new AIQuestionGenerationError(
-      "请选择当前大纲中的一个主课程目标",
-      400,
-    );
+  await validateCandidateObjectives(
+    input.data.question,
+    batch.syllabusStructureId,
+  );
   if (
     (input.data.question.type === QuestionType.PYTHON_PROGRAMMING) !==
     Boolean(input.data.programmingConfig)
@@ -641,6 +684,22 @@ export async function discardQuestionCandidate(
   return { status: "DISCARDED" };
 }
 
+function inferDefaultObjectiveKindFromSyllabus(
+  code: string | undefined,
+  objectives: Array<{ code: string; title: string }>,
+): "KNOWLEDGE" | "ABILITY" | "LITERACY" | null {
+  if (!code) return null;
+  if (code === "KNOWLEDGE" || code === "ABILITY" || code === "LITERACY") {
+    return code;
+  }
+  const matched = objectives.find((item) => item.code === code);
+  const text = `${matched?.code ?? code} ${matched?.title ?? ""}`;
+  if (/知识/u.test(text)) return "KNOWLEDGE";
+  if (/能力/u.test(text)) return "ABILITY";
+  if (/素养/u.test(text)) return "LITERACY";
+  return null;
+}
+
 export async function confirmQuestionCandidate(
   teacherId: string,
   batchId: string,
@@ -661,18 +720,12 @@ export async function confirmQuestionCandidate(
     candidate.revision !== parsed.data.expectedRevision
   )
     throw new AIQuestionGenerationError("候选题已变化，请刷新", 409);
-  const question = questionUpsertSchema.parse(candidate.questionJson);
-  const objectiveCode = question.objectiveCode;
-  if (
-    !objectiveCode ||
-    !(await allowedObjectiveCodes(batch.syllabusStructureId)).includes(
-      objectiveCode,
-    )
-  )
-    throw new AIQuestionGenerationError(
-      "请选择当前大纲中的一个主课程目标",
-      400,
-    );
+  const question = aiCandidateQuestionSchema.parse(candidate.questionJson);
+  const objectiveCodes = await validateCandidateObjectives(
+    question,
+    batch.syllabusStructureId,
+  );
+  const [objectiveCode] = objectiveCodes;
   const config =
     candidate.programmingConfig === null
       ? null
@@ -743,31 +796,34 @@ export async function confirmQuestionCandidate(
             "课程分类或正式图谱已变化，请重新核对",
             409,
           );
+        const parsedSyllabus =
+          storedPublishableSyllabusStructureSchema.safeParse(
+            course.currentPublishedSyllabusStructure?.structureJson,
+          );
+        const inferredDefaultKind = inferDefaultObjectiveKindFromSyllabus(
+          objectiveCode,
+          parsedSyllabus.success ? parsedSyllabus.data.objectives : [],
+        );
         const origin = confirmedQuestionOrigin(candidate);
         const createdId = await createQuestionInTransaction(
           tx,
           teacherId,
           {
             ...question,
-            defaultObjectiveKind: batch.syllabusStructureId
-              ? null
-              : objectiveCode === "KNOWLEDGE" ||
-                  objectiveCode === "ABILITY" ||
-                  objectiveCode === "LITERACY"
-                ? objectiveCode
-                : null,
+            defaultObjectiveKind: inferredDefaultKind,
           },
           { status: config ? QuestionStatus.DRAFT : undefined, origin },
         );
-        if (batch.syllabusStructureId)
-          await tx.questionCourseObjective.create({
-            data: {
+        const syllabusStructureId = batch.syllabusStructureId;
+        if (syllabusStructureId)
+          await tx.questionCourseObjective.createMany({
+            data: objectiveCodes.map((objectiveCode) => ({
               questionId: createdId,
               courseId: batch.courseId,
-              syllabusStructureId: batch.syllabusStructureId,
+              syllabusStructureId,
               objectiveCode,
               source: "TEACHER_CONFIRMED_AI",
-            },
+            })),
           });
         if (config)
           await createProgrammingConfigInTransaction(
@@ -820,6 +876,7 @@ export async function confirmQuestionCandidate(
             candidateId,
             origin,
             promptVersion: batch.promptVersion,
+            objectiveCodes: [...objectiveCodes],
             graphVersionId: batch.graphVersionId,
             primaryConceptId: graphNode?.conceptId ?? null,
             sourceIds: (candidate.sourceRefs as Array<{ id: string }>).map(

@@ -379,6 +379,7 @@ export function CourseCategoryImportDialog({
           <div className="space-y-1.5">
             <span className="text-sm font-medium">教学计划表</span>
             <FileDropzone
+              requirement="required"
               key={uploadKey}
               accept=".xls,.xlsx,.csv"
               ariaLabel="上传教学计划表"

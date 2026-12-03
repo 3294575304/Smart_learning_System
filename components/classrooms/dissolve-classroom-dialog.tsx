@@ -1,5 +1,7 @@
 "use client";
 
+import { FieldRequirement } from "@/components/ui/field-requirement";
+import { focusValidationField } from "@/lib/form-validation";
 import { LoaderCircle, Trash2, X } from "lucide-react";
 import { useState } from "react";
 
@@ -39,7 +41,17 @@ export function DissolveClassroomDialog({
 
   async function confirmDissolution() {
     const normalizedReason = reason.trim();
-    if (isDissolving || normalizedReason.length < 2) return;
+    if (isDissolving) return;
+    if (normalizedReason.length < 2) {
+      setError(
+        normalizedReason ? "解散原因至少填写 2 个字符。" : "请填写解散原因。",
+      );
+      const field = document.getElementById(
+        `classroom-dissolution-reason-${classroom.id}`,
+      );
+      if (field) focusValidationField(field);
+      return;
+    }
 
     setIsDissolving(true);
     setError(null);
@@ -106,7 +118,10 @@ export function DissolveClassroomDialog({
           className="mt-4 block text-sm font-medium"
           htmlFor={`classroom-dissolution-reason-${classroom.id}`}
         >
-          解散原因
+          <span>
+            解散原因
+            <FieldRequirement />
+          </span>
         </label>
         <textarea
           autoFocus
@@ -114,7 +129,14 @@ export function DissolveClassroomDialog({
           disabled={isDissolving}
           id={`classroom-dissolution-reason-${classroom.id}`}
           maxLength={500}
-          onChange={(event) => setReason(event.target.value)}
+          onChange={(event) => {
+            setReason(event.target.value);
+            setError(null);
+          }}
+          aria-describedby={
+            error ? `classroom-dissolution-error-${classroom.id}` : undefined
+          }
+          aria-invalid={error && reason.trim().length < 2 ? true : undefined}
           placeholder="请填写解散原因（2—500 个字符），该原因会通知班内学生"
           value={reason}
         />
@@ -124,8 +146,9 @@ export function DissolveClassroomDialog({
 
         {error ? (
           <p
+            id={`classroom-dissolution-error-${classroom.id}`}
             aria-live="polite"
-            className="bg-destructive/10 text-destructive mt-4 rounded-md p-3 text-sm"
+            className="field-validation-message"
           >
             {error}
           </p>
@@ -142,7 +165,7 @@ export function DissolveClassroomDialog({
           </button>
           <button
             className="bg-destructive text-destructive-foreground inline-flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium disabled:opacity-60"
-            disabled={isDissolving || reason.trim().length < 2}
+            disabled={isDissolving}
             onClick={() => void confirmDissolution()}
             type="button"
           >

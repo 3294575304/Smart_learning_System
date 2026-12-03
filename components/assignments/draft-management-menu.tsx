@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import { Ellipsis } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { assignmentDraftAction } from "@/services/assignments/draft-action";
@@ -159,7 +160,10 @@ export function DraftManagementMenu({
         </p>
         {action === "REVOKE" && !done && (
           <label className="mt-4 block space-y-1 text-sm">
-            <span>撤销原因（选填，仅用于审计）</span>
+            <span>
+              撤销原因（仅用于审计）
+              <FieldRequirement optional />
+            </span>
             <textarea
               maxLength={500}
               value={reason}

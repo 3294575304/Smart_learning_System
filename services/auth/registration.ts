@@ -1,4 +1,6 @@
 import {
+  ClassroomStatus,
+  CourseStatus,
   MembershipStatus,
   Prisma,
   Role,
@@ -82,7 +84,11 @@ export async function claimStudentAccount(
               classroomId: true,
               withdrawnAt: true,
               classroom: {
-                select: { teacher: { select: { schoolId: true } } },
+                select: {
+                  status: true,
+                  course: { select: { status: true } },
+                  teacher: { select: { schoolId: true } },
+                },
               },
             },
           },
@@ -189,6 +195,13 @@ export async function claimStudentAccount(
       }
 
       for (const assignment of identity.assignments) {
+        if (
+          !assignment.withdrawnAt &&
+          (assignment.classroom.status !== ClassroomStatus.ACTIVE ||
+            assignment.classroom.course?.status === CourseStatus.ARCHIVED)
+        ) {
+          continue;
+        }
         const membershipStatus = assignment.withdrawnAt
           ? MembershipStatus.REMOVED
           : MembershipStatus.ACTIVE;

@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import {
   AlertCircle,
   ArrowRight,
@@ -17,11 +18,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { evaluateAssessmentSchemeReadiness } from "@/components/courses/assessment-scheme-readiness";
 import { CourseSetupCompletionToast } from "@/components/courses/course-setup-guide-controls";
 import { requestApi } from "@/components/courses/request-api";
+import { SharedCourseAssetBanner } from "@/components/courses/shared-course-asset-banner";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { AssessmentSchemeStructure } from "@/services/assessment-schemes/schemas";
+import type { SharedAssessmentSummary } from "@/services/courses/shared-baseline-types";
 
 interface Workspace {
   currentPublishedSyllabusStructureId: string | null;
@@ -70,7 +73,13 @@ function thresholdRatioToPercent(value: string): number | null {
   return ratio === null ? null : ratio * 100;
 }
 
-export function AssessmentSchemeWorkspace({ courseId }: { courseId: string }) {
+export function AssessmentSchemeWorkspace({
+  courseId,
+  sharedAssessment = null,
+}: {
+  courseId: string;
+  sharedAssessment?: SharedAssessmentSummary | null;
+}) {
   const router = useRouter();
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [structure, setStructure] = useState<AssessmentSchemeStructure | null>(
@@ -316,6 +325,20 @@ export function AssessmentSchemeWorkspace({ courseId }: { courseId: string }) {
 
   return (
     <div className="space-y-5 pb-20">
+      {sharedAssessment ? (
+        <SharedCourseAssetBanner
+          asset={sharedAssessment}
+          assetType="assessment"
+          blockedReason={
+            hasPublishedSyllabus
+              ? null
+              : "请先完成第 1 步「教学大纲」核对并发布正式大纲，随后即可一键载入共享考核方案。"
+          }
+          courseId={courseId}
+          hasExistingLocalContent={Boolean(workspace.draft)}
+          onImported={load}
+        />
+      ) : null}
       {error ? (
         <div
           className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
@@ -467,6 +490,7 @@ export function AssessmentSchemeWorkspace({ courseId }: { courseId: string }) {
                     </div>
                     <label className="text-xs font-medium text-slate-700">
                       达成阈值（0–1）
+                      <FieldRequirement />
                       <input
                         className="border-input mt-1 w-full rounded-[8px] border bg-white px-3 py-2 text-sm text-slate-900"
                         inputMode="decimal"
@@ -686,7 +710,10 @@ export function AssessmentSchemeWorkspace({ courseId }: { courseId: string }) {
 
                   <div className="grid gap-3 md:grid-cols-4">
                     <label className="text-xs font-medium text-slate-700 md:col-span-2">
-                      项目名称
+                      <span>
+                        项目名称
+                        <FieldRequirement />
+                      </span>
                       <input
                         className="border-input mt-1 w-full rounded-[8px] border bg-white px-3 py-2 text-sm text-slate-900"
                         value={component.name}
@@ -699,7 +726,10 @@ export function AssessmentSchemeWorkspace({ courseId }: { courseId: string }) {
                       />
                     </label>
                     <label className="text-xs font-medium text-slate-700">
-                      项目满分（默认 100）
+                      <span>
+                        项目满分（默认 100）
+                        <FieldRequirement optional />
+                      </span>
                       <input
                         className="border-input mt-1 w-full rounded-[8px] border bg-white px-3 py-2 text-sm text-slate-900"
                         inputMode="decimal"
@@ -714,7 +744,10 @@ export function AssessmentSchemeWorkspace({ courseId }: { courseId: string }) {
                       />
                     </label>
                     <label className="text-xs font-medium text-slate-700">
-                      总评权重（%）
+                      <span>
+                        总评权重（%）
+                        <FieldRequirement />
+                      </span>
                       <input
                         className="border-input mt-1 w-full rounded-[8px] border bg-white px-3 py-2 text-sm text-slate-900"
                         inputMode="decimal"
@@ -738,7 +771,10 @@ export function AssessmentSchemeWorkspace({ courseId }: { courseId: string }) {
                     </label>
 
                     <label className="text-xs font-medium text-slate-700 md:col-span-2">
-                      成绩来源
+                      <span>
+                        成绩来源
+                        <FieldRequirement />
+                      </span>
                       <span className="mt-1 flex items-center gap-3">
                         <select
                           className="border-input min-w-0 flex-1 rounded-[8px] border bg-white px-3 py-2 text-sm text-slate-900"

@@ -430,7 +430,7 @@ test("第四期收口：精致层次令牌、语义渐变头、暖感空态、�
     readFile("app/(protected)/teacher/exams/import/page.tsx", "utf8"),
   ]);
 
-  assert.match(appearanceCss, /--radius:\s*10px/u);
+  assert.match(appearanceCss, /--radius:\s*6px/u);
   assert.match(appearanceCss, /\.tt-hero-card/u);
   assert.match(appearanceCss, /\.tt-empty-card/u);
   assert.match(appearanceCss, /\.tt-empty-halo/u);
@@ -489,24 +489,27 @@ test("第五期收口：既有页面全面同步 10px/8px 令牌、题库与作�
   assert.doesNotMatch(themeCss, /border-radius:\s*5px/u);
   assert.match(appearanceCss, /\.tt-btn-ai/u);
   assert.match(appearanceCss, /\.tt-seg-tabs/u);
-  assert.doesNotMatch(
+  assert.match(appearanceCss, /\.tt-underline-tabs/u);
+  assert.match(appearanceCss, /--radius:\s*6px/u);
+  assert.match(
     appearanceCss,
     /\.workspace-search-field\s*\{[^}]*border-radius:\s*4px/u,
   );
-  assert.match(questionCss, /\.tq-card\s*\{[^}]*border-radius:\s*10px/u);
+  assert.match(questionCss, /\.tq-card\s*\{[^}]*border-radius:\s*6px/u);
   assert.match(questionCss, /\.tq-card::before/u);
   assert.match(questionCss, /\.tq-tag-plain/u);
-  assert.match(coursesCss, /\.tc-course-scope\s*\{[^}]*border-radius:\s*10px/u);
+  assert.match(coursesCss, /\.tc-course-scope\s*\{[^}]*border-radius:\s*6px/u);
 
   assert.match(questionsPage, /tt-btn-ai/u);
   assert.match(questionsPage, /<PageIndex/u);
   assert.match(questionList, /tq-tag-plain/u);
   assert.match(assignmentsTabs, /<a\b/u);
   assert.doesNotMatch(assignmentsTabs, /from "next\/link"/u);
-  assert.match(assignmentsTabs, /tt-seg-tabs/u);
-  assert.match(classroomTabs, /tt-seg-tabs/u);
+  assert.match(assignmentsTabs, /tt-seg-tabs tt-underline-tabs/u);
+  assert.match(classroomTabs, /tt-seg-tabs tt-underline-tabs/u);
   assert.doesNotMatch(pageIndex, /border-gray-200|ring-blue-500/u);
   assert.match(workspaceCss, /\.toolbar::before/u);
+  assert.match(workspaceCss, /\.card\s*\{[^}]*border-radius:\s*6px/u);
 });
 
 test("作业与考试详情闭环统一：四 Tab 共用工作区头卡、分段导航去重、状态与空态收口", async () => {
@@ -519,6 +522,8 @@ test("作业与考试详情闭环统一：四 Tab 共用工作区头卡、分段
     resultsPage,
     monitorPage,
     examSummary,
+    examMonitorPanel,
+    examResultManagement,
   ] = await Promise.all([
     readFile("components/assignments/assessment-workspace-header.tsx", "utf8"),
     readFile("components/assignments/assessment-header-model.tsx", "utf8"),
@@ -531,6 +536,8 @@ test("作业与考试详情闭环统一：四 Tab 共用工作区头卡、分段
     readFile("components/assignment-results/teacher-results-page.tsx", "utf8"),
     readFile("app/(protected)/teacher/exams/[examId]/monitor/page.tsx", "utf8"),
     readFile("components/exams/exam-workspace-summary.tsx", "utf8"),
+    readFile("components/exams/exam-monitor-panel.tsx", "utf8"),
+    readFile("components/exams/exam-result-management.tsx", "utf8"),
   ]);
 
   assert.match(headerComp, /tt-hero-card/u);
@@ -546,6 +553,11 @@ test("作业与考试详情闭环统一：四 Tab 共用工作区头卡、分段
   assert.match(navComp, /min-h-10/u);
   assert.match(navComp, /当前考试导航/u);
   assert.match(navComp, /当前作业导航/u);
+  assert.doesNotMatch(navComp, /lg:ms-auto/u);
+  assert.ok(
+    navComp.indexOf("<nav") < navComp.indexOf("{hint ?"),
+    "主切换栏必须固定在左侧、辅助说明在右侧",
+  );
 
   for (const source of [
     paperPage,
@@ -585,6 +597,25 @@ test("作业与考试详情闭环统一：四 Tab 共用工作区头卡、分段
 
   assert.match(examSummary, /<StatusBadge/u);
   assert.match(examSummary, /tt-sticky-table/u);
+  assert.match(examSummary, /tt-btn-line/u);
+  assert.doesNotMatch(examSummary, /<TeacherAssignmentNav/u);
+  assert.ok(
+    examSummary.indexOf("查看试卷") < examSummary.indexOf("答卷与批改") &&
+      examSummary.indexOf("答卷与批改") < examSummary.indexOf("成绩统计") &&
+      examSummary.indexOf("成绩统计") < examSummary.indexOf("监考与公布"),
+    "考试详情页教学班入口顺序应与子页四 Tab 导航保持一致",
+  );
+
+  assert.match(monitorPage, /hint=/u);
+  assert.match(examMonitorPanel, /bg-card\b.*rounded-xl/u);
+  assert.match(examMonitorPanel, /tt-seg-tabs/u);
+  assert.match(examMonitorPanel, /tt-sticky-table/u);
+  assert.match(examMonitorPanel, /tt-btn-line/u);
+  assert.match(examMonitorPanel, /<StatusBadge/u);
+  assert.match(examMonitorPanel, /<EmptyState/u);
+  assert.match(examResultManagement, /bg-card\b.*rounded-xl/u);
+  assert.match(examResultManagement, /tt-btn-line/u);
+  assert.match(examResultManagement, /<StatusBadge/u);
 
   const [questionActions, questionDetail, questionPage] = await Promise.all([
     readFile("components/questions/question-actions.tsx", "utf8"),
@@ -677,4 +708,83 @@ test("哑光去 3D 高光统一与课程建设三类引导小消息框及四子�
   assert.doesNotMatch(setupChecklist, /解锁/u);
   assert.match(courseDetailPage, /needsInitialOnboarding/u);
   assert.match(courseDetailPage, /<CourseEmptyOnboarding/u);
+});
+
+test("班级跳转作业自动带课程与分区、0作业授课班级保留在筛选下拉中且空态给出明确原因与引导", async () => {
+  const [
+    classroomList,
+    classroomDetail,
+    assignmentsPage,
+    studentView,
+    examsPage,
+    resultsPage,
+    gradebooksWorkspace,
+    attendanceWorkspace,
+  ] = await Promise.all([
+    readFile("components/classrooms/teacher-classroom-list.tsx", "utf8"),
+    readFile(
+      "app/(protected)/teacher/classrooms/[classroomId]/page.tsx",
+      "utf8",
+    ),
+    readFile("app/(protected)/teacher/assignments/page.tsx", "utf8"),
+    readFile("components/assignments/student-query-view.tsx", "utf8"),
+    readFile("app/(protected)/teacher/exams/page.tsx", "utf8"),
+    readFile("app/(protected)/teacher/results/page.tsx", "utf8"),
+    readFile("components/courses/course-gradebooks-workspace.tsx", "utf8"),
+    readFile("components/courses/attendance-workspace.tsx", "utf8"),
+  ]);
+
+  assert.match(classroomList, /courseId:\s*classroom\.course\.id/u);
+  assert.match(
+    classroomList,
+    /effectivelyActive\s*\?\s*"CURRENT"\s*:\s*"HISTORY"/u,
+  );
+  assert.match(classroomDetail, /courseId:\s*activeLinkedCourse\.id/u);
+
+  assert.match(assignmentsPage, /effectiveCourseId/u);
+  assert.match(assignmentsPage, /item\.status === "ACTIVE"/u);
+  assert.match(assignmentsPage, /尚未布置作业/u);
+  assert.match(assignmentsPage, /为该班级创建作业/u);
+  assert.match(assignmentsPage, /已结课，暂无当前作业/u);
+
+  const courseEmptyClassroomSelect = renderWithRouter(
+    React.createElement(AssignmentListFilters, {
+      query: assignmentListQuerySchema.parse({
+        courseId: "ccourse00000000000000001",
+      }),
+      courses: [
+        {
+          id: "ccourse00000000000000001",
+          name: "Python 程序设计",
+          term: "2026-2027-1",
+        },
+      ],
+      classrooms: [],
+      allClassrooms: [],
+      statusOptions: ["DRAFT", "PUBLISHED"],
+      notice: false,
+      pendingToggleHref: "/teacher/assignments?section=CURRENT&pendingOnly=1",
+      resetHref: "/teacher/assignments?section=CURRENT",
+    }),
+  );
+  assert.match(courseEmptyClassroomSelect, /该课程暂无班级/u);
+
+  const scopedQuestionEmpty = renderToStaticMarkup(
+    React.createElement(QuestionList, {
+      items: [],
+      hasFilters: true,
+      scopeLabel: "Python 程序设计",
+    }),
+  );
+  assert.match(scopedQuestionEmpty, /「Python 程序设计」暂无题目/u);
+  assert.match(scopedQuestionEmpty, /创建题目/u);
+  assert.match(scopedQuestionEmpty, /AI 出题/u);
+
+  assert.match(studentView, /暂无在读学生/u);
+  assert.match(studentView, /管理班级名单/u);
+  assert.match(examsPage, /暂无考试安排/u);
+  assert.match(examsPage, /暂无教学班/u);
+  assert.match(resultsPage, /请选择一门课程查看学情分析/u);
+  assert.match(gradebooksWorkspace, /<EmptyState/u);
+  assert.match(attendanceWorkspace, /<EmptyState/u);
 });

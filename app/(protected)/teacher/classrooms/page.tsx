@@ -101,7 +101,8 @@ export default async function TeacherClassroomsPage({
         listTeacherBindableCourses(teacher.id),
       ]);
   const activeClassrooms = classrooms.filter(
-    (classroom) => classroom.status === "ACTIVE",
+    (classroom) =>
+      classroom.status === "ACTIVE" && classroom.course?.status !== "ARCHIVED",
   ).length;
   const linkedClassrooms = classrooms.filter(
     (classroom) => classroom.course !== null,

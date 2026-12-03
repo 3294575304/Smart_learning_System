@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -92,10 +93,18 @@ function CreateCourseTemplateForm({ defaultValues }: CreateProps) {
   });
 
   return (
-    <form className="space-y-4" onSubmit={onSubmit} noValidate>
+    <form
+      data-validate-required=""
+      className="space-y-4"
+      onSubmit={onSubmit}
+      noValidate
+    >
       <div>
         <label className="text-sm font-medium" htmlFor="template-code">
-          模板编码
+          <span>
+            模板编码
+            <FieldRequirement />
+          </span>
         </label>
         <input
           {...register("code")}
@@ -109,7 +118,10 @@ function CreateCourseTemplateForm({ defaultValues }: CreateProps) {
       </div>
       <div>
         <label className="text-sm font-medium" htmlFor="template-name">
-          模板名称
+          <span>
+            模板名称
+            <FieldRequirement />
+          </span>
         </label>
         <input
           {...register("name")}
@@ -123,7 +135,10 @@ function CreateCourseTemplateForm({ defaultValues }: CreateProps) {
       </div>
       <div>
         <label className="text-sm font-medium" htmlFor="template-version">
-          版本
+          <span>
+            版本
+            <FieldRequirement />
+          </span>
         </label>
         <input
           {...register("version")}
@@ -159,7 +174,10 @@ function CreateCourseTemplateForm({ defaultValues }: CreateProps) {
       </div>
       <div>
         <label className="text-sm font-medium" htmlFor="template-description">
-          模板描述
+          <span>
+            模板描述
+            <FieldRequirement optional />
+          </span>
         </label>
         <textarea
           {...register("description")}
@@ -244,7 +262,12 @@ function EditCourseTemplateForm({
   });
 
   return (
-    <form className="space-y-4" onSubmit={onSubmit} noValidate>
+    <form
+      data-validate-required=""
+      className="space-y-4"
+      onSubmit={onSubmit}
+      noValidate
+    >
       <div className="rounded-lg border bg-sky-50/70 p-3 text-sm">
         <p className="font-medium">模板编码：{code}</p>
         <p className="text-muted-foreground mt-1">
@@ -254,7 +277,10 @@ function EditCourseTemplateForm({
       </div>
       <div>
         <label className="text-sm font-medium" htmlFor="template-name">
-          模板名称
+          <span>
+            模板名称
+            <FieldRequirement />
+          </span>
         </label>
         <input
           {...register("name")}
@@ -267,7 +293,10 @@ function EditCourseTemplateForm({
       </div>
       <div>
         <label className="text-sm font-medium" htmlFor="template-version">
-          版本
+          <span>
+            版本
+            <FieldRequirement />
+          </span>
         </label>
         <input
           {...register("version")}
@@ -302,7 +331,10 @@ function EditCourseTemplateForm({
       </div>
       <div>
         <label className="text-sm font-medium" htmlFor="template-description">
-          模板描述
+          <span>
+            模板描述
+            <FieldRequirement optional />
+          </span>
         </label>
         <textarea
           {...register("description")}

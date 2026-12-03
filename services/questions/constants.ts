@@ -50,3 +50,12 @@ export const QUESTION_STATUS_LABELS: Record<QuestionStatus, string> = {
   INACTIVE: "已停用",
   ARCHIVED: "已归档",
 };
+
+export function formatDefaultObjectiveKind(
+  kind: string | null | undefined,
+): string {
+  if (kind === "KNOWLEDGE") return "1 · 知识";
+  if (kind === "ABILITY") return "2 · 能力";
+  if (kind === "LITERACY") return "3 · 素养";
+  return "待分类";
+}

@@ -1,3 +1,4 @@
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import { maxExamAttempts } from "@/services/exams/attempt-policy";
 
 export function ExamAttemptFields({
@@ -18,7 +19,10 @@ export function ExamAttemptFields({
   return (
     <>
       <label className="grid min-w-0 content-start gap-1.5 text-sm font-medium">
-        允许考试次数
+        <span>
+          允许考试次数
+          <FieldRequirement />
+        </span>
         <input
           id="exam-field-attempts"
           className={fieldClass}
@@ -28,14 +32,20 @@ export function ExamAttemptFields({
           step={1}
           value={allowedAttempts}
           aria-invalid={attemptsError ? true : undefined}
+          aria-describedby={attemptsError ? "exam-attempts-error" : undefined}
           onChange={(event) => setAllowedAttempts(Number(event.target.value))}
         />
         {attemptsError && (
-          <span className="text-xs text-red-700">{attemptsError}</span>
+          <span id="exam-attempts-error" className="field-validation-message">
+            {attemptsError}
+          </span>
         )}
       </label>
       <label className="grid min-w-0 content-start gap-1.5 text-sm font-medium">
-        考试期间退出
+        <span>
+          考试期间退出
+          <FieldRequirement />
+        </span>
         <select
           id="exam-field-exit-policy"
           className={fieldClass}

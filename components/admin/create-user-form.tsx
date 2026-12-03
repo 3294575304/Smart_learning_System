@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Role } from "@prisma/client";
 import { useRouter } from "next/navigation";
@@ -108,6 +109,7 @@ export function CreateUserForm() {
 
   return (
     <form
+      data-validate-required=""
       className="bg-card space-y-5 rounded-xl border p-5"
       noValidate
       onSubmit={onSubmit}
@@ -243,6 +245,7 @@ function Field({
   return (
     <label className="text-sm font-medium">
       {label}
+      <FieldRequirement />
       {children}
       {message ? (
         <span className="text-destructive mt-1 block">{message}</span>

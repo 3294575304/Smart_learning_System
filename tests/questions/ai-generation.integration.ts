@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { setTimeout } from "node:timers/promises";
 
 import { PrismaClient, QuestionType } from "@prisma/client";
 
@@ -17,16 +18,39 @@ import {
 } from "@/services/ai-question-generation/service";
 import { AI_QUESTION_JOB_TYPE } from "@/services/ai-question-generation/schemas";
 import { executeClaimedAIQuestionGenerationJob } from "@/services/ai-question-generation/worker";
-import { claimNextBackgroundJob } from "@/services/background-jobs/repository";
+import {
+  claimBackgroundJobById,
+  claimNextBackgroundJob,
+} from "@/services/background-jobs/repository";
 import { loadAIQuestionGenerationMetrics } from "@/services/admin/dashboard/repository";
 import {
   createQuestion,
   getTeacherQuestion,
 } from "@/services/questions/service";
 import { assertIsolatedIntegrationEnvironment } from "../integration/database";
+import { publishExamTestSyllabus } from "../exams/syllabus-fixture";
 
 assertIsolatedIntegrationEnvironment("HTTP_INTEGRATION_SCHEMA");
 const prisma = new PrismaClient();
+
+async function claimTestJob(jobId: string, workerId: string) {
+  // A database-generated nextAttemptAt can be slightly ahead of the test clock.
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const job = await claimBackgroundJobById(jobId, {
+      workerId,
+      executorVersion: "ai-question-v3",
+      acceptedTypes: [AI_QUESTION_JOB_TYPE],
+      leaseDurationMs: 30_000,
+    });
+    if (job) return job;
+    await setTimeout(100);
+  }
+  const pending = await prisma.backgroundJob.findUnique({
+    where: { id: jobId },
+    select: { status: true, attemptCount: true, nextAttemptAt: true },
+  });
+  throw new Error(`测试任务未能领取：${JSON.stringify(pending)}`);
+}
 
 async function main() {
   process.env.AI_PROVIDER = "mock";
@@ -207,7 +231,7 @@ async function main() {
   assert.equal(
     (await getTeacherQuestion(teacher.id, confirmed.questionId)).aiSource
       ?.promptVersion,
-    "ai-question-v2",
+    "ai-question-v3",
   );
   const audit = await prisma.auditLog.findFirstOrThrow({
     where: {
@@ -632,12 +656,15 @@ async function main() {
     const firstCandidateId = partial.candidates[0]?.id;
     allowSecond = true;
     await retryQuestionGeneration(teacher.id, partialBatch.id);
-    const retryJob = await claimNextBackgroundJob({
-      workerId: "ai-question-retry-it",
-      executorVersion: "ai-question-v2",
-      acceptedTypes: [AI_QUESTION_JOB_TYPE],
-      leaseDurationMs: 30_000,
-    });
+    const retryBatch = await getQuestionGenerationBatch(
+      teacher.id,
+      partialBatch.id,
+    );
+    assert.ok(retryBatch.jobId);
+    const retryJob = await claimTestJob(
+      retryBatch.jobId,
+      "ai-question-retry-it",
+    );
     assert.ok(retryJob?.currentLeaseId);
     await executeClaimedAIQuestionGenerationJob(
       retryJob.id,
@@ -682,12 +709,15 @@ async function main() {
       }),
       { ipAddress: null, userAgent: null },
     );
-    const multipleJob = await claimNextBackgroundJob({
-      workerId: "ai-question-multiple-it",
-      executorVersion: "ai-question-v2",
-      acceptedTypes: [AI_QUESTION_JOB_TYPE],
-      leaseDurationMs: 30_000,
-    });
+    const multipleWaiting = await getQuestionGenerationBatch(
+      teacher.id,
+      multipleBatch.id,
+    );
+    assert.ok(multipleWaiting.jobId);
+    const multipleJob = await claimTestJob(
+      multipleWaiting.jobId,
+      "ai-question-multiple-it",
+    );
     assert.ok(multipleJob?.currentLeaseId);
     await executeClaimedAIQuestionGenerationJob(
       multipleJob.id,
@@ -707,12 +737,15 @@ async function main() {
     assert.equal(sawSpecificMultipleRepair, true);
     allowMultiple = true;
     await retryQuestionGeneration(teacher.id, multipleBatch.id);
-    const multipleRetryJob = await claimNextBackgroundJob({
-      workerId: "ai-question-multiple-retry-it",
-      executorVersion: "ai-question-v2",
-      acceptedTypes: [AI_QUESTION_JOB_TYPE],
-      leaseDurationMs: 30_000,
-    });
+    const multipleRetry = await getQuestionGenerationBatch(
+      teacher.id,
+      multipleBatch.id,
+    );
+    assert.ok(multipleRetry.jobId);
+    const multipleRetryJob = await claimTestJob(
+      multipleRetry.jobId,
+      "ai-question-multiple-retry-it",
+    );
     assert.ok(multipleRetryJob?.currentLeaseId);
     await executeClaimedAIQuestionGenerationJob(
       multipleRetryJob.id,
@@ -833,6 +866,101 @@ async function main() {
       ),
     );
   }
+  const syllabus = await publishExamTestSyllabus(
+    prisma,
+    course.id,
+    teacher.id,
+    4,
+  );
+  const scope = {
+    courseId: course.id,
+    mode: "ANALOGY",
+    sourceQuestionId: original.id,
+    objectiveCodes: ["O1", "O2", "O3", "O4"],
+    counts: { FILL_BLANK: 1 },
+    singleChoiceOptions: 4,
+    multipleChoiceOptions: 4,
+    idempotencyKey: randomUUID(),
+  };
+  const context = { ipAddress: null, userAgent: null };
+  await assert.rejects(
+    queueQuestionGeneration(
+      teacher.id,
+      { ...scope, objectiveCodes: ["FOREIGN"] },
+      null,
+      context,
+    ),
+    /当前正式大纲/,
+  );
+  const run = await queueQuestionGeneration(teacher.id, scope, null, context);
+  const waiting = await getQuestionGenerationBatch(teacher.id, run.id);
+  assert.equal(waiting.objectives.length, 4);
+  assert.ok(waiting.jobId);
+  const leased = await claimTestJob(waiting.jobId, "ai-question-it-multi");
+  assert.ok(leased?.currentLeaseId);
+  await executeClaimedAIQuestionGenerationJob(
+    leased.id,
+    leased.currentLeaseId,
+    run.id,
+    1,
+  );
+  const generated = (await getQuestionGenerationBatch(teacher.id, run.id))
+    .candidates[0];
+  assert.ok(generated);
+  const edit = {
+    expectedRevision: generated.revision,
+    question: {
+      ...(generated.questionJson as Record<string, unknown>),
+      objectiveCodes: scope.objectiveCodes,
+    },
+    programmingConfig: null,
+    sourceIds: (generated.sourceRefs as Array<{ id: string }>).map(
+      ({ id }) => id,
+    ),
+  };
+  await assert.rejects(
+    editQuestionCandidate(
+      teacher.id,
+      run.id,
+      generated.id,
+      {
+        ...edit,
+        question: { ...edit.question, objectiveCodes: ["FOREIGN"] },
+      },
+      context,
+    ),
+    /不属于该任务的正式大纲/,
+  );
+  const saved = await editQuestionCandidate(
+    teacher.id,
+    run.id,
+    generated.id,
+    edit,
+    context,
+  );
+  const outcome = await confirmQuestionCandidate(
+    teacher.id,
+    run.id,
+    generated.id,
+    {
+      expectedRevision: saved.revision,
+    },
+    context,
+  );
+  const linked = await prisma.questionCourseObjective.findMany({
+    where: {
+      questionId: outcome.questionId,
+      courseId: course.id,
+      syllabusStructureId: syllabus.id,
+    },
+    orderBy: { objectiveCode: "asc" },
+    select: { objectiveCode: true },
+  });
+  assert.deepEqual(
+    linked.map(({ objectiveCode }) => objectiveCode),
+    scope.objectiveCodes,
+  );
+  console.log("AI question confirmed with four syllabus objectives");
   await prisma.$disconnect();
 }
 

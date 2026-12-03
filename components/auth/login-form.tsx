@@ -150,6 +150,7 @@ export function LoginForm({
 
   return (
     <form
+      data-validate-required=""
       className={styles.form}
       onSubmit={onSubmit}
       noValidate

@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -19,7 +20,12 @@ interface ClassroomFormProps {
   classroomId?: string;
   defaultValues?: CreateClassroomInput;
   courses?: ClassroomBindableCourseOption[];
-  currentCourse?: { id: string; name: string; term?: string } | null;
+  currentCourse?: {
+    id: string;
+    name: string;
+    term?: string;
+    status?: string;
+  } | null;
   canChangeCourse?: boolean;
   courseLockReason?: string | null;
   embedded?: boolean;
@@ -76,7 +82,10 @@ export function ClassroomForm({
   ) {
     courseOptions.unshift({
       id: currentCourse.id,
-      name: currentCourse.name,
+      name:
+        currentCourse.status === "ARCHIVED"
+          ? `${currentCourse.name}（已归档）`
+          : currentCourse.name,
       term: currentCourse.term ?? "",
       courseNo: "",
     });
@@ -122,6 +131,7 @@ export function ClassroomForm({
 
   return (
     <form
+      data-validate-required=""
       className={
         mode === "create" || embedded
           ? "space-y-3.5"
@@ -135,7 +145,10 @@ export function ClassroomForm({
           className="text-sm font-medium text-slate-800"
           htmlFor={`${mode}-name`}
         >
-          班级名称
+          <span>
+            班级名称
+            <FieldRequirement />
+          </span>
         </label>
         <input
           {...register("name")}
@@ -162,9 +175,9 @@ export function ClassroomForm({
             className="text-sm font-medium text-slate-800"
             htmlFor={`${mode}-courseId`}
           >
-            关联课程
-            <span className="ml-1.5 text-xs font-normal text-slate-500">
-              （可选）
+            <span>
+              关联课程
+              <FieldRequirement optional />
             </span>
           </label>
           <select
@@ -205,7 +218,10 @@ export function ClassroomForm({
           className="text-sm font-medium text-slate-800"
           htmlFor={`${mode}-description`}
         >
-          班级描述
+          <span>
+            班级描述
+            <FieldRequirement optional />
+          </span>
         </label>
         <textarea
           {...register("description")}

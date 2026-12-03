@@ -80,6 +80,12 @@ test("教师端跨模块来源返回构造与解析：支持工作台、班级�
     },
   );
 
+  assert.deepEqual(resolveTeacherReturnOrigin({ from: "courses" }), {
+    type: "courses",
+    href: "/teacher/courses",
+    label: "返回我的课程",
+  });
+
   assert.deepEqual(resolveTeacherReturnOrigin({ from: "classrooms" }), {
     type: "classrooms",
     href: "/teacher/classrooms",

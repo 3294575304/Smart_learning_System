@@ -148,6 +148,7 @@ export function QuestionBulkImport({
           选择填写完成的 JSON 文件（最多 100 题）
         </span>
         <FileDropzone
+          requirement="required"
           accept=".json,application/json"
           ariaLabel="选择填写完成的 JSON 文件"
           buttonLabel="选择 JSON 文件"

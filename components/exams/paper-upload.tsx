@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import { FileDropzone } from "@/components/ui/file-dropzone";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -113,6 +114,7 @@ export function PaperUpload({
   return (
     <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
       <form
+        data-validate-required=""
         aria-labelledby="exam-upload-title"
         aria-busy={busy}
         onSubmit={(event) => {
@@ -131,7 +133,10 @@ export function PaperUpload({
           </p>
         </div>
         <label className="grid min-w-0 gap-1.5 text-sm font-medium">
-          课程
+          <span>
+            课程
+            <FieldRequirement />
+          </span>
           <select
             className="border-border bg-card focus-visible:outline-brand h-10 min-w-0 rounded-lg border px-3 focus-visible:outline-2 focus-visible:outline-offset-2"
             value={courseId}
@@ -146,8 +151,14 @@ export function PaperUpload({
             ))}
           </select>
         </label>
-        <div className="grid min-w-0 gap-1.5 text-sm font-medium">
-          <span>试卷文件</span>
+        <div
+          className="grid min-w-0 gap-1.5 text-sm font-medium"
+          data-required-group=""
+        >
+          <span>
+            试卷文件
+            <FieldRequirement />
+          </span>
           <FileDropzone
             accept=".doc,.docx,.pdf,.txt,.json"
             ariaLabel="试卷文件"
@@ -183,6 +194,7 @@ export function PaperUpload({
           <span>
             我已确认试卷不含学生姓名、学号、作答或其他个人信息；试卷文字和页面图片将发送给配置的
             AI 服务解析。
+            <FieldRequirement />
           </span>
         </label>
         {busy && (
@@ -245,7 +257,7 @@ export function PaperUpload({
           <button
             type="submit"
             className="bg-brand hover:bg-brand-strong focus-visible:outline-brand inline-flex min-h-10 items-center gap-2 rounded-lg px-4 text-sm font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"
-            disabled={busy || missing.length > 0}
+            disabled={busy || courses.length === 0}
           >
             <Upload aria-hidden="true" className="size-4" />
             {busy ? "正在上传…" : "上传并开始解析"}

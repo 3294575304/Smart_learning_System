@@ -156,7 +156,7 @@ export function buildAssessmentWorkspaceHeaderProps({
     : [];
 
   const footer =
-    exam && sortedExamClassrooms.length > 0 ? (
+    exam && sortedExamClassrooms.length > 1 ? (
       <div className="flex flex-wrap items-center justify-between gap-3">
         <nav
           className="flex flex-wrap items-center gap-2"

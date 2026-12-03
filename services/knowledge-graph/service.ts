@@ -20,6 +20,12 @@ import {
   failBackgroundJob,
 } from "@/services/background-jobs/repository";
 import {
+  propagatePublishedKnowledgeGraphToSameSchoolCourses,
+  syncQuestionBindingsFromSharedGraph,
+  upsertCategorySharedBaseline,
+} from "@/services/courses/shared-baseline";
+import { canonicalJsonContentEqual } from "@/services/courses/shared-baseline-helpers";
+import {
   KNOWLEDGE_GRAPH_AI_ENHANCEMENT_JOB_TYPE,
   KNOWLEDGE_GRAPH_GENERATOR_VERSION,
   KNOWLEDGE_GRAPH_JOB_TYPE,
@@ -136,6 +142,7 @@ export async function generateTeacherKnowledgeGraph(
     data: {
       status: KnowledgeGraphStatus.PROCESSING,
       requestedById: teacherId,
+      sharedFromGraphVersionId: null,
       executionCount: { increment: 1 },
       progress: 10,
       errorCode: null,
@@ -996,7 +1003,10 @@ async function publishKnowledgeGraphTransaction(
         },
       });
       if (existing)
-        return { ...existing, structure: parseGraph(existing.structureJson) };
+        return {
+          view: { ...existing, structure: parseGraph(existing.structureJson) },
+          shouldPropagateShared: false,
+        };
       await tx.$queryRaw`SELECT "id" FROM "Course" WHERE "id" = ${courseId} FOR UPDATE`;
       course = await courseOrThrow(teacherId, courseId, tx);
       const currentSyllabusStructure = currentPublishedSyllabusOrThrow(
@@ -1049,6 +1059,16 @@ async function publishKnowledgeGraphTransaction(
         orderBy: { versionNumber: "desc" },
         select: { versionNumber: true },
       });
+      const sharedSource = draft.sharedFromGraphVersionId
+        ? await tx.publishedKnowledgeGraphVersion.findUnique({
+            where: { id: draft.sharedFromGraphVersionId },
+            select: { id: true, structureJson: true },
+          })
+        : null;
+      const isUnchangedSharedConfirmation = Boolean(
+        sharedSource &&
+        canonicalJsonContentEqual(structure, sharedSource.structureJson),
+      );
       const version = await tx.publishedKnowledgeGraphVersion.create({
         data: {
           courseId,
@@ -1056,6 +1076,7 @@ async function publishKnowledgeGraphTransaction(
           graphDraftId: draft.id,
           reviewRevisionId: review.id,
           publishedById: teacherId,
+          sharedFromGraphVersionId: draft.sharedFromGraphVersionId,
           versionNumber: (previous?.versionNumber ?? 0) + 1,
           structureJson: json(structure),
         },
@@ -1108,6 +1129,29 @@ async function publishKnowledgeGraphTransaction(
         where: { id: courseId },
         data: { currentPublishedKnowledgeGraphVersionId: version.id },
       });
+      let syncedBindings = {
+        syncedQuestionCount: 0,
+        syncedBindingCount: 0,
+        syncedObjectiveCount: 0,
+      };
+      if (draft.sharedFromGraphVersionId) {
+        syncedBindings = await syncQuestionBindingsFromSharedGraph(tx, {
+          sourceGraphVersionId: draft.sharedFromGraphVersionId,
+          targetCourseId: courseId,
+          targetGraphVersionId: version.id,
+          targetSyllabusStructureId: draft.sourceSyllabusStructureId,
+          actorId: teacherId,
+        });
+      }
+      if (!isUnchangedSharedConfirmation) {
+        await upsertCategorySharedBaseline(tx, {
+          courseId,
+          actorId: teacherId,
+          assetType: "graph",
+          assetId: version.id,
+          updatedAt: version.publishedAt,
+        });
+      }
       await writeGovernanceAuditLog(tx, {
         actorId: teacherId,
         action: AuditAction.KNOWLEDGE_GRAPH_PUBLISHED,
@@ -1124,10 +1168,20 @@ async function publishKnowledgeGraphTransaction(
           courseId,
           versionNumber: version.versionNumber,
           sourceSyllabusStructureId: draft.sourceSyllabusStructureId,
+          sharedFromGraphVersionId: draft.sharedFromGraphVersionId,
+          syncedQuestionCount: syncedBindings.syncedQuestionCount,
+          syncedBindingCount: syncedBindings.syncedBindingCount,
         },
         context,
       });
-      return { ...version, structure };
+      return {
+        view: {
+          ...version,
+          structure,
+          syncedBindings,
+        },
+        shouldPropagateShared: !isUnchangedSharedConfirmation,
+      };
     },
     { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
   );
@@ -1172,13 +1226,26 @@ export async function publishTeacherKnowledgeGraph(
 ) {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      return await publishKnowledgeGraphTransaction(
+      const result = await publishKnowledgeGraphTransaction(
         teacherId,
         courseId,
         draftId,
         input,
         context,
       );
+      if (result.shouldPropagateShared) {
+        try {
+          await propagatePublishedKnowledgeGraphToSameSchoolCourses({
+            sourceCourseId: courseId,
+            sourceGraphVersionId: result.view.id,
+            actorId: teacherId,
+            context,
+          });
+        } catch (error) {
+          console.error("[shared-graph-propagate-failed]", error);
+        }
+      }
+      return result.view;
     } catch (error) {
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&

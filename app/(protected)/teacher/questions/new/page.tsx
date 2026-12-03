@@ -21,6 +21,8 @@ export default async function NewQuestionPage({
   const fromCoverage = params.conceptId !== undefined;
   const scope = graphConceptQuestionsPathSchema.safeParse(params);
   if (fromCoverage && !scope.success) notFound();
+  const requestedCategoryId =
+    typeof params.categoryId === "string" ? params.categoryId : undefined;
   const [knowledgePoints, categories, context] = await Promise.all([
     listKnowledgePointOptions(),
     listTeacherQuestionCategoryOptions(teacher.id),
@@ -47,9 +49,25 @@ export default async function NewQuestionPage({
           publishedNodeId: context.publishedNodeId,
         }
       : undefined;
+  const defaultCategoryId =
+    requestedCategoryId &&
+    categories.some((item) => item.id === requestedCategoryId)
+      ? requestedCategoryId
+      : undefined;
+
   return (
-    <section className="space-y-6">
-      <div>
+    <section className="w-full min-w-0 space-y-5 pb-8">
+      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4">
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold tracking-tight text-slate-900">
+            创建题目
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
+            {context
+              ? `${context.courseName} · ${context.node.code} ${context.node.name}。保存后会自动绑定为该知识点的主题目；编程题需先完成判题配置。`
+              : "左侧编写题干与答案，右侧设置课程分类并实时预览学生作答效果；支持保存后连续新建。"}
+          </p>
+        </div>
         <TeacherBackLink
           href={
             coverageCourseId
@@ -59,25 +77,21 @@ export default async function NewQuestionPage({
         >
           {coverageCourseId ? "返回内容覆盖自检" : "返回题库"}
         </TeacherBackLink>
-        <h1 className="mt-2 text-2xl font-semibold">创建题目</h1>
-        {context && (
-          <p className="mt-2 text-sm text-slate-600">
-            {context.courseName} · {context.node.code} {context.node.name}
-            。保存后会自动把本题绑定为该知识点的主题目；编程题需先完成判题配置，之后可在题目详情的绑定区确认。
-          </p>
-        )}
-      </div>
+      </header>
+
       <QuestionForm
         categories={categories}
         knowledgePoints={knowledgePoints}
         mode="create"
         coverage={coverageBinding}
+        defaultCategoryId={defaultCategoryId}
       />
-      {!context && (
-        <p className="rounded-lg border p-4 text-sm text-gray-600">
-          创建题目后，可在编辑页将它绑定到任一由你管理且已发布正式知识图谱的课程。
+
+      {!context ? (
+        <p className="rounded-[6px] border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600">
+          提示：题目保存后，如需关联到具体课程的正式知识图谱节点，可在题目详情页或编辑页的「知识图谱绑定」区域完成确认。
         </p>
-      )}
+      ) : null}
     </section>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import { CourseSurveyMode, CourseSurveyQuestionType } from "@prisma/client";
 import { useState } from "react";
 
@@ -83,7 +84,15 @@ export function StudentSurveyForm({
     );
 
   return (
-    <div className="space-y-5">
+    <form
+      className="space-y-5"
+      data-validate-required=""
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit();
+      }}
+    >
       <div className="rounded-md bg-blue-50 p-4 text-sm text-blue-800">
         <strong>本问卷不计入课程成绩。</strong>
         {mode === "ANONYMOUS"
@@ -93,14 +102,13 @@ export function StudentSurveyForm({
       {questions.map((question) => (
         <section
           className="space-y-3 rounded-xl border bg-white p-5"
+          data-required-group=""
           key={question.id}
         >
           <div>
             <p className="font-medium">
               {question.sortOrder}. {question.prompt}
-              {question.required ? (
-                <span className="ml-1 text-red-600">*</span>
-              ) : null}
+              <FieldRequirement optional={!question.required} />
             </p>
             {question.outcomeCode ? (
               <p className="mt-1 text-xs text-gray-500">
@@ -118,6 +126,7 @@ export function StudentSurveyForm({
                   <input
                     className="sr-only"
                     name={question.id}
+                    required={question.required}
                     type="radio"
                     value={index + 1}
                     onChange={() =>
@@ -133,6 +142,8 @@ export function StudentSurveyForm({
             <textarea
               className="min-h-28 w-full rounded-md border px-3 py-2"
               maxLength={5000}
+              aria-label={question.prompt}
+              required={question.required}
               placeholder="请勿填写姓名、学号、手机号等个人信息"
               value={(answers[question.id] as string | undefined) ?? ""}
               onChange={(event) =>
@@ -153,11 +164,10 @@ export function StudentSurveyForm({
       <button
         className="st-btn-cta rounded-md bg-sky-700 px-5 py-2.5 text-sm font-medium text-white disabled:opacity-50"
         disabled={busy}
-        onClick={() => void submit()}
-        type="button"
+        type="submit"
       >
         {busy ? "提交中…" : "提交问卷"}
       </button>
-    </div>
+    </form>
   );
 }

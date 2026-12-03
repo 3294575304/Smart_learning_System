@@ -62,5 +62,43 @@ test("教师结课入口取代关闭和解散，课程班级页保持统一入�
   assert.match(courseSource, /确认结课/);
   assert.match(controls, /确认结课/);
   assert.match(controls, /classroomId}\/complete/);
+  assert.match(controls, /id="classroom-complete-section"/);
   assert.doesNotMatch(controls, /关闭班级/);
+});
+
+test("删除班级的结课阻断提示采用系统按钮样式并直达结课设置面板", async () => {
+  const [deleteButton, settingsDialog, classroomPage] = await Promise.all([
+    readFile(
+      new URL(
+        "../../components/classrooms/delete-classroom-button.tsx",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+    readFile(
+      new URL(
+        "../../components/classrooms/classroom-settings-dialog.tsx",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+    readFile(
+      new URL(
+        "../../app/(protected)/teacher/classrooms/[classroomId]/page.tsx",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  ]);
+  assert.match(
+    deleteButton,
+    /\/teacher\/classrooms\/\$\{classroomId\}\?settings=status&focus=complete/u,
+  );
+  assert.match(deleteButton, /前往确认结课/u);
+  assert.match(deleteButton, /tt-btn/u);
+  assert.match(deleteButton, /onGoToComplete/u);
+  assert.match(settingsDialog, /initialHighlightComplete/u);
+  assert.match(settingsDialog, /onGoToComplete/u);
+  assert.match(classroomPage, /raw\.settings/u);
+  assert.match(classroomPage, /initialHighlightComplete/u);
 });

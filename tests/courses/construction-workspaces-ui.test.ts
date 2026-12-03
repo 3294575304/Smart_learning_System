@@ -342,7 +342,7 @@ test("全平台文件上传组件均支持拖拽上传", async () => {
     "../../components/quality-reports/quality-report-template-picker.tsx",
     "../../components/quality-reports/quality-report-workspace.tsx",
     "../../components/quality-reports/standalone-workspace.tsx",
-    "../../components/admin/admin-question-file-import.tsx",
+    "../../components/questions/import/question-file-import.tsx",
     "../../components/admin/course-category-import-dialog.tsx",
     "../../components/admin/system-config/school-binding-settings.tsx",
   ];

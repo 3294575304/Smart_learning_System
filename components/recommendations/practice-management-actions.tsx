@@ -1,4 +1,5 @@
 "use client";
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import { useEffect, useRef, useState, useId } from "react";
 import { requestApi } from "@/components/courses/request-api";
 import {
@@ -245,6 +246,7 @@ export function PracticeManagementActions({
         className="m-auto w-[calc(100%_-_2rem)] max-w-md rounded-2xl border p-0 shadow-xl backdrop:bg-sky-100/70"
       >
         <form
+          data-validate-required=""
           onSubmit={(event) => void submit(event)}
           className="space-y-4 p-5"
           aria-busy={busy}
@@ -260,7 +262,10 @@ export function PracticeManagementActions({
           ) : null}
           {action === "RENAME" ? (
             <label className="block text-sm">
-              练习名称
+              <span>
+                练习名称
+                <FieldRequirement />
+              </span>
               <input
                 autoFocus
                 required

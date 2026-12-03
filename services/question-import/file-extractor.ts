@@ -8,8 +8,8 @@ import { QuestionImportError } from "@/services/question-import/errors";
 import type { QuestionImportFormat } from "@/services/question-import/types";
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
-const MAX_EXTRACTED_CHARACTERS = 2_000_000;
-const MAX_PDF_PAGES = 500;
+const MAX_EXTRACTED_CHARACTERS = 5_000_000;
+const MAX_PDF_PAGES = 1_500;
 const OLE_MAGIC = Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
 
 export interface ExtractedQuestionFile {

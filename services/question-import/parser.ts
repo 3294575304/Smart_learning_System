@@ -10,7 +10,8 @@ import type {
 } from "@/services/question-import/types";
 import type { QuestionAnswer } from "@/services/questions/types";
 
-const MAX_QUESTIONS = 500;
+export const QUESTION_IMPORT_MAX_QUESTIONS = 3000;
+const MAX_QUESTIONS = QUESTION_IMPORT_MAX_QUESTIONS;
 const OPTION_LINE =
   /^\s*[（(]?([A-Ha-hＡ-Ｈａ-ｈ])(?:[）)]|[、.．：:])\s*(.*)$/u;
 const META_LINE =

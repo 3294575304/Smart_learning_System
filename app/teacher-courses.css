@@ -33,7 +33,7 @@
   gap: 10px 12px;
   padding: 0 16px 14px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 6px;
   background: var(--card);
   box-shadow: var(--shadow-card);
 }
@@ -76,7 +76,7 @@
 [data-shell-role="TEACHER"] .tc-course-catalog {
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 6px;
   background: var(--card);
   box-shadow: var(--shadow-card);
 }
@@ -198,7 +198,7 @@
 [data-shell-role="TEACHER"] .tc-course-scope {
   padding: 14px 18px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 6px;
   background: var(--card);
   box-shadow: var(--shadow-card);
   font-size: 12px;
@@ -232,7 +232,7 @@
 }
 [data-shell-role="TEACHER"] .tc-course-navigation [role="tabpanel"] a {
   min-height: 88px;
-  border-radius: 10px;
+  border-radius: 6px;
   background: var(--card);
   border-color: var(--border);
   box-shadow: 0 1px 2px rgb(15 37 55 / 0.03);
@@ -259,7 +259,7 @@
   a
   > span:first-child {
   border: 1px solid #d6eaf8;
-  border-radius: 8px;
+  border-radius: 4px;
   background: #edf6fc;
   color: var(--brand);
 }

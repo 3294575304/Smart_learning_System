@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { AnnouncementStatus, AnnouncementTargetType } from "@prisma/client";
 import { Megaphone, Pencil, Send } from "lucide-react";
@@ -160,7 +161,11 @@ export function AnnouncementManager({
 
   return (
     <div className="space-y-6">
-      <form className="rounded-xl border bg-white p-5" onSubmit={submit}>
+      <form
+        data-validate-required=""
+        className="rounded-xl border bg-white p-5"
+        onSubmit={submit}
+      >
         <div className="flex items-center justify-between gap-3">
           <div>
             <h2 className="font-semibold">
@@ -182,7 +187,10 @@ export function AnnouncementManager({
         </div>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <label className="space-y-1 text-sm sm:col-span-2">
-            <span className="font-medium">标题</span>
+            <span className="font-medium">
+              标题
+              <FieldRequirement />
+            </span>
             <input
               className="w-full rounded-md border px-3 py-2"
               maxLength={100}
@@ -193,7 +201,10 @@ export function AnnouncementManager({
             </span>
           </label>
           <label className="space-y-1 text-sm sm:col-span-2">
-            <span className="font-medium">正文（纯文本）</span>
+            <span className="font-medium">
+              正文（纯文本）
+              <FieldRequirement />
+            </span>
             <textarea
               className="min-h-32 w-full rounded-md border px-3 py-2"
               maxLength={2_000}
@@ -204,7 +215,10 @@ export function AnnouncementManager({
             </span>
           </label>
           <label className="space-y-1 text-sm">
-            <span className="font-medium">通知目标</span>
+            <span className="font-medium">
+              通知目标
+              <FieldRequirement />
+            </span>
             <select
               className="w-full rounded-md border bg-white px-3 py-2"
               {...form.register("targetType")}
@@ -217,7 +231,10 @@ export function AnnouncementManager({
             </select>
           </label>
           <label className="space-y-1 text-sm">
-            <span className="font-medium">过期时间（可选）</span>
+            <span className="font-medium">
+              过期时间
+              <FieldRequirement optional />
+            </span>
             <input
               className="w-full rounded-md border px-3 py-2"
               type="datetime-local"

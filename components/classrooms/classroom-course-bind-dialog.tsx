@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import { BookOpen, Link2, LoaderCircle } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -98,13 +99,20 @@ export function ClassroomCourseBindDialog({
             </div>
           </div>
         ) : (
-          <form className="space-y-4" onSubmit={handleSubmit}>
+          <form
+            data-validate-required=""
+            className="space-y-4"
+            onSubmit={handleSubmit}
+          >
             <div>
               <label
                 htmlFor={`bind-course-${classroomId}`}
                 className="text-sm font-medium text-slate-800"
               >
-                选择所属课程
+                <span>
+                  选择所属课程
+                  <FieldRequirement />
+                </span>
               </label>
               <select
                 id={`bind-course-${classroomId}`}

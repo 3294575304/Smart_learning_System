@@ -1,6 +1,6 @@
 .card {
   border-color: var(--tt-line, #dfe6e9);
-  border-radius: 10px;
+  border-radius: 6px;
   box-shadow: var(--shadow-card);
 }
 
@@ -17,7 +17,7 @@
   content: "";
   flex: 0 0 3px;
   height: 14px;
-  border-radius: 99px;
+  border-radius: 2px;
   background: var(--brand, #0369a1);
 }
 
@@ -29,7 +29,7 @@
   position: relative;
   overflow: hidden;
   border-color: var(--tt-line, #dfe6e9);
-  border-radius: 10px;
+  border-radius: 6px;
   background:
     radial-gradient(circle at 92% 16%, rgb(14 165 233 / 0.08), transparent 44%),
     radial-gradient(circle at 76% 90%, rgb(16 185 129 / 0.05), transparent 38%),
@@ -54,7 +54,7 @@
 .shortcut {
   border-color: var(--tt-line, #e3edf5);
   background: var(--card);
-  border-radius: 10px;
+  border-radius: 6px;
   box-shadow: 0 1px 2px rgb(15 37 55 / 0.03);
   transition:
     transform 160ms ease,
@@ -72,12 +72,12 @@
 
 /* 同明度柔和多色哑光语义图标盒。 */
 .shortcutIcon {
-  border-radius: 9px;
+  border-radius: 4px;
 }
 
 .metric {
   border-color: var(--tt-line, #e3edf5);
-  border-radius: 10px;
+  border-radius: 6px;
   background: var(--card);
   box-shadow: 0 1px 2px rgb(15 37 55 / 0.03);
   transition:

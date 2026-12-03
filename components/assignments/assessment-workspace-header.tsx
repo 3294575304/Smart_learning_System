@@ -37,13 +37,21 @@ export function AssessmentWorkspaceHeader({
               {badges}
             </div>
             {meta && meta.length > 0 ? (
-              <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-slate-600">
+              <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-600">
                 {meta.map((item, index) => (
                   <span
-                    className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-slate-200/85 bg-slate-50/90 px-2.5 py-1 text-slate-700"
+                    className="inline-flex max-w-full items-center gap-3 text-slate-600"
                     key={index}
                   >
-                    {item}
+                    {index > 0 ? (
+                      <span
+                        aria-hidden="true"
+                        className="h-3 w-px shrink-0 bg-slate-200"
+                      />
+                    ) : null}
+                    <span className="inline-flex max-w-full items-center gap-1.5">
+                      {item}
+                    </span>
                   </span>
                 ))}
               </div>

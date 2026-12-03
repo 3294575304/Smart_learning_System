@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
 import {
   AlertCircle,
@@ -752,7 +753,10 @@ export function CourseRosterImportWizard({
             </div>
           ) : !lockedClassroomId ? (
             <label className="block text-sm">
-              <span className="font-medium">目标班级</span>
+              <span className="font-medium">
+                目标班级
+                <FieldRequirement />
+              </span>
               <select
                 className="border-input mt-2 w-full rounded-md border bg-white px-3 py-2 sm:max-w-md"
                 onChange={(event) => {
@@ -771,6 +775,7 @@ export function CourseRosterImportWizard({
           ) : null}
 
           <FileDropzone
+            requirement="required"
             accept={ACCEPTED_ROSTER_TYPES}
             ariaLabel="上传名单文件"
             buttonLabel={isUploading ? "正在上传…" : "选择名单文件"}

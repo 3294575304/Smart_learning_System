@@ -11,6 +11,7 @@ export function EditorDialog({
   showCloseButton = false,
   placement = "center",
   dialogId,
+  panelClassName,
   onClose,
   onAfterClose,
   children,
@@ -21,6 +22,7 @@ export function EditorDialog({
   showCloseButton?: boolean;
   placement?: "center" | "right";
   dialogId?: string;
+  panelClassName?: string;
   onClose: () => void;
   onAfterClose?: () => void;
   children: ReactNode;
@@ -45,10 +47,10 @@ export function EditorDialog({
       id={dialogId}
       aria-labelledby={titleId}
       className={
-        "overflow-y-auto overscroll-contain border-sky-100 bg-white p-5 text-slate-800 shadow-xl backdrop:bg-sky-950/25 sm:p-6 " +
+        "overflow-y-auto overscroll-contain border-slate-200/90 bg-white p-5 text-slate-800 shadow-xl backdrop:bg-slate-900/30 sm:p-6 " +
         (isDrawer
           ? "inset-y-0 right-0 left-auto m-0 h-dvh max-h-dvh w-full max-w-[min(100%,25rem)] border-l"
-          : "m-auto max-h-[90dvh] w-[calc(100%_-_2rem)] max-w-xl rounded-2xl border")
+          : `m-auto max-h-[90dvh] w-[calc(100%_-_2rem)] rounded-[14px] border ${panelClassName ?? "max-w-xl"}`)
       }
       onCancel={(event) => {
         event.preventDefault();

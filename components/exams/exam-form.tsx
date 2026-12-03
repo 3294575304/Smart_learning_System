@@ -1,5 +1,7 @@
 "use client";
 
+import { FieldRequirement } from "@/components/ui/field-requirement";
+import { focusValidationField } from "@/lib/form-validation";
 import { ExamAttemptFields } from "./exam-attempt-fields";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -693,7 +695,7 @@ export function ExamForm({
       <span
         id={`exam-error-${name}`}
         role="alert"
-        className="text-xs font-normal text-red-700"
+        className="field-validation-message"
       >
         {message}
       </span>
@@ -713,12 +715,13 @@ export function ExamForm({
     window.requestAnimationFrame(() => {
       const element = document.getElementById(target);
       if (!element) return;
-      element.scrollIntoView({ block: "center", behavior: "smooth" });
-      if (
-        element instanceof HTMLInputElement ||
-        element instanceof HTMLSelectElement
-      )
-        element.focus({ preventScroll: true });
+      const control = element.matches("input, select, textarea")
+        ? element
+        : element.querySelector<HTMLElement>(
+            "input:not(:disabled), select:not(:disabled), button:not(:disabled)",
+          );
+      if (control) focusValidationField(control);
+      else element.scrollIntoView({ block: "center" });
     });
   }
   /** 切换课程会重置 9 组状态，所以先确认再执行（见 requestCourseChange）。 */
@@ -968,7 +971,10 @@ export function ExamForm({
               </div>
             </div>
             <label className="grid min-w-0 content-start gap-1.5 text-sm font-medium">
-              考试名称
+              <span>
+                考试名称
+                <FieldRequirement />
+              </span>
               <input
                 id="exam-field-title"
                 className={`${examField} ${fieldErrors.title ? examFieldInvalid : ""}`}
@@ -985,7 +991,10 @@ export function ExamForm({
               {fieldError("title")}
             </label>
             <label className="grid min-w-0 content-start gap-1.5 text-sm font-medium">
-              课程
+              <span>
+                课程
+                <FieldRequirement />
+              </span>
               <select
                 id="exam-field-course"
                 className={`${examField} ${fieldErrors.courseId ? examFieldInvalid : ""}`}
@@ -1006,7 +1015,10 @@ export function ExamForm({
               </select>
             </label>
             <label className="grid min-w-0 content-start gap-1.5 text-sm font-medium">
-              考试类型
+              <span>
+                考试类型
+                <FieldRequirement />
+              </span>
               <select
                 className={examField}
                 value={type}
@@ -1020,7 +1032,10 @@ export function ExamForm({
               </select>
             </label>
             <label className="grid min-w-0 content-start gap-1.5 text-sm font-medium">
-              开考时间
+              <span>
+                开考时间
+                <FieldRequirement />
+              </span>
               <input
                 id="exam-field-starts"
                 className={`${examField} ${fieldErrors.startsAt ? examFieldInvalid : ""}`}
@@ -1051,7 +1066,10 @@ export function ExamForm({
               {fieldError("startsAt")}
             </label>
             <label className="grid min-w-0 content-start gap-1.5 text-sm font-medium">
-              截止时间
+              <span>
+                截止时间
+                <FieldRequirement />
+              </span>
               <input
                 id="exam-field-ends"
                 className={`${examField} ${fieldErrors.endsAt ? examFieldInvalid : ""}`}
@@ -1096,7 +1114,10 @@ export function ExamForm({
             </label>
             <div className="min-w-0 space-y-2">
               <label className="grid min-w-0 content-start gap-1.5 text-sm font-medium">
-                允许切屏次数
+                <span>
+                  允许切屏次数
+                  <FieldRequirement />
+                </span>
                 <input
                   id="exam-field-switches"
                   className={`${examField} ${fieldErrors.allowedSwitches ? examFieldInvalid : ""}`}
@@ -1140,7 +1161,8 @@ export function ExamForm({
               }`}
             >
               <legend className="text-sm font-medium">
-                参加班级（已选 {classroomIds.length} 个，上限 20）
+                参加班级（已选
+                <FieldRequirement /> {classroomIds.length} 个，上限 20）
               </legend>
               <div className="mt-2 flex flex-wrap gap-2">
                 {availableClassrooms.map((item) => (
@@ -1431,10 +1453,6 @@ export function ExamForm({
                   conceptIds={conceptIds}
                   counts={autoCounts}
                   graphNodes={graphNodes}
-                  objectives={
-                    courseObjectives.find((item) => item.courseId === courseId)
-                      ?.objectives ?? []
-                  }
                   onConfirmed={(item) => {
                     if (currentCourseRef.current === courseId)
                       addConfirmed(item);

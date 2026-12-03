@@ -30,6 +30,15 @@ export async function TeacherStudentAssignmentsView({
     }),
     listTeacherCourses(teacherId),
   ]);
+  const selectedClassroom = query.classroomId
+    ? (result.classrooms.find((item) => item.id === query.classroomId) ?? null)
+    : null;
+  const effectiveCourseId =
+    query.courseId ?? selectedClassroom?.courseId ?? undefined;
+  const selectedCourse = effectiveCourseId
+    ? (courses.find((course) => course.id === effectiveCourseId) ?? null)
+    : null;
+  const hasKeywordFilter = Boolean(query.studentKeyword.trim());
   const hasFilters = Boolean(
     query.courseId || query.classroomId || query.studentKeyword,
   );
@@ -99,19 +108,67 @@ export async function TeacherStudentAssignmentsView({
         </>
       ) : null}
       {result.items.length === 0 ? (
-        hasFilters ? (
+        hasKeywordFilter ? (
           <EmptyState
             action={
               <Link className="tt-btn-line" href={resetHref}>
                 清除筛选条件
               </Link>
             }
-            description="当前筛选条件下未找到匹配学生，可调整筛选条件或一键清空查看全部。"
+            description="当前筛选条件下未找到匹配学生，可调整姓名/学号或一键清空查看全部。"
             icon={SearchX}
             title="没有符合条件的学生记录"
           />
+        ) : selectedClassroom ? (
+          <EmptyState
+            action={
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <Link
+                  className="tt-btn"
+                  href={`/teacher/classrooms/${selectedClassroom.id}#classroom-roster`}
+                >
+                  管理班级名单
+                </Link>
+                <Link className="tt-btn-line" href={resetHref}>
+                  查看全部学生
+                </Link>
+              </div>
+            }
+            description="该班级目前尚未有在读学生加入，前往班级导入名单或分享邀请码后，即可在此跟踪每位学生的作答进度。"
+            icon={Users}
+            title={`「${selectedClassroom.name}」暂无在读学生`}
+          />
+        ) : selectedCourse ? (
+          <EmptyState
+            action={
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <Link
+                  className="tt-btn"
+                  href={`/teacher/courses/${selectedCourse.id}`}
+                >
+                  前往课程管理
+                </Link>
+                <Link className="tt-btn-line" href={resetHref}>
+                  查看全部学生
+                </Link>
+              </div>
+            }
+            description="该课程下的教学班目前尚未有在读学生，前往课程管理班级与学生名单后可在此查询。"
+            icon={Users}
+            title={`「${selectedCourse.name}」暂无在读学生`}
+          />
         ) : (
           <EmptyState
+            action={
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <Link className="tt-btn" href="/teacher/classrooms">
+                  前往班级管理
+                </Link>
+                <Link className="tt-btn-line" href="/teacher/assignments/new">
+                  创建作业
+                </Link>
+              </div>
+            }
             description="当教学班有学生加入并开放作业后，可在此按姓名或学号查询提交与批改进度。"
             icon={Users}
             title="暂无学生作业记录"

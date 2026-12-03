@@ -245,6 +245,11 @@ export function CourseSetupChecklist({
                 />
                 {pres.label}
               </span>
+              {step?.sharedAsset ? (
+                <span className="inline-flex items-center rounded-[3px] border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[11px] font-medium text-sky-800">
+                  {step.sharedAsset.badgeLabel}
+                </span>
+              ) : null}
             </div>
             <p className="text-muted-foreground mt-1.5 text-xs leading-5">
               {step?.detail ?? description}

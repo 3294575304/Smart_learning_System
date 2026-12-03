@@ -1,9 +1,11 @@
 "use client";
 import { classroomStatusLabel } from "@/services/classrooms/presentation";
 
+import { School, SearchX } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { EmptyState } from "@/components/dashboard/empty-state";
 import { withClassroomQuery } from "@/lib/course-classroom";
 import {
   groupCourseGradebooks,
@@ -176,27 +178,34 @@ export function CourseGradebooksWorkspace({
               </div>
             </div>
             {!rows.length ? (
-              <div className="rounded-xl border bg-white p-10 text-center">
-                <p className="mb-4 text-slate-500">
-                  尚未关联教学班级，请先在课程中管理班级。
-                </p>
-                <Link className={secondary} href={base}>
-                  返回课程管理班级 →
-                </Link>
-              </div>
+              <EmptyState
+                action={
+                  <Link className="tt-btn" href={base}>
+                    返回课程管理班级
+                  </Link>
+                }
+                description="该课程尚未关联教学班级，请先在课程工作区创建或关联班级后再建立成绩台账。"
+                icon={School}
+                title="暂无关联教学班"
+              />
             ) : !visible.length ? (
-              <div className="rounded-xl border bg-white p-10 text-center">
-                <p className="text-slate-500">没有符合条件的班级</p>
-                <button
-                  className={`${secondary} mt-4`}
-                  onClick={() => {
-                    setSearch("");
-                    setStatus("all");
-                  }}
-                >
-                  重置筛选
-                </button>
-              </div>
+              <EmptyState
+                action={
+                  <button
+                    type="button"
+                    className="tt-btn-line"
+                    onClick={() => {
+                      setSearch("");
+                      setStatus("all");
+                    }}
+                  >
+                    清除筛选条件
+                  </button>
+                }
+                description="当前台账状态或关键词下未找到匹配班级，可调整条件或重置查看全部班级。"
+                icon={SearchX}
+                title="没有符合条件的班级"
+              />
             ) : (
               <div className="divide-y overflow-hidden rounded-xl border bg-white">
                 {visible.map((row) => (

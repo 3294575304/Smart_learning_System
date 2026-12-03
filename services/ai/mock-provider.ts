@@ -210,12 +210,21 @@ export class MockAIProvider implements AIProvider {
                         value: "说明关键概念与应用。",
                       }
                     : { kind: "PROGRAMMING" };
+        const assignedObjectiveCode =
+          input.targetObjectiveCode ??
+          input.objectives[
+            (Math.max(1, input.sequence) - 1) %
+              Math.max(1, input.objectives.length)
+          ]?.code ??
+          "KNOWLEDGE";
         return {
           question: {
             title: `Mock ${input.type} 示例 ${number}`,
             content: `请分析 Python ${input.type} 示例 ${number} 的运行结果。`,
             type: input.type,
-            objectiveCode: input.objectives[0]?.code ?? "KNOWLEDGE",
+            ...(input.bloomLevel
+              ? { objectiveCode: assignedObjectiveCode }
+              : { objectiveCodes: [assignedObjectiveCode] }),
             options,
             answer,
             explanation:

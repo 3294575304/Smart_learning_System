@@ -1,7 +1,9 @@
 "use client";
 
 import { Upload } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { FieldRequirement } from "@/components/ui/field-requirement";
+import { clearValidationError } from "@/lib/form-validation";
 
 export function FileDropzone({
   accept,
@@ -17,6 +19,7 @@ export function FileDropzone({
   ariaLabel,
   className = "",
   children,
+  requirement,
 }: {
   accept?: string;
   multiple?: boolean;
@@ -31,9 +34,14 @@ export function FileDropzone({
   ariaLabel?: string;
   className?: string;
   children?: ReactNode;
+  requirement?: "required" | "optional";
 }) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [dragging, setDragging] = useState(false);
+  useEffect(() => {
+    if (selectedSummary && inputRef.current)
+      clearValidationError(inputRef.current);
+  }, [selectedSummary]);
 
   function triggerPick() {
     if (!disabled) inputRef.current?.click();
@@ -51,6 +59,7 @@ export function FileDropzone({
             : "cursor-pointer border-slate-300/90 bg-slate-50/40 hover:border-sky-300 hover:bg-sky-50/30"
       } ${className}`}
       data-file-dropzone="true"
+      data-file-selected={selectedSummary ? "" : undefined}
       onClick={(event) => {
         if ((event.target as HTMLElement).closest("a, button, input")) return;
         triggerPick();
@@ -87,7 +96,7 @@ export function FileDropzone({
     >
       <input
         accept={accept}
-        aria-label={ariaLabel ?? title}
+        aria-label={`${ariaLabel ?? title}${requirement === "required" ? "（必填）" : requirement === "optional" ? "（选填）" : ""}`}
         className="sr-only"
         disabled={disabled}
         id={id}
@@ -122,6 +131,9 @@ export function FileDropzone({
             <div className="min-w-0">
               <p className="text-sm font-medium text-slate-900">
                 {dragging ? "松开鼠标即可上传文件" : title}
+                {requirement ? (
+                  <FieldRequirement optional={requirement === "optional"} />
+                ) : null}
               </p>
               {description ? (
                 <p className="text-muted-foreground mt-0.5 text-xs leading-5">

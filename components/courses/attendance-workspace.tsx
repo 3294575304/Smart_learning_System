@@ -1,8 +1,11 @@
 "use client";
+import { FieldRequirement } from "@/components/ui/field-requirement";
+import { CalendarCheck, Users } from "lucide-react";
 import {
   AttendanceStatusButton,
   AttendanceStatusOptions,
 } from "@/components/attendance/attendance-status";
+import { EmptyState } from "@/components/dashboard/empty-state";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { correctAttendanceRecordSchema } from "@/services/attendance/schemas";
 import {
@@ -140,7 +143,10 @@ export function AttendanceWorkspace({
             onChange={(status) => setEditing({ ...editing, status })}
           />
           <label className="block text-sm">
-            纠正原因
+            <span>
+              纠正原因
+              <FieldRequirement />
+            </span>
             <input
               required
               maxLength={500}
@@ -181,9 +187,16 @@ export function AttendanceWorkspace({
       <section className="rounded-xl border bg-white p-5">
         <h2 className="font-semibold">签到场次与明细</h2>
         {!data ? (
-          <p className="mt-3 text-sm text-gray-500">正在加载…</p>
+          <p className="mt-3 text-sm text-slate-500">正在加载…</p>
         ) : data.sessions.length === 0 ? (
-          <p className="mt-3 text-sm text-gray-500">暂无签到场次。</p>
+          <div className="mt-4">
+            <EmptyState
+              compact
+              description="当前筛选范围内还没有课堂签到记录。可在上方发起新签到或补录历史考勤，系统会自动汇总每位学生的出勤率。"
+              icon={CalendarCheck}
+              title="暂无签到场次"
+            />
+          </div>
         ) : (
           data.sessions.map((session) => (
             <details className="mt-3 rounded-lg border p-3" key={session.id}>
@@ -236,7 +249,12 @@ export function AttendanceWorkspace({
           {!data ? (
             <p className="text-sm text-slate-500">正在加载出勤汇总…</p>
           ) : data.summaries.length === 0 ? (
-            <p className="text-sm text-slate-500">暂无学生出勤记录。</p>
+            <EmptyState
+              compact
+              description="当前范围内尚无在读学生的有效出勤记录。待学生入班并完成至少一场签到后，将在此自动统计出勤率。"
+              icon={Users}
+              title="暂无学生出勤记录"
+            />
           ) : (
             <div className="max-h-[32rem] overflow-auto rounded-lg border">
               <table className="tt-sticky-table w-full min-w-[36rem] text-sm">

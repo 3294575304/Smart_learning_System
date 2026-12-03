@@ -1,4 +1,11 @@
-import { CalendarClock, ShieldCheck, Users } from "lucide-react";
+import {
+  BarChart3,
+  CalendarClock,
+  ClipboardCheck,
+  FileText,
+  ShieldCheck,
+  Users,
+} from "lucide-react";
 import { AssessmentWorkspaceHeader } from "@/components/assignments/assessment-workspace-header";
 import {
   formatAssessmentDateTime,
@@ -93,27 +100,28 @@ export function ExamWorkspaceSummary({
             {exam.assignments.map((assignment) => {
               const base = examClassroomHref(exam.id, assignment.id);
               const progress = classroomProgress[assignment.id];
-              const destinations: Array<{
-                label: string;
-                href: string;
-                primary?: boolean;
-              }> = [
+              const destinations = [
+                { label: "查看试卷", href: base, icon: FileText },
                 {
                   label: "答卷与批改",
                   href: `${base}/submissions`,
-                  primary: true,
+                  icon: ClipboardCheck,
                 },
-                { label: "查看试卷", href: base },
-                { label: "成绩统计", href: `${base}/results` },
+                {
+                  label: "成绩统计",
+                  href: `${base}/results`,
+                  icon: BarChart3,
+                },
                 {
                   label: "监考与公布",
                   href: examMonitorHref(exam.id, assignment.classroomId),
+                  icon: ShieldCheck,
                 },
               ];
               return (
                 <li
                   key={assignment.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200/85 bg-slate-50/75 px-4 py-3.5"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200/85 bg-slate-50/75 px-4 py-3.5 transition-colors hover:border-sky-200 hover:bg-sky-50/30"
                 >
                   <div className="min-w-0">
                     <h3 className="font-semibold [overflow-wrap:anywhere] text-slate-900">
@@ -149,16 +157,17 @@ export function ExamWorkspaceSummary({
                     )}
                   </div>
                   <nav
-                    className="flex flex-wrap gap-2"
+                    className="flex flex-wrap items-center gap-2"
                     aria-label={`${assignment.classroom.name}的考试功能`}
                   >
-                    {destinations.map(({ label, href, primary }) => (
+                    {destinations.map(({ label, href, icon: Icon }) => (
                       <a
                         key={label}
                         href={examWorkspaceHref(href, listContext)}
-                        className={primary ? "tt-btn" : "tt-btn-line"}
+                        className="tt-btn-line shrink-0"
                       >
-                        {label}
+                        <Icon aria-hidden="true" className="size-3.5" />
+                        <span>{label}</span>
                       </a>
                     ))}
                   </nav>
@@ -209,17 +218,17 @@ export function ExamWorkspaceSummary({
               {analysis.questions.length ? (
                 <div className="mt-4 overflow-x-auto">
                   <table className="tt-sticky-table w-full min-w-[850px] text-left text-sm">
-                    <thead>
-                      <tr className="border-b">
-                        <th className="p-2">题目</th>
-                        <th>题型</th>
-                        <th>满分</th>
-                        <th>均分</th>
-                        <th>难度 P</th>
-                        <th>区分度 D</th>
-                        <th>正确率</th>
-                        <th>平均用时</th>
-                        <th>选项分布</th>
+                    <thead className="text-muted-foreground border-b bg-slate-50/80">
+                      <tr>
+                        <th className="px-4 py-3 font-medium">题目</th>
+                        <th className="px-3 py-3 font-medium">题型</th>
+                        <th className="px-3 py-3 font-medium">满分</th>
+                        <th className="px-3 py-3 font-medium">均分</th>
+                        <th className="px-3 py-3 font-medium">难度 P</th>
+                        <th className="px-3 py-3 font-medium">区分度 D</th>
+                        <th className="px-3 py-3 font-medium">正确率</th>
+                        <th className="px-3 py-3 font-medium">平均用时</th>
+                        <th className="px-4 py-3 font-medium">选项分布</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -228,29 +237,31 @@ export function ExamWorkspaceSummary({
                           className="border-b last:border-0"
                           key={`${row.number}:${row.questionId}`}
                         >
-                          <td className="p-2 font-medium text-slate-900">
+                          <td className="px-4 py-3 font-medium text-slate-900">
                             {row.number}. {row.title}
                           </td>
-                          <td>{row.type}</td>
-                          <td className="tabular-nums">{row.points}</td>
-                          <td className="tabular-nums">
+                          <td className="px-3 py-3">{row.type}</td>
+                          <td className="px-3 py-3 tabular-nums">
+                            {row.points}
+                          </td>
+                          <td className="px-3 py-3 tabular-nums">
                             {display(row.averageScore)}
                           </td>
-                          <td className="tabular-nums">
+                          <td className="px-3 py-3 tabular-nums">
                             {display(row.difficulty)}
                           </td>
-                          <td className="tabular-nums">
+                          <td className="px-3 py-3 tabular-nums">
                             {display(row.discrimination)}
                           </td>
-                          <td className="tabular-nums">
+                          <td className="px-3 py-3 tabular-nums">
                             {display(row.accuracy, "%")}
                           </td>
-                          <td className="tabular-nums">
+                          <td className="px-3 py-3 tabular-nums">
                             {row.averageTimeMs === null
                               ? "—"
                               : `${display(row.averageTimeMs / 1000)} 秒`}
                           </td>
-                          <td>
+                          <td className="px-4 py-3">
                             {row.options
                               .map(
                                 (option) =>

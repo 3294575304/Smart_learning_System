@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 
@@ -74,6 +75,7 @@ export function TeacherTeachingPreferencesForm({
         教学偏好
       </h2>
       <form
+        data-validate-required=""
         onSubmit={save}
         onChange={() => {
           setStatus("");
@@ -91,7 +93,10 @@ export function TeacherTeachingPreferencesForm({
             </p>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
               <label className="text-sm" htmlFor="teacher-assignment-due-days">
-                默认截止天数
+                <span>
+                  默认截止天数
+                  <FieldRequirement />
+                </span>
               </label>
               <input
                 id="teacher-assignment-due-days"

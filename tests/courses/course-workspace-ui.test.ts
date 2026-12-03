@@ -548,3 +548,96 @@ test("方案 D 三处精修：多班收敛（>6 班默认展示 5 张并确保�
     /\.tc-workspace-layout|\.tc-workspace-support|\.tc-workspace-main/u,
   );
 });
+
+test("课程设置与管理弹窗升级：双 Tab 结构（基础信息/删除课程）、高频字段置顶、单模板收敛与统一控件样式", async () => {
+  const [settingsDialog, courseForm, catalogSelect] = await Promise.all([
+    readFile("components/courses/course-settings-dialog.tsx", "utf8"),
+    readFile("components/courses/course-form.tsx", "utf8"),
+    readFile("components/courses/course-catalog-select.tsx", "utf8"),
+  ]);
+
+  // 弹窗复用统一 EditorDialog，提供「基础信息 / 删除课程」双 Tab 与二次确认删课闭环
+  assert.match(settingsDialog, /<EditorDialog/u);
+  assert.match(settingsDialog, /title="课程设置与管理"/u);
+  assert.match(settingsDialog, /label: "基础信息"/u);
+  assert.match(settingsDialog, /label: "删除课程", danger: true/u);
+  assert.match(settingsDialog, /删除课程\.\.\./u);
+  assert.match(settingsDialog, /确认删除课程/u);
+  assert.match(settingsDialog, /method: "DELETE"/u);
+  assert.match(settingsDialog, /router\.push\("\/teacher\/courses"\)/u);
+
+  // 编辑表单：高频「基本信息」排在「目录归属与模板」之前，带只读目录同步标记、单模板收敛与脏状态保存栏
+  const editSection = courseForm.slice(
+    courseForm.indexOf("function EditCourseForm"),
+  );
+  assert.ok(editSection.indexOf("基本信息") > 0);
+  assert.ok(
+    editSection.indexOf("基本信息") < editSection.indexOf("目录归属与模板"),
+  );
+  assert.match(courseForm, /目录同步/u);
+  assert.match(editSection, /const hasTemplateChoice = templates\.length > 1/u);
+  assert.match(editSection, /本校当前仅 1 套模板/u);
+  assert.match(editSection, /有未保存的修改/u);
+  assert.match(editSection, /disabled=\{isSubmitting \|\| !isDirty\}/u);
+  assert.match(editSection, /onCancel/u);
+
+  // 课程目录选择器样式与表单输入框统一（8px 圆角、40px 高度、slate-200 边框）
+  assert.match(catalogSelect, /min-h-10/u);
+  assert.match(catalogSelect, /rounded-\[8px\]/u);
+  assert.match(catalogSelect, /border-slate-200/u);
+});
+
+test("课程归档联动结课、归档前班级管理核对引导与全链路已归档课程防线校验", async () => {
+  const [
+    settingsDialog,
+    courseList,
+    courseService,
+    classroomService,
+    registrationService,
+    classroomDetail,
+    classroomList,
+    classroomForm,
+    classroomControls,
+  ] = await Promise.all([
+    readFile("components/courses/course-settings-dialog.tsx", "utf8"),
+    readFile("components/courses/teacher-course-list.tsx", "utf8"),
+    readFile("services/courses/service.ts", "utf8"),
+    readFile("services/classrooms/service.ts", "utf8"),
+    readFile("services/auth/registration.ts", "utf8"),
+    readFile(
+      "app/(protected)/teacher/classrooms/[classroomId]/page.tsx",
+      "utf8",
+    ),
+    readFile("components/classrooms/teacher-classroom-list.tsx", "utf8"),
+    readFile("components/classrooms/classroom-form.tsx", "utf8"),
+    readFile("components/classrooms/teacher-classroom-controls.tsx", "utf8"),
+  ]);
+
+  // 两处删课入口在存在授课中班级时，均展示归档前核对提醒 + 前往班级管理核对链接 + 勾选确认门槛
+  for (const source of [settingsDialog, courseList]) {
+    assert.match(source, /归档前请先核对授课中班级/u);
+    assert.match(source, /前往班级管理核对/u);
+    assert.match(source, /\/teacher\/classrooms\?courseId=/u);
+    assert.match(source, /verifiedClassrooms/u);
+  }
+
+  // 后端课程归档事务自动联动结课名下 ACTIVE 班级、停用邀请码与清理进行中批处理/补交/待认领预分配
+  assert.match(courseService, /status: ClassroomStatus\.COMPLETED/u);
+  assert.match(courseService, /joinCodeExpiresAt: deletedAt/u);
+  assert.match(courseService, /autoCompletedClassroomCount/u);
+  // 旧 link/unlink 课程接口同步补齐教学数据锁与 ACTIVE 状态校验
+  assert.match(courseService, /hasCourseBoundClassroomActivity/u);
+
+  // 班级写操作与学生认领均对已归档课程进行二次纵深防御
+  assert.match(classroomService, /所属课程已归档，班级已停止新学生加入/u);
+  assert.match(classroomService, /所属课程已归档，不能重新生成邀请码/u);
+  assert.match(registrationService, /CourseStatus\.ARCHIVED/u);
+  assert.match(registrationService, /ClassroomStatus\.ACTIVE/u);
+
+  // 班级列表、详情页与设置弹窗对已归档课程和已结课班级展示准确状态与提示
+  assert.match(classroomList, /原课程已归档，已停止入班/u);
+  assert.match(classroomDetail, /原关联课程「.*」已归档，本班已自动结课/u);
+  assert.match(classroomDetail, /本班已停止新学生加入，历史无在读学生记录/u);
+  assert.match(classroomForm, /（已归档）/u);
+  assert.match(classroomControls, /原关联课程已归档/u);
+});

@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -41,6 +42,7 @@ function Field({
     <div>
       <label htmlFor={id} className="text-sm font-medium text-slate-700">
         {label}
+        <FieldRequirement />
       </label>
       {children}
       {error ? (
@@ -135,6 +137,7 @@ export function CreatePartnerSchoolForm() {
     );
   return (
     <form
+      data-validate-required=""
       onSubmit={submit}
       noValidate
       className="max-w-3xl space-y-6 rounded-xl border border-sky-100 bg-white p-6"
@@ -301,6 +304,7 @@ export function CreateSchoolAdminForm({
     );
   return (
     <form
+      data-validate-required=""
       onSubmit={submit}
       noValidate
       className="max-w-3xl space-y-6 rounded-xl border border-sky-100 bg-white p-6"

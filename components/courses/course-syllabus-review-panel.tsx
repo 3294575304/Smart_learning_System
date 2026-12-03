@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import {
   AlertCircle,
   ArrowRight,
@@ -332,7 +333,10 @@ function Field({
 }) {
   return (
     <label className="space-y-1 text-sm">
-      <span className="font-medium">{label}</span>
+      <span className="font-medium">
+        {label}
+        <FieldRequirement optional />
+      </span>
       {missing === undefined ? (
         children
       ) : (
@@ -1195,7 +1199,10 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                 className="block font-medium text-slate-900"
                 htmlFor="syllabus-course-description"
               >
-                课程简介
+                <span>
+                  课程简介
+                  <FieldRequirement optional />
+                </span>
               </label>
               <div className="flex items-center gap-2">
                 <div className="min-w-0 flex-1 overflow-hidden rounded-[10px] border border-slate-200 bg-white focus-within:border-sky-500 focus-within:ring-2 focus-within:ring-sky-500/15">
@@ -1293,7 +1300,10 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                   </div>
                   <div className="grid gap-2.5 sm:grid-cols-[150px_minmax(220px,340px)_160px] sm:justify-start">
                     <label className="space-y-1 text-xs font-medium text-slate-600">
-                      <span>目标编码</span>
+                      <span>
+                        目标编码
+                        <FieldRequirement />
+                      </span>
                       <input
                         aria-label={`目标 ${index + 1} 编码`}
                         className={inputClass}
@@ -1312,7 +1322,10 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                       />
                     </label>
                     <label className="space-y-1 text-xs font-medium text-slate-600">
-                      <span>目标名称</span>
+                      <span>
+                        目标名称
+                        <FieldRequirement />
+                      </span>
                       <input
                         aria-label={`目标 ${index + 1} 标题`}
                         className={inputClass}
@@ -1325,7 +1338,10 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                       />
                     </label>
                     <label className="space-y-1 text-xs font-medium text-slate-600">
-                      <span>总体比例（%）</span>
+                      <span>
+                        总体比例（%）
+                        <FieldRequirement optional />
+                      </span>
                       <input
                         aria-label={`目标 ${index + 1} 总体比例`}
                         className={inputClass}
@@ -1349,7 +1365,10 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                     </label>
                   </div>
                   <label className="mt-2 block space-y-1 text-xs font-medium text-slate-600">
-                    <span>目标具体说明</span>
+                    <span>
+                      目标具体说明
+                      <FieldRequirement />
+                    </span>
                     <AutoResizeTextarea
                       aria-label={`目标 ${index + 1} 描述`}
                       className={`${inputClass} min-h-16 leading-6`}
@@ -1407,7 +1426,10 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                   </div>
                   <div className="grid gap-2.5 sm:grid-cols-[120px_1fr_96px]">
                     <label className="space-y-1 text-xs font-medium text-slate-600">
-                      <span>章节编码</span>
+                      <span>
+                        章节编码
+                        <FieldRequirement />
+                      </span>
                       <input
                         aria-label="章节编码"
                         className={inputClass}
@@ -1420,7 +1442,10 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                       />
                     </label>
                     <label className="space-y-1 text-xs font-medium text-slate-600">
-                      <span>章节标题</span>
+                      <span>
+                        章节标题
+                        <FieldRequirement />
+                      </span>
                       <input
                         aria-label="章节标题"
                         className={inputClass}
@@ -1433,7 +1458,10 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                       />
                     </label>
                     <label className="space-y-1 text-xs font-medium text-slate-600">
-                      <span>章节顺序</span>
+                      <span>
+                        章节顺序
+                        <FieldRequirement />
+                      </span>
                       <input
                         aria-label="章节顺序"
                         className={inputClass}
@@ -1508,7 +1536,10 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                               </select>
                             </div>
                             <label className="block space-y-1 text-[11px] font-medium text-slate-500">
-                              <span>内容要点说明</span>
+                              <span>
+                                内容要点说明
+                                <FieldRequirement optional />
+                              </span>
                               <AutoResizeTextarea
                                 aria-label="知识点描述"
                                 className={`${inputClass} min-h-18 leading-6`}

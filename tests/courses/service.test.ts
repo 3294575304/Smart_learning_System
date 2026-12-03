@@ -715,6 +715,9 @@ test("教师可以软删除课程并保留班级、名单、文件、成员和�
     where: { id: classroom.id },
     select: {
       courseId: true,
+      status: true,
+      completedAt: true,
+      joinCodeExpiresAt: true,
       memberships: {
         where: { studentId: student.id },
         select: { id: true },
@@ -722,7 +725,11 @@ test("教师可以软删除课程并保留班级、名单、文件、成员和�
     },
   });
   assert.equal(preservedClassroom.courseId, course.id);
+  assert.equal(preservedClassroom.status, ClassroomStatus.COMPLETED);
+  assert.ok(preservedClassroom.completedAt);
+  assert.ok(preservedClassroom.joinCodeExpiresAt);
   assert.equal(preservedClassroom.memberships.length, 1);
+  assert.equal(result.autoCompletedClassroomCount, 1);
   assert.equal(
     await prisma.user.count({
       where: { id: { in: [teacher.id, student.id] } },

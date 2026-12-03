@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import { useState } from "react";
 import { requestAssignmentApi } from "@/components/assignments/request-api";
 
@@ -86,7 +87,10 @@ export function ExamScoreReview({
           }}
         >
           <label className="grid gap-1 text-sm">
-            复核原因
+            <span>
+              复核原因
+              <FieldRequirement />
+            </span>
             <textarea
               rows={3}
               maxLength={1000}

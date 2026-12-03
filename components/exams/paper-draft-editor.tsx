@@ -1,5 +1,7 @@
 "use client";
 
+import { FieldRequirement } from "@/components/ui/field-requirement";
+import { validateMarkedFields } from "@/lib/form-validation";
 import { ExamAttemptFields } from "./exam-attempt-fields";
 import { examTypeLabels } from "@/services/exams/exam-types";
 
@@ -265,7 +267,10 @@ function QuestionEditor({
         )}
         <div className="grid gap-3 sm:grid-cols-3">
           <label className="text-sm">
-            题型
+            <span>
+              题型
+              <FieldRequirement />
+            </span>
             <select
               className="mt-1 w-full rounded border p-2"
               value={question.type}
@@ -289,7 +294,10 @@ function QuestionEditor({
             </select>
           </label>
           <label className="text-sm">
-            分值
+            <span>
+              分值
+              <FieldRequirement />
+            </span>
             <input
               className="mt-1 w-full rounded border p-2"
               min="0.01"
@@ -305,7 +313,10 @@ function QuestionEditor({
             )}
           </label>
           <label className="text-sm">
-            课程目标
+            <span>
+              课程目标
+              <FieldRequirement optional />
+            </span>
             <select
               className="mt-1 w-full rounded border p-2"
               value={question.objectiveCodes[0] ?? ""}
@@ -337,7 +348,10 @@ function QuestionEditor({
           </label>
         </div>
         <label className="block text-sm">
-          标题
+          <span>
+            标题
+            <FieldRequirement />
+          </span>
           <input
             className="mt-1 w-full rounded border p-2"
             value={question.title}
@@ -345,7 +359,10 @@ function QuestionEditor({
           />
         </label>
         <label className="block text-sm">
-          题干
+          <span>
+            题干
+            <FieldRequirement />
+          </span>
           <textarea
             className="mt-1 min-h-24 w-full rounded border p-2"
             value={question.content}
@@ -429,7 +446,10 @@ function QuestionEditor({
         )}
         {question.type === "TRUE_FALSE" && (
           <label className="block text-sm">
-            标准答案
+            <span>
+              标准答案
+              <FieldRequirement />
+            </span>
             <select
               className="mt-1 w-full rounded border p-2"
               value={
@@ -457,7 +477,10 @@ function QuestionEditor({
         )}
         {question.type === "FILL_BLANK" && (
           <label className="block text-sm">
-            可接受答案（以逗号分隔）
+            <span>
+              可接受答案（以逗号分隔）
+              <FieldRequirement />
+            </span>
             <input
               className="mt-1 w-full rounded border p-2"
               value={
@@ -482,7 +505,10 @@ function QuestionEditor({
         )}
         {question.type === "SHORT_ANSWER" && (
           <label className="block text-sm">
-            参考答案
+            <span>
+              参考答案
+              <FieldRequirement />
+            </span>
             <textarea
               className="mt-1 min-h-20 w-full rounded border p-2"
               value={
@@ -500,7 +526,10 @@ function QuestionEditor({
         )}
         {question.type === "PYTHON_PROGRAMMING" && (
           <label className="block text-sm">
-            完整判题配置 JSON（含公开与隐藏用例）
+            <span>
+              完整判题配置 JSON（含公开与隐藏用例）
+              <FieldRequirement />
+            </span>
             <textarea
               className="mt-1 min-h-32 w-full rounded border p-2 font-mono text-xs"
               value={configText}
@@ -509,7 +538,10 @@ function QuestionEditor({
           </label>
         )}
         <label className="block text-sm">
-          答案解析
+          <span>
+            答案解析
+            <FieldRequirement />
+          </span>
           <textarea
             className="mt-1 min-h-20 w-full rounded border p-2"
             value={question.explanation}
@@ -517,7 +549,10 @@ function QuestionEditor({
           />
         </label>
         <label className="block text-sm">
-          知识点标签（逗号分隔）
+          <span>
+            知识点标签（逗号分隔）
+            <FieldRequirement optional />
+          </span>
           <input
             className="mt-1 w-full rounded border p-2"
             value={question.tags.join("，")}
@@ -699,6 +734,7 @@ export function PaperDraftEditor({
     });
   }, []);
   const requestId = useRef(crypto.randomUUID());
+  const publicationFields = useRef<HTMLElement>(null);
   const base = `/api/teacher/exams/drafts/${draft.id}`;
   const refresh = useCallback(async () => {
     const next = await api<Draft>(base, "GET");
@@ -792,6 +828,11 @@ export function PaperDraftEditor({
     }
   }
   function previewPublication() {
+    if (
+      publicationFields.current &&
+      !validateMarkedFields(publicationFields.current)
+    )
+      return;
     setMessage("");
     const settingsChanged =
       title.trim() !== draft.title ||
@@ -902,10 +943,16 @@ export function PaperDraftEditor({
       </section>
       {draft.status === "READY" && (
         <>
-          <section className="grid gap-3 rounded-xl border bg-white p-5 sm:grid-cols-2">
+          <section
+            ref={publicationFields}
+            className="grid gap-3 rounded-xl border bg-white p-5 sm:grid-cols-2"
+          >
             <h2 className="font-semibold sm:col-span-2">考试设置</h2>
             <label className="text-sm">
-              考试名称
+              <span>
+                考试名称
+                <FieldRequirement />
+              </span>
               <input
                 className="mt-1 w-full rounded border p-2"
                 value={title}
@@ -913,7 +960,10 @@ export function PaperDraftEditor({
               />
             </label>
             <label className="text-sm">
-              考试类型
+              <span>
+                考试类型
+                <FieldRequirement />
+              </span>
               <select
                 className="mt-1 w-full rounded border p-2"
                 value={type}
@@ -929,7 +979,10 @@ export function PaperDraftEditor({
               </select>
             </label>
             <label className="text-sm">
-              开考时间
+              <span>
+                开考时间
+                <FieldRequirement />
+              </span>
               <input
                 className="mt-1 w-full rounded border p-2"
                 type="datetime-local"
@@ -938,7 +991,10 @@ export function PaperDraftEditor({
               />
             </label>
             <label className="text-sm">
-              截止时间
+              <span>
+                截止时间
+                <FieldRequirement />
+              </span>
               <input
                 className="mt-1 w-full rounded border p-2"
                 type="datetime-local"
@@ -948,7 +1004,10 @@ export function PaperDraftEditor({
             </label>
             <div className="min-w-0 space-y-2">
               <label className="block text-sm">
-                允许切屏次数
+                <span>
+                  允许切屏次数
+                  <FieldRequirement />
+                </span>
                 <input
                   className="mt-1 w-full rounded border p-2"
                   min="0"
@@ -973,7 +1032,10 @@ export function PaperDraftEditor({
               fieldClass="mt-1 w-full rounded border p-2"
             />
             <fieldset className="sm:col-span-2">
-              <legend className="text-sm">参加班级</legend>
+              <legend className="text-sm">
+                参加班级
+                <FieldRequirement />
+              </legend>
               <div className="mt-2 flex flex-wrap gap-4">
                 {availableClassrooms.map((item) => (
                   <label className="text-sm" key={item.id}>

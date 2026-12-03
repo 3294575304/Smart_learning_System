@@ -12,6 +12,10 @@ import {
   type QuestionGenerationAIInput,
 } from "@/services/ai-question-generation/schemas";
 import { questionUpsertSchema } from "@/services/questions/schemas";
+import {
+  groupGenerationConcepts,
+  generationObjectiveCodes,
+} from "@/services/ai-question-generation/selection";
 
 const courseId = "ccourse000000000000000001";
 const categoryId = `qc_${"b".repeat(24)}`;
@@ -31,6 +35,69 @@ function request(mode: "RANGE" | "ANALOGY" | "FILE" = "RANGE") {
     idempotencyKey: "11111111-1111-4111-8111-111111111111",
   };
 }
+
+test("新任务支持多目标、去除层级必填并识别旧单目标任务", () => {
+  const { bloomLevel: _legacy, objectiveCode: _single, ...input } = request();
+  assert.deepEqual(
+    questionGenerationRequestSchema.parse({
+      ...input,
+      objectiveCodes: ["O3", "O1", "O4", "O2"],
+    }).objectiveCodes,
+    ["O1", "O2", "O3", "O4"],
+  );
+  for (const codes of [
+    ["O1", "O1"],
+    Array.from({ length: 21 }, (_, i) => `O${i}`),
+  ]) {
+    assert.equal(
+      questionGenerationRequestSchema.safeParse({
+        ...input,
+        objectiveCodes: codes,
+      }).success,
+      false,
+    );
+  }
+  assert.deepEqual(
+    questionGenerationRequestSchema.parse({
+      ...input,
+      objectiveCode: "O2",
+      bloomLevel: "APPLY",
+    }).objectiveCodes,
+    ["O2"],
+  );
+  assert.deepEqual(generationObjectiveCodes({ objectiveCode: "O1" }), ["O1"]);
+});
+
+test("知识点按正式归属分章，章节内排序稳定且未归章条目最后展示", () => {
+  function node(
+    id: string,
+    code: string,
+    order: number,
+    chapterIds: string[],
+    nodeType = "KNOWLEDGE_POINT",
+  ) {
+    return { id, code, name: code, sortOrder: order, chapterIds, nodeType };
+  }
+  const nodes = [
+    node("free", "KP-5", 0, []),
+    node("c10", "CH-10", 2, [], "CHAPTER"),
+    node("b", "KP-10-1", 1, ["c10"]),
+    node("a10", "KP-2-10", 1, ["c2"]),
+    node("c2", "CH-2", 1, [], "CHAPTER"),
+    node("a2", "KP-2-2", 1, ["c2", "c10"]),
+  ];
+  const root = groupGenerationConcepts(nodes);
+  assert.deepEqual(
+    root.groups.map(({ points }) => points.map(({ id }) => id)),
+    [["a2", "a10"], ["b"], ["free"]],
+  );
+  assert.deepEqual(
+    groupGenerationConcepts(nodes, "CH-10").groups[0]?.points.map(
+      ({ id }) => id,
+    ),
+    ["a2", "b"],
+  );
+});
 
 test("三种模式与六类题型遵守题量、原题和选项边界", () => {
   for (const mode of ["RANGE", "ANALOGY", "FILE"] as const)

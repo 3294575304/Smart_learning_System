@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import type { LucideIcon } from "lucide-react";
 import { ChevronDown, Eye, EyeOff } from "lucide-react";
 import { useState } from "react";
@@ -40,6 +41,7 @@ export function AuthField({
     <div className={className}>
       <label className="text-sm font-medium" htmlFor={id}>
         {label}
+        <FieldRequirement />
       </label>
       <div className="border-input focus-within:ring-ring mt-2 flex min-h-12 items-center rounded-md border bg-white px-3 transition focus-within:ring-2">
         <Icon aria-hidden="true" className="size-5 shrink-0 text-slate-700" />
@@ -49,6 +51,7 @@ export function AuthField({
         />
         <input
           {...registration}
+          required
           aria-describedby={error ? `${id}-error` : undefined}
           aria-invalid={Boolean(error)}
           autoComplete={autoComplete}
@@ -110,6 +113,7 @@ export function AuthSelectField({
     <div className={className}>
       <label className="text-sm font-medium" htmlFor={id}>
         {label}
+        <FieldRequirement />
       </label>
       <div
         className={`${selectStyles.shell} border-input focus-within:ring-ring mt-2 flex min-h-12 items-center rounded-md border bg-slate-50 px-3 transition focus-within:ring-2`}
@@ -121,6 +125,7 @@ export function AuthSelectField({
         />
         <select
           {...registration}
+          required
           aria-describedby={error ? `${id}-error` : undefined}
           aria-invalid={Boolean(error)}
           className={`${selectStyles.select} min-w-0 flex-1 appearance-none bg-transparent py-2 outline-none disabled:cursor-not-allowed disabled:text-slate-400`}

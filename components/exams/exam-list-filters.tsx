@@ -208,7 +208,11 @@ export function ExamListFilters({
           value={scope.classroomId ?? ""}
         >
           <option value="">
-            {classroomSelectEmpty ? "暂无可选教学班" : "全部教学班"}
+            {classroomSelectEmpty
+              ? scope.courseId
+                ? "该课程暂无教学班"
+                : "暂无可选教学班"
+              : "全部教学班"}
           </option>
           {archivedClassroomSelected ? (
             <option value={scope.classroomId}>已归档教学班（历史记录）</option>

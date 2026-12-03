@@ -1,21 +1,71 @@
 "use client";
 
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { LoaderCircle, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowRight, LoaderCircle, Trash2 } from "lucide-react";
 import { EditorDialog } from "@/components/assignments/editor-dialog";
 import { requestApi } from "./request-api";
 import type { ClassroomDeletionPreview } from "@/services/classrooms/deletion";
 
+interface BlockedActionTarget {
+  kind: "complete" | "exams" | "assignments" | "classroom";
+  title: string;
+  label: string;
+  href: string;
+}
+
+function resolveBlockedAction(
+  classroomId: string,
+  preview: ClassroomDeletionPreview,
+): BlockedActionTarget {
+  const reason = preview.blockedReason ?? "";
+  if (preview.status === "ACTIVE" && reason.includes("结课")) {
+    return {
+      kind: "complete",
+      title: "需先确认本班结课",
+      label: "前往确认结课",
+      href: `/teacher/classrooms/${classroomId}?settings=status&focus=complete`,
+    };
+  }
+  if (reason.includes("考试")) {
+    return {
+      kind: "exams",
+      title: "存在未结束考试",
+      label: "查看本班考试",
+      href: `/teacher/exams?classroomId=${classroomId}`,
+    };
+  }
+  if (reason.includes("待批改") || reason.includes("未公布")) {
+    return {
+      kind: "assignments",
+      title: "存在待处理作答或成绩",
+      label: "前往本班作业",
+      href: `/teacher/assignments?${new URLSearchParams({
+        classroomId,
+        section: preview.status === "ACTIVE" ? "CURRENT" : "HISTORY",
+      }).toString()}`,
+    };
+  }
+  return {
+    kind: "classroom",
+    title: "暂不可直接删除",
+    label: "进入班级处理",
+    href: `/teacher/classrooms/${classroomId}`,
+  };
+}
+
 export function DeleteClassroomButton({
   classroomId,
   onDeleted,
+  onGoToComplete,
   menu = false,
   compact = false,
   classroomName,
 }: {
   classroomId: string;
   onDeleted?: (id: string) => void;
+  onGoToComplete?: () => void;
   menu?: boolean;
   compact?: boolean;
   classroomName?: string;
@@ -160,22 +210,71 @@ export function DeleteClassroomButton({
                       </li>
                     </ul>
                     {preview.blockedReason ? (
-                      <div
-                        role="status"
-                        className="rounded-lg bg-amber-50 p-3 text-amber-900"
-                      >
-                        {preview.blockedReason}
-                        <a
-                          className="mt-2 block underline"
-                          href={`/teacher/classrooms/${classroomId}`}
-                        >
-                          进入班级处理
-                        </a>
-                      </div>
+                      (() => {
+                        const blockedAction = resolveBlockedAction(
+                          classroomId,
+                          preview,
+                        );
+                        return (
+                          <div
+                            role="status"
+                            className="rounded-xl border border-amber-200/90 bg-amber-50/70 p-4 text-amber-950"
+                          >
+                            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                              <div className="flex min-w-0 items-start gap-2.5">
+                                <AlertTriangle
+                                  aria-hidden="true"
+                                  className="mt-0.5 size-4 shrink-0 text-amber-600"
+                                />
+                                <div className="min-w-0 space-y-1">
+                                  <p className="text-sm font-semibold text-amber-950">
+                                    {blockedAction.title}
+                                  </p>
+                                  <p className="text-xs leading-5 text-amber-900/90">
+                                    {preview.blockedReason}
+                                  </p>
+                                </div>
+                              </div>
+                              {blockedAction.kind === "complete" &&
+                              onGoToComplete ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpen(false);
+                                    onGoToComplete();
+                                  }}
+                                  className="tt-btn shrink-0 self-start sm:self-center"
+                                >
+                                  <span>{blockedAction.label}</span>
+                                  <ArrowRight
+                                    aria-hidden="true"
+                                    className="size-3.5"
+                                  />
+                                </button>
+                              ) : (
+                                <Link
+                                  href={blockedAction.href}
+                                  onClick={() => setOpen(false)}
+                                  className="tt-btn shrink-0 self-start sm:self-center"
+                                >
+                                  <span>{blockedAction.label}</span>
+                                  <ArrowRight
+                                    aria-hidden="true"
+                                    className="size-3.5"
+                                  />
+                                </Link>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })()
                     ) : (
                       <>
                         <label className="block text-slate-600">
-                          删除原因（选填）
+                          <span>
+                            删除原因
+                            <FieldRequirement optional />
+                          </span>
                           <textarea
                             maxLength={500}
                             disabled={busy}
@@ -195,7 +294,10 @@ export function DeleteClassroomButton({
                             disabled={busy}
                             onChange={(e) => setAcknowledged(e.target.checked)}
                           />
-                          <span>我已了解删除影响，确认删除此班级。</span>
+                          <span>
+                            我已了解删除影响，确认删除此班级。
+                            <FieldRequirement />
+                          </span>
                         </label>
                       </>
                     )}

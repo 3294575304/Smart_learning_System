@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import { CourseSurveyMode, CourseSurveyStatus } from "@prisma/client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -90,6 +91,7 @@ export function SurveyListWorkspace({
   return (
     <div className="space-y-6">
       <form
+        data-validate-required=""
         className="space-y-4 rounded-xl border bg-white p-6"
         onSubmit={(event) => {
           event.preventDefault();
@@ -104,7 +106,10 @@ export function SurveyListWorkspace({
         </div>
         <div className="grid gap-4 md:grid-cols-2">
           <label className="space-y-1 text-sm">
-            <span>目标班级</span>
+            <span>
+              目标班级
+              <FieldRequirement />
+            </span>
             <select
               className="w-full rounded-md border px-3 py-2"
               name="classroomId"
@@ -120,7 +125,10 @@ export function SurveyListWorkspace({
             </select>
           </label>
           <label className="space-y-1 text-sm">
-            <span>收集模式</span>
+            <span>
+              收集模式
+              <FieldRequirement />
+            </span>
             <select
               className="w-full rounded-md border px-3 py-2"
               defaultValue="ANONYMOUS"
@@ -131,7 +139,10 @@ export function SurveyListWorkspace({
             </select>
           </label>
           <label className="space-y-1 text-sm md:col-span-2">
-            <span>问卷名称</span>
+            <span>
+              问卷名称
+              <FieldRequirement />
+            </span>
             <input
               className="w-full rounded-md border px-3 py-2"
               defaultValue="Python 程序设计结课教学质量自评问卷"
@@ -140,7 +151,10 @@ export function SurveyListWorkspace({
             />
           </label>
           <label className="space-y-1 text-sm md:col-span-2">
-            <span>说明</span>
+            <span>
+              说明
+              <FieldRequirement optional />
+            </span>
             <textarea
               className="min-h-20 w-full rounded-md border px-3 py-2"
               defaultValue="用于课程目标达成自评和教学持续改进，不计入课程成绩。"
@@ -148,7 +162,10 @@ export function SurveyListWorkspace({
             />
           </label>
           <label className="space-y-1 text-sm">
-            <span>开放时间</span>
+            <span>
+              开放时间
+              <FieldRequirement />
+            </span>
             <input
               className="w-full rounded-md border px-3 py-2"
               defaultValue={defaults.opensAt}
@@ -158,7 +175,10 @@ export function SurveyListWorkspace({
             />
           </label>
           <label className="space-y-1 text-sm">
-            <span>截止时间</span>
+            <span>
+              截止时间
+              <FieldRequirement />
+            </span>
             <input
               className="w-full rounded-md border px-3 py-2"
               defaultValue={defaults.dueAt}

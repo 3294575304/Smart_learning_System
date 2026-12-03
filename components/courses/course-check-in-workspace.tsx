@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
@@ -548,7 +549,10 @@ export function CourseCheckInWorkspace({
         </div>
         <div className="mt-4 flex flex-wrap items-end gap-3">
           <label className="flex min-w-48 flex-1 flex-col gap-1 text-sm">
-            场次名称
+            <span>
+              场次名称
+              <FieldRequirement />
+            </span>
             <input
               name="title"
               required
@@ -564,7 +568,10 @@ export function CourseCheckInWorkspace({
             />
           </label>
           <label className="flex min-w-48 flex-1 flex-col gap-1 text-sm">
-            上课时间
+            <span>
+              上课时间
+              <FieldRequirement />
+            </span>
             <input
               name="startsAt"
               required
@@ -776,21 +783,26 @@ export function CourseCheckInWorkspace({
                                     setEditing({ ...editing, status })
                                   }
                                 />
-                                <input
-                                  aria-label="修改原因"
-                                  placeholder="填写修改原因"
-                                  required
-                                  maxLength={500}
-                                  className="min-w-36 rounded border px-2 py-1"
-                                  value={editing.reason}
-                                  disabled={busy}
-                                  onChange={(event) =>
-                                    setEditing({
-                                      ...editing,
-                                      reason: event.target.value,
-                                    })
-                                  }
-                                />
+                                <label className="grid gap-1 text-left text-sm">
+                                  <span>
+                                    修改原因
+                                    <FieldRequirement />
+                                  </span>
+                                  <input
+                                    placeholder="填写修改原因"
+                                    required
+                                    maxLength={500}
+                                    className="min-w-36 rounded border px-2 py-1"
+                                    value={editing.reason}
+                                    disabled={busy}
+                                    onChange={(event) =>
+                                      setEditing({
+                                        ...editing,
+                                        reason: event.target.value,
+                                      })
+                                    }
+                                  />
+                                </label>
                                 <button
                                   type="submit"
                                   disabled={busy}
@@ -937,7 +949,10 @@ export function CourseCheckInWorkspace({
                 )}
               </section>
               <label className="block text-sm">
-                签到距离（米）
+                <span>
+                  签到距离（米）
+                  <FieldRequirement />
+                </span>
                 <input
                   aria-label="签到距离（米）"
                   type="number"
@@ -967,7 +982,10 @@ export function CourseCheckInWorkspace({
                 由发布者自定义签到码，开放后展示给学生。学生输入相同签到码完成签到。
               </p>
               <label className="block text-sm">
-                自定义签到码
+                <span>
+                  自定义签到码
+                  <FieldRequirement />
+                </span>
                 <input
                   autoComplete="off"
                   aria-label="自定义签到码"
@@ -1043,7 +1061,10 @@ export function CourseCheckInWorkspace({
           )}
           {currentSession?.signInMethod === "CODE" ? (
             <label className="block text-sm">
-              新签到码
+              <span>
+                新签到码
+                <FieldRequirement />
+              </span>
               <input
                 autoComplete="off"
                 aria-label="新签到码"

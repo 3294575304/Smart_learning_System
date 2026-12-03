@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { CourseStatus } from "@prisma/client";
 import {
@@ -378,14 +379,23 @@ export function CourseClassroomManager({
             ) : null}
           </div>
 
-          <form className="mt-4 space-y-4" noValidate onSubmit={submit}>
+          <form
+            data-validate-required=""
+            className="mt-4 space-y-4"
+            noValidate
+            onSubmit={submit}
+          >
             <div className="grid gap-4 md:grid-cols-2">
               <div>
                 <label
                   className="text-sm font-medium text-slate-800"
                   htmlFor="new-course-classroom-name"
                 >
-                  班级名称 <span className="text-red-500">*</span>
+                  <span>
+                    班级名称
+                    <FieldRequirement />
+                  </span>{" "}
+                  <span className="text-red-500">*</span>
                 </label>
                 <input
                   {...nameField}

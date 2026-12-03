@@ -9,6 +9,8 @@ import {
   GraduationCap,
   KeyRound,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   Search,
   Settings,
   Users,
@@ -94,6 +96,11 @@ function Breadcrumbs({ pathname }: { pathname: string }) {
     studentQueryHref,
     source: searchParams.get("source"),
     examList,
+    profileScope: {
+      classroomId,
+      from: searchParams.get("from"),
+      section: searchParams.get("section"),
+    },
     studentScope: {
       courseId: searchParams.get("courseId"),
       classroomId,
@@ -151,7 +158,11 @@ function Breadcrumbs({ pathname }: { pathname: string }) {
             >
               {index > 0 ? <ChevronRight className="h-3 w-3 shrink-0" /> : null}
               {crumb.linkable && !isCurrent ? (
-                pathname.startsWith("/student") ? (
+                pathname.startsWith("/teacher") ? (
+                  <a className={breadcrumbClassName} href={crumb.href}>
+                    {crumb.label}
+                  </a>
+                ) : pathname.startsWith("/student") ? (
                   <Link
                     className={breadcrumbClassName}
                     href={crumb.href}
@@ -213,29 +224,44 @@ function ContextPageTitle({
   );
 }
 
+const SIDEBAR_COLLAPSE_STORAGE_KEY = "zhixue:sidebar-collapsed";
+
 function SidebarNavigation({
   groups,
   pathname,
   student = false,
+  collapsed = false,
   badges,
   onNavigate,
 }: {
   groups: NavigationGroup[];
   pathname: string;
   student?: boolean;
+  collapsed?: boolean;
   badges?: Record<string, number>;
   onNavigate?: () => void;
 }) {
   return (
-    <nav aria-label="主导航" className="space-y-5 px-3 py-4">
-      {groups.map((group) => (
+    <nav
+      aria-label="主导航"
+      className={cn(
+        collapsed ? "space-y-2 px-1.5 py-3" : "space-y-4 px-2.5 py-3",
+      )}
+    >
+      {groups.map((group, groupIndex) => (
         <div
           key={group.label ?? "overview"}
           role={group.label ? "group" : undefined}
           aria-label={group.label}
         >
-          {group.label ? (
-            <p className="workspace-nav-group mb-2 px-3 text-xs font-medium tracking-wide text-slate-500">
+          {collapsed && groupIndex > 0 ? (
+            <div
+              aria-hidden="true"
+              className="mx-1.5 my-2 border-t border-slate-200/80"
+            />
+          ) : null}
+          {!collapsed && group.label ? (
+            <p className="workspace-nav-group mb-1.5 px-2.5 text-xs font-medium tracking-wide text-slate-500">
               {group.label}
             </p>
           ) : null}
@@ -244,11 +270,18 @@ function SidebarNavigation({
               const Icon = item.icon;
               const active = isNavigationItemActive(pathname, item);
               const badge = badges?.[item.href];
+              const accessibleLabel = badge
+                ? `${item.label}（${badge} 项待处理）`
+                : item.label;
               return (
                 <Link
                   aria-current={active ? "page" : undefined}
+                  aria-label={collapsed ? accessibleLabel : undefined}
                   className={cn(
-                    "relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 focus-visible:outline-none",
+                    "relative flex items-center rounded-lg text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 focus-visible:outline-none",
+                    collapsed
+                      ? "justify-center px-0 py-2.5"
+                      : "gap-2.5 px-2.5 py-2",
                     active
                       ? "bg-brand-soft text-brand-strong"
                       : "text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -256,22 +289,34 @@ function SidebarNavigation({
                   href={item.href}
                   key={item.href}
                   onClick={onNavigate}
+                  title={collapsed ? accessibleLabel : undefined}
                 >
-                  {active && student && (
+                  {active && student && !collapsed && (
                     <span
                       aria-hidden="true"
-                      className="bg-brand absolute inset-y-2.5 left-0 w-0.5 rounded-full"
+                      className="bg-brand absolute inset-y-2 left-0 w-0.5 rounded-full"
                     />
                   )}
                   <Icon aria-hidden="true" className="h-4 w-4 shrink-0" />
-                  <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                  {badge ? (
-                    <span
-                      className="workspace-nav-badge tabular-nums"
-                      aria-label={`${badge} 项待处理`}
-                    >
-                      {badge > 99 ? "99+" : badge}
+                  {!collapsed ? (
+                    <span className="min-w-0 flex-1 truncate">
+                      {item.label}
                     </span>
+                  ) : null}
+                  {badge ? (
+                    collapsed ? (
+                      <span
+                        aria-hidden="true"
+                        className="bg-brand absolute top-1.5 right-1.5 size-2 rounded-full ring-2 ring-white"
+                      />
+                    ) : (
+                      <span
+                        className="workspace-nav-badge tabular-nums"
+                        aria-label={`${badge} 项待处理`}
+                      >
+                        {badge > 99 ? "99+" : badge}
+                      </span>
+                    )
                   ) : null}
                 </Link>
               );
@@ -293,6 +338,7 @@ export function DashboardShell({
   children,
 }: DashboardShellProps) {
   const pathname = usePathname();
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [joinClassroomDialogOpen, setJoinClassroomDialogOpen] = useState(false);
@@ -310,14 +356,49 @@ export function DashboardShell({
         : null;
   const userName = displayUserName(user);
   const schoolName = user.schoolName?.trim() || platformName;
-  // 教师与管理工作区共用紧凑侧栏，学生端保留学习导航宽度。
   const compactWorkspace = user.role !== Role.STUDENT;
-  const railClass = compactWorkspace ? "w-56" : "w-64";
-  const railOffsetClass = compactWorkspace ? "lg:pl-56" : "lg:pl-64";
+  const isSuperAdmin = user.role === Role.SUPER_ADMIN;
+  // 校徽与校名独立置于通栏顶栏，侧栏宽度不再被校名撑宽；支持桌面端一键折叠至 56px 图标轨。
+  const railClass = sidebarCollapsed
+    ? "w-[56px]"
+    : isSuperAdmin
+      ? "w-[196px]"
+      : "w-[164px]";
+  const railOffsetClass = sidebarCollapsed
+    ? "lg:pl-[56px]"
+    : isSuperAdmin
+      ? "lg:pl-[196px]"
+      : "lg:pl-[164px]";
   const currentPageTitle = useMemo(
     () => getDashboardPageTitle(pathname, navigationGroups),
     [navigationGroups, pathname],
   );
+
+  useEffect(() => {
+    try {
+      const stored = window.localStorage.getItem(SIDEBAR_COLLAPSE_STORAGE_KEY);
+      if (stored === "1") {
+        setSidebarCollapsed(true);
+      }
+    } catch {
+      // 忽略浏览器禁用本地存储时的异常
+    }
+  }, []);
+
+  function toggleSidebarCollapsed() {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(
+          SIDEBAR_COLLAPSE_STORAGE_KEY,
+          next ? "1" : "0",
+        );
+      } catch {
+        // 忽略本地存储写入失败
+      }
+      return next;
+    });
+  }
 
   useEffect(() => {
     setMobileMenuOpen(false);
@@ -447,62 +528,234 @@ export function DashboardShell({
 
   return (
     <div
-      className="bg-background min-h-screen"
+      className="bg-background min-h-screen [--dashboard-header-height:calc(3.5rem+1px)]"
       data-shell-role={user.role}
+      data-sidebar-collapsed={sidebarCollapsed ? "true" : "false"}
       data-workspace-theme={compactWorkspace ? "staff" : undefined}
     >
       {/* 键盘用户可直接跳过整组侧栏导航，不必每页 Tab 穿过全部入口。 */}
       <a
         href="#dashboard-main"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:rounded-lg focus:border focus:border-sky-200 focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-sky-800 focus:shadow-lg focus:outline-2 focus:outline-offset-2 focus:outline-sky-700"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-[60] focus:rounded-lg focus:border focus:border-sky-200 focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-sky-800 focus:shadow-lg focus:outline-2 focus:outline-offset-2 focus:outline-sky-700"
       >
         跳到正文
       </a>
+
+      {/* 全宽通栏顶栏：校徽校名独立置左与侧栏解耦，紧邻桌面端侧栏折叠键与面包屑。 */}
+      <header
+        data-exam-navigation=""
+        className="workspace-topbar sticky top-0 z-40 border-b bg-white/95 backdrop-blur"
+      >
+        <div className="flex h-[calc(var(--dashboard-header-height)-1px)] items-center gap-2.5 px-3 sm:px-4 lg:gap-3 lg:px-5">
+          <button
+            ref={menuOpenButtonRef}
+            aria-expanded={mobileMenuOpen}
+            aria-haspopup="dialog"
+            aria-controls="mobile-navigation-dialog"
+            aria-label="打开菜单"
+            className="rounded-md border p-2 lg:hidden"
+            onClick={() => setMobileMenuOpen(true)}
+            type="button"
+          >
+            <Menu className="h-5 w-5" />
+          </button>
+
+          <div className="workspace-brand-row flex shrink-0 items-center">
+            {isSuperAdmin ? (
+              <Link
+                className="flex items-center gap-2 font-semibold whitespace-nowrap"
+                href="/dashboard"
+              >
+                <span className="bg-primary text-primary-foreground flex h-8 w-8 shrink-0 items-center justify-center rounded">
+                  <GraduationCap className="h-5 w-5" />
+                </span>
+                <span>{platformName}</span>
+              </Link>
+            ) : (
+              <div className="hidden w-[184px] shrink-0 sm:block lg:w-[200px]">
+                <SchoolIdentity
+                  compact
+                  logoUrl={user.schoolLogoUrl}
+                  name={schoolName}
+                  nameImageUrl={user.schoolNameImageUrl}
+                />
+              </div>
+            )}
+          </div>
+
+          <span
+            aria-hidden="true"
+            className="hidden h-5 w-px shrink-0 bg-slate-200 lg:block"
+          />
+
+          <button
+            aria-controls="desktop-sidebar-nav"
+            aria-expanded={!sidebarCollapsed}
+            aria-label={sidebarCollapsed ? "展开左侧栏" : "收起左侧栏"}
+            className="hidden size-8 shrink-0 items-center justify-center rounded-[5px] border border-slate-200 bg-white text-slate-600 transition-colors hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 lg:inline-flex"
+            data-sidebar-toggle="true"
+            onClick={toggleSidebarCollapsed}
+            title={sidebarCollapsed ? "展开左侧栏" : "收起左侧栏"}
+            type="button"
+          >
+            {sidebarCollapsed ? (
+              <PanelLeftOpen aria-hidden="true" className="size-4" />
+            ) : (
+              <PanelLeftClose aria-hidden="true" className="size-4" />
+            )}
+          </button>
+
+          <div className="flex min-w-0 flex-1 flex-col justify-center">
+            {/* 桌面端侧栏已高亮当前模块、面包屑末项也给出当前位置，标题只服务于移动端。 */}
+            <div className="lg:hidden">
+              <Suspense
+                fallback={
+                  <p className="truncate text-sm font-semibold">
+                    {currentPageTitle}
+                  </p>
+                }
+              >
+                <ContextPageTitle
+                  pathname={pathname}
+                  groups={navigationGroups}
+                />
+              </Suspense>
+            </div>
+            <Suspense fallback={null}>
+              <Breadcrumbs pathname={pathname} />
+            </Suspense>
+          </div>
+
+          {user.role === Role.STUDENT ? (
+            <Suspense fallback={null}>
+              <WorkspaceSearch action="/student/search" />
+            </Suspense>
+          ) : null}
+
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            {user.role === Role.STUDENT && pathname !== "/student/search" && (
+              <Link
+                href="/student/search"
+                aria-label="搜索"
+                className="rounded-md border p-2 md:hidden"
+              >
+                <Search aria-hidden="true" className="size-4" />
+              </Link>
+            )}
+            {headerAction}
+            <NotificationIndicator />
+            <div className="relative hidden sm:block" ref={accountMenuRef}>
+              <button
+                aria-expanded={accountMenuOpen}
+                aria-haspopup="dialog"
+                aria-label={`${userName}个人中心`}
+                className="flex items-center gap-2 rounded-xl border border-sky-100 bg-white/90 px-2.5 py-1.5 text-left shadow-sm transition hover:border-sky-200 hover:bg-sky-50"
+                onClick={() => setAccountMenuOpen((open) => !open)}
+                type="button"
+              >
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-sky-500 to-emerald-500 text-sm font-semibold text-white">
+                  {userName.slice(0, 1).toUpperCase()}
+                </span>
+                <span className="max-w-28 truncate text-sm font-medium">
+                  {userName}
+                </span>
+                <ChevronDown
+                  className={cn(
+                    "h-4 w-4 text-gray-500 transition-transform",
+                    accountMenuOpen && "rotate-180",
+                  )}
+                />
+              </button>
+              {accountMenuOpen ? (
+                <div
+                  aria-label="账号菜单"
+                  className="absolute top-[calc(100%+0.5rem)] right-0 z-50 w-64 rounded-xl border border-sky-100 bg-white p-3 shadow-xl"
+                  role="dialog"
+                >
+                  <div className="flex items-center gap-3 border-b border-sky-100 px-1 pb-3">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-sky-500 to-emerald-500 font-semibold text-white">
+                      {userName.slice(0, 1).toUpperCase()}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold">
+                        {userName}
+                      </p>
+                      <p className="text-muted-foreground truncate text-xs">
+                        {user.email}
+                      </p>
+                      <p className="mt-0.5 text-xs text-sky-700">
+                        {ROLE_LABELS[user.role]}
+                      </p>
+                    </div>
+                  </div>
+                  {user.role === Role.STUDENT ? (
+                    <button
+                      className="my-2 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-slate-700 transition hover:bg-sky-50 hover:text-sky-800"
+                      onClick={() => {
+                        setAccountMenuOpen(false);
+                        setJoinClassroomDialogOpen(true);
+                      }}
+                      type="button"
+                    >
+                      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-50 text-sky-700">
+                        <UserPlus className="h-4 w-4" />
+                      </span>
+                      加入班级
+                    </button>
+                  ) : null}
+                  {user.role === Role.TEACHER && (
+                    <Link
+                      className="my-2 flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-sky-50 hover:text-sky-800 focus-visible:outline-2 focus-visible:outline-sky-700"
+                      href="/teacher/settings"
+                      onClick={() => setAccountMenuOpen(false)}
+                    >
+                      <span className="flex size-8 items-center justify-center rounded-lg bg-sky-50 text-sky-700">
+                        <Settings aria-hidden="true" className="size-4" />
+                      </span>
+                      设置
+                    </Link>
+                  )}
+                  <div className="flex items-center justify-between gap-2 border-t border-sky-100 pt-3">
+                    <button
+                      className="flex items-center gap-2 rounded-md border border-sky-200 px-3 py-2 text-sm font-medium text-sky-800 transition hover:bg-sky-50"
+                      onClick={() => {
+                        setAccountMenuOpen(false);
+                        setPasswordChangeDialogOpen(true);
+                      }}
+                      type="button"
+                    >
+                      <KeyRound aria-hidden="true" className="h-4 w-4" />
+                      修改密码
+                    </button>
+                    <LogoutButton />
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {/* 桌面端紧凑可折叠左侧栏：位于通栏顶栏下方，支持 164px ↔ 56px 图标轨切换。 */}
       <aside
+        id="desktop-sidebar-nav"
         data-exam-navigation=""
         className={cn(
-          "fixed inset-y-0 left-0 z-30 hidden border-r border-sky-100 bg-white/95 lg:flex lg:flex-col",
+          "fixed top-[var(--dashboard-header-height)] bottom-0 left-0 z-30 hidden border-r border-sky-100 bg-white/95 transition-[width] duration-200 lg:flex lg:flex-col",
           railClass,
         )}
       >
-        <div
-          className={
-            user.role === Role.SUPER_ADMIN
-              ? "workspace-brand-row flex h-16 items-center border-b px-6"
-              : "workspace-brand-row flex h-16 items-center justify-start border-b px-6"
-          }
-        >
-          {user.role === Role.SUPER_ADMIN ? (
-            <Link
-              className="flex items-center gap-2 font-semibold"
-              href="/dashboard"
-            >
-              <span className="bg-primary text-primary-foreground flex h-8 w-8 items-center justify-center rounded">
-                <GraduationCap className="h-5 w-5" />
-              </span>
-              <span>{platformName}</span>
-            </Link>
-          ) : (
-            <div className="w-full min-w-0">
-              <SchoolIdentity
-                compact
-                logoUrl={user.schoolLogoUrl}
-                name={schoolName}
-                nameImageUrl={user.schoolNameImageUrl}
-              />
-            </div>
-          )}
-        </div>
-        <div className="flex flex-1 flex-col overflow-y-auto">
-          {user.role !== Role.SUPER_ADMIN ? (
-            <div className="px-6 pt-5 pb-2">
-              <p className="text-muted-foreground text-xs font-medium tracking-wide">
+        <div className="flex flex-1 flex-col overflow-x-hidden overflow-y-auto">
+          {!isSuperAdmin && !sidebarCollapsed ? (
+            <div className="px-3.5 pt-3.5 pb-1">
+              <p className="text-muted-foreground truncate text-xs font-medium tracking-wide">
                 {title}
               </p>
             </div>
           ) : null}
           <SidebarNavigation
             badges={navBadges}
+            collapsed={sidebarCollapsed}
             groups={navigationGroups}
             pathname={pathname}
             student={user.role === Role.STUDENT}
@@ -510,6 +763,7 @@ export function DashboardShell({
           {footerGroups && (
             <div className="mt-auto border-t">
               <SidebarNavigation
+                collapsed={sidebarCollapsed}
                 groups={footerGroups}
                 pathname={pathname}
                 student={user.role === Role.STUDENT}
@@ -520,7 +774,7 @@ export function DashboardShell({
       </aside>
 
       {mobileMenuOpen ? (
-        <div ref={menuDialogRef} className="fixed inset-0 z-40 lg:hidden">
+        <div ref={menuDialogRef} className="fixed inset-0 z-50 lg:hidden">
           <button
             aria-label="关闭菜单"
             className="absolute inset-0 bg-sky-950/20"
@@ -537,12 +791,12 @@ export function DashboardShell({
           >
             <div
               className={
-                user.role === Role.SUPER_ADMIN
+                isSuperAdmin
                   ? "relative flex h-16 items-center justify-between border-b px-5"
                   : "workspace-school-brand relative flex h-16 items-center justify-start border-b px-4 pr-12"
               }
             >
-              {user.role === Role.SUPER_ADMIN ? (
+              {isSuperAdmin ? (
                 <Link
                   className="flex min-w-0 flex-1 items-center gap-2 font-semibold"
                   href="/dashboard"
@@ -566,7 +820,7 @@ export function DashboardShell({
               <button
                 aria-label="关闭菜单"
                 className={
-                  user.role === Role.SUPER_ADMIN
+                  isSuperAdmin
                     ? "rounded-md p-2 hover:bg-gray-100"
                     : "absolute top-3 right-2 rounded-md p-2 hover:bg-gray-100"
                 }
@@ -639,171 +893,21 @@ export function DashboardShell({
 
       <div
         className={cn(
-          "[--dashboard-header-height:calc(4rem+1px)]",
+          "transition-[padding-left] duration-200",
           railOffsetClass,
         )}
         data-exam-content=""
       >
-        <header
-          data-exam-navigation=""
-          className={cn(
-            "bg-background/95 sticky top-0 z-30 border-b backdrop-blur",
-            compactWorkspace && "workspace-topbar",
-          )}
-        >
-          <div className="flex h-[calc(var(--dashboard-header-height)-1px)] items-center gap-3 px-4 sm:px-6 lg:px-8">
-            <button
-              ref={menuOpenButtonRef}
-              aria-expanded={mobileMenuOpen}
-              aria-haspopup="dialog"
-              aria-controls="mobile-navigation-dialog"
-              aria-label="打开菜单"
-              className="rounded-md border p-2 lg:hidden"
-              onClick={() => setMobileMenuOpen(true)}
-              type="button"
-            >
-              <Menu className="h-5 w-5" />
-            </button>
-            <div className="flex min-w-0 flex-1 flex-col justify-center">
-              {/* 桌面端侧栏已高亮当前模块、面包屑末项也给出当前位置，标题只服务于移动端。 */}
-              <div className="lg:hidden">
-                <Suspense
-                  fallback={
-                    <p className="truncate text-sm font-semibold">
-                      {currentPageTitle}
-                    </p>
-                  }
-                >
-                  <ContextPageTitle
-                    pathname={pathname}
-                    groups={navigationGroups}
-                  />
-                </Suspense>
-              </div>
-              <Suspense fallback={null}>
-                <Breadcrumbs pathname={pathname} />
-              </Suspense>
-            </div>
-            {user.role === Role.STUDENT ? (
-              <Suspense fallback={null}>
-                <WorkspaceSearch action="/student/search" />
-              </Suspense>
-            ) : null}
-            <div className="ml-auto flex items-center gap-2">
-              {user.role === Role.STUDENT && pathname !== "/student/search" && (
-                <Link
-                  href="/student/search"
-                  aria-label="搜索"
-                  className="rounded-md border p-2 md:hidden"
-                >
-                  <Search aria-hidden="true" className="size-4" />
-                </Link>
-              )}
-              {headerAction}
-              <NotificationIndicator />
-              <div className="relative hidden sm:block" ref={accountMenuRef}>
-                <button
-                  aria-expanded={accountMenuOpen}
-                  aria-haspopup="dialog"
-                  aria-label={`${userName}个人中心`}
-                  className="flex items-center gap-2 rounded-xl border border-sky-100 bg-white/90 px-2.5 py-1.5 text-left shadow-sm transition hover:border-sky-200 hover:bg-sky-50"
-                  onClick={() => setAccountMenuOpen((open) => !open)}
-                  type="button"
-                >
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-sky-500 to-emerald-500 text-sm font-semibold text-white">
-                    {userName.slice(0, 1).toUpperCase()}
-                  </span>
-                  <span className="max-w-28 truncate text-sm font-medium">
-                    {userName}
-                  </span>
-                  <ChevronDown
-                    className={cn(
-                      "h-4 w-4 text-gray-500 transition-transform",
-                      accountMenuOpen && "rotate-180",
-                    )}
-                  />
-                </button>
-                {accountMenuOpen ? (
-                  <div
-                    aria-label="账号菜单"
-                    className="absolute top-[calc(100%+0.5rem)] right-0 z-50 w-64 rounded-xl border border-sky-100 bg-white p-3 shadow-xl"
-                    role="dialog"
-                  >
-                    <div className="flex items-center gap-3 border-b border-sky-100 px-1 pb-3">
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-sky-500 to-emerald-500 font-semibold text-white">
-                        {userName.slice(0, 1).toUpperCase()}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold">
-                          {userName}
-                        </p>
-                        <p className="text-muted-foreground truncate text-xs">
-                          {user.email}
-                        </p>
-                        <p className="mt-0.5 text-xs text-sky-700">
-                          {ROLE_LABELS[user.role]}
-                        </p>
-                      </div>
-                    </div>
-                    {user.role === Role.STUDENT ? (
-                      <button
-                        className="my-2 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-slate-700 transition hover:bg-sky-50 hover:text-sky-800"
-                        onClick={() => {
-                          setAccountMenuOpen(false);
-                          setJoinClassroomDialogOpen(true);
-                        }}
-                        type="button"
-                      >
-                        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-50 text-sky-700">
-                          <UserPlus className="h-4 w-4" />
-                        </span>
-                        加入班级
-                      </button>
-                    ) : null}
-                    {user.role === Role.TEACHER && (
-                      <Link
-                        className="my-2 flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-sky-50 hover:text-sky-800 focus-visible:outline-2 focus-visible:outline-sky-700"
-                        href="/teacher/settings"
-                        onClick={() => setAccountMenuOpen(false)}
-                      >
-                        <span className="flex size-8 items-center justify-center rounded-lg bg-sky-50 text-sky-700">
-                          <Settings aria-hidden="true" className="size-4" />
-                        </span>
-                        设置
-                      </Link>
-                    )}
-                    <div className="flex items-center justify-between gap-2 border-t border-sky-100 pt-3">
-                      <button
-                        className="flex items-center gap-2 rounded-md border border-sky-200 px-3 py-2 text-sm font-medium text-sky-800 transition hover:bg-sky-50"
-                        onClick={() => {
-                          setAccountMenuOpen(false);
-                          setPasswordChangeDialogOpen(true);
-                        }}
-                        type="button"
-                      >
-                        <KeyRound aria-hidden="true" className="h-4 w-4" />
-                        修改密码
-                      </button>
-                      <LogoutButton />
-                    </div>
-                  </div>
-                ) : null}
-              </div>
-            </div>
-          </div>
-        </header>
         <main
           id="dashboard-main"
           tabIndex={-1}
           data-workspace-role={user.role}
           data-workspace-theme={compactWorkspace ? "staff" : undefined}
           className={cn(
-            "mx-auto w-full min-w-0 px-4 py-6 sm:px-6 lg:px-8 lg:py-8",
-            user.role === Role.STUDENT
-              ? "max-w-7xl"
-              : user.role === Role.TEACHER && pathname === "/teacher"
-                ? "max-w-none lg:py-5"
-                : "max-w-7xl",
+            "mx-auto w-full min-w-0 px-4 py-5 sm:px-6 lg:px-6 lg:py-6",
+            user.role === Role.TEACHER && pathname === "/teacher"
+              ? "max-w-none lg:py-5"
+              : "max-w-[1440px]",
           )}
         >
           {platformAnnouncement ? (

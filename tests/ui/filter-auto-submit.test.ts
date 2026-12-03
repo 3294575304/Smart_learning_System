@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
+import { getTeacherResultsFilterHref } from "../../components/assignment-results/overview-filters";
+
 test("筛选选择项立即生效且服务端页面不直接绑定事件", async () => {
   const [
     control,
@@ -64,7 +66,8 @@ test("筛选选择项立即生效且服务端页面不直接绑定事件", async
     ["courseId", "classroomId", "category", "status", "sort"],
   );
   assert.match(results, /<TeacherResultsFilters/u);
-  assert.match(resultsFilters, /router\.replace/u);
+  assert.match(resultsFilters, /window\.location\.assign\(href\)/u);
+  assert.doesNotMatch(resultsFilters, /useTransition|router\.replace/u);
   assert.doesNotMatch(assignments, /onChange=|应用筛选/u);
   assert.doesNotMatch(results, /onChange=|>\s*筛选\s*</u);
   assert.match(assignmentFilters, /aria-label="作业列表筛选"/u);
@@ -78,4 +81,61 @@ test("筛选选择项立即生效且服务端页面不直接绑定事件", async
   assert.match(notifications, /applyFilter\("type"/u);
   assert.match(notifications, /applyFilter\(\s*"priority"/u);
   assert.doesNotMatch(notifications, /应用筛选/u);
+});
+
+test("学情分析即时切换班级，清理失效的班级并保留返回来源", () => {
+  const classrooms = [
+    {
+      id: "class-a",
+      name: "甲班",
+      courseId: "course-a",
+      status: "ACTIVE" as const,
+      historicalAssignmentCount: 0,
+    },
+    {
+      id: "class-b",
+      name: "乙班",
+      courseId: "course-a",
+      status: "ACTIVE" as const,
+      historicalAssignmentCount: 0,
+    },
+  ];
+  const previous = new URLSearchParams({
+    classroomId: "class-a",
+    from: "course",
+    fromCourseId: "c123456789",
+    fromClassroomId: "c987654321",
+    page: "3",
+  });
+  const filters = {
+    courseId: "course-a",
+    classroomId: "class-b",
+    section: "ALL" as const,
+  };
+  const origin =
+    "&from=course&fromCourseId=c123456789&fromClassroomId=c987654321";
+  assert.equal(
+    getTeacherResultsFilterHref(filters, classrooms, previous),
+    `/teacher/results?courseId=course-a&section=ALL&classroomId=class-b${origin}`,
+  );
+  assert.equal(
+    getTeacherResultsFilterHref(
+      { ...filters, courseId: "course-b" },
+      classrooms,
+      previous,
+    ),
+    `/teacher/results?courseId=course-b&section=ALL&scopeChanged=1${origin}`,
+  );
+  assert.equal(
+    getTeacherResultsFilterHref(
+      { ...filters, section: "HISTORY" },
+      classrooms,
+      previous,
+    ),
+    `/teacher/results?courseId=course-a&section=HISTORY&scopeChanged=1${origin}`,
+  );
+  assert.equal(
+    getTeacherResultsFilterHref({ section: "ALL" }, classrooms, previous),
+    `/teacher/results?courseId=&section=ALL${origin}`,
+  );
 });

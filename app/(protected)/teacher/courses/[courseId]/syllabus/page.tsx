@@ -5,12 +5,14 @@ import { notFound } from "next/navigation";
 import { CourseSetupSubpageStepper } from "@/components/courses/course-setup-guide-controls";
 import { CourseSyllabusCard } from "@/components/courses/course-syllabus-card";
 import { CourseSyllabusReviewPanel } from "@/components/courses/course-syllabus-review-panel";
+import { SharedCourseAssetBanner } from "@/components/courses/shared-course-asset-banner";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { ResourceNotFoundError } from "@/services/auth/authorization";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import { courseIdSchema } from "@/services/courses/schemas";
 import { getTeacherCourse } from "@/services/courses/service";
 import { getTeacherCourseSetupProgress } from "@/services/courses/setup-service";
+import { getCourseSharedBaselineSummary } from "@/services/courses/shared-baseline";
 
 export default async function CourseSyllabusPage({
   params,
@@ -22,15 +24,24 @@ export default async function CourseSyllabusPage({
   if (!courseId.success) notFound();
   let course;
   let setupProgress;
+  let sharedBaseline;
   try {
-    [course, setupProgress] = await Promise.all([
+    [course, setupProgress, sharedBaseline] = await Promise.all([
       getTeacherCourse(teacher.id, courseId.data),
       getTeacherCourseSetupProgress(teacher.id, courseId.data),
+      getCourseSharedBaselineSummary(teacher.id, courseId.data),
     ]);
   } catch (error: unknown) {
     if (error instanceof ResourceNotFoundError) notFound();
     throw error;
   }
+
+  const syllabusStep = setupProgress.steps.find(
+    (step) => step.id === "syllabus",
+  );
+  const hasExistingLocalSyllabus =
+    syllabusStep?.state !== "pending" ||
+    Boolean(syllabusStep?.detail.includes("已上传"));
 
   return (
     <section className="w-full min-w-0 space-y-5">
@@ -48,6 +59,14 @@ export default async function CourseSyllabusPage({
         currentStepId="syllabus"
         progress={setupProgress}
       />
+      {sharedBaseline?.syllabus ? (
+        <SharedCourseAssetBanner
+          asset={sharedBaseline.syllabus}
+          assetType="syllabus"
+          courseId={courseId.data}
+          hasExistingLocalContent={hasExistingLocalSyllabus}
+        />
+      ) : null}
       <CourseSyllabusCard courseId={courseId.data} />
       <CourseSyllabusReviewPanel courseId={courseId.data} />
     </section>

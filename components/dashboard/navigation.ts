@@ -196,6 +196,7 @@ export const SEGMENT_LABELS: Readonly<Record<string, string>> = {
   profiles: "课程画像",
   "knowledge-graph": "知识图谱",
   "question-mapping": "题目知识点映射",
+  "objective-map": "知识点—目标映射",
   "content-coverage": "内容覆盖自检",
   "teaching-progress": "教学进度",
   "outcome-attainment": "课程目标达成度",
@@ -251,6 +252,20 @@ export function getSegmentLabels(
   if (pathname === "/teacher/exams/import")
     return { ...labels, import: "上传试卷" };
   if (pathname === "/teacher/exams/new") return { ...labels, new: "新建考试" };
+  if (pathname === "/teacher/assignments/new")
+    return { ...labels, new: "创建作业" };
+  if (pathname === "/teacher/questions/new")
+    return { ...labels, new: "新建题目" };
+  if (pathname === "/teacher/questions/import")
+    return { ...labels, import: "导入题目" };
+  if (
+    /^\/teacher\/(?:classrooms\/[^/]+|courses\/[^/]+\/students)\/import$/.test(
+      pathname,
+    )
+  )
+    return { ...labels, import: "批量导入名单" };
+  if (/^\/teacher\/assignments\/[^/]+\/submissions(?:\/[^/]+)?$/.test(pathname))
+    return { ...labels, submissions: "提交与批改" };
   if (/^\/teacher\/exams\/[^/]+\/monitor$/.test(pathname))
     return { ...labels, monitor: "监考与公布" };
   if (/^\/teacher\/assignments\/[^/]+\/results$/.test(pathname))

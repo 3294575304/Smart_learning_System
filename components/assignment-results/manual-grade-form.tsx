@@ -1,4 +1,5 @@
 "use client";
+import { FieldRequirement } from "@/components/ui/field-requirement";
 import { markTeacherWorkspaceDirty } from "@/components/dashboard/teacher-workspace-refresh";
 
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -181,6 +182,7 @@ export function ManualGradeForm({
 
   return (
     <form
+      data-validate-required=""
       className="mt-4 space-y-4 rounded-lg border bg-sky-50/70 p-4"
       onSubmit={form.handleSubmit(submit)}
     >
@@ -336,7 +338,8 @@ export function ManualGradeForm({
       <div className="grid gap-4 md:grid-cols-[12rem_1fr]">
         <label className="space-y-2">
           <span className="text-sm font-medium">
-            最终得分（满分 {maxScore}）
+            最终得分（满分
+            <FieldRequirement /> {maxScore}）
           </span>
           <input
             className="w-full rounded-md border bg-white px-3 py-2"
@@ -358,7 +361,10 @@ export function ManualGradeForm({
           ) : null}
         </label>
         <label className="space-y-2">
-          <span className="text-sm font-medium">教师反馈</span>
+          <span className="text-sm font-medium">
+            教师反馈
+            <FieldRequirement optional />
+          </span>
           <textarea
             className="min-h-24 w-full rounded-md border bg-white px-3 py-2"
             placeholder="可填写解题建议、错误原因或改进方向"
