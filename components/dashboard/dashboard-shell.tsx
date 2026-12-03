@@ -45,6 +45,7 @@ import {
 } from "@/components/dashboard/navigation";
 import { NotificationIndicator } from "@/components/notifications/notification-indicator";
 import { WorkspaceSearch } from "@/components/dashboard/workspace-search";
+import { NavigationProgress } from "@/components/ui/navigation-progress";
 import { cn } from "@/lib/utils";
 import { readTeacherClassroomListFilters } from "@/lib/teacher-classroom-list-route";
 import type { AuthenticatedUser } from "@/services/auth/types";
@@ -737,6 +738,9 @@ export function DashboardShell({
       </header>
 
       {/* 桌面端紧凑可折叠左侧栏：位于通栏顶栏下方，支持 164px ↔ 56px 图标轨切换。 */}
+      <Suspense fallback={null}>
+        <NavigationProgress />
+      </Suspense>
       <aside
         id="desktop-sidebar-nav"
         data-exam-navigation=""

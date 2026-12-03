@@ -2,6 +2,7 @@
 
 import { RotateCcw, Search, X } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { RefreshFeedback } from "@/components/ui/refresh-feedback";
 import { useEffect, useState, useTransition } from "react";
 
 import {
@@ -168,7 +169,7 @@ export function StudentAssignmentFilters({
             className="shrink-0 text-xs font-medium text-sky-700 hover:text-sky-900"
             type="submit"
           >
-            {pending ? "更新中" : "搜索"}
+            搜索
           </button>
         </div>
 
@@ -231,6 +232,7 @@ export function StudentAssignmentFilters({
             重置
           </button>
         ) : null}
+        <RefreshFeedback active={pending} />
       </form>
       {notice ? (
         <p role="status" className="text-sm text-sky-800">

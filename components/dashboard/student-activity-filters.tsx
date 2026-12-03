@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
+import { RefreshFeedback } from "@/components/ui/refresh-feedback";
 import { AutoSubmitSelect } from "@/components/filters/auto-submit-select";
 import { examTypeLabels } from "@/services/exams/exam-types";
 import type { StudentClassroomOption } from "./student-classroom-filter";
@@ -110,14 +111,8 @@ export function StudentActivityFilters({
         event.preventDefault();
         navigate(event.currentTarget);
       }}
-      className={`${activityCardClass} relative transition-opacity ${pending ? "opacity-70" : ""}`}
+      className={activityCardClass}
     >
-      {pending && (
-        <span
-          aria-hidden="true"
-          className="bg-brand absolute inset-x-0 top-0 h-0.5 animate-pulse rounded-t-xl"
-        />
-      )}
       {query.analysisReturn && (
         <input
           type="hidden"
@@ -273,8 +268,9 @@ export function StudentActivityFilters({
         </noscript>
       </div>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-slate-600">
-        <p role="status" aria-live="polite">
-          {pending ? "正在筛选…" : `共 ${total} 项`}
+        <p>
+          共 {total} 项
+          <RefreshFeedback active={pending} className="ms-2" />
         </p>
         {(query.status !== "ALL" ||
           query.kind !== "ALL" ||

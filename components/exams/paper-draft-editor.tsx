@@ -1,5 +1,6 @@
 "use client";
 
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FieldRequirement } from "@/components/ui/field-requirement";
 import { validateMarkedFields } from "@/lib/form-validation";
 import { ExamAttemptFields } from "./exam-attempt-fields";
@@ -7,6 +8,7 @@ import { examTypeLabels } from "@/services/exams/exam-types";
 
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   useCallback,
   useEffect,
@@ -138,6 +140,7 @@ function QuestionEditor({
   } | null>(null);
   const dragStart = useRef<{ x: number; y: number } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const base = `/api/teacher/exams/drafts/${draftId}/questions/${row.id}`;
@@ -230,13 +233,14 @@ function QuestionEditor({
     }
   }
   async function remove() {
-    if (!window.confirm(`从草稿中移除第 ${row.ordinal} 题？`)) return;
     setBusy(true);
     setError("");
     try {
       await api(base, "DELETE", { expectedRevision: row.revision });
+      setConfirmRemove(false);
       await onChanged();
     } catch (reason) {
+      setConfirmRemove(false);
       setError(reason instanceof Error ? reason.message : "移除失败");
     } finally {
       setBusy(false);
@@ -683,12 +687,27 @@ function QuestionEditor({
           <button
             className="rounded border border-red-200 px-3 py-2 text-sm text-red-700 disabled:opacity-50"
             disabled={busy}
-            onClick={() => void remove()}
+            onClick={() => setConfirmRemove(true)}
+            type="button"
           >
             移除此题
           </button>
         </div>
       </div>
+      <ConfirmDialog
+        busy={busy}
+        busyLabel="正在移除…"
+        confirmLabel="确认移除"
+        onCancel={() => {
+          if (!busy) setConfirmRemove(false);
+        }}
+        onConfirm={() => void remove()}
+        open={confirmRemove}
+        title="移除草稿题目"
+        tone="danger"
+      >
+        <p>确认从草稿中移除第 {row.ordinal} 题吗？</p>
+      </ConfirmDialog>
     </details>
   );
 }
@@ -702,6 +721,7 @@ export function PaperDraftEditor({
   classrooms: Array<{ id: string; name: string; courseId: string | null }>;
   courseName: string;
 }) {
+  const router = useRouter();
   const [draft, setDraft] = useState(initial);
   const [title, setTitle] = useState(initial.title);
   const [type, setType] = useState(initial.type);
@@ -718,6 +738,7 @@ export function PaperDraftEditor({
   );
   const [classroomIds, setClassroomIds] = useState(initial.classroomIds);
   const [busy, setBusy] = useState(false);
+  const [confirmReviewAll, setConfirmReviewAll] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [labelUnmappedBankQuestions, setLabelUnmappedBankQuestions] =
@@ -804,12 +825,6 @@ export function PaperDraftEditor({
     }
   }
   async function reviewAll() {
-    if (
-      !window.confirm(
-        "确认全部已保存的待审核题目？页面中尚未保存的修改不会纳入。系统会逐题检查答案、分值、图片和课程目标。",
-      )
-    )
-      return;
     setBusy(true);
     setError("");
     setMessage("");
@@ -819,9 +834,11 @@ export function PaperDraftEditor({
         "POST",
         { expectedRevision: draft.revision },
       );
+      setConfirmReviewAll(false);
       await refresh();
       setMessage(`已确认 ${result.reviewedCount} 道题。`);
     } catch (reason) {
+      setConfirmReviewAll(false);
       setError(reason instanceof Error ? reason.message : "批量审核失败");
     } finally {
       setBusy(false);
@@ -888,7 +905,8 @@ export function PaperDraftEditor({
         requestId: publication.exam.requestId,
         labelUnmappedBankQuestions,
       });
-      window.location.replace("/teacher/exams");
+      router.replace("/teacher/exams");
+      router.refresh();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "发布失败");
     } finally {
@@ -1073,7 +1091,8 @@ export function PaperDraftEditor({
                   !draft.questions.length ||
                   reviewed === draft.questions.length
                 }
-                onClick={() => void reviewAll()}
+                onClick={() => setConfirmReviewAll(true)}
+                type="button"
               >
                 一键全部审核并确认
               </button>
@@ -1164,6 +1183,22 @@ export function PaperDraftEditor({
           查看已发布考试
         </Link>
       )}
+      <ConfirmDialog
+        busy={busy}
+        busyLabel="正在审核…"
+        confirmLabel="确认全部审核"
+        onCancel={() => {
+          if (!busy) setConfirmReviewAll(false);
+        }}
+        onConfirm={() => void reviewAll()}
+        open={confirmReviewAll}
+        title="一键审核待确认题目"
+        tone="info"
+      >
+        <p>
+          确认全部已保存的待审核题目？页面中尚未保存的修改不会纳入。系统会逐题检查答案、分值、图片和课程目标。
+        </p>
+      </ConfirmDialog>
       <p className="text-xs text-slate-500">
         AI
         识别、候选答案和图片裁切均须核对。发布时会再次检查三年禁重和课程权限。

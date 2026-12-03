@@ -8,7 +8,10 @@ import {
   type AppRouterInstance,
 } from "next/dist/shared/lib/app-router-context.shared-runtime";
 
-import { QuestionFilters } from "@/components/questions/question-filters";
+import {
+  getQuestionFilterHref,
+  QuestionFilters,
+} from "@/components/questions/question-filters";
 import { QuestionForm } from "@/components/questions/question-form";
 import {
   questionListQuerySchema,
@@ -41,7 +44,6 @@ test("course filters explain unavailable concepts and retain course selection", 
         {
           id: courseId,
           courseIds: [courseId, linkedCourseId],
-          questionCategoryId: "ccategory00000000000000001",
           name: "英语",
           term: "2026",
           courseNo: "EN",
@@ -50,7 +52,6 @@ test("course filters explain unavailable concepts and retain course selection", 
           objectives: [],
         },
       ],
-      categories: [],
     }),
   );
   assert.match(html, /暂无正式知识点/u);
@@ -58,6 +59,78 @@ test("course filters explain unavailable concepts and retain course selection", 
   assert.match(html, />重置<\/button>/u);
   assert.match(html, /value="ccourse00000000000000001" selected/u);
   assert.match(html, /disabled=""/u);
+});
+
+test("切换题库课程时清理课程专用条件，保留通用筛选和返回来源", () => {
+  const first = "ccourse00000000000000001";
+  const second = "ccourse00000000000000002";
+  const category = "ccategory00000000000000001";
+  const query = questionListQuerySchema.parse({
+    courseId: first,
+    categoryId: category,
+    page: "3",
+    pageSize: "20",
+    type: "TRUE_FALSE",
+    status: "ACTIVE",
+    courseConceptId: "CODE:KP-1",
+    objectiveCode: "O1",
+    defaultObjectiveKind: "ABILITY",
+  });
+  const current = new URLSearchParams({ from: "course", fromCourseId: first });
+  const paramsFor = (change?: Parameters<typeof getQuestionFilterHref>[2]) =>
+    new URL(getQuestionFilterHref(query, current, change), "http://localhost")
+      .searchParams;
+
+  assert.deepEqual(
+    Object.fromEntries(
+      paramsFor({ name: "courseId", value: second, keyword: "  判断 " }),
+    ),
+    {
+      pageSize: "20",
+      keyword: "判断",
+      type: "TRUE_FALSE",
+      status: "ACTIVE",
+      courseId: second,
+      page: "1",
+      from: "course",
+      fromCourseId: first,
+    },
+  );
+  const all = paramsFor({ name: "courseId", value: "", keyword: "" });
+  assert.equal(all.has("courseId"), false);
+  assert.equal(all.has("categoryId"), false);
+  assert.equal(all.get("type"), "TRUE_FALSE");
+
+  assert.deepEqual(
+    Object.fromEntries(paramsFor()),
+    Object.fromEntries(current),
+  );
+});
+
+test("题库保留旧分类链接的范围提示，筛选栏只提供课程选择", () => {
+  const categoryId = "ccategory00000000000000001";
+  const query = questionListQuerySchema.parse({ categoryId });
+  const current = new URLSearchParams();
+  const html = render(
+    React.createElement(QuestionFilters, {
+      query,
+      courses: [],
+      legacyScopeLabel: "英语题库",
+    }),
+  );
+  assert.match(html, /当前范围：英语题库/u);
+  assert.match(html, /aria-label="课程"/u);
+  assert.doesNotMatch(html, /aria-label="课程分类"|全部课程分类/u);
+  assert.match(html, />重置<\/button>/u);
+  assert.match(
+    getQuestionFilterHref(query, current, {
+      name: "type",
+      value: "TRUE_FALSE",
+      keyword: "",
+    }),
+    new RegExp(`categoryId=${categoryId}`, "u"),
+  );
+  assert.equal(getQuestionFilterHref(query, current), "/teacher/questions");
 });
 function question(type: QuestionType): QuestionDetail {
   return {
@@ -92,7 +165,6 @@ test("historical programming filters retain their value while displaying a cours
     React.createElement(QuestionFilters, {
       query: questionListQuerySchema.parse({ type: "PYTHON_PROGRAMMING" }),
       courses: [],
-      categories: [],
     }),
   );
   assert.match(html, /value="PYTHON_PROGRAMMING" selected="">编程题/u);
@@ -176,7 +248,6 @@ test("高级筛选默认折叠，已选知识点或课程目标时展开，筛�
     React.createElement(QuestionFilters, {
       query: questionListQuerySchema.parse({}),
       courses: [],
-      categories: [],
     }),
   );
   assert.match(plain, /更多筛选/u);
@@ -186,7 +257,6 @@ test("高级筛选默认折叠，已选知识点或课程目标时展开，筛�
     React.createElement(QuestionFilters, {
       query: questionListQuerySchema.parse({ defaultObjectiveKind: "ABILITY" }),
       courses: [],
-      categories: [],
     }),
   );
   assert.match(selected, /aria-expanded="true"/u);

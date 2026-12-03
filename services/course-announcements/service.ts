@@ -326,6 +326,7 @@ export async function listCourseAnnouncements(
   const course = await findTeacherCourse(prisma, teacherId, query.courseId);
   if (!course) throw new ResourceNotFoundError("课程不存在");
 
+  const keyword = query.keyword?.trim();
   const where: Prisma.AnnouncementWhereInput = {
     targetType: AnnouncementTargetType.CLASSROOM,
     classroom: { courseId: query.courseId, teacherId },
@@ -333,6 +334,14 @@ export async function listCourseAnnouncements(
       ? { classroomId: query.classroomId }
       : { classroomId: { not: null } }),
     ...(query.status ? { status: query.status } : {}),
+    ...(keyword
+      ? {
+          OR: [
+            { title: { contains: keyword, mode: "insensitive" } },
+            { content: { contains: keyword, mode: "insensitive" } },
+          ],
+        }
+      : {}),
   };
   const { total, records } = await loadCourseAnnouncementPage(
     where,

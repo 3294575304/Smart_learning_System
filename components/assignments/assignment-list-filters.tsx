@@ -3,6 +3,7 @@
 import type { ClassroomStatus } from "@prisma/client";
 import { ClipboardCheck, RotateCcw, Search, X } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { RefreshFeedback } from "@/components/ui/refresh-feedback";
 import React, { useEffect, useState, useTransition } from "react";
 
 import { ASSIGNMENT_CATEGORY_LABELS } from "@/services/assignments/category";
@@ -189,7 +190,7 @@ export function AssignmentListFilters({
             className="shrink-0 text-xs font-medium text-sky-700 hover:text-sky-900"
             type="submit"
           >
-            {pending ? "更新中" : "搜索"}
+            搜索
           </button>
         </div>
 
@@ -309,6 +310,7 @@ export function AssignmentListFilters({
             重置
           </a>
         ) : null}
+        <RefreshFeedback active={pending} />
       </form>
       {notice ? (
         <p role="status" className="text-sm text-sky-800">

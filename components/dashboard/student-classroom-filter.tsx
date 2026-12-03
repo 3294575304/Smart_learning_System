@@ -1,5 +1,7 @@
 "use client";
 
+import { RefreshFeedback } from "@/components/ui/refresh-feedback";
+
 import { useTransition } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
@@ -69,8 +71,9 @@ export function StudentClassroomFilter({
           ))}
         </select>
       </label>
-      <p aria-live="polite" className="text-xs text-slate-500">
-        {pending ? "正在切换…" : summary}
+      <p className="text-xs text-slate-500">
+        {summary}
+        <RefreshFeedback active={pending} className="ms-2" />
       </p>
     </section>
   );

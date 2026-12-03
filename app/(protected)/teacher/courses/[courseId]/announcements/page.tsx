@@ -2,6 +2,7 @@ import { Role } from "@prisma/client";
 import { notFound } from "next/navigation";
 
 import { CourseAnnouncementManager } from "@/components/courses/course-announcement-manager";
+import { CourseFeatureGuide } from "@/components/courses/course-feature-guide";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
 import { resolveTeacherReturnOrigin } from "@/lib/teacher-return-origin";
@@ -66,6 +67,44 @@ export default async function CourseAnnouncementsPage({
             {returnOrigin?.label ?? "返回课程"}
           </TeacherBackLink>
         }
+      />
+      <CourseFeatureGuide
+        courseId={parsed.data}
+        featureKey="announcements"
+        classroomId={classroom?.id}
+        title="课程通知"
+        autoShow={initialResult.items.length === 0}
+        steps={[
+          {
+            title: "点击「写通知」创建班级通知",
+            description:
+              "支持单班或多班群发通知，填写标题与正文后可存为草稿或立即推送给在读学生。",
+            targetSelector: '[data-guide-target="announcement-create"]',
+          },
+          {
+            title: "按发布状态筛选草稿与已发通知",
+            description:
+              "快速切换全部、草稿、已发布或已撤回视图，支持重新编辑、复制或整批撤回。",
+            targetSelector: '[data-guide-target="announcement-filters"]',
+          },
+          {
+            title: "按班级与关键词检索并查看已读",
+            description:
+              "在工具栏切换班级或搜索标题正文，并在下方列表随时查看学生已读统计。",
+            targetSelector: '[data-guide-target="announcement-toolbar"]',
+          },
+        ]}
+        prerequisites={[
+          {
+            label:
+              activeClassrooms.length > 0
+                ? `已有 ${activeClassrooms.length} 个授课中班级`
+                : "尚未创建授课中班级",
+            ready: activeClassrooms.length > 0,
+            actionLabel: "去创建教学班",
+            actionHref: `/teacher/courses/${parsed.data}/classrooms`,
+          },
+        ]}
       />
       <CourseAnnouncementManager
         classrooms={activeClassrooms.map((item) => ({

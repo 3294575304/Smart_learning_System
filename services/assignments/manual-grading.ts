@@ -337,19 +337,34 @@ export async function listTeacherAssignmentSubmissions(
             },
           },
         });
-        const latestSubmissions = await transaction.$queryRaw<
-          Array<{ id: string }>
-        >`
-      SELECT DISTINCT ON ("studentId") id FROM "Submission"
-      WHERE "assignmentId" = ${assignmentId}
-      AND status::text IN ('SUBMITTED', 'PENDING_REVIEW', 'GRADED', 'PUBLISHED')
-      ORDER BY "studentId", "attemptNumber" DESC, "submittedAt" DESC NULLS LAST, id DESC
-    `;
+        const studentIds = [
+          ...new Set(submissions.map(({ student }) => student.id)),
+        ];
+        const latestSubmissions = studentIds.length
+          ? await transaction.$queryRaw<Array<{ id: string }>>`
+              SELECT DISTINCT ON ("studentId") id FROM "Submission"
+              WHERE "assignmentId" = ${assignmentId}
+                AND "studentId" IN (${Prisma.join(studentIds)})
+                AND status IN ('SUBMITTED', 'PENDING_REVIEW', 'GRADED', 'PUBLISHED')
+              ORDER BY "studentId", "attemptNumber" DESC, "submittedAt" DESC NULLS LAST, id DESC
+            `
+          : [];
         return { total, submissions, latestSubmissions, page, totalPages };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
 
+  const activeStudents = new Set(
+    assignment.classroom.memberships.map(({ studentId }) => studentId),
+  );
+  const latestIds = new Set(latestSubmissions.map(({ id }) => id));
+  const gradingBlockedReason =
+    assignmentCapabilities(assignment).gradingBlockedReason;
+  const questions = assignment.questions.map((question) => ({
+    id: question.id,
+    type: question.typeSnapshot,
+    points: question.points.toNumber(),
+  }));
   return {
     totalSubmitted: assignment._count.submissions,
     assignment: {
@@ -365,13 +380,11 @@ export async function listTeacherAssignmentSubmissions(
         (submission.status === "IN_PROGRESS"
           ? "这份作答尚未提交，仅供查看，不能批改或公布成绩"
           : null) ??
-        assignmentCapabilities(assignment).gradingBlockedReason ??
-        (assignment.classroom.memberships.some(
-          (member) => member.studentId === submission.student.id,
-        )
+        gradingBlockedReason ??
+        (activeStudents.has(submission.student.id)
           ? null
           : "历史成员的作答仅供查看，不能修改成绩") ??
-        (latestSubmissions.some((latest) => latest.id === submission.id)
+        (latestIds.has(submission.id)
           ? null
           : "历史提交只读，请切换到最新有效提交处理"),
       student: {
@@ -387,11 +400,7 @@ export async function listTeacherAssignmentSubmissions(
       gradedAt: submission.gradedAt,
       publishedAt: submission.publishedAt,
       ...summarizeSubmission(
-        assignment.questions.map((question) => ({
-          id: question.id,
-          type: question.typeSnapshot,
-          points: question.points.toNumber(),
-        })),
+        questions,
         submission.answers.map((answer) => ({
           questionId: answer.assignmentQuestionId,
           score: decimalNumber(answer.score),

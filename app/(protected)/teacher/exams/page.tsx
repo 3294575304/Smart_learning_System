@@ -1,4 +1,5 @@
 import { EmptyState } from "@/components/dashboard/empty-state";
+import { PageIndex } from "@/components/dashboard/page-index";
 import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
 import { ExamTypeBadge } from "@/components/exams/exam-type-badge";
 import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
@@ -136,9 +137,28 @@ export default async function TeacherExamsPage({
       );
     }
   }
-  const resetHref = fromCourse
-    ? `/teacher/exams?fromCourseId=${encodeURIComponent(fromCourse.id)}`
+  const returnOriginParams = new URLSearchParams();
+  for (const key of ["from", "fromCourseId", "fromClassroomId"] as const) {
+    const val = query[key];
+    if (typeof val === "string" && val) returnOriginParams.set(key, val);
+  }
+  if (fromCourse && !returnOriginParams.has("fromCourseId")) {
+    returnOriginParams.set("fromCourseId", fromCourse.id);
+  }
+  const resetHref = returnOriginParams.size
+    ? `/teacher/exams?${returnOriginParams.toString()}`
     : "/teacher/exams";
+  const createContextParams = new URLSearchParams();
+  if (scope.data.courseId)
+    createContextParams.set("courseId", scope.data.courseId);
+  if (scope.data.classroomId)
+    createContextParams.set("classroomId", scope.data.classroomId);
+  const newExamHref = createContextParams.size
+    ? `/teacher/exams/new?${createContextParams.toString()}`
+    : "/teacher/exams/new";
+  const importPaperHref = createContextParams.size
+    ? `/teacher/exams/import?${createContextParams.toString()}`
+    : "/teacher/exams/import";
   const hasFacetFilters = Boolean(
     scope.data.keyword || scope.data.status || scope.data.type,
   );
@@ -159,6 +179,28 @@ export default async function TeacherExamsPage({
     : true;
   const showFilters = hasFilters || exams.length > 0 || drafts.length > 0;
   const createdTitle = typeof query.created === "string" ? query.created : "";
+  const pageSize = 15;
+  const totalPages = Math.max(1, Math.ceil(exams.length / pageSize));
+  const rawPage = typeof query.page === "string" ? query.page : "";
+  const currentPage = /^\d+$/.test(rawPage)
+    ? Math.min(totalPages, Math.max(1, Number(rawPage)))
+    : 1;
+  const pagedExams = exams.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize,
+  );
+  const pageHref = (nextPage: number) => {
+    const params = new URLSearchParams(listQuery);
+    for (const key of ["from", "fromCourseId", "fromClassroomId"] as const) {
+      const val = query[key];
+      if (typeof val === "string" && val) params.set(key, val);
+    }
+    if (nextPage > 1) params.set("page", String(nextPage));
+    else params.delete("page");
+    return params.size
+      ? `/teacher/exams?${params.toString()}`
+      : "/teacher/exams";
+  };
   const summaryParts = [
     hasFilters ? `筛选出 ${exams.length} 场考试` : `共 ${exams.length} 场考试`,
   ];
@@ -183,11 +225,11 @@ export default async function TeacherExamsPage({
           <p className="tt-sub">{summaryLine}</p>
         </div>
         <div className="tt-phead-act flex-wrap">
-          <Link className="tt-btn-line" href="/teacher/exams/import">
+          <Link className="tt-btn-line" href={importPaperHref}>
             <Upload aria-hidden="true" className="size-4" />
             上传试卷
           </Link>
-          <Link className="tt-btn-cta" href="/teacher/exams/new">
+          <Link className="tt-btn-cta" href={newExamHref}>
             <Plus aria-hidden="true" className="size-4" />
             新建考试
           </Link>
@@ -283,87 +325,103 @@ export default async function TeacherExamsPage({
           </h2>
         )}
         {exams.length ? (
-          <ul className="space-y-3">
-            {exams.map((exam) => {
-              const state = exam.cancelledAt
-                ? "CANCELLED"
-                : exam.startsAt > now
-                  ? "UPCOMING"
-                  : exam.endsAt > now
-                    ? "IN_PROGRESS"
-                    : "ENDED";
-              return (
-                <li
-                  key={exam.id}
-                  className="bg-card relative flex flex-wrap items-center justify-between gap-4 overflow-hidden rounded-xl border border-slate-200 p-4 pl-5 transition-colors hover:border-sky-300"
-                >
-                  <span
-                    aria-hidden="true"
-                    className={`absolute inset-y-0 left-0 w-[3px] ${EXAM_STATUS_ACCENTS[state]}`}
-                  />
-                  <div className="min-w-0 flex-1 basis-64 space-y-2">
+          <>
+            <ul className="space-y-3">
+              {pagedExams.map((exam) => {
+                const state = exam.cancelledAt
+                  ? "CANCELLED"
+                  : exam.startsAt > now
+                    ? "UPCOMING"
+                    : exam.endsAt > now
+                      ? "IN_PROGRESS"
+                      : "ENDED";
+                return (
+                  <li
+                    key={exam.id}
+                    className="bg-card relative flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 p-4 pl-5 transition-colors hover:border-sky-300"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`absolute inset-y-0 left-0 w-[3px] rounded-l-xl ${EXAM_STATUS_ACCENTS[state]}`}
+                    />
+                    <div className="min-w-0 flex-1 basis-64 space-y-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="font-semibold [overflow-wrap:anywhere] text-slate-950">
+                          {exam.title}
+                        </h3>
+                        <ExamTypeBadge type={exam.type} />
+                        <StatusBadge tone={EXAM_STATUS_TONES[state]}>
+                          {teacherExamStatusLabels[state]}
+                        </StatusBadge>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-600">
+                        <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
+                          <BookOpenCheck
+                            aria-hidden="true"
+                            className="size-3.5 text-slate-400"
+                          />
+                          <span className="[overflow-wrap:anywhere]">
+                            {exam.course.name}
+                          </span>
+                        </span>
+                        <span
+                          aria-hidden="true"
+                          className="h-3 w-px shrink-0 bg-slate-200"
+                        />
+                        <span className="inline-flex items-center gap-1.5">
+                          <Users
+                            aria-hidden="true"
+                            className="size-3.5 text-slate-400"
+                          />
+                          <span className="[overflow-wrap:anywhere]">
+                            {exam.assignments
+                              .map((item) => item.classroom.name)
+                              .join("、") || "暂无教学班"}
+                          </span>
+                        </span>
+                      </div>
+                      <p className="flex items-start gap-2 text-xs text-slate-600">
+                        <CalendarClock
+                          aria-hidden="true"
+                          className="mt-0.5 size-3.5 shrink-0 text-slate-400"
+                        />
+                        <span className="tabular-nums">
+                          {exam.startsAt.toLocaleString("zh-CN", {
+                            timeZone: "Asia/Shanghai",
+                            hour12: false,
+                          })}{" "}
+                          至{" "}
+                          {exam.endsAt.toLocaleString("zh-CN", {
+                            timeZone: "Asia/Shanghai",
+                            hour12: false,
+                          })}
+                        </span>
+                      </p>
+                    </div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="font-semibold [overflow-wrap:anywhere] text-slate-950">
-                        {exam.title}
-                      </h3>
-                      <ExamTypeBadge type={exam.type} />
-                      <StatusBadge tone={EXAM_STATUS_TONES[state]}>
-                        {teacherExamStatusLabels[state]}
-                      </StatusBadge>
+                      {state === "UPCOMING" && (
+                        <CancelExamButton examId={exam.id} title={exam.title} />
+                      )}
+                      <Link
+                        className="tt-btn-line"
+                        href={`/teacher/exams/${exam.id}${listQuery.size ? `?${listQuery}` : ""}`}
+                      >
+                        场次详情{" "}
+                        <ArrowRight aria-hidden="true" className="size-3.5" />
+                      </Link>
                     </div>
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-600">
-                      <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
-                        <BookOpenCheck
-                          aria-hidden="true"
-                          className="size-3.5 text-slate-400"
-                        />
-                        <span className="[overflow-wrap:anywhere]">
-                          {exam.course.name}
-                        </span>
-                      </span>
-                      <span
-                        aria-hidden="true"
-                        className="h-3 w-px shrink-0 bg-slate-200"
-                      />
-                      <span className="inline-flex items-center gap-1.5">
-                        <Users
-                          aria-hidden="true"
-                          className="size-3.5 text-slate-400"
-                        />
-                        <span className="[overflow-wrap:anywhere]">
-                          {exam.assignments
-                            .map((item) => item.classroom.name)
-                            .join("、") || "暂无教学班"}
-                        </span>
-                      </span>
-                    </div>
-                    <p className="flex items-start gap-2 text-xs text-slate-600">
-                      <CalendarClock
-                        aria-hidden="true"
-                        className="mt-0.5 size-3.5 shrink-0 text-slate-400"
-                      />
-                      <span className="tabular-nums">
-                        {exam.startsAt.toLocaleString("zh-CN")} 至{" "}
-                        {exam.endsAt.toLocaleString("zh-CN")}
-                      </span>
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {state === "UPCOMING" && (
-                      <CancelExamButton examId={exam.id} title={exam.title} />
-                    )}
-                    <Link
-                      className="tt-btn-line"
-                      href={`/teacher/exams/${exam.id}${listQuery.size ? `?${listQuery}` : ""}`}
-                    >
-                      场次详情{" "}
-                      <ArrowRight aria-hidden="true" className="size-3.5" />
-                    </Link>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+                  </li>
+                );
+              })}
+            </ul>
+            <PageIndex
+              ariaLabel="考试场次分页"
+              hrefForPage={pageHref}
+              page={currentPage}
+              summary={`共 ${exams.length} 场 · 第 ${currentPage} / ${totalPages} 页`}
+              totalPages={totalPages}
+            />
+          </>
         ) : hasFacetFilters ? (
           <EmptyState
             action={
@@ -399,10 +457,10 @@ export default async function TeacherExamsPage({
             <EmptyState
               action={
                 <div className="flex flex-wrap items-center justify-center gap-2">
-                  <Link className="tt-btn" href="/teacher/exams/new">
+                  <Link className="tt-btn" href={newExamHref}>
                     新建考试
                   </Link>
-                  <Link className="tt-btn-line" href="/teacher/exams/import">
+                  <Link className="tt-btn-line" href={importPaperHref}>
                     上传试卷
                   </Link>
                   <Link className="tt-btn-line" href={resetHref}>

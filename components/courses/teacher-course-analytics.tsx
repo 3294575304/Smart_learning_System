@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { CourseChapterMastery } from "@/components/courses/course-chapter-mastery";
 import { CourseAttentionConcepts } from "@/components/courses/course-attention-concepts";
+import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
 import type { TeacherResultOverviewItem } from "@/services/assignment-results/types";
 import type { TeacherCourseAnalytics } from "@/services/course-analytics/service";
 import { withAnalyticsOrigin } from "@/lib/analytics-origin";
@@ -15,10 +16,10 @@ const assignmentStatusLabel: Record<string, string> = {
   PUBLISHED: "进行中",
   CLOSED: "已结束",
 };
-const assignmentStatusColor: Record<string, string> = {
-  DRAFT: "bg-amber-50 text-amber-700",
-  PUBLISHED: "bg-emerald-50 text-emerald-700",
-  CLOSED: "bg-slate-100 text-slate-600",
+const assignmentStatusTone: Record<string, StatusTone> = {
+  DRAFT: "warning",
+  PUBLISHED: "success",
+  CLOSED: "neutral",
 };
 
 function displayPercent(value: number | null) {
@@ -50,7 +51,7 @@ function DataCell({
 }) {
   return (
     <div
-      className={`min-w-0 rounded-md border border-sky-100/90 bg-sky-50/55 py-3 ${compact ? "px-3" : "px-4"}`}
+      className={`min-w-0 rounded-lg border border-slate-200/80 bg-slate-50/70 py-3 ${compact ? "px-3" : "px-4"}`}
     >
       <p
         className={`text-slate-500 ${compact ? "text-center text-[11px] whitespace-nowrap" : "text-xs"}`}
@@ -58,7 +59,7 @@ function DataCell({
         {label}
       </p>
       <p
-        className={`mt-1 text-lg font-semibold text-slate-900 ${compact ? "text-center" : ""}`}
+        className={`mt-1 text-lg font-semibold text-slate-900 tabular-nums ${compact ? "text-center" : ""}`}
       >
         {value}
       </p>
@@ -316,16 +317,15 @@ function RecentAssignmentsPanel({
             {assignments.slice(0, 5).map((assignment) => {
               const statusLabel =
                 assignmentStatusLabel[assignment.status] ?? assignment.status;
-              const statusColor =
-                assignmentStatusColor[assignment.status] ??
-                "bg-slate-100 text-slate-600";
+              const statusTone =
+                assignmentStatusTone[assignment.status] ?? "neutral";
               const classAndDeadline = `${assignment.classroom.name} · 截止 ${displayDate(assignment.dueAt)}`;
               const summary = `${classAndDeadline} · 提交 ${assignment.submittedCount}/${assignment.studentCount} 人 · 得分率 ${displayRate(assignment.averagePercentage)} · 已评 ${assignment.scoredStudentCount} 人 · 待批 ${assignment.pendingReviewCount}`;
 
               return (
                 <Link
                   aria-label={`查看${assignment.title}成绩详情；${summary}；${statusLabel}`}
-                  className="block px-2 py-2 hover:bg-sky-50/50"
+                  className="block rounded-lg px-2 py-2 transition-colors hover:bg-slate-50"
                   href={withOrigin(
                     assignment.gradebookId && assignment.courseId
                       ? `/teacher/courses/${assignment.courseId}/gradebook/${assignment.gradebookId}`
@@ -341,7 +341,7 @@ function RecentAssignmentsPanel({
                       {assignment.title}
                     </span>
                     {assignment.examType ? (
-                      <span className="text-xs text-violet-700">
+                      <span className="text-xs text-sky-700">
                         {examTypeLabel(assignment.examType)}
                         {assignment.gradebookId ? " · 成绩台账" : " · 在线考试"}
                       </span>
@@ -351,11 +351,7 @@ function RecentAssignmentsPanel({
                         特殊状态 {assignment.specialGradeCount} 人
                       </span>
                     ) : null}
-                    <span
-                      className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] leading-4 ${statusColor}`}
-                    >
-                      {statusLabel}
-                    </span>
+                    <StatusBadge tone={statusTone}>{statusLabel}</StatusBadge>
                     <ArrowRight
                       aria-hidden="true"
                       className="size-3.5 shrink-0 text-slate-400"
@@ -447,10 +443,12 @@ export function TeacherCourseAnalyticsView({
   return (
     <div className="space-y-6">
       <div className="grid items-stretch gap-6 xl:grid-cols-[1.35fr_0.65fr]">
-        <section className="flex flex-col rounded-2xl border border-sky-100 bg-white p-5 shadow-sm shadow-slate-100 sm:p-6">
+        <section className="flex flex-col rounded-xl border border-slate-200/80 bg-white p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-sm font-medium text-emerald-700">班级学情</p>
+              <p className="text-xs font-medium tracking-wide text-emerald-700">
+                班级学情
+              </p>
               <h2 className="mt-1 text-lg font-semibold text-slate-900">
                 章节掌握度
               </h2>
@@ -488,28 +486,30 @@ export function TeacherCourseAnalyticsView({
         </section>
 
         <div className="flex min-w-0 flex-col justify-between gap-6">
-          <section className="rounded-2xl border border-sky-100 bg-white p-5 shadow-sm shadow-slate-100 sm:p-6">
+          <section className="rounded-xl border border-slate-200/80 bg-white p-5 sm:p-6">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <p className="text-sm font-medium text-violet-700">课程评价</p>
+                <p className="text-xs font-medium tracking-wide text-sky-700">
+                  课程评价
+                </p>
                 <h2 className="mt-1 text-lg font-semibold text-slate-900">
                   成绩、问卷与质量报告
                 </h2>
               </div>
               <FileChartColumn
                 aria-hidden="true"
-                className="size-6 text-violet-500"
+                className="size-5 text-sky-600"
               />
             </div>
             {data.evaluationNextStep ? (
-              <div className="mt-4 rounded-xl border border-violet-200 bg-violet-50/60 px-4 py-3">
+              <div className="mt-4 rounded-lg border border-sky-200/80 bg-sky-50/60 px-4 py-3">
                 <h3 className="text-sm font-semibold text-slate-900">下一步</h3>
                 <p className="mt-1 text-sm leading-6 text-slate-700">
                   {data.evaluationNextStep.detail}
                 </p>
                 {data.evaluationNextStep.action ? (
                   <Link
-                    className="mt-2 inline-flex rounded-md bg-violet-700 px-3 py-2 text-sm font-medium text-white hover:bg-violet-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-700"
+                    className="tt-btn mt-2 inline-flex"
                     href={withOrigin(data.evaluationNextStep.action.href)}
                   >
                     {data.evaluationNextStep.action.label}
@@ -541,34 +541,32 @@ export function TeacherCourseAnalyticsView({
             <div className="mt-4 grid gap-2">
               <Link
                 href={courseSectionHref("/gradebook")}
-                className="flex items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50/70 px-4 py-3 text-sm transition-colors hover:border-sky-300 hover:bg-sky-100"
+                className="flex items-center justify-between gap-3 rounded-lg border border-slate-200/80 bg-slate-50/60 px-4 py-2.5 text-sm transition-colors hover:border-sky-300 hover:bg-sky-50/70"
               >
-                <span className="font-medium text-sky-800">成绩台账</span>
+                <span className="font-medium text-slate-800">成绩台账</span>
                 <ArrowRight
                   aria-hidden="true"
-                  className="size-4 text-sky-700"
+                  className="size-4 text-slate-400"
                 />
               </Link>
               <Link
                 href={courseSectionHref("/surveys")}
-                className="flex items-center justify-between gap-3 rounded-xl border border-teal-200 bg-teal-50/70 px-4 py-3 text-sm transition-colors hover:border-teal-300 hover:bg-teal-100"
+                className="flex items-center justify-between gap-3 rounded-lg border border-slate-200/80 bg-slate-50/60 px-4 py-2.5 text-sm transition-colors hover:border-sky-300 hover:bg-sky-50/70"
               >
-                <span className="font-medium text-teal-800">结课问卷</span>
+                <span className="font-medium text-slate-800">结课问卷</span>
                 <ArrowRight
                   aria-hidden="true"
-                  className="size-4 text-teal-700"
+                  className="size-4 text-slate-400"
                 />
               </Link>
               <Link
                 href={courseSectionHref("/quality-report")}
-                className="flex items-center justify-between gap-3 rounded-xl border border-violet-200 bg-violet-50/70 px-4 py-3 text-sm transition-colors hover:border-violet-300 hover:bg-violet-100"
+                className="flex items-center justify-between gap-3 rounded-lg border border-slate-200/80 bg-slate-50/60 px-4 py-2.5 text-sm transition-colors hover:border-sky-300 hover:bg-sky-50/70"
               >
-                <span className="font-medium text-violet-800">
-                  课程质量报告
-                </span>
+                <span className="font-medium text-slate-800">课程质量报告</span>
                 <ArrowRight
                   aria-hidden="true"
-                  className="size-4 text-violet-700"
+                  className="size-4 text-slate-400"
                 />
               </Link>
             </div>
@@ -576,7 +574,7 @@ export function TeacherCourseAnalyticsView({
           <CourseAttentionConcepts concepts={data.attentionConcepts} />
         </div>
       </div>
-      <section className="rounded-2xl border border-sky-100 bg-white p-5 shadow-sm shadow-slate-100 sm:p-6">
+      <section className="rounded-xl border border-slate-200/80 bg-white p-5 sm:p-6">
         <div className="grid items-stretch gap-6 xl:grid-cols-[minmax(0,1.35fr)_minmax(360px,1fr)]">
           <section
             aria-labelledby="course-assignment-statistics-heading"

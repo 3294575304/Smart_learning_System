@@ -75,23 +75,35 @@ test("下一层页面只在确实来自学情分析时才继续传递来源", ()
 });
 
 test("课程画像页按来源切换左上角返回入口", async () => {
-  const page = await readFile(
-    new URL(
-      "../../app/(protected)/teacher/courses/[courseId]/profiles/page.tsx",
-      import.meta.url,
+  const [page, workspace] = await Promise.all([
+    readFile(
+      new URL(
+        "../../app/(protected)/teacher/courses/[courseId]/profiles/page.tsx",
+        import.meta.url,
+      ),
+      "utf8",
     ),
-    "utf8",
-  );
-  assert.match(page, /isAnalyticsOrigin\(query\.from\)/u);
-  assert.match(
-    page,
-    /analyticsBackHref \?\? `\/teacher\/courses\/\$\{path\.data\.courseId\}`/u,
-  );
+    readFile(
+      new URL(
+        "../../components/courses/course-profiles-workspace.tsx",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  ]);
+  assert.match(page, /isAnalyticsOrigin\(fromQuery\)/u);
+  assert.match(page, /analyticsBackHref \?\?\s*returnOrigin\?\.href/u);
   assert.match(page, /返回学情分析/u);
   assert.match(page, /返回课程/u);
-  // 翻页与班级筛选不能把来源标记丢掉，否则返回入口会退回「返回课程」。
-  assert.match(page, /params\.set\("from", "analytics"\)/u);
-  assert.match(page, /name="from" type="hidden" value="analytics"/u);
+  // 翻页与班级筛选均保留来源标记，不丢失返回入口。
+  assert.match(
+    page,
+    /"from",\s*"fromCourseId",\s*"fromClassroomId",\s*"section"/u,
+  );
+  assert.match(
+    workspace,
+    /"from",\s*"fromCourseId",\s*"fromClassroomId",\s*"section"/u,
+  );
 });
 
 test("学情分析里的课程子页面按钮都打上来源标记", async () => {

@@ -1,5 +1,7 @@
 "use client";
 
+import { RefreshFeedback } from "@/components/ui/refresh-feedback";
+
 import { withStudentAnalysisReturn } from "@/services/student-experience/analysis-navigation";
 import React, { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -157,6 +159,7 @@ export function StudentGradeFilters({
       >
         搜索
       </button>
+      <RefreshFeedback active={pending} className="col-span-full" />
     </form>
   );
 }

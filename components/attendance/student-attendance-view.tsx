@@ -1,4 +1,6 @@
 "use client";
+
+import { RefreshFeedback } from "@/components/ui/refresh-feedback";
 import { FieldRequirement } from "@/components/ui/field-requirement";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -284,26 +286,27 @@ export function StudentAttendanceView({
               ))}
             </div>
           )}
-          <button
-            type="button"
-            disabled={pending !== null || refreshing}
-            onClick={() => {
-              if (requestInFlight.current) return;
-              requestInFlight.current = true;
-              setPending("refresh");
-              void reload().finally(() => {
-                requestInFlight.current = false;
-                setPending(null);
-              });
-            }}
-            className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-600 shadow-sm transition hover:border-sky-300 hover:text-sky-700 disabled:opacity-50"
-          >
-            <RefreshCw
-              aria-hidden="true"
-              className={`size-4 ${pending === "refresh" || refreshing ? "animate-spin" : ""}`}
-            />
-            {pending === "refresh" || refreshing ? "刷新中…" : "刷新记录"}
-          </button>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <RefreshFeedback active={pending === "refresh"} />
+            <button
+              type="button"
+              aria-busy={pending === "refresh"}
+              disabled={pending !== null || refreshing}
+              onClick={() => {
+                if (requestInFlight.current) return;
+                requestInFlight.current = true;
+                setPending("refresh");
+                void reload().finally(() => {
+                  requestInFlight.current = false;
+                  setPending(null);
+                });
+              }}
+              className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-600 shadow-sm transition hover:border-sky-300 hover:text-sky-700 disabled:opacity-50"
+            >
+              <RefreshCw aria-hidden="true" className="size-4" />
+              刷新记录
+            </button>
+          </div>
         </div>
         {visibleRecords.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-300 bg-white/70 px-6 py-12 text-center">

@@ -1,16 +1,15 @@
 "use client";
 
-import { FieldRequirement } from "@/components/ui/field-requirement";
+import { RotateCcw, Search, X } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { EditorDialog } from "@/components/assignments/editor-dialog";
 import {
   AttendanceStatusButton,
   AttendanceStatusOptions,
 } from "@/components/attendance/attendance-status";
-
-import { EditorDialog } from "@/components/assignments/editor-dialog";
-import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
 import {
   NineDotPatternDisplay,
   NineDotPatternInput,
@@ -19,14 +18,24 @@ import {
   attendanceMethodLabels,
   requestAttendanceApi,
   sessionLabels,
-  type AttendanceSessionRow,
   type AttendanceRecordRow,
+  type AttendanceSessionRow,
   type AttendanceWorkspaceData,
 } from "@/components/courses/attendance-client";
+import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { FieldRequirement } from "@/components/ui/field-requirement";
+import {
+  SECTION_TABS_LIST,
+  sectionTabClass,
+} from "@/components/ui/section-tabs";
+import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
 import { withClassroomQuery } from "@/lib/course-classroom";
 import { correctAttendanceRecordSchema } from "@/services/attendance/schemas";
 
 type SignInMethod = "DIRECT" | "LOCATION" | "CODE" | "GRAPHIC";
+type RosterFilter = "ALL" | "SIGNED" | "PENDING";
+
 type SignInSettings = {
   method: SignInMethod;
   radiusMeters: number;
@@ -44,6 +53,19 @@ type ChallengeSnapshot = {
   code?: string;
   pattern?: number[];
 };
+
+const SESSION_TONES: Record<string, StatusTone> = {
+  SCHEDULED: "info",
+  OPEN: "success",
+  CLOSED: "neutral",
+  CANCELLED: "danger",
+};
+
+function currentLocalDateTimeInput(): string {
+  const now = new Date();
+  const shifted = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
+  return shifted.toISOString().slice(0, 16);
+}
 
 function readBrowserPosition() {
   return new Promise<GeolocationPosition>((resolve, reject) => {
@@ -85,23 +107,41 @@ async function readPublisherLocation(radiusMeters: number) {
 }
 
 function formatDateTime(value: string) {
-  return new Date(value).toLocaleString("zh-CN", { hour12: false });
+  return new Date(value).toLocaleString("zh-CN", {
+    timeZone: "Asia/Shanghai",
+    hour12: false,
+  });
 }
 
 export function CourseCheckInWorkspace({
   courseId,
   classroom,
+  classrooms = [],
 }: {
   courseId: string;
   classroom: { id: string; name: string };
+  classrooms?: Array<{ id: string; name: string }>;
 }) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const defaultStartsAt = useMemo(() => currentLocalDateTimeInput(), []);
+
   const [data, setData] = useState<AttendanceWorkspaceData | null>(null);
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(
     null,
   );
+  const [rosterFilter, setRosterFilter] = useState<RosterFilter>("ALL");
+  const [rosterKeyword, setRosterKeyword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
+  const [challengeError, setChallengeError] = useState<string | null>(null);
+  const [correctionError, setCorrectionError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [confirmAction, setConfirmAction] = useState<"CLOSE" | "CANCEL" | null>(
+    null,
+  );
+
   const [settings, setSettings] = useState<SignInSettings>({
     method: "DIRECT",
     radiusMeters: 100,
@@ -161,6 +201,17 @@ export function CourseCheckInWorkspace({
     data?.sessions.find((session) => session.status === "OPEN") ??
     newestSession;
 
+  function handleClassroomSwitch(nextClassroomId: string) {
+    if (!nextClassroomId || nextClassroomId === classroom.id) return;
+    const params = new URLSearchParams();
+    params.set("classroomId", nextClassroomId);
+    for (const key of ["from", "fromCourseId", "fromClassroomId"] as const) {
+      const value = searchParams?.get(key);
+      if (value) params.set(key, value);
+    }
+    router.push(`/teacher/courses/${courseId}/check-in?${params.toString()}`);
+  }
+
   async function refreshPublisherLocation() {
     setLocationPending(true);
     setLocationError(null);
@@ -182,7 +233,12 @@ export function CourseCheckInWorkspace({
     }
   }
 
-  function openSettings(method: SignInMethod) {
+  function selectMethod(method: SignInMethod) {
+    setSettingsError(null);
+    if (method === "DIRECT") {
+      setSettings((current) => ({ ...current, method: "DIRECT" }));
+      return;
+    }
     setDraftSettings({ ...settings, method });
     setSettingsOpen(true);
     if (method === "LOCATION") {
@@ -193,6 +249,7 @@ export function CourseCheckInWorkspace({
 
   function closeSettings() {
     setDraftSettings(settings);
+    setSettingsError(null);
     setSettingsOpen(false);
   }
 
@@ -201,7 +258,7 @@ export function CourseCheckInWorkspace({
       draftSettings.method === "CODE" &&
       !/^[A-Za-z0-9]{4,12}$/.test(draftSettings.code.trim())
     ) {
-      setError("签到码需为 4 至 12 位字母或数字。");
+      setSettingsError("签到码需为 4 至 12 位字母或数字。");
       return;
     }
     if (
@@ -210,7 +267,7 @@ export function CourseCheckInWorkspace({
         draftSettings.radiusMeters < 25 ||
         draftSettings.radiusMeters > 1000)
     ) {
-      setError("签到距离需为 25 至 1000 米之间的整数。");
+      setSettingsError("签到距离需为 25 至 1000 米之间的整数。");
       return;
     }
     if (
@@ -218,14 +275,14 @@ export function CourseCheckInWorkspace({
       (draftSettings.pattern.length < 4 ||
         new Set(draftSettings.pattern).size !== draftSettings.pattern.length)
     ) {
-      setError("请在九点阵上绘制至少 4 个不同的点。");
+      setSettingsError("请在九点阵上绘制至少 4 个不同的点。");
       return;
     }
     setSettings({
       ...draftSettings,
       code: draftSettings.code.trim().toUpperCase(),
     });
-    setError(null);
+    setSettingsError(null);
     setSettingsOpen(false);
   }
 
@@ -316,16 +373,8 @@ export function CourseCheckInWorkspace({
     credential?: { signInCode?: string; signInPattern?: number[] },
   ) {
     if (!currentSession || busy) return;
-    if (
-      (action === "CLOSE" || action === "CANCEL") &&
-      !window.confirm(
-        action === "CLOSE"
-          ? "确认结束签到并结算未签到学生的缺勤记录？"
-          : "确认取消本次签到场次？",
-      )
-    )
-      return;
     setError(null);
+    setChallengeError(null);
     setMessage(null);
     setBusy(true);
     try {
@@ -348,6 +397,7 @@ export function CourseCheckInWorkspace({
         setChallengeSettingsOpen(false);
         setMessage("签到口令已更新，请将新口令告知学生。");
       }
+      setConfirmAction(null);
       await load();
       if (!result.challenge)
         setMessage(
@@ -356,7 +406,9 @@ export function CourseCheckInWorkspace({
             : "签到场次状态已更新。",
         );
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "签到操作失败。");
+      const msg = caught instanceof Error ? caught.message : "签到操作失败。";
+      if (action === "ROTATE_CHALLENGE") setChallengeError(msg);
+      else setError(msg);
     } finally {
       setBusy(false);
     }
@@ -365,6 +417,7 @@ export function CourseCheckInWorkspace({
   function openChallengeSettings() {
     setChallengeCode("");
     setChallengePattern([]);
+    setChallengeError(null);
     setChallengeSettingsOpen(true);
   }
 
@@ -373,7 +426,7 @@ export function CourseCheckInWorkspace({
     if (!currentSession || busy) return;
     if (currentSession.signInMethod === "CODE") {
       if (!/^[A-Za-z0-9]{4,12}$/.test(challengeCode.trim())) {
-        setError("签到码需为 4 至 12 位字母或数字。");
+        setChallengeError("签到码需为 4 至 12 位字母或数字。");
         return;
       }
       void update("ROTATE_CHALLENGE", {
@@ -383,7 +436,7 @@ export function CourseCheckInWorkspace({
     }
     if (currentSession.signInMethod === "GRAPHIC") {
       if (challengePattern.length < 4) {
-        setError("请绘制至少 4 个点的签到图形。");
+        setChallengeError("请绘制至少 4 个点的签到图形。");
         return;
       }
       void update("ROTATE_CHALLENGE", { signInPattern: challengePattern });
@@ -399,11 +452,11 @@ export function CourseCheckInWorkspace({
       expectedRevisionNumber: editing.record.currentRevisionNumber,
     });
     if (!input.success) {
-      setError("请选择有效的出勤状态并填写修改原因。");
+      setCorrectionError("请选择有效的出勤状态并填写修改原因。");
       return;
     }
     setBusy(true);
-    setError(null);
+    setCorrectionError(null);
     setMessage(null);
     try {
       await requestAttendanceApi(
@@ -418,7 +471,9 @@ export function CourseCheckInWorkspace({
       await load();
       setMessage("出勤状态已修改，修改原因和原记录已保留。");
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "出勤状态修改失败。");
+      setCorrectionError(
+        caught instanceof Error ? caught.message : "出勤状态修改失败。",
+      );
     } finally {
       setBusy(false);
     }
@@ -433,47 +488,118 @@ export function CourseCheckInWorkspace({
       (record) => record.currentStatus === "PENDING",
     ).length ?? 0;
 
+  const filteredRecords = useMemo(() => {
+    if (!currentSession) return [];
+    const q = rosterKeyword.trim().toLocaleLowerCase();
+    return currentSession.records.filter((record) => {
+      if (
+        rosterFilter === "SIGNED" &&
+        !["PRESENT", "LATE", "EARLY_LEAVE"].includes(record.currentStatus)
+      ) {
+        return false;
+      }
+      if (
+        rosterFilter === "PENDING" &&
+        record.currentStatus !== "PENDING" &&
+        record.currentStatus !== "ABSENT"
+      ) {
+        return false;
+      }
+      if (q) {
+        const name = (
+          record.student.profile?.displayName ?? ""
+        ).toLocaleLowerCase();
+        const no = (
+          record.student.profile?.studentNo ?? ""
+        ).toLocaleLowerCase();
+        if (!name.includes(q) && !no.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [currentSession, rosterFilter, rosterKeyword]);
+
   return (
-    <div className="space-y-6">
-      {message && (
+    <div className="space-y-5">
+      {classrooms.length > 1 ? (
+        <div className="tt-fbar-card">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <label className="flex items-center gap-2 text-sm text-slate-600">
+              <span className="shrink-0 font-medium text-slate-800">
+                当前签到班级
+              </span>
+              <select
+                aria-label="切换课堂签到班级"
+                className="min-h-10 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-900"
+                disabled={busy}
+                onChange={(event) => handleClassroomSwitch(event.target.value)}
+                value={classroom.id}
+              >
+                {classrooms.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <Link
+              className="tt-btn-line"
+              href={withClassroomQuery(
+                `/teacher/courses/${courseId}/attendance`,
+                classroom.id,
+              )}
+            >
+              查看出勤台账
+            </Link>
+          </div>
+        </div>
+      ) : null}
+
+      {message ? (
         <p
           role="status"
-          className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700"
+          className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
         >
           {message}
         </p>
-      )}
-      {error && (
+      ) : null}
+
+      {error ? (
         <div
           role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
         >
-          {error}
+          <span>{error}</span>
           <button
             type="button"
-            className="ml-3 underline"
+            className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-rose-300 bg-white px-3 text-xs font-medium text-rose-800 hover:bg-rose-50"
             onClick={() => void load()}
           >
+            <RotateCcw aria-hidden="true" className="size-3.5" />
             重试加载
           </button>
         </div>
-      )}
+      ) : null}
+
       <form
-        className="rounded-xl border bg-white p-5"
+        className="rounded-xl border border-slate-200 bg-white p-5"
         action={(form) => void publish(form)}
       >
-        <h2 className="font-semibold">发布签到</h2>
-        <p className="mt-1 text-sm text-slate-500">班级：{classroom.name}</p>
-        <fieldset className="mt-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-semibold text-slate-900">发布签到</h2>
+          <span className="text-xs text-slate-500">
+            目标班级：{classroom.name}
+          </span>
+        </div>
+        <fieldset data-guide-target="checkin-methods" className="mt-4">
           <legend className="text-sm font-medium text-slate-800">
             选择签到方式
           </legend>
-          <div className="mt-2 grid grid-cols-2 gap-2 xl:grid-cols-4">
+          <div className="mt-2 grid grid-cols-2 gap-2.5 xl:grid-cols-4">
             {(
               [
                 {
                   method: "DIRECT",
-                  description: "学生在开放时间内点击签到",
+                  description: "学生在开放时间内点击即可完成签到",
                 },
                 {
                   method: "LOCATION",
@@ -496,16 +622,16 @@ export function CourseCheckInWorkspace({
                   type="button"
                   disabled={busy}
                   aria-pressed={isSelected}
-                  onClick={() => openSettings(method)}
+                  onClick={() => selectMethod(method)}
                   className={`rounded-xl border p-3 text-left transition-colors focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 ${
                     isSelected
-                      ? "border-sky-600 bg-sky-50 shadow-sm"
+                      ? "border-sky-600 bg-sky-50"
                       : "border-slate-200 bg-white hover:border-sky-300 hover:bg-slate-50"
                   }`}
                 >
                   <span className="flex items-center gap-2">
                     <span
-                      className={`grid size-8 shrink-0 place-items-center rounded-lg text-sm font-semibold ${
+                      className={`grid size-7 shrink-0 place-items-center rounded-lg text-xs font-semibold ${
                         isSelected
                           ? "bg-sky-700 text-white"
                           : "bg-slate-100 text-slate-600"
@@ -514,7 +640,7 @@ export function CourseCheckInWorkspace({
                     >
                       {index + 1}
                     </span>
-                    <span className="font-medium text-slate-900">
+                    <span className="font-semibold text-slate-900">
                       {attendanceMethodLabels[method]}
                     </span>
                   </span>
@@ -526,7 +652,13 @@ export function CourseCheckInWorkspace({
                       isSelected ? "text-sky-700" : "text-slate-500"
                     }`}
                   >
-                    {isSelected ? "当前方式 · 点击修改设置" : "点击选择并设置"}
+                    {method === "DIRECT"
+                      ? isSelected
+                        ? "已选中 · 直接发布"
+                        : "点击选中"
+                      : isSelected
+                        ? "当前方式 · 点击修改设置"
+                        : "点击选择并设置"}
                   </span>
                 </button>
               );
@@ -544,12 +676,12 @@ export function CourseCheckInWorkspace({
           ) : settings.method === "GRAPHIC" ? (
             <p>当前九点阵图形已设置；开放签到后可向学生展示。</p>
           ) : (
-            <p>学生可在签到开放时间内直接完成签到。</p>
+            <p>学生可在签到开放时间内直接完成签到，无需额外口令或定位。</p>
           )}
         </div>
         <div className="mt-4 flex flex-wrap items-end gap-3">
           <label className="flex min-w-48 flex-1 flex-col gap-1 text-sm">
-            <span>
+            <span className="font-medium text-slate-800">
               场次名称
               <FieldRequirement />
             </span>
@@ -564,25 +696,28 @@ export function CourseCheckInWorkspace({
                 })
               }
               placeholder="例如：第 3 次课签到"
-              className="rounded-md border px-3 py-2"
+              className="min-h-10 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
             />
           </label>
           <label className="flex min-w-48 flex-1 flex-col gap-1 text-sm">
-            <span>
-              上课时间
+            <span className="font-medium text-slate-800">
+              上课时间（已默认当前时间）
               <FieldRequirement />
             </span>
             <input
               name="startsAt"
               required
               type="datetime-local"
+              defaultValue={defaultStartsAt}
               disabled={busy}
-              className="rounded-md border px-3 py-2"
+              className="min-h-10 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
             />
           </label>
           <button
+            data-guide-target="checkin-publish"
             disabled={busy}
-            className="rounded-md bg-sky-700 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+            className="tt-btn min-h-10 disabled:opacity-50"
+            type="submit"
           >
             {busy ? "发布中…" : "发布签到"}
           </button>
@@ -591,62 +726,78 @@ export function CourseCheckInWorkspace({
           上课前 10 分钟可开放签到；上课后 10 分钟记为迟到，20 分钟后截止。
         </p>
       </form>
-      <section className="rounded-xl border bg-white p-5">
+
+      <section
+        data-guide-target="checkin-session"
+        className="rounded-xl border border-slate-200 bg-white p-5"
+      >
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="font-semibold">本次签到</h2>
+            <h2 className="font-semibold text-slate-900">本次签到</h2>
             <p className="mt-1 text-xs text-slate-500">
-              显示当前班级最近创建的场次，发布后会显示新场次。
+              显示当前班级最近创建的场次，进行中每 15 秒自动刷新签到名单。
             </p>
           </div>
-          <Link
-            className="text-sm text-sky-700 underline"
-            href={withClassroomQuery(
-              `/teacher/courses/${courseId}/attendance`,
-              classroom.id,
-            )}
-          >
-            查看出勤台账
-          </Link>
+          {classrooms.length <= 1 ? (
+            <Link
+              className="tt-btn-line"
+              href={withClassroomQuery(
+                `/teacher/courses/${courseId}/attendance`,
+                classroom.id,
+              )}
+            >
+              查看出勤台账
+            </Link>
+          ) : null}
         </div>
         {!data ? (
           <p className="mt-4 text-sm text-slate-500">正在加载本次签到…</p>
         ) : !currentSession ? (
           <p className="mt-4 text-sm text-slate-500">
-            当前班级还没有签到场次，请先发布签到。
+            当前班级还没有签到场次，请先在上方发布签到。
           </p>
         ) : (
           <div className="mt-4 space-y-4">
-            <div className="rounded-lg border border-sky-100 bg-sky-50/70 p-4">
-              <div className="flex flex-wrap items-center gap-3">
-                <h3 className="font-medium text-slate-900">
+            <div className="rounded-xl border border-sky-200/80 bg-sky-50/60 p-4">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h3 className="font-semibold text-slate-900">
                   {currentSession.title}
                 </h3>
-                <span className="rounded-full bg-white px-2.5 py-1 text-xs text-sky-700">
+                <StatusBadge
+                  tone={SESSION_TONES[currentSession.status] ?? "neutral"}
+                >
                   {sessionLabels[currentSession.status] ??
                     currentSession.status}
-                </span>
+                </StatusBadge>
               </div>
               <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-5">
                 <div>
-                  <dt className="text-slate-500">上课时间</dt>
-                  <dd>{formatDateTime(currentSession.startsAt)}</dd>
+                  <dt className="text-xs text-slate-500">上课时间</dt>
+                  <dd className="mt-0.5 tabular-nums">
+                    {formatDateTime(currentSession.startsAt)}
+                  </dd>
                 </div>
                 <div>
-                  <dt className="text-slate-500">签到开放</dt>
-                  <dd>{formatDateTime(currentSession.signInOpensAt)}</dd>
+                  <dt className="text-xs text-slate-500">签到开放</dt>
+                  <dd className="mt-0.5 tabular-nums">
+                    {formatDateTime(currentSession.signInOpensAt)}
+                  </dd>
                 </div>
                 <div>
-                  <dt className="text-slate-500">迟到起点</dt>
-                  <dd>{formatDateTime(currentSession.lateAfter)}</dd>
+                  <dt className="text-xs text-slate-500">迟到起点</dt>
+                  <dd className="mt-0.5 tabular-nums">
+                    {formatDateTime(currentSession.lateAfter)}
+                  </dd>
                 </div>
                 <div>
-                  <dt className="text-slate-500">签到截止</dt>
-                  <dd>{formatDateTime(currentSession.signInClosesAt)}</dd>
+                  <dt className="text-xs text-slate-500">签到截止</dt>
+                  <dd className="mt-0.5 tabular-nums">
+                    {formatDateTime(currentSession.signInClosesAt)}
+                  </dd>
                 </div>
                 <div>
-                  <dt className="text-slate-500">签到方式</dt>
-                  <dd>
+                  <dt className="text-xs text-slate-500">签到方式</dt>
+                  <dd className="mt-0.5">
                     {attendanceMethodLabels[currentSession.signInMethod] ??
                       currentSession.signInMethod}
                     {currentSession.signInMethod === "LOCATION" &&
@@ -656,23 +807,24 @@ export function CourseCheckInWorkspace({
                   </dd>
                 </div>
               </dl>
-              <p className="mt-3 text-sm text-slate-700">
+              <p className="mt-3 text-sm font-medium text-slate-800 tabular-nums">
                 应到 {currentSession.records.length} 人 · 已签到 {signedCount}{" "}
                 人 · 待签到 {pendingCount} 人
               </p>
             </div>
+
             {(currentSession.signInMethod === "CODE" ||
               currentSession.signInMethod === "GRAPHIC") && (
-              <div className="rounded-lg border border-amber-200 bg-amber-50 p-4">
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h3 className="font-medium">
+                    <h3 className="font-semibold text-amber-950">
                       {currentSession.signInMethod === "CODE"
                         ? "本场签到码"
                         : "本场九点阵图形"}
                     </h3>
                     {challenge?.sessionId !== currentSession.id && (
-                      <p className="mt-1 text-xs text-slate-600">
+                      <p className="mt-1 text-xs text-amber-800">
                         出于安全考虑，刷新页面后不会再次显示口令；可在此重新设置。
                       </p>
                     )}
@@ -683,7 +835,7 @@ export function CourseCheckInWorkspace({
                         type="button"
                         disabled={busy}
                         onClick={openChallengeSettings}
-                        className="rounded-md border border-amber-300 bg-white px-3 py-2 text-sm disabled:opacity-50"
+                        className="tt-btn-line border-amber-300 text-amber-900"
                       >
                         {challenge?.sessionId === currentSession.id
                           ? "更换口令"
@@ -704,13 +856,14 @@ export function CourseCheckInWorkspace({
                 ) : null}
               </div>
             )}
+
             <div className="flex flex-wrap gap-2">
               {currentSession.status === "SCHEDULED" && (
                 <button
                   type="button"
                   disabled={busy}
                   onClick={() => void update("OPEN")}
-                  className="rounded-md bg-sky-700 px-3 py-2 text-sm text-white disabled:opacity-50"
+                  className="tt-btn disabled:opacity-50"
                 >
                   开放签到
                 </button>
@@ -719,8 +872,8 @@ export function CourseCheckInWorkspace({
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => void update("CLOSE")}
-                  className="rounded-md bg-sky-700 px-3 py-2 text-sm text-white disabled:opacity-50"
+                  onClick={() => setConfirmAction("CLOSE")}
+                  className="tt-btn disabled:opacity-50"
                 >
                   结束并结算缺勤
                 </button>
@@ -729,97 +882,120 @@ export function CourseCheckInWorkspace({
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => void update("CANCEL")}
-                  className="rounded-md border px-3 py-2 text-sm disabled:opacity-50"
+                  onClick={() => setConfirmAction("CANCEL")}
+                  className="tt-btn-line disabled:opacity-50"
                 >
                   取消场次
                 </button>
               )}
             </div>
-            <details className="rounded-lg border">
-              <summary className="cursor-pointer p-3 text-sm font-medium">
-                查看本次学生签到明细（点击状态可修改）
+
+            <details
+              className="rounded-xl border border-slate-200"
+              open={currentSession.status === "OPEN"}
+            >
+              <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 p-3.5 text-sm font-semibold text-slate-900 [&::-webkit-details-marker]:hidden">
+                <span>本次学生签到明细（点击状态可弹窗补签或纠偏）</span>
+                <span className="text-xs font-normal text-slate-500 tabular-nums">
+                  {signedCount}/{currentSession.records.length} 已签到
+                </span>
               </summary>
-              <div className="max-h-96 overflow-auto border-t">
-                {currentSession.records.length === 0 ? (
-                  <p className="p-3 text-sm text-slate-500">
-                    发布时班级暂无在读学生。
-                  </p>
-                ) : (
-                  <table className="w-full min-w-[28rem] text-sm">
-                    <thead className="sticky top-0 bg-slate-50">
-                      <tr>
-                        <th scope="col" className="px-3 py-2 text-left">
-                          学号
-                        </th>
-                        <th scope="col" className="px-3 py-2 text-left">
-                          姓名
-                        </th>
-                        <th scope="col" className="px-3 py-2 text-right">
-                          状态
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y">
-                      {currentSession.records.map((record) => (
-                        <tr key={record.id}>
-                          <td className="px-3 py-2">
-                            {record.student.profile?.studentNo ?? "—"}
-                          </td>
-                          <td className="px-3 py-2">
-                            {record.student.profile?.displayName ?? "未命名"}
-                          </td>
-                          <td className="px-3 py-2 text-right">
-                            {editing?.record.id === record.id ? (
-                              <form
-                                onSubmit={saveCorrection}
-                                className="ml-auto flex max-w-xl flex-wrap items-center justify-end gap-2 rounded-xl border border-sky-200 bg-sky-50/40 p-3"
-                              >
-                                <AttendanceStatusOptions
-                                  label={`修改${record.student.profile?.displayName ?? "学生"}的出勤状态`}
-                                  value={editing.status}
-                                  disabled={busy}
-                                  onChange={(status) =>
-                                    setEditing({ ...editing, status })
-                                  }
-                                />
-                                <label className="grid gap-1 text-left text-sm">
-                                  <span>
-                                    修改原因
-                                    <FieldRequirement />
-                                  </span>
-                                  <input
-                                    placeholder="填写修改原因"
-                                    required
-                                    maxLength={500}
-                                    className="min-w-36 rounded border px-2 py-1"
-                                    value={editing.reason}
-                                    disabled={busy}
-                                    onChange={(event) =>
-                                      setEditing({
-                                        ...editing,
-                                        reason: event.target.value,
-                                      })
-                                    }
-                                  />
-                                </label>
-                                <button
-                                  type="submit"
-                                  disabled={busy}
-                                  className="rounded bg-sky-700 px-2 py-1 text-white disabled:opacity-50"
-                                >
-                                  保存
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={busy}
-                                  onClick={() => setEditing(null)}
-                                  className="rounded border px-2 py-1"
-                                >
-                                  取消
-                                </button>
-                              </form>
-                            ) : (
+              <div className="border-t border-slate-200 p-3.5">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div
+                    aria-label="筛选签到名单"
+                    className={SECTION_TABS_LIST}
+                    role="group"
+                  >
+                    {(
+                      [
+                        {
+                          value: "ALL",
+                          label: `全部 ${currentSession.records.length}`,
+                        },
+                        { value: "SIGNED", label: `已签 ${signedCount}` },
+                        {
+                          value: "PENDING",
+                          label: `未签/待签 ${pendingCount}`,
+                        },
+                      ] as const
+                    ).map((tab) => (
+                      <button
+                        key={tab.value}
+                        aria-pressed={rosterFilter === tab.value}
+                        className={sectionTabClass(rosterFilter === tab.value)}
+                        onClick={() => setRosterFilter(tab.value)}
+                        type="button"
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="tt-search min-w-[12rem] sm:w-56">
+                    <Search
+                      aria-hidden="true"
+                      className="size-3.5 shrink-0 text-slate-400"
+                    />
+                    <input
+                      aria-label="搜索签到学生姓名或学号"
+                      onChange={(event) => setRosterKeyword(event.target.value)}
+                      placeholder="搜姓名或学号快速补签"
+                      type="search"
+                      value={rosterKeyword}
+                    />
+                    {rosterKeyword ? (
+                      <button
+                        aria-label="清除搜索"
+                        className="rounded p-0.5 text-slate-400 hover:text-slate-700"
+                        onClick={() => setRosterKeyword("")}
+                        type="button"
+                      >
+                        <X aria-hidden="true" className="size-3.5" />
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+                <div className="max-h-96 overflow-auto rounded-lg border border-slate-200">
+                  {filteredRecords.length === 0 ? (
+                    <p className="p-6 text-center text-sm text-slate-500">
+                      {currentSession.records.length === 0
+                        ? "发布时班级暂无在读学生。"
+                        : "当前筛选条件下暂无学生。"}
+                    </p>
+                  ) : (
+                    <table className="tt-sticky-table w-full min-w-[28rem] text-sm">
+                      <thead className="sticky top-0 bg-slate-50 text-slate-600">
+                        <tr>
+                          <th
+                            scope="col"
+                            className="px-3 py-2.5 text-left font-medium"
+                          >
+                            学号
+                          </th>
+                          <th
+                            scope="col"
+                            className="px-3 py-2.5 text-left font-medium"
+                          >
+                            姓名
+                          </th>
+                          <th
+                            scope="col"
+                            className="px-3 py-2.5 text-right font-medium"
+                          >
+                            状态
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {filteredRecords.map((record) => (
+                          <tr key={record.id} className="hover:bg-sky-50/40">
+                            <td className="px-3 py-2.5 text-slate-700 tabular-nums">
+                              {record.student.profile?.studentNo ?? "—"}
+                            </td>
+                            <td className="px-3 py-2.5 font-medium text-slate-900">
+                              {record.student.profile?.displayName ?? "未命名"}
+                            </td>
+                            <td className="px-3 py-2.5 text-right">
                               <AttendanceStatusButton
                                 status={record.currentStatus}
                                 studentName={
@@ -829,7 +1005,7 @@ export function CourseCheckInWorkspace({
                                   busy || currentSession.status === "CANCELLED"
                                 }
                                 onClick={() => {
-                                  setError(null);
+                                  setCorrectionError(null);
                                   setEditing({
                                     record,
                                     status:
@@ -840,35 +1016,131 @@ export function CourseCheckInWorkspace({
                                   });
                                 }}
                               />
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
               </div>
             </details>
           </div>
         )}
       </section>
+
+      <ConfirmDialog
+        busy={busy}
+        cancelLabel="返回核对"
+        confirmLabel={
+          confirmAction === "CLOSE" ? "确认结束并结算" : "确认取消场次"
+        }
+        onCancel={() => {
+          if (!busy) setConfirmAction(null);
+        }}
+        onConfirm={() => {
+          if (confirmAction) void update(confirmAction);
+        }}
+        open={confirmAction !== null}
+        title={
+          confirmAction === "CLOSE" ? "结束签到并结算缺勤" : "取消本次签到场次"
+        }
+        tone={confirmAction === "CANCEL" ? "danger" : "warning"}
+      >
+        {confirmAction === "CLOSE" ? (
+          <p>
+            确认结束「
+            <strong className="text-slate-900">{currentSession?.title}</strong>
+            」？当前未签到的{" "}
+            <strong className="text-slate-900">{pendingCount}</strong>{" "}
+            名学生将自动结算为缺勤（后续仍可在出勤台账中纠偏）。
+          </p>
+        ) : confirmAction === "CANCEL" ? (
+          <p>
+            确认取消本次签到场次「
+            <strong className="text-slate-900">{currentSession?.title}</strong>
+            」？取消后该场次不再计入学生出勤率统计。
+          </p>
+        ) : null}
+      </ConfirmDialog>
+
+      <EditorDialog
+        busy={busy}
+        onClose={() => {
+          if (!busy) setEditing(null);
+        }}
+        open={editing !== null}
+        title={
+          editing
+            ? `修改出勤状态 · ${editing.record.student.profile?.displayName ?? "学生"}`
+            : "修改出勤状态"
+        }
+      >
+        {editing ? (
+          <form onSubmit={saveCorrection} className="mt-4 space-y-4">
+            <AttendanceStatusOptions
+              label={`修改${editing.record.student.profile?.displayName ?? "学生"}的出勤状态`}
+              value={editing.status}
+              disabled={busy}
+              onChange={(status) => setEditing({ ...editing, status })}
+            />
+            <label className="block text-sm">
+              <span className="font-medium text-slate-800">
+                修改原因
+                <FieldRequirement />
+              </span>
+              <input
+                placeholder="例如：现场补签 / 请假条核实"
+                required
+                maxLength={500}
+                className="mt-1 block min-h-10 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
+                value={editing.reason}
+                disabled={busy}
+                onChange={(event) =>
+                  setEditing({
+                    ...editing,
+                    reason: event.target.value,
+                  })
+                }
+              />
+            </label>
+            {correctionError ? (
+              <p
+                role="alert"
+                className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800"
+              >
+                {correctionError}
+              </p>
+            ) : null}
+            <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setEditing(null)}
+                className="tt-btn-line"
+              >
+                取消
+              </button>
+              <button type="submit" disabled={busy} className="tt-btn">
+                {busy ? "保存中…" : "保存修改"}
+              </button>
+            </div>
+          </form>
+        ) : null}
+      </EditorDialog>
+
       <EditorDialog
         open={settingsOpen}
         title={"设置" + attendanceMethodLabels[draftSettings.method]}
         onClose={closeSettings}
       >
         <div className="mt-4 space-y-4">
-          {error && (
+          {settingsError && (
             <p
               role="alert"
-              className="rounded-md bg-red-50 p-3 text-sm text-red-700"
+              className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800"
             >
-              {error}
-            </p>
-          )}
-          {draftSettings.method === "DIRECT" && (
-            <p className="text-sm text-slate-600">
-              学生在签到开放时间内点击“立即签到”即可完成签到。
+              {settingsError}
             </p>
           )}
           {draftSettings.method === "LOCATION" && (
@@ -893,7 +1165,7 @@ export function CourseCheckInWorkspace({
                     type="button"
                     disabled={locationPending}
                     onClick={() => void refreshPublisherLocation()}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:border-sky-400 hover:text-sky-800 disabled:cursor-wait disabled:opacity-60"
+                    className="tt-btn-line disabled:cursor-wait disabled:opacity-60"
                   >
                     {locationPending
                       ? "正在定位…"
@@ -910,7 +1182,7 @@ export function CourseCheckInWorkspace({
                 {locationError && (
                   <p
                     role="alert"
-                    className="mt-3 rounded-md bg-red-50 p-2 text-sm text-red-700"
+                    className="mt-3 rounded-lg border border-rose-200 bg-rose-50 p-2 text-sm text-rose-800"
                   >
                     {locationError}
                   </p>
@@ -949,7 +1221,7 @@ export function CourseCheckInWorkspace({
                 )}
               </section>
               <label className="block text-sm">
-                <span>
+                <span className="font-medium text-slate-800">
                   签到距离（米）
                   <FieldRequirement />
                 </span>
@@ -967,7 +1239,7 @@ export function CourseCheckInWorkspace({
                       radiusMeters: Number(event.target.value),
                     })
                   }
-                  className="mt-1 block w-full rounded-md border px-3 py-2"
+                  className="mt-1 block min-h-10 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
                 />
                 <span className="mt-1 block text-xs text-slate-500">
                   可设置 25 至 1000 米；发布时定位误差需满足签到距离，且不超过
@@ -982,7 +1254,7 @@ export function CourseCheckInWorkspace({
                 由发布者自定义签到码，开放后展示给学生。学生输入相同签到码完成签到。
               </p>
               <label className="block text-sm">
-                <span>
+                <span className="font-medium text-slate-800">
                   自定义签到码
                   <FieldRequirement />
                 </span>
@@ -1000,7 +1272,7 @@ export function CourseCheckInWorkspace({
                   maxLength={12}
                   pattern="[A-Za-z0-9]{4,12}"
                   required
-                  className="mt-1 block w-full rounded-md border px-3 py-2 font-mono"
+                  className="mt-1 block min-h-10 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm"
                   placeholder="4 至 12 位字母或数字"
                 />
               </label>
@@ -1020,24 +1292,21 @@ export function CourseCheckInWorkspace({
               />
             </>
           )}
-          <div className="flex justify-end gap-2 border-t pt-3">
+          <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
             <button
               type="button"
               onClick={closeSettings}
-              className="rounded-md border px-3 py-2 text-sm"
+              className="tt-btn-line"
             >
               取消
             </button>
-            <button
-              type="button"
-              onClick={saveSettings}
-              className="rounded-md bg-sky-700 px-3 py-2 text-sm text-white"
-            >
+            <button type="button" onClick={saveSettings} className="tt-btn">
               确认设置
             </button>
           </div>
         </div>
       </EditorDialog>
+
       <EditorDialog
         open={challengeSettingsOpen}
         title={
@@ -1051,17 +1320,17 @@ export function CourseCheckInWorkspace({
         }}
       >
         <form onSubmit={submitChallengeSettings} className="mt-4 space-y-4">
-          {error && (
+          {challengeError && (
             <p
               role="alert"
-              className="rounded-md bg-red-50 p-3 text-sm text-red-700"
+              className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800"
             >
-              {error}
+              {challengeError}
             </p>
           )}
           {currentSession?.signInMethod === "CODE" ? (
             <label className="block text-sm">
-              <span>
+              <span className="font-medium text-slate-800">
                 新签到码
                 <FieldRequirement />
               </span>
@@ -1074,7 +1343,7 @@ export function CourseCheckInWorkspace({
                 maxLength={12}
                 pattern="[A-Za-z0-9]{4,12}"
                 required
-                className="mt-1 block w-full rounded-md border px-3 py-2 font-mono"
+                className="mt-1 block min-h-10 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm"
                 placeholder="4 至 12 位字母或数字"
               />
             </label>
@@ -1087,20 +1356,16 @@ export function CourseCheckInWorkspace({
           <p className="text-xs text-slate-500">
             更换后原口令立即失效，已失败的尝试次数会清零。
           </p>
-          <div className="flex justify-end gap-2 border-t pt-3">
+          <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
             <button
               type="button"
               disabled={busy}
               onClick={() => setChallengeSettingsOpen(false)}
-              className="rounded-md border px-3 py-2 text-sm disabled:opacity-50"
+              className="tt-btn-line"
             >
               取消
             </button>
-            <button
-              type="submit"
-              disabled={busy}
-              className="rounded-md bg-sky-700 px-3 py-2 text-sm text-white disabled:opacity-50"
-            >
+            <button type="submit" disabled={busy} className="tt-btn">
               {busy ? "保存中…" : "保存并展示"}
             </button>
           </div>

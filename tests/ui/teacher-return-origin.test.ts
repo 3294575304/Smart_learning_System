@@ -187,3 +187,49 @@ test("班级详情未关联课程空白态与全教师端统一 TeacherBackLink 
     /<TeacherBackLink href="\/teacher">返回工作台/u,
   );
 });
+
+test("课程子功能双向返回来源：支持白名单子页与班级上下文并拒绝非法 subpage", () => {
+  const courseId = "ccourse00000000000000001";
+  const classroomId = "cclass000000000000000001";
+
+  const href = withTeacherReturnOrigin(
+    `/teacher/courses/${courseId}/gradebook?classroomId=${classroomId}`,
+    {
+      type: "course-subpage",
+      courseId,
+      subpage: "quality-report",
+      classroomId,
+    },
+  );
+  assert.equal(
+    href,
+    `/teacher/courses/${courseId}/gradebook?classroomId=${classroomId}&from=course-subpage&fromCourseId=${courseId}&fromSubpage=quality-report&fromClassroomId=${classroomId}`,
+  );
+
+  assert.deepEqual(
+    resolveTeacherReturnOrigin({
+      from: "course-subpage",
+      fromCourseId: courseId,
+      fromSubpage: "quality-report",
+      fromClassroomId: classroomId,
+    }),
+    {
+      type: "course-subpage",
+      href: `/teacher/courses/${courseId}/quality-report?classroomId=${classroomId}`,
+      label: "返回教学质量报告",
+    },
+  );
+
+  assert.deepEqual(
+    resolveTeacherReturnOrigin({
+      from: "course-subpage",
+      fromCourseId: courseId,
+      fromSubpage: "../evil",
+    }),
+    {
+      type: "courses",
+      href: "/teacher/courses",
+      label: "返回课程列表",
+    },
+  );
+});

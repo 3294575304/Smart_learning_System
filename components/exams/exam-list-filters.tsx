@@ -1,7 +1,9 @@
 "use client";
 
+import { RefreshFeedback } from "@/components/ui/refresh-feedback";
+
 import { RotateCcw, Search, X } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState, useTransition } from "react";
 
 import { examTypeLabels } from "@/services/exams/exam-types";
@@ -26,8 +28,21 @@ export function ExamListFilters({
   archivedClassroomSelected: boolean;
 }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [keyword, setKeyword] = useState(scope.keyword ?? "");
   const [pending, startTransition] = useTransition();
+
+  const returnOriginFrom = searchParams?.get("from") ?? "";
+  const returnOriginCourseId =
+    searchParams?.get("fromCourseId") ?? fromCourseId ?? "";
+  const returnOriginClassroomId = searchParams?.get("fromClassroomId") ?? "";
+
+  function appendReturnOrigin(params: URLSearchParams) {
+    if (returnOriginFrom) params.set("from", returnOriginFrom);
+    if (returnOriginCourseId) params.set("fromCourseId", returnOriginCourseId);
+    if (returnOriginClassroomId)
+      params.set("fromClassroomId", returnOriginClassroomId);
+  }
 
   const visibleClassrooms = classrooms.filter(
     (item) => !scope.courseId || item.courseId === scope.courseId,
@@ -40,8 +55,10 @@ export function ExamListFilters({
     scope.status ||
     scope.type,
   );
-  const resetHref = fromCourseId
-    ? `/teacher/exams?fromCourseId=${encodeURIComponent(fromCourseId)}`
+  const resetParams = new URLSearchParams();
+  appendReturnOrigin(resetParams);
+  const resetHref = resetParams.size
+    ? `/teacher/exams?${resetParams.toString()}`
     : "/teacher/exams";
 
   function navigate(
@@ -79,7 +96,7 @@ export function ExamListFilters({
     }
 
     const query = new URLSearchParams();
-    if (fromCourseId) query.set("fromCourseId", fromCourseId);
+    appendReturnOrigin(query);
     if (nextKeyword) query.set("keyword", nextKeyword);
     if (nextCourseId) query.set("courseId", nextCourseId);
     if (nextClassroomId) query.set("classroomId", nextClassroomId);
@@ -163,7 +180,7 @@ export function ExamListFilters({
           className="shrink-0 text-xs font-medium text-sky-700 hover:text-sky-900"
           type="submit"
         >
-          {pending ? "更新中" : "搜索"}
+          搜索
         </button>
       </div>
 
@@ -269,6 +286,7 @@ export function ExamListFilters({
           重置
         </button>
       ) : null}
+      <RefreshFeedback active={pending} />
     </form>
   );
 }

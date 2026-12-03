@@ -39,9 +39,10 @@ export function StudentExamReportTabs({
             <a
               key={view}
               href={href}
+              data-local-navigation
               aria-current={view === active ? "page" : undefined}
               aria-controls={`exam-report-${view}`}
-              className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-sky-700 ${view === active ? "border-brand text-brand-strong" : "border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900"}`}
+              className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium transition-colors duration-(--motion-fast) focus-visible:outline-2 focus-visible:outline-sky-700 ${view === active ? "border-brand text-brand-strong" : "border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900"}`}
               onClick={(event) => {
                 if (
                   event.button !== 0 ||

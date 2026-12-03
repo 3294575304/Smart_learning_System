@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ComponentProps } from "react";
 import {
   CalendarClock,
@@ -168,7 +169,8 @@ export function buildAssessmentWorkspaceHeaderProps({
           {sortedExamClassrooms.map((item) => {
             const current = item.id === summary.assignmentId;
             return (
-              <a
+              <Link
+                prefetch={false}
                 key={item.id}
                 href={examWorkspaceHref(
                   examTabHref(exam.id, item.id, item.classroomId, activeTab),
@@ -184,7 +186,7 @@ export function buildAssessmentWorkspaceHeaderProps({
                 <span className="[overflow-wrap:anywhere]">
                   {item.classroom.name}
                 </span>
-              </a>
+              </Link>
             );
           })}
         </nav>

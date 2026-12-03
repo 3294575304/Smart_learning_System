@@ -207,15 +207,14 @@ test("题库管理筛选条与空态区分无数据与筛选无匹配", () => {
     React.createElement(QuestionFilters, {
       query: questionListQuerySchema.parse({}),
       courses: [],
-      categories: [],
     }),
   );
   assert.match(filtersHtml, /class="tt-fbar-card"/u);
   assert.match(filtersHtml, /暂无可选课程/u);
-  assert.match(filtersHtml, /暂无可选分类/u);
+  assert.doesNotMatch(filtersHtml, /aria-label="课程分类"|全部课程分类/u);
   assert.ok(
     filtersHtml.indexOf('aria-label="课程"') <
-      filtersHtml.indexOf('aria-label="课程分类"'),
+      filtersHtml.indexOf('aria-label="题型"'),
   );
 
   const emptyNoData = renderToStaticMarkup(
@@ -405,6 +404,7 @@ test("第四期收口：精致层次令牌、语义渐变头、暖感空态、�
     checkIn,
     randomPicker,
     profiles,
+    profilesWorkspace,
     examNew,
     examImport,
   ] = await Promise.all([
@@ -426,6 +426,7 @@ test("第四期收口：精致层次令牌、语义渐变头、暖感空态、�
       "app/(protected)/teacher/courses/[courseId]/profiles/page.tsx",
       "utf8",
     ),
+    readFile("components/courses/course-profiles-workspace.tsx", "utf8"),
     readFile("app/(protected)/teacher/exams/new/page.tsx", "utf8"),
     readFile("app/(protected)/teacher/exams/import/page.tsx", "utf8"),
   ]);
@@ -452,8 +453,8 @@ test("第四期收口：精致层次令牌、语义渐变头、暖感空态、�
   assert.match(checkIn, /<EmptyState/u);
   assert.match(randomPicker, /<EmptyState/u);
   assert.match(profiles, /<PageHeader/u);
-  assert.match(profiles, /<EmptyState/u);
-  assert.match(profiles, /<StatusBadge/u);
+  assert.match(profilesWorkspace, /<EmptyState/u);
+  assert.match(profilesWorkspace, /<StatusBadge/u);
   assert.match(examNew, /<PageHeader/u);
   assert.match(examImport, /<PageHeader/u);
 });

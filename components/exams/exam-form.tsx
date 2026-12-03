@@ -5,6 +5,7 @@ import { focusValidationField } from "@/lib/form-validation";
 import { ExamAttemptFields } from "./exam-attempt-fields";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Check,
   ChevronDown,
@@ -142,6 +143,7 @@ export function ExamForm({
     objectives: Array<{ code: string; title: string }>;
   }>;
 }) {
+  const router = useRouter();
   const requestIdRef = useRef<string | null>(null);
   const [publication, setPublication] = useState<ExamCreateInput | null>(null);
   const [courseId, setCourseId] = useState(courses[0]?.id ?? "");
@@ -864,9 +866,10 @@ export function ExamForm({
       publishedRef.current = true;
       window.sessionStorage.removeItem("exam-auto-draft");
       // 带标题回列表，由列表页给出一次性的成功提示（否则发布完直接跳走，没有任何确认感）
-      window.location.replace(
+      router.replace(
         `/teacher/exams?created=${encodeURIComponent(publication.title)}`,
       );
+      router.refresh();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "发布失败");
     } finally {

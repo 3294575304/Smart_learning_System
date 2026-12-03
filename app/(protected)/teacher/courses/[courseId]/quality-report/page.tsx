@@ -14,49 +14,56 @@ import {
   analyticsSearchParams,
   isAnalyticsOrigin,
 } from "@/lib/analytics-origin";
+import { withClassroomQuery } from "@/lib/course-classroom";
+import { resolveTeacherReturnOrigin } from "@/lib/teacher-return-origin";
 
 export default async function QualityReportPage({
   params,
   searchParams,
 }: {
   params: Promise<{ courseId: string }>;
-  searchParams: Promise<{
-    classroomId?: string;
-    gradebookId?: string;
-    reportId?: string;
-    section?: string;
-    from?: string;
-  }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const teacher = await requirePageRole(Role.TEACHER);
   const courseId = courseIdSchema.safeParse((await params).courseId);
   if (!courseId.success) notFound();
   const query = await searchParams;
-  const gradebookId = gradebookIdSchema.optional().safeParse(query.gradebookId);
-  const reportId = z.string().cuid().optional().safeParse(query.reportId);
+  const classroomIdQuery =
+    typeof query.classroomId === "string" ? query.classroomId : undefined;
+  const gradebookIdQuery =
+    typeof query.gradebookId === "string" ? query.gradebookId : undefined;
+  const reportIdQuery =
+    typeof query.reportId === "string" ? query.reportId : undefined;
+  const sectionQuery =
+    typeof query.section === "string" ? query.section : undefined;
+  const fromQuery = typeof query.from === "string" ? query.from : undefined;
+  const gradebookId = gradebookIdSchema.optional().safeParse(gradebookIdQuery);
+  const reportId = z.string().cuid().optional().safeParse(reportIdQuery);
   if (!gradebookId.success || !reportId.success) notFound();
   const classroom = await getTeacherCourseClassroomForPage(
     teacher.id,
     courseId.data,
-    query.classroomId,
+    classroomIdQuery,
   );
-  const analyticsBackHref = isAnalyticsOrigin(query.from)
+  const returnOrigin = resolveTeacherReturnOrigin(query);
+  const analyticsBackHref = isAnalyticsOrigin(fromQuery)
     ? `/teacher/results?${analyticsSearchParams({
         courseId: courseId.data,
         classroomId: classroom?.id,
-        section: query.section,
+        section: sectionQuery,
       }).toString()}`
     : null;
+  const backHref =
+    analyticsBackHref ??
+    returnOrigin?.href ??
+    withClassroomQuery(`/teacher/courses/${courseId.data}`, classroom?.id);
+  const backLabel = analyticsBackHref
+    ? "返回学情分析"
+    : (returnOrigin?.label ?? "返回课程");
   return (
-    <PageContainer density="compact">
+    <PageContainer width="wide" density="compact">
       <PageHeader
-        actions={
-          <TeacherBackLink
-            href={analyticsBackHref ?? `/teacher/courses/${courseId.data}`}
-          >
-            {analyticsBackHref ? "返回学情分析" : "返回课程"}
-          </TeacherBackLink>
-        }
+        actions={<TeacherBackLink href={backHref}>{backLabel}</TeacherBackLink>}
         description="汇总课程成绩、目标达成与教学反馈，支持自定义 Word 模板。"
         title="教学质量报告"
       />

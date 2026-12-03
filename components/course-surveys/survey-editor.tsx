@@ -1,6 +1,8 @@
 "use client";
 
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FieldRequirement } from "@/components/ui/field-requirement";
+import { StatusBadge } from "@/components/ui/status-badge";
 import {
   CourseSurveyDimension,
   CourseSurveyMode,
@@ -78,6 +80,9 @@ export function SurveyEditor({
   );
   const [questions, setQuestions] = useState(initialSurvey.questions);
   const [busy, setBusy] = useState<string | null>(null);
+  const [confirmKind, setConfirmKind] = useState<"publish" | "close" | null>(
+    null,
+  );
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const fields = useRef<HTMLDivElement>(null);
@@ -175,30 +180,38 @@ export function SurveyEditor({
 
   return (
     <div className="space-y-6" ref={fields}>
-      <section className="space-y-4 rounded-xl border bg-white p-6">
+      <section className="space-y-4 rounded-xl border border-slate-200/80 bg-white p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="font-semibold">问卷设置</h2>
-            <p className="mt-1 text-sm text-gray-600">
+            <h2 className="text-base font-semibold text-slate-900">问卷设置</h2>
+            <p className="mt-1 text-sm text-slate-600">
               问卷明确不计入成绩；匿名模式下回答记录不保存学生标识。
             </p>
           </div>
-          <span className="rounded-full bg-sky-100/70 px-3 py-1 text-sm">
+          <StatusBadge
+            tone={
+              survey.status === "DRAFT"
+                ? "warning"
+                : survey.status === "PUBLISHED"
+                  ? "success"
+                  : "neutral"
+            }
+          >
             {survey.status === "DRAFT"
               ? "草稿"
               : survey.status === "PUBLISHED"
                 ? "已发布"
                 : "已关闭"}
-          </span>
+          </StatusBadge>
         </div>
         <div className="grid gap-4 md:grid-cols-2">
-          <label className="space-y-1 text-sm md:col-span-2">
-            <span>
+          <label className="space-y-1.5 text-sm text-slate-700 md:col-span-2">
+            <span className="font-medium">
               名称
               <FieldRequirement />
             </span>
             <input
-              className="w-full rounded-md border px-3 py-2 disabled:bg-sky-50/70"
+              className="min-h-10 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-sky-500 focus:outline-none disabled:bg-slate-50 disabled:text-slate-500"
               disabled={!editable || busy !== null}
               value={survey.title}
               onChange={(event) =>
@@ -206,13 +219,13 @@ export function SurveyEditor({
               }
             />
           </label>
-          <label className="space-y-1 text-sm md:col-span-2">
-            <span>
+          <label className="space-y-1.5 text-sm text-slate-700 md:col-span-2">
+            <span className="font-medium">
               说明
               <FieldRequirement optional />
             </span>
             <textarea
-              className="min-h-20 w-full rounded-md border px-3 py-2 disabled:bg-sky-50/70"
+              className="min-h-20 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-sky-500 focus:outline-none disabled:bg-slate-50 disabled:text-slate-500"
               disabled={!editable || busy !== null}
               value={survey.description ?? ""}
               onChange={(event) =>
@@ -220,13 +233,13 @@ export function SurveyEditor({
               }
             />
           </label>
-          <label className="space-y-1 text-sm">
-            <span>
+          <label className="space-y-1.5 text-sm text-slate-700">
+            <span className="font-medium">
               模式
               <FieldRequirement />
             </span>
             <select
-              className="w-full rounded-md border px-3 py-2 disabled:bg-sky-50/70"
+              className="min-h-10 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-sky-500 focus:outline-none disabled:bg-slate-50 disabled:text-slate-500"
               disabled={!editable || busy !== null}
               value={survey.mode}
               onChange={(event) =>
@@ -240,12 +253,12 @@ export function SurveyEditor({
               <option value="IDENTIFIED">实名</option>
             </select>
           </label>
-          <div className="rounded-md bg-amber-50 p-3 text-sm text-amber-800">
+          <div className="rounded-lg border border-amber-200/80 bg-amber-50/80 p-3 text-sm text-amber-800">
             发布后模式、题目和时间冻结；匿名回答无法按学生反查。
           </div>
           {editable ? (
-            <div className="space-y-2 rounded-lg border border-sky-100 bg-sky-50/60 p-3 text-sm sm:col-span-2">
-              <label className="inline-flex cursor-pointer items-center gap-2 font-medium">
+            <div className="space-y-2 rounded-lg border border-sky-200/80 bg-sky-50/60 p-3 text-sm sm:col-span-2">
+              <label className="inline-flex cursor-pointer items-center gap-2 font-medium text-slate-900">
                 <input
                   type="checkbox"
                   checked={openImmediately}
@@ -262,8 +275,8 @@ export function SurveyEditor({
               </p>
             </div>
           ) : null}
-          <label className="space-y-1 text-sm">
-            <span>
+          <label className="space-y-1.5 text-sm text-slate-700">
+            <span className="font-medium">
               {!editable
                 ? "开放时间"
                 : openImmediately
@@ -272,7 +285,7 @@ export function SurveyEditor({
               {editable && !openImmediately ? <FieldRequirement /> : null}
             </span>
             <input
-              className="w-full rounded-md border px-3 py-2 disabled:bg-sky-50/70"
+              className="min-h-10 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-sky-500 focus:outline-none disabled:bg-slate-50 disabled:text-slate-500"
               disabled={!editable || busy !== null || openImmediately}
               type="datetime-local"
               value={localInput(survey.opensAt)}
@@ -281,13 +294,13 @@ export function SurveyEditor({
               }
             />
           </label>
-          <label className="space-y-1 text-sm">
-            <span>
+          <label className="space-y-1.5 text-sm text-slate-700">
+            <span className="font-medium">
               截止时间
               <FieldRequirement />
             </span>
             <input
-              className="w-full rounded-md border px-3 py-2 disabled:bg-sky-50/70"
+              className="min-h-10 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-sky-500 focus:outline-none disabled:bg-slate-50 disabled:text-slate-500"
               disabled={!editable || busy !== null}
               type="datetime-local"
               value={localInput(survey.dueAt)}
@@ -299,17 +312,17 @@ export function SurveyEditor({
         </div>
       </section>
 
-      <section className="space-y-4 rounded-xl border bg-white p-6">
-        <div className="flex items-center justify-between">
+      <section className="space-y-4 rounded-xl border border-slate-200/80 bg-white p-5 sm:p-6">
+        <div className="flex items-center justify-between gap-3">
           <div>
-            <h2 className="font-semibold">题目审核</h2>
-            <p className="text-sm text-gray-600">
+            <h2 className="text-base font-semibold text-slate-900">题目审核</h2>
+            <p className="text-sm text-slate-600">
               五级量表：非常不同意至非常同意。
             </p>
           </div>
           {editable ? (
             <button
-              className="rounded-md border px-3 py-2 text-sm"
+              className="tt-btn-line"
               type="button"
               onClick={() =>
                 setQuestions([
@@ -333,11 +346,13 @@ export function SurveyEditor({
         </div>
         {questions.map((question, index) => (
           <div
-            className="space-y-2 rounded-lg border p-4"
+            className="space-y-2.5 rounded-lg border border-slate-200/80 bg-slate-50/35 p-4"
             key={question.id ?? `new-${index}`}
           >
-            <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
-              <span>第 {index + 1} 题</span>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+              <span className="font-medium text-slate-700">
+                第 {index + 1} 题
+              </span>
               <span>
                 {question.type === "LIKERT_5" ? "五级量表" : "开放题"}
               </span>
@@ -348,13 +363,13 @@ export function SurveyEditor({
                 </span>
               ) : null}
             </div>
-            <label className="block text-sm">
-              <span>
+            <label className="block space-y-1.5 text-sm text-slate-700">
+              <span className="font-medium">
                 题目内容
                 <FieldRequirement />
               </span>
               <textarea
-                className="min-h-20 w-full rounded-md border px-3 py-2 disabled:bg-sky-50/70"
+                className="min-h-20 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-sky-500 focus:outline-none disabled:bg-slate-50 disabled:text-slate-500"
                 disabled={!editable || busy !== null}
                 value={question.prompt}
                 onChange={(event) =>
@@ -363,9 +378,10 @@ export function SurveyEditor({
               />
             </label>
             <div className="flex items-center justify-between">
-              <label className="flex items-center gap-2 text-sm">
+              <label className="flex items-center gap-2 text-sm text-slate-700">
                 <input
                   checked={question.required}
+                  className="size-4 accent-sky-600"
                   disabled={!editable || busy !== null}
                   type="checkbox"
                   onChange={(event) =>
@@ -376,7 +392,7 @@ export function SurveyEditor({
               </label>
               {editable && !question.outcomeCode ? (
                 <button
-                  className="text-sm text-red-700"
+                  className="text-sm font-medium text-rose-700 hover:underline"
                   type="button"
                   onClick={() =>
                     setQuestions(
@@ -399,14 +415,14 @@ export function SurveyEditor({
 
       {error ? (
         <p
-          className="rounded-md bg-red-50 p-3 text-sm text-red-700"
+          className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700"
           role="alert"
         >
           {error}
         </p>
       ) : null}
       {message ? (
-        <p className="rounded-md bg-emerald-50 p-3 text-sm text-emerald-700">
+        <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-800">
           {message}
         </p>
       ) : null}
@@ -414,42 +430,25 @@ export function SurveyEditor({
         {editable ? (
           <>
             <button
-              className="rounded-md border bg-white px-4 py-2 text-sm disabled:opacity-50"
+              className="tt-btn-line disabled:opacity-50"
               disabled={busy !== null}
               onClick={() => {
                 if (fields.current && validateMarkedFields(fields.current))
                   void action("save", saveDraft);
               }}
+              type="button"
             >
               {busy === "save" ? "保存中…" : "保存草稿"}
             </button>
             <button
-              className="rounded-md bg-sky-700 px-4 py-2 text-sm text-white disabled:opacity-50"
+              className="tt-btn disabled:opacity-50"
               disabled={busy !== null}
               onClick={() => {
                 if (!fields.current || !validateMarkedFields(fields.current))
                   return;
-                if (
-                  window.confirm(
-                    `${openImmediately ? "立即发布并开放" : `预约发布，开放时间为 ${new Date(survey.opensAt).toLocaleString("zh-CN")}`}。将保存当前编辑内容，发布后题目、匿名模式和时间冻结，确认发布吗？`,
-                  )
-                )
-                  void action("publish", async () => {
-                    const saved = await saveDraft();
-                    setSurvey(saved);
-                    setQuestions(saved.questions);
-                    return requestCourseSurveyApi<SurveyEditorValue>(
-                      `${endpoint}/publish`,
-                      {
-                        method: "POST",
-                        body: JSON.stringify({
-                          expectedVersion: saved.version,
-                          openImmediately,
-                        }),
-                      },
-                    );
-                  });
+                setConfirmKind("publish");
               }}
+              type="button"
             >
               {busy === "publish"
                 ? "发布中…"
@@ -461,27 +460,17 @@ export function SurveyEditor({
         ) : null}
         {survey.status === CourseSurveyStatus.PUBLISHED ? (
           <button
-            className="rounded-md border border-red-200 bg-white px-4 py-2 text-sm text-red-700 disabled:opacity-50"
+            className="min-h-10 rounded-lg border border-rose-200 bg-white px-4 py-2 text-sm font-medium text-rose-700 transition-colors hover:bg-rose-50 disabled:opacity-50"
             disabled={busy !== null}
-            onClick={() => {
-              if (
-                window.confirm("关闭后学生将不能继续提交，确认关闭并汇总吗？")
-              )
-                void action("close", () =>
-                  requestCourseSurveyApi(`${endpoint}/close`, {
-                    method: "POST",
-                  }).then(() =>
-                    requestCourseSurveyApi<SurveyEditorValue>(endpoint),
-                  ),
-                );
-            }}
+            onClick={() => setConfirmKind("close")}
+            type="button"
           >
             {busy === "close" ? "关闭中…" : "关闭并汇总"}
           </button>
         ) : null}
         {survey.status !== CourseSurveyStatus.DRAFT ? (
           <button
-            className="rounded-md border bg-white px-4 py-2 text-sm disabled:opacity-50"
+            className="tt-btn-line disabled:opacity-50"
             disabled={busy !== null}
             onClick={() =>
               void action("summary", async () => {
@@ -494,6 +483,7 @@ export function SurveyEditor({
                 return next;
               })
             }
+            type="button"
           >
             {busy === "summary" ? "汇总中…" : "刷新聚合统计"}
           </button>
@@ -501,10 +491,12 @@ export function SurveyEditor({
       </div>
 
       {survey.summaryRevisions[0] ? (
-        <section className="space-y-4 rounded-xl border bg-white p-6">
+        <section className="space-y-4 rounded-xl border border-slate-200/80 bg-white p-5 sm:p-6">
           <div>
-            <h2 className="font-semibold">问卷聚合结果</h2>
-            <p className="mt-1 text-sm text-gray-600">
+            <h2 className="text-base font-semibold text-slate-900">
+              问卷聚合结果
+            </h2>
+            <p className="mt-1 text-sm text-slate-600">
               {survey.summaryRevisions[0].responseCount}/
               {survey.summaryRevisions[0].eligibleCount} 份，响应率{" "}
               {((statistics?.responseRate ?? 0) * 100).toFixed(1)}
@@ -512,37 +504,99 @@ export function SurveyEditor({
             </p>
           </div>
           {survey.summaryRevisions[0].isSuppressed ? (
-            <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-800">
+            <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
               回答数低于 5 份，已隐藏量表细分和开放题主题，防止小样本重新识别。
             </p>
           ) : (
             <>
-              <p className="text-sm">
+              <p className="text-sm font-medium text-slate-800">
                 量表总体均值：{statistics?.overallMean?.toFixed(2) ?? "暂无"} /
                 5
               </p>
               <div className="grid gap-3 md:grid-cols-2">
                 {statistics?.outcomes?.map((item) => (
                   <div
-                    className="rounded-md bg-sky-50/70 p-3 text-sm"
+                    className="rounded-lg border border-slate-200/80 bg-slate-50/70 p-3 text-sm"
                     key={item.code}
                   >
-                    <strong>
+                    <strong className="text-slate-900">
                       {item.code} {item.title}
                     </strong>
-                    <p className="mt-1">
+                    <p className="mt-1 text-slate-600">
                       学生自评均值 {item.mean.toFixed(2)} / 5
                     </p>
                   </div>
                 ))}
               </div>
-              <p className="rounded-md bg-sky-50/70 p-3 text-sm">
+              <p className="rounded-lg border border-slate-200/80 bg-slate-50/70 p-3 text-sm text-slate-700">
                 {themes?.narrative}
               </p>
             </>
           )}
         </section>
       ) : null}
+
+      <ConfirmDialog
+        busy={busy !== null}
+        cancelLabel="返回核对"
+        confirmLabel={
+          confirmKind === "close"
+            ? "确认关闭并汇总"
+            : openImmediately
+              ? "确认立即发布"
+              : "确认预约发布"
+        }
+        onCancel={() => {
+          if (busy === null) setConfirmKind(null);
+        }}
+        onConfirm={() => {
+          const kind = confirmKind;
+          setConfirmKind(null);
+          if (kind === "publish") {
+            void action("publish", async () => {
+              const saved = await saveDraft();
+              setSurvey(saved);
+              setQuestions(saved.questions);
+              return requestCourseSurveyApi<SurveyEditorValue>(
+                `${endpoint}/publish`,
+                {
+                  method: "POST",
+                  body: JSON.stringify({
+                    expectedVersion: saved.version,
+                    openImmediately,
+                  }),
+                },
+              );
+            });
+          } else if (kind === "close") {
+            void action("close", () =>
+              requestCourseSurveyApi(`${endpoint}/close`, {
+                method: "POST",
+              }).then(() =>
+                requestCourseSurveyApi<SurveyEditorValue>(endpoint),
+              ),
+            );
+          }
+        }}
+        open={confirmKind !== null}
+        title={
+          confirmKind === "close" ? "关闭问卷并生成汇总" : "确认发布结课问卷"
+        }
+        tone={confirmKind === "close" ? "warning" : "info"}
+      >
+        {confirmKind === "publish" ? (
+          <p>
+            {openImmediately
+              ? "将保存当前编辑内容并立即向目标班级开放填写。"
+              : `将保存当前编辑内容并预约于 ${new Date(survey.opensAt).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai", hour12: false })} 开放。`}
+            发布后题目、匿名模式与时间窗口将冻结，确认发布吗？
+          </p>
+        ) : confirmKind === "close" ? (
+          <p>
+            关闭后学生将不能继续提交答卷，系统会立即生成聚合汇总结果，确认继续吗？
+          </p>
+        ) : null}
+      </ConfirmDialog>
     </div>
   );
 }

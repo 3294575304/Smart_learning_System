@@ -1,45 +1,30 @@
-import { EmptyState } from "@/components/dashboard/empty-state";
-import { PageHeader } from "@/components/dashboard/page-header";
-import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
-import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
 import { Role } from "@prisma/client";
-import { Users } from "lucide-react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { ResourceNotFoundError } from "@/services/auth/policy";
-import { requirePageRole } from "@/services/auth/page-authorization";
-import { studentProfilePathSchema } from "@/services/learner-profiles/schemas";
-import { listTeacherCourseLearnerProfiles } from "@/services/learner-profiles/service";
+import { CourseFeatureGuide } from "@/components/courses/course-feature-guide";
+import { CourseProfilesListWorkspace } from "@/components/courses/course-profiles-workspace";
+import { PageHeader } from "@/components/dashboard/page-header";
+import { PageIndex } from "@/components/dashboard/page-index";
+import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
 import {
   analyticsSearchParams,
   isAnalyticsOrigin,
-  keepAnalyticsOrigin,
 } from "@/lib/analytics-origin";
 import { withClassroomQuery } from "@/lib/course-classroom";
 import { resolveTeacherReturnOrigin } from "@/lib/teacher-return-origin";
-
-const stateLabels: Record<string, string> = {
-  NO_EVIDENCE: "无证据",
-  INSUFFICIENT_EVIDENCE: "证据不足",
-  CONCLUSIVE: "可形成结论",
-};
-
-const stateTones: Record<string, StatusTone> = {
-  NO_EVIDENCE: "neutral",
-  INSUFFICIENT_EVIDENCE: "warning",
-  CONCLUSIVE: "success",
-};
+import { requirePageRole } from "@/services/auth/page-authorization";
+import { ResourceNotFoundError } from "@/services/auth/policy";
+import { studentProfilePathSchema } from "@/services/learner-profiles/schemas";
+import { listTeacherCourseLearnerProfiles } from "@/services/learner-profiles/service";
 
 type Props = {
   params: Promise<{ courseId: string }>;
-  searchParams: Promise<{
-    classroomId?: string;
-    section?: string;
-    from?: string;
-    page?: string;
-  }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
+
+function firstString(value: string | string[] | undefined): string | undefined {
+  return typeof value === "string" ? value : undefined;
+}
 
 export default async function TeacherCourseProfilesPage({
   params,
@@ -48,40 +33,61 @@ export default async function TeacherCourseProfilesPage({
   const teacher = await requirePageRole(Role.TEACHER);
   const path = studentProfilePathSchema.safeParse(await params);
   if (!path.success) notFound();
-  const query = await searchParams;
-  const returnOrigin = resolveTeacherReturnOrigin(query);
-  // 从学情分析进来时返回学情分析，从班级详情或工作台进来返回原入口，否则返回课程工作台。
-  const analyticsBackHref = isAnalyticsOrigin(query.from)
+  const rawQuery = await searchParams;
+  const classroomIdQuery = firstString(rawQuery.classroomId);
+  const sectionQuery = firstString(rawQuery.section);
+  const fromQuery = firstString(rawQuery.from);
+  const pageQuery = firstString(rawQuery.page);
+  const keywordQuery = firstString(rawQuery.keyword)?.slice(0, 100);
+  const evidenceStateQuery = firstString(rawQuery.evidenceState);
+
+  const returnOrigin = resolveTeacherReturnOrigin(rawQuery);
+  const analyticsBackHref = isAnalyticsOrigin(fromQuery)
     ? `/teacher/results?${analyticsSearchParams({
         courseId: path.data.courseId,
-        classroomId: query.classroomId,
-        section: query.section,
+        classroomId: classroomIdQuery,
+        section: sectionQuery,
       }).toString()}`
     : null;
   const backHref =
     analyticsBackHref ??
     returnOrigin?.href ??
-    `/teacher/courses/${path.data.courseId}`;
+    withClassroomQuery(
+      `/teacher/courses/${path.data.courseId}`,
+      classroomIdQuery,
+    );
   const backLabel = analyticsBackHref
     ? "返回学情分析"
     : (returnOrigin?.label ?? "返回课程");
+
   const pageHref = (page: number) => {
     const params = new URLSearchParams({ page: String(page) });
-    if (query.classroomId) params.set("classroomId", query.classroomId);
-    if (analyticsBackHref) {
-      params.set("from", "analytics");
-      if (query.section && query.section !== "ALL")
-        params.set("section", query.section);
+    if (classroomIdQuery) params.set("classroomId", classroomIdQuery);
+    if (keywordQuery) params.set("keyword", keywordQuery);
+    if (evidenceStateQuery) params.set("evidenceState", evidenceStateQuery);
+    for (const key of [
+      "from",
+      "fromCourseId",
+      "fromClassroomId",
+      "section",
+    ] as const) {
+      const value = firstString(rawQuery[key]);
+      if (value && (key !== "section" || value !== "ALL")) {
+        params.set(key, value);
+      }
     }
     return `?${params.toString()}`;
   };
+
   try {
     const result = await listTeacherCourseLearnerProfiles(
       teacher.id,
       path.data.courseId,
       {
-        classroomId: query.classroomId,
-        page: /^\d+$/.test(query.page ?? "") ? Number(query.page) : 1,
+        classroomId: classroomIdQuery,
+        keyword: keywordQuery,
+        evidenceState: evidenceStateQuery,
+        page: /^\d+$/.test(pageQuery ?? "") ? Number(pageQuery) : 1,
       },
     );
     return (
@@ -93,106 +99,62 @@ export default async function TeacherCourseProfilesPage({
           description="按班级查看在读学生；知识掌握度是本课程的学习画像，证据不足时明确提示。"
           title={`${result.course.name} · 班级画像概览`}
         />
-        <form className="tt-fbar" method="get">
-          <label className="text-sm">
-            <span className="sr-only">班级范围</span>
-            <select
-              name="classroomId"
-              defaultValue={query.classroomId ?? ""}
-              className="max-w-full sm:max-w-56"
-            >
-              <option value="">全部班级</option>
-              {result.classrooms.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button className="tt-btn">查看画像</button>
-          {analyticsBackHref ? (
-            <>
-              <input name="from" type="hidden" value="analytics" />
-              {query.section && query.section !== "ALL" ? (
-                <input name="section" type="hidden" value={query.section} />
-              ) : null}
-            </>
-          ) : null}
-          <span className="text-muted-foreground ml-auto text-sm">
-            共 {result.pagination.total} 名学生
-          </span>
-        </form>
-        {result.items.length === 0 ? (
-          <EmptyState
-            action={
-              <Link
-                className="tt-btn"
-                href={`/teacher/courses/${path.data.courseId}/students`}
-              >
-                管理学生名单
-              </Link>
-            }
-            description="当前课程尚无在读学生，导入名单或待学生加入班级后即可查看学习画像。"
-            icon={Users}
-            title="暂无在读学生"
-          />
-        ) : (
-          <div className="grid gap-3 md:grid-cols-2">
-            {result.items.map((item) => (
-              <article
-                className="bg-card flex flex-col rounded-xl border border-slate-200 p-5"
-                key={item.student.id}
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h2 className="font-semibold">
-                      {item.student.displayName}
-                    </h2>
-                    <p className="text-muted-foreground mt-1 text-xs">
-                      {item.student.studentNo ?? "无学号"}
-                    </p>
-                  </div>
-                  <StatusBadge
-                    tone={stateTones[item.evidenceState] ?? "neutral"}
-                  >
-                    {stateLabels[item.evidenceState] ?? item.evidenceState}
-                  </StatusBadge>
-                </div>
-                <p className="mt-3 text-sm leading-6">{item.summary}</p>
-                <p className="text-muted-foreground mt-3 text-xs">
-                  稳定概念 {item.conclusiveConceptCount} 个 · 平均掌握度{" "}
-                  {item.conclusiveAverageMastery ?? "—"}% · 快照 #
-                  {item.revisionNumber}
-                </p>
-                <a
-                  className="tt-btn mt-4 w-fit"
-                  href={keepAnalyticsOrigin(
-                    withClassroomQuery(
-                      `/teacher/courses/${path.data.courseId}/students/${item.student.id}/profile`,
-                      query.classroomId,
-                    ),
-                    { from: query.from, section: query.section },
-                  )}
-                >
-                  查看证据详情
-                </a>
-              </article>
-            ))}
-          </div>
-        )}
-        <nav className="flex items-center justify-between text-sm">
-          <span>
-            第 {result.pagination.page} / {result.pagination.totalPages} 页
-          </span>
-          <div className="flex gap-4">
-            {result.pagination.page > 1 && (
-              <Link href={pageHref(result.pagination.page - 1)}>上一页</Link>
-            )}
-            {result.pagination.page < result.pagination.totalPages && (
-              <Link href={pageHref(result.pagination.page + 1)}>下一页</Link>
-            )}
-          </div>
-        </nav>
+        <CourseFeatureGuide
+          courseId={path.data.courseId}
+          featureKey="profiles"
+          classroomId={classroomIdQuery}
+          title="课程画像"
+          autoShow={result.items.length === 0}
+          steps={[
+            {
+              title: "按教学班切换画像范围",
+              description:
+                "选择具体教学班查看本班在读学生的知识掌握度分布与风险预警。",
+              targetSelector: '[data-guide-target="profiles-classroom"]',
+            },
+            {
+              title: "按证据状态筛选关注对象",
+              description:
+                "可单独筛出「证据不足」或「可形成结论」的学生，未评估不会误判为零分。",
+              targetSelector: '[data-guide-target="profiles-evidence"]',
+            },
+            {
+              title: "检索学生并查看详情证据",
+              description:
+                "通过姓名或学号定位学生，点进个人画像即可查看各知识点掌握证据与更新时间。",
+              targetSelector: '[data-guide-target="profiles-filterbar"]',
+            },
+          ]}
+          prerequisites={[
+            {
+              label:
+                result.classrooms.length > 0
+                  ? `已关联 ${result.classrooms.length} 个教学班`
+                  : "尚未创建教学班",
+              ready: result.classrooms.length > 0,
+              actionLabel: "去创建教学班",
+              actionHref: `/teacher/courses/${path.data.courseId}/classrooms`,
+            },
+          ]}
+        />
+        <CourseProfilesListWorkspace
+          analyticsFrom={fromQuery}
+          analyticsSection={sectionQuery}
+          classrooms={result.classrooms}
+          courseId={path.data.courseId}
+          initialEvidenceState={evidenceStateQuery ?? ""}
+          initialKeyword={keywordQuery ?? ""}
+          items={result.items}
+          selectedClassroomId={classroomIdQuery}
+          totalCount={result.pagination.total}
+        />
+        <PageIndex
+          ariaLabel="学生画像分页"
+          hrefForPage={pageHref}
+          page={result.pagination.page}
+          summary={`第 ${result.pagination.page} / ${result.pagination.totalPages} 页`}
+          totalPages={result.pagination.totalPages}
+        />
       </section>
     );
   } catch (error) {

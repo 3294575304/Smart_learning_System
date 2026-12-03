@@ -65,12 +65,14 @@ export default async function ExamMonitorPage({
           hint="查看本班考生作答与切屏状态，并管理成绩公布与复核。"
         />
         <ExamMonitorPanel
+          key={initial.assignmentId}
           examId={examId}
           initial={initial}
           endpoint={endpoint}
           monitorHref={monitorHref}
         />
         <ExamResultManagement
+          key={initial.assignmentId}
           examId={examId}
           assignmentId={initial.assignmentId}
           endpoint={endpoint}

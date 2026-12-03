@@ -369,10 +369,44 @@ test("前端新建课程弹窗、引导页与三大工作区均已接入共享�
     "utf8",
   );
 
+  const syllabusCardSrc = readFileSync(
+    path.join(root, "components/courses/course-syllabus-card.tsx"),
+    "utf8",
+  );
+  const assessmentWorkspaceSrc = readFileSync(
+    path.join(root, "components/courses/assessment-scheme-workspace.tsx"),
+    "utf8",
+  );
+  const graphWorkspaceSrc = readFileSync(
+    path.join(root, "components/courses/knowledge-graph-workspace.tsx"),
+    "utf8",
+  );
+  const sharedBaselineServiceSrc = readFileSync(
+    path.join(root, "services/courses/shared-baseline.ts"),
+    "utf8",
+  );
+
   assert.match(formSrc, /shared-summary/);
   assert.match(formSrc, /本校已有共享课程资产/);
   assert.match(onboardingSrc, /sharedAsset/);
-  assert.match(syllabusPageSrc, /SharedCourseAssetBanner/);
+
+  // 三大建设工作区进入时幂等自动预载同校共享草稿，并在第一栏直接展示预载状态与内联同步条
+  assert.match(syllabusPageSrc, /ensureSharedSyllabusPreloadedForCourse/);
+  assert.match(syllabusPageSrc, /sharedSyllabus=/);
+  assert.doesNotMatch(syllabusPageSrc, /<SharedCourseAssetBanner/);
+  assert.match(assessmentPageSrc, /ensureSharedAssessmentPreloadedForCourse/);
   assert.match(assessmentPageSrc, /sharedBaseline\?\.assessment/);
+  assert.match(graphPageSrc, /ensureSharedKnowledgeGraphPreloadedForCourse/);
   assert.match(graphPageSrc, /sharedBaseline\?\.knowledgeGraph/);
+
+  for (const workspaceSrc of [
+    syllabusCardSrc,
+    assessmentWorkspaceSrc,
+    graphWorkspaceSrc,
+  ]) {
+    assert.match(workspaceSrc, /同校共享预载 · 待审核发布/);
+    assert.match(workspaceSrc, /variant="inline"/);
+  }
+  assert.match(sharedBaselineServiceSrc, /onlyWhenEmpty/);
+  assert.match(sharedBaselineServiceSrc, /localLink/);
 });

@@ -1119,15 +1119,7 @@ async function main() {
       requestId: randomUUID(),
       questionIds: [exitQuestion.id, importedId],
     };
-    for (const cookie of [teacherCookie, teacherCookie]) {
-      const batch = await write(batchUrl, cookie, batchData);
-      assert.equal(batch.status, 200);
-      assert.deepEqual((await batch.json()).data, {
-        queued: 1,
-        skipped: 1,
-        failed: 0,
-      });
-    }
+    assert.equal((await write(batchUrl, teacherCookie, batchData)).status, 404);
     assert.equal(
       await prisma.backgroundJob.count({
         where: {
@@ -1135,7 +1127,7 @@ async function main() {
           idempotencyKey: { endsWith: batchData.requestId },
         },
       }),
-      1,
+      0,
     );
     const scope = importData.objectiveScope;
     const appendUrl = `${base}/api/teacher/questions/course-objective/batch`;
@@ -1144,35 +1136,48 @@ async function main() {
       questionIds: [exitQuestion.id, importedId],
       objectiveCode: "O3",
     };
-    assert.equal((await write(appendUrl, otherCookie, appendData)).status, 404);
     assert.equal(
-      (
-        await write(appendUrl, teacherCookie, {
-          ...appendData,
-          objectiveCode: "INVALID",
-        })
-      ).status,
-      400,
+      (await write(appendUrl, teacherCookie, appendData)).status,
+      404,
     );
-    for (const replay of [false, true]) {
-      const response = await write(appendUrl, teacherCookie, appendData);
-      assert.equal(response.status, 200);
-      assert.deepEqual((await response.json()).data, {
-        added: replay ? 0 : 2,
-        unchanged: replay ? 2 : 0,
-        limitReached: 0,
-      });
+    assert.equal(
+      await prisma.questionCourseObjective.count({
+        where: { ...scope, questionId: { in: appendData.questionIds } },
+      }),
+      3,
+    );
+    const scopedLibrary = await fetch(
+      `${base}/teacher/questions?courseId=${course.id}&objectiveCode=O1`,
+      { headers: { cookie: teacherCookie } },
+    );
+    assert.equal(scopedLibrary.status, 200);
+    const scopedLibraryHtml = await scopedLibrary.text();
+    assert.doesNotMatch(
+      scopedLibraryHtml,
+      /批量追加课程目标|批量重判 AI 目标标注/,
+    );
+    assert.match(scopedLibraryHtml, /双目标导入测试/);
+
+    const retry = await write(
+      `${base}/api/teacher/questions/${exitQuestion.id}/classify-objective`,
+      teacherCookie,
+      { courseId: course.id, requestId: randomUUID(), reclassify: true },
+    );
+    assert.equal(retry.status, 200);
+    assert.equal((await retry.json()).data.status, "QUEUED");
+    for (const [questionId, expectedObjectiveCodes, objectiveCodes] of [
+      [importedId, ["O1", "O2"], ["O1", "O2", "O3"]],
+      [exitQuestion.id, ["O1"], ["O1", "O3", "O4"]],
+    ] as const) {
+      const saved = await write(
+        `${base}/api/teacher/questions/${questionId}/course-objective`,
+        teacherCookie,
+        { ...scope, expectedObjectiveCodes, objectiveCodes },
+        "PUT",
+      );
+      assert.equal(saved.status, 200);
+      assert.deepEqual((await saved.json()).data, { objectiveCodes });
     }
-    const addFourth = await write(appendUrl, teacherCookie, {
-      ...appendData,
-      objectiveCode: "O4",
-    });
-    assert.equal(addFourth.status, 200);
-    assert.deepEqual((await addFourth.json()).data, {
-      added: 1,
-      unchanged: 0,
-      limitReached: 1,
-    });
     const editResponse = await fetch(
       `${base}/api/teacher/questions/${importedId}/course-objective`,
       {
@@ -1198,7 +1203,7 @@ async function main() {
       [
         exitQuestion.id,
         [
-          { objectiveCode: "O1", source: "AI" },
+          { objectiveCode: "O1", source: "TEACHER" },
           { objectiveCode: "O3", source: "TEACHER" },
           { objectiveCode: "O4", source: "TEACHER" },
         ],
@@ -1221,7 +1226,6 @@ async function main() {
     );
     assert.equal(questionLibrary.status, 200);
     const questionLibraryHtml = await questionLibrary.text();
-    assert.match(questionLibraryHtml, /批量追加课程目标/);
     assert.match(questionLibraryHtml, /双目标导入测试/);
     const { publishVersion } = await createPublishedGraphFixture(
       course.id,
