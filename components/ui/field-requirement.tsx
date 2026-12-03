@@ -1,10 +1,5 @@
 export function FieldRequirement({ optional = false }: { optional?: boolean }) {
-  if (optional)
-    return (
-      <span className="text-muted-foreground ms-1 text-xs font-normal">
-        （选填）
-      </span>
-    );
+  if (optional) return null;
 
   return (
     <>

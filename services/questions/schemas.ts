@@ -82,11 +82,7 @@ export const questionUpsertSchema = z
     objectiveCode: z.string().trim().min(1).max(50).nullable().optional(),
     options: z.array(optionSchema).max(20, "选项不能超过 20 个"),
     answer: questionAnswerSchema,
-    explanation: z
-      .string()
-      .trim()
-      .min(1, "答案解析不能为空")
-      .max(5000, "答案解析不能超过 5000 个字符"),
+    explanation: z.string().trim().max(5000, "答案解析不能超过 5000 个字符"),
     knowledgePointIds: z
       .array(z.string().cuid("知识点 ID 格式无效"))
       .max(10, "知识点不能超过 10 个"),

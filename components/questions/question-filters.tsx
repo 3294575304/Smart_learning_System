@@ -138,7 +138,6 @@ export function QuestionFilters({
     });
   }
 
-  const courseSelectEmpty = courses.length === 0 && !selectedCourse;
   const categorySelectEmpty = categories.length === 0 && !query.categoryId;
 
   return (
@@ -192,25 +191,6 @@ export function QuestionFilters({
               {pending ? "更新中" : "搜索"}
             </button>
           </form>
-          <select
-            aria-label="课程"
-            className="max-w-full sm:max-w-56"
-            disabled={courseSelectEmpty}
-            value={selectedCourse?.id ?? ""}
-            onChange={(event) => update("courseId", event.target.value)}
-          >
-            <option value="">
-              {courseSelectEmpty ? "暂无可选课程" : "全部课程"}
-            </option>
-            {courses.map((course) => (
-              <option key={course.id} value={course.id}>
-                {course.name}
-                {courses.filter((item) => item.name === course.name).length > 1
-                  ? ` · ${course.term} · ${course.courseNo}`
-                  : ""}
-              </option>
-            ))}
-          </select>
           <select
             aria-label="课程分类"
             className="max-w-full sm:max-w-48"

@@ -27,6 +27,7 @@ import {
 } from "@/services/gradebook/constants";
 import { GradebookOperationError } from "@/services/gradebook/errors";
 import {
+  appendGradeRevision,
   appendFinalGradeOverrideRevision,
   calculateStudentGradeInTransaction,
   gradeFingerprint,
@@ -160,7 +161,7 @@ export function describeWorkbookShapeProblem(
     (sheets.some((sheet) => /总评|成绩单/u.test(normalize(sheet.name))) ||
       sheets.every((sheet) => firstHeader(sheet).includes("学号")));
   if (looksLikeTranscript) {
-    return `成绩工作簿包含 ${sheets.length} 个工作表（${names}），请使用系统统一的 7 工作表成绩模板，并在“总评”表填写正式总评后重新上传。`;
+    return `成绩工作簿包含 ${sheets.length} 个工作表（${names}）。支持首个工作表包含“学号、姓名、总评成绩”列的外部成绩表；也可下载系统 7 工作表成绩模板后重新上传。`;
   }
   if (sheets.length !== 1) {
     return `成绩模板工作表结构不匹配，当前有 ${sheets.length} 个工作表（${names}）。请下载系统通用模板后重新上传。`;
@@ -182,6 +183,8 @@ interface NormalizedGradeImportRow {
   specialText: string;
   specialReason: string | null;
   gradeType: string;
+  allowNumericStudentNo?: boolean;
+  allowHighPrecisionScore?: boolean;
 }
 
 function valuesByColumn(row: ParsedSpreadsheetRow | undefined, count: number) {
@@ -327,6 +330,208 @@ function transcriptImportRows(
     });
 }
 
+function externalTranscriptImportRows(
+  sheet: ParsedSpreadsheetWorkbook["sheets"][number] | undefined,
+  gradebook: Awaited<ReturnType<typeof ownedGradebookOrThrow>>,
+): NormalizedGradeImportRow[] | null {
+  if (!sheet || sheet.hidden) return null;
+  const normalizeHeader = (value: string) =>
+    normalize(value).replace(/[\s/／()（）:：·_-]/gu, "");
+  const aliases = {
+    studentNo: ["学号", "学号工号", "学生学号", "学生编号"],
+    studentName: ["姓名", "学生姓名", "学生名称"],
+    score: [
+      "总评成绩",
+      "课程总评",
+      "课程总成绩",
+      "总评",
+      "总成绩",
+      "最终成绩",
+      "总分",
+    ],
+    special: ["特殊状态", "特殊原因", "成绩状态"],
+  } as const;
+  const findColumn = (
+    columns: Map<string, number>,
+    names: readonly string[],
+  ) => {
+    for (const name of names) {
+      const index = columns.get(normalizeHeader(name));
+      if (index !== undefined) return index;
+    }
+    return undefined;
+  };
+  const detected = sheet.rows
+    .filter((row) => row.rowNumber <= 20)
+    .map((row) => {
+      const columns = new Map(
+        row.cells.map((cell) => [
+          normalizeHeader(cell.value),
+          cell.columnIndex,
+        ]),
+      );
+      return {
+        row,
+        studentNo: findColumn(columns, aliases.studentNo),
+        studentName: findColumn(columns, aliases.studentName),
+        score: findColumn(columns, aliases.score),
+        special: findColumn(columns, aliases.special),
+      };
+    })
+    .find(
+      (columns) =>
+        columns.studentNo !== undefined &&
+        columns.studentName !== undefined &&
+        columns.score !== undefined,
+    );
+  if (!detected) return null;
+  const componentColumns = externalComponents.map(({ headers }) =>
+    findColumn(
+      new Map(
+        detected.row.cells.map((cell) => [
+          normalizeHeader(cell.value),
+          cell.columnIndex,
+        ]),
+      ),
+      headers,
+    ),
+  );
+
+  const getCell = (row: ParsedSpreadsheetRow, column: number | undefined) =>
+    column === undefined
+      ? undefined
+      : row.cells.find((cell) => cell.columnIndex === column);
+  const importRows: NormalizedGradeImportRow[] = [];
+  for (const row of sheet.rows) {
+    if (row.rowNumber <= detected.row.rowNumber) continue;
+    const studentNoCell = getCell(row, detected.studentNo);
+    const studentNameCell = getCell(row, detected.studentName);
+    const scoreCell = getCell(row, detected.score);
+    const specialCell = getCell(row, detected.special);
+    const studentNo = normalize(
+      studentNoCell?.type === "number"
+        ? studentNoCell.rawValue
+        : (studentNoCell?.value ?? ""),
+    );
+    const studentName = normalize(studentNameCell?.value ?? "");
+    const scoreText = normalize(scoreCell?.value ?? "");
+    const specialText = normalize(specialCell?.value ?? "");
+    if (!studentNo && !studentName) continue;
+    const values = [
+      normalize(gradebook.course.term),
+      normalize(gradebook.course.courseNo),
+      studentNo,
+      studentName,
+      normalize(gradebook.classroom.name),
+      "外部总评",
+      scoreText,
+      specialText,
+      "百分制",
+      "",
+      specialText || "",
+      ...componentColumns.map((column) =>
+        normalize(getCell(row, column)?.value ?? ""),
+      ),
+    ];
+    importRows.push({
+      rowNumber: row.rowNumber,
+      values,
+      studentNoCell,
+      term: values[0] ?? "",
+      courseNo: values[1] ?? "",
+      studentNo,
+      studentName,
+      className: values[4] ?? "",
+      scoreText,
+      specialText,
+      specialReason: specialText || null,
+      gradeType: "百分制",
+      allowNumericStudentNo: true,
+      allowHighPrecisionScore: true,
+    });
+  }
+  return importRows;
+}
+
+const externalComponents = [
+  { type: "REGULAR_PERFORMANCE", headers: ["平时表现", "平时成绩"] },
+  { type: "COURSE_ASSIGNMENT", headers: ["课程作业"] },
+  { type: "MIDTERM_EXAM", headers: ["期中考试", "期中成绩"] },
+  { type: "COURSE_EXPERIMENT", headers: ["课程实验"] },
+  { type: "FINAL_EXAM", headers: ["期末考试", "期末成绩"] },
+] as const;
+
+export async function getLegacyImportedComponentScores(
+  teacherId: string,
+  gradebookId: string,
+  overrideIds: string[],
+) {
+  if (!overrideIds.length) return {};
+  const gradebook = await ownedGradebookOrThrow(teacherId, gradebookId);
+  const batches = await prisma.gradeImportBatch.findMany({
+    where: {
+      gradebookId,
+      status: GradeImportBatchStatus.SUCCEEDED,
+      templateVersion: "external-total-grade-v1",
+      rows: { some: { overrideRevision: { id: { in: overrideIds } } } },
+    },
+    select: {
+      sourceFileName: true,
+      sourceFileChecksum: true,
+      sourceSheetName: true,
+      sourceFileVersion: { select: { storageKey: true } },
+      rows: {
+        where: { overrideRevision: { id: { in: overrideIds } } },
+        select: {
+          matchedStudentId: true,
+          rowNumber: true,
+          studentNo: true,
+          studentName: true,
+        },
+      },
+    },
+  });
+  const scores: Record<string, Record<string, string>> = {};
+  for (const batch of batches) {
+    try {
+      const data = await getStorageService().read(
+        batch.sourceFileVersion.storageKey,
+      );
+      if (checksum(data) !== batch.sourceFileChecksum) continue;
+      const workbook = parseSpreadsheetWorkbook(
+        extensionOf(batch.sourceFileName),
+        data,
+      );
+      const sheet = workbook.sheets.find(
+        ({ name }) => name === batch.sourceSheetName,
+      );
+      const parsed = externalTranscriptImportRows(sheet, gradebook) ?? [];
+      const byRow = new Map(parsed.map((row) => [row.rowNumber, row]));
+      for (const row of batch.rows) {
+        const source = byRow.get(row.rowNumber);
+        if (
+          !row.matchedStudentId ||
+          !source ||
+          source.studentNo !== row.studentNo ||
+          source.studentName !== row.studentName
+        )
+          continue;
+        const components: Record<string, string> = {};
+        for (const [index, definition] of externalComponents.entries()) {
+          const value = source.values[11 + index];
+          if (!value || !/^\d+(?:\.\d{1,30})?$/u.test(value)) continue;
+          const score = new Prisma.Decimal(value);
+          if (score.lte(100)) components[definition.type] = score.toFixed(4);
+        }
+        scores[row.matchedStudentId] = components;
+      }
+    } catch {
+      // A missing historical workbook must not block access to the gradebook.
+    }
+  }
+  return scores;
+}
+
 export async function previewTeacherGradeImport(
   teacherId: string,
   gradebookId: string,
@@ -362,6 +567,11 @@ export async function previewTeacherGradeImport(
     );
   }
   const isSystemTemplate = validateGradebookTemplate(workbook);
+  const externalTranscriptRows = isSystemTemplate
+    ? null
+    : externalTranscriptImportRows(workbook.sheets[0], gradebook);
+  const usesGradebookRosterForMatching =
+    isSystemTemplate || externalTranscriptRows !== null;
   let sourceSheetName: string;
   let templateVersion: string;
   let importRows: NormalizedGradeImportRow[];
@@ -369,6 +579,10 @@ export async function previewTeacherGradeImport(
     sourceSheetName = "总评";
     templateVersion = GRADEBOOK_TEMPLATE_VERSION;
     importRows = transcriptImportRows(workbook, gradebook);
+  } else if (externalTranscriptRows) {
+    sourceSheetName = workbook.sheets[0]?.name ?? "总评";
+    templateVersion = "external-total-grade-v2";
+    importRows = externalTranscriptRows;
   } else {
     const sheet = workbook.sheets[0];
     if (
@@ -468,6 +682,8 @@ export async function previewTeacherGradeImport(
       specialText,
       specialReason,
       gradeType,
+      allowNumericStudentNo,
+      allowHighPrecisionScore,
     } = row;
     let previewStatus: GradeImportPreviewStatus =
       GradeImportPreviewStatus.VALID;
@@ -487,7 +703,7 @@ export async function previewTeacherGradeImport(
       errorMessage = message;
     };
     if (
-      !isSystemTemplate &&
+      !usesGradebookRosterForMatching &&
       (term !== normalize(gradebook.course.term) ||
         courseNo.toUpperCase() !==
           normalize(gradebook.course.courseNo).toUpperCase() ||
@@ -498,11 +714,17 @@ export async function previewTeacherGradeImport(
         "COURSE_MISMATCH",
         "学期、课程号或班级与当前台账不一致",
       );
-    } else if (!studentNo || studentNoCell?.type === "number") {
+    } else if (
+      !studentNo ||
+      (studentNoCell?.type === "number" &&
+        (!allowNumericStudentNo ||
+          !/^\d{1,15}$/u.test(studentNoCell.rawValue) ||
+          !Number.isSafeInteger(Number(studentNoCell.rawValue))))
+    ) {
       fail(
         GradeImportPreviewStatus.INVALID,
         "STUDENT_NO_INVALID",
-        "学号必须是非空文本，不能使用数值或科学计数法",
+        "学号格式无效：系统模板请使用文本；外部成绩表只接受可准确还原的 15 位以内整数，科学计数法或前导零可能丢失。",
       );
     } else if (duplicateNos.has(studentNo)) {
       fail(
@@ -549,24 +771,54 @@ export async function previewTeacherGradeImport(
         "期末成绩和特殊原因不能同时为空",
       );
     } else if (scoreText) {
-      if (!/^\d+(?:\.\d{1,4})?$/u.test(scoreText)) {
+      const scorePattern = allowHighPrecisionScore
+        ? /^\d+(?:\.\d{1,30})?$/u
+        : /^\d+(?:\.\d{1,4})?$/u;
+      if (!scorePattern.test(scoreText)) {
         fail(
           GradeImportPreviewStatus.INVALID,
           "SCORE_INVALID",
           "期末成绩必须是 0 到 100 的数值",
         );
       } else {
-        finalScore = Number(scoreText);
-        if (finalScore < 0 || finalScore > 100) {
+        const parsedScore = new Prisma.Decimal(scoreText);
+        if (parsedScore.lt(0) || parsedScore.gt(100)) {
           fail(
             GradeImportPreviewStatus.INVALID,
             "SCORE_OUT_OF_RANGE",
             "期末成绩必须在 0 到 100 之间",
           );
-        } else status = GradeValueStatus.SCORED;
+        } else {
+          finalScore = Number(
+            allowHighPrecisionScore
+              ? parsedScore.toDecimalPlaces(4).toFixed(4)
+              : parsedScore.toString(),
+          );
+          status = GradeValueStatus.SCORED;
+        }
       }
     } else {
       status = parsedSpecial!;
+    }
+    if (
+      allowHighPrecisionScore &&
+      previewStatus === GradeImportPreviewStatus.VALID
+    ) {
+      const invalidComponent = values
+        .slice(11)
+        .findIndex(
+          (value) =>
+            value &&
+            (!/^\d+(?:\.\d{1,30})?$/u.test(value) ||
+              new Prisma.Decimal(value).gt(100)),
+        );
+      if (invalidComponent >= 0) {
+        fail(
+          GradeImportPreviewStatus.INVALID,
+          "COMPONENT_SCORE_INVALID",
+          `${externalComponents[invalidComponent]?.headers[0]}必须是 0 到 100 的数值`,
+        );
+      }
     }
     return {
       rowNumber,
@@ -769,6 +1021,63 @@ export async function executeTeacherGradeImport(
           },
         });
         let appliedRows = 0;
+        const componentItems = new Map<number, string>();
+        if (batch.templateVersion === "external-total-grade-v2") {
+          const gradebook = await transaction.courseGradebook.findUniqueOrThrow(
+            {
+              where: { id: batch.gradebookId },
+              include: { scheme: { include: { components: true } } },
+            },
+          );
+          for (const [index, definition] of externalComponents.entries()) {
+            if (
+              !batch.rows.some(
+                ({ rawRow }) => Array.isArray(rawRow) && rawRow[11 + index],
+              )
+            )
+              continue;
+            const component = gradebook.scheme.components.find(
+              (item) => item.enabled && item.type === definition.type,
+            );
+            if (!component) continue;
+            const sourceKey = `component:${component.id}:external-import`;
+            const existing = await transaction.gradeItem.findUnique({
+              where: {
+                gradebookId_sourceKey: { gradebookId: gradebook.id, sourceKey },
+              },
+            });
+            await transaction.gradeItem.updateMany({
+              where: {
+                gradebookId: gradebook.id,
+                componentId: component.id,
+                enabled: true,
+                sourceKey: { not: sourceKey },
+              },
+              data: { enabled: false },
+            });
+            const data = {
+              sourceKey,
+              name: component.name,
+              maxScore: new Prisma.Decimal(100),
+              sourceType: GradeSourceType.TEMPLATE_IMPORT,
+              enabled: true,
+            };
+            const item = existing
+              ? await transaction.gradeItem.update({
+                  where: { id: existing.id },
+                  data,
+                })
+              : await transaction.gradeItem.create({
+                  data: {
+                    ...data,
+                    gradebookId: gradebook.id,
+                    componentId: component.id,
+                    sortOrder: index + 1,
+                  },
+                });
+            componentItems.set(index, item.id);
+          }
+        }
         for (const row of batch.rows) {
           if (
             row.previewStatus !== GradeImportPreviewStatus.VALID ||
@@ -778,6 +1087,29 @@ export async function executeTeacherGradeImport(
               "导入批次包含未通过预览的行。",
               409,
             );
+          }
+          for (const [index, gradeItemId] of componentItems) {
+            const value = Array.isArray(row.rawRow)
+              ? row.rawRow[11 + index]
+              : null;
+            if (typeof value !== "string" || !value) continue;
+            const score = new Prisma.Decimal(value).toDecimalPlaces(4);
+            await appendGradeRevision(transaction, {
+              gradebookId: batch.gradebookId,
+              gradeItemId,
+              studentId: row.matchedStudentId,
+              status: GradeValueStatus.SCORED,
+              score,
+              sourceType: GradeSourceType.TEMPLATE_IMPORT,
+              sourceFingerprint: gradeFingerprint({
+                source: "EXTERNAL_COMPONENT_IMPORT",
+                batchId,
+                rowId: row.id,
+                gradeItemId,
+              }),
+              changedById: teacherId,
+              reason: "外部成绩表分项导入",
+            });
           }
           const result = await appendFinalGradeOverrideRevision(transaction, {
             gradebookId: batch.gradebookId,
@@ -840,7 +1172,10 @@ export async function executeTeacherGradeImport(
         });
         return completed;
       },
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      {
+        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+        timeout: 60_000,
+      },
     );
   } catch (error: unknown) {
     await prisma.gradeImportBatch.updateMany({

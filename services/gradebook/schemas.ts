@@ -15,11 +15,15 @@ export const syncPlatformGradesSchema = z
   })
   .strict();
 
+export const syncAttendanceGradesSchema = z
+  .object({ componentId: z.string().cuid("考核项目 ID 格式无效") })
+  .strict();
+
 export const correctGradeEntrySchema = z
   .object({
     status: z.nativeEnum(GradeValueStatus),
     score: z.number().finite().nonnegative().nullable(),
-    reason: z.string().trim().min(1).max(500),
+    reason: z.string().trim().max(500).optional().default(""),
     idempotencyKey: z.string().trim().min(8).max(191),
     expectedRevisionNumber: z.number().int().nonnegative(),
   })

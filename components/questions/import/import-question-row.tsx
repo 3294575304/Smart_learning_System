@@ -237,7 +237,7 @@ export function ImportQuestionRow({
           {question.type === "PYTHON_PROGRAMMING" ? (
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-600">
-                编程题判题配置（JSON，可选）
+                编程题判题配置（JSON）
               </label>
               <textarea
                 rows={4}
@@ -302,7 +302,7 @@ export function ImportQuestionRow({
           <div className="grid gap-3 md:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-600">
-                答案解析 *
+                答案解析
               </label>
               <textarea
                 rows={2}

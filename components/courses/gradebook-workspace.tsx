@@ -6,13 +6,18 @@ import {
 } from "@/services/assignments/category";
 import { useRememberedSelection } from "@/components/dashboard/navigation-memory";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { FileDropzone } from "@/components/ui/file-dropzone";
 import { TemplateFormatHint } from "@/components/ui/template-format-hint";
-import { Download, RefreshCw, Send, ArrowUpRight } from "lucide-react";
+import {
+  ArrowUpRight,
+  ChevronDown,
+  Download,
+  RefreshCw,
+  Send,
+} from "lucide-react";
 import { correctGradeEntrySchema } from "@/services/gradebook/schemas";
-import { examTypeLabel } from "@/services/exams/exam-types";
 
 type Revision = {
   revisionNumber: number;
@@ -20,6 +25,7 @@ type Revision = {
   score: string | null;
 };
 type Item = {
+  enabled: boolean;
   id: string;
   name: string;
   maxScore: string;
@@ -31,6 +37,7 @@ type Student = {
   id: string;
   studentNo: string | null;
   displayName: string;
+  importedComponentScores?: Record<string, string>;
   latestGrade: {
     componentResultsJson?: Array<{
       componentId: string;
@@ -50,7 +57,9 @@ type Workspace = {
       components: Array<{
         id: string;
         name: string;
+        enabled: boolean;
         sourceType: string;
+        platformDataMode: string | null;
         type: string;
         weight: string;
       }>;
@@ -70,6 +79,36 @@ type Workspace = {
   }>;
   currentPublication: { versionNumber: number; publishedAt: string } | null;
 };
+type SourceGroupId =
+  "regular" | "courseAssignment" | "courseExperiment" | "midterm" | "final";
+type MultiSourceGroupId = "courseAssignment" | "courseExperiment";
+type SingleSourceGroupId = Exclude<SourceGroupId, MultiSourceGroupId>;
+type SourceSelections = Record<SingleSourceGroupId, string> &
+  Record<MultiSourceGroupId, string[]>;
+type PlatformSyncSource = {
+  assignmentId: string;
+  componentId: string;
+  title: string;
+  typeLabel: string;
+};
+type PlatformSyncSourceGroup = {
+  id: SourceGroupId;
+  label: string;
+  items: PlatformSyncSource[];
+};
+type SyncableComponent = Workspace["gradebook"]["scheme"]["components"][number];
+
+function isMultiSourceGroup(id: SourceGroupId): id is MultiSourceGroupId {
+  return id === "courseAssignment" || id === "courseExperiment";
+}
+
+function supportsPlatformAssignmentSync(component: SyncableComponent) {
+  return (
+    component.sourceType === "PLATFORM_ASSIGNMENT" ||
+    (component.sourceType === "PLATFORM_DATA" &&
+      ["ASSIGNMENT", "BOTH"].includes(component.platformDataMode ?? ""))
+  );
+}
 
 const statusOptions = [
   ["SCORED", "数值成绩"],
@@ -103,6 +142,8 @@ export function GradebookWorkspace({
 }) {
   const [data, setData] = useState<Workspace | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
+  const [retryPlatformSync, setRetryPlatformSync] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [section, setSection] = useRememberedSelection<"grades" | "sources">(
@@ -123,8 +164,15 @@ export function GradebookWorkspace({
     expectedRevisionNumber: number;
     idempotencyKey: string;
   } | null>(null);
-  const [componentId, setComponentId] = useState("");
-  const [assignmentId, setAssignmentId] = useState("");
+  const [sourceSelections, setSourceSelections] = useState<SourceSelections>({
+    regular: "",
+    courseAssignment: [],
+    courseExperiment: [],
+    midterm: "",
+    final: "",
+  });
+  const [openMultiSourceGroup, setOpenMultiSourceGroup] =
+    useState<MultiSourceGroupId | null>(null);
   const [fileInputVersion, setFileInputVersion] = useState(0);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<{
@@ -156,23 +204,132 @@ export function GradebookWorkspace({
   useEffect(() => {
     void load();
   }, [load]);
+  useEffect(() => {
+    const element = errorRef.current;
+    if (!error || !element) return;
+    const frame = window.requestAnimationFrame(() => {
+      element.scrollIntoView({ behavior: "smooth", block: "center" });
+      element.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [error]);
+  useEffect(() => {
+    if (!openMultiSourceGroup) return;
+    const closeWhenClickingOutside = (event: PointerEvent) => {
+      if (
+        event.target instanceof Element &&
+        event.target.closest("[data-gradebook-multi-source]")
+      )
+        return;
+      setOpenMultiSourceGroup(null);
+    };
+    document.addEventListener("pointerdown", closeWhenClickingOutside);
+    return () =>
+      document.removeEventListener("pointerdown", closeWhenClickingOutside);
+  }, [openMultiSourceGroup]);
 
   const platformComponents = useMemo(
     () =>
       data?.gradebook.scheme.components.filter(
         (item) =>
-          item.sourceType === "PLATFORM_ASSIGNMENT" ||
-          item.type === "MIDTERM_EXAM" ||
-          item.type === "FINAL_EXAM",
+          item.enabled &&
+          ["PLATFORM_DATA", "PLATFORM_ASSIGNMENT", "ATTENDANCE"].includes(
+            item.sourceType,
+          ),
       ) ?? [],
     [data],
   );
+  const platformAttendanceTarget = platformComponents.find(
+    (item) =>
+      item.type === "REGULAR_PERFORMANCE" &&
+      (item.sourceType === "ATTENDANCE" ||
+        (item.sourceType === "PLATFORM_DATA" &&
+          ["ATTENDANCE", "BOTH"].includes(item.platformDataMode ?? ""))),
+  );
+  const sourceGroups = useMemo(() => {
+    const groups: PlatformSyncSourceGroup[] = [
+      { id: "regular", label: "平时成绩来源", items: [] },
+      { id: "courseAssignment", label: "课程作业来源", items: [] },
+      { id: "courseExperiment", label: "课程实验来源", items: [] },
+      { id: "midterm", label: "期中考试来源", items: [] },
+      { id: "final", label: "期末考试来源", items: [] },
+    ];
+    for (const assignment of data?.assignments ?? []) {
+      if (
+        assignment.status === "DRAFT" ||
+        assignment.categoryNeedsReview ||
+        assignment.legacyBindingWarning
+      )
+        continue;
+      const component = platformComponents.find(
+        (item) =>
+          supportsPlatformAssignmentSync(item) &&
+          assignment.syncBlockedReasons[item.id] === null,
+      );
+      if (!component) continue;
+      let groupId: SourceGroupId;
+      let typeLabel: string;
+      if (assignment.examSession) {
+        if (assignment.examSession.type === "MIDTERM") {
+          groupId = "midterm";
+          typeLabel = "期中考试";
+        } else if (assignment.examSession.type === "FINAL") {
+          groupId = "final";
+          typeLabel = "期末考试";
+        } else {
+          groupId = "regular";
+          typeLabel = "平时考试";
+        }
+      } else if (assignment.category === "COURSE_ASSIGNMENT") {
+        groupId = "courseAssignment";
+        typeLabel = ASSIGNMENT_CATEGORY_LABELS[assignment.category];
+      } else if (assignment.category === "COURSE_EXPERIMENT") {
+        groupId = "courseExperiment";
+        typeLabel = ASSIGNMENT_CATEGORY_LABELS[assignment.category];
+      } else {
+        groupId = "regular";
+        typeLabel =
+          assignment.category === "PRACTICE"
+            ? "平时作业"
+            : ASSIGNMENT_CATEGORY_LABELS[assignment.category];
+      }
+      groups
+        .find((group) => group.id === groupId)
+        ?.items.push({
+          assignmentId: assignment.id,
+          componentId: component.id,
+          title: assignment.title,
+          typeLabel,
+        });
+    }
+    return groups;
+  }, [data, platformComponents]);
+  const selectedPlatformSources = sourceGroups.flatMap((group) => {
+    const selection = sourceSelections[group.id];
+    if (Array.isArray(selection))
+      return group.items.filter((item) =>
+        selection.includes(item.assignmentId),
+      );
+    if (!selection || selection === "__ATTENDANCE__") return [];
+    if (
+      ["__ALL__", "__REGULAR_ASSIGNMENTS__", "__REGULAR_BOTH__"].includes(
+        selection,
+      )
+    )
+      return group.items;
+    return group.items.filter((item) => item.assignmentId === selection);
+  });
+  const shouldSyncAttendance = Boolean(
+    ["__REGULAR_BOTH__", "__ATTENDANCE__"].includes(sourceSelections.regular) &&
+    platformAttendanceTarget,
+  );
   async function action(url: string, body?: unknown) {
     if (busy) return;
+    setRetryPlatformSync(false);
     if (
       url.endsWith("/execute") &&
       !window.confirm(
-        "确认将预览中的有效成绩导入台账？导入后需核对总评并重新发布。",
+        "确认导入预览中的成绩？文件包含的分项将改用本次导入的来源计分，原成绩保留在历史记录中。",
       )
     )
       return;
@@ -187,11 +344,16 @@ export function GradebookWorkspace({
     setError(null);
     setMessage(null);
     try {
-      await requestJson(url, {
+      const result = (await requestJson(url, {
         method: "POST",
         headers: body ? { "Content-Type": "application/json" } : undefined,
         body: body ? JSON.stringify(body) : undefined,
-      });
+      })) as {
+        closedSessionCount?: number;
+        studentCount?: number;
+        syncedCount?: number;
+        reusedCount?: number;
+      };
       const refreshed = await load();
       const isCalculated =
         url.endsWith("/recalculate") || url.endsWith("/publish");
@@ -203,14 +365,130 @@ export function GradebookWorkspace({
       }
       if (refreshed)
         setMessage(
-          url.endsWith("/publish")
-            ? "已重新计算并发布正式成绩，可导出完整成绩单。"
-            : url.endsWith("/recalculate")
-              ? "总评已更新，核对后可发布正式成绩。"
-              : "成绩已更新，请计算总评后核对。",
+          url.endsWith("/attendance-sync")
+            ? `考勤已汇总 ${result.closedSessionCount ?? 0} 个已结束场次，更新 ${result.syncedCount ?? 0} 人、复用 ${result.reusedCount ?? 0} 人。请重新计算总评。`
+            : url.endsWith("/publish")
+              ? "已重新计算并发布正式成绩，可导出完整成绩单。"
+              : url.endsWith("/recalculate")
+                ? "总评已更新，核对后可发布正式成绩。"
+                : "成绩已更新，请计算总评后核对。",
         );
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "操作失败。");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function syncPlatformData() {
+    if (busy) return;
+    if (!selectedPlatformSources.length && !shouldSyncAttendance) {
+      setRetryPlatformSync(false);
+      setError("请先为需要导入的成绩类别选择平台来源。");
+      setMessage(null);
+      return;
+    }
+    const selectedComponentIds = new Set(
+      selectedPlatformSources.map((source) => source.componentId),
+    );
+    if (shouldSyncAttendance && platformAttendanceTarget)
+      selectedComponentIds.add(platformAttendanceTarget.id);
+    if (
+      data?.items.some(
+        (item) =>
+          item.enabled &&
+          item.sourceType === "TEMPLATE_IMPORT" &&
+          selectedComponentIds.has(item.componentId),
+      ) &&
+      !window.confirm(
+        "确认将所选分项切换为平台数据？原导入的分项成绩将保留在历史记录中。",
+      )
+    )
+      return;
+    setBusy(true);
+    setRetryPlatformSync(false);
+    setError(null);
+    setMessage("正在按考核方案同步平台成绩…");
+    let syncedCount = 0;
+    let reusedCount = 0;
+    let publishedSubmissionCount = 0;
+    let closedSessionCount = 0;
+    const failures: string[] = [];
+    try {
+      for (const source of selectedPlatformSources) {
+        try {
+          const result = (await requestJson(
+            `/api/teacher/gradebooks/${gradebookId}/platform-sync`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                componentId: source.componentId,
+                assignmentId: source.assignmentId,
+              }),
+            },
+          )) as {
+            publishedSubmissionCount?: number;
+            syncedCount?: number;
+            reusedCount?: number;
+          };
+          publishedSubmissionCount += result.publishedSubmissionCount ?? 0;
+          syncedCount += result.syncedCount ?? 0;
+          reusedCount += result.reusedCount ?? 0;
+        } catch (caught) {
+          failures.push(
+            `${source.title}：${caught instanceof Error ? caught.message : "同步失败"}`,
+          );
+        }
+      }
+      if (shouldSyncAttendance && platformAttendanceTarget) {
+        try {
+          const result = (await requestJson(
+            `/api/teacher/gradebooks/${gradebookId}/attendance-sync`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                componentId: platformAttendanceTarget.id,
+              }),
+            },
+          )) as {
+            closedSessionCount?: number;
+            syncedCount?: number;
+            reusedCount?: number;
+          };
+          closedSessionCount += result.closedSessionCount ?? 0;
+          syncedCount += result.syncedCount ?? 0;
+          reusedCount += result.reusedCount ?? 0;
+        } catch (caught) {
+          failures.push(
+            `考勤：${caught instanceof Error ? caught.message : "同步失败"}`,
+          );
+        }
+      }
+      const refreshed = await load();
+      setNeedsCalculation(true);
+      if (refreshed) {
+        const selectedGroups = sourceGroups
+          .filter((group) => {
+            const selection = sourceSelections[group.id];
+            return Array.isArray(selection)
+              ? selection.length > 0
+              : Boolean(selection);
+          })
+          .map((group) => group.label.replace("来源", ""))
+          .join("、");
+        setMessage(
+          `平台数据同步完成：已选${selectedGroups || "考勤来源"}，导入 ${selectedPlatformSources.length} 个作业/考试来源（含 ${publishedSubmissionCount} 份已发布成绩）${shouldSyncAttendance ? `，汇总 ${closedSessionCount} 个已结束考勤场次` : ""}；更新 ${syncedCount} 条成绩，复用 ${reusedCount} 条。请重新计算总评。`,
+        );
+      }
+      if (failures.length) {
+        setRetryPlatformSync(true);
+        setError(`部分平台数据未同步：${failures.join("；")}`);
+      }
+    } catch (caught) {
+      setRetryPlatformSync(false);
+      setError(caught instanceof Error ? caught.message : "同步平台成绩失败。");
+      setMessage(null);
     } finally {
       setBusy(false);
     }
@@ -250,7 +528,7 @@ export function GradebookWorkspace({
       idempotencyKey,
     });
     if (!input.success) {
-      setError("请检查成绩状态、分数和修正原因。");
+      setError("请检查成绩状态和分数。");
       return;
     }
     if (input.data.score !== null && input.data.score > Number(item.maxScore)) {
@@ -314,7 +592,7 @@ export function GradebookWorkspace({
     currentPage * 20,
   );
   const visibleItems = (data?.items ?? []).filter(
-    (item) => !itemFilter || item.componentId === itemFilter,
+    (item) => item.enabled && (!itemFilter || item.componentId === itemFilter),
   );
   const statusLabel = (value: string) =>
     statusOptions.find(([status]) => status === value)?.[1] ?? "其他";
@@ -323,8 +601,13 @@ export function GradebookWorkspace({
       <div className="rounded-xl border bg-white p-6">
         {error ?? "正在加载成绩台账…"}
         {error && (
-          <button className="ml-3 underline" onClick={() => void load()}>
-            重试
+          <button
+            className="ml-3 underline"
+            onClick={() =>
+              retryPlatformSync ? void syncPlatformData() : void load()
+            }
+          >
+            {retryPlatformSync ? "重试所选来源" : "刷新台账"}
           </button>
         )}
       </div>
@@ -342,7 +625,7 @@ export function GradebookWorkspace({
       {editing && (
         <form
           onSubmit={saveEdit}
-          className="sticky top-20 z-20 space-y-3 rounded-xl border border-sky-200 bg-white p-5 shadow-lg"
+          className="space-y-3 rounded-xl border border-sky-200 bg-white p-5 shadow-lg"
         >
           <h2 className="font-semibold">
             修改成绩 · {editing.student.displayName} · {editing.item.name}
@@ -390,12 +673,8 @@ export function GradebookWorkspace({
               />
             </label>
             <label className="space-y-1 text-sm">
-              <span>
-                修正原因
-                <FieldRequirement />
-              </span>
+              <span>修正原因</span>
               <input
-                required
                 maxLength={500}
                 disabled={busy}
                 value={editing.reason}
@@ -403,6 +682,7 @@ export function GradebookWorkspace({
                   setEditing({ ...editing, reason: e.target.value })
                 }
                 className="block w-full rounded-md border p-2"
+                placeholder="选填"
               />
             </label>
           </div>
@@ -425,7 +705,12 @@ export function GradebookWorkspace({
         </form>
       )}
       {error ? (
-        <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+        <div
+          ref={errorRef}
+          role="alert"
+          tabIndex={-1}
+          className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+        >
           {error}
           <button className="ml-3 underline" onClick={() => void load()}>
             重试
@@ -522,78 +807,186 @@ export function GradebookWorkspace({
         hidden={section !== "sources"}
         className="rounded-2xl border bg-white p-5 sm:p-6"
       >
-        <h2 className="font-semibold">同步平台作业或考试成绩</h2>
+        <h2 className="font-semibold">同步平台数据</h2>
         <p className="mt-2 text-sm text-slate-500">
-          选择匹配的考核项目与作业或考试，将已发布的作答成绩同步到台账。总评占比来自台账绑定的正式考核方案；仅同步已公布的最新有效成绩，每份作业百分制换算后等权平均。规则未确认或原台账冲突时不可同步。
+          平时成绩可选择作业、考勤或两者；课程作业和课程实验支持多选，再一键同步所选来源。
         </p>
-        <div className="mt-3 flex flex-wrap gap-2">
-          <select
-            className="rounded-md border px-3 py-2 text-sm"
-            aria-label="同步目标考核项目"
-            disabled={busy}
-            value={componentId}
-            onChange={(event) => setComponentId(event.target.value)}
-          >
-            <option value="">选择考核项目</option>
-            {platformComponents.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}
-              </option>
-            ))}
-          </select>
-          <select
-            className="rounded-md border px-3 py-2 text-sm"
-            aria-label="同步来源作业"
-            disabled={busy}
-            value={assignmentId}
-            onChange={(event) => setAssignmentId(event.target.value)}
-          >
-            <option value="">选择已发布作业或考试</option>
-            {data.assignments
-              .filter((item) => item.status !== "DRAFT")
-              .map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.examSession
-                    ? examTypeLabel(item.examSession.type)
-                    : ASSIGNMENT_CATEGORY_LABELS[item.category]}{" "}
-                  · {item.title}
-                  {item.legacyBindingWarning ? "（原台账待核对）" : ""}
-                </option>
-              ))}
-          </select>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {sourceGroups.map((group) => {
+            const isRegular = group.id === "regular";
+            const hasAttendanceSource =
+              isRegular && Boolean(platformAttendanceTarget);
+            const hasSources = group.items.length > 0 || hasAttendanceSource;
+            if (isMultiSourceGroup(group.id)) {
+              const multiSourceGroupId = group.id;
+              const selection = sourceSelections[multiSourceGroupId];
+              const allSelected =
+                group.items.length > 0 &&
+                selection.length === group.items.length;
+              return (
+                <div className="space-y-1 text-sm" key={group.id}>
+                  <span className="block font-medium text-slate-700">
+                    {group.label}
+                  </span>
+                  <div
+                    className="relative"
+                    data-gradebook-multi-source={multiSourceGroupId}
+                  >
+                    <button
+                      type="button"
+                      aria-label={`选择${group.label}`}
+                      aria-expanded={
+                        openMultiSourceGroup === multiSourceGroupId
+                      }
+                      disabled={busy || group.items.length === 0}
+                      className="flex w-full items-center justify-between rounded-md border px-3 py-2 text-left text-sm disabled:opacity-50"
+                      onClick={() =>
+                        setOpenMultiSourceGroup((current) =>
+                          current === multiSourceGroupId
+                            ? null
+                            : multiSourceGroupId,
+                        )
+                      }
+                    >
+                      <span>
+                        {selection.length > 0
+                          ? `已选 ${selection.length} 项`
+                          : group.items.length > 0
+                            ? `请选择${group.label}`
+                            : "暂无可用来源"}
+                      </span>
+                      <ChevronDown size={16} aria-hidden="true" />
+                    </button>
+                    {openMultiSourceGroup === multiSourceGroupId &&
+                    group.items.length > 0 ? (
+                      <div
+                        role="group"
+                        aria-label={group.label}
+                        className="absolute z-30 mt-1 max-h-64 w-full overflow-auto rounded-md border border-slate-200 bg-white p-2 shadow-lg"
+                      >
+                        <label className="flex cursor-pointer items-center gap-2 rounded px-2 py-2 font-medium text-slate-700 hover:bg-sky-50">
+                          <input
+                            type="checkbox"
+                            checked={allSelected}
+                            disabled={busy}
+                            onChange={(event) => {
+                              setSourceSelections((current) => ({
+                                ...current,
+                                [multiSourceGroupId]: event.target.checked
+                                  ? group.items.map((item) => item.assignmentId)
+                                  : [],
+                              }));
+                              setError(null);
+                              setMessage(null);
+                              setRetryPlatformSync(false);
+                            }}
+                          />
+                          该类全部已发布成绩
+                        </label>
+                        <div className="my-1 border-t" />
+                        {group.items.map((item) => (
+                          <label
+                            className="flex cursor-pointer items-center gap-2 rounded px-2 py-2 text-slate-700 hover:bg-sky-50"
+                            key={item.assignmentId}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={selection.includes(item.assignmentId)}
+                              disabled={busy}
+                              onChange={(event) => {
+                                setSourceSelections((current) => {
+                                  const selected = new Set(
+                                    current[multiSourceGroupId],
+                                  );
+                                  if (event.target.checked)
+                                    selected.add(item.assignmentId);
+                                  else selected.delete(item.assignmentId);
+                                  return {
+                                    ...current,
+                                    [multiSourceGroupId]: [...selected],
+                                  };
+                                });
+                                setError(null);
+                                setMessage(null);
+                                setRetryPlatformSync(false);
+                              }}
+                            />
+                            <span>
+                              {item.typeLabel} · {item.title}
+                            </span>
+                          </label>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+              );
+            }
+            return (
+              <label className="space-y-1 text-sm" key={group.id}>
+                <span className="block font-medium text-slate-700">
+                  {group.label}
+                </span>
+                <select
+                  aria-label={group.label}
+                  className="w-full rounded-md border px-3 py-2 text-sm"
+                  disabled={busy || !hasSources}
+                  value={sourceSelections[group.id]}
+                  onChange={(event) => {
+                    setSourceSelections((current) => ({
+                      ...current,
+                      [group.id]: event.target.value,
+                    }));
+                    setError(null);
+                    setMessage(null);
+                    setRetryPlatformSync(false);
+                  }}
+                >
+                  <option value="">
+                    {hasSources ? `请选择${group.label}` : "暂无可用来源"}
+                  </option>
+                  {group.items.length > 0 ? (
+                    <option
+                      value={isRegular ? "__REGULAR_ASSIGNMENTS__" : "__ALL__"}
+                    >
+                      {isRegular ? "平时作业" : "该类全部已发布成绩"}
+                    </option>
+                  ) : null}
+                  {hasAttendanceSource ? (
+                    <option value="__ATTENDANCE__">考勤</option>
+                  ) : null}
+                  {hasAttendanceSource && group.items.length > 0 ? (
+                    <option value="__REGULAR_BOTH__">平时作业与考勤</option>
+                  ) : null}
+                  {!isRegular &&
+                    group.items.map((item) => (
+                      <option key={item.assignmentId} value={item.assignmentId}>
+                        {item.typeLabel} · {item.title}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            );
+          })}
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
           <button
             disabled={
-              busy ||
-              !componentId ||
-              !assignmentId ||
-              Boolean(
-                data.assignments.find((item) => item.id === assignmentId)
-                  ?.syncBlockedReasons[componentId],
-              )
+              busy || (!selectedPlatformSources.length && !shouldSyncAttendance)
             }
-            className="rounded-md border px-3 py-2 text-sm disabled:opacity-50"
-            onClick={() =>
-              void action(
-                `/api/teacher/gradebooks/${gradebookId}/platform-sync`,
-                { componentId, assignmentId },
-              )
-            }
+            className="rounded-md bg-sky-700 px-4 py-2 text-sm text-white disabled:opacity-50"
+            onClick={() => void syncPlatformData()}
           >
-            同步正式结果
+            {busy ? "正在同步…" : "一键导入所选来源"}
           </button>
+          <span className="text-xs text-slate-500">
+            已选择 {selectedPlatformSources.length}
+            个作业/考试来源{shouldSyncAttendance ? "，含考勤" : ""}
+          </span>
         </div>
-        {assignmentId &&
-        componentId &&
-        data.assignments.find((item) => item.id === assignmentId)
-          ?.syncBlockedReasons[componentId] ? (
-          <p role="status" className="mt-2 text-sm text-amber-800">
-            {
-              data.assignments.find((item) => item.id === assignmentId)
-                ?.syncBlockedReasons[componentId]
-            }{" "}
-            请到考核方案审核并发布新版本；旧台账仍使用原正式版本，需明确创建对应新版本台账。
-          </p>
-        ) : null}
+        <p className="mt-2 text-xs text-slate-500">
+          只同步已发布且已评分的数据。同步后请重新计算总评；旧台账分类不匹配或待审核的数据会跳过。
+        </p>
         {data.assignments.some((item) => item.legacyBindingWarning) ? (
           <p className="mt-2 text-xs text-amber-800">
             存在旧作业分类与原台账规则不一致的记录，原关联和历史成绩保留，不会自动迁移。
@@ -604,9 +997,25 @@ export function GradebookWorkspace({
         hidden={section !== "grades"}
         className="rounded-2xl border bg-white p-5 sm:p-6"
       >
-        <h2 className="font-semibold">班级成绩明细</h2>
-        <p className="mt-1 text-xs text-slate-500">
-          总览按考核项目汇总；选择项目后查看和编辑每次成绩。汇总与总评来自最近一次计算。
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="font-semibold">班级成绩明细</h2>
+            <p className="mt-1 text-xs text-slate-500">
+              总览按考核项目汇总；选择项目后查看和编辑每次成绩。汇总与总评来自最近一次计算。
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => setSection("sources")}
+            className="inline-flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm font-medium text-sky-700 disabled:opacity-50"
+          >
+            <RefreshCw size={16} className={busy ? "animate-spin" : ""} />
+            {busy ? "正在同步…" : "选择同步来源"}
+          </button>
+        </div>
+        <p className="mt-2 text-xs text-slate-500">
+          在“同步与导入”中分别选择平时成绩、课程作业、课程实验和考试来源，再一键导入所选数据。
         </p>
         <div className="mt-3 flex flex-wrap gap-3">
           <input
@@ -637,7 +1046,7 @@ export function GradebookWorkspace({
             {itemFilter ? `${visibleItems.length} 个成绩项` : "考核项目汇总"}
           </span>
         </div>
-        <div className="mt-3 max-h-[600px] overflow-auto rounded-lg border">
+        <div className="isolate mt-3 max-h-[600px] overflow-auto rounded-lg border">
           {data.students.length ? (
             <table className="min-w-full text-sm">
               <thead>
@@ -693,13 +1102,17 @@ export function GradebookWorkspace({
                           student.latestGrade?.componentResultsJson?.find(
                             (row) => row.componentId === component.id,
                           );
+                        const imported =
+                          student.importedComponentScores?.[component.type];
                         return (
                           <td className="p-3 tabular-nums" key={component.id}>
                             {result?.score != null
                               ? Number(result.score).toFixed(2)
                               : result?.status === "EXEMPT"
                                 ? "免修"
-                                : "待完善"}
+                                : imported != null
+                                  ? Number(imported).toFixed(2)
+                                  : "待完善"}
                           </td>
                         );
                       })}
@@ -728,7 +1141,11 @@ export function GradebookWorkspace({
                     <td className="sticky right-0 z-10 bg-white p-3 font-medium">
                       {student.latestGrade
                         ? student.latestGrade.effectiveStatus === "SCORED"
-                          ? student.latestGrade.effectiveScore
+                          ? student.latestGrade.effectiveScore == null
+                            ? "—"
+                            : Number(
+                                student.latestGrade.effectiveScore,
+                              ).toFixed(2)
                           : statusLabel(student.latestGrade.effectiveStatus)
                         : "待计算"}
                     </td>
@@ -780,7 +1197,7 @@ export function GradebookWorkspace({
             ariaLabel="选择外部成绩文件"
             buttonLabel="选择成绩表"
             compact
-            description="支持 .xls、.xlsx 成绩工作簿。系统模板中“总评”页的总评成绩列为正式成绩，加权计算参考列仅供核对。"
+            description="支持系统模板及常见外部成绩表。外部表按学号、姓名匹配学生，导入“总评成绩”列；超过 4 位的小数按台账精度四舍五入到 4 位，汇总表内的五类分项成绩也会导入。"
             disabled={busy}
             onFilesSelected={(files) => {
               setFile(files[0] ?? null);
@@ -834,7 +1251,7 @@ export function GradebookWorkspace({
                 void action(`/api/teacher/grade-imports/${preview.id}/execute`)
               }
             >
-              确认执行
+              确认导入
             </button>
           </div>
         ) : null}

@@ -18,7 +18,7 @@ export function AIObjectivePicker({
     <fieldset className="space-y-2">
       <legend className="text-sm font-medium">
         {hasSyllabus ? "课程目标" : "通用目标分类"}
-        <FieldRequirement optional={!required} />
+        {required ? <FieldRequirement /> : null}
       </legend>
       {hasSyllabus ? (
         <>

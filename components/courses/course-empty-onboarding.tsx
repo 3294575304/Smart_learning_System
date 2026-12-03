@@ -188,9 +188,10 @@ export function CourseEmptyOnboarding({
     0,
   );
   const syllabusCompleted = stepById.get("syllabus")?.state === "complete";
-  const hasSharedAssets = progress.steps.some((step) =>
-    Boolean(step.sharedAsset),
-  );
+  const sharedAssetLabels = progress.steps
+    .flatMap((step) => (step.sharedAsset ? [step.sharedAsset.badgeLabel] : []))
+    .join("、");
+  const hasSharedAssets = sharedAssetLabels.length > 0;
   const focusOutcome = resolveFocusOutcome(
     focusStep?.id,
     stepById,
@@ -227,7 +228,7 @@ export function CourseEmptyOnboarding({
               </h2>
               <p className="text-sm leading-6 text-slate-600">
                 {hasSharedAssets
-                  ? "检测到同校教师已发布该课程的共享建设资产。系统仍为您完整保留 4 步开课准备引导：您可以直接载入已有大纲、考核方案与知识图谱进行核对并发布，同时独立创建并管理本人的教学班与学生名单。"
+                  ? `检测到同校教师已发布可复用的${sharedAssetLabels}。您可以进入对应步骤载入副本、核对并发布，同时独立创建并管理本人的教学班与学生名单。`
                   : "为避免课程尚未就绪时页面功能入口分散，系统为您聚焦核心开课准备流程。完成以下四项基础准备后，完整授课工作区（左侧教学管理／评价分析／题目与题库、右侧常驻课堂活动）将自动开放。"}
               </p>
             </div>

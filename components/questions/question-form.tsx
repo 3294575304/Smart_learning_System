@@ -489,7 +489,6 @@ export function QuestionForm({
               <label className="block space-y-1.5">
                 <span className="text-xs font-semibold text-slate-700">
                   答案解析
-                  <FieldRequirement />
                 </span>
                 <textarea
                   rows={3}
@@ -631,7 +630,7 @@ export function QuestionForm({
 
               <details className="rounded-[4px] border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-600">
                 <summary className="cursor-pointer font-medium text-slate-700">
-                  高级：兼容旧题库分类（可选）
+                  高级：兼容旧题库分类
                 </summary>
                 <div className="mt-2 space-y-2">
                   <p className="text-[11px] text-slate-500">

@@ -422,10 +422,7 @@ export function CourseClassroomManager({
                   className="text-sm font-medium text-slate-800"
                   htmlFor="new-course-classroom-description"
                 >
-                  班级说明{" "}
-                  <span className="text-muted-foreground font-normal">
-                    （选填）
-                  </span>
+                  班级说明
                 </label>
                 <input
                   {...descriptionField}

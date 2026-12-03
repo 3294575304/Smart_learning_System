@@ -13,6 +13,7 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -292,24 +293,32 @@ function PercentageTotalBadge({
 
 function ParseStatusIcon({
   missing,
+  optional = false,
   small = false,
 }: {
   missing: boolean;
+  optional?: boolean;
   small?: boolean;
 }) {
   const Icon = missing ? AlertCircle : CheckCircle2;
+  const label = missing ? (optional ? "选填，未填写" : "未解析") : "已解析";
+  const color = missing
+    ? optional
+      ? "text-amber-500"
+      : "text-red-600"
+    : "text-emerald-600";
 
   return (
     <span
-      aria-label={missing ? "未解析" : "已解析"}
+      aria-label={label}
       className={
         "flex shrink-0 items-center justify-center " +
         (small ? "size-5" : "size-6") +
         " " +
-        (missing ? "text-red-600" : "text-emerald-600")
+        color
       }
       role="img"
-      title={missing ? "未解析" : "已解析"}
+      title={label}
     >
       <Icon
         aria-hidden="true"
@@ -325,24 +334,26 @@ function ParseStatusIcon({
 function Field({
   label,
   missing,
+  optional = false,
   children,
 }: {
   label: string;
   missing?: boolean;
+  optional?: boolean;
   children: React.ReactNode;
 }) {
   return (
     <label className="space-y-1 text-sm">
       <span className="font-medium">
         {label}
-        <FieldRequirement />
+        {!optional && <FieldRequirement />}
       </span>
       {missing === undefined ? (
         children
       ) : (
         <div className="flex items-center gap-2">
           <div className="min-w-0 flex-1">{children}</div>
-          <ParseStatusIcon missing={missing} />
+          <ParseStatusIcon missing={missing} optional={optional} />
         </div>
       )}
     </label>
@@ -478,6 +489,9 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
   const [publishedToastVersion, setPublishedToastVersion] = useState<
     number | null
   >(null);
+  const [revisionToastVersion, setRevisionToastVersion] = useState<
+    number | null
+  >(null);
   const [publishDialogOpen, setPublishDialogOpen] = useState(false);
   const [syllabusNavOpen, setSyllabusNavOpen] = useState(false);
   const [highlightedReviewTarget, setHighlightedReviewTarget] = useState<
@@ -567,21 +581,9 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
 
   const current = state?.current ?? null;
   const courseInfoPendingCount = structure
-    ? [
-        structure.courseInfo.courseName,
-        structure.courseInfo.courseCode,
-        structure.courseInfo.credits,
-        structure.courseInfo.courseCategory,
-        structure.courseInfo.courseNature,
-        structure.courseInfo.teachingLanguage,
-        structure.courseInfo.offeredTerm,
-        structure.courseInfo.applicableMajors,
-        structure.courseInfo.teachingCollege,
-        structure.courseInfo.totalHours,
-        structure.courseInfo.theoryHours,
-        structure.courseInfo.practiceHours,
-        structure.courseInfo.description,
-      ].filter(isUnparsed).length
+    ? [structure.courseInfo.courseName, structure.courseInfo.courseCode].filter(
+        isUnparsed,
+      ).length
     : 0;
   const objectiveFieldsPendingCount = structure
     ? structure.objectives.length === 0
@@ -760,6 +762,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
 
   async function publish() {
     if (!current || !structure) return;
+    const isFirstPublication = (state?.published.history.length ?? 0) === 0;
     setPublishing(true);
     setError(null);
     let reviewRevisionId = state?.review?.id ?? null;
@@ -782,8 +785,8 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
     setPublishing(false);
     setPublishDialogOpen(false);
     if (!result.success) {
-      setError(result.error);
       await load();
+      setError(result.error);
       return;
     }
     const refreshed = await load();
@@ -797,7 +800,13 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
     setNotice(
       `教学大纲第 ${result.data.versionNumber} 版已正式发布，可继续配置考核方案与知识图谱。`,
     );
-    setPublishedToastVersion(result.data.versionNumber);
+    if (isFirstPublication) {
+      setRevisionToastVersion(null);
+      setPublishedToastVersion(result.data.versionNumber);
+    } else {
+      setPublishedToastVersion(null);
+      setRevisionToastVersion(result.data.versionNumber);
+    }
     router.refresh();
   }
 
@@ -1035,6 +1044,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
               </Field>
               <Field
                 label="学分"
+                optional
                 missing={isUnparsed(structure.courseInfo.credits)}
               >
                 <input
@@ -1054,6 +1064,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
               </Field>
               <Field
                 label="课程类别"
+                optional
                 missing={isUnparsed(structure.courseInfo.courseCategory)}
               >
                 <input
@@ -1068,6 +1079,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
               </Field>
               <Field
                 label="课程性质"
+                optional
                 missing={isUnparsed(structure.courseInfo.courseNature)}
               >
                 <input
@@ -1082,6 +1094,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
               </Field>
               <Field
                 label="授课语言"
+                optional
                 missing={isUnparsed(structure.courseInfo.teachingLanguage)}
               >
                 <input
@@ -1096,6 +1109,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
               </Field>
               <Field
                 label="授课学期"
+                optional
                 missing={isUnparsed(structure.courseInfo.offeredTerm)}
               >
                 <input
@@ -1110,6 +1124,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
               </Field>
               <Field
                 label="适用专业"
+                optional
                 missing={isUnparsed(structure.courseInfo.applicableMajors)}
               >
                 <input
@@ -1124,6 +1139,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
               </Field>
               <Field
                 label="授课学院"
+                optional
                 missing={isUnparsed(structure.courseInfo.teachingCollege)}
               >
                 <input
@@ -1138,6 +1154,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
               </Field>
               <Field
                 label="总学时"
+                optional
                 missing={isUnparsed(structure.courseInfo.totalHours)}
               >
                 <input
@@ -1153,7 +1170,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                   }
                 />
               </Field>
-              <Field label="理论 / 实践学时">
+              <Field label="理论 / 实践学时" optional>
                 <div className="grid grid-cols-2 gap-2">
                   <div className="flex min-w-0 items-center gap-1.5">
                     <input
@@ -1171,6 +1188,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                     />
                     <ParseStatusIcon
                       missing={isUnparsed(structure.courseInfo.theoryHours)}
+                      optional
                     />
                   </div>
                   <div className="flex min-w-0 items-center gap-1.5">
@@ -1189,6 +1207,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                     />
                     <ParseStatusIcon
                       missing={isUnparsed(structure.courseInfo.practiceHours)}
+                      optional
                     />
                   </div>
                 </div>
@@ -1199,10 +1218,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                 className="block font-medium text-slate-900"
                 htmlFor="syllabus-course-description"
               >
-                <span>
-                  课程简介
-                  <FieldRequirement optional />
-                </span>
+                课程简介
               </label>
               <div className="flex items-center gap-2">
                 <div className="min-w-0 flex-1 overflow-hidden rounded-[10px] border border-slate-200 bg-white focus-within:border-sky-500 focus-within:ring-2 focus-within:ring-sky-500/15">
@@ -1214,13 +1230,15 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                     value={structure.courseInfo.description ?? ""}
                     onChange={(e) =>
                       change((d) => {
-                        d.courseInfo.description = e.target.value || null;
+                        const value = e.target.value;
+                        d.courseInfo.description = value.trim() ? value : null;
                       })
                     }
                   />
                 </div>
                 <ParseStatusIcon
                   missing={isUnparsed(structure.courseInfo.description)}
+                  optional
                 />
               </div>
             </div>
@@ -1533,24 +1551,31 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                               </select>
                             </div>
                             <label className="block space-y-1 text-[11px] font-medium text-slate-500">
-                              <span>
-                                内容要点说明
-                                <FieldRequirement optional />
-                              </span>
-                              <AutoResizeTextarea
-                                aria-label="知识点描述"
-                                className={`${inputClass} min-h-18 leading-6`}
-                                minRows={2}
-                                placeholder="具体内容边界、操作要点或教学要求"
-                                value={point.description ?? ""}
-                                onChange={(e) =>
-                                  change((d) => {
-                                    d.chapters[chapterIndex]!.knowledgePoints[
-                                      pointIndex
-                                    ]!.description = e.target.value || null;
-                                  })
-                                }
-                              />
+                              <span>内容要点说明</span>
+                              <div className="flex items-center gap-2">
+                                <AutoResizeTextarea
+                                  aria-label="知识点描述"
+                                  className={`${inputClass} min-h-18 flex-1 leading-6`}
+                                  minRows={2}
+                                  placeholder="具体内容边界、操作要点或教学要求"
+                                  value={point.description ?? ""}
+                                  onChange={(e) =>
+                                    change((d) => {
+                                      const value = e.target.value;
+                                      d.chapters[chapterIndex]!.knowledgePoints[
+                                        pointIndex
+                                      ]!.description = value.trim()
+                                        ? value
+                                        : null;
+                                    })
+                                  }
+                                />
+                                <ParseStatusIcon
+                                  missing={isUnparsed(point.description)}
+                                  optional
+                                  small
+                                />
+                              </div>
                             </label>
                           </div>
                         ))}
@@ -2293,7 +2318,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
       </ConfirmDialog>
 
       <CourseSetupCompletionToast
-        description="正式大纲已生效，现在可以继续创建课程班级，或直接配置「考核方案」与「知识图谱」。若本次为修订新版，请同步核对下游考核权重与图谱。"
+        description="正式大纲已生效，现在可以继续创建课程班级，或直接配置「考核方案」与「知识图谱」。"
         onClose={() => setPublishedToastVersion(null)}
         open={publishedToastVersion !== null}
         primaryAction={{
@@ -2308,6 +2333,46 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
         stepLabel="1 / 4"
         title={`教学大纲 v${publishedToastVersion ?? 1} 已发布`}
       />
+      {revisionToastVersion !== null ? (
+        <aside
+          aria-label="教学大纲修订发布提示"
+          aria-live="polite"
+          className="tt-guide-toast fixed right-5 bottom-5 z-40 w-[min(420px,calc(100vw-2.5rem))] overflow-hidden"
+        >
+          <div className="flex items-start gap-3 p-4">
+            <span
+              aria-hidden="true"
+              className="grid size-9 shrink-0 place-items-center rounded-full bg-emerald-50 text-emerald-700"
+            >
+              <CheckCircle2 className="size-4" strokeWidth={2.4} />
+            </span>
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-slate-900">
+                  教学大纲 v{revisionToastVersion} 修订已发布
+                </h3>
+                <button
+                  aria-label="关闭修订发布提示"
+                  className="rounded-md p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                  onClick={() => setRevisionToastVersion(null)}
+                  type="button"
+                >
+                  <X aria-hidden="true" className="size-4" />
+                </button>
+              </div>
+              <p className="text-xs leading-5 text-slate-600">
+                修订内容已正式生效。
+              </p>
+            </div>
+          </div>
+          <div className="flex justify-end border-t border-slate-100 bg-slate-50/80 px-4 py-2.5">
+            <Link className="tt-btn" href={`/teacher/courses/${courseId}`}>
+              返回课程工作区
+              <ArrowRight aria-hidden="true" className="size-3.5" />
+            </Link>
+          </div>
+        </aside>
+      ) : null}
     </section>
   );
 }

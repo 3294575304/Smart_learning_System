@@ -93,6 +93,7 @@ export function assessmentSchemeContentFingerprint(
         fullScore: asNumber(record?.fullScore),
         weight: asNumber(record?.weight),
         sourceType: asString(record?.sourceType),
+        platformDataMode: asString(record?.platformDataMode),
         enabled: record?.enabled !== false,
         assignmentAggregationConfirmed:
           record?.assignmentAggregationConfirmed === true,
