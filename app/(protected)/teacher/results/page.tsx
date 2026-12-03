@@ -1,5 +1,5 @@
 import { Role } from "@prisma/client";
-import { BarChart3, BookOpenCheck, ChevronDown, Info } from "lucide-react";
+import { BarChart3, BookOpenCheck } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
@@ -17,7 +17,6 @@ import {
 } from "@/services/assignment-results/schemas";
 import { listTeacherResultsOverview } from "@/services/assignment-results/service";
 import { getTeacherReportingScope } from "@/services/assignment-results/scope";
-import { REPORTING_SECTION_LABELS } from "@/services/assignments/reporting";
 import { listTeacherCourses } from "@/services/courses/service";
 import { getTeacherWorkbenchPreferences } from "@/services/dashboard/teacher-settings";
 
@@ -131,35 +130,6 @@ export default async function TeacherResultsPage({ searchParams }: Props) {
             query={query}
             scopeChanged={rawQuery.scopeChanged === "1"}
           />
-          <section aria-label="学情统计说明与课程入口" className="min-w-0">
-            <details className="bg-card group overflow-hidden rounded-xl border border-slate-200 text-xs">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 font-medium text-slate-700 transition-colors hover:bg-sky-50/50 [&::-webkit-details-marker]:hidden">
-                <span className="flex min-w-0 items-center gap-2.5">
-                  <span
-                    aria-hidden="true"
-                    className="grid size-6 shrink-0 place-items-center rounded-md border border-sky-200 bg-sky-50 text-sky-700"
-                  >
-                    <Info className="size-3.5" />
-                  </span>
-                  <span className="min-w-0">
-                    统计口径说明 · 在线任务范围：
-                    {REPORTING_SECTION_LABELS[query.section]}
-                  </span>
-                </span>
-                <span className="inline-flex shrink-0 items-center gap-1 text-[11.5px] font-medium text-sky-700">
-                  <span className="group-open:hidden">展开查看</span>
-                  <span className="hidden group-open:inline">收起</span>
-                  <ChevronDown
-                    aria-hidden="true"
-                    className="size-3.5 transition-transform group-open:rotate-180"
-                  />
-                </span>
-              </summary>
-              <p className="text-muted-foreground border-t border-slate-100 px-4 py-3 leading-5">
-                作业与已结束考试按现有有效成员关系实时统计，未冻结历史名单；入班前已截止的任务也计入应交。已退出、移除成员的作答单独保留，不计入应交和缺交。仅台账录入的考试参与成绩分析，不计提交率。章节掌握度仍展示当前有效授课班级的学情。
-              </p>
-            </details>
-          </section>
           {analytics ? (
             <TeacherCourseAnalyticsView
               data={analytics}
