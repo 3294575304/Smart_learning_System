@@ -1,4 +1,7 @@
-import { TriangleAlert } from "lucide-react";
+"use client";
+
+import { ChevronDown, ChevronUp, TriangleAlert } from "lucide-react";
+import { useState } from "react";
 
 import type { CourseAttentionConceptSummary } from "@/services/course-analytics/metrics";
 
@@ -39,6 +42,9 @@ export function CourseAttentionConcepts({
 }: {
   concepts: CourseAttentionConceptSummary[];
 }) {
+  const [expanded, setExpanded] = useState(false);
+  const visibleConcepts = expanded ? concepts : concepts.slice(0, 3);
+
   return (
     <section
       aria-labelledby="attention-concepts-heading"
@@ -68,10 +74,29 @@ export function CourseAttentionConcepts({
             aria-label="需关注知识点，按掌握度从低到高排列"
             className="mt-4 space-y-2"
           >
-            {concepts.slice(0, 3).map((concept) => (
+            {visibleConcepts.map((concept) => (
               <ConceptRow key={concept.conceptId} concept={concept} />
             ))}
           </ol>
+          {concepts.length > 3 ? (
+            <button
+              className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-sky-700 hover:text-sky-900 hover:underline"
+              onClick={() => setExpanded((prev) => !prev)}
+              type="button"
+            >
+              {expanded ? (
+                <>
+                  收起至前 3 项
+                  <ChevronUp aria-hidden="true" className="size-3.5" />
+                </>
+              ) : (
+                <>
+                  展开查看全部 {concepts.length} 个薄弱知识点
+                  <ChevronDown aria-hidden="true" className="size-3.5" />
+                </>
+              )}
+            </button>
+          ) : null}
           <p className="mt-3 text-xs leading-5 text-slate-500">
             按当前课程及班级的稳定学习证据汇总，证据不足的知识点暂不列入。
           </p>
