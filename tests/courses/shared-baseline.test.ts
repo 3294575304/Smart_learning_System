@@ -390,13 +390,13 @@ test("前端新建课程弹窗、引导页与三大工作区均已接入共享�
   assert.match(formSrc, /本校已有共享课程资产/);
   assert.match(onboardingSrc, /sharedAsset/);
 
-  // 三大建设工作区进入时幂等自动预载同校共享草稿，并在第一栏直接展示预载状态与内联同步条
-  assert.match(syllabusPageSrc, /ensureSharedSyllabusPreloadedForCourse/);
+  // 三种共享资产均由教师在对应页面手动载入
+  assert.doesNotMatch(syllabusPageSrc, /ensureSharedSyllabusPreloadedForCourse/);
   assert.match(syllabusPageSrc, /sharedSyllabus=/);
   assert.doesNotMatch(syllabusPageSrc, /<SharedCourseAssetBanner/);
-  assert.match(assessmentPageSrc, /ensureSharedAssessmentPreloadedForCourse/);
+  assert.doesNotMatch(assessmentPageSrc, /ensureSharedAssessmentPreloadedForCourse/);
   assert.match(assessmentPageSrc, /sharedBaseline\?\.assessment/);
-  assert.match(graphPageSrc, /ensureSharedKnowledgeGraphPreloadedForCourse/);
+  assert.doesNotMatch(graphPageSrc, /ensureSharedKnowledgeGraphPreloadedForCourse/);
   assert.match(graphPageSrc, /sharedBaseline\?\.knowledgeGraph/);
 
   for (const workspaceSrc of [
@@ -404,7 +404,7 @@ test("前端新建课程弹窗、引导页与三大工作区均已接入共享�
     assessmentWorkspaceSrc,
     graphWorkspaceSrc,
   ]) {
-    assert.match(workspaceSrc, /同校共享预载 · 待审核发布/);
+    assert.match(workspaceSrc, /同校共享(?:预载|已载入) · 待审核发布/);
     assert.match(workspaceSrc, /variant="inline"/);
   }
   assert.match(sharedBaselineServiceSrc, /onlyWhenEmpty/);

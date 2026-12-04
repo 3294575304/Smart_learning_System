@@ -293,23 +293,30 @@ function PercentageTotalBadge({
 function ParseStatusIcon({
   missing,
   small = false,
+  optional = false,
 }: {
   missing: boolean;
   small?: boolean;
+  optional?: boolean;
 }) {
   const Icon = missing ? AlertCircle : CheckCircle2;
+  const statusLabel = missing ? (optional ? "未填写" : "未解析") : "已解析";
 
   return (
     <span
-      aria-label={missing ? "未解析" : "已解析"}
+      aria-label={statusLabel}
       className={
         "flex shrink-0 items-center justify-center " +
         (small ? "size-5" : "size-6") +
         " " +
-        (missing ? "text-red-600" : "text-emerald-600")
+        (missing
+          ? optional
+            ? "text-amber-500"
+            : "text-red-600"
+          : "text-emerald-600")
       }
       role="img"
-      title={missing ? "未解析" : "已解析"}
+      title={statusLabel}
     >
       <Icon
         aria-hidden="true"
@@ -325,24 +332,26 @@ function ParseStatusIcon({
 function Field({
   label,
   missing,
+  optional = false,
   children,
 }: {
   label: string;
   missing?: boolean;
+  optional?: boolean;
   children: React.ReactNode;
 }) {
   return (
     <label className="space-y-1 text-sm">
       <span className="font-medium">
         {label}
-        <FieldRequirement />
+        {optional ? null : <FieldRequirement />}
       </span>
       {missing === undefined ? (
         children
       ) : (
         <div className="flex items-center gap-2">
           <div className="min-w-0 flex-1">{children}</div>
-          <ParseStatusIcon missing={missing} />
+          <ParseStatusIcon missing={missing} optional={optional} />
         </div>
       )}
     </label>
@@ -569,18 +578,8 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
   const courseInfoPendingCount = structure
     ? [
         structure.courseInfo.courseName,
-        structure.courseInfo.courseCode,
         structure.courseInfo.credits,
-        structure.courseInfo.courseCategory,
-        structure.courseInfo.courseNature,
-        structure.courseInfo.teachingLanguage,
-        structure.courseInfo.offeredTerm,
-        structure.courseInfo.applicableMajors,
-        structure.courseInfo.teachingCollege,
         structure.courseInfo.totalHours,
-        structure.courseInfo.theoryHours,
-        structure.courseInfo.practiceHours,
-        structure.courseInfo.description,
       ].filter(isUnparsed).length
     : 0;
   const objectiveFieldsPendingCount = structure
@@ -1021,6 +1020,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
               </Field>
               <Field
                 label="课程代码"
+                optional
                 missing={isUnparsed(structure.courseInfo.courseCode)}
               >
                 <input
@@ -1054,6 +1054,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
               </Field>
               <Field
                 label="课程类别"
+                optional
                 missing={isUnparsed(structure.courseInfo.courseCategory)}
               >
                 <input
@@ -1068,6 +1069,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
               </Field>
               <Field
                 label="课程性质"
+                optional
                 missing={isUnparsed(structure.courseInfo.courseNature)}
               >
                 <input
@@ -1082,6 +1084,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
               </Field>
               <Field
                 label="授课语言"
+                optional
                 missing={isUnparsed(structure.courseInfo.teachingLanguage)}
               >
                 <input
@@ -1096,6 +1099,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
               </Field>
               <Field
                 label="授课学期"
+                optional
                 missing={isUnparsed(structure.courseInfo.offeredTerm)}
               >
                 <input
@@ -1110,6 +1114,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
               </Field>
               <Field
                 label="适用专业"
+                optional
                 missing={isUnparsed(structure.courseInfo.applicableMajors)}
               >
                 <input
@@ -1124,6 +1129,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
               </Field>
               <Field
                 label="授课学院"
+                optional
                 missing={isUnparsed(structure.courseInfo.teachingCollege)}
               >
                 <input
@@ -1153,7 +1159,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                   }
                 />
               </Field>
-              <Field label="理论 / 实践学时">
+              <Field label="理论 / 实践学时" optional>
                 <div className="grid grid-cols-2 gap-2">
                   <div className="flex min-w-0 items-center gap-1.5">
                     <input
@@ -1170,6 +1176,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                       }
                     />
                     <ParseStatusIcon
+                      optional
                       missing={isUnparsed(structure.courseInfo.theoryHours)}
                     />
                   </div>
@@ -1188,6 +1195,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                       }
                     />
                     <ParseStatusIcon
+                      optional
                       missing={isUnparsed(structure.courseInfo.practiceHours)}
                     />
                   </div>
@@ -1199,10 +1207,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                 className="block font-medium text-slate-900"
                 htmlFor="syllabus-course-description"
               >
-                <span>
-                  课程简介
-                  <FieldRequirement optional />
-                </span>
+                <span>课程简介</span>
               </label>
               <div className="flex items-center gap-2">
                 <div className="min-w-0 flex-1 overflow-hidden rounded-[10px] border border-slate-200 bg-white focus-within:border-sky-500 focus-within:ring-2 focus-within:ring-sky-500/15">
@@ -1220,6 +1225,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                   />
                 </div>
                 <ParseStatusIcon
+                  optional
                   missing={isUnparsed(structure.courseInfo.description)}
                 />
               </div>
@@ -1535,7 +1541,6 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                             <label className="block space-y-1 text-[11px] font-medium text-slate-500">
                               <span>
                                 内容要点说明
-                                <FieldRequirement optional />
                               </span>
                               <AutoResizeTextarea
                                 aria-label="知识点描述"

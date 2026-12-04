@@ -1250,7 +1250,7 @@ export function QualityReportWorkspace({
           {
             title: "确认成绩来源、结课问卷与报告模板",
             description:
-              "优先引用本班已发布的正式成绩台账与结课问卷，也可按需切换上传外部成绩文件或自定义 DOCX 模板。",
+              "先选报告样式并核对课程信息，再引用本班已发布的成绩台账或上传成绩文件。结课问卷可按需加入。",
             targetSelector: '[data-guide-target="qr-source-section"]',
           },
           {
@@ -1393,316 +1393,28 @@ export function QualityReportWorkspace({
                 void submit(event.currentTarget);
               }}
             >
-              <div className="grid min-w-0 gap-3 @min-[50rem]:grid-cols-2">
-                <section
-                  data-guide-target="qr-source-section"
-                  className="min-w-0 space-y-4 rounded-[6px] border border-slate-200 bg-white p-4"
-                >
+              <section
+                data-guide-target="qr-source-section"
+                className="min-w-0 space-y-5 rounded-[6px] border border-slate-200 bg-white p-4 sm:p-5"
+              >
+                <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-4">
                   <h2 className="text-base font-semibold text-slate-900">
-                    成绩来源与结课问卷
+                    新建分析报告
                   </h2>
-                  {/* 1. 成绩来源（核心置顶） */}
-                  <section className="space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-                        <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#1b56e8] text-[11px] font-semibold text-white">
-                          1
-                        </span>
-                        成绩来源
-                      </h3>
-                      <div className="inline-flex gap-1 rounded-[4px] bg-slate-100 p-0.5">
-                        {(["PLATFORM", "UPLOAD"] as const).map((value) => (
-                          <button
-                            className={`rounded-[3px] px-3 py-1 text-xs font-medium transition ${
-                              sourceType === value
-                                ? "bg-white text-[#1b56e8] shadow-xs"
-                                : "text-slate-600 hover:text-slate-900"
-                            }`}
-                            key={value}
-                            disabled={busy || templateBusy}
-                            aria-pressed={sourceType === value}
-                            onClick={() => setSourceType(value)}
-                            type="button"
-                          >
-                            {value === "PLATFORM"
-                              ? "平台正式数据"
-                              : "上传成绩文件"}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {sourceType === "PLATFORM" ? (
-                      activeGradebook ? (
-                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[4px] border border-emerald-200 bg-emerald-50/60 px-3.5 py-3">
-                          <div className="space-y-0.5">
-                            <div className="flex items-center gap-1.5 text-sm font-semibold text-emerald-800">
-                              <CheckCircle2 className="h-4 w-4 shrink-0" />
-                              {activeGradebook.classroom.name} · 正式成绩台账 v
-                              {
-                                activeGradebook.currentPublication!
-                                  .versionNumber
-                              }
-                            </div>
-                            <p className="text-xs text-emerald-900/75">
-                              已锁定当前教学班正式发布版本
-                              {activeGradebook.currentPublication?.publishedAt
-                                ? ` · 发布于 ${new Date(activeGradebook.currentPublication.publishedAt).toLocaleDateString("zh-CN")}`
-                                : ""}
-                            </p>
-                          </div>
-                          <Link
-                            href={withTeacherReturnOrigin(
-                              `/teacher/courses/${courseId}/gradebook?classroomId=${encodeURIComponent(activeGradebook.classroom.id)}`,
-                              {
-                                type: "course-subpage",
-                                courseId,
-                                subpage: "quality-report",
-                                classroomId: activeGradebook.classroom.id,
-                              },
-                            )}
-                            className="inline-flex items-center gap-1 rounded-[4px] border border-emerald-300 bg-white px-2.5 py-1 text-xs font-medium text-emerald-800 hover:bg-emerald-50"
-                          >
-                            <FileSpreadsheet className="h-3.5 w-3.5" />
-                            查看台账
-                          </Link>
-                        </div>
-                      ) : (
-                        <div className="space-y-2 rounded-[4px] border border-dashed border-rose-200 bg-rose-50/40 px-4 py-4 text-center">
-                          <p className="text-xs font-semibold text-rose-700">
-                            {activeOverview?.classroomName ?? "当前班级"}
-                            暂无可引用的已发布成绩台账
-                          </p>
-                          <p className="text-xs text-slate-600">
-                            系统已拦截跨班混选，防止误用其他班级的成绩台账。
-                          </p>
-                          <div className="flex flex-wrap justify-center gap-2 pt-1">
-                            <button
-                              type="button"
-                              onClick={() => setMissingModalOpen(true)}
-                              className="rounded-[4px] bg-[#1b56e8] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#1546c4]"
-                            >
-                              查看处理引导
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setSourceType("UPLOAD")}
-                              className="rounded-[4px] border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                            >
-                              改用上传成绩文件
-                            </button>
-                          </div>
-                        </div>
-                      )
-                    ) : (
-                      <div className="space-y-3 text-sm">
-                        <p className="text-xs text-slate-700">
-                          关联教学班（核对名单并关联问卷）
-                          <strong className="mt-1 block">
-                            {activeOverview?.classroomName}
-                          </strong>
-                        </p>
-                        <div className="space-y-1.5">
-                          <span className="text-xs font-medium text-slate-700">
-                            成绩文件（XLS/XLSX/CSV，最大 10 MB）
-                          </span>
-                          <FileDropzone
-                            accept=".xls,.xlsx,.csv"
-                            ariaLabel="上传成绩文件"
-                            buttonLabel="选择成绩文件"
-                            className="flex min-h-28 flex-col justify-center"
-                            description="按正式考核方案识别成绩列与权重；关联教学班后逐行核对名单，外班记录将阻止生成。课程目标达成度按有效分项逐人计算。"
-                            disabled={busy || templateBusy}
-                            onFilesSelected={(files) => {
-                              setError(null);
-                              setFile(files[0] ?? null);
-                            }}
-                            selectedSummary={file?.name ?? null}
-                            title="将成绩文件拖拽到此处，或点击选择"
-                          />
-                          <TemplateFormatHint>
-                            如果因文件格式或表头原因识别失败，请
-                            <Link
-                              className="mx-1 font-medium text-[#1b56e8] underline underline-offset-2"
-                              download
-                              href="/api/teacher/gradebooks/system-template"
-                            >
-                              下载系统通用模板
-                            </Link>
-                            ，填写后重新上传。
-                          </TemplateFormatHint>
-                        </div>
-                      </div>
-                    )}
-                  </section>
-
-                  {/* 2. 问卷来源（选填） */}
-                  <section className="space-y-3 border-t border-slate-100 pt-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-                        <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#1b56e8] text-[11px] font-semibold text-white">
-                          2
-                        </span>
-                        问卷来源（选填）
-                      </h3>
-                      <div className="inline-flex flex-wrap gap-1 rounded-[4px] bg-slate-100 p-0.5">
-                        {(
-                          [
-                            ["NONE", "跳过问卷"],
-                            ["PLATFORM", "平台问卷"],
-                            ["UPLOAD", "上传问卷结果"],
-                          ] as const
-                        ).map(([mode, label]) => (
-                          <button
-                            key={mode}
-                            type="button"
-                            aria-pressed={surveyMode === mode}
-                            className={`rounded-[3px] px-2.5 py-1 text-xs font-medium transition ${
-                              surveyMode === mode
-                                ? "bg-white text-[#1b56e8] shadow-xs"
-                                : "text-slate-600 hover:text-slate-900"
-                            }`}
-                            onClick={() => setSurveyMode(mode)}
-                          >
-                            {label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    {surveyMode === "PLATFORM" && (
-                      <label className="block space-y-1 text-sm">
-                        已结束且有汇总的平台问卷
-                        <select
-                          key={surveyClassroomId}
-                          name="surveyId"
-                          required
-                          defaultValue=""
-                          className="w-full rounded-md border bg-white px-3 py-2"
-                        >
-                          <option value="">
-                            {surveyOptions.length
-                              ? "请选择问卷"
-                              : surveyClassroomId
-                                ? "当前教学班暂无可用问卷"
-                                : "请先选择成绩台账或关联教学班"}
-                          </option>
-                          {surveyOptions.map((survey) => (
-                            <option key={survey.id} value={survey.id}>
-                              {survey.title}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    )}
-                    {surveyMode === "UPLOAD" && (
-                      <>
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <p className="text-xs text-slate-500">
-                            请替换或删除模板中的示例行，再上传问卷汇总。
-                          </p>
-                          <Link
-                            className="rounded-md border bg-white px-3 py-2 text-sm text-sky-700 hover:bg-sky-50"
-                            href="/api/teacher/quality-reports/survey-template"
-                            download
-                          >
-                            下载问卷汇总模板
-                          </Link>
-                        </div>
-                        <FileDropzone
-                          accept=".xlsx,.csv"
-                          ariaLabel="上传问卷汇总文件"
-                          buttonLabel="选择问卷汇总"
-                          compact
-                          disabled={surveyBusy || busy}
-                          description="每行填写一个汇总指标，可用总体、目标、维度或主题。均值为 1–5，目标编码须与课程目标一致。请勿上传逐份答卷。"
-                          onFilesSelected={(files) => {
-                            if (files[0]) void previewSurvey(files[0]);
-                          }}
-                          selectedSummary={surveyFile?.name ?? null}
-                          title="将问卷汇总文件拖拽到此处，或点击选择"
-                        />
-                        {surveyBusy && (
-                          <p role="status" className="text-sm text-sky-700">
-                            正在读取问卷汇总…
-                          </p>
-                        )}
-                        {surveyError && (
-                          <p role="alert" className="text-sm text-red-700">
-                            {surveyError}
-                          </p>
-                        )}
-                        {surveyFile && (
-                          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                            {(
-                              [
-                                ["responseCount", "有效回答数", 0],
-                                ["eligibleCount", "应答人数", 1],
-                              ] as const
-                            ).map(([name, label, min]) => (
-                              <label key={name} className="space-y-1 text-sm">
-                                {label}
-                                <input
-                                  name={name}
-                                  required
-                                  type="number"
-                                  min={min}
-                                  className="w-full rounded-md border px-3 py-2"
-                                />
-                              </label>
-                            ))}
-                            {(
-                              [
-                                ["kindColumn", "指标类型", /类型|类别/u],
-                                [
-                                  "codeColumn",
-                                  "指标编码（选填）",
-                                  /编码|代码/u,
-                                ],
-                                [
-                                  "titleColumn",
-                                  "指标名称",
-                                  /名称|^指标$|题目/u,
-                                ],
-                                ["countColumn", "样本数", /人数|样本|数量/u],
-                                ["meanColumn", "量表均值", /均值|平均/u],
-                              ] as const
-                            ).map(([name, label, pattern]) => (
-                              <label key={name} className="space-y-1 text-sm">
-                                {label}
-                                <select
-                                  name={name}
-                                  required={name !== "codeColumn"}
-                                  defaultValue={
-                                    surveyHeaders.find((header) =>
-                                      pattern.test(header),
-                                    ) ?? ""
-                                  }
-                                  className="w-full rounded-md border bg-white px-3 py-2"
-                                >
-                                  <option value="">请选择源文件列</option>
-                                  {surveyHeaders
-                                    .filter(Boolean)
-                                    .map((header, index) => (
-                                      <option key={index} value={header}>
-                                        {header}
-                                      </option>
-                                    ))}
-                                </select>
-                              </label>
-                            ))}
-                          </div>
-                        )}
-                      </>
-                    )}
-                  </section>
-                </section>
-                <section
-                  data-guide-target="qr-source-section"
-                  className="min-w-0 space-y-4 rounded-[6px] border border-slate-200 bg-white p-4"
-                >
-                  <h2 className="text-base font-semibold text-slate-900">
+                  <p className="text-xs text-slate-600">
+                    生成初稿 → 核对内容 → 下载正式报告
+                  </p>
+                </header>
+                <section className="space-y-3">
+                  <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                    <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#1b56e8] text-[11px] font-semibold text-white">
+                      1
+                    </span>
                     报告样式与课程信息
-                  </h2>
+                  </h3>
+                  <p className="text-xs leading-5 text-slate-600">
+                    可直接使用系统模板。上传自定义 Word 模板后，请确认文件中的填写位置，再核对课程信息。
+                  </p>
                   <div className="flex flex-wrap items-center justify-between gap-3 rounded-[4px] border border-slate-200 bg-slate-50 px-3 py-2">
                     <div className="min-w-0 space-y-0.5">
                       <p className="text-sm font-medium text-slate-900">
@@ -1899,7 +1611,302 @@ export function QualityReportWorkspace({
                     </div>
                   </details>
                 </section>
-              </div>
+                <section className="space-y-3 border-t border-slate-200 pt-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                      <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#1b56e8] text-[11px] font-semibold text-white">
+                        2
+                      </span>
+                      成绩来源
+                    </h3>
+                    <div className="inline-flex gap-1 rounded-[4px] bg-slate-100 p-0.5">
+                      {(["PLATFORM", "UPLOAD"] as const).map((value) => (
+                        <button
+                          className={`rounded-[3px] px-3 py-1 text-xs font-medium transition ${
+                            sourceType === value
+                              ? "bg-white text-[#1b56e8] shadow-xs"
+                              : "text-slate-600 hover:text-slate-900"
+                          }`}
+                          key={value}
+                          disabled={busy || templateBusy}
+                          aria-pressed={sourceType === value}
+                          onClick={() => setSourceType(value)}
+                          type="button"
+                        >
+                          {value === "PLATFORM"
+                            ? "平台正式数据"
+                            : "上传成绩文件"}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {sourceType === "PLATFORM" ? (
+                    activeGradebook ? (
+                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[4px] border border-emerald-200 bg-emerald-50/60 px-3.5 py-3">
+                        <div className="space-y-0.5">
+                          <div className="flex items-center gap-1.5 text-sm font-semibold text-emerald-800">
+                            <CheckCircle2 className="h-4 w-4 shrink-0" />
+                            {activeGradebook.classroom.name} · 正式成绩台账 v
+                            {
+                              activeGradebook.currentPublication!
+                                .versionNumber
+                            }
+                          </div>
+                          <p className="text-xs text-emerald-900/75">
+                            已锁定当前教学班正式发布版本
+                            {activeGradebook.currentPublication?.publishedAt
+                              ? ` · 发布于 ${new Date(activeGradebook.currentPublication.publishedAt).toLocaleDateString("zh-CN")}`
+                              : ""}
+                          </p>
+                        </div>
+                        <Link
+                          href={withTeacherReturnOrigin(
+                            `/teacher/courses/${courseId}/gradebook?classroomId=${encodeURIComponent(activeGradebook.classroom.id)}`,
+                            {
+                              type: "course-subpage",
+                              courseId,
+                              subpage: "quality-report",
+                              classroomId: activeGradebook.classroom.id,
+                            },
+                          )}
+                          className="inline-flex items-center gap-1 rounded-[4px] border border-emerald-300 bg-white px-2.5 py-1 text-xs font-medium text-emerald-800 hover:bg-emerald-50"
+                        >
+                          <FileSpreadsheet className="h-3.5 w-3.5" />
+                          查看台账
+                        </Link>
+                      </div>
+                    ) : (
+                      <div className="space-y-2 rounded-[4px] border border-dashed border-rose-200 bg-rose-50/40 px-4 py-4 text-center">
+                        <p className="text-xs font-semibold text-rose-700">
+                          {activeOverview?.classroomName ?? "当前班级"}
+                          暂无可引用的已发布成绩台账
+                        </p>
+                        <p className="text-xs text-slate-600">
+                          系统已拦截跨班混选，防止误用其他班级的成绩台账。
+                        </p>
+                        <div className="flex flex-wrap justify-center gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => setMissingModalOpen(true)}
+                            className="rounded-[4px] bg-[#1b56e8] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#1546c4]"
+                          >
+                            查看处理引导
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSourceType("UPLOAD")}
+                            className="rounded-[4px] border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                          >
+                            改用上传成绩文件
+                          </button>
+                        </div>
+                      </div>
+                    )
+                  ) : (
+                    <div className="space-y-3 text-sm">
+                      <p className="text-xs text-slate-700">
+                        关联教学班（核对名单并关联问卷）
+                        <strong className="mt-1 block">
+                          {activeOverview?.classroomName}
+                        </strong>
+                      </p>
+                      <div className="space-y-1.5">
+                        <span className="text-xs font-medium text-slate-700">
+                          成绩文件（XLS/XLSX/CSV，最大 10 MB）
+                        </span>
+                        <FileDropzone
+                          accept=".xls,.xlsx,.csv"
+                          ariaLabel="上传成绩文件"
+                          buttonLabel="选择成绩文件"
+                          className="flex min-h-28 flex-col justify-center"
+                          description="按正式考核方案识别成绩列与权重；关联教学班后逐行核对名单，外班记录将阻止生成。课程目标达成度按有效分项逐人计算。"
+                          disabled={busy || templateBusy}
+                          onFilesSelected={(files) => {
+                            setError(null);
+                            setFile(files[0] ?? null);
+                          }}
+                          selectedSummary={file?.name ?? null}
+                          title="将成绩文件拖拽到此处，或点击选择"
+                        />
+                        <TemplateFormatHint>
+                          如果因文件格式或表头原因识别失败，请
+                          <Link
+                            className="mx-1 font-medium text-[#1b56e8] underline underline-offset-2"
+                            download
+                            href="/api/teacher/gradebooks/system-template"
+                          >
+                            下载系统通用模板
+                          </Link>
+                          ，填写后重新上传。
+                        </TemplateFormatHint>
+                      </div>
+                    </div>
+                  )}
+                  <p className="text-xs leading-5 text-slate-600">
+                    有可用的结课问卷结果时可纳入报告。跳过问卷也可以生成报告。
+                  </p>
+                </section>
+
+                <section className="space-y-3 border-t border-slate-200 pt-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                      <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#1b56e8] text-[11px] font-semibold text-white">
+                        3
+                      </span>
+                      问卷来源（选填）
+                    </h3>
+                    <div className="inline-flex flex-wrap gap-1 rounded-[4px] bg-slate-100 p-0.5">
+                      {(
+                        [
+                          ["NONE", "跳过问卷"],
+                          ["PLATFORM", "平台问卷"],
+                          ["UPLOAD", "上传问卷结果"],
+                        ] as const
+                      ).map(([mode, label]) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          aria-pressed={surveyMode === mode}
+                          className={`rounded-[3px] px-2.5 py-1 text-xs font-medium transition ${
+                            surveyMode === mode
+                              ? "bg-white text-[#1b56e8] shadow-xs"
+                              : "text-slate-600 hover:text-slate-900"
+                          }`}
+                          onClick={() => setSurveyMode(mode)}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  {surveyMode === "PLATFORM" && (
+                    <label className="block space-y-1 text-sm">
+                      已结束且有汇总的平台问卷
+                      <select
+                        key={surveyClassroomId}
+                        name="surveyId"
+                        required
+                        defaultValue=""
+                        className="w-full rounded-md border bg-white px-3 py-2"
+                      >
+                        <option value="">
+                          {surveyOptions.length
+                            ? "请选择问卷"
+                            : surveyClassroomId
+                              ? "当前教学班暂无可用问卷"
+                              : "请先选择成绩台账或关联教学班"}
+                        </option>
+                        {surveyOptions.map((survey) => (
+                          <option key={survey.id} value={survey.id}>
+                            {survey.title}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  {surveyMode === "UPLOAD" && (
+                    <>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-xs text-slate-500">
+                          请替换或删除模板中的示例行，再上传问卷汇总。
+                        </p>
+                        <Link
+                          className="rounded-md border bg-white px-3 py-2 text-sm text-sky-700 hover:bg-sky-50"
+                          href="/api/teacher/quality-reports/survey-template"
+                          download
+                        >
+                          下载问卷汇总模板
+                        </Link>
+                      </div>
+                      <FileDropzone
+                        accept=".xlsx,.csv"
+                        ariaLabel="上传问卷汇总文件"
+                        buttonLabel="选择问卷汇总"
+                        compact
+                        disabled={surveyBusy || busy}
+                        description="每行填写一个汇总指标，可用总体、目标、维度或主题。均值为 1–5，目标编码须与课程目标一致。请勿上传逐份答卷。"
+                        onFilesSelected={(files) => {
+                          if (files[0]) void previewSurvey(files[0]);
+                        }}
+                        selectedSummary={surveyFile?.name ?? null}
+                        title="将问卷汇总文件拖拽到此处，或点击选择"
+                      />
+                      {surveyBusy && (
+                        <p role="status" className="text-sm text-sky-700">
+                          正在读取问卷汇总…
+                        </p>
+                      )}
+                      {surveyError && (
+                        <p role="alert" className="text-sm text-red-700">
+                          {surveyError}
+                        </p>
+                      )}
+                      {surveyFile && (
+                        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                          {(
+                            [
+                              ["responseCount", "有效回答数", 0],
+                              ["eligibleCount", "应答人数", 1],
+                            ] as const
+                          ).map(([name, label, min]) => (
+                            <label key={name} className="space-y-1 text-sm">
+                              {label}
+                              <input
+                                name={name}
+                                required
+                                type="number"
+                                min={min}
+                                className="w-full rounded-md border px-3 py-2"
+                              />
+                            </label>
+                          ))}
+                          {(
+                            [
+                              ["kindColumn", "指标类型", /类型|类别/u],
+                              [
+                                "codeColumn",
+                                "指标编码（选填）",
+                                /编码|代码/u,
+                              ],
+                              [
+                                "titleColumn",
+                                "指标名称",
+                                /名称|^指标$|题目/u,
+                              ],
+                              ["countColumn", "样本数", /人数|样本|数量/u],
+                              ["meanColumn", "量表均值", /均值|平均/u],
+                            ] as const
+                          ).map(([name, label, pattern]) => (
+                            <label key={name} className="space-y-1 text-sm">
+                              {label}
+                              <select
+                                name={name}
+                                required={name !== "codeColumn"}
+                                defaultValue={
+                                  surveyHeaders.find((header) =>
+                                    pattern.test(header),
+                                  ) ?? ""
+                                }
+                                className="w-full rounded-md border bg-white px-3 py-2"
+                              >
+                                <option value="">请选择源文件列</option>
+                                {surveyHeaders
+                                  .filter(Boolean)
+                                  .map((header, index) => (
+                                    <option key={index} value={header}>
+                                      {header}
+                                    </option>
+                                  ))}
+                              </select>
+                            </label>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </section>
+              </section>
               <div className="min-w-0 space-y-3 rounded-[6px] border border-slate-200 bg-white p-4">
                 {error ? (
                   <p
@@ -1980,10 +1987,9 @@ export function QualityReportWorkspace({
         open={templateOpen}
         title="更换 / 上传自定义 Word 模板"
         busy={templateBusy}
-        placement="right"
         closeLabel="关闭模板设置"
         showCloseButton
-        panelClassName="max-w-[min(100%,48rem)]"
+        panelClassName="max-w-2xl"
         onClose={() => setTemplateOpen(false)}
       >
         <div className="mt-4">

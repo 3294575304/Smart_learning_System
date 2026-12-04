@@ -215,7 +215,7 @@ function CourseTermField({
   const academicYear = month >= 8 ? year : year - 1;
   const terms = Array.from({ length: 7 }, (_, index) => {
     const startYear = academicYear + 1 - index;
-    return [1, 2].map((semester) => ({
+    return [2, 1].map((semester) => ({
       value: `${startYear}-${startYear + 1}-${semester}`,
       label: `${startYear}–${startYear + 1} 学年 第 ${semester} 学期`,
     }));

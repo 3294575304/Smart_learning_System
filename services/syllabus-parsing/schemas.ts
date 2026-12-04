@@ -406,13 +406,6 @@ const publishableSyllabusStructureBaseSchema =
         message: "课程名称不能为空",
       });
     }
-    if (!value.courseInfo.courseCode) {
-      context.addIssue({
-        code: "custom",
-        path: ["courseInfo", "courseCode"],
-        message: "课程代码不能为空",
-      });
-    }
     if (value.objectives.length === 0) {
       context.addIssue({
         code: "custom",
@@ -585,30 +578,9 @@ export const publishableSyllabusStructureSchema =
       });
     }
 
-    const requiredTextFields = [
-      ["courseCategory", "课程类别"],
-      ["courseNature", "课程性质"],
-      ["teachingLanguage", "授课语言"],
-      ["offeredTerm", "授课学期"],
-      ["applicableMajors", "适用专业"],
-      ["teachingCollege", "授课学院"],
-    ] as const;
-
-    for (const [field, label] of requiredTextFields) {
-      if (!value.courseInfo[field]) {
-        context.addIssue({
-          code: "custom",
-          path: ["courseInfo", field],
-          message: `${label}不能为空`,
-        });
-      }
-    }
-
     const requiredNumberFields = [
       ["credits", "学分"],
       ["totalHours", "总学时"],
-      ["theoryHours", "理论学时"],
-      ["practiceHours", "实践学时"],
     ] as const;
 
     for (const [field, label] of requiredNumberFields) {

@@ -119,7 +119,7 @@ export function CourseChapterMastery({
       <ol
         aria-label="全部章节掌握度，按从低到高排列，可滚动查看"
         tabIndex={0}
-        className="mt-3 grid max-h-[28rem] min-h-0 gap-3 overflow-y-auto overscroll-contain pr-2"
+        className="mt-3 grid max-h-[48rem] min-h-0 grow content-start gap-3 xl:h-[28rem] overflow-y-auto overscroll-contain pr-2"
         style={{ scrollbarWidth: "thin", scrollbarGutter: "stable" }}
       >
         {chapters.map((chapter) => (

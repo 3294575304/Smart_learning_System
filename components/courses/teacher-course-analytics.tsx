@@ -489,7 +489,7 @@ export function TeacherCourseAnalyticsView({
           <section className="rounded-xl border border-slate-200/80 bg-white p-5 sm:p-6">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <p className="text-xs font-medium tracking-wide text-sky-700">
+                <p className="text-xs font-medium tracking-wide text-violet-700">
                   课程评价
                 </p>
                 <h2 className="mt-1 text-lg font-semibold text-slate-900">
@@ -498,11 +498,11 @@ export function TeacherCourseAnalyticsView({
               </div>
               <FileChartColumn
                 aria-hidden="true"
-                className="size-5 text-sky-600"
+                className="size-5 text-violet-600"
               />
             </div>
             {data.evaluationNextStep ? (
-              <div className="mt-4 rounded-lg border border-sky-200/80 bg-sky-50/60 px-4 py-3">
+              <div className="mt-4 rounded-lg border border-violet-200 bg-violet-50/60 px-4 py-3">
                 <h3 className="text-sm font-semibold text-slate-900">下一步</h3>
                 <p className="mt-1 text-sm leading-6 text-slate-700">
                   {data.evaluationNextStep.detail}
@@ -541,32 +541,32 @@ export function TeacherCourseAnalyticsView({
             <div className="mt-4 grid gap-2">
               <Link
                 href={courseSectionHref("/gradebook")}
-                className="flex items-center justify-between gap-3 rounded-lg border border-slate-200/80 bg-slate-50/60 px-4 py-2.5 text-sm transition-colors hover:border-sky-300 hover:bg-sky-50/70"
+                className="flex items-center justify-between gap-3 rounded-lg border border-violet-200 bg-violet-50/70 px-4 py-2.5 text-sm transition-colors hover:border-violet-300 hover:bg-violet-100"
               >
-                <span className="font-medium text-slate-800">成绩台账</span>
+                <span className="font-medium text-violet-800">成绩台账</span>
                 <ArrowRight
                   aria-hidden="true"
-                  className="size-4 text-slate-400"
+                  className="size-4 text-violet-700"
                 />
               </Link>
               <Link
                 href={courseSectionHref("/surveys")}
-                className="flex items-center justify-between gap-3 rounded-lg border border-slate-200/80 bg-slate-50/60 px-4 py-2.5 text-sm transition-colors hover:border-sky-300 hover:bg-sky-50/70"
+                className="flex items-center justify-between gap-3 rounded-lg border border-violet-200 bg-violet-50/70 px-4 py-2.5 text-sm transition-colors hover:border-violet-300 hover:bg-violet-100"
               >
-                <span className="font-medium text-slate-800">结课问卷</span>
+                <span className="font-medium text-violet-800">结课问卷</span>
                 <ArrowRight
                   aria-hidden="true"
-                  className="size-4 text-slate-400"
+                  className="size-4 text-violet-700"
                 />
               </Link>
               <Link
                 href={courseSectionHref("/quality-report")}
-                className="flex items-center justify-between gap-3 rounded-lg border border-slate-200/80 bg-slate-50/60 px-4 py-2.5 text-sm transition-colors hover:border-sky-300 hover:bg-sky-50/70"
+                className="flex items-center justify-between gap-3 rounded-lg border border-violet-200 bg-violet-50/70 px-4 py-2.5 text-sm transition-colors hover:border-violet-300 hover:bg-violet-100"
               >
-                <span className="font-medium text-slate-800">课程质量报告</span>
+                <span className="font-medium text-violet-800">课程质量报告</span>
                 <ArrowRight
                   aria-hidden="true"
-                  className="size-4 text-slate-400"
+                  className="size-4 text-violet-700"
                 />
               </Link>
             </div>

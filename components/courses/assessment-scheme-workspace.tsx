@@ -145,6 +145,10 @@ export function AssessmentSchemeWorkspace({
     () => (structure ? evaluateAssessmentSchemeReadiness(structure) : null),
     [structure],
   );
+  const pendingComponentCount =
+    readiness?.componentStates.filter((component) => component.issues.length > 0)
+      .length ?? 0;
+  const componentsReady = readiness?.weightValid && pendingComponentCount === 0;
 
   const [highlightedTargetId, setHighlightedTargetId] = useState<string | null>(
     null,
@@ -387,7 +391,7 @@ export function AssessmentSchemeWorkspace({
                 <span className="inline-flex items-center rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-800">
                   {workspace.current
                     ? "同校共享已载入"
-                    : "同校共享预载 · 待审核发布"}
+                    : "同校共享已载入 · 待审核发布"}
                 </span>
               ) : !hasPublishedSyllabus && sharedAssessment ? (
                 <span className="inline-flex items-center rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-800">
@@ -399,7 +403,7 @@ export function AssessmentSchemeWorkspace({
               {workspace.current
                 ? `当前正式考核方案为第 ${workspace.current.versionNumber} 版，已用于成绩总评与课程目标达成度计算。`
                 : isSharedDraftReady && sharedAssessment
-                  ? `已自动载入同校共享正式方案（${sharedAssessment.teacherName} · ${sharedAssessment.sourceTerm} · v${sharedAssessment.versionNumber}）作为本课草稿，核对或微调权重后即可发布生效。`
+                  ? `已载入同校共享正式方案（${sharedAssessment.teacherName} · ${sharedAssessment.sourceTerm} · v${sharedAssessment.versionNumber}）作为本课草稿，核对或微调权重后即可发布生效。`
                   : "从已发布的正式教学大纲提取考核权重与课程目标比例，核对无误后发布生效。"}
             </p>
             {workspace.current?.isSourceOutdated ? (
@@ -439,7 +443,7 @@ export function AssessmentSchemeWorkspace({
           <div className="mt-4 rounded-[9px] border border-sky-200/90 bg-gradient-to-br from-sky-50/55 via-white to-white px-4 py-3">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="font-semibold text-slate-900">
-                已预载同校共享考核构成
+                已载入同校共享考核构成
               </span>
               <span className="text-sky-800">
                 来源：{sharedAssessment.teacherName}（
@@ -484,7 +488,7 @@ export function AssessmentSchemeWorkspace({
             <span className="flex items-center gap-2">
               <AlertCircle className="size-4 shrink-0 text-amber-700" />
               {sharedAssessment
-                ? `完成并发布第 01 步「教学大纲」后，系统将自动为您预载同校共享考核方案草稿（${sharedAssessment.componentSummary}），无需手动重新配置。`
+                ? `完成并发布第 01 步「教学大纲」后，可点击载入同分类的共享考核方案（${sharedAssessment.componentSummary}）。`
                 : "需先审核并发布正式教学大纲后，才能从大纲提取课程目标与考核项目草稿。"}
             </span>
           </div>
@@ -682,14 +686,14 @@ export function AssessmentSchemeWorkspace({
               </h3>
               <span
                 className={`inline-flex shrink-0 scroll-mt-24 items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs leading-5 font-semibold transition-shadow ${
-                  readiness.weightValid
+                  componentsReady
                     ? "border-emerald-300 bg-emerald-100 text-emerald-900"
                     : "border-red-300 bg-red-100 text-red-900"
                 } ${highlightedTargetId === "assessment-weight-summary" ? "ring-2 ring-amber-400" : ""}`}
                 id="assessment-weight-summary"
                 role="status"
               >
-                {readiness.weightValid ? (
+                {componentsReady ? (
                   <CheckCircle2
                     aria-hidden="true"
                     className="size-3.5 shrink-0 text-emerald-700"
@@ -704,6 +708,9 @@ export function AssessmentSchemeWorkspace({
                   {readiness.weightValid
                     ? `${readiness.enabledCount}项 · 权重合计 100%`
                     : `${readiness.enabledCount}项 · 权重合计 ${readiness.totalWeight}%（需 100%）`}
+                  {pendingComponentCount > 0
+                    ? ` · ${pendingComponentCount} 项待完善`
+                    : null}
                 </span>
               </span>
             </div>
@@ -787,7 +794,6 @@ export function AssessmentSchemeWorkspace({
                     <label className="text-xs font-medium text-slate-700">
                       <span>
                         项目满分（默认 100）
-                        <FieldRequirement optional />
                       </span>
                       <input
                         className="border-input mt-1 w-full rounded-[8px] border bg-white px-3 py-2 text-sm text-slate-900"

@@ -222,7 +222,6 @@ export function SurveyEditor({
           <label className="space-y-1.5 text-sm text-slate-700 md:col-span-2">
             <span className="font-medium">
               说明
-              <FieldRequirement optional />
             </span>
             <textarea
               className="min-h-20 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-sky-500 focus:outline-none disabled:bg-slate-50 disabled:text-slate-500"

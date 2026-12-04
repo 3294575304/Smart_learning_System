@@ -20,7 +20,6 @@ import {
   failBackgroundJob,
 } from "@/services/background-jobs/repository";
 import {
-  propagatePublishedKnowledgeGraphToSameSchoolCourses,
   syncQuestionBindingsFromSharedGraph,
   upsertCategorySharedBaseline,
 } from "@/services/courses/shared-baseline";
@@ -1005,7 +1004,6 @@ async function publishKnowledgeGraphTransaction(
       if (existing)
         return {
           view: { ...existing, structure: parseGraph(existing.structureJson) },
-          shouldPropagateShared: false,
         };
       await tx.$queryRaw`SELECT "id" FROM "Course" WHERE "id" = ${courseId} FOR UPDATE`;
       course = await courseOrThrow(teacherId, courseId, tx);
@@ -1180,7 +1178,6 @@ async function publishKnowledgeGraphTransaction(
           structure,
           syncedBindings,
         },
-        shouldPropagateShared: !isUnchangedSharedConfirmation,
       };
     },
     { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
@@ -1233,18 +1230,6 @@ export async function publishTeacherKnowledgeGraph(
         input,
         context,
       );
-      if (result.shouldPropagateShared) {
-        try {
-          await propagatePublishedKnowledgeGraphToSameSchoolCourses({
-            sourceCourseId: courseId,
-            sourceGraphVersionId: result.view.id,
-            actorId: teacherId,
-            context,
-          });
-        } catch (error) {
-          console.error("[shared-graph-propagate-failed]", error);
-        }
-      }
       return result.view;
     } catch (error) {
       if (

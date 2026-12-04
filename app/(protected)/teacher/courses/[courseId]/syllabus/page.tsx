@@ -12,10 +12,7 @@ import { requirePageRole } from "@/services/auth/page-authorization";
 import { courseIdSchema } from "@/services/courses/schemas";
 import { getTeacherCourse } from "@/services/courses/service";
 import { getTeacherCourseSetupProgress } from "@/services/courses/setup-service";
-import {
-  ensureSharedSyllabusPreloadedForCourse,
-  getCourseSharedBaselineSummary,
-} from "@/services/courses/shared-baseline";
+import { getCourseSharedBaselineSummary } from "@/services/courses/shared-baseline";
 
 export default async function CourseSyllabusPage({
   params,
@@ -33,7 +30,6 @@ export default async function CourseSyllabusPage({
   let sharedBaseline;
   try {
     course = await getTeacherCourse(teacher.id, courseId.data);
-    await ensureSharedSyllabusPreloadedForCourse(teacher.id, courseId.data);
     [setupProgress, sharedBaseline] = await Promise.all([
       getTeacherCourseSetupProgress(teacher.id, courseId.data),
       getCourseSharedBaselineSummary(teacher.id, courseId.data),
@@ -53,7 +49,7 @@ export default async function CourseSyllabusPage({
             {returnOrigin?.label ?? "返回课程"}
           </TeacherBackLink>
         }
-        description="上传文本型 PDF（或直接核对已预载的同校共享大纲），对照原文审核课程信息、目标、教学内容和考核占比后发布正式版本。"
+        description="上传文本型 PDF，或点击载入同校共享大纲，对照原文审核课程信息、目标、教学内容和考核占比后发布正式版本。"
         title={`${course.name} · 教学大纲解析与审核`}
       />
       <CourseSetupSubpageStepper

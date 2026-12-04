@@ -10,10 +10,7 @@ import { ResourceNotFoundError } from "@/services/auth/policy";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import { courseIdSchema } from "@/services/courses/schemas";
 import { getTeacherCourseSetupProgress } from "@/services/courses/setup-service";
-import {
-  ensureSharedAssessmentPreloadedForCourse,
-  getCourseSharedBaselineSummary,
-} from "@/services/courses/shared-baseline";
+import { getCourseSharedBaselineSummary } from "@/services/courses/shared-baseline";
 
 export default async function AssessmentSchemePage({
   params,
@@ -29,7 +26,6 @@ export default async function AssessmentSchemePage({
   let setupProgress;
   let sharedBaseline;
   try {
-    await ensureSharedAssessmentPreloadedForCourse(teacher.id, courseId.data);
     [setupProgress, sharedBaseline] = await Promise.all([
       getTeacherCourseSetupProgress(teacher.id, courseId.data),
       getCourseSharedBaselineSummary(teacher.id, courseId.data),

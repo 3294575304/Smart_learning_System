@@ -664,7 +664,7 @@ export function KnowledgeGraphWorkspace({
                 <span className="inline-flex items-center rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-800">
                   {state?.published.current
                     ? "同校共享已载入"
-                    : "同校共享预载 · 待审核发布"}
+                    : "同校共享已载入 · 待审核发布"}
                 </span>
               ) : !state?.sourceSyllabusStructureId &&
                 !loading &&
@@ -677,7 +677,7 @@ export function KnowledgeGraphWorkspace({
             </div>
             <p className="text-muted-foreground text-xs">
               {isSharedGraphReady && !state?.published.current && sharedGraph
-                ? `已自动载入同校共享知识图谱（${sharedGraph.teacherName} · ${sharedGraph.sourceTerm} · v${sharedGraph.versionNumber}）为本课待审核草稿，无需重新等待 AI 生成。`
+                ? `已载入同校共享知识图谱（${sharedGraph.teacherName} · ${sharedGraph.sourceTerm} · v${sharedGraph.versionNumber}）为本课待审核草稿，无需重新等待 AI 生成。`
                 : "按章节浏览中文知识点，查看教学重点、来源与关联题目；点击节点可在右侧面板直接审核属性。"}
             </p>
           </div>
@@ -746,7 +746,7 @@ export function KnowledgeGraphWorkspace({
           <p className="mt-4 flex items-center gap-2 rounded-[8px] border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-sm text-amber-900">
             <AlertCircle className="size-4 shrink-0 text-amber-700" />
             {sharedGraph
-              ? `完成并发布第 01 步「教学大纲」后，系统将自动为您预载同校共享知识图谱草稿（${sharedGraph.knowledgePointCount} 个知识点）${sharedGraph.confirmedBindingCount > 0 ? `，发布后自动复用 ${sharedGraph.confirmedBindingCount} 条同校题库绑题` : ""}。`
+              ? `完成并发布第 01 步「教学大纲」后，可点击载入同分类的共享知识图谱（${sharedGraph.knowledgePointCount} 个知识点）${sharedGraph.confirmedBindingCount > 0 ? `，发布后自动复用 ${sharedGraph.confirmedBindingCount} 条同校题库绑题` : ""}。`
               : "请先审核并发布正式教学大纲结构，随后即可基于正式大纲生成知识图谱。"}
           </p>
         ) : null}

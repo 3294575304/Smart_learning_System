@@ -1,4 +1,8 @@
-import { AssessmentComponentType, GradeSourceType } from "@prisma/client";
+import {
+  AssessmentComponentType,
+  GradeSourceType,
+  PlatformDataMode,
+} from "@prisma/client";
 import { z } from "zod";
 
 const codeSchema = z.string().trim().min(1).max(100);
@@ -50,6 +54,7 @@ const componentSchema = z
     fullScore: z.number().finite().positive().max(100_000).nullable(),
     weight: z.number().finite().min(0).max(100).nullable(),
     sourceType: z.nativeEnum(GradeSourceType).nullable(),
+    platformDataMode: z.nativeEnum(PlatformDataMode).nullable().optional(),
     sortOrder: z.number().int().positive(),
     enabled: z.boolean(),
     description: z.string().trim().max(4_000).nullable(),

@@ -9,10 +9,7 @@ import { ResourceNotFoundError } from "@/services/auth/policy";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import { courseIdSchema } from "@/services/courses/schemas";
 import { getTeacherCourseSetupProgress } from "@/services/courses/setup-service";
-import {
-  ensureSharedKnowledgeGraphPreloadedForCourse,
-  getCourseSharedBaselineSummary,
-} from "@/services/courses/shared-baseline";
+import { getCourseSharedBaselineSummary } from "@/services/courses/shared-baseline";
 import { graphConceptQuestionsPathSchema } from "@/services/question-graph-bindings/schemas";
 export default async function Page({
   params,
@@ -36,10 +33,6 @@ export default async function Page({
   let sharedBaseline = null;
   if (!point.success) {
     try {
-      await ensureSharedKnowledgeGraphPreloadedForCourse(
-        teacher.id,
-        parsed.data,
-      );
       [setupProgress, sharedBaseline] = await Promise.all([
         getTeacherCourseSetupProgress(teacher.id, parsed.data),
         getCourseSharedBaselineSummary(teacher.id, parsed.data),

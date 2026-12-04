@@ -429,7 +429,7 @@ export function CourseGradebooksWorkspace({
                   : "由旧版考核方案生成的归档台账，只读保留历史成绩，不影响当前考核方案。"}
               </p>
 
-              <div className="tt-fbar mt-3 justify-between">
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                 {activeView === "current" ? (
                   <div
                     className={SECTION_TABS_LIST}

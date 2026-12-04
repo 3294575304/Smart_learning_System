@@ -27,7 +27,6 @@ import type { AuditRequestContext } from "@/services/audit/types";
 import { writeGovernanceAuditLog } from "@/services/audit/repository";
 import { ResourceNotFoundError } from "@/services/auth/policy";
 import {
-  propagatePublishedAssessmentToSameSchoolCourses,
   upsertCategorySharedBaseline,
 } from "@/services/courses/shared-baseline";
 import { assessmentSchemeContentFingerprint } from "@/services/courses/shared-baseline-helpers";
@@ -495,7 +494,6 @@ async function publishTransaction(
             existing,
             course.currentPublishedSyllabusStructureId,
           ),
-          shouldPropagateShared: false,
         };
       }
       const review = await transaction.assessmentSchemeReviewRevision.findFirst(
@@ -587,6 +585,7 @@ async function publishTransaction(
             fullScore: new Prisma.Decimal(component.fullScore!),
             weight: new Prisma.Decimal(component.weight!),
             sourceType: component.sourceType!,
+            platformDataMode: component.platformDataMode ?? null,
             sortOrder: component.sortOrder,
             enabled: component.enabled,
             sourceJson: jsonValue(component.sourceRefs),
@@ -653,7 +652,6 @@ async function publishTransaction(
       });
       return {
         view: publishedView(scheme, course.currentPublishedSyllabusStructureId),
-        shouldPropagateShared: !isUnchangedSharedConfirmation,
       };
     },
     { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
@@ -676,18 +674,6 @@ export async function publishTeacherAssessmentScheme(
         reviewRevisionId,
         context,
       );
-      if (result.shouldPropagateShared) {
-        try {
-          await propagatePublishedAssessmentToSameSchoolCourses({
-            sourceCourseId: courseId,
-            sourceSchemeId: result.view.id,
-            actorId: teacherId,
-            context,
-          });
-        } catch (error) {
-          console.error("[shared-assessment-propagate-failed]", error);
-        }
-      }
       return result.view;
     } catch (error: unknown) {
       if (

@@ -360,19 +360,6 @@ export function QualityReportTemplatePicker({
           默认模板已配置完成，无需设置填写位置。
         </p>
       )}
-      <details className="text-xs text-slate-500">
-        <summary className="w-fit cursor-pointer text-sky-700">
-          上传模板的格式说明
-        </summary>
-        <p className="mt-2 leading-6">
-          支持 10 MB 以内的 DOCX。系统会按语义自动识别填写位置：封面「学 院 / 专
-          业 / 年 级 / 班 级」标签行、课程信息表、《课程目标》条目、
-          成绩构成与总结等正文示例段落、成绩分布表、课程目标达成度表，
-          以及「课程目标N达成情况分析」分段。也可以在 Word 里写
-          {" {{课程名称}} "}
-          这类占位符，命中同名内容时会自动对应；认不出的位置再由你选择。
-        </p>
-      </details>
     </section>
   );
 }
