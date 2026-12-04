@@ -1,11 +1,8 @@
 "use client";
 
-import { RefreshFeedback } from "@/components/ui/refresh-feedback";
-
 import type { ClassroomStatus } from "@prisma/client";
 import { RotateCcw } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { useEffect, useTransition } from "react";
+import { useEffect } from "react";
 
 import type { TeacherResultsOverviewQuery } from "@/services/assignment-results/schemas";
 import {
@@ -64,9 +61,6 @@ export function TeacherResultsFilters({
   query: TeacherResultsOverviewQuery;
   scopeChanged: boolean;
 }) {
-  const router = useRouter();
-  const [pending, startTransition] = useTransition();
-
   useEffect(() => {
     if (!scopeChanged) return;
     const url = new URL(window.location.href);
@@ -90,9 +84,8 @@ export function TeacherResultsFilters({
       classrooms,
       new URLSearchParams(window.location.search),
     );
-    startTransition(() => {
-      router.replace(href, { scroll: false });
-    });
+    // Keep filter navigation independent of the App Router's pending transition.
+    window.location.assign(href);
   }
 
   const courseSelectEmpty = courses.length === 0 && !query.courseId;
@@ -102,7 +95,6 @@ export function TeacherResultsFilters({
   return (
     <div className="max-w-full min-w-0 space-y-2">
       <form
-        aria-busy={pending}
         aria-label="学情分析筛选"
         className="tt-fbar"
         onSubmit={(event) => event.preventDefault()}
@@ -182,7 +174,6 @@ export function TeacherResultsFilters({
             重置
           </button>
         ) : null}
-        <RefreshFeedback active={pending} />
       </form>
       {scopeChanged ? (
         <p role="status" className="text-sm text-sky-800">

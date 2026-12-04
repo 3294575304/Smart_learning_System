@@ -7,7 +7,6 @@ import { TeacherResultsFilters } from "@/components/assignment-results/overview-
 import { TeacherCourseAnalyticsView } from "@/components/courses/teacher-course-analytics";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
-import { withClassroomQuery } from "@/lib/course-classroom";
 import { resolveTeacherReturnOrigin } from "@/lib/teacher-return-origin";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import { ResourceNotFoundError } from "@/services/auth/policy";
@@ -116,13 +115,8 @@ export default async function TeacherResultsPage({ searchParams }: Props) {
           </div>
         ) : selectedCourse && enteredFromCourse ? (
           <div className="tt-phead-act">
-            <TeacherBackLink
-              href={withClassroomQuery(
-                `/teacher/courses/${selectedCourse.id}`,
-                classroomId,
-              )}
-            >
-              返回课程详情
+            <TeacherBackLink href={`/teacher/courses/${selectedCourse.id}`}>
+              返回课程管理
             </TeacherBackLink>
           </div>
         ) : null}
