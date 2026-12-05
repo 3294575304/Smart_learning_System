@@ -324,14 +324,14 @@ export async function getTeacherQualityReportPlatformSource(
           courseNo: true,
           term: true,
           teacher: { select: { profile: { select: { displayName: true } } } },
-          currentPublishedSyllabusStructure: {
-            select: { id: true, versionNumber: true, structureJson: true },
-          },
         },
       },
       classroom: { select: { id: true, name: true } },
       scheme: {
         include: {
+          sourcePublishedSyllabusStructure: {
+            select: { id: true, versionNumber: true, structureJson: true },
+          },
           components: {
             where: { enabled: true },
             orderBy: { sortOrder: "asc" },
@@ -433,7 +433,7 @@ export async function getTeacherQualityReportPlatformSource(
     ? null
     : await latestSurveySnapshot(courseId, gradebook.classroomId);
   const syllabusStructure = parsedSyllabus(
-    gradebook.course.currentPublishedSyllabusStructure,
+    gradebook.scheme.sourcePublishedSyllabusStructure,
   );
   const metadata = resolvedMetadata(
     input,
@@ -522,7 +522,7 @@ export async function getTeacherQualityReportPlatformSource(
     },
     survey,
     syllabus: syllabusSnapshot(
-      gradebook.course.currentPublishedSyllabusStructure,
+      gradebook.scheme.sourcePublishedSyllabusStructure,
     ),
     sourceReference: {
       gradebookId: gradebook.id,
@@ -532,7 +532,7 @@ export async function getTeacherQualityReportPlatformSource(
       outcomeAttainmentRunId: attainment?.id ?? null,
       schemeId: gradebook.schemeId,
       publishedSyllabusStructureId:
-        gradebook.course.currentPublishedSyllabusStructure?.id ?? null,
+        gradebook.scheme.sourcePublishedSyllabusStructure?.id ?? null,
     },
   });
 }
@@ -1454,15 +1454,26 @@ export async function getTeacherQualityReports(
 ) {
   const course = await ownedCourse(teacherId, courseId);
   await getTeacherCourseClassroom(teacherId, courseId, classroomId);
+  const currentScheme = course.currentPublishedAssessmentScheme;
   const [gradebooks, reports, classrooms, surveys] = await Promise.all([
     prisma.courseGradebook.findMany({
       where: {
         courseId,
         course: { teacherId },
-        ...(classroomId ? { classroomId } : {}),
+        classroom: { teacherId },
+        schemeId: { in: currentScheme ? [currentScheme.id] : [] },
+        currentPublicationId: { not: null },
       },
       include: {
         classroom: { select: { id: true, name: true } },
+        scheme: {
+          select: {
+            versionNumber: true,
+            sourcePublishedSyllabusStructure: {
+              select: { id: true, versionNumber: true, structureJson: true },
+            },
+          },
+        },
         currentPublication: {
           select: { id: true, versionNumber: true, publishedAt: true },
         },
@@ -1513,7 +1524,6 @@ export async function getTeacherQualityReports(
       where: {
         courseId,
         classroom: { teacherId },
-        ...(classroomId ? { classroomId } : {}),
         status: "CLOSED",
         summaryRevisions: { some: {} },
       },
@@ -1523,7 +1533,42 @@ export async function getTeacherQualityReports(
   ]);
   const structure = parsedSyllabus(course.currentPublishedSyllabusStructure);
   return {
-    gradebooks,
+    gradebooks: gradebooks.map(({ scheme, ...book }) => {
+      const syllabus = scheme.sourcePublishedSyllabusStructure;
+      const structure = parsedSyllabus(syllabus);
+      return {
+        ...book,
+        scheme: {
+          versionNumber: scheme.versionNumber,
+          publishedSyllabusVersion: syllabus?.versionNumber ?? null,
+        },
+        syllabusDefaults: {
+          gradeComposition: structure
+            ? buildGradeComposition(
+                structure.assessments
+                  .filter((item) => item.weight !== null)
+                  .map((item) => ({
+                    name: item.name,
+                    weight: Number(item.weight) / 100,
+                  })),
+              )
+            : "",
+          ...resolvedMetadata(
+            {
+              courseNature: "",
+              credits: 0,
+              majorClass: "",
+              college: "",
+              major: "",
+              teachingMethodDetails: "",
+              scoringCriteria: "",
+            },
+            structure,
+            book.classroom.name,
+          ),
+        },
+      };
+    }),
     classrooms,
     surveys,
     reports: reports.map(({ sourceSnapshotJson, ...report }) => {

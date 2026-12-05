@@ -1939,6 +1939,7 @@ export async function propagatePublishedAssessmentToSameSchoolCourses(
               fullScore: new Prisma.Decimal(component.fullScore!),
               weight: new Prisma.Decimal(component.weight!),
               sourceType: component.sourceType!,
+              platformDataMode: component.platformDataMode ?? null,
               sortOrder: component.sortOrder,
               enabled: component.enabled,
               sourceJson: jsonValue(component.sourceRefs),

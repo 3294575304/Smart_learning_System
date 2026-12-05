@@ -1,6 +1,7 @@
 import { assignmentSyncIssue } from "@/services/assignments/category";
 import { createHash } from "node:crypto";
 import {
+  AttendanceStatus,
   AuditAction,
   AuditTargetType,
   type ExamType,
@@ -20,7 +21,9 @@ import {
 import {
   COURSE_GRADE_RULE_VERSION,
   importedComponentSourceKey,
+  externalComponentSourceKey,
 } from "@/services/gradebook/constants";
+import { calculateAttendanceRate } from "@/services/attendance/calculation";
 import { GradebookOperationError } from "@/services/gradebook/errors";
 import type { AuditRequestContext } from "@/services/audit/types";
 import { writeGovernanceAuditLog } from "@/services/audit/repository";
@@ -35,18 +38,29 @@ const examComponentTypes = {
 
 function examGradeSyncIssue(
   exam: { type: ExamType; cancelledAt: Date | null },
-  component: { type: string; enabled: boolean; sourceType: GradeSourceType },
+  component: {
+    type: string;
+    enabled: boolean;
+    sourceType: GradeSourceType;
+    platformDataMode?: string | null;
+  },
 ) {
   if (exam.cancelledAt) return "已取消考试不能同步成绩";
+  const canSyncPlatformAssignments =
+    component.sourceType === GradeSourceType.PLATFORM_ASSIGNMENT ||
+    (component.sourceType === GradeSourceType.PLATFORM_DATA &&
+      ["ASSIGNMENT", "BOTH"].includes(component.platformDataMode ?? ""));
   if (
     exam.type === "REGULAR" &&
     (component.type !== examComponentTypes.REGULAR ||
-      component.sourceType !== GradeSourceType.PLATFORM_ASSIGNMENT)
+      !canSyncPlatformAssignments)
   )
-    return "平时考试只能同步至来源为平台作业的平时表现项目。";
+    return "平时考试只能同步至包含平台作业的平时表现项目。";
   if (
     component.type !== examComponentTypes[exam.type] ||
-    component.sourceType === GradeSourceType.ATTENDANCE
+    component.sourceType === GradeSourceType.ATTENDANCE ||
+    component.sourceType === GradeSourceType.TEMPLATE_IMPORT ||
+    !canSyncPlatformAssignments
   )
     return "考核项目与考试类型不匹配。";
   return component.enabled ? null : "考核项目尚未启用，请先确认考核方案。";
@@ -188,7 +202,9 @@ export async function createTeacherCourseGradebook(
         (component) =>
           component.enabled &&
           component.sourceType !== GradeSourceType.PLATFORM_ASSIGNMENT &&
-          component.sourceType !== GradeSourceType.ATTENDANCE,
+          component.sourceType !== GradeSourceType.PLATFORM_DATA &&
+          component.sourceType !== GradeSourceType.ATTENDANCE &&
+          component.sourceType !== GradeSourceType.TEMPLATE_IMPORT,
       );
       if (defaultComponents.length > 0) {
         await transaction.gradeItem.createMany({
@@ -438,6 +454,7 @@ export async function correctTeacherGradeEntry(
   context: AuditRequestContext,
 ) {
   return prisma.$transaction(async (transaction) => {
+    const reason = input.reason.trim() || "教师手动修正成绩（未填写原因）";
     const gradebook = await ownedGradebookOrThrow(
       teacherId,
       gradebookId,
@@ -469,7 +486,7 @@ export async function correctTeacherGradeEntry(
         score: input.score,
       }),
       changedById: teacherId,
-      reason: input.reason,
+      reason,
       expectedRevisionNumber: input.expectedRevisionNumber,
     });
     if (!result.reused) {
@@ -489,7 +506,7 @@ export async function correctTeacherGradeEntry(
           revisionNumber: result.revision.revisionNumber,
           status: result.revision.status,
           score: result.revision.score?.toFixed(4) ?? null,
-          reason: input.reason,
+          reason,
         },
         context,
       });
@@ -534,11 +551,16 @@ export async function syncTeacherPlatformAssignmentGrades(
         throw new GradebookOperationError("已取消考试不能同步成绩", 409);
       const examSyncIssue =
         exam && component ? examGradeSyncIssue(exam, component) : null;
+      const supportsPlatformAssignments = component
+        ? component.sourceType === GradeSourceType.PLATFORM_ASSIGNMENT ||
+          (component.sourceType === GradeSourceType.PLATFORM_DATA &&
+            ["ASSIGNMENT", "BOTH"].includes(component.platformDataMode ?? ""))
+        : false;
       if (
         !component ||
         (exam
           ? component.enabled && examSyncIssue
-          : component.sourceType !== GradeSourceType.PLATFORM_ASSIGNMENT ||
+          : !supportsPlatformAssignments ||
             ["MIDTERM_EXAM", "FINAL_EXAM"].includes(component.type))
       ) {
         throw new GradebookOperationError(
@@ -571,8 +593,10 @@ export async function syncTeacherPlatformAssignmentGrades(
         where: {
           gradebookId,
           componentId,
+          enabled: true,
         },
         select: {
+          name: true,
           sourceKey: true,
           sourceType: true,
           assignmentId: true,
@@ -583,19 +607,44 @@ export async function syncTeacherPlatformAssignmentGrades(
           _count: { select: { entries: true } },
         },
       });
-      const incompatible = componentItems.some((item) => {
+      const assignmentSourceKey = `assignment:${assignment.id}`;
+      const defaultComponentSourceKey = `component:${componentId}:default`;
+      const incompatible = componentItems.find((item) => {
         if (
-          exam &&
-          exam.type !== "REGULAR" &&
-          item.sourceKey === `component:${componentId}:default` &&
-          item._count.entries === 0
+          [
+            externalComponentSourceKey(componentId),
+            importedComponentSourceKey(componentId),
+          ].includes(item.sourceKey)
         )
           return false;
+        if (
+          item.itemWeight.equals(1) &&
+          item._count.entries === 0 &&
+          ((item.sourceKey === defaultComponentSourceKey &&
+            (item.assignmentId === null ||
+              item.assignmentId === assignment.id)) ||
+            (item.sourceKey === assignmentSourceKey &&
+              (item.assignmentId === null ||
+                item.assignmentId === assignment.id)))
+        )
+          return false;
+        if (!item.itemWeight.equals(1)) return true;
+        if (
+          item.sourceType === GradeSourceType.ATTENDANCE &&
+          component.sourceType === GradeSourceType.PLATFORM_DATA
+        )
+          return (
+            item.sourceKey !== "attendance:summary" ||
+            item.assignmentId !== null
+          );
         return (
           item.sourceType !== GradeSourceType.PLATFORM_ASSIGNMENT ||
-          !item.itemWeight.equals(1) ||
-          (exam?.type === "REGULAR"
-            ? item.assignment?.examSession?.type !== "REGULAR"
+          (component.type === "REGULAR_PERFORMANCE"
+            ? !(
+                item.assignment?.examSession?.type === "REGULAR" ||
+                (item.assignment?.category === "PRACTICE" &&
+                  !item.assignment.examSession)
+              )
             : exam
               ? item.assignmentId !== assignmentId
               : item.assignment?.category !== assignment.category)
@@ -603,50 +652,75 @@ export async function syncTeacherPlatformAssignmentGrades(
       });
       if (incompatible)
         throw new GradebookOperationError(
-          "当前项目已有其他来源、不同类别或非等权成绩项，请先核对原台账；系统不会覆盖或重分配。",
+          `考核项目「${component.name}」中的成绩项「${incompatible.name}」与所选来源不兼容。请在成绩明细核对该成绩项的来源和权重。`,
           409,
           "ASSIGNMENT_COMPONENT_MIXED",
         );
       if (assignment.totalPoints.lessThanOrEqualTo(0)) {
         throw new GradebookOperationError("作业满分必须大于 0。", 409);
       }
+      await disableExternalComponentImport(
+        transaction,
+        gradebookId,
+        componentId,
+      );
       let existingItem = await transaction.gradeItem.findUnique({
         where: {
           gradebookId_sourceKey: {
             gradebookId,
-            sourceKey: `assignment:${assignment.id}`,
+            sourceKey: assignmentSourceKey,
           },
         },
       });
-      if (exam && exam.type !== "REGULAR" && !existingItem) {
+      if (!existingItem) {
         const defaultItem = await transaction.gradeItem.findUnique({
           where: {
             gradebookId_sourceKey: {
               gradebookId,
-              sourceKey: `component:${componentId}:default`,
+              sourceKey: defaultComponentSourceKey,
             },
           },
           include: { _count: { select: { entries: true } } },
         });
         if (
           defaultItem &&
-          defaultItem._count.entries > 0 &&
-          defaultItem.assignmentId !== assignmentId
-        )
-          throw new GradebookOperationError(
-            "考核项目已有人工成绩，请先核对后再同步考试",
-            409,
-          );
-        if (defaultItem)
+          defaultItem.itemWeight.equals(1) &&
+          defaultItem._count.entries === 0 &&
+          (defaultItem.assignmentId === null ||
+            defaultItem.assignmentId === assignment.id)
+        ) {
           existingItem = await transaction.gradeItem.update({
             where: { id: defaultItem.id },
             data: {
-              assignmentId,
+              sourceKey: assignmentSourceKey,
+              assignmentId: assignment.id,
               name: assignment.title,
               maxScore: assignment.totalPoints,
+              itemWeight: new Prisma.Decimal(1),
               sourceType: GradeSourceType.PLATFORM_ASSIGNMENT,
+              enabled: true,
             },
           });
+        }
+      } else if (existingItem.componentId !== componentId) {
+        throw new GradebookOperationError(
+          "该作业已绑定到其他考核项目。",
+          409,
+          "ASSIGNMENT_GRADE_ITEM_CONFLICT",
+        );
+      } else {
+        existingItem = await transaction.gradeItem.update({
+          where: { id: existingItem.id },
+          data: {
+            sourceKey: assignmentSourceKey,
+            assignmentId: assignment.id,
+            name: assignment.title,
+            maxScore: assignment.totalPoints,
+            itemWeight: new Prisma.Decimal(1),
+            sourceType: GradeSourceType.PLATFORM_ASSIGNMENT,
+            enabled: true,
+          },
+        });
       }
       const item =
         existingItem ??
@@ -700,6 +774,16 @@ export async function syncTeacherPlatformAssignmentGrades(
           latest.set(submission.studentId, submission);
         }
       });
+      if (
+        ![...latest.values()].some(
+          (submission) =>
+            submission.status === SubmissionStatus.PUBLISHED &&
+            submission.score !== null &&
+            submission.maxScore !== null,
+        )
+      ) {
+        throw new GradebookOperationError("该来源还没有已发布的成绩。", 409);
+      }
       let synced = 0;
       let reused = 0;
       for (const submission of latest.values()) {
@@ -765,6 +849,260 @@ export async function syncTeacherPlatformAssignmentGrades(
         ).length,
         syncedCount: synced,
         reusedCount: reused,
+      };
+    },
+    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+  );
+}
+
+async function disableExternalComponentImport(
+  transaction: Prisma.TransactionClient,
+  gradebookId: string,
+  componentId: string,
+) {
+  await transaction.gradeItem.updateMany({
+    where: {
+      gradebookId,
+      componentId,
+      sourceKey: {
+        in: [
+          externalComponentSourceKey(componentId),
+          importedComponentSourceKey(componentId),
+        ],
+      },
+      enabled: true,
+    },
+    data: { enabled: false },
+  });
+}
+
+export async function syncTeacherAttendanceGrades(
+  teacherId: string,
+  gradebookId: string,
+  componentId: string,
+  context: AuditRequestContext,
+) {
+  return prisma.$transaction(
+    async (transaction) => {
+      const gradebook = await ownedGradebookOrThrow(
+        teacherId,
+        gradebookId,
+        transaction,
+      );
+      if (!gradebook.scheme.sourcePublishedSyllabusStructureId)
+        throw new GradebookOperationError(
+          "尚无正式教学大纲来源，请先确认考核方案后再同步。",
+          409,
+          "FORMAL_SYLLABUS_REQUIRED",
+        );
+      const component = gradebook.scheme.components.find(
+        (item) => item.id === componentId,
+      );
+      if (
+        !component ||
+        !component.enabled ||
+        (component.sourceType !== GradeSourceType.PLATFORM_DATA &&
+          component.sourceType !== GradeSourceType.ATTENDANCE) ||
+        (component.sourceType === GradeSourceType.PLATFORM_DATA &&
+          !["ATTENDANCE", "BOTH"].includes(component.platformDataMode ?? ""))
+      )
+        throw new GradebookOperationError(
+          "请选择已启用的平台数据考核项目。",
+          409,
+          "PLATFORM_DATA_COMPONENT_REQUIRED",
+        );
+
+      const memberships = await transaction.classMembership.findMany({
+        where: {
+          classroomId: gradebook.classroomId,
+          status: MembershipStatus.ACTIVE,
+        },
+        select: { studentId: true },
+      });
+      if (memberships.length === 0)
+        throw new GradebookOperationError("当前班级暂无在读学生。", 409);
+      const studentIds = memberships.map((item) => item.studentId);
+      const sessions = await transaction.attendanceSession.findMany({
+        where: {
+          courseId: gradebook.courseId,
+          classroomId: gradebook.classroomId,
+          status: "CLOSED",
+        },
+        orderBy: [{ startsAt: "asc" }, { id: "asc" }],
+        select: {
+          id: true,
+          records: {
+            where: { studentId: { in: studentIds } },
+            select: {
+              studentId: true,
+              currentStatus: true,
+              currentRevisionNumber: true,
+            },
+          },
+        },
+      });
+      if (sessions.length === 0)
+        throw new GradebookOperationError(
+          "当前班级还没有已结束的考勤场次。",
+          409,
+          "CLOSED_ATTENDANCE_REQUIRED",
+        );
+
+      const gradeItemKey = "attendance:summary";
+      let gradeItem = await transaction.gradeItem.findUnique({
+        where: {
+          gradebookId_sourceKey: { gradebookId, sourceKey: gradeItemKey },
+        },
+      });
+      if (
+        gradeItem &&
+        (gradeItem.componentId !== componentId ||
+          gradeItem.sourceType !== GradeSourceType.ATTENDANCE ||
+          !gradeItem.itemWeight.equals(1))
+      )
+        throw new GradebookOperationError(
+          "考勤汇总已绑定到其他考核项目，请核对原台账；系统不会自动移动历史成绩。",
+          409,
+          "ATTENDANCE_GRADE_ITEM_CONFLICT",
+        );
+
+      const existingItems = await transaction.gradeItem.findMany({
+        where: { gradebookId, componentId, enabled: true },
+        select: { sourceKey: true, sourceType: true, itemWeight: true },
+      });
+      const hasIncompatibleItem = existingItems.some(
+        (item) =>
+          item.sourceKey !== gradeItemKey &&
+          ![
+            externalComponentSourceKey(componentId),
+            importedComponentSourceKey(componentId),
+          ].includes(item.sourceKey) &&
+          (item.sourceType !== GradeSourceType.PLATFORM_ASSIGNMENT ||
+            !item.itemWeight.equals(1)),
+      );
+      if (hasIncompatibleItem)
+        throw new GradebookOperationError(
+          "当前考核项目含有非平台作业或非等权成绩项，无法与考勤自动汇总；请核对原台账。",
+          409,
+          "PLATFORM_DATA_COMPONENT_MIXED",
+        );
+
+      await disableExternalComponentImport(
+        transaction,
+        gradebookId,
+        componentId,
+      );
+      if (gradeItem && !gradeItem.enabled) {
+        gradeItem = await transaction.gradeItem.update({
+          where: { id: gradeItem.id },
+          data: { enabled: true },
+        });
+      }
+      if (!gradeItem) {
+        gradeItem = await transaction.gradeItem.create({
+          data: {
+            gradebookId,
+            componentId,
+            sourceKey: gradeItemKey,
+            name: "考勤出勤率",
+            maxScore: new Prisma.Decimal(100),
+            itemWeight: new Prisma.Decimal(1),
+            sourceType: GradeSourceType.ATTENDANCE,
+            sortOrder:
+              (await transaction.gradeItem.count({ where: { gradebookId } })) +
+              1,
+          },
+        });
+      }
+
+      const recordsByStudent = new Map<
+        string,
+        Array<{
+          sessionId: string;
+          status: AttendanceStatus;
+          revisionNumber: number;
+        }>
+      >();
+      for (const session of sessions) {
+        for (const record of session.records) {
+          const studentRecords = recordsByStudent.get(record.studentId) ?? [];
+          studentRecords.push({
+            sessionId: session.id,
+            status: record.currentStatus,
+            revisionNumber: record.currentRevisionNumber,
+          });
+          recordsByStudent.set(record.studentId, studentRecords);
+        }
+      }
+
+      let syncedCount = 0;
+      let reusedCount = 0;
+      let exemptCount = 0;
+      let notEnteredCount = 0;
+      for (const studentId of studentIds) {
+        const records = recordsByStudent.get(studentId) ?? [];
+        const rate = calculateAttendanceRate(
+          records.map((record) => record.status),
+        );
+        const status =
+          rate.rate !== null
+            ? GradeValueStatus.SCORED
+            : records.length > 0 &&
+                records.every(
+                  (record) => record.status === AttendanceStatus.LEAVE,
+                )
+              ? GradeValueStatus.EXEMPT
+              : GradeValueStatus.NOT_ENTERED;
+        const result = await appendGradeRevision(transaction, {
+          gradebookId,
+          gradeItemId: gradeItem.id,
+          studentId,
+          status,
+          score: rate.rate === null ? null : new Prisma.Decimal(rate.rate),
+          sourceType: GradeSourceType.ATTENDANCE,
+          sourceFingerprint: gradeFingerprint({
+            source: "ATTENDANCE",
+            gradebookId,
+            componentId,
+            closedSessionIds: sessions.map((session) => session.id),
+            records,
+          }),
+          changedById: teacherId,
+          reason: "按已结束考勤场次自动汇总出勤率",
+        });
+        if (result.reused) reusedCount += 1;
+        else syncedCount += 1;
+        if (status === GradeValueStatus.EXEMPT) exemptCount += 1;
+        if (status === GradeValueStatus.NOT_ENTERED) notEnteredCount += 1;
+      }
+
+      await writeGovernanceAuditLog(transaction, {
+        actorId: teacherId,
+        action: AuditAction.PLATFORM_GRADES_SYNCED,
+        targetType: AuditTargetType.GRADEBOOK,
+        targetId: gradebookId,
+        summary: "同步平台考勤数据",
+        beforeData: null,
+        afterData: {
+          componentId,
+          gradeItemId: gradeItem.id,
+          closedSessionCount: sessions.length,
+          studentCount: studentIds.length,
+          syncedCount,
+          reusedCount,
+          exemptCount,
+          notEnteredCount,
+        },
+        context,
+      });
+      return {
+        gradeItemId: gradeItem.id,
+        closedSessionCount: sessions.length,
+        studentCount: studentIds.length,
+        syncedCount,
+        reusedCount,
+        exemptCount,
+        notEnteredCount,
       };
     },
     { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
@@ -869,7 +1207,7 @@ export async function calculateStudentGradeInTransaction(
         }
       : null,
   };
-  const inputFingerprint = gradeFingerprint(inputSnapshot);
+  const fingerprint = gradeFingerprint(inputSnapshot);
   const state = await transaction.studentCourseGradeState.upsert({
     where: { gradebookId_studentId: { gradebookId, studentId } },
     update: {},
@@ -880,17 +1218,24 @@ export async function calculateStudentGradeInTransaction(
     WHERE "id" = ${state.id}
     FOR UPDATE
   `;
-  const existing = await transaction.studentCourseGradeRevision.findUnique({
-    where: {
-      stateId_inputFingerprint: { stateId: state.id, inputFingerprint },
-    },
-  });
-  if (existing) return { revision: existing, reused: true };
   const latest = await transaction.studentCourseGradeRevision.findFirst({
     where: { stateId: state.id },
     orderBy: { revisionNumber: "desc" },
-    select: { revisionNumber: true },
   });
+  if (latest && gradeFingerprint(latest.inputSnapshotJson) === fingerprint)
+    return { revision: latest, reused: true };
+  const existing = await transaction.studentCourseGradeRevision.findUnique({
+    where: {
+      stateId_inputFingerprint: {
+        stateId: state.id,
+        inputFingerprint: fingerprint,
+      },
+    },
+    select: { id: true },
+  });
+  const inputFingerprint = existing
+    ? gradeFingerprint({ fingerprint, previousRevisionId: latest?.id })
+    : fingerprint;
   const revision = await transaction.studentCourseGradeRevision.create({
     data: {
       stateId: state.id,
@@ -1074,7 +1419,7 @@ export async function getTeacherGradebookWorkspace(
   gradebookId: string,
 ) {
   const gradebook = await ownedGradebookOrThrow(teacherId, gradebookId);
-  const [items, memberships, states, publications, assignments] =
+  const [items, memberships, states, publications, assignments, overrides] =
     await Promise.all([
       prisma.gradeItem.findMany({
         where: { gradebookId },
@@ -1133,7 +1478,37 @@ export async function getTeacherGradebookWorkspace(
           categoryNeedsReview: true,
         },
       }),
+      prisma.studentFinalGradeOverride.findMany({
+        where: { gradebookId },
+        select: {
+          studentId: true,
+          revisions: {
+            orderBy: { revisionNumber: "desc" },
+            take: 1,
+            select: { sourceType: true },
+          },
+        },
+      }),
     ]);
+  const activeStudentIds = new Set(
+    memberships.map(({ studentId }) => studentId),
+  );
+  const currentGradeSources = new Set<GradeSourceType>();
+  for (const item of items) {
+    if (!item.enabled) continue;
+    for (const entry of item.entries) {
+      const revision = entry.revisions[0];
+      if (revision && activeStudentIds.has(entry.studentId)) {
+        currentGradeSources.add(revision.sourceType);
+      }
+    }
+  }
+  for (const override of overrides) {
+    const revision = override.revisions[0];
+    if (revision && activeStudentIds.has(override.studentId)) {
+      currentGradeSources.add(revision.sourceType);
+    }
+  }
   const latestByStudent = new Map(
     states
       .filter((state) => state.revisions[0])
@@ -1142,6 +1517,7 @@ export async function getTeacherGradebookWorkspace(
   return {
     gradebook,
     items,
+    currentGradeSources: [...currentGradeSources],
     students: memberships.map((membership) => ({
       id: membership.studentId,
       studentNo: membership.student.profile?.studentNo ?? null,
@@ -1244,7 +1620,7 @@ export async function getTeacherGradebookOverview(
         },
         scheme: { select: { id: true, versionNumber: true } },
         currentPublication: {
-          select: { versionNumber: true, publishedAt: true },
+          select: { id: true, versionNumber: true, publishedAt: true },
         },
       },
     }),

@@ -87,9 +87,12 @@ test("独立报告允许教师手写大纲信息，并校验 AI 来源引用", (
     ...valid,
     teachingContent: "第一章 Python 基础\n第二章 函数",
     scoringCriteria: "期末考试占 100%",
+    outcomes: [{ ...valid.outcomes[0], description: "掌握 Python 基础语法" }],
   });
   assert.equal(manual.syllabusReference, undefined);
   assert.equal(manual.teachingContent.includes("函数"), true);
+  assert.equal(manual.outcomes[0].description, "掌握 Python 基础语法");
+  assert.equal(standaloneInputSchema.parse(valid).outcomes[0].description, "");
   const reference = {
     jobId: "cm12345678901234567890123",
     fileVersionId: "cm12345678901234567890124",

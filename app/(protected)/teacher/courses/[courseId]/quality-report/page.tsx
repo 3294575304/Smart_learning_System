@@ -1,5 +1,6 @@
 import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
 import { Role } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
 import { notFound } from "next/navigation";
 
 import { PageHeader } from "@/components/dashboard/page-header";
@@ -39,7 +40,35 @@ export default async function QualityReportPage({
   const fromQuery = typeof query.from === "string" ? query.from : undefined;
   const gradebookId = gradebookIdSchema.optional().safeParse(gradebookIdQuery);
   const reportId = z.string().cuid().optional().safeParse(reportIdQuery);
-  if (!gradebookId.success || !reportId.success) notFound();
+  const publicationId = z
+    .string()
+    .cuid()
+    .optional()
+    .safeParse(query.publicationId);
+  if (
+    !gradebookId.success ||
+    !reportId.success ||
+    !publicationId.success ||
+    (publicationId.data && !gradebookId.data)
+  )
+    notFound();
+  if (gradebookId.data) {
+    const book = await prisma.courseGradebook.findFirst({
+      where: {
+        id: gradebookId.data,
+        courseId: courseId.data,
+        course: { teacherId: teacher.id },
+        classroom: { teacherId: teacher.id },
+        ...(classroomIdQuery ? { classroomId: classroomIdQuery } : {}),
+      },
+      select: { currentPublicationId: true },
+    });
+    if (
+      !book ||
+      (publicationId.data && book.currentPublicationId !== publicationId.data)
+    )
+      notFound();
+  }
   const classroom = await getTeacherCourseClassroomForPage(
     teacher.id,
     courseId.data,
@@ -68,10 +97,11 @@ export default async function QualityReportPage({
         title="教学质量报告"
       />
       <QualityReportWorkspace
-        key={`${courseId.data}:${classroom?.id ?? "all"}:${gradebookId.data ?? ""}:${reportId.data ?? ""}`}
+        key={`${courseId.data}:${classroom?.id ?? "all"}:${gradebookId.data ?? ""}:${publicationId.data ?? ""}:${reportId.data ?? ""}`}
         courseId={courseId.data}
         classroomId={classroom?.id}
         initialGradebookId={gradebookId.data}
+        initialPublicationId={publicationId.data}
         focusedReportId={reportId.data}
       />
     </PageContainer>

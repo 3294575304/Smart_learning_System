@@ -6,7 +6,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 
 import type { z } from "zod";
-import { GradeValueStatus } from "@prisma/client";
+import { GradeValueStatus, QualityReportSourceType } from "@prisma/client";
 
 import type { QualityReportStatistics } from "@/services/quality-reports/calculation";
 import { QUALITY_REPORT_TEMPLATE_CHECKSUM } from "@/services/quality-reports/constants";
@@ -102,9 +102,8 @@ export async function buildQualityReportDocx(
       process.env.QUALITY_REPORT_FIGURE_AI === "false"
         ? {}
         : await (async () => {
-            const { probeReportTemplateFigures } = await import(
-              "./template-runtime"
-            );
+            const { probeReportTemplateFigures } =
+              await import("./template-runtime");
             const { inferReportFigureTypes } = await import("./figure-ai");
             const probes = await probeReportTemplateFigures(template);
             if (probes.length === 0) return {};
@@ -145,7 +144,9 @@ export async function buildQualityReportDocx(
       ),
       attendanceSummary: `签到 ${statistics.attendance.sessionCount} 次；出勤率 ${percent(statistics.attendance.presentRate)}`,
       surveySummary: !source.survey
-        ? "暂无已关闭问卷"
+        ? source.sourceType === QualityReportSourceType.UPLOAD
+          ? "本次未纳入问卷数据"
+          : "本班暂无已关闭问卷，本次未纳入问卷数据"
         : source.survey.isSuppressed
           ? "样本不足，问卷细分结果受保护"
           : `参与 ${source.survey.responseCount} 人；响应率 ${percent(source.survey.responseRate)}；${source.survey.themeNarrative}`,

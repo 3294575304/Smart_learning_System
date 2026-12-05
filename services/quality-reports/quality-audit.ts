@@ -304,13 +304,18 @@ export function auditQualityReportDraft(
   }
 
   if (!source.survey) {
+    const standalone = source.sourceReference.standalone === true;
     add(
       "SURVEY_MISSING",
       "WARNING",
       "SURVEY",
-      "缺少已关闭的结课问卷汇总",
-      "学生评价、课程目标自评以及主客观结果对照只能留待教师补充。",
-      "发布并关闭本班结课问卷，生成聚合汇总后重新生成报告。",
+      standalone ? "本次未纳入问卷数据" : "缺少已关闭的结课问卷汇总",
+      standalone
+        ? "报告按未纳入问卷生成，不含学生评价、课程目标自评统计与主客观对照，正文已标注该状态。"
+        : "学生评价、课程目标自评以及主客观结果对照只能留待教师补充。",
+      standalone
+        ? "如需纳入，可在独立报告页上传问卷汇总文件后重新生成一版。"
+        : "发布并关闭本班结课问卷，生成聚合汇总后重新生成报告。",
       ["survey"],
     );
   } else if (source.survey.isSuppressed) {

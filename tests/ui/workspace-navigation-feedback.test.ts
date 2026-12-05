@@ -15,10 +15,7 @@ test("same-page filters and exam tab destinations use distinct feedback", () => 
     "refresh",
   );
   assert.equal(
-    getWorkspaceNavigationKind(
-      current,
-      new URL("results", current),
-    ),
+    getWorkspaceNavigationKind(current, new URL("results", current)),
     "page",
   );
   assert.equal(

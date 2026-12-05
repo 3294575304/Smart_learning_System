@@ -25,7 +25,7 @@ import {
   GRADE_TEMPLATE_HEADERS,
   GRADE_TEMPLATE_MAX_BYTES,
   GRADE_TEMPLATE_VERSION,
-  importedComponentSourceKey,
+  externalComponentSourceKey,
 } from "@/services/gradebook/constants";
 import { GradebookOperationError } from "@/services/gradebook/errors";
 import {
@@ -377,6 +377,244 @@ function importSummary(
   return { finalCount, componentSummary: [...counts.values()] };
 }
 
+function externalTranscriptImportRows(
+  sheet: ParsedSpreadsheetWorkbook["sheets"][number] | undefined,
+  gradebook: Awaited<ReturnType<typeof ownedGradebookOrThrow>>,
+): GradeImportRow[] | null {
+  if (!sheet || sheet.hidden) return null;
+  const normalizeHeader = (value: string) =>
+    normalize(value).replace(/[\s/／()（）:：·_-]/gu, "");
+  const aliases = {
+    studentNo: ["学号", "学号工号", "学生学号", "学生编号"],
+    studentName: ["姓名", "学生姓名", "学生名称"],
+    score: [
+      "总评成绩",
+      "课程总评",
+      "课程总成绩",
+      "总评",
+      "总成绩",
+      "最终成绩",
+      "总分",
+    ],
+    special: ["特殊状态", "特殊原因", "成绩状态"],
+  } as const;
+  const findColumn = (
+    columns: Map<string, number>,
+    names: readonly string[],
+  ) => {
+    for (const name of names) {
+      const index = columns.get(normalizeHeader(name));
+      if (index !== undefined) return index;
+    }
+    return undefined;
+  };
+  const detected = sheet.rows
+    .filter((row) => row.rowNumber <= 20)
+    .map((row) => {
+      const columns = new Map(
+        row.cells.map((cell) => [
+          normalizeHeader(cell.value),
+          cell.columnIndex,
+        ]),
+      );
+      return {
+        row,
+        studentNo: findColumn(columns, aliases.studentNo),
+        studentName: findColumn(columns, aliases.studentName),
+        score: findColumn(columns, aliases.score),
+        special: findColumn(columns, aliases.special),
+      };
+    })
+    .find(
+      (columns) =>
+        columns.studentNo !== undefined &&
+        columns.studentName !== undefined &&
+        columns.score !== undefined,
+    );
+  if (!detected) return null;
+  const componentColumns = externalComponents.map(({ headers }) =>
+    findColumn(
+      new Map(
+        detected.row.cells.map((cell) => [
+          normalizeHeader(cell.value),
+          cell.columnIndex,
+        ]),
+      ),
+      headers,
+    ),
+  );
+
+  const getCell = (row: ParsedSpreadsheetRow, column: number | undefined) =>
+    column === undefined
+      ? undefined
+      : row.cells.find((cell) => cell.columnIndex === column);
+  const importRows: GradeImportRow[] = [];
+  for (const row of sheet.rows) {
+    if (row.rowNumber <= detected.row.rowNumber) continue;
+    const studentNoCell = getCell(row, detected.studentNo);
+    const studentNameCell = getCell(row, detected.studentName);
+    const scoreCell = getCell(row, detected.score);
+    const specialCell = getCell(row, detected.special);
+    const studentNo = normalize(
+      studentNoCell?.type === "number"
+        ? studentNoCell.rawValue
+        : (studentNoCell?.value ?? ""),
+    );
+    const studentName = normalize(studentNameCell?.value ?? "");
+    const scoreText = normalize(scoreCell?.value ?? "");
+    const specialText = normalize(specialCell?.value ?? "");
+    if (!studentNo && !studentName) continue;
+    const values = [
+      normalize(gradebook.course.term),
+      normalize(gradebook.course.courseNo),
+      studentNo,
+      studentName,
+      normalize(gradebook.classroom.name),
+      "外部总评",
+      scoreText,
+      specialText,
+      "百分制",
+      "",
+      specialText || "",
+      ...componentColumns.map((column) =>
+        normalize(getCell(row, column)?.value ?? ""),
+      ),
+    ];
+    importRows.push({
+      rowNumber: row.rowNumber,
+      values,
+      studentNoCell,
+      term: values[0] ?? "",
+      courseNo: values[1] ?? "",
+      studentNo,
+      studentName,
+      className: values[4] ?? "",
+      scoreText,
+      specialText,
+      specialReason: specialText || null,
+      gradeType: "百分制",
+    });
+  }
+  return importRows;
+}
+
+const externalComponents = [
+  { type: "REGULAR_PERFORMANCE", headers: ["平时表现", "平时成绩"] },
+  { type: "COURSE_ASSIGNMENT", headers: ["课程作业"] },
+  { type: "MIDTERM_EXAM", headers: ["期中考试", "期中成绩"] },
+  { type: "COURSE_EXPERIMENT", headers: ["课程实验"] },
+  { type: "FINAL_EXAM", headers: ["期末考试", "期末成绩"] },
+] as const;
+
+export async function getLegacyImportedComponentScores(
+  teacherId: string,
+  gradebookId: string,
+  overrideIds: string[],
+) {
+  if (!overrideIds.length) return {};
+  const gradebook = await ownedGradebookOrThrow(teacherId, gradebookId);
+  const batches = await prisma.gradeImportBatch.findMany({
+    where: {
+      gradebookId,
+      status: GradeImportBatchStatus.SUCCEEDED,
+      templateVersion: "external-total-grade-v1",
+      rows: { some: { overrideRevision: { id: { in: overrideIds } } } },
+    },
+    select: {
+      sourceFileName: true,
+      sourceFileChecksum: true,
+      sourceSheetName: true,
+      sourceFileVersion: { select: { storageKey: true } },
+      rows: {
+        where: { overrideRevision: { id: { in: overrideIds } } },
+        select: {
+          matchedStudentId: true,
+          rowNumber: true,
+          studentNo: true,
+          studentName: true,
+        },
+      },
+    },
+  });
+  const scores: Record<string, Record<string, string>> = {};
+  for (const batch of batches) {
+    try {
+      const data = await getStorageService().read(
+        batch.sourceFileVersion.storageKey,
+      );
+      if (checksum(data) !== batch.sourceFileChecksum) continue;
+      const workbook = parseSpreadsheetWorkbook(
+        extensionOf(batch.sourceFileName),
+        data,
+      );
+      const sheet = workbook.sheets.find(
+        ({ name }) => name === batch.sourceSheetName,
+      );
+      const parsed = externalTranscriptImportRows(sheet, gradebook) ?? [];
+      const byRow = new Map(parsed.map((row) => [row.rowNumber, row]));
+      for (const row of batch.rows) {
+        const source = byRow.get(row.rowNumber);
+        if (
+          !row.matchedStudentId ||
+          !source ||
+          source.studentNo !== row.studentNo ||
+          source.studentName !== row.studentName
+        )
+          continue;
+        const components: Record<string, string> = {};
+        for (const [index, definition] of externalComponents.entries()) {
+          const value = source.values[11 + index];
+          if (!value || !/^\d+(?:\.\d{1,30})?$/u.test(value)) continue;
+          const score = new Prisma.Decimal(value);
+          if (score.lte(100)) components[definition.type] = score.toFixed(4);
+        }
+        scores[row.matchedStudentId] = components;
+      }
+    } catch {
+      // A missing historical workbook must not block access to the gradebook.
+    }
+  }
+  return scores;
+}
+
+export function findMissingComponentStudents(
+  roster: readonly {
+    studentId: string;
+    studentNo: string;
+    studentName: string;
+  }[],
+  rows: readonly {
+    matchedStudentId: string | null;
+    components: readonly StoredComponent[];
+  }[],
+) {
+  const coverage = new Map<string, { name: string; students: Set<string> }>();
+  for (const row of rows) {
+    for (const component of row.components) {
+      const entry = coverage.get(component.componentId) ?? {
+        name: component.name,
+        students: new Set<string>(),
+      };
+      if (row.matchedStudentId) entry.students.add(row.matchedStudentId);
+      coverage.set(component.componentId, entry);
+    }
+  }
+  return [...coverage.values()].flatMap(({ name, students }) => {
+    const missing = roster.filter(({ studentId }) => !students.has(studentId));
+    return missing.length > 0
+      ? [
+          {
+            name,
+            missing: missing.map(({ studentNo, studentName }) => ({
+              studentNo,
+              studentName,
+            })),
+          },
+        ]
+      : [];
+  });
+}
+
 export async function previewTeacherGradeImport(
   teacherId: string,
   gradebookId: string,
@@ -724,6 +962,12 @@ export async function previewTeacherGradeImport(
       errorMessage,
     };
   });
+  const roster = memberships.map(({ studentId, student }) => ({
+    studentId,
+    studentNo: student.profile?.studentNo ?? "",
+    studentName: student.profile?.displayName ?? "未登记姓名",
+  }));
+  const rosterIssues = findMissingComponentStudents(roster, parsedRows);
   const sourceChecksum = checksum(data);
   const existing = await prisma.gradeImportBatch.findUnique({
     where: { gradebookId_idempotencyKey: { gradebookId, idempotencyKey } },
@@ -737,7 +981,18 @@ export async function previewTeacherGradeImport(
         "GRADE_IMPORT_IDEMPOTENCY_CONFLICT",
       );
     }
-    return { ...existing, scoreHeader, ...importSummary(existing.rows) };
+    return {
+      ...existing,
+      scoreHeader,
+      ...importSummary(existing.rows),
+      rosterIssues: findMissingComponentStudents(
+        roster,
+        existing.rows.map((row) => ({
+          ...row,
+          components: storedComponents(row.rawRow),
+        })),
+      ),
+    };
   }
   const storage = dependencies.storage ?? getStorageService();
   const storageKey = dependencies.storageKeyFactory
@@ -842,7 +1097,12 @@ export async function previewTeacherGradeImport(
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
-    return { ...batch, scoreHeader, ...importSummary(batch.rows) };
+    return {
+      ...batch,
+      scoreHeader,
+      ...importSummary(batch.rows),
+      rosterIssues,
+    };
   } catch (error: unknown) {
     await storage.delete(storageKey).catch(() => undefined);
     throw error;
@@ -940,6 +1200,42 @@ export async function executeTeacherGradeImport(
             "GRADE_IMPORT_ROSTER_CHANGED",
           );
         }
+        if (
+          batch.templateVersion === "external-total-grade-v1" &&
+          rows.some(({ row }) => Array.isArray(row.rawRow))
+        ) {
+          throw new GradebookOperationError(
+            "请重新上传旧版预览，核对整班名单后确认。",
+            409,
+            "GRADE_IMPORT_PREVIEW_OUTDATED",
+          );
+        }
+        const activeRoster = await transaction.classMembership.findMany({
+          where: {
+            classroomId: batch.classroomId,
+            status: MembershipStatus.ACTIVE,
+          },
+          select: { studentId: true },
+        });
+        if (
+          findMissingComponentStudents(
+            activeRoster.map(({ studentId }) => ({
+              studentId,
+              studentNo: "",
+              studentName: "",
+            })),
+            rows.map(({ row, components }) => ({
+              matchedStudentId: row.matchedStudentId,
+              components,
+            })),
+          ).length > 0
+        ) {
+          throw new GradebookOperationError(
+            "分项成绩未覆盖全班在读名单，请重新上传并核对预览。",
+            409,
+            "GRADE_IMPORT_ROSTER_INCOMPLETE",
+          );
+        }
         const { schemeId } =
           await transaction.courseGradebook.findUniqueOrThrow({
             where: { id: batch.gradebookId },
@@ -966,7 +1262,16 @@ export async function executeTeacherGradeImport(
         }
         const itemIds = new Map<string, string>();
         for (const component of componentTargets) {
-          const sourceKey = importedComponentSourceKey(component.id);
+          const sourceKey = externalComponentSourceKey(component.id);
+          await transaction.gradeItem.updateMany({
+            where: {
+              gradebookId: batch.gradebookId,
+              componentId: component.id,
+              enabled: true,
+              sourceKey: { not: sourceKey },
+            },
+            data: { enabled: false },
+          });
           const item = await transaction.gradeItem.upsert({
             where: {
               gradebookId_sourceKey: {

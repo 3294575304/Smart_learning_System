@@ -105,7 +105,10 @@ export function resolveInitialActiveClassroom(
   initialGradebookId: string | undefined,
   overviews: ClassroomReportOverview[],
 ): string {
-  if (classroomId && overviews.some((item) => item.classroomId === classroomId)) {
+  if (
+    classroomId &&
+    overviews.some((item) => item.classroomId === classroomId)
+  ) {
     return classroomId;
   }
   if (initialGradebookId) {

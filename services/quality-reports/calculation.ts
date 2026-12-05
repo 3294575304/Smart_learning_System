@@ -203,7 +203,7 @@ export function calculateQualityReportStatistics(
 
 function buildStudentEvaluation(source: QualityReportSourceSnapshot) {
   const survey = source.survey;
-  if (!survey) return "学生评价待补充。";
+  if (!survey) return "本次未纳入问卷数据。";
   if (survey.isSuppressed) return "问卷反馈较少，暂不作总体评价。";
   const positive = survey.dimensions.filter(
     (item) => item.count > 0 && item.title && item.mean >= 4,
@@ -235,7 +235,7 @@ function buildStudentEvaluation(source: QualityReportSourceSnapshot) {
           : "总体上，参与问卷的学生对本课程评价偏低，需要进一步了解学习中的困难，调整教学安排。",
     );
   }
-  return comments.join("\n") || "学生评价待补充。";
+  return comments.join("\n") || "问卷已纳入，但未包含可归纳的评价内容。";
 }
 
 export function buildDeterministicNarrative(

@@ -24,6 +24,11 @@ assert all(p.paragraph_format.keep_together is True for p in goal_figures)
 assert "课程目标1" in text and "课程目标2" in text and "课程目标3" in text
 assert [doc.tables[5].cell(5, 0).tables[0].cell(i, 0).text for i in range(4, 7)] == ["1", "2", "3"]
 assert "".join(doc.tables[7]._tbl.itertext()) == "".join(base.tables[7]._tbl.itertext())
+if mode == "none":
+    assert "本次未纳入问卷数据" in text
+    assert "《示例问卷》" not in text
+else:
+    assert "附件3.1" in text and "《示例问卷》" in text
 for actual, reference in zip(doc.sections, base.sections):
     for prop in ("page_width", "page_height", "left_margin", "right_margin", "top_margin", "bottom_margin"):
         assert getattr(actual, prop) == getattr(reference, prop)

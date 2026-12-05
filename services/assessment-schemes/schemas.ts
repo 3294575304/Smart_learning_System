@@ -50,6 +50,10 @@ const componentSchema = z
     fullScore: z.number().finite().positive().max(100_000).nullable(),
     weight: z.number().finite().min(0).max(100).nullable(),
     sourceType: z.nativeEnum(GradeSourceType).nullable(),
+    platformDataMode: z
+      .enum(["ASSIGNMENT", "ATTENDANCE", "BOTH"])
+      .nullable()
+      .optional(),
     sortOrder: z.number().int().positive(),
     enabled: z.boolean(),
     description: z.string().trim().max(4_000).nullable(),
@@ -130,13 +134,6 @@ export const assessmentSchemeStructureSchema = z
 
 export const publishableAssessmentSchemeSchema =
   assessmentSchemeStructureSchema.superRefine((value, context) => {
-    if (value.calculationMethod && value.thresholdConfirmed !== true) {
-      context.addIssue({
-        code: "custom",
-        path: ["thresholdConfirmed"],
-        message: "请确认课程目标达成线和计算方法",
-      });
-    }
     if (value.outcomes.length === 0) {
       context.addIssue({
         code: "custom",
@@ -203,11 +200,68 @@ export const publishableAssessmentSchemeSchema =
             "仅平时表现、课程作业、课程实验的平台作业来源项目可确认等权规则",
         });
       }
+      if (
+        component.sourceType === GradeSourceType.PLATFORM_ASSIGNMENT &&
+        (component.type === AssessmentComponentType.COURSE_ASSIGNMENT ||
+          component.type === AssessmentComponentType.COURSE_EXPERIMENT) &&
+        component.assignmentAggregationConfirmed !== true
+      ) {
+        context.addIssue({
+          code: "custom",
+          path: ["components", index, "assignmentAggregationConfirmed"],
+          message: "平台作业来源将按对应类别作业的百分制等权汇总",
+        });
+      }
       if (component.sourceType === null) {
         context.addIssue({
           code: "custom",
           path: ["components", index, "sourceType"],
           message: "启用项目必须确认成绩来源",
+        });
+      }
+      if (component.sourceType === GradeSourceType.TEMPLATE_IMPORT) {
+        context.addIssue({
+          code: "custom",
+          path: ["components", index, "sourceType"],
+          message:
+            "模板导入用于导入课程总评，不是考核项目来源；请选择平台数据或人工录入",
+        });
+      }
+      if (component.sourceType === GradeSourceType.ATTENDANCE) {
+        context.addIssue({
+          code: "custom",
+          path: ["components", index, "sourceType"],
+          message: "平台作业与考勤来源已合并，请改为选择平台数据",
+        });
+      }
+      if (
+        component.sourceType === GradeSourceType.PLATFORM_DATA &&
+        !component.platformDataMode
+      ) {
+        context.addIssue({
+          code: "custom",
+          path: ["components", index, "platformDataMode"],
+          message: "请选择平台数据内容：作业、考勤或作业 + 考勤",
+        });
+      }
+      if (
+        component.sourceType === GradeSourceType.PLATFORM_DATA &&
+        component.type !== AssessmentComponentType.REGULAR_PERFORMANCE
+      ) {
+        context.addIssue({
+          code: "custom",
+          path: ["components", index, "sourceType"],
+          message: "平台数据组合仅用于平时表现项目",
+        });
+      }
+      if (
+        component.sourceType !== GradeSourceType.PLATFORM_DATA &&
+        component.platformDataMode != null
+      ) {
+        context.addIssue({
+          code: "custom",
+          path: ["components", index, "platformDataMode"],
+          message: "只有平时表现的平台数据来源可以设置具体内容",
         });
       }
       const rates = component.mappings.map((item) => item.allocationRate);

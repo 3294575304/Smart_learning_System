@@ -227,7 +227,7 @@ export function ClassroomForm({
           {...register("description")}
           className="border-input focus:ring-ring mt-1.5 min-h-20 w-full rounded-lg border px-3 py-2 text-sm outline-none focus:ring-2"
           id={`${mode}-description`}
-          placeholder="可选，介绍授课时间、教室或学习要求"
+          placeholder="介绍授课时间、教室或学习要求"
         />
         {errors.description ? (
           <p className="text-destructive mt-1 text-xs">

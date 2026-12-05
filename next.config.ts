@@ -2,7 +2,9 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   serverExternalPackages: ["@napi-rs/canvas", "pdfjs-dist", "word-extractor"],
-  // 容器化部署需要自包含产物；本地 next start 仍然可用。
+  // 容器化部署需要自包含产物。本地 run-next.ps1 用 `next start` 启动：
+  // Next 15.5 会对此打一条 "does not work with output: standalone" 警告，
+  // 但仍会正常提供服务（已实测 /login 返回 200），属预期噪声，非启动失败。
   output: "standalone",
   distDir: process.env.NEXT_DIST_DIR?.trim() || ".next",
   // Windows static generation can fail when Next.js starts one worker per CPU.

@@ -41,9 +41,11 @@ export function KnowledgeGraphDirectory({
           a.code.localeCompare(b.code, "zh-CN", { numeric: true }),
       );
     return [
-      ...chapters.map((chapter) => ({
+      ...chapters.map((chapter, index) => ({
         key: chapter.key,
-        title: chapter.name,
+        title: /^第\s*[0-9一二三四五六七八九十]+章/.test(chapter.name)
+          ? chapter.name
+          : `第${index + 1}章 ${chapter.name}`,
         color: colors.get(chapter.key) ?? "#334155",
         nodes: sorted.filter(
           (node) =>

@@ -547,7 +547,7 @@ export function AIQuestionWorkspace({
 
               {mode === "RANGE" ? (
                 <label className="space-y-1 text-xs font-semibold text-slate-700">
-                  <span>章节范围（可选）</span>
+                  <span>章节范围</span>
                   <select
                     className={INPUT_CLASS}
                     value={chapterCode}

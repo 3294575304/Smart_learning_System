@@ -29,7 +29,6 @@ export function currentImportIssues(question: QuestionImportDraft): string[] {
   if (question.title.trim().length < 2)
     issues.push("题目标题至少需要 2 个字符");
   if (!question.content.trim()) issues.push("题干不能为空");
-  if (!question.explanation.trim()) issues.push("答案解析不能为空");
   if (!question.answer) issues.push("请补充标准答案");
   if (
     question.type === "SINGLE_CHOICE" ||

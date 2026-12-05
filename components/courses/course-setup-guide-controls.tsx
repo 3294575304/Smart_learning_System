@@ -212,6 +212,7 @@ export function CourseSetupCompletionToast({
   progressPercent,
   description,
   primaryAction,
+  primaryActionFirst = false,
   secondaryAction,
 }: {
   open: boolean;
@@ -221,9 +222,13 @@ export function CourseSetupCompletionToast({
   progressPercent: number;
   description: string;
   primaryAction: { label: string; href: string };
+  primaryActionFirst?: boolean;
   secondaryAction?: { label: string; href: string };
 }) {
   if (!open) return null;
+  const actions = primaryActionFirst
+    ? [primaryAction, secondaryAction]
+    : [secondaryAction, primaryAction];
   return (
     <aside
       aria-label="步骤完成引导"
@@ -266,15 +271,20 @@ export function CourseSetupCompletionToast({
         </div>
       </div>
       <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 bg-slate-50/80 px-4 py-2.5">
-        {secondaryAction ? (
-          <Link className="tt-btn-line" href={secondaryAction.href}>
-            {secondaryAction.label}
-          </Link>
-        ) : null}
-        <Link className="tt-btn" href={primaryAction.href}>
-          {primaryAction.label}
-          <ArrowRight aria-hidden="true" className="size-3.5" />
-        </Link>
+        {actions.map((action) =>
+          action ? (
+            <Link
+              className={action === primaryAction ? "tt-btn" : "tt-btn-line"}
+              href={action.href}
+              key={action.href}
+            >
+              {action.label}
+              {action === primaryAction ? (
+                <ArrowRight aria-hidden="true" className="size-3.5" />
+              ) : null}
+            </Link>
+          ) : null,
+        )}
       </div>
     </aside>
   );

@@ -103,7 +103,10 @@ test("resolveInitialActiveClassroom strictly respects URL classroomId and defaul
 });
 
 test("resolveClassroomPublishedGradebookId never falls back to another classroom gradebook", () => {
-  assert.equal(resolveClassroomPublishedGradebookId("cls-1", gradebooks), "gb-1");
+  assert.equal(
+    resolveClassroomPublishedGradebookId("cls-1", gradebooks),
+    "gb-1",
+  );
   assert.equal(resolveClassroomPublishedGradebookId("cls-2", gradebooks), "");
   assert.equal(resolveClassroomPublishedGradebookId("cls-3", gradebooks), "");
   assert.equal(resolveClassroomPublishedGradebookId("ALL", gradebooks), "");

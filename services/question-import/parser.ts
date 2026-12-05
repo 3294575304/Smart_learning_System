@@ -341,7 +341,6 @@ export function validateImportDraft(draft: QuestionImportDraft): string[] {
   const issues: string[] = questionContentReview(draft.content);
   if (draft.title.trim().length < 2) issues.push("题目标题至少需要 2 个字符");
   if (!draft.content.trim()) issues.push("题干不能为空");
-  if (!draft.explanation.trim()) issues.push("答案解析不能为空");
   if (!draft.answer) issues.push("来源文件未识别到标准答案，请补充");
   if (
     (draft.type === QuestionType.SINGLE_CHOICE ||
@@ -516,9 +515,7 @@ function parseJsonDrafts(
         item.answer && typeof item.answer === "object"
           ? (item.answer as QuestionAnswer)
           : null,
-      explanation: String(
-        item.explanation ?? "来源文件未提供解析，请管理员审核后补充。",
-      ).slice(0, 5000),
+      explanation: String(item.explanation ?? "").slice(0, 5000),
       tags: [
         ...new Set([
           "题库导入",

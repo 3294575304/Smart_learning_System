@@ -584,42 +584,6 @@ export const publishableSyllabusStructureSchema =
         message: "每个课程目标都必须填写总体比例",
       });
     }
-
-    const requiredTextFields = [
-      ["courseCategory", "课程类别"],
-      ["courseNature", "课程性质"],
-      ["teachingLanguage", "授课语言"],
-      ["offeredTerm", "授课学期"],
-      ["applicableMajors", "适用专业"],
-      ["teachingCollege", "授课学院"],
-    ] as const;
-
-    for (const [field, label] of requiredTextFields) {
-      if (!value.courseInfo[field]) {
-        context.addIssue({
-          code: "custom",
-          path: ["courseInfo", field],
-          message: `${label}不能为空`,
-        });
-      }
-    }
-
-    const requiredNumberFields = [
-      ["credits", "学分"],
-      ["totalHours", "总学时"],
-      ["theoryHours", "理论学时"],
-      ["practiceHours", "实践学时"],
-    ] as const;
-
-    for (const [field, label] of requiredNumberFields) {
-      if (value.courseInfo[field] == null) {
-        context.addIssue({
-          code: "custom",
-          path: ["courseInfo", field],
-          message: `${label}不能为空`,
-        });
-      }
-    }
   });
 
 function withLegacyPracticeItems(value: unknown): unknown {

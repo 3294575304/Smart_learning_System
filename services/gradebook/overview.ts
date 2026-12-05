@@ -9,7 +9,11 @@ export interface CourseGradebookSummary {
   id: string;
   classroom: GradebookClassroomSummary;
   scheme: { id: string; versionNumber: number };
-  currentPublication: { versionNumber: number; publishedAt: string } | null;
+  currentPublication: {
+    id?: string;
+    versionNumber: number;
+    publishedAt: string;
+  } | null;
 }
 
 export function groupCourseGradebooks(

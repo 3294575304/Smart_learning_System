@@ -15,7 +15,6 @@ Object.assign(globalThis, { React });
 function validAssessmentStructure(): AssessmentSchemeStructure {
   return {
     calculationMethod: "REVERSE_MATRIX",
-    thresholdConfirmed: true,
     warnings: [],
     outcomes: [
       {
@@ -43,6 +42,7 @@ function validAssessmentStructure(): AssessmentSchemeStructure {
         fullScore: 100,
         weight: 40,
         sourceType: "PLATFORM_ASSIGNMENT",
+        assignmentAggregationConfirmed: true,
         sortOrder: 1,
         enabled: true,
         description: null,
@@ -80,6 +80,13 @@ test("考核方案实时就绪校验覆盖总权重 100%、目标比例合计、
   assert.equal(valid.weightValid, true);
   assert.equal(valid.totalWeight, 100);
   assert.equal(valid.blockingIssues.length, 0);
+
+  const legacyUnconfirmed = validAssessmentStructure();
+  legacyUnconfirmed.thresholdConfirmed = false;
+  assert.equal(
+    evaluateAssessmentSchemeReadiness(legacyUnconfirmed).ready,
+    true,
+  );
 
   // 总评权重不足 100% 时给出精确差额
   const underWeight = validAssessmentStructure();
@@ -126,7 +133,7 @@ test("考核方案实时就绪校验覆盖总权重 100%、目标比例合计、
   assert.equal(badMappingResult.componentStates[0]!.mappingTotal, 80);
   assert.equal(badMappingResult.componentStates[0]!.mappingValid, false);
 
-  // 未勾选确认线或正向分解非人工录入时阻断
+  // 正向分解非人工录入时阻断
   const forwardInvalid = validAssessmentStructure();
   forwardInvalid.calculationMethod = "FORWARD_DECOMPOSITION";
   forwardInvalid.thresholdConfirmed = false;
@@ -135,7 +142,9 @@ test("考核方案实时就绪校验覆盖总权重 100%、目标比例合计、
   assert.ok(
     forwardResult.blockingIssues.some((item) => /正向分解模式/.test(item)),
   );
-  assert.ok(forwardResult.blockingIssues.some((item) => /勾选确认/.test(item)));
+  assert.ok(
+    forwardResult.blockingIssues.every((item) => !/勾选确认/.test(item)),
+  );
 });
 
 test("空课程引导页与子页步骤条严格采用「教学大纲 → 创建班级 → 考核方案 → 知识图谱」顺序", () => {
@@ -289,7 +298,7 @@ test("四个建设工作区均已修复关键轮询、脏状态、刷新、统�
   assert.match(syllabusReview, /router\.refresh\(\)/u);
   assert.match(syllabusReview, /aria-label="大纲审核分段导航"/u);
   assert.match(syllabusReview, /AutoResizeTextarea/u);
-  assert.match(syllabusReview, /四、实践教学项目/u);
+  assert.match(syllabusReview, /4\. 实践教学项目/u);
   assert.match(syllabusReview, /<span>项目编码<\/span>/u);
   assert.match(syllabusReview, /<span>实践项目名称<\/span>/u);
   assert.match(syllabusReview, /<span>建议学时<\/span>/u);
@@ -310,7 +319,7 @@ test("四个建设工作区均已修复关键轮询、脏状态、刷新、统�
   assert.match(assessmentWorkspace, /jumpToTarget/u);
   assert.match(assessmentWorkspace, /去定位/u);
   assert.match(assessmentWorkspace, /去完善/u);
-  assert.match(assessmentWorkspace, /总评权重实时合计/u);
+  assert.match(assessmentWorkspace, /总评权重 \{readiness\.totalWeight\}%/u);
   assert.match(assessmentWorkspace, /保存并发布正式方案/u);
   assert.match(assessmentWorkspace, /router\.refresh\(\)/u);
   assert.match(assessmentWorkspace, /前往发布教学大纲/u);
@@ -320,7 +329,7 @@ test("四个建设工作区均已修复关键轮询、脏状态、刷新、统�
   assert.match(graphWorkspace, /dirtyRef\.current/u);
   assert.match(graphWorkspace, /silent: true/u);
   assert.match(graphWorkspace, /router\.refresh\(\)/u);
-  assert.match(graphWorkspace, /xl:grid-cols-\[15rem_minmax\(0,1fr\)_21rem\]/u);
+  assert.match(graphWorkspace, /lg:grid-cols-\[15rem_minmax\(0,1fr\)\]/u);
   assert.match(graphWorkspace, /ConfirmDialog/u);
   assert.match(graphWorkspace, /AutoResizeTextarea/u);
   assert.match(graphWorkspace, /<span>关系类型<\/span>/u);

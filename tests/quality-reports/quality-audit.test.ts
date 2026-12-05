@@ -143,6 +143,20 @@ test("独立报告使用教师确认的大纲信息，不误报未发布正式�
   assert.equal(narrative.courseSummary.includes("正式大纲"), false);
 });
 
+test("独立报告未上传问卷时明确标注未纳入，而非提示补做问卷", () => {
+  const input = source();
+  input.sourceReference = { standalone: true };
+  const stats = calculateQualityReportStatistics(input);
+  const audit = auditQualityReportDraft(
+    input,
+    stats,
+    buildDeterministicNarrative(input, stats),
+  );
+  const survey = audit.issues.find((item) => item.code === "SURVEY_MISSING");
+  assert.equal(survey?.title, "本次未纳入问卷数据");
+  assert.match(survey?.action ?? "", /独立报告页/u);
+});
+
 test("有正式目标但未计算达成度时给出补算提示而非目标缺失", () => {
   const input: QualityReportSourceSnapshot = {
     ...source(),

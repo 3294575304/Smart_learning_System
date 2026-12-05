@@ -215,7 +215,7 @@ function CourseTermField({
   const academicYear = month >= 8 ? year : year - 1;
   const terms = Array.from({ length: 7 }, (_, index) => {
     const startYear = academicYear + 1 - index;
-    return [1, 2].map((semester) => ({
+    return [2, 1].map((semester) => ({
       value: `${startYear}-${startYear + 1}-${semester}`,
       label: `${startYear}–${startYear + 1} 学年 第 ${semester} 学期`,
     }));
@@ -432,10 +432,9 @@ function CreateCourseForm({
           </div>
           <p className="mt-1.5 leading-5 text-slate-600">
             {primarySharedSource
-              ? `${primarySharedSource.teacherName}（${primarySharedSource.sourceTerm}）等教师已发布正式课程建设内容。`
+              ? `${primarySharedSource.teacherName}（${primarySharedSource.sourceTerm}）等教师已发布可复用的课程建设内容。`
               : ""}
-            创建课程后仍保留完整 4
-            步开课引导，您可直接载入核对并发布（考核权重可按本班调整），班级与学生名单保持独立管理。
+            创建课程后可在对应步骤载入上方标出的大纲、考核方案或知识图谱；未标出的类型暂时没有可载入版本。班级与学生名单保持独立管理。
           </p>
         </div>
       ) : null}
@@ -633,7 +632,7 @@ function EditCourseForm({
             {...register("description")}
             className="mt-1.5 min-h-[76px] w-full rounded-[8px] border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 transition-colors outline-none placeholder:text-slate-400 focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
             id="course-description"
-            placeholder="选填，简要介绍授课内容、教学目标或考核说明"
+            placeholder="简要介绍授课内容、教学目标或考核说明"
             rows={3}
           />
           {errors.description ? (

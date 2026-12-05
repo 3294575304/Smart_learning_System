@@ -85,6 +85,57 @@ test("报告 AI 只接收去标识化聚合并接受严格结构文字", async (
   assert.doesNotMatch(serializedInput, /20260001|不会发送给 AI/u);
 });
 
+test("独立报告没有正式大纲时可接受有依据的四点总结", async () => {
+  const standaloneSource: QualityReportSourceSnapshot = {
+    ...source,
+    syllabus: {
+      publishedStructureId: null,
+      versionNumber: 1,
+      courseName: "Python",
+      courseCategory: null,
+      courseNature: null,
+      credits: null,
+      teachingCollege: null,
+      applicableMajors: null,
+      objectiveCount: 0,
+      assessmentCount: 1,
+      assessments: source.components,
+      teachingContent: [],
+      assessmentDescriptions: [],
+    },
+    sourceReference: { standalone: true },
+  };
+  const standaloneStatistics =
+    calculateQualityReportStatistics(standaloneSource);
+  const standaloneBaseline = buildDeterministicNarrative(
+    standaloneSource,
+    standaloneStatistics,
+  );
+  let publishedSyllabus: boolean | undefined;
+  const result = await executeQualityReportNarrative(
+    provider((raw) => {
+      publishedSyllabus = (raw as QualityReportAIInput).dataAvailability
+        .publishedSyllabus;
+      return {
+        gradeAnalysis:
+          "本班总评平均分为80分，整体成绩处于及格线以上。教师可结合实际作答，检查基础题与综合题的完成情况，安排有针对性的讲评和练习。",
+        outcomeAnalysis: "当前没有目标达成数据，具体表现仍需补充评价资料。",
+        outcomeDetails: [],
+        studentEvaluation: "本次未纳入问卷数据。",
+        courseSummary:
+          "1. 教学内容与授课方式对课程目标的支撑，还需结合实际授课记录核实。2. 考核项目与课程目标已有对应关系，评分标准待教师结合细则核实。3. 课程目标达成情况尚缺完整数据，不能作出达成结论。4. 学生评价问卷未提供，暂不能比较课程目标达成与学生自评。",
+        improvementMeasures:
+          "1. 结合具体作答整理典型错误，安排集中讲评并让学生独立订正。2. 围绕课程目标设计基础到综合的递进练习，观察学生完成情况。3. 针对练习中的共性问题提供答疑，并及时调整下一次讲解重点。",
+      };
+    }),
+    standaloneSource,
+    standaloneStatistics,
+    standaloneBaseline,
+  );
+  assert.equal(publishedSyllabus, false);
+  assert.equal(result.fallbackUsed, false);
+});
+
 test("报告 AI 连续三次输出无效时保留确定性基础报告", async () => {
   let attempts = 0;
   const result = await executeQualityReportNarrative(
@@ -193,6 +244,7 @@ test(
       assert.match(messages, /学生普遍认为课程的基本概念/u);
       assert.match(messages, /范文仅用于文风参照/u);
       assert.match(messages, /主题标签和提及次数不能证明褒贬/u);
+      assert.match(messages, /目标要求—可用证据—教学判断—后续安排/u);
     } finally {
       globalThis.fetch = originalFetch;
     }

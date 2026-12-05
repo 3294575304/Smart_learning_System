@@ -281,10 +281,17 @@ enum AssessmentComponentType {
 }
 
 enum GradeSourceType {
+  PLATFORM_DATA
   PLATFORM_ASSIGNMENT
   ATTENDANCE
   MANUAL
   TEMPLATE_IMPORT
+}
+
+enum PlatformDataMode {
+  ASSIGNMENT
+  ATTENDANCE
+  BOTH
 }
 
 enum GradeValueStatus {
@@ -1551,6 +1558,7 @@ model PublishedAssessmentComponent {
   fullScore                      Decimal                 @db.Decimal(8, 2)
   weight                         Decimal                 @db.Decimal(7, 4)
   sourceType                     GradeSourceType
+  platformDataMode               PlatformDataMode?
   sortOrder                      Int
   enabled                        Boolean                 @default(true)
   sourceJson                     Json

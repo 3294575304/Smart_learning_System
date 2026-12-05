@@ -625,7 +625,7 @@ export function QuestionFileImport({
               {!isAdmin ? (
                 <div>
                   <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                    目标归属课程（可选 · 用于直接勾选课程目标 O1/O2）
+                    目标归属课程
                   </label>
                   <select
                     value={objectiveCourseId}

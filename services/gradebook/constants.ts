@@ -55,3 +55,7 @@ export const GRADE_TEMPLATE_HEADERS = [
   "等级成绩类型(文本)",
   "备注(文本)",
 ] as const;
+
+export function externalComponentSourceKey(componentId: string) {
+  return "component:" + componentId + ":external-import";
+}

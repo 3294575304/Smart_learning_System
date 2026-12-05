@@ -1,5 +1,8 @@
 /** Topic checks are review aids, not a claim that the narrative is factually correct. */
-export function courseSummaryCoverage(text: string) {
+export function courseSummaryCoverage(
+  text: string,
+  { hasSyllabus = true }: { hasSyllabus?: boolean } = {},
+) {
   return [
     {
       label: "教学内容、授课方式与目标支撑",
@@ -12,7 +15,7 @@ export function courseSummaryCoverage(text: string) {
       label: "考核与大纲、目标及评分标准",
       covered:
         /考核|考试/u.test(text) &&
-        /大纲/u.test(text) &&
+        (!hasSyllabus || /大纲/u.test(text)) &&
         /评分|评价标准/u.test(text) &&
         /目标/u.test(text),
     },

@@ -56,10 +56,9 @@ interface Workspace {
 }
 
 const SOURCE_OPTIONS = [
+  ["PLATFORM_DATA", "平台数据"],
   ["PLATFORM_ASSIGNMENT", "平台作业"],
-  ["ATTENDANCE", "考勤"],
   ["MANUAL", "人工录入"],
-  ["TEMPLATE_IMPORT", "模板导入"],
 ] as const;
 
 function numberOrNull(value: string): number | null {
@@ -106,12 +105,48 @@ export function AssessmentSchemeWorkspace({
       return;
     }
     setWorkspace(result.data);
-    setStructure(
-      result.data.draft?.structure
-        ? structuredClone(result.data.draft.structure)
-        : null,
-    );
-    setDirty(false);
+    const nextStructure = result.data.draft?.structure
+      ? structuredClone(result.data.draft.structure)
+      : null;
+    let normalizedLegacySources = false;
+    nextStructure?.components.forEach((component) => {
+      if (
+        (component.type === "REGULAR_PERFORMANCE" &&
+          ["PLATFORM_ASSIGNMENT", "ATTENDANCE", "TEMPLATE_IMPORT"].includes(
+            component.sourceType ?? "",
+          )) ||
+        (component.type !== "REGULAR_PERFORMANCE" &&
+          ["PLATFORM_DATA", "ATTENDANCE", "TEMPLATE_IMPORT"].includes(
+            component.sourceType ?? "",
+          ))
+      ) {
+        component.sourceType = null;
+        component.platformDataMode = null;
+        component.assignmentAggregationConfirmed = false;
+        normalizedLegacySources = true;
+      }
+      const requiresEqualWeightConfirmation =
+        component.sourceType === "PLATFORM_ASSIGNMENT" &&
+        ["COURSE_ASSIGNMENT", "COURSE_EXPERIMENT"].includes(component.type);
+      if (
+        component.assignmentAggregationConfirmed !==
+        requiresEqualWeightConfirmation
+      ) {
+        component.assignmentAggregationConfirmed =
+          requiresEqualWeightConfirmation;
+        normalizedLegacySources = true;
+      }
+      if (
+        (component.type !== "REGULAR_PERFORMANCE" ||
+          component.sourceType !== "PLATFORM_DATA") &&
+        component.platformDataMode != null
+      ) {
+        component.platformDataMode = null;
+        normalizedLegacySources = true;
+      }
+    });
+    setStructure(nextStructure);
+    setDirty(normalizedLegacySources);
   }, [courseId]);
 
   useEffect(() => {
@@ -234,6 +269,16 @@ export function AssessmentSchemeWorkspace({
 
   async function executePublish() {
     if (!workspace?.draft || !structure || !readiness?.ready) return;
+    if (
+      workspace.draft.sourcePublishedSyllabusStructureId !==
+      workspace.currentPublishedSyllabusStructureId
+    ) {
+      setPublishDialogOpen(false);
+      setError(
+        "当前考核草稿引用的是旧版教学大纲，不能发布。请先点击“从正式大纲重新生成”，核对新草稿后再发布。",
+      );
+      return;
+    }
     const latestReview = workspace.reviews[0] ?? null;
     const needsSaveFirst = dirty || !latestReview;
 
@@ -281,8 +326,8 @@ export function AssessmentSchemeWorkspace({
     setSubmitting(false);
     setPublishDialogOpen(false);
     if (!published.success) {
-      setError(published.error);
       await load();
+      setError(published.error);
       return;
     }
     setMessage("正式考核方案已发布。");
@@ -320,6 +365,11 @@ export function AssessmentSchemeWorkspace({
   const latestReview = workspace.reviews[0] ?? null;
   const hasPublishedSyllabus = Boolean(
     workspace.currentPublishedSyllabusStructureId,
+  );
+  const draftSourceOutdated = Boolean(
+    workspace.draft &&
+    workspace.draft.sourcePublishedSyllabusStructureId !==
+      workspace.currentPublishedSyllabusStructureId,
   );
   const needsSaveBeforePublish = dirty || !latestReview;
   const isSharedDraftReady = Boolean(
@@ -405,7 +455,10 @@ export function AssessmentSchemeWorkspace({
             {workspace.current?.isSourceOutdated ? (
               <p className="mt-1 flex items-center gap-1.5 text-xs font-medium text-amber-800">
                 <AlertCircle className="size-3.5 shrink-0" />
-                正式教学大纲已更新，请重新生成草稿并核对发布新版考核方案。
+                正式教学大纲已更新
+                {draftSourceOutdated
+                  ? "；当前草稿仍引用旧版，直接发布会被拦截。请先点击“从正式大纲重新生成”并核对新草稿。"
+                  : "，请核对并发布基于新版大纲的考核方案。"}
               </p>
             ) : null}
           </div>
@@ -570,7 +623,6 @@ export function AssessmentSchemeWorkspace({
                                 outcomeIndex
                               ]!.attainmentThreshold =
                                 thresholdRatioToPercent(example);
-                              draft.thresholdConfirmed = false;
                             });
                           })
                         }
@@ -578,7 +630,6 @@ export function AssessmentSchemeWorkspace({
                           mutateStructure((draft) => {
                             draft.outcomes[outcomeIndex]!.attainmentThreshold =
                               thresholdRatioToPercent(event.target.value);
-                            draft.thresholdConfirmed = false;
                           });
                         }}
                       />
@@ -608,71 +659,6 @@ export function AssessmentSchemeWorkspace({
                 );
               })}
             </div>
-          </div>
-
-          <div
-            className={`relative scroll-mt-24 rounded-[10px] border border-sky-200/80 bg-sky-50/50 p-4 pr-12 text-sm transition-shadow ${
-              highlightedTargetId === "assessment-threshold-confirm"
-                ? "ring-2 ring-amber-400"
-                : ""
-            }`}
-            id="assessment-threshold-confirm"
-          >
-            <span
-              aria-label={
-                structure.thresholdConfirmed === true
-                  ? "计算方式已确认"
-                  : "计算方式未确认"
-              }
-              className="absolute top-1/2 right-4 -translate-y-1/2"
-              title={
-                structure.thresholdConfirmed === true
-                  ? "计算方式已确认"
-                  : "计算方式未确认"
-              }
-            >
-              {structure.thresholdConfirmed === true ? (
-                <CheckCircle2
-                  aria-hidden="true"
-                  className="size-4 text-emerald-700"
-                />
-              ) : (
-                <AlertCircle
-                  aria-hidden="true"
-                  className="size-4 text-red-700"
-                />
-              )}
-            </span>
-            <p className="font-semibold text-slate-900">
-              计算方式说明（
-              {structure.calculationMethod === "FORWARD_DECOMPOSITION"
-                ? "正向分解法"
-                : "逆向矩阵法"}
-              ）
-            </p>
-            <p className="mt-1 text-xs leading-5 text-slate-600">
-              课程目标达成度 = 目标实际得分 ÷ 目标可得满分；每个考核项目满分默认
-              100 分，总评按项目权重加权计算。
-              {structure.calculationMethod === "FORWARD_DECOMPOSITION"
-                ? "正向分解模式下，每个最小计分项均须单独人工录入成绩。"
-                : "逆向矩阵模式下，每个启用考核项目内的课程目标分配比例合计须为 100%。"}
-            </p>
-            <label className="mt-3 flex cursor-pointer items-center gap-2.5 text-sm font-medium text-slate-800">
-              <input
-                checked={structure.thresholdConfirmed === true}
-                className="size-4 rounded border-slate-300 text-sky-700"
-                onChange={(event) => {
-                  mutateStructure((draft) => {
-                    draft.thresholdConfirmed = event.target.checked;
-                  });
-                }}
-                type="checkbox"
-              />
-              <span>
-                我已对照教学大纲核对计分分值、计算方法及各课程目标的达成线（默认
-                60%）
-              </span>
-            </label>
           </div>
 
           <div className="space-y-3.5" id="assessment-components-section">
@@ -840,26 +826,86 @@ export function AssessmentSchemeWorkspace({
                           value={component.sourceType ?? ""}
                           onChange={(event) => {
                             mutateStructure((draft) => {
+                              const sourceType = event.target.value || null;
                               draft.components[componentIndex]!.sourceType =
-                                (event.target.value ||
-                                  null) as typeof component.sourceType;
+                                sourceType as typeof component.sourceType;
                               draft.components[
                                 componentIndex
-                              ]!.assignmentAggregationConfirmed = false;
+                              ]!.platformDataMode = null;
+                              draft.components[
+                                componentIndex
+                              ]!.assignmentAggregationConfirmed =
+                                sourceType === "PLATFORM_ASSIGNMENT" &&
+                                [
+                                  "COURSE_ASSIGNMENT",
+                                  "COURSE_EXPERIMENT",
+                                ].includes(component.type);
                             });
                           }}
                         >
-                          <option value="">请选择成绩来源</option>
-                          {SOURCE_OPTIONS.filter(
-                            ([value]) =>
-                              structure.calculationMethod !==
-                                "FORWARD_DECOMPOSITION" || value === "MANUAL",
-                          ).map(([value, label]) => (
+                          <option disabled value="">
+                            请选择成绩来源
+                          </option>
+                          {component.sourceType === "PLATFORM_ASSIGNMENT" &&
+                          component.type === "REGULAR_PERFORMANCE" ? (
+                            <option disabled value="PLATFORM_ASSIGNMENT">
+                              平台作业（旧配置，请改为平台数据）
+                            </option>
+                          ) : null}
+                          {component.sourceType === "TEMPLATE_IMPORT" ? (
+                            <option disabled value="TEMPLATE_IMPORT">
+                              模板导入（旧配置，请重新选择）
+                            </option>
+                          ) : null}
+                          {component.sourceType === "ATTENDANCE" ? (
+                            <option disabled value="ATTENDANCE">
+                              考勤（旧配置，请改为平台数据）
+                            </option>
+                          ) : null}
+                          {SOURCE_OPTIONS.filter(([value]) => {
+                            if (
+                              structure.calculationMethod ===
+                                "FORWARD_DECOMPOSITION" &&
+                              value !== "MANUAL"
+                            )
+                              return false;
+                            if (component.type === "REGULAR_PERFORMANCE")
+                              return (
+                                value === "PLATFORM_DATA" || value === "MANUAL"
+                              );
+                            return (
+                              value === "PLATFORM_ASSIGNMENT" ||
+                              value === "MANUAL"
+                            );
+                          }).map(([value, label]) => (
                             <option key={value} value={value}>
                               {label}
                             </option>
                           ))}
                         </select>
+                        {component.sourceType === "PLATFORM_DATA" &&
+                        component.type === "REGULAR_PERFORMANCE" ? (
+                          <select
+                            aria-label="平台数据具体内容"
+                            className="border-input w-44 rounded-[8px] border bg-white px-3 py-2 text-sm text-slate-900"
+                            value={component.platformDataMode ?? ""}
+                            onChange={(event) => {
+                              mutateStructure((draft) => {
+                                draft.components[
+                                  componentIndex
+                                ]!.platformDataMode = event.target.value as
+                                  "ASSIGNMENT" | "ATTENDANCE" | "BOTH";
+                              });
+                            }}
+                          >
+                            <option disabled value="">
+                              选择平台数据内容
+                            </option>
+                            <option value="ASSIGNMENT">作业</option>
+                            <option value="ATTENDANCE">考勤</option>
+                            <option value="BOTH">作业 + 考勤</option>
+                          </select>
+                        ) : null}
                         <span
                           aria-label={
                             component.sourceType
@@ -888,32 +934,16 @@ export function AssessmentSchemeWorkspace({
                       </span>
                     </label>
 
-                    {component.sourceType === "PLATFORM_ASSIGNMENT" &&
-                    [
-                      "REGULAR_PERFORMANCE",
-                      "COURSE_ASSIGNMENT",
-                      "COURSE_EXPERIMENT",
-                    ].includes(component.type) ? (
-                      <label className="flex items-start gap-2 rounded-[8px] border border-sky-100 bg-sky-50/50 p-2.5 text-xs text-slate-700 md:col-span-2">
-                        <input
-                          checked={
-                            component.assignmentAggregationConfirmed ?? false
-                          }
-                          className="mt-0.5 size-4 rounded border-slate-300 text-sky-700"
-                          onChange={(event) => {
-                            mutateStructure((draft) => {
-                              draft.components[
-                                componentIndex
-                              ]!.assignmentAggregationConfirmed =
-                                event.target.checked;
-                            });
-                          }}
-                          type="checkbox"
-                        />
-                        <span>
-                          经核对大纲，此项目完全由对应类别作业构成，各作业换算百分制后等权平均（含出勤等混合构成时请勿勾选）。
-                        </span>
-                      </label>
+                    {component.sourceType === "PLATFORM_DATA" ? (
+                      <p className="mt-2 text-xs text-slate-500 md:col-span-2">
+                        {component.platformDataMode === "ASSIGNMENT"
+                          ? "发布并按此方案建立班级台账后，可同步对应类别的已公布平台作业成绩。"
+                          : component.platformDataMode === "ATTENDANCE"
+                            ? "发布并按此方案建立班级台账后，可按出勤规则汇总已结束的考勤场次。"
+                            : component.platformDataMode === "BOTH"
+                              ? "发布并按此方案建立班级台账后，可同时汇总平台作业成绩与考勤出勤率，两类数据按等权计算。"
+                              : "请选择平台数据具体内容。"}
+                      </p>
                     ) : null}
                   </div>
 
@@ -1083,12 +1113,21 @@ export function AssessmentSchemeWorkspace({
             </button>
             <button
               className="inline-flex items-center gap-1.5 rounded-[8px] bg-sky-700 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-sky-800 disabled:opacity-50"
-              disabled={submitting}
+              disabled={submitting || draftSourceOutdated}
+              title={
+                draftSourceOutdated
+                  ? "请先从当前正式教学大纲重新生成草稿"
+                  : undefined
+              }
               onClick={() => setPublishDialogOpen(true)}
               type="button"
             >
               <Send className="size-4" />
-              {needsSaveBeforePublish ? "保存并发布正式方案" : "发布正式方案"}
+              {draftSourceOutdated
+                ? "请先重新生成草稿"
+                : needsSaveBeforePublish
+                  ? "保存并发布正式方案"
+                  : "发布正式方案"}
             </button>
           </div>
         </div>
@@ -1119,18 +1158,20 @@ export function AssessmentSchemeWorkspace({
         confirmLabel={
           needsSaveBeforePublish ? "确认已审核，保存并发布" : "确认发布"
         }
-        hideConfirm={!readiness?.ready}
-        flushBody={!readiness?.ready}
+        hideConfirm={!readiness?.ready || draftSourceOutdated}
+        flushBody={!readiness?.ready || draftSourceOutdated}
         onCancel={() => setPublishDialogOpen(false)}
         onConfirm={() => void executePublish()}
         open={publishDialogOpen}
-        compactIcon={!readiness?.ready}
+        compactIcon={!readiness?.ready || draftSourceOutdated}
         title={
-          !readiness?.ready
-            ? "发布前还需完善以下内容"
-            : needsSaveBeforePublish
-              ? "确认已完成审核并发布考核方案？"
-              : "确认发布考核方案？"
+          draftSourceOutdated
+            ? "请从当前正式教学大纲重新生成草稿"
+            : !readiness?.ready
+              ? "发布前还需完善以下内容"
+              : needsSaveBeforePublish
+                ? "确认已完成审核并发布考核方案？"
+                : "确认发布考核方案？"
         }
         tone={
           !readiness?.ready
@@ -1179,16 +1220,17 @@ export function AssessmentSchemeWorkspace({
       </ConfirmDialog>
 
       <CourseSetupCompletionToast
-        description="考核权重与评分标准已正式生效，可供成绩台账自动汇总。接下来可完成最后一步「知识图谱」，或直接进入成绩台账。"
+        description="新方案已发布。已有班级台账保留原版本；进入成绩台账后，请在对应班级点击“按新方案建立”，即可按方案设置同步平台数据。"
         onClose={() => setPublishToastOpen(false)}
         open={publishToastOpen}
         primaryAction={{
           label: "下一步：生成知识图谱",
           href: `/teacher/courses/${courseId}/knowledge-graph`,
         }}
+        primaryActionFirst
         progressPercent={75}
         secondaryAction={{
-          label: "进入成绩台账",
+          label: "为班级建立新版台账",
           href: `/teacher/courses/${courseId}/gradebook`,
         }}
         stepLabel="3 / 4"

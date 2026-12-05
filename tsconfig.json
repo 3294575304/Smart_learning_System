@@ -31,7 +31,12 @@
   "include": [
     "**/*.ts",
     "**/*.tsx",
+    ".data/next-development/types/**/*.ts",
+    ".data/next-development/types/**/*.ts",
     ".data/next-verify-exams-1117/types/**/*.ts",
+    ".next/gradebook-display/types/**/*.ts",
+    ".next/gradebook-rounded/types/**/*.ts",
+    ".next/gradebook-score-only/types/**/*.ts",
     ".next/types/**/*.ts",
     "next-env.d.ts",
     ".data/next-development/types/**/*.ts"

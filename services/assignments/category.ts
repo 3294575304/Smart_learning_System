@@ -21,14 +21,21 @@ export function assignmentSyncIssue(
     sourceType: string;
     enabled: boolean;
     assignmentAggregationConfirmed: boolean;
+    platformDataMode?: string | null;
   },
 ) {
   if (component.type !== ASSIGNMENT_COMPONENT_TYPES[category])
     return "作业类别与考核项目不匹配；旧台账关联保留，请先核对分类与原台账。";
   if (
+    component.sourceType === "PLATFORM_DATA" &&
+    !["ASSIGNMENT", "BOTH"].includes(component.platformDataMode ?? "")
+  )
+    return "当前平时成绩来源未包含平台作业。";
+  if (
     !component.enabled ||
-    component.sourceType !== "PLATFORM_ASSIGNMENT" ||
-    !component.assignmentAggregationConfirmed
+    (component.sourceType !== "PLATFORM_DATA" &&
+      (component.sourceType !== "PLATFORM_ASSIGNMENT" ||
+        !component.assignmentAggregationConfirmed))
   )
     return "请先在正式考核方案中确认：此项目完全使用对应类别作业的百分制等权平均。含出勤等混合构成时不得勾选，需先明确拆分规则。";
   return null;

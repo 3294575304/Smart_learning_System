@@ -644,6 +644,33 @@ export function CourseGradebooksWorkspace({
                                   下载成绩单
                                 </a>
                               ) : null}
+                              {book.currentPublication?.id ? (
+                                <Link
+                                  className="tt-btn-line"
+                                  href={withTeacherReturnOrigin(
+                                    base +
+                                      "/quality-report?" +
+                                      new URLSearchParams({
+                                        classroomId: book.classroom.id,
+                                        gradebookId: book.id,
+                                        publicationId:
+                                          book.currentPublication.id,
+                                      }),
+                                    {
+                                      type: "course-subpage",
+                                      courseId,
+                                      subpage: "gradebook",
+                                      classroomId: book.classroom.id,
+                                    },
+                                  )}
+                                >
+                                  生成教学质量报告
+                                </Link>
+                              ) : !book.currentPublication ? (
+                                <span className="text-xs text-slate-500">
+                                  发布后可生成报告
+                                </span>
+                              ) : null}
                               <Link
                                 className="tt-btn-line"
                                 href={withClassroomQuery(

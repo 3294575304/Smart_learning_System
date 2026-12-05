@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { findMissingComponentStudents } from "@/services/gradebook/grade-import-service";
 import { readFile } from "node:fs/promises";
 
 import { GradebookOperationError } from "@/services/gradebook/errors";
@@ -242,4 +243,30 @@ test("系统模板的空白单元格不会吞掉下一列的计算公式", async
     firstDataRow.cells.find(({ columnName }) => columnName === "H")?.value,
     "",
   );
+});
+
+test("切换分项来源要求 97 名在读学生都有有效分项成绩", () => {
+  const roster = Array.from({ length: 97 }, (_, i) => ({
+    studentId: String(i),
+    studentNo: String(i).padStart(5, "0"),
+    studentName: "学生 " + i,
+  }));
+  const component = {
+    componentId: "practice",
+    name: "平时表现",
+    score: "0",
+    status: "SCORED" as const,
+  };
+  const rows = roster.map(({ studentId }) => ({
+    matchedStudentId: studentId,
+    components: [component],
+  }));
+  assert.deepEqual(findMissingComponentStudents(roster, rows.slice(0, 96)), [
+    {
+      name: "平时表现",
+      missing: [{ studentNo: "00096", studentName: "学生 96" }],
+    },
+  ]);
+  assert.deepEqual(findMissingComponentStudents(roster, rows), []);
+  assert.deepEqual(findMissingComponentStudents(roster, []), []);
 });

@@ -511,8 +511,17 @@ paragraph = summary_cell.add_paragraph()
 format_paragraph(paragraph, before=4, line=1.35, keep_next=True)
 add_text(paragraph, "2.持续改进措施：", bold=True)
 add_multiline_text(summary_cell, narrative["improvementMeasures"])
-survey_title = source.get("survey", {}).get("title") if source.get("survey") else course["name"]
-set_cell(evaluation.cell(7, 0), f"附件3.1  《{survey_title}》学生调查问卷\n……", size=10.5)
+survey = source.get("survey")
+if survey:
+    set_cell(evaluation.cell(7, 0), f"附件3.1  《{survey['title']}》学生调查问卷\n……", size=10.5)
+else:
+    # 未上传问卷时不能沿用课程名伪造一份问卷附件，必须显式标注未纳入。
+    paragraph = clear_cell(evaluation.cell(7, 0))
+    format_paragraph(paragraph, line=1.2, keep_next=True)
+    add_text(paragraph, "附件3.1  学生调查问卷：本次未纳入问卷数据。", bold=True)
+    paragraph = evaluation.cell(7, 0).add_paragraph()
+    format_paragraph(paragraph, line=1.2)
+    add_text(paragraph, "本报告未上传问卷汇总，不含学生调查问卷附件、学生自评统计与主客观对照结果。", size=10)
 for paragraph in evaluation.cell(6, 0).paragraphs:
     paragraph.paragraph_format.keep_with_next = True
 dont_split(evaluation.rows[6])

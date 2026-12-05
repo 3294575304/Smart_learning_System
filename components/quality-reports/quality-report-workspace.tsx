@@ -48,6 +48,11 @@ import {
 interface GradebookOption {
   id: string;
   classroom: { id: string; name: string };
+  scheme: { versionNumber: number; publishedSyllabusVersion: number | null };
+  syllabusDefaults: Omit<
+    Workspace["metadataDefaults"],
+    "publishedSyllabusVersion"
+  >;
   currentPublication: {
     id: string;
     versionNumber: number;
@@ -148,6 +153,12 @@ interface QualityAudit {
   issues: QualityAuditIssue[];
 }
 
+const qualityAuditSeverity = {
+  ERROR: { order: 0, label: "严重", color: "bg-red-50 text-red-700" },
+  WARNING: { order: 1, label: "待完善", color: "bg-amber-50 text-amber-800" },
+  INFO: { order: 2, label: "提示", color: "bg-sky-50 text-sky-800" },
+} as const;
+
 interface ReportMetadata {
   courseNature: string;
   credits: string;
@@ -241,6 +252,13 @@ export function ReviewEditor({
 }) {
   const initial = narrativeValue(report.narrativeSnapshotJson);
   const qualityAudit = qualityAuditValue(report.narrativeSnapshotJson);
+  const auditIssues = qualityAudit
+    ? [...qualityAudit.issues].sort(
+        (left, right) =>
+          qualityAuditSeverity[left.severity].order -
+          qualityAuditSeverity[right.severity].order,
+      )
+    : [];
   const [draft, setDraft] = useState<Narrative | null>(initial);
   const [reviewComment, setReviewComment] = useState("");
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -293,50 +311,36 @@ export function ReviewEditor({
     { key: "improvementMeasures", label: "持续改进措施" },
   ];
   return (
-    <div className="@container mt-4 min-w-0 space-y-5 rounded-lg border border-amber-200 bg-amber-50/40 p-3 sm:p-5">
-      <p className="font-medium">AI 分析初稿 · 待教师人工审核</p>
-      {qualityAudit ? (
-        <div
-          id={`quality-report-audit-${report.id}`}
-          className={`rounded-lg border p-4 ${qualityAudit.status === "INCOMPLETE" ? "border-red-300 bg-red-50" : qualityAudit.status === "NEEDS_REVIEW" ? "border-amber-300 bg-amber-50" : "border-emerald-300 bg-emerald-50"}`}
-        >
-          <p className="font-medium">AI 初稿自动完整性审查</p>
-          <p className="mt-1 text-xs text-slate-600">
-            {qualityAudit.status === "READY"
-              ? qualityAudit.issues.length
-                ? `未发现阻断问题，有 ${qualityAudit.issues.length} 项提示，仍需教师核对。`
-                : "未发现问题，仍需教师核对。"
-              : `发现 ${qualityAudit.counts.errors} 项严重缺口、${qualityAudit.counts.warnings} 项待完善和 ${qualityAudit.counts.info} 项提示。`}
-          </p>
-          {qualityAudit.issues.length ? (
-            <ul className="mt-3 space-y-2">
-              {qualityAudit.issues.map((auditIssue) => (
+    <div className="mt-5 min-w-0 space-y-6 border-t border-slate-200 pt-5">
+      <h3 className="text-base font-semibold text-slate-900">AI 分析初稿</h3>
+      {auditIssues?.length ? (
+        <section aria-label="初稿完整性审查">
+          <ul className="divide-y divide-slate-200 border-y border-slate-200">
+            {auditIssues.map((issue) => {
+              const { label, color } = qualityAuditSeverity[issue.severity];
+              return (
                 <li
-                  className="rounded-md border bg-white p-3 text-sm"
-                  key={auditIssue.code}
+                  className="grid grid-cols-[4rem_minmax(0,1fr)] items-center gap-3 py-3 text-sm"
+                  key={issue.code}
                 >
-                  <p className="font-medium">
-                    {auditIssue.severity === "ERROR"
-                      ? "严重"
-                      : auditIssue.severity === "WARNING"
-                        ? "待完善"
-                        : "提示"}
-                    · {auditIssue.title}
-                  </p>
-                  <p className="mt-1 text-slate-600">{auditIssue.message}</p>
-                  <p className="mt-1 text-xs text-blue-800">
-                    建议操作：{auditIssue.action}
-                  </p>
+                  <span
+                    className={`justify-self-center rounded-full px-2.5 py-1 text-center text-xs font-semibold whitespace-nowrap ${color}`}
+                  >
+                    {label}
+                  </span>
+                  <div className="min-w-0 space-y-1">
+                    <p className="font-medium text-slate-900">{issue.title}</p>
+                    <p className="text-slate-700">{issue.message}</p>
+                    <p className="text-xs leading-5 text-slate-600">
+                      建议操作 {issue.action}
+                    </p>
+                  </div>
                 </li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
-      ) : (
-        <p className="rounded-md bg-sky-100/70 p-3 text-xs text-slate-700">
-          该报告生成于自动完整性审查上线前；建议重新生成新版本以获得缺失数据提示。
-        </p>
-      )}
+              );
+            })}
+          </ul>
+        </section>
+      ) : null}
       <div
         className={`grid min-w-0 items-start gap-4 ${columns ? "@min-[40rem]:grid-cols-2" : ""}`}
       >
@@ -500,11 +504,13 @@ export function QualityReportWorkspace({
   courseId,
   classroomId,
   initialGradebookId,
+  initialPublicationId,
   focusedReportId,
 }: {
   courseId: string;
   classroomId?: string;
   initialGradebookId?: string;
+  initialPublicationId?: string;
   focusedReportId?: string;
 }) {
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
@@ -574,7 +580,11 @@ export function QualityReportWorkspace({
       !classroomId && report && !report.classroom?.id
         ? "ALL"
         : resolveInitialActiveClassroom(
-            classroomId ?? report?.classroom?.id ?? undefined,
+            classroomId ??
+              data.gradebooks.find(({ id }) => id === initialGradebookId)
+                ?.classroom.id ??
+              report?.classroom?.id ??
+              undefined,
             initialGradebookId,
             overviews,
           );
@@ -583,21 +593,23 @@ export function QualityReportWorkspace({
     const matchedOverview = overviews.find(
       (item) => item.classroomId === resolvedScope,
     );
+    const selectedId =
+      initialGradebookId ??
+      resolveClassroomPublishedGradebookId(resolvedScope, data.gradebooks);
+    const defaults =
+      data.gradebooks.find(({ id }) => id === selectedId)?.syllabusDefaults ??
+      data.metadataDefaults;
     setMetadata(
       (current) =>
         current ?? {
-          courseNature: data.metadataDefaults.courseNature,
-          credits: data.metadataDefaults.credits
-            ? String(data.metadataDefaults.credits)
-            : "",
+          courseNature: defaults.courseNature,
+          credits: defaults.credits ? String(defaults.credits) : "",
           majorClass:
-            matchedOverview?.classroomName ||
-            data.metadataDefaults.majorClass ||
-            "",
-          college: data.metadataDefaults.college,
-          major: data.metadataDefaults.major,
-          teachingMethodDetails: data.metadataDefaults.teachingMethodDetails,
-          scoringCriteria: data.metadataDefaults.scoringCriteria,
+            matchedOverview?.classroomName || defaults.majorClass || "",
+          college: defaults.college,
+          major: defaults.major,
+          teachingMethodDetails: defaults.teachingMethodDetails,
+          scoringCriteria: defaults.scoringCriteria,
         },
     );
   }, [courseId, classroomId, initialGradebookId, focusedReportId]);
@@ -638,15 +650,44 @@ export function QualityReportWorkspace({
     [workspace],
   );
 
-  const activeOverview = useMemo(
-    () =>
-      overviews.find((item) => item.classroomId === activeClassroomId) ?? null,
-    [overviews, activeClassroomId],
+  const historicalGradebook = workspace?.gradebooks.find(
+    (item) =>
+      item.id === initialGradebookId && item.classroom.id === activeClassroomId,
   );
-
-  const gradebookId = resolveClassroomPublishedGradebookId(
-    activeClassroomId,
-    workspace?.gradebooks ?? [],
+  const activeOverview = useMemo(() => {
+    const overview =
+      overviews.find((item) => item.classroomId === activeClassroomId) ?? null;
+    if (!overview || !historicalGradebook) return overview;
+    const publication = historicalGradebook.currentPublication;
+    return {
+      ...overview,
+      gradebookId: historicalGradebook.id,
+      gradebookState: publication ? ("PUBLISHED" as const) : ("DRAFT" as const),
+      publishedVersion: publication?.versionNumber ?? null,
+      publishedAt: publication?.publishedAt ?? null,
+    };
+  }, [overviews, activeClassroomId, historicalGradebook]);
+  const gradebookId =
+    historicalGradebook?.id ??
+    resolveClassroomPublishedGradebookId(
+      activeClassroomId,
+      workspace?.gradebooks ?? [],
+    );
+  const boundGradebook = workspace?.gradebooks.find(
+    (item) => item.id === gradebookId,
+  );
+  const reportSyllabusVersion =
+    sourceType === "PLATFORM" && boundGradebook
+      ? boundGradebook.scheme.publishedSyllabusVersion
+      : (workspace?.metadataDefaults.publishedSyllabusVersion ?? null);
+  const reportGradeComposition =
+    sourceType === "PLATFORM" && boundGradebook
+      ? boundGradebook.syllabusDefaults.gradeComposition
+      : workspace?.metadataDefaults.gradeComposition;
+  const publicationChanged = Boolean(
+    historicalGradebook &&
+    initialPublicationId &&
+    historicalGradebook.currentPublication?.id !== initialPublicationId,
   );
 
   useEffect(() => {
@@ -679,12 +720,37 @@ export function QualityReportWorkspace({
     setSurveyHeaders([]);
     setSurveyError("");
     const nextClassroom = overviews.find((item) => item.classroomId === nextId);
-    if (nextClassroom)
-      setMetadata((current) =>
-        current
-          ? { ...current, majorClass: nextClassroom.classroomName }
-          : current,
+    if (nextClassroom) {
+      const nextBook =
+        workspace?.gradebooks.find(
+          (book) =>
+            book.classroom.id === nextId && book.id === initialGradebookId,
+        ) ??
+        workspace?.gradebooks.find(
+          (book) => book.classroom.id === nextId && book.currentPublication,
+        );
+      const defaults =
+        sourceType === "PLATFORM"
+          ? nextBook?.syllabusDefaults
+          : workspace?.metadataDefaults;
+      setMetadata(
+        (current) =>
+          current && {
+            ...current,
+            ...(defaults
+              ? {
+                  courseNature: defaults.courseNature,
+                  credits: defaults.credits ? String(defaults.credits) : "",
+                  college: defaults.college,
+                  major: defaults.major,
+                  teachingMethodDetails: defaults.teachingMethodDetails,
+                  scoringCriteria: defaults.scoringCriteria,
+                }
+              : {}),
+            majorClass: nextClassroom.classroomName,
+          },
       );
+    }
   }
   const [surveyMode, setSurveyMode] = useState<"NONE" | "PLATFORM" | "UPLOAD">(
     "NONE",
@@ -745,6 +811,8 @@ export function QualityReportWorkspace({
       if (surveyMode === "PLATFORM" && !values.get("surveyId"))
         throw new Error("请选择平台问卷。");
       if (sourceType === "UPLOAD" && !file) throw new Error("请选择成绩文件");
+      if (sourceType === "PLATFORM" && publicationChanged)
+        throw new Error("正式成绩版本已更新，请重新从历史台账进入。");
       const selected = workspace?.gradebooks.find(
         (item) => item.id === gradebookId,
       );
@@ -775,7 +843,10 @@ export function QualityReportWorkspace({
         ...(sourceType === "PLATFORM"
           ? {
               gradebookId,
-              expectedPublicationId: selected?.currentPublication?.id,
+              expectedPublicationId:
+                historicalGradebook && initialPublicationId
+                  ? initialPublicationId
+                  : selected?.currentPublication?.id,
               outcomeAttainmentRunId: outcome?.id,
             }
           : { classroomId: activeOverview.classroomId }),
@@ -891,7 +962,9 @@ export function QualityReportWorkspace({
     [workspace?.gradebooks, gradebookId],
   );
   const canSubmitPlatform =
-    sourceType === "PLATFORM" && Boolean(activeGradebook);
+    sourceType === "PLATFORM" &&
+    Boolean(activeGradebook) &&
+    !publicationChanged;
   const canSubmit = sourceType === "UPLOAD" || canSubmitPlatform;
 
   if (!workspace && !error)
@@ -1262,10 +1335,10 @@ export function QualityReportWorkspace({
         ]}
         prerequisites={[
           {
-            label: workspace.metadataDefaults.publishedSyllabusVersion
-              ? `已发布正式教学大纲 v${workspace.metadataDefaults.publishedSyllabusVersion}`
+            label: reportSyllabusVersion
+              ? `已发布正式教学大纲 v${reportSyllabusVersion}`
               : "尚未发布正式教学大纲（建议先发布以自动带出课程目标）",
-            ready: Boolean(workspace.metadataDefaults.publishedSyllabusVersion),
+            ready: Boolean(reportSyllabusVersion),
             actionLabel: "去配置教学大纲",
             actionHref: `/teacher/courses/${courseId}/syllabus`,
           },
@@ -1312,9 +1385,7 @@ export function QualityReportWorkspace({
           {activeOverview ? (
             <ClassroomReadinessStrip
               overview={activeOverview}
-              publishedSyllabusVersion={
-                workspace.metadataDefaults.publishedSyllabusVersion
-              }
+              publishedSyllabusVersion={reportSyllabusVersion}
             />
           ) : null}
 
@@ -1432,13 +1503,23 @@ export function QualityReportWorkspace({
                       </div>
                     </div>
 
+                    {sourceType === "PLATFORM" && publicationChanged ? (
+                      <p role="alert" className="text-sm text-red-700">
+                        正式成绩版本已更新，请重新从历史台账进入。
+                      </p>
+                    ) : null}
                     {sourceType === "PLATFORM" ? (
                       activeGradebook ? (
                         <div className="flex flex-wrap items-center justify-between gap-3 rounded-[4px] border border-emerald-200 bg-emerald-50/60 px-3.5 py-3">
                           <div className="space-y-0.5">
                             <div className="flex items-center gap-1.5 text-sm font-semibold text-emerald-800">
                               <CheckCircle2 className="h-4 w-4 shrink-0" />
-                              {activeGradebook.classroom.name} · 正式成绩台账 v
+                              {activeGradebook.classroom.name} ·{" "}
+                              {reportSyllabusVersion
+                                ? "教学大纲 v" + reportSyllabusVersion
+                                : "大纲来源缺失"}{" "}
+                              · 考核方案 v{activeGradebook.scheme.versionNumber}{" "}
+                              · 正式成绩台账 v
                               {
                                 activeGradebook.currentPublication!
                                   .versionNumber
@@ -1730,16 +1811,16 @@ export function QualityReportWorkspace({
                     <summary className="cursor-pointer text-sm font-medium text-slate-700">
                       核对课程信息与考核方案{" "}
                       <span className="ml-2 text-xs font-normal text-slate-500">
-                        {workspace?.metadataDefaults.publishedSyllabusVersion
-                          ? `已读取正式大纲 v${workspace.metadataDefaults.publishedSyllabusVersion} · 点击查看或修改`
+                        {reportSyllabusVersion
+                          ? `已读取正式大纲 v${reportSyllabusVersion} · 点击查看或修改`
                           : "部分信息需要补充"}
                       </span>
                     </summary>
                     <div className="mt-4 space-y-4">
-                      {workspace?.metadataDefaults.gradeComposition && (
+                      {reportGradeComposition && (
                         <p className="rounded-lg bg-sky-50 p-3 text-sm text-sky-900">
                           <strong>大纲总评成绩构成：</strong>
-                          {workspace.metadataDefaults.gradeComposition}
+                          {reportGradeComposition}
                           <span className="mt-1 block text-xs text-sky-700">
                             总评权重与各考核方式中的课程目标占比分别计算；生成后固定保存本次大纲版本。
                           </span>
