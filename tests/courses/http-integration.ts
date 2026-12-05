@@ -564,7 +564,7 @@ async function main(): Promise<void> {
         id: string;
         result: {
           courseInfo: unknown;
-          objectives: unknown[];
+          objectives: Array<Record<string, unknown>>;
           chapters: unknown[];
           prerequisites: unknown[];
           keyTopics: unknown[];
@@ -584,13 +584,25 @@ async function main(): Promise<void> {
       (await requestJson(reviewPath, studentCookie, "PATCH", {})).status,
       403,
     );
+    const parsedStructure = parseState.data.current.result;
+    const objectiveCount = parsedStructure.objectives.length;
+    assert.ok(objectiveCount > 0);
+    const share = Math.floor(10_000 / objectiveCount);
+    const remainder = 10_000 % objectiveCount;
+    const reviewedStructure = {
+      ...parsedStructure,
+      objectives: parsedStructure.objectives.map((objective, index) => ({
+        ...objective,
+        overallAllocationRate: (share + (index < remainder ? 1 : 0)) / 100,
+      })),
+    };
     const reviewResponse = await requestJson(
       reviewPath,
       teacherCookie,
       "PATCH",
       {
         expectedRevisionNumber: 0,
-        structure: parseState.data.current.result,
+        structure: reviewedStructure,
       },
     );
     assert.equal(
@@ -607,7 +619,7 @@ async function main(): Promise<void> {
       (
         await requestJson(reviewPath, teacherCookie, "PATCH", {
           expectedRevisionNumber: 0,
-          structure: parseState.data.current.result,
+          structure: reviewedStructure,
         })
       ).status,
       409,
@@ -2004,6 +2016,9 @@ async function main(): Promise<void> {
       });
     }
     if (createdClassroomIds.length > 0) {
+      await prisma.classMembership.deleteMany({
+        where: { classroomId: { in: createdClassroomIds } },
+      });
       await prisma.studentIdentityClassroomAssignment.deleteMany({
         where: { classroomId: { in: createdClassroomIds } },
       });

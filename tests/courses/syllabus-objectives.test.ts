@@ -12,7 +12,7 @@ function syllabus(): SyllabusParseOutput {
       courseName: "Python",
       courseCode: "PY",
       description: null,
-      credits: null,
+      credits: 3,
       totalHours: 32,
       theoryHours: 20,
       practiceHours: 12,
@@ -108,8 +108,30 @@ test("教师总体比例可独立于考核映射，缺项和总和错误不能�
   });
   assert.equal(
     publishableSyllabusStructureSchema.safeParse(value).success,
+    false,
+  );
+});
+
+test("发布大纲要求学分和总学时，课程代码可留空", () => {
+  const value = syllabus();
+  value.courseInfo.courseCode = null;
+  assert.equal(
+    publishableSyllabusStructureSchema.safeParse(value).success,
     true,
   );
+  value.courseInfo.credits = null;
+  value.courseInfo.totalHours = null;
+  const result = publishableSyllabusStructureSchema.safeParse(value);
+  assert.equal(result.success, false);
+  if (!result.success) {
+    assert.deepEqual(
+      result.error.issues.map((issue) => issue.path),
+      [
+        ["courseInfo", "credits"],
+        ["courseInfo", "totalHours"],
+      ],
+    );
+  }
 });
 
 test("增删目标时映射和正向分解分值列必须完整对应", () => {

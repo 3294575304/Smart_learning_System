@@ -515,7 +515,7 @@ export function TeacherCourseList({
               title="没有匹配的课程"
             />
           ) : (
-            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            <div className="grid auto-rows-fr gap-3 md:grid-cols-2 xl:grid-cols-3">
               {visibleCourses.map((course) => (
                 <article
                   className="tt-course-card flex h-full min-w-0 flex-col rounded-xl border border-slate-200 bg-white transition-colors hover:border-sky-300"

@@ -177,7 +177,6 @@ export function ClassroomForm({
           >
             <span>
               关联课程
-              <FieldRequirement optional />
             </span>
           </label>
           <select
@@ -220,7 +219,6 @@ export function ClassroomForm({
         >
           <span>
             班级描述
-            <FieldRequirement optional />
           </span>
         </label>
         <textarea

@@ -406,13 +406,6 @@ const publishableSyllabusStructureBaseSchema =
         message: "课程名称不能为空",
       });
     }
-    if (!value.courseInfo.courseCode) {
-      context.addIssue({
-        code: "custom",
-        path: ["courseInfo", "courseCode"],
-        message: "课程代码不能为空",
-      });
-    }
     if (value.objectives.length === 0) {
       context.addIssue({
         code: "custom",
@@ -583,6 +576,21 @@ export const publishableSyllabusStructureSchema =
         path: ["objectives"],
         message: "每个课程目标都必须填写总体比例",
       });
+    }
+
+    const requiredNumberFields = [
+      ["credits", "学分"],
+      ["totalHours", "总学时"],
+    ] as const;
+
+    for (const [field, label] of requiredNumberFields) {
+      if (value.courseInfo[field] == null) {
+        context.addIssue({
+          code: "custom",
+          path: ["courseInfo", field],
+          message: `${label}不能为空`,
+        });
+      }
     }
   });
 

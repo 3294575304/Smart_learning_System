@@ -105,22 +105,6 @@ export function evaluateAssessmentSchemeReadiness(
         if (component.sourceType === null) {
           issues.push("请选择成绩来源");
         } else if (
-          component.sourceType === "PLATFORM_DATA" &&
-          !component.platformDataMode
-        ) {
-          issues.push("请选择平台数据内容");
-        } else if (
-          component.sourceType === "PLATFORM_DATA" &&
-          component.type !== "REGULAR_PERFORMANCE"
-        ) {
-          issues.push("平台数据组合仅用于平时表现项目");
-        } else if (
-          component.sourceType === "PLATFORM_ASSIGNMENT" &&
-          ["COURSE_ASSIGNMENT", "COURSE_EXPERIMENT"].includes(component.type) &&
-          component.assignmentAggregationConfirmed !== true
-        ) {
-          issues.push("平台作业项将按对应类别作业的百分制等权汇总");
-        } else if (
           structure.calculationMethod === "FORWARD_DECOMPOSITION" &&
           component.sourceType !== "MANUAL"
         ) {
@@ -151,6 +135,13 @@ export function evaluateAssessmentSchemeReadiness(
       };
     },
   );
+
+  if (structure.calculationMethod && structure.thresholdConfirmed !== true) {
+    blockingItems.push({
+      message: "请勾选确认计分方法与各课程目标达成线。",
+      targetId: "assessment-threshold-confirm",
+    });
+  }
 
   const blockingIssues = blockingItems.map((item) => item.message);
 

@@ -203,6 +203,17 @@ test("发布校验区分来源待确认并验证权重与目标比例", () => {
   confirmed.components.forEach((component) => {
     component.sourceType = GradeSourceType.MANUAL;
   });
+  const withoutThresholdConfirmation =
+    publishableAssessmentSchemeSchema.safeParse(confirmed);
+  assert.equal(withoutThresholdConfirmation.success, false);
+  if (!withoutThresholdConfirmation.success) {
+    assert.ok(
+      withoutThresholdConfirmation.error.issues.some(
+        (issue) => issue.path[0] === "thresholdConfirmed",
+      ),
+    );
+  }
+  confirmed.thresholdConfirmed = true;
   assert.equal(
     publishableAssessmentSchemeSchema.safeParse(confirmed).success,
     true,

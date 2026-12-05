@@ -1,11 +1,7 @@
 {
   "compilerOptions": {
     "target": "ES2017",
-    "lib": [
-      "dom",
-      "dom.iterable",
-      "esnext"
-    ],
+    "lib": ["dom", "dom.iterable", "esnext"],
     "allowJs": false,
     "skipLibCheck": true,
     "strict": true,
@@ -23,27 +19,16 @@
       }
     ],
     "paths": {
-      "@/*": [
-        "./*"
-      ]
+      "@/*": ["./*"]
     }
   },
   "include": [
     "**/*.ts",
     "**/*.tsx",
     ".data/next-development/types/**/*.ts",
-    ".data/next-development/types/**/*.ts",
-    ".data/next-verify-exams-1117/types/**/*.ts",
-    ".next/gradebook-display/types/**/*.ts",
-    ".next/gradebook-rounded/types/**/*.ts",
-    ".next/gradebook-score-only/types/**/*.ts",
     ".next/types/**/*.ts",
     "next-env.d.ts",
-    ".data/next-development/types/**/*.ts"
+    ".data/next-production/types/**/*.ts"
   ],
-  "exclude": [
-    "node_modules",
-    "tmp",
-    "scripts/preview-ui.ts"
-  ]
+  "exclude": ["node_modules", "tmp", "scripts/preview-ui.ts"]
 }

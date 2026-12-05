@@ -420,7 +420,6 @@ export function SurveyListWorkspace({
             <label className="space-y-1 text-sm md:col-span-2">
               <span className="font-medium text-slate-800">
                 说明
-                <FieldRequirement optional />
               </span>
               <textarea
                 className="min-h-20 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"

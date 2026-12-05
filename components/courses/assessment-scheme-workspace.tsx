@@ -623,6 +623,7 @@ export function AssessmentSchemeWorkspace({
                                 outcomeIndex
                               ]!.attainmentThreshold =
                                 thresholdRatioToPercent(example);
+                              draft.thresholdConfirmed = false;
                             });
                           })
                         }
@@ -630,6 +631,7 @@ export function AssessmentSchemeWorkspace({
                           mutateStructure((draft) => {
                             draft.outcomes[outcomeIndex]!.attainmentThreshold =
                               thresholdRatioToPercent(event.target.value);
+                            draft.thresholdConfirmed = false;
                           });
                         }}
                       />
@@ -659,6 +661,71 @@ export function AssessmentSchemeWorkspace({
                 );
               })}
             </div>
+          </div>
+
+          <div
+            className={`relative scroll-mt-24 rounded-[10px] border border-sky-200/80 bg-sky-50/50 p-4 pr-12 text-sm transition-shadow ${
+              highlightedTargetId === "assessment-threshold-confirm"
+                ? "ring-2 ring-amber-400"
+                : ""
+            }`}
+            id="assessment-threshold-confirm"
+          >
+            <span
+              aria-label={
+                structure.thresholdConfirmed === true
+                  ? "计算方式已确认"
+                  : "计算方式未确认"
+              }
+              className="absolute top-1/2 right-4 -translate-y-1/2"
+              title={
+                structure.thresholdConfirmed === true
+                  ? "计算方式已确认"
+                  : "计算方式未确认"
+              }
+            >
+              {structure.thresholdConfirmed === true ? (
+                <CheckCircle2
+                  aria-hidden="true"
+                  className="size-4 text-emerald-700"
+                />
+              ) : (
+                <AlertCircle
+                  aria-hidden="true"
+                  className="size-4 text-red-700"
+                />
+              )}
+            </span>
+            <p className="font-semibold text-slate-900">
+              计算方式说明（
+              {structure.calculationMethod === "FORWARD_DECOMPOSITION"
+                ? "正向分解法"
+                : "逆向矩阵法"}
+              ）
+            </p>
+            <p className="mt-1 text-xs leading-5 text-slate-600">
+              课程目标达成度 = 目标实际得分 ÷ 目标可得满分；每个考核项目满分默认
+              100 分，总评按项目权重加权计算。
+              {structure.calculationMethod === "FORWARD_DECOMPOSITION"
+                ? "正向分解模式下，每个最小计分项均须单独人工录入成绩。"
+                : "逆向矩阵模式下，每个启用考核项目内的课程目标分配比例合计须为 100%。"}
+            </p>
+            <label className="mt-3 flex cursor-pointer items-center gap-2.5 text-sm font-medium text-slate-800">
+              <input
+                checked={structure.thresholdConfirmed === true}
+                className="size-4 rounded border-slate-300 text-sky-700"
+                onChange={(event) => {
+                  mutateStructure((draft) => {
+                    draft.thresholdConfirmed = event.target.checked;
+                  });
+                }}
+                type="checkbox"
+              />
+              <span>
+                我已对照教学大纲核对计分分值、计算方法及各课程目标的达成线（默认
+                60%）
+              </span>
+            </label>
           </div>
 
           <div className="space-y-3.5" id="assessment-components-section">

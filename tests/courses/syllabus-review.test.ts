@@ -92,6 +92,9 @@ test("审核修订保持 AI 原稿、阻止并发覆盖并幂等发布不可变�
     });
     const edited = structuredClone(parsed.draft.result) as SyllabusParseOutput;
     edited.objectives[0]!.title = "教师审核后的目标";
+    edited.objectives[0]!.overallAllocationRate = 100;
+    edited.courseInfo.credits ??= 3;
+    edited.courseInfo.totalHours ??= 32;
     edited.assessments = [
       {
         code: "FINAL",

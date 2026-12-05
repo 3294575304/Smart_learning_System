@@ -581,9 +581,11 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
 
   const current = state?.current ?? null;
   const courseInfoPendingCount = structure
-    ? [structure.courseInfo.courseName, structure.courseInfo.courseCode].filter(
-        isUnparsed,
-      ).length
+    ? [
+        structure.courseInfo.courseName,
+        structure.courseInfo.credits,
+        structure.courseInfo.totalHours,
+      ].filter(isUnparsed).length
     : 0;
   const objectiveFieldsPendingCount = structure
     ? structure.objectives.length === 0
@@ -762,6 +764,21 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
 
   async function publish() {
     if (!current || !structure) return;
+    if (
+      structure.courseInfo.credits == null ||
+      structure.courseInfo.totalHours == null
+    ) {
+      const missingCredits = structure.courseInfo.credits == null;
+      const fieldId = missingCredits
+        ? "syllabus-credits"
+        : "syllabus-total-hours";
+      setPublishDialogOpen(false);
+      setError(
+        missingCredits ? "请填写学分后再发布。" : "请填写总学时后再发布。",
+      );
+      requestAnimationFrame(() => document.getElementById(fieldId)?.focus());
+      return;
+    }
     const isFirstPublication = (state?.published.history.length ?? 0) === 0;
     setPublishing(true);
     setError(null);
@@ -1030,6 +1047,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
               </Field>
               <Field
                 label="课程代码"
+                optional
                 missing={isUnparsed(structure.courseInfo.courseCode)}
               >
                 <input
@@ -1044,12 +1062,13 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
               </Field>
               <Field
                 label="学分"
-                optional
                 missing={isUnparsed(structure.courseInfo.credits)}
               >
                 <input
                   className={inputClass}
+                  id="syllabus-credits"
                   min="0"
+                  required
                   step="0.5"
                   type="number"
                   value={structure.courseInfo.credits ?? ""}
@@ -1154,11 +1173,12 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
               </Field>
               <Field
                 label="总学时"
-                optional
                 missing={isUnparsed(structure.courseInfo.totalHours)}
               >
                 <input
                   className={inputClass}
+                  id="syllabus-total-hours"
+                  required
                   type="number"
                   value={structure.courseInfo.totalHours ?? ""}
                   onChange={(e) =>

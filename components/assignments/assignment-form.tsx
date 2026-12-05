@@ -954,7 +954,6 @@ export function AssignmentForm({
               <label className="block space-y-1 text-sm">
                 <span className="font-medium">
                   作业说明
-                  <FieldRequirement optional />
                 </span>
                 <textarea
                   className="min-h-24 w-full rounded-lg border p-3"
