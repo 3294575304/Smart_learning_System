@@ -150,7 +150,7 @@ test("降级报告不含统计处理套话，单项考核不强行比较强弱",
   assert.equal(narrative.gradeComposition, "期末考试 100%");
   assert.doesNotMatch(JSON.stringify(narrative), REPORT_PROCESS_LANGUAGE);
   assert.doesNotMatch(narrative.gradeAnalysis, /最高|最低|相对薄弱/u);
-  assert.equal(narrative.studentEvaluation, "学生评价待补充。");
+  assert.equal(narrative.studentEvaluation, "本次未纳入问卷数据。");
 });
 
 test("特殊状态与缺失成绩不进入成绩分布分母", () => {

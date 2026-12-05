@@ -100,7 +100,7 @@ function inputFor(
         }
       : source.survey,
     dataAvailability: {
-      publishedSyllabus: Boolean(source.syllabus),
+      publishedSyllabus: Boolean(source.syllabus?.publishedStructureId),
       outcomeAttainmentCount: statistics.outcomes.filter(
         (item) => item.attainmentIndex !== null && item.threshold !== null,
       ).length,
@@ -127,7 +127,9 @@ function validateNarrativeDepth(
 ) {
   const length = (value: string) => value.replace(/\s+/gu, "").length;
   const issues: string[] = [];
-  for (const topic of courseSummaryCoverage(narrative.courseSummary)) {
+  for (const topic of courseSummaryCoverage(narrative.courseSummary, {
+    hasSyllabus: Boolean(input.syllabus?.publishedStructureId),
+  })) {
     if (!topic.covered)
       issues.push(
         `课程总结缺少主题：${topic.label}；资料不足时明确说明待补充，不编造结论`,

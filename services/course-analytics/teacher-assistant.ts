@@ -103,7 +103,7 @@ export async function resolveTeacherAssistant(
     return {
       topic: "QUALITY_REPORT",
       message:
-        "可以上传模板、成绩和问卷汇总，在独立报告工作台核对后生成待审核稿。",
+        "可以上传模板和成绩，问卷汇总可选；在独立报告工作台核对后生成待审核稿。",
       cards: [
         {
           label: "打开独立报告工作台",

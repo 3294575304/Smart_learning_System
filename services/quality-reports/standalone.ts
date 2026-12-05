@@ -75,6 +75,7 @@ export const standaloneInputSchema = z
           .object({
             code: z.string().trim().min(1).max(100),
             title: z.string().trim().min(1).max(300),
+            description: z.string().trim().max(3000).default(""),
             threshold: z.number().min(0).max(1),
             allocations: z
               .array(
@@ -522,6 +523,7 @@ export async function prepareStandaloneQualityReport(
   const outcomeSource = input.outcomes.map((item) => ({
     code: item.code,
     title: item.title,
+    description: item.description,
     threshold: item.threshold,
     attainmentIndex: null,
     participantCount: 0,

@@ -15,6 +15,7 @@ type Component = { code: string; name: string; column: string; weight: number };
 type Outcome = {
   code: string;
   title: string;
+  description: string;
   threshold: number;
   allocations: Record<string, number>;
 };
@@ -88,11 +89,43 @@ type CalculationPreview = {
   } | null;
 };
 type Envelope<T> = { success: boolean; data?: T; error?: string };
+// 课程信息用受控字段：AI 解析结果直接写进表单，教师再逐项核对修改。
+type CourseInfoForm = {
+  courseName: string;
+  courseNo: string;
+  term: string;
+  teacherName: string;
+  classroomName: string;
+  courseNature: string;
+  credits: string;
+  college: string;
+  major: string;
+  teachingMethodDetails: string;
+  scoringCriteria: string;
+};
+const EMPTY_COURSE_INFO: CourseInfoForm = {
+  courseName: "",
+  courseNo: "",
+  term: "",
+  teacherName: "",
+  classroomName: "",
+  courseNature: "",
+  credits: "",
+  college: "",
+  major: "",
+  teachingMethodDetails: "",
+  scoringCriteria: "",
+};
 const base = "/api/teacher/quality-reports/standalone";
 const inputClass =
   "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm";
 const buttonClass =
   "rounded-lg border border-sky-300 px-3 py-2 text-sm font-medium text-sky-800 hover:bg-sky-50 disabled:opacity-50";
+
+function sourcePages(refs: SourceRef[]): string {
+  const pages = [...new Set(refs.map((ref) => ref.page))];
+  return pages.length ? `第 ${pages.join("、")} 页` : "待核对";
+}
 
 function ColumnSelect({
   headers,
@@ -122,12 +155,21 @@ function ColumnSelect({
   );
 }
 
-export function StandaloneQualityReportWorkspace() {
+export function StandaloneQualityReportWorkspace({
+  teacherName,
+}: {
+  teacherName: string;
+}) {
+  const [courseInfo, setCourseInfo] = useState<CourseInfoForm>(() => ({
+    ...EMPTY_COURSE_INFO,
+    teacherName,
+  }));
   const [teachingContent, setTeachingContent] = useState("");
   const teachingItemCount = teachingContent
     .split("\n")
     .filter((line) => line.trim()).length;
   const formRef = useRef<HTMLFormElement>(null);
+  const appliedSyllabusJobRef = useRef<string | null>(null);
   const [syllabusFile, setSyllabusFile] = useState<File | null>(null);
   const [syllabusJob, setSyllabusJob] = useState<SyllabusJob | null>(null);
   const [syllabusBusy, setSyllabusBusy] = useState(false);
@@ -146,7 +188,13 @@ export function StandaloneQualityReportWorkspace() {
   const [statusColumn, setStatusColumn] = useState("");
   const [components, setComponents] = useState<Component[]>([]);
   const [outcomes, setOutcomes] = useState<Outcome[]>([
-    { code: "1", title: "课程目标 1", threshold: 60, allocations: {} },
+    {
+      code: "1",
+      title: "课程目标 1",
+      description: "",
+      threshold: 60,
+      allocations: {},
+    },
   ]);
   const [surveyColumns, setSurveyColumns] = useState({
     kind: "",
@@ -251,70 +299,91 @@ export function StandaloneQualityReportWorkspace() {
       setSyllabusBusy(false);
     }
   }
-  function applySyllabus(result: SyllabusResult) {
-    const elements = formRef.current?.elements;
-    const fill = (name: string, value: string | number | null | undefined) => {
-      const field = elements?.namedItem(name);
-      if (
-        field instanceof HTMLInputElement ||
-        field instanceof HTMLTextAreaElement
-      )
-        if (value !== null && value !== undefined) field.value = String(value);
-    };
-    fill("courseName", result.courseInfo.courseName);
-    fill("courseNo", result.courseInfo.courseCode);
-    fill("term", result.courseInfo.offeredTerm);
-    fill("credits", result.courseInfo.credits ?? "");
-    fill("courseNature", result.courseInfo.courseNature);
-    fill("college", result.courseInfo.teachingCollege);
-    fill("major", result.courseInfo.applicableMajors);
-    setTeachingContent(result.teachingContent.join("\n"));
-    fill(
-      "scoringCriteria",
-      result.assessments
-        .filter((item) => item.description)
-        .map((item) => `${item.name}：${item.description}`)
-        .join("\n")
-        .slice(0, 2000),
-    );
-    const selected = result.assessments.slice(0, 30);
-    if (selected.length)
-      setComponents(
-        selected.map((item) => ({
-          code: item.code,
-          name: item.name,
-          weight: item.weight ?? 0,
-          column:
-            gradePreview?.headers.find(
-              (header) => header === item.name || header.includes(item.name),
-            ) ?? "",
-        })),
-      );
-    if (result.objectives.length)
-      setOutcomes(
-        result.objectives.slice(0, 30).map((item) => ({
-          code: item.code,
-          title: item.title,
-          threshold: 60,
-          allocations: Object.fromEntries(
-            result.objectiveAssessmentMappings
-              .filter(
-                (mapping) =>
-                  mapping.objectiveCode === item.code &&
-                  mapping.allocationRate !== null,
-              )
-              .map((mapping) => [
-                mapping.assessmentCode,
-                mapping.allocationRate ?? 0,
-              ]),
-          ),
-        })),
-      );
-    setSyllabusApplied(true);
-    setCalculationPreview(null);
-    setPreviewKey("");
-    setSuccess("大纲建议已填入，请核对并补全成绩列、权重和目标分配。");
+  function setCourseField(name: keyof CourseInfoForm, value: string) {
+    setCourseInfo((current) => ({ ...current, [name]: value }));
   }
+  const applySyllabus = useCallback(
+    (result: SyllabusResult) => {
+      const info = result.courseInfo;
+      const extracted: Partial<CourseInfoForm> = {};
+      const assign = (
+        name: keyof CourseInfoForm,
+        value: string | number | null | undefined,
+      ) => {
+        if (value === null || value === undefined) return;
+        const text = String(value).trim();
+        // 只覆盖 AI 真正识别到的字段，未识别项保留教师已填内容。
+        if (text) extracted[name] = text;
+      };
+      assign("courseName", info.courseName);
+      assign("courseNo", info.courseCode);
+      assign("term", info.offeredTerm);
+      assign("credits", info.credits);
+      assign("courseNature", info.courseNature);
+      assign("college", info.teachingCollege);
+      assign("major", info.applicableMajors);
+      assign(
+        "scoringCriteria",
+        result.assessments
+          .filter((item) => item.description)
+          .map((item) => `${item.name}：${item.description}`)
+          .join("\n")
+          .slice(0, 2000),
+      );
+      setCourseInfo((current) => ({ ...current, ...extracted }));
+      if (result.teachingContent.length)
+        setTeachingContent(result.teachingContent.join("\n"));
+      const selected = result.assessments.slice(0, 30);
+      if (selected.length)
+        setComponents(
+          selected.map((item) => ({
+            code: item.code,
+            name: item.name,
+            weight: item.weight ?? 0,
+            column:
+              gradePreview?.headers.find(
+                (header) => header === item.name || header.includes(item.name),
+              ) ?? "",
+          })),
+        );
+      if (result.objectives.length)
+        setOutcomes(
+          result.objectives.slice(0, 30).map((item) => ({
+            code: item.code,
+            title: item.title,
+            description: item.description,
+            threshold: 60,
+            allocations: Object.fromEntries(
+              result.objectiveAssessmentMappings
+                .filter(
+                  (mapping) =>
+                    mapping.objectiveCode === item.code &&
+                    mapping.allocationRate !== null,
+                )
+                .map((mapping) => [
+                  mapping.assessmentCode,
+                  mapping.allocationRate ?? 0,
+                ]),
+            ),
+          })),
+        );
+      setSyllabusApplied(true);
+      setCalculationPreview(null);
+      setPreviewKey("");
+      setSuccess(
+        "已按大纲解析结果填入课程信息、成绩项目和课程目标，请逐项核对后修改。",
+      );
+    },
+    [gradePreview],
+  );
+  // 解析成功后立即把建议填进下方表单，教师只需核对与修改，不必再点一次「应用」。
+  useEffect(() => {
+    const job = syllabusJob;
+    if (!job?.result || job.status !== "SUCCEEDED") return;
+    if (appliedSyllabusJobRef.current === job.jobId) return;
+    appliedSyllabusJobRef.current = job.jobId;
+    applySyllabus(job.result);
+  }, [syllabusJob, applySyllabus]);
   async function preview(file: File, type: "grade" | "survey") {
     setError("");
     const body = new FormData();
@@ -442,6 +511,7 @@ export function StandaloneQualityReportWorkspace() {
         outcomes: outcomes.map((item) => ({
           code: item.code,
           title: item.title,
+          description: item.description,
           threshold: item.threshold / 100,
           allocations: components
             .filter(
@@ -511,6 +581,23 @@ export function StandaloneQualityReportWorkspace() {
       setBusy(false);
     }
   }
+  const syllabusResult = syllabusJob?.result ?? null;
+  // 只统计大纲里应有、但 AI 未识别出的字段；授课教师与班级来自平台，不在此列。
+  const syllabusMissingLabels = syllabusResult
+    ? (
+        [
+          ["课程名称", syllabusResult.courseInfo.courseName],
+          ["课程号", syllabusResult.courseInfo.courseCode],
+          ["学期", syllabusResult.courseInfo.offeredTerm],
+          ["学分", syllabusResult.courseInfo.credits],
+          ["课程性质", syllabusResult.courseInfo.courseNature],
+          ["学院", syllabusResult.courseInfo.teachingCollege],
+          ["专业", syllabusResult.courseInfo.applicableMajors],
+        ] as Array<[string, string | number | null]>
+      )
+        .filter(([, value]) => value === null || value === "")
+        .map(([label]) => label)
+    : [];
   return (
     <div className="space-y-6">
       <form
@@ -535,7 +622,14 @@ export function StandaloneQualityReportWorkspace() {
         />
         <section className="space-y-3 border-t pt-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-semibold">教学大纲（可选）</h3>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="font-semibold">课程信息</h3>
+              {syllabusApplied && (
+                <span className="rounded-md border border-amber-300 bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
+                  AI 已预填 · 待核对
+                </span>
+              )}
+            </div>
             <Link
               className={buttonClass}
               href={`${base}/syllabus-template`}
@@ -545,10 +639,10 @@ export function StandaloneQualityReportWorkspace() {
             </Link>
           </div>
           <p className="text-sm text-slate-600">
-            上传文本型 PDF 或 DOCX，由 AI
-            提取课程信息、考核方式和课程目标。解析建议须由教师核对后应用；也可直接在下方自行填写。
+            可直接填写下表；也可上传文本型 PDF 或 DOCX，由 AI
+            解析后自动填入课程信息、考核方式与课程目标，教师核对修改即可。
           </p>
-          <div className="space-y-2.5">
+          <div className="grid gap-2.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
             <FileDropzone
               accept=".pdf,.docx"
               ariaLabel="上传教学大纲"
@@ -585,99 +679,22 @@ export function StandaloneQualityReportWorkspace() {
               {syllabusError}
             </p>
           )}
-          {syllabusJob?.status === "SUCCEEDED" && syllabusJob.result && (
-            <div className="space-y-2 rounded-lg border border-sky-200 bg-sky-50 p-4 text-sm">
-              <p className="font-medium">
-                解析建议 · {syllabusJob.result.fileName}
-              </p>
-              <p>
-                课程：{syllabusJob.result.courseInfo.courseName ?? "未识别"}
-                ；课程号：{syllabusJob.result.courseInfo.courseCode ?? "未识别"}
-                ；学分：{syllabusJob.result.courseInfo.credits ?? "未识别"}。
-              </p>
-              <ul className="list-inside list-disc">
-                <li>
-                  基本信息来源：
-                  {syllabusJob.result.courseInfo.sourceRefs
-                    .map(
-                      (ref) =>
-                        `第 ${ref.page} 页${ref.quote ? `「${ref.quote}」` : ""}`,
-                    )
-                    .join("；") || "待核对"}
-                </li>
-              </ul>
-              <div>
-                <p className="font-medium">考核方式</p>
-                <ul className="list-inside list-disc">
-                  {syllabusJob.result.assessments.map((item) => (
-                    <li key={item.code}>
-                      {item.name} ·{" "}
-                      {item.weight === null ? "权重待核对" : `${item.weight}%`}
-                      ；来源：
-                      {item.sourceRefs
-                        .map(
-                          (ref) =>
-                            `第 ${ref.page} 页${ref.quote ? `「${ref.quote}」` : ""}`,
-                        )
-                        .join("；") || "待核对"}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              <div>
-                <p className="font-medium">课程目标</p>
-                <ul className="list-inside list-disc">
-                  {syllabusJob.result.objectives.map((item) => (
-                    <li key={item.code}>
-                      {item.code} {item.title}；来源：
-                      {item.sourceRefs
-                        .map(
-                          (ref) =>
-                            `第 ${ref.page} 页${ref.quote ? `「${ref.quote}」` : ""}`,
-                        )
-                        .join("；") || "待核对"}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              {syllabusJob.result.warnings.length > 0 && (
-                <p className="text-amber-800">
-                  待核对：{syllabusJob.result.warnings.join("；")}
-                </p>
-              )}
-              <button
-                type="button"
-                className={buttonClass}
-                onClick={() => {
-                  if (syllabusJob.result) applySyllabus(syllabusJob.result);
-                }}
-              >
-                {syllabusApplied ? "重新应用解析建议" : "核对后应用到表单"}
-              </button>
-              {syllabusApplied && (
-                <span className="ml-2 text-emerald-800">
-                  已应用，可在下方修改
-                </span>
-              )}
-            </div>
-          )}
-        </section>
-        <section className="space-y-3 border-t pt-5">
-          <h3 className="font-semibold">课程信息</h3>
           <div className="grid gap-3 sm:grid-cols-2">
-            {[
-              ["courseName", "课程名称", true],
-              ["courseNo", "课程号", false],
-              ["term", "学期", true],
-              ["teacherName", "授课教师", true],
-              ["classroomName", "班级", true],
-              ["courseNature", "课程性质", false],
-              ["credits", "学分", false],
-              ["college", "学院", false],
-              ["major", "专业", false],
-            ].map(([name, label, required]) => (
+            {(
+              [
+                ["courseName", "课程名称", true],
+                ["courseNo", "课程号", false],
+                ["term", "学期", true],
+                ["teacherName", "授课教师", true],
+                ["classroomName", "班级", true],
+                ["courseNature", "课程性质", false],
+                ["credits", "学分", false],
+                ["college", "学院", false],
+                ["major", "专业", false],
+              ] as const
+            ).map(([name, label, required]) => (
               <ReportStatusField
-                key={String(name)}
+                key={name}
                 label={
                   <>
                     {" "}
@@ -687,12 +704,14 @@ export function StandaloneQualityReportWorkspace() {
               >
                 <input
                   className={inputClass}
-                  name={String(name)}
-                  required={Boolean(required)}
+                  name={name}
+                  required={required}
                   type={name === "credits" ? "number" : "text"}
                   min={name === "credits" ? 0 : undefined}
                   max={name === "credits" ? 20 : undefined}
                   step={name === "credits" ? 0.5 : undefined}
+                  value={courseInfo[name]}
+                  onChange={(event) => setCourseField(name, event.target.value)}
                 />
               </ReportStatusField>
             ))}
@@ -717,6 +736,10 @@ export function StandaloneQualityReportWorkspace() {
                 className={inputClass}
                 name="teachingMethodDetails"
                 maxLength={2000}
+                value={courseInfo.teachingMethodDetails}
+                onChange={(event) =>
+                  setCourseField("teachingMethodDetails", event.target.value)
+                }
               />
             </ReportStatusField>
             <ReportStatusField label="评分标准说明" optional>
@@ -724,9 +747,95 @@ export function StandaloneQualityReportWorkspace() {
                 className={inputClass}
                 name="scoringCriteria"
                 maxLength={2000}
+                value={courseInfo.scoringCriteria}
+                onChange={(event) =>
+                  setCourseField("scoringCriteria", event.target.value)
+                }
               />
             </ReportStatusField>
           </div>
+          {syllabusResult && (
+            <section
+              aria-label="大纲解析提示"
+              className="space-y-2 rounded-[10px] border border-amber-200/80 bg-amber-50/70 p-4 text-sm"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="font-semibold text-amber-900">
+                  解析提示 · {syllabusResult.fileName}
+                </h4>
+                <button
+                  type="button"
+                  className="rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-amber-900 hover:bg-amber-50"
+                  onClick={() => applySyllabus(syllabusResult)}
+                >
+                  重新应用解析建议
+                </button>
+              </div>
+              <p className="text-xs leading-5 text-amber-900">
+                上方字段已按解析结果自动填入，请对照下列来源页码逐项核对；标记为“待填写或核对”的字段仍需手工补充。
+              </p>
+              <ul className="space-y-1 text-xs leading-5 text-amber-900">
+                <li>
+                  基本信息：来源{" "}
+                  {sourcePages(syllabusResult.courseInfo.sourceRefs)}
+                </li>
+                {syllabusResult.assessments.length > 0 && (
+                  <li>
+                    考核方式（已填入下方「成绩项目」）：{" "}
+                    {syllabusResult.assessments
+                      .map(
+                        (item) =>
+                          `${item.name} ${item.weight === null ? "权重待核对" : `${item.weight}%`}`,
+                      )
+                      .join(" · ")}
+                    ；来源{" "}
+                    {sourcePages(
+                      syllabusResult.assessments.flatMap(
+                        (item) => item.sourceRefs,
+                      ),
+                    )}
+                  </li>
+                )}
+                {syllabusResult.objectives.length > 0 && (
+                  <li>
+                    课程目标（已填入下方「课程目标与成绩分配」）：{" "}
+                    {syllabusResult.objectives
+                      .map((item) => `${item.code} ${item.title}`)
+                      .join(" · ")}
+                    ；来源{" "}
+                    {sourcePages(
+                      syllabusResult.objectives.flatMap(
+                        (item) => item.sourceRefs,
+                      ),
+                    )}
+                  </li>
+                )}
+                {syllabusResult.teachingContent.length > 0 && (
+                  <li>
+                    教学内容：共 {syllabusResult.teachingContent.length}{" "}
+                    项，已填入上方章节栏
+                  </li>
+                )}
+                {syllabusMissingLabels.length > 0 && (
+                  <li>
+                    未识别、需手工补充：{syllabusMissingLabels.join("、")}
+                  </li>
+                )}
+              </ul>
+              {syllabusResult.warnings.length > 0 && (
+                <div className="border-t border-amber-200/80 pt-2">
+                  <p className="text-xs font-semibold text-amber-900">
+                    待核对事项
+                  </p>
+                  <ul className="mt-1 list-disc space-y-1 pl-5 text-xs leading-5 text-amber-800">
+                    {syllabusResult.warnings.map((warning) => (
+                      <li key={warning}>{warning}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </section>
+          )}
         </section>
         <section className="space-y-4 border-t pt-5">
           <h3 className="font-semibold">成绩文件与分项映射</h3>
@@ -942,6 +1051,18 @@ export function StandaloneQualityReportWorkspace() {
                   移除目标
                 </button>
               </div>
+              <label className="block text-sm">
+                课程目标内容
+                <AutoResizeTextarea
+                  className={`${inputClass} min-h-20`}
+                  minRows={3}
+                  maxLength={3000}
+                  value={item.description}
+                  onChange={(event) =>
+                    changeOutcome(index, { description: event.target.value })
+                  }
+                />
+              </label>
               <div className="grid gap-2 sm:grid-cols-3">
                 {components.map((part) => (
                   <label key={part.code} className="text-sm">
@@ -1006,6 +1127,7 @@ export function StandaloneQualityReportWorkspace() {
                 {
                   code: String(current.length + 1),
                   title: `课程目标 ${current.length + 1}`,
+                  description: "",
                   threshold: 60,
                   allocations: {},
                 },
@@ -1018,7 +1140,8 @@ export function StandaloneQualityReportWorkspace() {
         <section className="space-y-4 border-t pt-5">
           <h3 className="font-semibold">问卷汇总文件与字段映射（选填）</h3>
           <p className="text-sm text-slate-600">
-            没有问卷可以直接跳过。文件每行一个汇总指标；类型使用“总体、目标、维度、主题”，均值为
+            没有问卷可以直接跳过，报告会标注“本次未纳入问卷数据”，不生成学生调查问卷附件。
+            文件每行一个汇总指标；类型使用“总体、目标、维度、主题”，均值为
             1–5。目标编码须与上方课程目标一致。请勿上传逐份答卷。
           </p>
           <FileDropzone
@@ -1043,6 +1166,17 @@ export function StandaloneQualityReportWorkspace() {
             }
             title="将问卷汇总文件拖拽到此处，或点击选择"
           />
+          <TemplateFormatHint>
+            可先
+            <Link
+              className="mx-1 font-medium text-sky-700 underline underline-offset-2 hover:text-sky-900"
+              download
+              href="/api/teacher/quality-reports/survey-template"
+            >
+              下载问卷汇总模板
+            </Link>
+            ，按模板填写后上传。
+          </TemplateFormatHint>
           {surveyPreview && (
             <>
               <button
@@ -1153,7 +1287,7 @@ export function StandaloneQualityReportWorkspace() {
               问卷：
               {calculationPreview.survey
                 ? `${calculationPreview.survey.responseCount}/${calculationPreview.survey.eligibleCount} 份，响应率 ${(calculationPreview.survey.responseRate * 100).toFixed(1)}%；${calculationPreview.survey.isSuppressed ? "小样本，细分结果已隐藏" : `总体均值 ${calculationPreview.survey.overallMean?.toFixed(2) ?? "暂无"}，目标 ${calculationPreview.survey.outcomeCount} 项、维度 ${calculationPreview.survey.dimensionCount} 项`}`
-                : "暂无"}
+                : "本次未纳入（报告中将标注未纳入问卷数据）"}
             </p>
           </section>
         )}
@@ -1225,6 +1359,22 @@ export function StandaloneQualityReportWorkspace() {
                       : `生成中 ${report.backgroundJob?.progress ?? 0}%`}
                 </p>
               </div>
+              {(report.status === "QUEUED" ||
+                report.status === "PROCESSING") && (
+                <div
+                  role="progressbar"
+                  aria-label={`${report.courseName} v${report.versionNumber} 生成进度`}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={report.backgroundJob?.progress ?? 0}
+                  className="h-2 overflow-hidden rounded-full bg-slate-100"
+                >
+                  <div
+                    className="ui-job-progress h-full rounded-full bg-sky-600"
+                    style={{ width: `${report.backgroundJob?.progress ?? 0}%` }}
+                  />
+                </div>
+              )}
               {report.status === "SUCCEEDED" && (
                 <div className="flex flex-wrap gap-2">
                   {(

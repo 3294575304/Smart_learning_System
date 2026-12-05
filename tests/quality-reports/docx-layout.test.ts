@@ -76,25 +76,30 @@ test("真实 DOCX 保留模板字体与私有字段边界，图表比例和坐�
   };
   const temp = await mkdtemp(path.join(os.tmpdir(), "report-layout-test-"));
   try {
-    for (const mode of ["survey", "suppressed"] as const) {
-      source.survey = {
-        surveyId: "test",
-        title: "示例问卷",
-        mode: "ANONYMOUS",
-        summaryRevisionId: "test",
-        summaryRevisionNumber: 1,
-        responseCount: 6,
-        eligibleCount: 6,
-        responseRate: 1,
-        minSampleSize: 5,
-        isSuppressed: mode === "suppressed",
-        overallMean: 4.5,
-        outcomes: [{ code: "OBJ-1", title: "知识目标", count: 6, mean: 4.5 }],
-        dimensions: [],
-        themes: [],
-        themeNarrative: "",
-        ruleVersion: "test",
-      };
+    for (const mode of ["survey", "suppressed", "none"] as const) {
+      source.survey =
+        mode === "none"
+          ? null
+          : {
+              surveyId: "test",
+              title: "示例问卷",
+              mode: "ANONYMOUS",
+              summaryRevisionId: "test",
+              summaryRevisionNumber: 1,
+              responseCount: 6,
+              eligibleCount: 6,
+              responseRate: 1,
+              minSampleSize: 5,
+              isSuppressed: mode === "suppressed",
+              overallMean: 4.5,
+              outcomes: [
+                { code: "OBJ-1", title: "知识目标", count: 6, mean: 4.5 },
+              ],
+              dimensions: [],
+              themes: [],
+              themeNarrative: "",
+              ruleVersion: "test",
+            };
       const statistics = calculateQualityReportStatistics(source);
       const narrative = buildDeterministicNarrative(source, statistics);
       // Old teacher-approved prose must also be normalized at the export boundary.
