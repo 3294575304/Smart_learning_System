@@ -124,7 +124,6 @@ function buildForwardScheme(
     );
     return {
       calculationMethod: "FORWARD_DECOMPOSITION",
-      thresholdConfirmed: false,
       outcomes: syllabus.objectives.map((objective, index) => ({
         code: objective.code,
         title: objective.title,
@@ -140,7 +139,6 @@ function buildForwardScheme(
   const duplicateNames = new Map<string, number>();
   return {
     calculationMethod: "FORWARD_DECOMPOSITION",
-    thresholdConfirmed: false,
     outcomes: syllabus.objectives.map((objective, index) => ({
       code: objective.code,
       title: objective.title,
@@ -231,7 +229,6 @@ export function buildAssessmentSchemeFromSyllabus(
         ];
   return {
     calculationMethod: "REVERSE_MATRIX",
-    thresholdConfirmed: false,
     outcomes: syllabus.objectives.map((objective, index) => ({
       code: objective.code,
       title: objective.title,

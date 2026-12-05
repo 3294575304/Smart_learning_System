@@ -200,7 +200,6 @@ test("发布校验区分来源待确认并验证权重与目标比例", () => {
     false,
   );
   const confirmed = structuredClone(draft);
-  confirmed.thresholdConfirmed = true;
   confirmed.components.forEach((component) => {
     component.sourceType = GradeSourceType.MANUAL;
   });
@@ -221,12 +220,12 @@ test("发布校验区分来源待确认并验证权重与目标比例", () => {
   );
 });
 
-test("缺少原文表格时不编造比例，项目满分默认 100 且达成线仍需确认", () => {
+test("缺少原文表格时不编造比例，项目满分默认 100", () => {
   const result = buildAssessmentSchemeFromSyllabus(syllabus, []);
   assert.ok(
     result.outcomes.every((outcome) => outcome.attainmentThreshold === 60),
   );
-  assert.equal(result.thresholdConfirmed, false);
+  assert.equal(result.thresholdConfirmed, undefined);
   assert.ok(
     result.components.every((component) => component.fullScore === 100),
   );

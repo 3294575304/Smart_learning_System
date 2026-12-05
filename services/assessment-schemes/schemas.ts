@@ -134,13 +134,6 @@ export const assessmentSchemeStructureSchema = z
 
 export const publishableAssessmentSchemeSchema =
   assessmentSchemeStructureSchema.superRefine((value, context) => {
-    if (value.calculationMethod && value.thresholdConfirmed !== true) {
-      context.addIssue({
-        code: "custom",
-        path: ["thresholdConfirmed"],
-        message: "请确认课程目标达成线和计算方法",
-      });
-    }
     if (value.outcomes.length === 0) {
       context.addIssue({
         code: "custom",

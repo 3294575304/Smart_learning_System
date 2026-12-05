@@ -101,7 +101,6 @@ test("真实 DOCX 正向分解表保留九项和四项目标分值", { skip: !sa
     false,
   );
   const confirmed = structuredClone(draft);
-  confirmed.thresholdConfirmed = true;
   confirmed.components.forEach((component) => {
     component.sourceType = GradeSourceType.MANUAL;
   });

@@ -152,13 +152,6 @@ export function evaluateAssessmentSchemeReadiness(
     },
   );
 
-  if (structure.calculationMethod && structure.thresholdConfirmed !== true) {
-    blockingItems.push({
-      message: "请勾选确认计分方法与各课程目标达成线。",
-      targetId: "assessment-threshold-confirm",
-    });
-  }
-
   const blockingIssues = blockingItems.map((item) => item.message);
 
   return {
