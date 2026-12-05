@@ -212,6 +212,16 @@ export function ExamForm({
   const [orderAdjusted, setOrderAdjusted] = useState(false);
   const publishedRef = useRef(false);
   const chapters = assemblyChapters[courseId] ?? [];
+  const allConceptIds = [
+    ...new Set(
+      chapters.flatMap((chapter) =>
+        chapter.nodes.map((node) => node.conceptId),
+      ),
+    ),
+  ];
+  const allConceptsSelected =
+    allConceptIds.length > 0 &&
+    allConceptIds.every((id) => conceptIds.includes(id));
   // 筛选下拉用图谱章节（带 KP-x-y 编码）；图谱缺失时退回课程选项里的章节
   const filterChapters: Array<{
     id: string;
@@ -1257,9 +1267,33 @@ export function ExamForm({
                     知识点（已选 {conceptIds.length} 个，上限 {maxExamConcepts}
                     ）
                   </legend>
-                  <p className="mt-1 text-xs text-slate-600">
-                    可跨章勾选。组卷会优先覆盖所选范围，覆盖情况取决于题量与题库。
-                  </p>
+                  <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs text-slate-600">
+                      可跨章勾选。组卷会优先覆盖所选范围，覆盖情况取决于题量与题库。
+                    </p>
+                    <button
+                      type="button"
+                      disabled={allConceptIds.length === 0}
+                      onClick={() => {
+                        const result = toggleChapterConcepts(
+                          conceptIds,
+                          allConceptIds,
+                          maxExamConcepts,
+                        );
+                        if (result.exceeded) {
+                          setConceptSelectionMessage(
+                            `当前课程共有 ${allConceptIds.length} 个知识点，最多选择 ${maxExamConcepts} 个，请按章节或逐个选择。`,
+                          );
+                          return;
+                        }
+                        setConceptIds(result.ids);
+                        setConceptSelectionMessage("");
+                      }}
+                      className="min-h-8 shrink-0 rounded-md border border-sky-200 bg-white px-3 text-xs font-medium text-sky-700 hover:bg-sky-50 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {allConceptsSelected ? "取消全选" : "全选"}
+                    </button>
+                  </div>
                   {chapters.length ? (
                     <div className="mt-2 max-h-52 space-y-3 overflow-y-auto rounded border bg-white p-3">
                       {chapters.map((chapter) => {
