@@ -15,7 +15,6 @@ Object.assign(globalThis, { React });
 function validAssessmentStructure(): AssessmentSchemeStructure {
   return {
     calculationMethod: "REVERSE_MATRIX",
-    thresholdConfirmed: true,
     warnings: [],
     outcomes: [
       {
@@ -86,12 +85,7 @@ test("考核方案实时就绪校验覆盖总权重 100%、目标比例合计、
   legacyUnconfirmed.thresholdConfirmed = false;
   assert.equal(
     evaluateAssessmentSchemeReadiness(legacyUnconfirmed).ready,
-    false,
-  );
-  assert.equal(
-    evaluateAssessmentSchemeReadiness(legacyUnconfirmed).blockingItems[0]
-      ?.targetId,
-    "assessment-threshold-confirm",
+    true,
   );
 
   // 总评权重不足 100% 时给出精确差额
@@ -148,7 +142,9 @@ test("考核方案实时就绪校验覆盖总权重 100%、目标比例合计、
   assert.ok(
     forwardResult.blockingIssues.some((item) => /正向分解模式/.test(item)),
   );
-  assert.ok(forwardResult.blockingIssues.some((item) => /勾选确认/.test(item)));
+  assert.ok(
+    forwardResult.blockingIssues.every((item) => !/勾选确认/.test(item)),
+  );
 });
 
 test("空课程引导页与子页步骤条严格采用「教学大纲 → 创建班级 → 考核方案 → 知识图谱」顺序", () => {
