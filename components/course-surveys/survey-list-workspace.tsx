@@ -5,6 +5,7 @@ import { ClipboardCheck, Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import type { ReactNode } from "react";
 
 import { EditorDialog } from "@/components/assignments/editor-dialog";
 import { requestCourseSurveyApi } from "@/components/course-surveys/request";
@@ -73,12 +74,14 @@ export function SurveyListWorkspace({
   classrooms,
   initialSurveys,
   initialClassroomId,
+  guide,
 }: {
   courseId: string;
   courseName?: string;
   classrooms: Array<{ id: string; name: string }>;
   initialSurveys: SurveyItem[];
   initialClassroomId?: string;
+  guide: ReactNode;
 }) {
   const router = useRouter();
   const defaults = useMemo(() => {
@@ -165,27 +168,30 @@ export function SurveyListWorkspace({
 
   return (
     <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {classrooms.length > 1 ? (
+          <label className="flex items-center gap-2 text-sm text-slate-600">
+            <span className="shrink-0">班级</span>
+            <select
+              aria-label="按班级筛选问卷"
+              className="min-h-10 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
+              onChange={(event) => setClassroomFilter(event.target.value)}
+              value={classroomFilter}
+            >
+              <option value="">全部班级（{initialSurveys.length}）</option>
+              {classrooms.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        <div className="ml-auto">{guide}</div>
+      </div>
       <div className="tt-fbar-card">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
-            {classrooms.length > 1 ? (
-              <label className="flex items-center gap-2 text-sm text-slate-600">
-                <span className="shrink-0">班级</span>
-                <select
-                  aria-label="按班级筛选问卷"
-                  className="min-h-10 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
-                  onChange={(event) => setClassroomFilter(event.target.value)}
-                  value={classroomFilter}
-                >
-                  <option value="">全部班级（{initialSurveys.length}）</option>
-                  {classrooms.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : null}
             <div
               data-guide-target="survey-filters"
               aria-label="按状态筛选问卷"
@@ -418,9 +424,7 @@ export function SurveyListWorkspace({
               />
             </label>
             <label className="space-y-1 text-sm md:col-span-2">
-              <span className="font-medium text-slate-800">
-                说明
-              </span>
+              <span className="font-medium text-slate-800">说明</span>
               <textarea
                 className="min-h-20 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
                 defaultValue="用于课程目标达成自评和教学持续改进，不计入课程成绩。"
