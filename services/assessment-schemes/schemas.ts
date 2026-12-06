@@ -215,6 +215,17 @@ export const publishableAssessmentSchemeSchema =
           message: "启用项目必须确认成绩来源",
         });
       }
+      if (
+        component.type === AssessmentComponentType.REGULAR_PERFORMANCE &&
+        component.sourceType === GradeSourceType.PLATFORM_DATA &&
+        component.platformDataMode == null
+      ) {
+        context.addIssue({
+          code: "custom",
+          path: ["components", index, "platformDataMode"],
+          message: "请选择平台数据具体内容",
+        });
+      }
       const rates = component.mappings.map((item) => item.allocationRate);
       if (rates.length === 0 || rates.some((item) => item === null)) {
         context.addIssue({

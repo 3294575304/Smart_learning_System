@@ -109,6 +109,12 @@ export function evaluateAssessmentSchemeReadiness(
           component.sourceType !== "MANUAL"
         ) {
           issues.push("正向分解模式须选择人工录入");
+        } else if (
+          component.type === "REGULAR_PERFORMANCE" &&
+          component.sourceType === "PLATFORM_DATA" &&
+          !component.platformDataMode
+        ) {
+          issues.push("请选择平台数据具体内容");
         }
         if (hasMissingMapping) {
           issues.push("请完整填写各课程目标分配比例");

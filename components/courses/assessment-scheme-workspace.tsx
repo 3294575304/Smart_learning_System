@@ -763,6 +763,18 @@ export function AssessmentSchemeWorkspace({
 
             {structure.components.map((component, componentIndex) => {
               const componentState = readiness.componentStates[componentIndex]!;
+              const sourceRequiresPlatformDataMode =
+                component.type === "REGULAR_PERFORMANCE" &&
+                component.sourceType === "PLATFORM_DATA";
+              const sourceComplete =
+                Boolean(component.sourceType) &&
+                (!sourceRequiresPlatformDataMode ||
+                  Boolean(component.platformDataMode));
+              const sourceStatusLabel = !component.sourceType
+                ? "尚未选择成绩来源"
+                : sourceComplete
+                  ? "成绩来源已选择"
+                  : "请选择平台数据具体内容";
               return (
                 <div
                   className={`scroll-mt-24 space-y-4 rounded-[10px] border p-4 transition-all ${
@@ -946,7 +958,12 @@ export function AssessmentSchemeWorkspace({
                             );
                           }).map(([value, label]) => (
                             <option key={value} value={value}>
-                              {label}
+                              {value === "PLATFORM_ASSIGNMENT" &&
+                              ["MIDTERM_EXAM", "FINAL_EXAM"].includes(
+                                component.type,
+                              )
+                                ? "平台考试"
+                                : label}
                             </option>
                           ))}
                         </select>
@@ -974,19 +991,11 @@ export function AssessmentSchemeWorkspace({
                           </select>
                         ) : null}
                         <span
-                          aria-label={
-                            component.sourceType
-                              ? "成绩来源已选择"
-                              : "尚未选择成绩来源"
-                          }
+                          aria-label={sourceStatusLabel}
                           className="shrink-0"
-                          title={
-                            component.sourceType
-                              ? "成绩来源已选择"
-                              : "尚未选择成绩来源"
-                          }
+                          title={sourceStatusLabel}
                         >
-                          {component.sourceType ? (
+                          {sourceComplete ? (
                             <CheckCircle2
                               aria-hidden="true"
                               className="size-4 text-emerald-700"
@@ -1002,7 +1011,14 @@ export function AssessmentSchemeWorkspace({
                     </label>
 
                     {component.sourceType === "PLATFORM_DATA" ? (
-                      <p className="mt-2 text-xs text-slate-500 md:col-span-2">
+                      <p
+                        className={`mt-2 text-xs md:col-span-2 ${
+                          component.type === "REGULAR_PERFORMANCE" &&
+                          !component.platformDataMode
+                            ? "text-red-700"
+                            : "text-slate-500"
+                        }`}
+                      >
                         {component.platformDataMode === "ASSIGNMENT"
                           ? "发布并按此方案建立班级台账后，可同步对应类别的已公布平台作业成绩。"
                           : component.platformDataMode === "ATTENDANCE"
