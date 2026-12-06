@@ -27,6 +27,8 @@ assert "".join(doc.tables[7]._tbl.itertext()) == "".join(base.tables[7]._tbl.ite
 if mode == "none":
     assert "本次未纳入问卷数据" in text
     assert "《示例问卷》" not in text
+    assert "图1 课程目标达成度计算值" in text
+    assert "图1 课程目标达成度与学生自评对照图" not in text
 else:
     assert "附件3.1" in text and "《示例问卷》" in text
 for actual, reference in zip(doc.sections, base.sections):

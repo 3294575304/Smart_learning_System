@@ -1,6 +1,24 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { unzipSync } from "fflate";
+
+import { QUALITY_REPORT_TEMPLATE_CHECKSUM } from "@/services/quality-reports/constants";
+
+test("系统报告模板与版本校验值一致且不含往届报告内容", async () => {
+  const template = await readFile(
+    "assets/report-templates/quality-report-2024.docx",
+  );
+  assert.equal(
+    createHash("sha256").update(template).digest("hex"),
+    QUALITY_REPORT_TEMPLATE_CHECKSUM,
+  );
+  const document = Buffer.from(
+    unzipSync(template)["word/document.xml"],
+  ).toString("utf8");
+  assert.doesNotMatch(document, /陈治国|奇安信|已审核|2024-2025-2|计算机学院/u);
+});
 
 test("正式 DOCX 只能在教师审核后下载且审核采用乐观并发", async () => {
   const service = await readFile("services/quality-reports/service.ts", "utf8");

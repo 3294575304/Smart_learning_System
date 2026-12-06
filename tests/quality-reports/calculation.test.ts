@@ -8,7 +8,10 @@ import {
   calculateQualityReportStatistics,
 } from "@/services/quality-reports/calculation";
 import type { QualityReportSourceSnapshot } from "@/services/quality-reports/schemas";
-import { buildGradeComposition } from "@/services/quality-reports/presentation";
+import {
+  buildGradeComposition,
+  buildGradeDistributionSummary,
+} from "@/services/quality-reports/presentation";
 import { REPORT_PROCESS_LANGUAGE } from "@/services/quality-reports/prompt";
 
 const source: QualityReportSourceSnapshot = {
@@ -163,6 +166,59 @@ test("特殊状态与缺失成绩不进入成绩分布分母", () => {
     result.distribution.map((item) => item.count),
     [1, 0, 0, 0, 1],
   );
+});
+
+test("成绩分布说明使用程序统计值且不作模糊等级判断", () => {
+  const stats = calculateQualityReportStatistics(source);
+  const summary = buildGradeDistributionSummary({
+    ...stats,
+    mean: 75.7,
+    passRate: 0.8438,
+    excellentRate: 0.1563,
+    distribution: [
+      { label: "90-100", count: 10, ratio: 0.1563 },
+      { label: "80-89", count: 12, ratio: 0.1875 },
+      { label: "70-79", count: 20, ratio: 0.3125 },
+      { label: "60-69", count: 12, ratio: 0.1875 },
+      { label: "<60", count: 10, ratio: 0.1563 },
+    ],
+  });
+  assert.equal(
+    summary,
+    "班级总评平均分75.70分，及格率84.38%，优秀率15.63%，不及格率15.63%，成绩分布较分散，低分段需重点关注。",
+  );
+  assert.doesNotMatch(summary, /中等偏上/u);
+});
+
+test("无问卷的目标分析按图号和两档个体占比陈述", () => {
+  const input: QualityReportSourceSnapshot = {
+    ...source,
+    outcomes: [
+      {
+        code: "1.1",
+        title: "知识目标",
+        description: "掌握 Python 基础语法。",
+        threshold: 0.68,
+        attainmentIndex: 0.7,
+        participantCount: 2,
+        studentScores: [80, 60],
+      },
+    ],
+  };
+  const narrative = buildDeterministicNarrative(
+    input,
+    calculateQualityReportStatistics(input),
+  );
+  assert.match(narrative.outcomeAnalysis, /图1.*课程目标1.*0\.70/u);
+  assert.match(
+    narrative.outcomeDetails[0]?.analysis ?? "",
+    /达到0\.80的占50\.00%/u,
+  );
+  assert.match(
+    narrative.outcomeDetails[0]?.analysis ?? "",
+    /期望值0\.68的占50\.00%/u,
+  );
+  assert.doesNotMatch(narrative.outcomeAnalysis, /学生自评|问卷调查值/u);
 });
 
 test("学生评价用自然语言概括问卷且不照抄主题次数或客观达成结论", () => {

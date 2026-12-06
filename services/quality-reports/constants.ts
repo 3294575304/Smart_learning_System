@@ -1,10 +1,10 @@
-export const QUALITY_REPORT_TEMPLATE_VERSION = "2024.2";
+export const QUALITY_REPORT_TEMPLATE_VERSION = "2024.3";
 /** 未选择自定义模板时，报告列表里展示的模板名称。 */
 export const DEFAULT_REPORT_TEMPLATE_NAME = "系统默认 · 2024 版";
 export const QUALITY_REPORT_TEMPLATE_CHECKSUM =
-  "659ed18e3577332acd6ade374c7bd477e272218285ee78ae3013017e96dd8c54";
+  "915f1b6c5410e528d5f4718557b653140668ef1a856b08a255c0cc4f013e12c8";
 export const QUALITY_REPORT_RULE_VERSION = "quality-report-v11";
-export const QUALITY_REPORT_PROMPT_VERSION = "quality-report-analysis-v10";
+export const QUALITY_REPORT_PROMPT_VERSION = "quality-report-analysis-v11";
 export const QUALITY_REPORT_JOB_TYPE = "QUALITY_REPORT_GENERATION";
 export const QUALITY_REPORT_MAX_SOURCE_BYTES = 10 * 1024 * 1024;
 export const QUALITY_REPORT_MAX_ROWS = 2000;

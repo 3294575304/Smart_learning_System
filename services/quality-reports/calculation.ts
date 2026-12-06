@@ -3,6 +3,7 @@ import { GradeValueStatus } from "@prisma/client";
 import type { QualityReportSourceSnapshot } from "@/services/quality-reports/schemas";
 import { calculateReportOutcomeScores } from "./outcome-calculation";
 import {
+  buildGradeDistributionSummary,
   buildGradeComposition,
   normalizeQualityReportNarrative,
 } from "@/services/quality-reports/presentation";
@@ -242,7 +243,7 @@ export function buildDeterministicNarrative(
   source: QualityReportSourceSnapshot,
   stats: QualityReportStatistics,
 ) {
-  const percent = (value: number) => `${(value * 100).toFixed(1)}%`;
+  const percent = (value: number) => `${(value * 100).toFixed(2)}%`;
   const ranked = stats.componentMeans
     .filter((item) => item.mean !== null)
     .sort((left, right) => (left.mean ?? 0) - (right.mean ?? 0));
@@ -262,25 +263,25 @@ export function buildDeterministicNarrative(
     `课程目标${source.outcomes.findIndex((outcome) => outcome.code === item.code) + 1}`;
   const outcomeAnalysis = !evaluated.length
     ? "课程目标达成情况待补充。"
-    : `${
+    : `本课程包含${stats.outcomes.length}个课程目标，达成结果如图1所示，${evaluated.map(label).join("、")}的达成度分别为${evaluated.map((item) => item.attainmentIndex?.toFixed(2) ?? "—").join("、")}。${
         below.length
-          ? `${below.map(label).join("、")}尚未达到期望值，相关学习内容仍需加强。`
-          : "各项已完成评价的课程目标均达到期望值，课程总体学习要求基本达成。"
+          ? `${below.map(label).join("、")}低于各自期望值，相关目标要求仍需加强。`
+          : "已计算的课程目标均达到各自期望值，说明班级整体基本达到相应目标要求。"
       }${missing.length ? `${missing.map(label).join("、")}的达成情况待补充。` : ""}`;
   const gradeAnalysis =
     stats.mean === null
       ? "成绩分析待补充。"
-      : `班级总评平均分为${stats.mean.toFixed(2)}分。${
+      : `${buildGradeDistributionSummary(stats)}${
           hasDifference
             ? `分项考核中，学生在“${strongest.name}”环节的成绩相对较好，“${weakest.name}”环节相对薄弱，后续应加强相关内容的讲解与练习。`
             : "后续教学可结合各分数段学生的作答情况安排讲评与练习，帮助学生巩固所学内容。"
-        }${stats.passRate !== null && stats.passRate < 1 ? "对尚未及格的学生，应及时了解学习困难，安排有针对性的辅导。" : ""}`;
+        }`;
   const outcomeDetails = stats.outcomes.map((item) => ({
     code: item.code,
     analysis:
       item.attainmentIndex === null || item.threshold === null
         ? `${label(item)}的达成情况待补充。`
-        : `${label(item)}的达成度为${item.attainmentIndex.toFixed(2)}，${item.attainmentIndex >= item.threshold ? "达到" : "未达到"}期望值${item.threshold.toFixed(2)}。${item.aboveThresholdRate === null ? "" : `达到期望值的学生占${percent(item.aboveThresholdRate)}。`}${
+        : `${label(item)}的达成度为${item.attainmentIndex.toFixed(2)}，${item.attainmentIndex >= item.threshold ? "达到" : "未达到"}期望值${item.threshold.toFixed(2)}。${item.aboveHighRate === null ? "" : `个体达成度达到0.80的占${percent(item.aboveHighRate)}，`}${item.aboveThresholdRate === null ? "" : `达到期望值${item.threshold.toFixed(2)}的占${percent(item.aboveThresholdRate)}。`}${
             item.attainmentIndex >= item.threshold
               ? `班级整体达到该目标的学习要求，后续可围绕“${item.title}”安排巩固与拓展练习。`
               : `后续应围绕“${item.title}”安排重点讲解和分步练习，帮助学生逐步达到课程要求。`

@@ -65,8 +65,7 @@ test("报告 AI 只接收去标识化聚合并接受严格结构文字", async (
     provider((input) => {
       serializedInput = JSON.stringify(input);
       return {
-        gradeAnalysis:
-          "本班总评平均分为80分，学生整体成绩较好。后续教学可结合学生的具体作答情况安排讲评，将基础练习与综合任务衔接，帮助学生进一步巩固课程知识。",
+        gradeAnalysis: `${baseline.gradeAnalysis}后续可结合具体作答安排讲评。`,
         outcomeAnalysis: "当前没有目标达成数据，因此不作达成结论。",
         outcomeDetails: [],
         studentEvaluation: "学生评价",
@@ -117,8 +116,7 @@ test("独立报告没有正式大纲时可接受有依据的四点总结", async
       publishedSyllabus = (raw as QualityReportAIInput).dataAvailability
         .publishedSyllabus;
       return {
-        gradeAnalysis:
-          "本班总评平均分为80分，整体成绩处于及格线以上。教师可结合实际作答，检查基础题与综合题的完成情况，安排有针对性的讲评和练习。",
+        gradeAnalysis: `${standaloneBaseline.gradeAnalysis}教师可结合实际作答安排讲评。`,
         outcomeAnalysis: "当前没有目标达成数据，具体表现仍需补充评价资料。",
         outcomeDetails: [],
         studentEvaluation: "本次未纳入问卷数据。",
@@ -151,6 +149,56 @@ test("报告 AI 连续三次输出无效时保留确定性基础报告", async (
   assert.equal(result.fallbackUsed, true);
   assert.equal(result.errorCode, "AI_NARRATIVE_INVALID");
   assert.deepEqual(result.output, baseline);
+});
+
+test("没有问卷值时拒绝在目标图分析中编造学生自评", async () => {
+  const result = await executeQualityReportNarrative(
+    provider((input) => ({
+      ...(input as QualityReportAIInput).deterministicBaseline,
+      outcomeAnalysis: "图1显示达成度计算值与学生问卷调查值一致。",
+    })),
+    source,
+    statistics,
+    baseline,
+  );
+  assert.equal(result.fallbackUsed, true);
+  assert.doesNotMatch(result.output.outcomeAnalysis, /问卷调查值/u);
+});
+
+test("逐图分析缺少两档个体占比时回退到含实测比例的基础文案", async () => {
+  const withOutcome: QualityReportSourceSnapshot = {
+    ...source,
+    outcomes: [
+      {
+        code: "OBJ-1",
+        title: "知识目标",
+        description: "掌握 Python 基础语法。",
+        threshold: 0.68,
+        attainmentIndex: 0.8,
+        participantCount: 1,
+        studentScores: [80],
+      },
+    ],
+  };
+  const stats = calculateQualityReportStatistics(withOutcome);
+  const draft = buildDeterministicNarrative(withOutcome, stats);
+  const result = await executeQualityReportNarrative(
+    provider((input) => ({
+      ...(input as QualityReportAIInput).deterministicBaseline,
+      outcomeDetails: [
+        {
+          code: "OBJ-1",
+          analysis:
+            "课程目标1达成度为0.80，说明基础语法学习达到要求。后续安排程序设计练习与反馈，帮助学生巩固所学内容。",
+        },
+      ],
+    })),
+    withOutcome,
+    stats,
+    draft,
+  );
+  assert.equal(result.fallbackUsed, true);
+  assert.match(result.output.outcomeDetails[0]?.analysis ?? "", /100\.00%/u);
 });
 
 test("课程总结遗漏四项主题时重试并安全降级，不因字数足够接受空泛总结", async () => {
@@ -244,7 +292,8 @@ test(
       assert.match(messages, /学生普遍认为课程的基本概念/u);
       assert.match(messages, /范文仅用于文风参照/u);
       assert.match(messages, /主题标签和提及次数不能证明褒贬/u);
-      assert.match(messages, /目标要求—可用证据—教学判断—后续安排/u);
+      assert.match(messages, /数据—图号—目标编号—判断/u);
+      assert.match(messages, /aboveHighRate/u);
     } finally {
       globalThis.fetch = originalFetch;
     }

@@ -144,6 +144,16 @@ function validateNarrativeDepth(
     narrative.improvementMeasures,
   ];
   if (
+    !input.statistics.outcomes.some((item) => item.surveyNormalized !== null)
+  ) {
+    const chartProse = [
+      narrative.outcomeAnalysis,
+      ...narrative.outcomeDetails.map((item) => item.analysis),
+    ].join("\n");
+    if (/问卷调查值|学生自评|主客观对照|问卷值/u.test(chartProse))
+      issues.push("图1没有对应的学生问卷值，只能分析达成度计算值");
+  }
+  if (
     prose.some((text) =>
       REPORT_PROCESS_LANGUAGE.test(text.replace(/\s+/gu, "")),
     )
@@ -173,6 +183,8 @@ function validateNarrativeDepth(
   if (input.dataAvailability.outcomeAttainmentCount > 0) {
     if (length(narrative.outcomeAnalysis) < 40)
       issues.push("课程目标总体分析至少需要 40 个有效字符");
+    if (!narrative.outcomeAnalysis.includes("图1"))
+      issues.push("课程目标总体分析须对应图1写明目标达成度");
     const calculatedCodes = new Set(
       input.statistics.outcomes
         .filter(
@@ -181,8 +193,27 @@ function validateNarrativeDepth(
         .map((item) => item.code),
     );
     for (const detail of narrative.outcomeDetails) {
+      const outcome = input.statistics.outcomes.find(
+        (item) => item.code === detail.code,
+      );
       if (calculatedCodes.has(detail.code) && length(detail.analysis) < 40)
         issues.push(`课程目标 ${detail.code} 分析至少需要 40 个有效字符`);
+      if (
+        outcome?.aboveHighRate !== null &&
+        outcome?.aboveHighRate !== undefined &&
+        !detail.analysis.includes(
+          `${(outcome.aboveHighRate * 100).toFixed(2)}%`,
+        )
+      )
+        issues.push(`课程目标 ${detail.code} 分析须写明达到0.80的个体占比`);
+      if (
+        outcome?.aboveThresholdRate !== null &&
+        outcome?.aboveThresholdRate !== undefined &&
+        !detail.analysis.includes(
+          `${(outcome.aboveThresholdRate * 100).toFixed(2)}%`,
+        )
+      )
+        issues.push(`课程目标 ${detail.code} 分析须写明达到期望值的个体占比`);
       if (length(detail.analysis) > 320)
         issues.push(
           `课程目标 ${detail.code} 分析不得超过 320 个有效字符，以保持模板分页稳定`,

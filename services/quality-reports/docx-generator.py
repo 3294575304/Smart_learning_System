@@ -467,7 +467,7 @@ if chartable_outcomes:
         outcome_cell,
         "图1 课程目标达成度与学生自评对照图"
         if comparison_available
-        else "图1 课程目标达成情况分析图（未纳入学生自评）",
+        else "图1 课程目标达成度计算值",
     )
 paragraph = outcome_cell.add_paragraph()
 format_paragraph(paragraph, line=1.5, indent=True)
