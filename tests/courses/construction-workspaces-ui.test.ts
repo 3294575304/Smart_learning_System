@@ -8,7 +8,10 @@ import { evaluateAssessmentSchemeReadiness } from "../../components/courses/asse
 import { CourseEmptyOnboarding } from "../../components/courses/course-empty-onboarding";
 import { CourseSetupSubpageStepper } from "../../components/courses/course-setup-guide-controls";
 import { buildCourseSetupProgress } from "../../services/courses/setup-progress";
-import type { AssessmentSchemeStructure } from "../../services/assessment-schemes/schemas";
+import {
+  publishableAssessmentSchemeSchema,
+  type AssessmentSchemeStructure,
+} from "../../services/assessment-schemes/schemas";
 
 Object.assign(globalThis, { React });
 
@@ -144,6 +147,26 @@ test("考核方案实时就绪校验覆盖总权重 100%、目标比例合计、
   );
   assert.ok(
     forwardResult.blockingIssues.every((item) => !/勾选确认/.test(item)),
+  );
+});
+
+test("平时成绩使用平台数据时须选择具体内容后才能发布", () => {
+  const structure = validAssessmentStructure();
+  structure.components[0]!.type = "REGULAR_PERFORMANCE";
+  structure.components[0]!.sourceType = "PLATFORM_DATA";
+  structure.components[0]!.assignmentAggregationConfirmed = undefined;
+
+  assert.equal(evaluateAssessmentSchemeReadiness(structure).ready, false);
+  assert.equal(
+    publishableAssessmentSchemeSchema.safeParse(structure).success,
+    false,
+  );
+
+  structure.components[0]!.platformDataMode = "ATTENDANCE";
+  assert.equal(evaluateAssessmentSchemeReadiness(structure).ready, true);
+  assert.equal(
+    publishableAssessmentSchemeSchema.safeParse(structure).success,
+    true,
   );
 });
 
