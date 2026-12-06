@@ -118,7 +118,7 @@ export function CandidateReview({
     setBusy(true);
     setLocalError("");
     onError("");
-    const result = await requestQuestionApi<{ confirmedQuestionId?: string }>(
+    const result = await requestQuestionApi<{ questionId?: string }>(
       `/api/teacher/ai-question-batches/${batchId}/candidates/${candidate.id}${path}`,
       {
         method,
@@ -132,9 +132,9 @@ export function CandidateReview({
       onError(result.error);
       return false;
     }
-    if (path === "/confirm" && result.data.confirmedQuestionId) {
+    if (path === "/confirm" && result.data.questionId) {
       onConfirmed?.(
-        result.data.confirmedQuestionId,
+        result.data.questionId,
         candidate.questionJson.title,
         candidate.questionJson.type,
       );
@@ -391,8 +391,9 @@ export function CandidateReview({
             {candidate.programmingConfig ? (
               <details className="rounded-[4px] border border-slate-200 bg-slate-50 p-2 text-xs">
                 <summary className="cursor-pointer font-medium text-slate-700">
-                  参考代码与测试用例（{candidate.programmingConfig.testCases.length}{" "}
-                  组用例 · 限时 {candidate.programmingConfig.limits.wallTimeMs}ms）
+                  参考代码与测试用例（
+                  {candidate.programmingConfig.testCases.length} 组用例 · 限时{" "}
+                  {candidate.programmingConfig.limits.wallTimeMs}ms）
                 </summary>
                 <pre className="mt-2 overflow-x-auto text-[11px] whitespace-pre-wrap">
                   {JSON.stringify(candidate.programmingConfig, null, 2)}

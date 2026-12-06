@@ -102,6 +102,10 @@ export function readableFailure(code: string): string {
   if (code.startsWith("PROVIDER:"))
     return "AI 服务请求失败，请检查服务状态后重试";
   if (code === "REVIEW_REJECTED") return "AI 复核发现事实、答案或表述问题";
+  if (code === "PROGRAMMING_TEST_FAILED")
+    return "参考代码或测试用例未通过沙箱验证，已阻止进入审核区";
+  if (code === "SANDBOX_UNAVAILABLE")
+    return "隔离沙箱暂不可用，恢复后可重试生成";
   const messages: Record<string, string> = {
     题目数量与请求不一致: "AI 返回的题目数量不符",
     题型与请求不一致: "题型不符合设置",

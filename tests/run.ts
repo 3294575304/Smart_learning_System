@@ -49,6 +49,7 @@ const testDirectories = [
 // These service tests import the server-only marker through their production modules.
 // React UI tests must keep the default export condition.
 const serverOnlyTests = new Set([
+  "questions/ai-generation-verification.test.ts",
   "ai-analysis/governance.test.ts",
   "admin/course-category-import.test.ts",
   "assignments/attachment-formats.test.ts",

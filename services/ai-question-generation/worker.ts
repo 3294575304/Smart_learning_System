@@ -23,6 +23,9 @@ import {
   type QuestionGenerationAIInput,
 } from "@/services/ai-question-generation/schemas";
 import { FILE_LIFETIME_MS } from "@/services/ai-question-generation/service";
+import { AIQuestionGenerationError } from "@/services/ai-question-generation/errors";
+import { verifyProgrammingCandidate } from "@/services/ai-question-generation/verify-programming";
+import { programmingConfigRevisionInputSchema } from "@/services/programming-questions/schemas";
 import { extractQuestionFile } from "@/services/question-import/file-extractor";
 import { generationObjectiveCodes, maxGenerationObjectives } from "./selection";
 import { getStorageService } from "@/services/storage";
@@ -340,6 +343,10 @@ function similarity(left: string, right: string) {
 }
 
 function generationFailureCode(error: unknown): string {
+  if (error instanceof AIQuestionGenerationError)
+    return error.status === 503
+      ? "SANDBOX_UNAVAILABLE"
+      : "PROGRAMMING_TEST_FAILED";
   if (error instanceof z.ZodError) {
     const issue = error.issues[0];
     return issue
@@ -717,6 +724,14 @@ export async function executeClaimedAIQuestionGenerationJob(
               const reason = review.reviews[index]?.reason.trim();
               if (reason) item.qualityFlags.push(`AI 复核：${reason}`);
             }
+            for (const item of local) {
+              if (item.programmingConfig)
+                await verifyProgrammingCandidate(
+                  programmingConfigRevisionInputSchema.parse(
+                    item.programmingConfig,
+                  ),
+                );
+            }
             generated = local;
             break;
           } catch (error) {
@@ -745,6 +760,11 @@ export async function executeClaimedAIQuestionGenerationJob(
             if (
               error instanceof AIProviderRequestError &&
               error.code === "PROVIDER_NOT_CONFIGURED"
+            )
+              break;
+            if (
+              error instanceof AIQuestionGenerationError &&
+              error.status === 503
             )
               break;
           }

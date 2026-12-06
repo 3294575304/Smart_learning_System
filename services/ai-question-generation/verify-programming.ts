@@ -5,14 +5,15 @@ import { randomUUID } from "node:crypto";
 import { AIQuestionGenerationError } from "@/services/ai-question-generation/errors";
 import { normalizeProgramOutput } from "@/services/programming-attempts/fingerprint";
 import type { ProgrammingConfigRevisionInput } from "@/services/programming-questions/schemas";
+import type { SandboxExecutor } from "@/services/sandbox-executor/executor";
 import { HttpSandboxExecutor } from "@/services/sandbox-executor/http-executor";
 
 export async function verifyProgrammingCandidate(
   config: ProgrammingConfigRevisionInput,
+  executor: SandboxExecutor = new HttpSandboxExecutor(),
 ) {
   if (config.testCases.length > 10)
     throw new AIQuestionGenerationError("AI 编程题最多保留 10 个测试用例", 400);
-  const executor = new HttpSandboxExecutor();
   for (const testCase of config.testCases) {
     let executionId: string | null = null;
     try {
@@ -39,11 +40,19 @@ export async function verifyProgrammingCandidate(
           result.errorType !== "NONE" ||
           normalizeProgramOutput(result.stdout) !==
             normalizeProgramOutput(testCase.expectedOutput)
-        )
+        ) {
+          const reason =
+            result.errorType === "RUNTIME_ERROR" &&
+            /ModuleNotFoundError|ImportError/u.test(result.stderr)
+              ? "运行环境缺少代码依赖，请改用 Python 标准库"
+              : result.errorType !== "NONE"
+                ? `运行失败（${result.errorType}）`
+                : "实际输出与预期输出不一致";
           throw new AIQuestionGenerationError(
-            `参考代码未通过测试用例「${testCase.name}」，请修改后重试`,
+            `参考代码未通过测试用例「${testCase.name}」：${reason}，请修改后重试`,
             409,
           );
+        }
         break;
       }
       if (!finished)

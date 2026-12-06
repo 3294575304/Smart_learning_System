@@ -8,27 +8,24 @@ import {
   type BatchDetail,
 } from "@/components/questions/ai-question-workspace";
 import { requestQuestionApi } from "@/components/questions/request-api";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { planExamGenerationBatches } from "@/services/exams/ai-generation-plan";
+import { isAiBatchTerminalStatus } from "@/services/ai-question-generation/presenters";
 import { QUESTION_TYPE_LABELS } from "@/services/questions/constants";
-
-type BatchSummary = {
-  id: string;
-  courseId: string;
-  status: string;
-  requestedCount: number;
-  generatedCount: number;
-  createdAt: string;
-};
 
 export function ExamAIGeneration({
   courseId,
   conceptIds,
   counts,
+  shortages,
   graphNodes,
   onConfirmed,
+  onPendingChange,
 }: {
   courseId: string;
   conceptIds: string[];
   counts: Record<QuestionType, number>;
+  shortages: Array<{ type: QuestionType; requested: number; found: number }>;
   graphNodes: Array<{
     id: string;
     conceptId: string;
@@ -40,103 +37,233 @@ export function ExamAIGeneration({
     title: string;
     type: QuestionType;
   }) => void;
+  onPendingChange: (count: number) => void;
 }) {
-  const [batches, setBatches] = useState<BatchSummary[]>([]);
-  const [batchId, setBatchId] = useState("");
-  const [batch, setBatch] = useState<BatchDetail | null>(null);
+  const storageKey = `exam-ai-batches:${courseId}`;
+  const [batchIds, setBatchIds] = useState<string[]>([]);
+  const [batches, setBatches] = useState<Record<string, BatchDetail>>({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [confirmAllOpen, setConfirmAllOpen] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [submitted, setSubmitted] = useState(0);
+  const [planned, setPlanned] = useState(0);
   const [conceptSelections, setConceptSelections] = useState<
     Record<string, string>
   >({});
-  const requestKey = useRef<string | null>(null);
+  const [editingIds, setEditingIds] = useState<Record<string, boolean>>({});
+  const requestKeys = useRef<string[]>([]);
 
-  const loadBatches = useCallback(async () => {
-    const result = await requestQuestionApi<BatchSummary[]>(
-      "/api/teacher/ai-question-batches",
-    );
-    if (result.success)
-      setBatches(result.data.filter((item) => item.courseId === courseId));
-    else setError(result.error);
-  }, [courseId]);
-  async function loadBatch(id: string) {
+  const loadBatch = useCallback(async (id: string) => {
     const result = await requestQuestionApi<BatchDetail>(
       `/api/teacher/ai-question-batches/${id}`,
     );
-    if (result.success) setBatch(result.data);
+    if (result.success) setBatches((old) => ({ ...old, [id]: result.data }));
     else setError(result.error);
-  }
+  }, []);
   useEffect(() => {
-    void loadBatches();
-  }, [loadBatches]);
-  useEffect(() => {
-    if (!batchId) {
-      setBatch(null);
-      return;
+    try {
+      const saved = JSON.parse(
+        window.sessionStorage.getItem(storageKey) ?? "[]",
+      );
+      if (Array.isArray(saved) && saved.every((id) => typeof id === "string"))
+        setBatchIds(saved);
+    } catch {
+      window.sessionStorage.removeItem(storageKey);
     }
-    void loadBatch(batchId);
-    const timer = window.setInterval(() => void loadBatch(batchId), 3000);
+  }, [storageKey]);
+  useEffect(() => {
+    window.sessionStorage.setItem(storageKey, JSON.stringify(batchIds));
+  }, [storageKey, batchIds]);
+  useEffect(() => {
+    if (!batchIds.length) return;
+    for (const id of batchIds) void loadBatch(id);
+    const timer = window.setInterval(() => {
+      for (const id of batchIds) void loadBatch(id);
+    }, 3000);
     return () => window.clearInterval(timer);
-  }, [batchId]);
+  }, [batchIds, loadBatch]);
 
-  const total = Object.values(counts).reduce((sum, value) => sum + value, 0);
+  const pendingCount = batchIds.reduce((sum, id) => {
+    const batch = batches[id];
+    if (!batch) return sum + 1;
+    return (
+      sum +
+      batch.candidates.filter(
+        (candidate) =>
+          candidate.status !== "CONFIRMED" && candidate.status !== "DISCARDED",
+      ).length +
+      (isAiBatchTerminalStatus(batch.status) ? 0 : 1)
+    );
+  }, 0);
+  const reviewCount = batchIds.reduce(
+    (sum, id) =>
+      sum +
+      (batches[id]?.candidates.filter(
+        (candidate) => candidate.status === "REVIEW",
+      ).length ?? 0),
+    0,
+  );
+  const canConfirmAll =
+    reviewCount > 0 &&
+    !Object.values(editingIds).some(Boolean) &&
+    batchIds.every((id) => {
+      const batch = batches[id];
+      return batch && ["READY", "PARTIAL"].includes(batch.status);
+    });
+  useEffect(
+    () => onPendingChange(pendingCount),
+    [onPendingChange, pendingCount],
+  );
+
+  const requestedCounts = { ...counts };
+  if (shortages.length) {
+    for (const type of Object.values(QuestionType)) requestedCounts[type] = 0;
+    for (const item of shortages)
+      requestedCounts[item.type] = Math.max(0, item.requested - item.found);
+  }
+  const total = Object.values(requestedCounts).reduce(
+    (sum, count) => sum + count,
+    0,
+  );
+
   async function generate() {
-    if (
-      !conceptIds.length ||
-      total < 1 ||
-      total > 20 ||
-      Object.values(counts).some((count) => count > 10)
-    ) {
-      setError("请选择知识点，并设置 1–20 道题（每题型最多 10 道）");
+    if (!conceptIds.length || total < 1 || total > 200) {
+      setError("请选择知识点，并设置 1–200 道待生成题目");
       return;
     }
+    const plan = planExamGenerationBatches(requestedCounts);
+    if (!requestKeys.current.length)
+      requestKeys.current = plan.map(() => crypto.randomUUID());
     setBusy(true);
     setError("");
-    const form = new FormData();
-    form.set(
-      "request",
-      JSON.stringify({
-        courseId,
-        mode: "RANGE",
-        chapterCode: null,
-        conceptIds,
-        balancedConcepts: true,
-        sourceQuestionId: null,
-        counts,
-        singleChoiceOptions: 4,
-        multipleChoiceOptions: 4,
-        idempotencyKey: (requestKey.current ??= crypto.randomUUID()),
-      }),
-    );
-    const result = await requestQuestionApi<{ id: string }>(
-      "/api/teacher/ai-question-batches",
-      {
-        method: "POST",
-        body: form,
-      },
-    );
-    setBusy(false);
-    if (!result.success) {
-      setError(result.error);
-      return;
+    setPlanned(plan.length);
+    setSubmitted(0);
+    for (const [index, batchCounts] of plan.entries()) {
+      const form = new FormData();
+      form.set(
+        "request",
+        JSON.stringify({
+          courseId,
+          mode: "RANGE",
+          chapterCode: null,
+          conceptIds,
+          balancedConcepts: true,
+          sourceQuestionId: null,
+          counts: batchCounts,
+          singleChoiceOptions: 4,
+          multipleChoiceOptions: 4,
+          idempotencyKey: requestKeys.current[index],
+        }),
+      );
+      const result = await requestQuestionApi<{ id: string }>(
+        "/api/teacher/ai-question-batches",
+        { method: "POST", body: form },
+      );
+      if (!result.success) {
+        setError(
+          `第 ${index + 1} 批提交失败：${result.error}。已提交的批次仍可在下方审核。`,
+        );
+        break;
+      }
+      setBatchIds((old) =>
+        old.includes(result.data.id) ? old : [...old, result.data.id],
+      );
+      setSubmitted(index + 1);
+      void loadBatch(result.data.id);
     }
-    requestKey.current = null;
-    setBatchId(result.data.id);
-    void loadBatches();
+    requestKeys.current = [];
+    setBusy(false);
   }
-  async function retry() {
-    if (!batchId) return;
+
+  async function retry(id: string) {
     setBusy(true);
     const result = await requestQuestionApi(
-      `/api/teacher/ai-question-batches/${batchId}/retry`,
+      `/api/teacher/ai-question-batches/${id}/retry`,
       { method: "POST" },
     );
     setBusy(false);
     if (!result.success) setError(result.error);
-    else void loadBatch(batchId);
+    else void loadBatch(id);
   }
+
+  async function confirmAll() {
+    setConfirmAllOpen(false);
+    if (Object.values(editingIds).some(Boolean)) {
+      setError("请先保存或取消正在修改的题目，再批量核对组卷");
+      return;
+    }
+    setConfirming(true);
+    setError("");
+    setNotice("");
+    let added = 0;
+    const failures: string[] = [];
+    for (const [index, id] of batchIds.entries()) {
+      const batch = batches[id];
+      if (!batch) continue;
+      const pending = batch.candidates.filter(
+        (candidate) => candidate.status === "REVIEW",
+      );
+      if (pending.length) {
+        const result = await requestQuestionApi<{
+          confirmedCount: number;
+          failed: Array<{ id: string; reason: string }>;
+        }>(`/api/teacher/ai-question-batches/${id}/confirm-all`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            candidates: pending.map((candidate) => ({
+              id: candidate.id,
+              expectedRevision: candidate.revision,
+              primaryConceptId:
+                conceptSelections[candidate.id] === undefined
+                  ? candidate.primaryConceptId
+                  : conceptSelections[candidate.id] || null,
+            })),
+          }),
+        });
+        if (!result.success)
+          failures.push(`第 ${index + 1} 批：${result.error}`);
+        else {
+          added += result.data.confirmedCount;
+          for (const failure of result.data.failed) {
+            const ordinal = pending.find(
+              (candidate) => candidate.id === failure.id,
+            )?.ordinal;
+            failures.push(
+              `第 ${index + 1} 批第 ${ordinal ?? "?"} 题：${failure.reason}`,
+            );
+          }
+        }
+      }
+      const refreshed = await requestQuestionApi<BatchDetail>(
+        `/api/teacher/ai-question-batches/${id}`,
+      );
+      if (!refreshed.success) {
+        failures.push(`第 ${index + 1} 批：${refreshed.error}`);
+        continue;
+      }
+      setBatches((old) => ({ ...old, [id]: refreshed.data }));
+      for (const candidate of refreshed.data.candidates) {
+        if (candidate.status === "CONFIRMED" && candidate.confirmedQuestionId)
+          onConfirmed({
+            id: candidate.confirmedQuestionId,
+            title: candidate.questionJson.title,
+            type: candidate.questionJson.type,
+          });
+      }
+    }
+    setNotice(`已核对入库 ${added} 道题，并将已入库题目加入本次试卷。`);
+    if (failures.length) setError(failures.join("；"));
+    setConfirming(false);
+  }
+
   return (
-    <div className="space-y-3 rounded-lg border border-violet-200 bg-violet-50/40 p-4">
+    <div
+      id="exam-ai-review"
+      className="space-y-3 rounded-lg border border-violet-200 bg-violet-50/40 p-4"
+    >
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
@@ -144,122 +271,164 @@ export function ExamAIGeneration({
           disabled={busy}
           onClick={() => void generate()}
         >
-          {busy ? "处理中…" : "AI 生成候选题"}
+          {busy
+            ? `正在提交 ${submitted}/${planned} 批…`
+            : shortages.length
+              ? `AI 补足缺少的 ${total} 道题`
+              : `AI 生成 ${total} 道候选题`}
         </button>
         <span className="text-xs text-slate-600">
-          需审核确认后才进入题库及本次试卷；生成不会发布考试。
+          新题先列入本次组卷的待审核区；核对入库后才计入试卷，考试不会自动发布。
         </span>
       </div>
-      {batches.length ? (
-        <label className="block text-sm">
-          本课程最近的 AI 出题任务
-          <select
-            className="mt-1 block w-full rounded border p-2"
-            value={batchId}
-            onChange={(event) => setBatchId(event.target.value)}
-          >
-            <option value="">选择任务以恢复审核</option>
-            {batches.map((item) => (
-              <option key={item.id} value={item.id}>
-                {new Date(item.createdAt).toLocaleString("zh-CN")} ·{" "}
-                {item.status} · {item.generatedCount}/{item.requestedCount}
-              </option>
-            ))}
-          </select>
-        </label>
-      ) : null}
-      <button
-        type="button"
-        className="text-sm text-sky-700 underline"
-        onClick={() => void loadBatches()}
-      >
-        刷新任务列表
-      </button>
-      {error ? (
+      {reviewCount > 0 && (
+        <button
+          type="button"
+          className="rounded bg-sky-700 px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
+          disabled={!canConfirmAll || busy || confirming}
+          onClick={() => setConfirmAllOpen(true)}
+        >
+          {confirming
+            ? "正在核对并组卷…"
+            : `一键全部核对并组卷（${reviewCount} 题）`}
+        </button>
+      )}
+      {reviewCount > 0 && !canConfirmAll && (
+        <p className="text-xs text-slate-600">
+          {Object.values(editingIds).some(Boolean)
+            ? "请先保存或取消正在修改的题目，再批量核对。"
+            : "请等待所有生成批次完成后再批量核对。"}
+        </p>
+      )}
+      {notice && (
+        <p role="status" className="text-sm text-emerald-700">
+          {notice}
+        </p>
+      )}
+      {planned > 1 && (
+        <p role="status" className="text-sm">
+          已提交 {submitted}/{planned} 批；每批最多 20 道、每题型最多 10 道。
+        </p>
+      )}
+      {error && (
         <p role="alert" className="text-sm text-red-700">
           {error}
         </p>
-      ) : null}
-      {batch ? (
-        <div className="space-y-3">
-          <p className="text-sm">
-            状态：{batch.status} · 已生成 {batch.generatedCount}/
-            {batch.requestedCount} · 失败 {batch.failedCount}
-          </p>
-          <div className="h-2 overflow-hidden rounded bg-slate-200">
-            <div
-              className="ui-job-progress h-full bg-violet-600"
-              style={{ width: `${batch.job?.progress ?? 0}%` }}
-            />
-          </div>
-          {batch.failureDetails.length ? (
-            <ul className="text-sm text-amber-800">
-              {batch.failureDetails.map((item) => (
-                <li key={item.ordinal}>
-                  第 {item.ordinal} 题 · {QUESTION_TYPE_LABELS[item.type]}：
-                  {readableFailure(item.code)}
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          {batch.status === "FAILED" ||
-          (batch.status === "PARTIAL" && batch.failedCount > 0) ? (
-            <button
-              type="button"
-              className="rounded border px-3 py-2 text-sm"
-              disabled={busy}
-              onClick={() => void retry()}
-            >
-              重试未完成题目
-            </button>
-          ) : null}
-          {batch.candidates.map((candidate) => (
-            <div key={`${candidate.id}:${candidate.revision}`}>
-              <CandidateReview
-                candidate={candidate}
-                batchId={batch.id}
-                graphNodes={graphNodes}
-                objectives={batch.objectives}
-                hasSyllabus={batch.hasSyllabus}
-                onChange={() => void loadBatch(batch.id)}
-                onError={setError}
-                selectedConceptId={
-                  conceptSelections[candidate.id] ??
-                  candidate.primaryConceptId ??
-                  ""
-                }
-                onConceptChange={(value) =>
-                  setConceptSelections((old) => ({
-                    ...old,
-                    [candidate.id]: value,
-                  }))
-                }
-                onEditingChange={() => undefined}
-                onConfirmed={(id, title, type) =>
-                  onConfirmed({ id, title, type })
-                }
-              />
-              {candidate.status === "CONFIRMED" &&
-              candidate.confirmedQuestionId ? (
-                <button
-                  type="button"
-                  className="mt-1 text-sm text-sky-700 underline"
-                  onClick={() => {
-                    if (candidate.confirmedQuestionId)
-                      onConfirmed({
-                        id: candidate.confirmedQuestionId,
-                        title: candidate.questionJson.title,
-                        type: candidate.questionJson.type,
-                      });
-                  }}
-                >
-                  加入本次试卷
-                </button>
-              ) : null}
-            </div>
-          ))}
+      )}
+      {batchIds.length > 0 && (
+        <div className="space-y-4">
+          <h3 className="text-sm font-semibold">
+            本次组卷待审核题目（{pendingCount} 道）
+          </h3>
+          {batchIds.map((id, index) => {
+            const batch = batches[id];
+            return (
+              <div key={id} className="space-y-3 border-t pt-3">
+                <p className="text-sm">
+                  第 {index + 1} 批 ·{" "}
+                  {batch
+                    ? `${batch.status} · 已生成 ${batch.generatedCount}/${batch.requestedCount} · 失败 ${batch.failedCount}`
+                    : "正在读取任务…"}
+                </p>
+                {batch && (
+                  <div className="h-2 overflow-hidden rounded bg-slate-200">
+                    <div
+                      className="ui-job-progress h-full bg-violet-600"
+                      style={{
+                        width: `${batch.job?.progress ?? (isAiBatchTerminalStatus(batch.status) ? 100 : 0)}%`,
+                      }}
+                    />
+                  </div>
+                )}
+                {batch?.failureDetails.length ? (
+                  <ul className="text-sm text-amber-800">
+                    {batch.failureDetails.map((item) => (
+                      <li key={item.ordinal}>
+                        第 {item.ordinal} 题 · {QUESTION_TYPE_LABELS[item.type]}
+                        ：{readableFailure(item.code)}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                {batch &&
+                  (batch.status === "FAILED" ||
+                    (batch.status === "PARTIAL" && batch.failedCount > 0)) && (
+                    <button
+                      type="button"
+                      className="rounded border px-3 py-2 text-sm"
+                      disabled={busy}
+                      onClick={() => void retry(id)}
+                    >
+                      重试未完成题目
+                    </button>
+                  )}
+                {batch?.candidates.map((candidate) => (
+                  <div key={`${candidate.id}:${candidate.revision}`}>
+                    <CandidateReview
+                      candidate={candidate}
+                      batchId={batch.id}
+                      graphNodes={graphNodes}
+                      objectives={batch.objectives}
+                      hasSyllabus={batch.hasSyllabus}
+                      onChange={() => void loadBatch(id)}
+                      onError={setError}
+                      selectedConceptId={
+                        conceptSelections[candidate.id] ??
+                        candidate.primaryConceptId ??
+                        ""
+                      }
+                      onConceptChange={(value) =>
+                        setConceptSelections((old) => ({
+                          ...old,
+                          [candidate.id]: value,
+                        }))
+                      }
+                      onEditingChange={(editing) =>
+                        setEditingIds((old) => ({
+                          ...old,
+                          [candidate.id]: editing,
+                        }))
+                      }
+                      onConfirmed={(questionId, title, type) =>
+                        onConfirmed({ id: questionId, title, type })
+                      }
+                    />
+                    {candidate.status === "CONFIRMED" &&
+                      candidate.confirmedQuestionId && (
+                        <button
+                          type="button"
+                          className="mt-1 text-sm text-sky-700 underline"
+                          onClick={() => {
+                            if (candidate.confirmedQuestionId)
+                              onConfirmed({
+                                id: candidate.confirmedQuestionId,
+                                title: candidate.questionJson.title,
+                                type: candidate.questionJson.type,
+                              });
+                          }}
+                        >
+                          加入本次试卷
+                        </button>
+                      )}
+                  </div>
+                ))}
+              </div>
+            );
+          })}
         </div>
-      ) : null}
+      )}
+      <ConfirmDialog
+        open={confirmAllOpen}
+        title="核对全部候选题并组卷？"
+        busy={confirming}
+        confirmLabel={`确认入库并组卷（${reviewCount} 题）`}
+        onCancel={() => setConfirmAllOpen(false)}
+        onConfirm={() => void confirmAll()}
+      >
+        <p>
+          将按当前题目内容、答案和主知识点确认入库，并加入本次试卷。请先检查候选题；失败的题目会保留在审核区，考试不会自动发布。
+        </p>
+      </ConfirmDialog>
     </div>
   );
 }

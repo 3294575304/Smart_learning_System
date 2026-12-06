@@ -187,6 +187,7 @@ export function ExamForm({
   const [shortages, setShortages] = useState<
     Array<{ type: QuestionType; requested: number; found: number }>
   >([]);
+  const [pendingAiCount, setPendingAiCount] = useState(0);
   const [assembling, setAssembling] = useState(false);
   const [error, setError] = useState("");
   const [pickMode, setPickMode] = useState<"auto" | "bank">("auto");
@@ -749,6 +750,7 @@ export function ExamForm({
     setConceptSelectionMessage("");
     setAutoCounts(emptyCounts());
     setShortages([]);
+    setPendingAiCount(0);
     setAutoMode(false);
     setScoresEdited(false);
     setTypeSubtotals(null);
@@ -768,6 +770,15 @@ export function ExamForm({
     applyCourse(nextCourseId);
   }
   async function previewPublication() {
+    if (pendingAiCount > 0) {
+      setError(
+        `本次组卷还有 ${pendingAiCount} 道 AI 候选题或生成任务待审核，请先完成审核。`,
+      );
+      document
+        .getElementById("exam-ai-review")
+        ?.scrollIntoView({ block: "center" });
+      return;
+    }
     let rows = selected;
     if (rows.some((item) => !item.objectiveCodes) && courseId && startsAt) {
       try {
@@ -875,6 +886,7 @@ export function ExamForm({
         throw new Error(body.error ?? "发布失败");
       publishedRef.current = true;
       window.sessionStorage.removeItem("exam-auto-draft");
+      window.sessionStorage.removeItem(`exam-ai-batches:${courseId}`);
       // 带标题回列表，由列表页给出一次性的成功提示（否则发布完直接跳走，没有任何确认感）
       router.replace(
         `/teacher/exams?created=${encodeURIComponent(publication.title)}`,
@@ -1489,7 +1501,9 @@ export function ExamForm({
                   courseId={courseId}
                   conceptIds={conceptIds}
                   counts={autoCounts}
+                  shortages={shortages}
                   graphNodes={graphNodes}
+                  onPendingChange={setPendingAiCount}
                   onConfirmed={(item) => {
                     if (currentCourseRef.current === courseId)
                       addConfirmed(item);
@@ -1651,8 +1665,11 @@ export function ExamForm({
                 <div className="min-w-0">
                   <h2 className="font-semibold">题目顺序与分值</h2>
                   <p className="mt-0.5 text-xs text-slate-600">
-                    共 {selected.length} 题 · 总分 {totalPoints}{" "}
-                    分；点标题看详情，返回会恢复本次编辑。
+                    共 {selected.length} 题 · 总分 {totalPoints} 分；
+                    {pendingAiCount > 0
+                      ? `另有 ${pendingAiCount} 道 AI 候选题或任务待审核；`
+                      : ""}
+                    点标题看详情，返回会恢复本次编辑。
                   </p>
                 </div>
               </div>
