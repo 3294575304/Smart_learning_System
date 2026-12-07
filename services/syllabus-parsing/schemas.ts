@@ -565,19 +565,6 @@ const publishableSyllabusStructureBaseSchema =
 
 export const publishableSyllabusStructureSchema =
   publishableSyllabusStructureBaseSchema.superRefine((value, context) => {
-    if (
-      value.objectives.length > 0 &&
-      value.objectives.every(
-        (objective) => objective.overallAllocationRate == null,
-      )
-    ) {
-      context.addIssue({
-        code: "custom",
-        path: ["objectives"],
-        message: "每个课程目标都必须填写总体比例",
-      });
-    }
-
     const requiredNumberFields = [
       ["credits", "学分"],
       ["totalHours", "总学时"],

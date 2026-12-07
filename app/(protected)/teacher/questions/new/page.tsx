@@ -75,7 +75,7 @@ export default async function NewQuestionPage({
               : "/teacher/questions"
           }
         >
-          {coverageCourseId ? "返回内容覆盖自检" : "返回题库"}
+          {coverageCourseId ? "返回内容覆盖检查" : "返回题库"}
         </TeacherBackLink>
       </header>
 

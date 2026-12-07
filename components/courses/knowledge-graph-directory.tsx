@@ -1,20 +1,12 @@
 "use client";
 
 import { useMemo } from "react";
+import { formatChapterTitle } from "@/lib/chapter-label";
 import { graphChapterMembership } from "@/components/courses/knowledge-graph-filter";
 import { graphChapterColors } from "@/components/courses/knowledge-graph-presentation";
 import type { KnowledgeGraphStructure } from "@/services/knowledge-graph/schemas";
 
 type Node = KnowledgeGraphStructure["nodes"][number];
-const chapterDigits = "零一二三四五六七八九";
-
-function chapterNumber(number: number) {
-  if (number < 10) return chapterDigits.charAt(number);
-  if (number >= 100) return String(number);
-  const tens = Math.floor(number / 10);
-  const ones = number % 10;
-  return `${tens === 1 ? "" : chapterDigits.charAt(tens)}十${ones ? chapterDigits.charAt(ones) : ""}`;
-}
 
 export function KnowledgeGraphDirectory({
   graph,
@@ -53,11 +45,7 @@ export function KnowledgeGraphDirectory({
     return [
       ...chapters.map((chapter, index) => ({
         key: chapter.key,
-        title: /^第\s*[\d零〇一二三四五六七八九十百千]+\s*章/u.test(
-          chapter.name,
-        )
-          ? chapter.name
-          : `第${chapterNumber(index + 1)}章 ${chapter.name}`,
+        title: formatChapterTitle(chapter.name, index),
         color: colors.get(chapter.key) ?? "#334155",
         nodes: sorted.filter(
           (node) =>

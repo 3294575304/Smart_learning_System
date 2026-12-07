@@ -7,6 +7,8 @@ import { programmingConfigRevisionInputSchema } from "@/services/programming-que
 import { QUESTION_IMPORT_MAX_QUESTIONS } from "@/services/question-import/parser";
 import { questionAnswerSchema } from "@/services/questions/schemas";
 
+import { maxGenerationObjectives } from "@/services/ai-question-generation/selection";
+
 export const QUESTION_IMPORT_JOB_TYPE = "QUESTION_BULK_IMPORT_COMMIT";
 export const QUESTION_IMPORT_ASYNC_THRESHOLD = 500;
 export const QUESTION_IMPORT_CHUNK_SIZE = 50;
@@ -20,9 +22,10 @@ const importOptionSchema = z.object({
 export const questionImportCommitItemSchema = z.object({
   programmingConfig: programmingConfigRevisionInputSchema.optional(),
   rowKey: z.string().trim().min(1).max(100),
+  objectiveConceptId: z.string().cuid().optional(),
   objectiveCodes: z
     .array(z.string().trim().min(1).max(50))
-    .max(3)
+    .max(maxGenerationObjectives)
     .refine((codes) => new Set(codes).size === codes.length)
     .optional(),
   title: z.string(),
@@ -49,6 +52,7 @@ export const questionImportCommitSchema = z
       .object({
         courseId: z.string().cuid(),
         syllabusStructureId: z.string().cuid(),
+        graphVersionId: z.string().cuid().optional(),
       })
       .optional(),
     knowledgePointIds: z.array(z.string().cuid()).max(10).default([]),

@@ -5,11 +5,13 @@ import { runAssignmentSerializable } from "@/services/assignments/transactions";
 import {
   AuditAction,
   AuditTargetType,
+  KnowledgeGraphNodeType,
   LearnerProfileEvidenceState,
   Prisma,
   QuestionStatus,
 } from "@prisma/client";
 
+import { formatChapterTitle } from "@/lib/chapter-label";
 import { prisma } from "@/lib/prisma";
 import { ResourceNotFoundError } from "@/services/auth/policy";
 import { writeGovernanceAuditLog } from "@/services/audit/repository";
@@ -95,9 +97,22 @@ async function loadObjectiveDerivation(
         currentPublishedKnowledgeGraphVersion: {
           select: {
             id: true,
+            versionNumber: true,
             nodes: {
-              where: { nodeType: "KNOWLEDGE_POINT" },
-              select: { conceptId: true, code: true, name: true },
+              orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
+              select: {
+                id: true,
+                conceptId: true,
+                nodeType: true,
+                code: true,
+                name: true,
+                sortOrder: true,
+                concept: { select: { stableKey: true } },
+              },
+            },
+            edges: {
+              where: { relationType: "CONTAINS" },
+              select: { fromNodeId: true, toNodeId: true },
             },
           },
         },
@@ -111,7 +126,67 @@ async function loadObjectiveDerivation(
     !currentSyllabus.objectives.length
   )
     return null;
-  const concepts = new Map(version.nodes.map((node) => [node.conceptId, node]));
+
+  const chapterNodes = version.nodes
+    .filter((node) => node.nodeType === KnowledgeGraphNodeType.CHAPTER)
+    .sort(
+      (a, b) =>
+        a.sortOrder - b.sortOrder ||
+        a.code.localeCompare(b.code, "zh-CN", { numeric: true }),
+    );
+  const chapterMetaByNodeId = new Map(
+    chapterNodes.map((chapter, index) => [
+      chapter.id,
+      {
+        key: chapter.id,
+        name: chapter.name,
+        title: formatChapterTitle(chapter.name, index),
+        order: index,
+      },
+    ]),
+  );
+  const nodeById = new Map(version.nodes.map((node) => [node.id, node]));
+  const chapterByConceptId = new Map<
+    string,
+    { key: string; name: string; title: string; order: number }
+  >();
+  for (const edge of version.edges) {
+    const chapterMeta = chapterMetaByNodeId.get(edge.fromNodeId);
+    const point = nodeById.get(edge.toNodeId);
+    if (
+      chapterMeta &&
+      point?.nodeType === KnowledgeGraphNodeType.KNOWLEDGE_POINT
+    ) {
+      chapterByConceptId.set(point.conceptId, chapterMeta);
+    }
+  }
+  const pointNodes = version.nodes
+    .filter((node) => node.nodeType === KnowledgeGraphNodeType.KNOWLEDGE_POINT)
+    .sort(
+      (a, b) =>
+        (chapterByConceptId.get(a.conceptId)?.order ??
+          Number.MAX_SAFE_INTEGER) -
+          (chapterByConceptId.get(b.conceptId)?.order ??
+            Number.MAX_SAFE_INTEGER) ||
+        a.sortOrder - b.sortOrder ||
+        a.code.localeCompare(b.code, "zh-CN", { numeric: true }),
+    );
+
+  const concepts = new Map(
+    pointNodes.map((node) => [
+      node.conceptId,
+      {
+        conceptId: node.conceptId,
+        conceptKey: node.concept.stableKey,
+        code: node.code,
+        name: node.name,
+        chapterKey: chapterByConceptId.get(node.conceptId)?.key ?? "ungrouped",
+        chapterName: chapterByConceptId.get(node.conceptId)?.name ?? null,
+        chapterTitle: chapterByConceptId.get(node.conceptId)?.title ?? "未归章",
+      },
+    ]),
+  );
+
   const [mappings, bindings, existing] = await Promise.all([
     db.questionCourseObjective.findMany({
       where: {
@@ -246,9 +321,37 @@ async function loadObjectiveDerivation(
       ]),
     )
     .digest("hex");
+
+  const chapterCountMap = new Map<string, number>();
+  for (const node of concepts.values()) {
+    chapterCountMap.set(
+      node.chapterKey,
+      (chapterCountMap.get(node.chapterKey) ?? 0) + 1,
+    );
+  }
+  const chapters = [
+    ...chapterNodes.map((chapter, index) => ({
+      key: chapter.id,
+      name: chapter.name,
+      title: formatChapterTitle(chapter.name, index),
+      conceptCount: chapterCountMap.get(chapter.id) ?? 0,
+    })),
+    ...(chapterCountMap.has("ungrouped")
+      ? [
+          {
+            key: "ungrouped",
+            name: "未归章",
+            title: "未归章",
+            conceptCount: chapterCountMap.get("ungrouped") ?? 0,
+          },
+        ]
+      : []),
+  ];
+
   return {
     currentSyllabus,
     version,
+    chapters,
     concepts,
     support,
     questionsByConcept,
@@ -277,6 +380,87 @@ function objectiveLinkKey(item: { conceptId: string; objectiveCode: string }) {
   return `${item.conceptId}:${item.objectiveCode}`;
 }
 
+async function applyDerivedObjectivePlan(
+  tx: Prisma.TransactionClient,
+  courseId: string,
+  plan: NonNullable<Awaited<ReturnType<typeof loadObjectiveDerivation>>>,
+) {
+  for (const item of [...plan.additions, ...plan.updates]) {
+    const key = {
+      courseId,
+      conceptId: item.conceptId,
+      objectiveCode: item.objectiveCode,
+    };
+    const data = {
+      confidence: item.share,
+      weight: item.count,
+      syllabusStructureId: plan.currentSyllabus.structureId,
+    };
+    await tx.conceptObjectiveLink.upsert({
+      where: { courseId_conceptId_objectiveCode: key },
+      create: { ...key, ...data, source: "DERIVED" },
+      update: data,
+    });
+  }
+  if (plan.removals.length) {
+    await tx.conceptObjectiveLink.deleteMany({
+      where: {
+        courseId,
+        source: "DERIVED",
+        id: { in: plan.removals.map((link) => link.id) },
+      },
+    });
+  }
+  return {
+    additions: plan.additions.length,
+    updates: plan.updates.length,
+    removals: plan.removals.length,
+  };
+}
+
+/**
+ * 自动同步刷新某课程的自动推断（DERIVED）知识点—目标映射。
+ * 绝不覆盖、修改或删除教师已确认（MANUAL）的映射。
+ */
+export async function syncDerivedConceptObjectiveLinksForCourse(
+  courseId: string,
+) {
+  return runAssignmentSerializable(
+    async (tx) => {
+      const plan = await loadObjectiveDerivation(courseId, tx);
+      if (!plan) return { additions: 0, updates: 0, removals: 0 };
+      if (
+        !plan.additions.length &&
+        !plan.updates.length &&
+        !plan.removals.length
+      ) {
+        return { additions: 0, updates: 0, removals: 0 };
+      }
+      return applyDerivedObjectivePlan(tx, courseId, plan);
+    },
+    "自动同步知识点目标映射并发冲突",
+    20_000,
+  );
+}
+
+/**
+ * 在绑题、修改题目目标、批量映射或发布图谱后触发尽力而为的自动推断刷新。
+ * 刷新失败只记录诊断日志，绝不阻塞主业务保存。
+ */
+export async function refreshDerivedConceptObjectiveLinksBestEffort(
+  courseId: string,
+) {
+  try {
+    return await syncDerivedConceptObjectiveLinksForCourse(courseId);
+  } catch (error) {
+    console.error("[concept-objective-auto-sync-failed]", {
+      courseId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return null;
+  }
+}
+
 export async function deriveConceptObjectiveLinks(
   teacherId: string,
   courseId: string,
@@ -288,37 +472,8 @@ export async function deriveConceptObjectiveLinks(
       await assertTeacherCourse(teacherId, courseId, tx);
       const plan = await loadObjectiveDerivation(courseId, tx);
       if (!plan || plan.preview.token !== token) return false;
-      for (const item of [...plan.additions, ...plan.updates]) {
-        const key = {
-          courseId,
-          conceptId: item.conceptId,
-          objectiveCode: item.objectiveCode,
-        };
-        const data = {
-          confidence: item.share,
-          weight: item.count,
-          syllabusStructureId: plan.currentSyllabus.structureId,
-        };
-        await tx.conceptObjectiveLink.upsert({
-          where: { courseId_conceptId_objectiveCode: key },
-          create: { ...key, ...data, source: "DERIVED" },
-          update: data,
-        });
-      }
-      if (plan.removals.length) {
-        await tx.conceptObjectiveLink.deleteMany({
-          where: {
-            courseId,
-            source: "DERIVED",
-            id: { in: plan.removals.map((link) => link.id) },
-          },
-        });
-      }
-      if (
-        plan.additions.length ||
-        plan.updates.length ||
-        plan.removals.length
-      ) {
+      const summary = await applyDerivedObjectivePlan(tx, courseId, plan);
+      if (summary.additions || summary.updates || summary.removals) {
         await writeGovernanceAuditLog(tx, {
           actorId: teacherId,
           action: AuditAction.COURSE_UPDATED,
@@ -329,9 +484,7 @@ export async function deriveConceptObjectiveLinks(
           afterData: {
             graphVersionId: plan.version.id,
             syllabusStructureId: plan.currentSyllabus.structureId,
-            additions: plan.additions.length,
-            updates: plan.updates.length,
-            removals: plan.removals.length,
+            ...summary,
           },
           context,
         });
@@ -368,60 +521,354 @@ export async function getCourseObjectiveMap(
     listCourseObjectives(courseId),
   ]);
   const current = plan?.currentSyllabus ?? syllabus;
+  const activeObjectiveCodes = new Set(
+    current.objectives.map((objective) => objective.code),
+  );
   const taggedQuestions = [...(plan?.objectivesByQuestion.values() ?? [])];
+
+  const linksByConcept = new Map<
+    string,
+    Array<{
+      id: string;
+      objectiveCode: string;
+      source: string;
+      needsReview: boolean;
+      support: number;
+    }>
+  >();
+  for (const link of plan?.existing ?? []) {
+    if (!plan?.concepts.has(link.conceptId)) continue;
+    if (!activeObjectiveCodes.has(link.objectiveCode)) continue;
+    const currentVersion = link.syllabusStructureId === current.structureId;
+    if (!currentVersion && link.source !== "MANUAL") continue;
+    const rows = linksByConcept.get(link.conceptId) ?? [];
+    rows.push({
+      id: link.id,
+      objectiveCode: link.objectiveCode,
+      source: link.source,
+      needsReview: !currentVersion,
+      support: plan.support.get(objectiveLinkKey(link)) ?? 0,
+    });
+    linksByConcept.set(link.conceptId, rows);
+  }
+
+  const conceptRows = [...(plan?.concepts.values() ?? [])].map((node) => {
+    const links = (linksByConcept.get(node.conceptId) ?? []).sort((a, b) =>
+      a.objectiveCode.localeCompare(b.objectiveCode, "zh-CN", {
+        numeric: true,
+      }),
+    );
+    return {
+      ...node,
+      questionCount: plan?.questionsByConcept.get(node.conceptId)?.size ?? 0,
+      links,
+    };
+  });
+
+  const conceptOrderById = new Map(
+    conceptRows.map((row, index) => [row.conceptId, index]),
+  );
+
+  const objectives = current.objectives.map((objective) => {
+    const links = (plan?.existing ?? [])
+      .flatMap((link) => {
+        const node = plan?.concepts.get(link.conceptId);
+        const currentVersion = link.syllabusStructureId === current.structureId;
+        if (
+          !node ||
+          link.objectiveCode !== objective.code ||
+          (!currentVersion && link.source !== "MANUAL")
+        )
+          return [];
+        return [
+          {
+            id: link.id,
+            conceptId: link.conceptId,
+            code: node.code,
+            name: node.name,
+            chapterTitle: node.chapterTitle,
+            source: link.source,
+            needsReview: !currentVersion,
+            support: plan?.support.get(objectiveLinkKey(link)) ?? 0,
+            questionCount:
+              plan?.questionsByConcept.get(link.conceptId)?.size ?? 0,
+          },
+        ];
+      })
+      .sort(
+        (a, b) =>
+          (conceptOrderById.get(a.conceptId) ?? Number.MAX_SAFE_INTEGER) -
+            (conceptOrderById.get(b.conceptId) ?? Number.MAX_SAFE_INTEGER) ||
+          a.code.localeCompare(b.code, "zh-CN", { numeric: true }),
+      );
+    return {
+      ...objective,
+      taggedQuestionCount: taggedQuestions.filter((codes) =>
+        codes.has(objective.code),
+      ).length,
+      links,
+      confirmedCount: links.filter(
+        (row) => row.source === "MANUAL" && !row.needsReview,
+      ).length,
+      derivedCount: links.filter((row) => row.source === "DERIVED").length,
+    };
+  });
+
+  const mappedConceptCount = conceptRows.filter(
+    (row) => row.links.length > 0,
+  ).length;
+  const confirmedConceptCount = conceptRows.filter((row) =>
+    row.links.some((link) => link.source === "MANUAL" && !link.needsReview),
+  ).length;
+  const multiObjectiveConceptCount = conceptRows.filter(
+    (row) => row.links.length > 1,
+  ).length;
+  const confirmedLinkCount = objectives.reduce(
+    (sum, item) => sum + item.confirmedCount,
+    0,
+  );
+  const derivedLinkCount = objectives.reduce(
+    (sum, item) => sum + item.derivedCount,
+    0,
+  );
+
   return {
     course,
     syllabusVersion: current.versionNumber,
+    graphVersion: plan?.version.versionNumber ?? null,
     reviewVersion: plan ? `${current.structureId}/${plan.version.id}` : null,
     preview: plan?.preview ?? null,
     taggedQuestionCount: taggedQuestions.length,
     multiTargetQuestionCount: taggedQuestions.filter((codes) => codes.size > 1)
       .length,
-    objectives: current.objectives.map((objective) => {
-      const links = (plan?.existing ?? [])
-        .flatMap((link) => {
-          const node = plan?.concepts.get(link.conceptId);
-          const currentVersion =
-            link.syllabusStructureId === current.structureId;
-          if (
-            !node ||
-            link.objectiveCode !== objective.code ||
-            (!currentVersion && link.source !== "MANUAL")
-          )
-            return [];
-          return [
-            {
-              id: link.id,
-              conceptId: link.conceptId,
-              code: node.code,
-              name: node.name,
-              source: link.source,
-              needsReview: !currentVersion,
-              support: plan?.support.get(objectiveLinkKey(link)) ?? 0,
-              questionCount:
-                plan?.questionsByConcept.get(link.conceptId)?.size ?? 0,
-            },
-          ];
-        })
-        .sort((a, b) => b.support - a.support || a.code.localeCompare(b.code));
-      return {
-        ...objective,
-        taggedQuestionCount: taggedQuestions.filter((codes) =>
-          codes.has(objective.code),
-        ).length,
-        links,
-        confirmedCount: links.filter(
-          (row) => row.source === "MANUAL" && !row.needsReview,
-        ).length,
-        derivedCount: links.filter((row) => row.source === "DERIVED").length,
-      };
-    }),
+    chapters: plan?.chapters ?? [],
+    concepts: conceptRows,
+    summary: {
+      conceptCount: conceptRows.length,
+      mappedConceptCount,
+      confirmedConceptCount,
+      unmappedConceptCount: conceptRows.length - mappedConceptCount,
+      confirmedLinkCount,
+      derivedLinkCount,
+      multiObjectiveConceptCount,
+    },
+    objectives,
   };
 }
 
 export type CourseObjectiveMap = Awaited<
   ReturnType<typeof getCourseObjectiveMap>
 >;
+
+/**
+ * 教师手动指定、确认或移除单条「知识点 ↔ 课程目标」映射。
+ * 解决 0~1 题冷启动知识点无法自动推断的痛点；手动指定直接落 MANUAL 且重算不覆盖。
+ */
+export async function setConceptObjectiveLink(input: {
+  teacherId: string;
+  courseId: string;
+  conceptId: string;
+  objectiveCode: string;
+  action: "confirm" | "remove";
+  context?: AuditRequestContext;
+}) {
+  const context = input.context ?? { ipAddress: null, userAgent: null };
+  return runAssignmentSerializable(async (tx) => {
+    await assertTeacherCourse(input.teacherId, input.courseId, tx);
+    const plan = await loadObjectiveDerivation(input.courseId, tx);
+    if (!plan) {
+      throw new ResourceNotFoundError("当前课程尚未同时发布正式大纲与知识图谱");
+    }
+    const concept = plan.concepts.get(input.conceptId);
+    const objectiveExists = plan.currentSyllabus.objectives.some(
+      (item) => item.code === input.objectiveCode,
+    );
+    if (!concept) {
+      throw new ResourceNotFoundError("知识点不在当前正式图谱中");
+    }
+    if (!objectiveExists) {
+      throw new ResourceNotFoundError("课程目标不在当前正式大纲中");
+    }
+    const key = {
+      courseId: input.courseId,
+      conceptId: input.conceptId,
+      objectiveCode: input.objectiveCode,
+    };
+    const existing = await tx.conceptObjectiveLink.findUnique({
+      where: { courseId_conceptId_objectiveCode: key },
+      select: { id: true, source: true, confidence: true, weight: true },
+    });
+
+    if (input.action === "remove") {
+      if (existing) {
+        await tx.conceptObjectiveLink.delete({ where: { id: existing.id } });
+        await writeGovernanceAuditLog(tx, {
+          actorId: input.teacherId,
+          action: AuditAction.COURSE_UPDATED,
+          targetType: AuditTargetType.COURSE,
+          targetId: input.courseId,
+          summary: `移除知识点目标映射：${concept.code} → ${input.objectiveCode}`,
+          beforeData: {
+            conceptId: input.conceptId,
+            objectiveCode: input.objectiveCode,
+            source: existing.source,
+          },
+          afterData: null,
+          context,
+        });
+      }
+      return { action: "remove" as const, conceptId: input.conceptId };
+    }
+
+    const support = plan.support.get(objectiveLinkKey(key)) ?? 1;
+    const questionCount =
+      plan.questionsByConcept.get(input.conceptId)?.size ?? 0;
+    const saved = await tx.conceptObjectiveLink.upsert({
+      where: { courseId_conceptId_objectiveCode: key },
+      create: {
+        ...key,
+        syllabusStructureId: plan.currentSyllabus.structureId,
+        source: "MANUAL",
+        confidence: existing ? existing.confidence : support,
+        weight: existing ? existing.weight : Math.max(1, questionCount),
+        createdById: input.teacherId,
+      },
+      update: {
+        source: "MANUAL",
+        createdById: input.teacherId,
+        syllabusStructureId: plan.currentSyllabus.structureId,
+      },
+      select: { id: true },
+    });
+    await writeGovernanceAuditLog(tx, {
+      actorId: input.teacherId,
+      action: AuditAction.COURSE_UPDATED,
+      targetType: AuditTargetType.COURSE,
+      targetId: input.courseId,
+      summary: `${existing ? "确认" : "手动指定"}知识点目标映射：${concept.code} → ${input.objectiveCode}`,
+      beforeData: existing ? { source: existing.source } : null,
+      afterData: {
+        linkId: saved.id,
+        conceptId: input.conceptId,
+        objectiveCode: input.objectiveCode,
+        source: "MANUAL",
+      },
+      context,
+    });
+    return {
+      action: "confirm" as const,
+      id: saved.id,
+      conceptId: input.conceptId,
+    };
+  }, "映射已被其他页面修改，请刷新后重试");
+}
+
+/**
+ * 批量设置一组知识点（例如同一章节）与某个课程目标的 MANUAL 映射或批量移除。
+ */
+export async function batchSetConceptObjectiveLinks(input: {
+  teacherId: string;
+  courseId: string;
+  conceptIds: string[];
+  objectiveCode: string;
+  action: "confirm" | "remove";
+  context?: AuditRequestContext;
+}) {
+  const context = input.context ?? { ipAddress: null, userAgent: null };
+  const uniqueIds = [...new Set(input.conceptIds)];
+  if (!uniqueIds.length) return { affectedCount: 0 };
+
+  return runAssignmentSerializable(
+    async (tx) => {
+      await assertTeacherCourse(input.teacherId, input.courseId, tx);
+      const plan = await loadObjectiveDerivation(input.courseId, tx);
+      if (!plan) {
+        throw new ResourceNotFoundError(
+          "当前课程尚未同时发布正式大纲与知识图谱",
+        );
+      }
+      const objectiveExists = plan.currentSyllabus.objectives.some(
+        (item) => item.code === input.objectiveCode,
+      );
+      if (!objectiveExists) {
+        throw new ResourceNotFoundError("课程目标不在当前正式大纲中");
+      }
+      const validConceptIds = uniqueIds.filter((id) => plan.concepts.has(id));
+      if (!validConceptIds.length) {
+        throw new ResourceNotFoundError("未找到属于当前正式图谱的知识点");
+      }
+
+      if (input.action === "remove") {
+        const deleted = await tx.conceptObjectiveLink.deleteMany({
+          where: {
+            courseId: input.courseId,
+            conceptId: { in: validConceptIds },
+            objectiveCode: input.objectiveCode,
+          },
+        });
+        if (deleted.count > 0) {
+          await writeGovernanceAuditLog(tx, {
+            actorId: input.teacherId,
+            action: AuditAction.COURSE_UPDATED,
+            targetType: AuditTargetType.COURSE,
+            targetId: input.courseId,
+            summary: `批量移除 ${deleted.count} 个知识点的 ${input.objectiveCode} 映射`,
+            beforeData: {
+              conceptIds: validConceptIds,
+              objectiveCode: input.objectiveCode,
+            },
+            afterData: null,
+            context,
+          });
+        }
+        return { affectedCount: deleted.count };
+      }
+
+      for (const conceptId of validConceptIds) {
+        const key = {
+          courseId: input.courseId,
+          conceptId,
+          objectiveCode: input.objectiveCode,
+        };
+        const support = plan.support.get(objectiveLinkKey(key)) ?? 1;
+        const questionCount = plan.questionsByConcept.get(conceptId)?.size ?? 0;
+        await tx.conceptObjectiveLink.upsert({
+          where: { courseId_conceptId_objectiveCode: key },
+          create: {
+            ...key,
+            syllabusStructureId: plan.currentSyllabus.structureId,
+            source: "MANUAL",
+            confidence: support,
+            weight: Math.max(1, questionCount),
+            createdById: input.teacherId,
+          },
+          update: {
+            source: "MANUAL",
+            createdById: input.teacherId,
+            syllabusStructureId: plan.currentSyllabus.structureId,
+          },
+        });
+      }
+      await writeGovernanceAuditLog(tx, {
+        actorId: input.teacherId,
+        action: AuditAction.COURSE_UPDATED,
+        targetType: AuditTargetType.COURSE,
+        targetId: input.courseId,
+        summary: `批量确认 ${validConceptIds.length} 个知识点归属 ${input.objectiveCode}`,
+        beforeData: null,
+        afterData: {
+          conceptIds: validConceptIds,
+          objectiveCode: input.objectiveCode,
+          source: "MANUAL",
+        },
+        context,
+      });
+      return { affectedCount: validConceptIds.length };
+    },
+    "映射已被其他页面修改，请刷新后重试",
+    30_000,
+  );
+}
 
 export async function reviewConceptObjectiveLink(input: {
   teacherId: string;
@@ -527,12 +974,16 @@ export interface ObjectiveMasteryConcept {
   status: string;
 }
 
-/** 学生端「按目标」聚合：同一份掌握度换一个聚合维度，不改变口径。 */
+/**
+ * 学生端「按目标」聚合：同一份掌握度换一个聚合维度，不改变口径。
+ * 严格遵循 schema 约束：仅使用教师已确认（source = "MANUAL"）的当前大纲映射。
+ */
 export async function getObjectiveMastery(
   courseId: string,
   concepts: ObjectiveMasteryConcept[],
 ) {
   const syllabus = await listCourseObjectives(courseId);
+  if (!syllabus.structureId) return [];
   const graph = await prisma.course.findUnique({
     where: { id: courseId },
     select: {
@@ -553,7 +1004,11 @@ export async function getObjectiveMastery(
     ) ?? [],
   );
   const allLinks = await prisma.conceptObjectiveLink.findMany({
-    where: { courseId, syllabusStructureId: syllabus.structureId },
+    where: {
+      courseId,
+      syllabusStructureId: syllabus.structureId,
+      source: "MANUAL",
+    },
     select: {
       conceptId: true,
       objectiveCode: true,

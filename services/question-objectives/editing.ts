@@ -11,6 +11,7 @@ import { ResourceNotFoundError } from "@/services/auth/policy";
 import { writeGovernanceAuditLog } from "@/services/audit/repository";
 import type { AuditRequestContext } from "@/services/audit/types";
 import { runAssignmentSerializable } from "@/services/assignments/transactions";
+import { refreshDerivedConceptObjectiveLinksBestEffort } from "@/services/learner-profiles/concept-objectives";
 import { QuestionOperationError } from "@/services/questions/errors";
 import { teacherQuestionAccessWhere } from "@/services/questions/access";
 import { storedPublishableSyllabusStructureSchema } from "@/services/syllabus-parsing/schemas";
@@ -139,7 +140,7 @@ export async function saveQuestionCourseObjective(
   ).sort();
   if (codes.length > 3 || new Set(codes).size !== codes.length)
     throw new QuestionOperationError("每题最多设置三个不同的课程目标");
-  return runAssignmentSerializable(async (tx) => {
+  const result = await runAssignmentSerializable(async (tx) => {
     const course = await tx.course.findFirst({
       where: {
         id: input.courseId,
@@ -238,4 +239,6 @@ export async function saveQuestionCourseObjective(
         : {}),
     };
   }, "课程目标已被其他页面修改，请刷新后重试");
+  await refreshDerivedConceptObjectiveLinksBestEffort(input.courseId);
+  return result;
 }

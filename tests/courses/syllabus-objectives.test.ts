@@ -87,7 +87,7 @@ function syllabus(): SyllabusParseOutput {
   };
 }
 
-test("教师总体比例可独立于考核映射，缺项和总和错误不能发布", () => {
+test("教师总体比例留空时可正常发布，显式填写时必须完整且合计 100%", () => {
   const value = syllabus();
   assert.equal(
     publishableSyllabusStructureSchema.safeParse(value).success,
@@ -108,7 +108,7 @@ test("教师总体比例可独立于考核映射，缺项和总和错误不能�
   });
   assert.equal(
     publishableSyllabusStructureSchema.safeParse(value).success,
-    false,
+    true,
   );
 });
 

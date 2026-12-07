@@ -197,7 +197,7 @@ export const SEGMENT_LABELS: Readonly<Record<string, string>> = {
   "knowledge-graph": "知识图谱",
   "question-mapping": "题目知识点映射",
   "objective-map": "知识点—目标映射",
-  "content-coverage": "内容覆盖自检",
+  "content-coverage": "内容覆盖检查",
   "teaching-progress": "教学进度",
   "outcome-attainment": "课程目标达成度",
   students: "学生名单",

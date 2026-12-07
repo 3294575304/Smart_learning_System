@@ -252,106 +252,131 @@ function BatchIssues({ preview }: { preview: StudentImportPreviewPage }) {
 
 function PreviewRowsTable({
   preview,
+  targetClassroomName,
   onRemove,
   busy,
 }: {
   preview: StudentImportPreviewPage;
+  targetClassroomName?: string;
   onRemove: (rowNumber: number) => void;
   busy: boolean;
 }) {
+  const hasSourceClassName =
+    preview.batch.mappingConfig.fieldMappings.some(
+      (mapping) => mapping.field === "className",
+    ) || preview.rows.some((row) => Boolean(row.className));
+  const serialOffset =
+    (preview.pagination.page - 1) * preview.pagination.pageSize;
+
   return (
     <div className="overflow-x-auto rounded-lg border">
       <table className="w-full min-w-[980px] table-fixed text-left text-sm">
         <colgroup>
-          <col className="w-[8%]" />
-          <col className="w-[14%]" />
-          <col className="w-[18%]" />
-          <col className="w-[11%]" />
+          <col className="w-[7%]" />
+          <col className="w-[15%]" />
+          <col className="w-[16%]" />
+          <col className="w-[15%]" />
+          <col className="w-[19%]" />
           <col className="w-[20%]" />
-          <col className="w-[21%]" />
           <col className="w-[8%]" />
         </colgroup>
         <thead className="bg-sky-50/70 text-xs text-gray-600">
           <tr>
-            <th className="px-4 py-3 font-medium">行号</th>
+            <th className="px-4 py-3 text-center font-medium">序号</th>
             <th className="px-4 py-3 font-medium">学号</th>
             <th className="px-4 py-3 font-medium">姓名</th>
-            <th className="px-4 py-3 font-medium">名单班级</th>
+            <th className="px-4 py-3 font-medium">
+              {hasSourceClassName ? "名单班级" : "导入班级"}
+            </th>
             <th className="px-4 py-3 font-medium">判定</th>
             <th className="px-4 py-3 font-medium">校验信息</th>
             <th className="px-4 py-3 font-medium">操作</th>
           </tr>
         </thead>
         <tbody className="divide-y">
-          {preview.rows.map((row) => (
-            <tr key={row.rowNumber} data-roster-row={row.rowNumber}>
-              <td className="px-4 py-3 text-gray-600">{row.rowNumber}</td>
-              <td className="px-4 py-3 font-mono text-xs">
-                {row.studentNo || "—"}
-              </td>
-              <td className="px-4 py-3 font-medium">
-                {row.studentName || "—"}
-              </td>
-              <td className="px-4 py-3">{row.className || "—"}</td>
-              <td className="px-4 py-3">
-                <span
-                  className={`inline-flex rounded-full px-2.5 py-1 text-xs ${PREVIEW_STATUS_STYLES[row.previewStatus]}`}
+          {preview.rows.map((row, index) => {
+            const serialNumber = serialOffset + index + 1;
+            return (
+              <tr key={row.rowNumber} data-roster-row={row.rowNumber}>
+                <td
+                  className="px-4 py-3 text-center text-slate-600 tabular-nums"
+                  title={`源文件第 ${row.rowNumber} 行`}
                 >
-                  {PREVIEW_STATUS_LABELS[row.previewStatus]}
-                </span>
-              </td>
-              <td className="px-4 py-3">
-                {row.issues.length === 0 ? (
-                  <span className="text-emerald-700">校验通过</span>
-                ) : (
-                  <details className="block w-full max-w-[360px] min-w-0">
-                    <summary className="cursor-pointer font-medium text-gray-700">
-                      {
-                        row.issues.filter((issue) => issue.level === "error")
-                          .length
-                      }{" "}
-                      个错误，
-                      {
-                        row.issues.filter((issue) => issue.level === "warning")
-                          .length
-                      }{" "}
-                      个提醒
-                    </summary>
-                    <ul className="mt-2 w-full min-w-0 space-y-2 rounded-md bg-sky-50/70 p-3 text-xs">
-                      {row.issues.map((issue, index) => (
-                        <li
-                          className="break-words"
-                          key={`${issue.code}-${index}`}
-                        >
-                          <span
-                            className={
-                              issue.level === "error"
-                                ? "font-medium text-red-700"
-                                : "font-medium text-amber-800"
-                            }
+                  {serialNumber}
+                </td>
+                <td className="px-4 py-3 font-mono text-xs">
+                  {row.studentNo || "—"}
+                </td>
+                <td className="px-4 py-3 font-medium">
+                  {row.studentName || "—"}
+                </td>
+                <td className="px-4 py-3 text-slate-700">
+                  {row.className || targetClassroomName || "—"}
+                </td>
+                <td className="px-4 py-3">
+                  <span
+                    className={`inline-flex rounded-full px-2.5 py-1 text-xs ${PREVIEW_STATUS_STYLES[row.previewStatus]}`}
+                  >
+                    {PREVIEW_STATUS_LABELS[row.previewStatus]}
+                  </span>
+                </td>
+                <td className="px-4 py-3">
+                  {row.issues.length === 0 ? (
+                    <span className="text-emerald-700">校验通过</span>
+                  ) : (
+                    <details className="block w-full max-w-[360px] min-w-0">
+                      <summary className="cursor-pointer font-medium text-gray-700">
+                        {
+                          row.issues.filter((issue) => issue.level === "error")
+                            .length
+                        }{" "}
+                        个错误，
+                        {
+                          row.issues.filter(
+                            (issue) => issue.level === "warning",
+                          ).length
+                        }{" "}
+                        个提醒
+                        <span className="ml-1 text-xs font-normal text-slate-500">
+                          （源文件第 {row.rowNumber} 行）
+                        </span>
+                      </summary>
+                      <ul className="mt-2 w-full min-w-0 space-y-2 rounded-md bg-sky-50/70 p-3 text-xs">
+                        {row.issues.map((issue, issueIndex) => (
+                          <li
+                            className="break-words"
+                            key={`${issue.code}-${issueIndex}`}
                           >
-                            {issue.level === "error" ? "错误" : "提醒"}
-                          </span>
-                          ：{issue.message}
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                )}
-              </td>
-              <td className="px-4 py-3">
-                <button
-                  type="button"
-                  disabled={busy}
-                  aria-label={`删除第 ${row.rowNumber} 行`}
-                  onClick={() => onRemove(row.rowNumber)}
-                  className="text-red-700 underline-offset-2 hover:underline disabled:opacity-50"
-                >
-                  删除
-                </button>
-              </td>
-            </tr>
-          ))}
+                            <span
+                              className={
+                                issue.level === "error"
+                                  ? "font-medium text-red-700"
+                                  : "font-medium text-amber-800"
+                              }
+                            >
+                              {issue.level === "error" ? "错误" : "提醒"}
+                            </span>
+                            ：{issue.message}
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
+                </td>
+                <td className="px-4 py-3">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    aria-label={`删除第 ${serialNumber} 条记录（源文件第 ${row.rowNumber} 行）`}
+                    onClick={() => onRemove(row.rowNumber)}
+                    className="text-red-700 underline-offset-2 hover:underline disabled:opacity-50"
+                  >
+                    删除
+                  </button>
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>
@@ -364,7 +389,7 @@ function ResultRows({ result }: { result: StudentImportExecutionResult }) {
       <table className="w-full min-w-[760px] text-left text-sm">
         <thead className="bg-sky-50/70 text-xs text-gray-600">
           <tr>
-            <th className="px-4 py-3 font-medium">行号</th>
+            <th className="px-4 py-3 text-center font-medium">序号</th>
             <th className="px-4 py-3 font-medium">学号</th>
             <th className="px-4 py-3 font-medium">姓名</th>
             <th className="px-4 py-3 font-medium">处理结果</th>
@@ -372,10 +397,15 @@ function ResultRows({ result }: { result: StudentImportExecutionResult }) {
           </tr>
         </thead>
         <tbody className="divide-y">
-          {result.rows.map((row) => {
+          {result.rows.map((row, index) => {
             return (
               <tr key={row.rowNumber}>
-                <td className="px-4 py-3 text-gray-600">{row.rowNumber}</td>
+                <td
+                  className="px-4 py-3 text-center text-slate-600 tabular-nums"
+                  title={`源文件第 ${row.rowNumber} 行`}
+                >
+                  {index + 1}
+                </td>
                 <td className="px-4 py-3 font-mono text-xs">
                   {row.studentNo || "—"}
                 </td>
@@ -911,6 +941,7 @@ export function CourseRosterImportWizard({
           {preview.rows.length ? (
             <PreviewRowsTable
               preview={preview}
+              targetClassroomName={selectedClassroom?.name}
               busy={isPreviewing}
               onRemove={setRowToRemove}
             />

@@ -6,12 +6,14 @@ export function AIObjectivePicker({
   value,
   hasSyllabus,
   required = false,
+  hint,
   onChange,
 }: {
   options: readonly { code: string; title: string }[];
   value: readonly string[];
   hasSyllabus: boolean;
   required?: boolean;
+  hint?: string;
   onChange: (codes: string[]) => void;
 }) {
   return (
@@ -26,7 +28,8 @@ export function AIObjectivePicker({
             <span>
               {required
                 ? "勾选本题实际考查的目标，至少选 1 项。"
-                : "限制本批题目的目标范围。留空时 AI 从正式大纲选择。"}
+                : (hint ??
+                  "限制本批题目的目标范围。留空时 AI 从正式大纲选择。")}
             </span>
             <span role="status">
               已选 {value.length} / {maxGenerationObjectives}

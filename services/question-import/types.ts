@@ -2,6 +2,8 @@ import type { ProgrammingConfigRevisionInput } from "@/services/programming-ques
 import type { QuestionType } from "@prisma/client";
 import type { QuestionAnswer } from "@/services/questions/types";
 
+import type { ObjectiveScopePoint } from "@/services/question-objectives/mapping-scope";
+
 export type QuestionImportFormat = "DOC" | "DOCX" | "PDF" | "TXT" | "JSON";
 
 export interface QuestionImportCourseOption {
@@ -14,6 +16,8 @@ export interface QuestionImportObjectiveCourse {
   categoryId: string;
   syllabusStructureId: string;
   versionNumber: number;
+  graphVersionId?: string | null;
+  objectivePoints?: ObjectiveScopePoint[];
   objectives: { code: string; title: string }[];
 }
 
@@ -31,6 +35,14 @@ export interface QuestionImportDraft {
   type: QuestionType;
   defaultObjectiveKind?: "KNOWLEDGE" | "ABILITY" | "LITERACY" | null;
   objectiveCodes?: string[];
+  acceptedObjectiveSuggestion?: {
+    courseId: string;
+    syllabusStructureId: string;
+    graphVersionId: string;
+    conceptId: string;
+    text: string;
+    objectiveCodes: string[];
+  };
   options: QuestionImportOption[];
   answer: QuestionAnswer | null;
   explanation: string;

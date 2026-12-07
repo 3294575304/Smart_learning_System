@@ -124,7 +124,7 @@ const LEFT_TAB_GROUPS: WorkspaceGroup[] = [
       },
       {
         id: "course-content-coverage",
-        title: "内容覆盖自检",
+        title: "内容覆盖检查",
         description: "检查知识点绑题、考核方案与评分证据覆盖度",
         path: "content-coverage",
         icon: PackageOpen,

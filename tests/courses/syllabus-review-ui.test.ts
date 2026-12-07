@@ -18,14 +18,19 @@ test("教学大纲审核界面包含来源、保存、发布、脏状态和历�
   assert.match(source, /beforeunload/u);
   assert.match(source, /当前正式版本来自旧教学大纲文件/u);
   assert.match(source, /不会生成知识图谱/u);
-  assert.match(source, /历史解析稿与正式版本/u);
+  assert.match(source, /教学大纲版本历史/u);
+  assert.match(source, /版本历史/u);
+  assert.match(source, /解析成功/u);
   assert.match(source, /解析失败/u);
+  assert.doesNotMatch(source, /历史解析稿与正式版本/u);
   assert.match(source, /实践教学项目/u);
   assert.match(source, /structure\.practiceItems\.length/u);
   assert.match(source, /实践项目学时/u);
   assert.match(source, /关联章节编码/u);
   assert.match(source, /知识点描述/u);
-  assert.match(source, /知识点重要程度/u);
+  assert.doesNotMatch(source, /总体比例|知识点重要程度|重要程度/u);
+  assert.match(source, /展开知识点/u);
+  assert.match(source, /全部展开知识点/u);
   assert.match(source, /具体内容边界、操作要点或教学要求/u);
   assert.match(source, /课程目标在各考核方式中占比/u);
   assert.match(source, /allocationRate/u);
@@ -79,4 +84,25 @@ test("教学大纲使用独立工作区并从课程详情提供入口", async ()
   );
   assert.match(navigation, /path: "syllabus"/u);
   assert.ok(navigation.includes("`/teacher/courses/${courseId}/${path}`"));
+});
+
+test("方案 A：版本历史收进标题栏右上角抽屉，展示中文化状态、时间戳与正式版只读摘要", async () => {
+  const source = await readFile(
+    new URL(
+      "../../components/courses/course-syllabus-review-panel.tsx",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  assert.doesNotMatch(source, /历史解析稿与正式版本/u);
+  assert.match(source, /aria-label="教学大纲版本历史"/u);
+  assert.match(source, /版本历史/u);
+  assert.match(source, /正式版本（\{state\.published\.history\.length\}）/u);
+  assert.match(source, /解析记录（\{state\.history\.length\}）/u);
+  assert.match(source, /parseDraftStatusMeta/u);
+  assert.match(source, /解析成功/u);
+  assert.match(source, /解析失败/u);
+  assert.match(source, /formatHistoryTimestamp/u);
+  assert.match(source, /查看摘要/u);
+  assert.match(source, /快照摘要：/u);
 });

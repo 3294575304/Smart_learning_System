@@ -7,15 +7,17 @@ import {
   AlertCircle,
   ArrowRight,
   CheckCircle2,
+  ChevronRight,
   Plus,
   School,
+  Settings,
   Upload,
   Users,
   X,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 
 import { ClassroomStatusBadge } from "@/components/classrooms/classroom-status-badge";
@@ -25,6 +27,7 @@ import { CourseSetupCompletionToast } from "@/components/courses/course-setup-gu
 import { requestApi } from "@/components/courses/request-api";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
+import { withTeacherReturnOrigin } from "@/lib/teacher-return-origin";
 import {
   createClassroomSchema,
   type CreateClassroomData,
@@ -103,6 +106,23 @@ export function CourseClassroomManager({
     classrooms.find((item) => item.id === importClassroomId) ?? null;
   const canCreate = courseStatus === "ACTIVE";
   const suggestedClassroomName = `${term} 计科1班`;
+  const classroomsOrigin = {
+    type: "course-subpage" as const,
+    courseId,
+    subpage: "classrooms" as const,
+  };
+
+  useEffect(() => {
+    if (!importClassroomId) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setImportClassroomId(null);
+        router.refresh();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [importClassroomId, router]);
 
   const nameField = register("name", {
     onChange: () => {
@@ -335,7 +355,10 @@ export function CourseClassroomManager({
           <div className="flex items-center gap-2">
             <Link
               className="inline-flex items-center gap-1.5 rounded-[8px] border border-emerald-300 bg-white px-3.5 py-2 text-xs font-medium text-emerald-800 transition-colors hover:bg-emerald-50"
-              href={`/teacher/classrooms/${boundClassroom.id}`}
+              href={withTeacherReturnOrigin(
+                `/teacher/classrooms/${boundClassroom.id}`,
+                classroomsOrigin,
+              )}
             >
               查看班级
               <ArrowRight className="size-3.5" />
@@ -499,34 +522,51 @@ export function CourseClassroomManager({
       ) : null}
 
       {importClassroom ? (
-        <section className="bg-card space-y-4 rounded-[10px] border border-sky-200/90 p-5 shadow-[var(--shadow-card)]">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
-            <div>
-              <h2 className="text-base font-semibold text-slate-900">
-                为「{importClassroom.name}」导入学生名单
-              </h2>
-              <p className="text-muted-foreground mt-0.5 text-xs">
-                导入时会为没有账号的学生自动注册账号并加入班级，可随时收起并于后续补导。
-              </p>
+        <div
+          aria-labelledby="course-classroom-import-dialog-title"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-[2px]"
+          onClick={closeImportWizard}
+          role="dialog"
+        >
+          <div
+            className="flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-[12px] border border-slate-200 bg-white shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50/90 px-5 py-4">
+              <div>
+                <h2
+                  className="text-base font-semibold text-slate-900"
+                  id="course-classroom-import-dialog-title"
+                >
+                  为「{importClassroom.name}」导入学生名单
+                </h2>
+                <p className="text-muted-foreground mt-0.5 text-xs">
+                  导入时会为没有账号的学生自动注册账号并加入班级，完成后可关闭弹窗停留在原位置。
+                </p>
+              </div>
+              <button
+                aria-label="关闭导入学生名单弹窗"
+                className="inline-flex items-center gap-1.5 rounded-[8px] border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+                onClick={closeImportWizard}
+                type="button"
+              >
+                <X className="size-3.5" />
+                关闭
+              </button>
             </div>
-            <button
-              className="inline-flex items-center gap-1.5 rounded-[8px] border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
-              onClick={closeImportWizard}
-              type="button"
-            >
-              <X className="size-3.5" />
-              稍后导入（收起）
-            </button>
+            <div className="min-h-0 flex-1 overflow-y-auto p-5">
+              <CourseRosterImportWizard
+                key={importClassroom.id}
+                courseId={courseId}
+                initialClassroomId={importClassroom.id}
+                lockedClassroomId={importClassroom.id}
+                linkedClassrooms={[importClassroom]}
+                onContinue={closeImportWizard}
+              />
+            </div>
           </div>
-          <CourseRosterImportWizard
-            key={importClassroom.id}
-            courseId={courseId}
-            initialClassroomId={importClassroom.id}
-            lockedClassroomId={importClassroom.id}
-            linkedClassrooms={[importClassroom]}
-            onContinue={closeImportWizard}
-          />
-        </section>
+        </div>
       ) : null}
 
       <section className="bg-card rounded-[10px] border border-slate-200/90 p-5 shadow-[var(--shadow-card)]">
@@ -586,74 +626,87 @@ export function CourseClassroomManager({
             />
           </div>
         ) : (
-          <div className="mt-4 grid gap-3.5 md:grid-cols-2">
+          <div className="mt-4 grid gap-4 md:grid-cols-2">
             {classrooms.map((classroom) => {
               const isActive = classroom.status === "ACTIVE";
+              const showEmptyImportStrip =
+                canCreate && isActive && classroom.studentCount === 0;
+              const studentsHref = withTeacherReturnOrigin(
+                `/teacher/courses/${courseId}/students?classroomId=${classroom.id}`,
+                classroomsOrigin,
+              );
+              const classroomDetailHref = withTeacherReturnOrigin(
+                `/teacher/classrooms/${classroom.id}`,
+                classroomsOrigin,
+              );
               return (
                 <article
-                  className="flex flex-col justify-between rounded-[10px] border border-slate-200/90 bg-slate-50/40 p-4 transition-colors hover:border-sky-200 hover:bg-white"
+                  className="flex flex-col justify-between overflow-hidden rounded-[11px] border border-slate-200/90 bg-white transition-all hover:border-slate-300 hover:shadow-[0_8px_22px_-16px_rgba(15,23,42,0.2)]"
                   key={classroom.id}
                 >
-                  <div>
+                  <div className="flex flex-1 flex-col p-5 pb-4">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <h3 className="truncate text-sm font-semibold text-slate-900">
+                        <h3 className="truncate text-[15.5px] font-semibold text-slate-900">
                           {classroom.name}
                         </h3>
-                        <p className="text-muted-foreground mt-1 line-clamp-2 text-xs">
+                        <p className="text-muted-foreground mt-1.5 line-clamp-2 text-[13px] leading-relaxed">
                           {classroom.description ?? "暂无班级说明"}
                         </p>
                       </div>
                       <ClassroomStatusBadge status={classroom.status} />
                     </div>
 
-                    <div className="text-muted-foreground mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-                      <span className="inline-flex items-center gap-1 font-medium text-slate-700">
-                        <Users className="size-3.5 text-slate-400" />
-                        班级成员 {classroom.studentCount} 名
+                    <div className="mt-3.5 flex flex-wrap items-center gap-2.5 text-[13px] text-slate-600">
+                      <span className="inline-flex items-center gap-1.5 rounded-[6px] bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-800 tabular-nums">
+                        <Users className="size-3.5 text-slate-500" />
+                        {classroom.studentCount} 名成员
                       </span>
+                      <span
+                        aria-hidden="true"
+                        className="h-3 w-px bg-slate-200"
+                      />
                       <span>
                         {classroom.allowStudentLeave
-                          ? "允许学生退出"
+                          ? "允许学生主动退出"
                           : "禁止学生退出"}
                       </span>
                     </div>
-                  </div>
 
-                  <div className="mt-4 space-y-2.5 border-t border-slate-200/70 pt-3">
-                    <div className="flex flex-wrap gap-2">
-                      <Link
-                        className="inline-flex items-center rounded-[8px] border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-sky-300 hover:text-sky-700"
-                        href={`/teacher/courses/${courseId}/students?classroomId=${classroom.id}`}
-                      >
-                        管理名单
-                      </Link>
-                      {canCreate && isActive ? (
+                    {showEmptyImportStrip ? (
+                      <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-dashed border-slate-300 bg-slate-50/80 px-3 py-2 text-xs text-slate-600">
+                        <span>尚无学生成员，可上传 Excel / CSV 快速入班</span>
                         <button
-                          className="inline-flex items-center gap-1 rounded-[8px] border border-sky-200 bg-sky-50/70 px-2.5 py-1.5 text-xs font-medium text-sky-700 transition-colors hover:bg-sky-100/70"
+                          className="inline-flex shrink-0 items-center gap-1 rounded-[6px] px-1.5 py-0.5 font-semibold text-sky-700 transition-colors hover:bg-sky-100/70"
                           onClick={() => openImportWizard(classroom.id)}
                           type="button"
                         >
-                          <Upload className="size-3" />
-                          快捷导名单
+                          <Upload className="size-3.5" />
+                          立即导入
                         </button>
-                      ) : null}
-                    </div>
+                      </div>
+                    ) : null}
+                  </div>
 
-                    <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs text-slate-500">
-                      <Link
-                        className="transition-colors hover:text-sky-700 hover:underline"
-                        href={`/teacher/courses/${courseId}/profiles?classroomId=${classroom.id}`}
-                      >
-                        学生画像
-                      </Link>
-                      <Link
-                        className="transition-colors hover:text-sky-700 hover:underline"
-                        href={`/teacher/classrooms/${classroom.id}`}
-                      >
-                        {isActive ? "管理 / 确认结课" : "查看班级记录"}
-                      </Link>
-                    </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/80 px-4 py-2.5">
+                    <Link
+                      className="inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:text-slate-900"
+                      href={studentsHref}
+                    >
+                      <Users className="size-3.5 text-slate-500" />
+                      {isActive ? "管理名单" : "查看名单"}
+                    </Link>
+                    <Link
+                      className="inline-flex h-8 items-center gap-1 rounded-[8px] border border-transparent px-2.5 text-xs font-medium text-slate-600 transition-colors hover:border-slate-200 hover:bg-white hover:text-sky-700"
+                      href={classroomDetailHref}
+                    >
+                      <Settings className="size-3.5" />
+                      {isActive ? "管理 / 确认结课" : "查看班级记录"}
+                      <ChevronRight
+                        aria-hidden="true"
+                        className="size-3.5 opacity-60"
+                      />
+                    </Link>
                   </div>
                 </article>
               );

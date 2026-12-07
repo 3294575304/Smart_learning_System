@@ -92,6 +92,19 @@ test("教师端跨模块来源返回构造与解析：支持工作台、班级�
     label: "返回班级管理",
   });
 
+  assert.deepEqual(
+    resolveTeacherReturnOrigin({
+      from: "course-subpage",
+      fromCourseId: courseId,
+      fromSubpage: "classrooms",
+    }),
+    {
+      type: "course-subpage",
+      href: `/teacher/courses/${courseId}/classrooms`,
+      label: "返回课程班级",
+    },
+  );
+
   // 伪造非法 ID 或未知来源时安全回退，不产生开放重定向
   assert.deepEqual(
     resolveTeacherReturnOrigin({

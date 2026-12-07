@@ -566,6 +566,9 @@ export function CourseRosterManager({
                     type="checkbox"
                   />
                 </th>
+                <th className="w-14 border-r border-slate-200 px-3 py-3 text-center font-medium whitespace-nowrap">
+                  序号
+                </th>
                 {["学号", "姓名", "班级", "状态", "操作"].map((h) => (
                   <th
                     className="border-r border-slate-200 px-3 py-3 font-medium whitespace-nowrap last:border-r-0"
@@ -578,10 +581,11 @@ export function CourseRosterManager({
             </thead>
             <tbody>
               {!error &&
-                data.items.map((r) => {
+                data.items.map((r, index) => {
                   const rowKey = r.kind + r.id;
                   const canBulkSelect = r.canManage && r.status !== "REMOVED";
                   const isChecked = selectedRowKeys.includes(rowKey);
+                  const serialNumber = (data.page - 1) * 20 + index + 1;
                   return (
                     <tr
                       className={`border-b border-slate-200 last:border-b-0 ${isChecked ? "bg-sky-50/40" : ""}`}
@@ -604,6 +608,9 @@ export function CourseRosterManager({
                             type="checkbox"
                           />
                         ) : null}
+                      </td>
+                      <td className="border-r border-slate-200 px-3 py-3 text-center text-slate-500 tabular-nums">
+                        {serialNumber}
                       </td>
                       <td className="border-r border-slate-200 px-3 py-3 whitespace-nowrap tabular-nums last:border-r-0">
                         {r.studentNo || "—"}

@@ -177,10 +177,10 @@ export function CourseSyllabusCard({
 
   return (
     <section className="bg-card rounded-[10px] border border-slate-200/90 px-5 py-5 shadow-[var(--shadow-card)] sm:px-8">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-base font-semibold text-slate-900">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h2 className="text-xl font-semibold text-slate-900">
               一、教学大纲原文件
             </h2>
             {syllabus ? (
@@ -189,35 +189,35 @@ export function CourseSyllabusCard({
               <StatusBadge tone="neutral">未上传</StatusBadge>
             ) : null}
             {isPreloadedFromShared ? (
-              <span className="inline-flex items-center rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-800">
+              <span className="inline-flex items-center rounded-md border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-[13px] font-medium text-sky-800">
                 {hasUnpublishedSharedDraft
                   ? "同校共享预载 · 待审核发布"
                   : "同校共享已载入"}
               </span>
             ) : null}
           </div>
-          <p className="text-muted-foreground mt-1 text-xs">
+          <p className="text-muted-foreground mt-1.5 text-sm leading-6">
             {hasUnpublishedSharedDraft
               ? "已自动为您载入同校最新正式大纲原文件与解析结构，您可以直接在下方核对并发布；如需使用自编大纲，可随时点击右侧替换或拖入本地文件。"
               : "支持拖拽或点击上传。推荐文本型 PDF（可直接 AI 解析），也支持 DOCX、DOC，大小不超过 20 MB。若因文件格式等原因解析失败，请下载系统模板，调整后重新上传。"}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2.5 sm:flex-nowrap">
           <a
-            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-[8px] border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:border-sky-300 hover:text-sky-700"
+            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-[8px] border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium whitespace-nowrap text-slate-700 transition-colors hover:border-sky-300 hover:text-sky-700"
             download
             href={`/api/teacher/courses/${courseId}/syllabus/system-template`}
           >
-            <Download aria-hidden="true" className="size-3.5" />
+            <Download aria-hidden="true" className="size-4" />
             下载系统模板
           </a>
           {syllabus ? (
             <a
-              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-[8px] border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-[8px] border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium whitespace-nowrap text-slate-700 transition-colors hover:border-sky-300 hover:text-sky-700"
               href={`/api/teacher/courses/${courseId}/syllabus/download`}
             >
-              <Download className="size-3.5" />
+              <Download className="size-4" />
               下载原文件
             </a>
           ) : null}
@@ -281,42 +281,42 @@ export function CourseSyllabusCard({
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <h3 className="truncate text-sm font-semibold text-slate-900">
+                  <h3 className="truncate text-base font-semibold text-slate-900">
                     {syllabus.originalName}
                   </h3>
                   {isPreloadedFromShared && sharedSyllabus ? (
-                    <p className="mt-0.5 text-xs font-medium text-sky-800">
+                    <p className="mt-1 text-sm font-medium text-sky-800">
                       来源：同校共享 · {sharedSyllabus.teacherName}（
                       {sharedSyllabus.sourceTerm}）正式版 v
                       {sharedSyllabus.versionNumber}
                     </p>
                   ) : null}
                 </div>
-                <div className="flex flex-wrap items-center justify-end gap-2">
-                  <span className="text-[11px] text-slate-400">
+                <div className="flex flex-wrap items-center justify-end gap-2.5">
+                  <span className="text-xs text-slate-400">
                     {isDragging
                       ? "松开鼠标即可替换大纲文件"
                       : "可将新文件直接拖入此处替换"}
                   </span>
                   <button
-                    className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-[8px] border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-sky-300 hover:text-sky-700 disabled:opacity-60"
+                    className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-[8px] border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition-colors hover:border-sky-300 hover:text-sky-700 disabled:opacity-60"
                     disabled={isUploading}
                     onClick={() => fileInputRef.current?.click()}
                     type="button"
                   >
                     {isUploading ? (
-                      <RefreshCw className="size-3.5 animate-spin" />
+                      <RefreshCw className="size-4 animate-spin" />
                     ) : (
-                      <Upload className="size-3.5" />
+                      <Upload className="size-4" />
                     )}
                     {isUploading ? "上传中…" : "替换大纲文件"}
                   </button>
                 </div>
               </div>
-              <dl className="mt-2.5 grid gap-x-6 gap-y-2 text-xs sm:grid-cols-2 lg:grid-cols-4">
+              <dl className="mt-3 grid gap-x-6 gap-y-2.5 text-sm sm:grid-cols-2 lg:grid-cols-4">
                 <div>
-                  <dt className="text-slate-400">文件格式</dt>
-                  <dd className="mt-0.5 font-medium text-slate-700">
+                  <dt className="text-xs text-slate-400">文件格式</dt>
+                  <dd className="mt-0.5 font-medium text-slate-800">
                     {formatFileTypeLabel(
                       syllabus.mimeType,
                       syllabus.originalName,
@@ -324,8 +324,8 @@ export function CourseSyllabusCard({
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-slate-400">文件大小</dt>
-                  <dd className="mt-0.5 font-medium text-slate-700">
+                  <dt className="text-xs text-slate-400">文件大小</dt>
+                  <dd className="mt-0.5 font-medium text-slate-800">
                     {formatFileSize(syllabus.sizeBytes)}
                   </dd>
                 </div>
@@ -333,14 +333,14 @@ export function CourseSyllabusCard({
                 sharedSyllabus?.localLink?.matchesLatestShared ? (
                   <>
                     <div>
-                      <dt className="text-slate-400">解析状态</dt>
+                      <dt className="text-xs text-slate-400">解析状态</dt>
                       <dd className="mt-0.5 font-medium text-emerald-700">
                         已就绪（免等待 AI）
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-slate-400">结构摘要</dt>
-                      <dd className="mt-0.5 font-medium text-slate-700 tabular-nums">
+                      <dt className="text-xs text-slate-400">结构摘要</dt>
+                      <dd className="mt-0.5 font-medium text-slate-800 tabular-nums">
                         {sharedSyllabus.objectiveCount} 目标 ·{" "}
                         {sharedSyllabus.chapterCount} 章节 ·{" "}
                         {sharedSyllabus.assessmentCount} 考核
@@ -350,14 +350,14 @@ export function CourseSyllabusCard({
                 ) : (
                   <>
                     <div>
-                      <dt className="text-slate-400">上传时间</dt>
-                      <dd className="mt-0.5 font-medium text-slate-700">
+                      <dt className="text-xs text-slate-400">上传时间</dt>
+                      <dd className="mt-0.5 font-medium text-slate-800">
                         {new Date(syllabus.uploadedAt).toLocaleString("zh-CN")}
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-slate-400">上传教师</dt>
-                      <dd className="mt-0.5 truncate font-medium text-slate-700">
+                      <dt className="text-xs text-slate-400">上传教师</dt>
+                      <dd className="mt-0.5 truncate font-medium text-slate-800">
                         {syllabus.uploadedBy.displayName ??
                           syllabus.uploadedBy.email ??
                           syllabus.uploadedBy.id}

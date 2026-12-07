@@ -68,6 +68,7 @@ export default async function TeacherCourseProfilesPage({
     for (const key of [
       "from",
       "fromCourseId",
+      "fromSubpage",
       "fromClassroomId",
       "section",
     ] as const) {

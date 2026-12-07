@@ -176,7 +176,7 @@ export function CourseSetupChecklist({
     },
     {
       id: "course-content-coverage",
-      title: "内容覆盖自检",
+      title: "内容覆盖检查",
       description: "检查绑题与评分覆盖",
       href: `/teacher/courses/${courseId}/content-coverage`,
       icon: PackageOpen,

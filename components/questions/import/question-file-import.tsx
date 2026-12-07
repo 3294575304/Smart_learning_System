@@ -21,6 +21,7 @@ import { FileDropzone } from "@/components/ui/file-dropzone";
 import {
   IMPORT_TYPE_OPTIONS,
   issuesForImportQuestion,
+  importObjectiveSelection,
   requestQuestionImportApi,
 } from "@/components/questions/import/import-helpers";
 import { ImportQuestionRow } from "@/components/questions/import/import-question-row";
@@ -349,6 +350,7 @@ export function QuestionFileImport({
             objectiveScope: {
               courseId: objectiveCourse.id,
               syllabusStructureId: objectiveCourse.syllabusStructureId,
+              graphVersionId: objectiveCourse.graphVersionId ?? undefined,
             },
           }
         : {}),
@@ -364,9 +366,7 @@ export function QuestionFileImport({
         answer: item.answer,
         explanation: item.explanation,
         tags: item.tags,
-        ...(item.objectiveCodes?.length
-          ? { objectiveCodes: item.objectiveCodes }
-          : {}),
+        ...importObjectiveSelection(item, objectiveCourse),
         ...(item.programmingConfig
           ? { programmingConfig: item.programmingConfig }
           : {}),

@@ -110,7 +110,7 @@ export default async function QuestionDetailPage({
       : editPreview
         ? "返回编辑作业"
         : coverageCourse
-          ? "返回内容覆盖自检"
+          ? "返回内容覆盖检查"
           : "返回题库";
   const preferredObjectiveCourse =
     objectiveCourses.find((course) => course.courseId === initialCourseId) ??

@@ -9,6 +9,7 @@ import {
   failBackgroundJob,
 } from "@/services/background-jobs/repository";
 import { storedPublishableSyllabusStructureSchema } from "@/services/syllabus-parsing/schemas";
+import { refreshDerivedConceptObjectiveLinksBestEffort } from "@/services/learner-profiles/concept-objectives";
 import {
   QUESTION_OBJECTIVE_JOB_TYPE,
   QUESTION_OBJECTIVE_PROMPT_VERSION,
@@ -272,6 +273,9 @@ export async function executeClaimedQuestionObjectiveJob(
         }
       },
     );
+    if (input.courseId) {
+      await refreshDerivedConceptObjectiveLinksBestEffort(input.courseId);
+    }
   } catch (error) {
     await failBackgroundJob(jobId, {
       leaseId,

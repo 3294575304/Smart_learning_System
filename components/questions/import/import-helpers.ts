@@ -4,6 +4,32 @@ import type {
 } from "@/services/question-import/types";
 import type { QuestionAnswer } from "@/services/questions/types";
 
+import { maxGenerationObjectives } from "@/services/ai-question-generation/selection";
+
+export function importObjectiveText(question: QuestionImportDraft) {
+  return [question.title, question.content].join("\n");
+}
+
+export function importObjectiveSelection(
+  question: QuestionImportDraft,
+  course: QuestionImportObjectiveCourse | undefined,
+) {
+  const accepted = question.acceptedObjectiveSuggestion;
+  return accepted &&
+    course?.id === accepted.courseId &&
+    course.syllabusStructureId === accepted.syllabusStructureId &&
+    course.graphVersionId === accepted.graphVersionId &&
+    importObjectiveText(question) === accepted.text
+    ? {
+        objectiveCodes: accepted.objectiveCodes,
+        objectiveConceptId: accepted.conceptId,
+      }
+    : {
+        objectiveCodes: question.objectiveCodes ?? [],
+        objectiveConceptId: undefined,
+      };
+}
+
 export const IMPORT_TYPE_OPTIONS = [
   ["SINGLE_CHOICE", "单选题"],
   ["MULTIPLE_CHOICE", "多选题"],
@@ -78,7 +104,10 @@ export function issuesForImportQuestion(
   objectiveCourse: QuestionImportObjectiveCourse | undefined,
 ): string[] {
   const issues = currentImportIssues(question);
-  const codes = question.objectiveCodes ?? [];
+  const codes = importObjectiveSelection(
+    question,
+    objectiveCourse,
+  ).objectiveCodes;
   if (isAdmin || !codes.length) return issues;
   const objectiveLabels = objectiveCourse?.objectives ?? [];
   if (!objectiveCourse) {
@@ -88,8 +117,11 @@ export function issuesForImportQuestion(
   ) {
     issues.push("目标编码不属于所选正式大纲");
   }
-  if (codes.length > 3 || new Set(codes).size !== codes.length) {
-    issues.push("每题最多填写 3 个不同的目标编码");
+  if (
+    codes.length > maxGenerationObjectives ||
+    new Set(codes).size !== codes.length
+  ) {
+    issues.push(`每题最多填写 ${maxGenerationObjectives} 个不同的目标编码`);
   }
   return issues;
 }
@@ -118,9 +150,9 @@ export async function requestQuestionImportApi<T>(
   init: RequestInit,
 ): Promise<T> {
   const response = await fetch(url, init);
-  const payload = (await response.json().catch(() => null)) as
-    | ApiEnvelope<T>
-    | null;
+  const payload = (await response
+    .json()
+    .catch(() => null)) as ApiEnvelope<T> | null;
   if (!response.ok || !payload?.success) {
     throw new Error(payload?.error?.message ?? "请求失败，请稍后重试。");
   }

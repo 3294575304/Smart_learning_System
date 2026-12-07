@@ -25,6 +25,7 @@ import {
 } from "@/services/background-jobs/repository";
 import { writeGovernanceAuditLog } from "@/services/audit/repository";
 import type { AuditRequestContext } from "@/services/audit/types";
+import { refreshDerivedConceptObjectiveLinksBestEffort } from "@/services/learner-profiles/concept-objectives";
 import { learnerProfileFingerprint } from "@/services/learner-profiles/fingerprint";
 import { QuestionGraphBindingError } from "@/services/question-graph-bindings/errors";
 import { localQuestionConceptCandidates } from "@/services/question-mapping/candidates";
@@ -997,11 +998,18 @@ export async function confirmQuestionMappingBatch(
       context,
     });
     return {
+      courseId: batch.courseId,
       confirmedQuestionCount,
       skippedExistingQuestionCount: existingQuestionIds.size,
     };
   });
-  return result;
+  if (result.confirmedQuestionCount > 0) {
+    await refreshDerivedConceptObjectiveLinksBestEffort(result.courseId);
+  }
+  return {
+    confirmedQuestionCount: result.confirmedQuestionCount,
+    skippedExistingQuestionCount: result.skippedExistingQuestionCount,
+  };
 }
 
 export async function listUnboundTeacherQuestions(

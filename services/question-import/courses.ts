@@ -7,6 +7,8 @@ import type {
 } from "@/services/question-import/types";
 import { listCourseObjectives } from "@/services/learner-profiles/concept-objectives";
 
+import { loadConfirmedObjectiveScope } from "@/services/question-objectives/mapping-scope-repository";
+
 export async function listTeacherImportObjectiveCourses(
   teacherId: string,
 ): Promise<QuestionImportObjectiveCourse[]> {
@@ -16,11 +18,36 @@ export async function listTeacherImportObjectiveCourses(
       status: { not: "ARCHIVED" },
       currentPublishedSyllabusStructureId: { not: null },
     },
-    select: { id: true, name: true, term: true, questionCategoryId: true },
+    select: {
+      id: true,
+      name: true,
+      term: true,
+      questionCategoryId: true,
+      currentPublishedKnowledgeGraphVersionId: true,
+    },
     orderBy: { name: "asc" },
   });
   const objectives = await Promise.all(
-    courses.map((course) => listCourseObjectives(course.id)),
+    courses.map(async (course) => {
+      const data = await listCourseObjectives(course.id);
+      const graphVersionId = course.currentPublishedKnowledgeGraphVersionId;
+      const points = await loadConfirmedObjectiveScope(
+        course.id,
+        data.structureId,
+        graphVersionId,
+      );
+      const allowed = new Set(data.objectives.map(({ code }) => code));
+      return {
+        ...data,
+        graphVersionId,
+        points: points.map(({ conceptId, code, name, objectiveCodes }) => ({
+          conceptId,
+          code,
+          name,
+          objectiveCodes: objectiveCodes.filter((code) => allowed.has(code)),
+        })),
+      };
+    }),
   );
   return courses.flatMap((course, index) => {
     const data = objectives[index];
@@ -33,6 +60,8 @@ export async function listTeacherImportObjectiveCourses(
             syllabusStructureId: data.structureId,
             versionNumber: data.versionNumber,
             objectives: data.objectives,
+            graphVersionId: data.graphVersionId,
+            objectivePoints: data.points,
           },
         ]
       : [];

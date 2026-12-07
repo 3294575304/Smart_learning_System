@@ -456,6 +456,9 @@ export default async function TeacherClassroomPage({
                 <table className="tt-sticky-table w-full text-left text-sm">
                   <thead className="text-muted-foreground border-b">
                     <tr>
+                      <th className="w-16 py-3 pr-4 font-medium whitespace-nowrap">
+                        序号
+                      </th>
                       <th className="py-3 pr-4 font-medium">学生</th>
                       <th className="py-3 pr-4 font-medium">学号</th>
                       <th className="py-3 pr-4 font-medium">加入时间</th>
@@ -463,43 +466,53 @@ export default async function TeacherClassroomPage({
                     </tr>
                   </thead>
                   <tbody>
-                    {classroom.students.map((student) => (
-                      <tr
-                        className="border-b last:border-0"
-                        key={student.membershipId}
-                      >
-                        <td className="py-3 pr-4">
-                          <p className="font-medium">{student.displayName}</p>
-                          <p className="text-muted-foreground">
-                            {student.email}
-                          </p>
-                        </td>
-                        <td className="py-3 pr-4">
-                          {student.studentNo ?? "—"}
-                        </td>
-                        <td className="py-3 pr-4">
-                          {student.joinedAt.toLocaleDateString("zh-CN")}
-                        </td>
-                        <td className="py-3">
-                          {!effectivelyStopped ? (
-                            <RemoveStudentButton
-                              classroomId={classroom.id}
-                              membershipId={student.membershipId}
-                              studentName={
-                                student.displayName ??
-                                student.email ??
-                                student.studentNo ??
-                                student.studentId
-                              }
-                            />
-                          ) : (
-                            <span className="text-xs text-slate-500">
-                              历史名单
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
+                    {classroom.students.map((student, index) => {
+                      const serialNumber =
+                        ((classroom.studentPage?.page ?? 1) - 1) *
+                          (classroom.studentPage?.pageSize ?? 20) +
+                        index +
+                        1;
+                      return (
+                        <tr
+                          className="border-b last:border-0"
+                          key={student.membershipId}
+                        >
+                          <td className="py-3 pr-4 text-slate-500 tabular-nums">
+                            {serialNumber}
+                          </td>
+                          <td className="py-3 pr-4">
+                            <p className="font-medium">{student.displayName}</p>
+                            <p className="text-muted-foreground">
+                              {student.email}
+                            </p>
+                          </td>
+                          <td className="py-3 pr-4">
+                            {student.studentNo ?? "—"}
+                          </td>
+                          <td className="py-3 pr-4">
+                            {student.joinedAt.toLocaleDateString("zh-CN")}
+                          </td>
+                          <td className="py-3">
+                            {!effectivelyStopped ? (
+                              <RemoveStudentButton
+                                classroomId={classroom.id}
+                                membershipId={student.membershipId}
+                                studentName={
+                                  student.displayName ??
+                                  student.email ??
+                                  student.studentNo ??
+                                  student.studentId
+                                }
+                              />
+                            ) : (
+                              <span className="text-xs text-slate-500">
+                                历史名单
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -510,9 +523,22 @@ export default async function TeacherClassroomPage({
                   page={classroom.studentPage.page}
                   ariaLabel="学生名单分页"
                   totalPages={classroom.studentPage.totalPages}
-                  hrefForPage={(page) =>
-                    `/teacher/classrooms/${classroom.id}?page=${page}`
-                  }
+                  hrefForPage={(page) => {
+                    const params = new URLSearchParams({ page: String(page) });
+                    for (const key of [
+                      "from",
+                      "fromCourseId",
+                      "fromSubpage",
+                      "fromClassroomId",
+                    ] as const) {
+                      const rawValue = raw[key];
+                      const value = Array.isArray(rawValue)
+                        ? rawValue[0]
+                        : rawValue;
+                      if (value) params.set(key, value);
+                    }
+                    return `/teacher/classrooms/${classroom.id}?${params.toString()}`;
+                  }}
                 />
               </div>
             )}

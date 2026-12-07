@@ -40,8 +40,9 @@ warnings=string[]。Ref={page:正整数,verified:false}，仅在必要时增加 
 12. objectiveAssessmentMappings 按下列顺序判断来源：
 (a) 原文给出“每种考核方式内各目标占比”矩阵（每列合计 100）时，按课程目标行、考核方式列原样读取 allocationRate。
 (b) 原文给出“课程目标评定方法”“课程目标考核评价方式及成绩比例”一类正向分解分值表时（行=课程目标，列=考核方式，末列为该目标合计，合计行为该考核项总分），必须逐格提取分值并换算：allocationRate = 该单元格分值 ÷ 该列合计分值 × 100，保留两位小数，换算后每列合计应为 100。列标题可能带权重后缀（如“实验(20%)”“课内讨论(10.0%)”），名称仍取括号前的部分。
-(c) 原文只有“考核方式及成绩比例”权重表、没有任何按课程目标展开的行时，objectiveAssessmentMappings 返回空数组，并在 warnings 中说明原文缺少课程目标分解，交程序兜底。
-禁止把各考核方式占总成绩的权重（如“期末笔试 40%”）当作 allocationRate；禁止把某目标的合计分值当作某一考核方式的占比；无法确定具体数值时用 null。${repair}`,
+(c) 原文只有“考核方式及成绩比例”权重表、没有任何按课程目标展开的行时，objectiveAssessmentMappings 返回空数组，并在 warnings 中用自然中文说明原文缺少各考核方式的课程目标占比分解，请教师补充。
+禁止把各考核方式占总成绩的权重（如“期末笔试 40%”）当作 allocationRate；禁止把某目标的合计分值当作某一考核方式的占比；无法确定具体数值时用 null。
+13. warnings 会直接展示给授课教师审阅，必须使用通俗自然的中文说明需要人工补充或核对的原文问题；禁止在 warnings 中出现 null、undefined、空数组、JSON 或任何英文字段名（如 prerequisites、keyTopics、difficultTopics、practiceItems、objectiveAssessmentMappings、allocationRate、sourceRefs 等）；原文未提供且非必填的留空项（如先修关系、重点难点）无需写入 warnings。${repair}`,
     },
     {
       role: "user",

@@ -29,6 +29,9 @@ import {
 } from "@/services/questions/service";
 import { assertIsolatedIntegrationEnvironment } from "../integration/database";
 import { publishExamTestSyllabus } from "../exams/syllabus-fixture";
+import { createPublishedGraphFixture } from "../helpers/teaching-graph-fixture";
+import { commitTeacherQuestionImport } from "@/services/question-import/service";
+import { questionImportCommitSchema } from "@/services/question-import/schemas";
 
 assertIsolatedIntegrationEnvironment("HTTP_INTEGRATION_SCHEMA");
 const prisma = new PrismaClient();
@@ -961,6 +964,151 @@ async function main() {
     scope.objectiveCodes,
   );
   console.log("AI question confirmed with four syllabus objectives");
+  // The mock generates identical text for the same question type and ordinal.
+  await prisma.question.update({
+    where: { id: outcome.questionId },
+    data: { deletedAt: new Date() },
+  });
+
+  const concept = await prisma.knowledgeGraphConcept.create({
+    data: { courseId: course.id, stableKey: "objective-scope-test" },
+  });
+  const { publishVersion } = await createPublishedGraphFixture(
+    course.id,
+    teacher.id,
+    syllabus.id,
+  );
+  const graph = await publishVersion(40, [concept.id]);
+  const point = graph.nodes[0];
+  assert.ok(point);
+  await prisma.conceptObjectiveLink.createMany({
+    data: [
+      {
+        courseId: course.id,
+        conceptId: concept.id,
+        syllabusStructureId: syllabus.id,
+        objectiveCode: "O1",
+        source: "MANUAL",
+      },
+      {
+        courseId: course.id,
+        conceptId: concept.id,
+        syllabusStructureId: syllabus.id,
+        objectiveCode: "O2",
+        source: "DERIVED",
+      },
+    ],
+  });
+  const scopedRequest = {
+    ...scope,
+    conceptIds: [concept.id],
+    objectiveCodes: ["O2"],
+    idempotencyKey: randomUUID(),
+  };
+  await assert.rejects(
+    queueQuestionGeneration(teacher.id, scopedRequest, null, context),
+    /已确认绑定范围/,
+  );
+  const boundRun = await queueQuestionGeneration(
+    teacher.id,
+    { ...scopedRequest, objectiveCodes: [] },
+    null,
+    context,
+  );
+  const boundBatch = await getQuestionGenerationBatch(teacher.id, boundRun.id);
+  assert.ok(boundBatch.jobId);
+  const boundLease = await claimTestJob(
+    boundBatch.jobId,
+    "ai-question-it-mapping",
+  );
+  assert.ok(boundLease.currentLeaseId);
+  await executeClaimedAIQuestionGenerationJob(
+    boundLease.id,
+    boundLease.currentLeaseId,
+    boundRun.id,
+    1,
+  );
+  const boundCandidate = (
+    await getQuestionGenerationBatch(teacher.id, boundRun.id)
+  ).candidates[0];
+  assert.ok(boundCandidate);
+  assert.equal(boundCandidate.primaryConceptId, concept.id);
+  assert.deepEqual(
+    (boundCandidate.questionJson as { objectiveCodes: string[] })
+      .objectiveCodes,
+    ["O1"],
+  );
+  await assert.rejects(
+    editQuestionCandidate(
+      teacher.id,
+      boundRun.id,
+      boundCandidate.id,
+      {
+        expectedRevision: boundCandidate.revision,
+        question: {
+          ...(boundCandidate.questionJson as Record<string, unknown>),
+          objectiveCodes: ["O2"],
+        },
+        programmingConfig: null,
+        sourceIds: (boundCandidate.sourceRefs as Array<{ id: string }>).map(
+          ({ id }) => id,
+        ),
+      },
+      context,
+    ),
+    /已确认绑定不一致/,
+  );
+
+  const importData = questionImportCommitSchema.parse({
+    source: { fileName: "mapping-test.txt", checksum: "c".repeat(64) },
+    categoryId: course.questionCategoryId,
+    objectiveScope: {
+      courseId: course.id,
+      syllabusStructureId: syllabus.id,
+      graphVersionId: graph.id,
+    },
+    questions: [
+      {
+        rowKey: "1",
+        title: point.code + " 客观题",
+        content: "Python 使用缩进划分代码块。",
+        type: "TRUE_FALSE",
+        options: [],
+        answer: { kind: "BOOLEAN", value: true },
+        explanation: "",
+        tags: [],
+        objectiveConceptId: concept.id,
+        objectiveCodes: ["O1"],
+      },
+    ],
+  });
+  await assert.rejects(
+    commitTeacherQuestionImport(
+      teacher.id,
+      {
+        ...importData,
+        questions: importData.questions.map((item) => ({
+          ...item,
+          objectiveCodes: ["O2"],
+        })),
+      },
+      context,
+    ),
+    /课程目标绑定已变化/,
+  );
+  const imported = await commitTeacherQuestionImport(
+    teacher.id,
+    importData,
+    context,
+  );
+  const importedBinding =
+    await prisma.questionKnowledgeGraphBinding.findFirstOrThrow({
+      where: { questionId: imported.questionIds[0], courseId: course.id },
+    });
+  assert.equal(importedBinding.conceptId, concept.id);
+  console.log(
+    "Confirmed mappings constrain generation, candidate edits and imports",
+  );
   await prisma.$disconnect();
 }
 

@@ -17,7 +17,7 @@ import {
 export const AI_QUESTION_JOB_TYPE = "AI_QUESTION_GENERATION";
 export const AI_QUESTION_PROMPT_VERSION =
   AI_PROMPTS.question_generation.version;
-export const AI_QUESTION_RULE_VERSION = "ai-question-review-v3";
+export const AI_QUESTION_RULE_VERSION = "ai-question-review-v4";
 export const legacyQuestionPromptVersion = "ai-question-v2";
 
 const objectiveCode = z.string().trim().min(1).max(50);
@@ -156,6 +156,7 @@ export const aiCandidateQuestionSchema = questionUpsertSchema.and(
 export const editCandidateSchema = z.object({
   expectedRevision: z.number().int().min(1),
   question: aiCandidateQuestionSchema,
+  primaryConceptId: z.string().cuid().nullable().optional(),
   programmingConfig: programmingConfigRevisionInputSchema.nullable(),
   sourceIds: z.array(z.string().min(1)).min(1).max(8),
 });

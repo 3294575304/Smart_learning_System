@@ -59,31 +59,31 @@ export default async function CourseCoveragePage({
             {returnOrigin?.label ?? "返回课程"}
           </TeacherBackLink>
         }
-        description="核查正式知识图谱与题库覆盖情况，快速定位缺口知识点。"
-        title={`${coverage?.course.name ?? "课程"} · 内容覆盖自检`}
+        description="核查正式知识图谱的题目覆盖、课程目标（OBJ）映射与评分证据，快速定位缺口知识点。"
+        title={`${coverage?.course.name ?? "课程"} · 内容覆盖检查`}
       />
       <CourseFeatureGuide
         courseId={courseId}
         featureKey="content-coverage"
-        title="内容覆盖自检"
+        title="内容覆盖检查"
         autoShow={!coverage?.graphVersion}
         steps={[
           {
-            title: "查看知识图谱题目与证据覆盖率",
+            title: "按四环节查看知识图谱覆盖闭环",
             description:
-              "顶部指标卡汇总当前正式知识图谱的总知识点数、已绑题比例及已有评分证据比例。",
+              "顶部四张环节卡汇总当前正式知识图谱的知识点、已绑题比例、OBJ 目标映射及评分证据，点击卡片即可切换下方诊断视图。",
             targetSelector: '[data-guide-target="coverage-metrics"]',
           },
           {
-            title: "定位 0 题缺口知识点并直接补题",
+            title: "定位缺口知识点并就地补齐",
             description:
-              "在未绑题知识点列表中，可为任意缺口直接新建题目或跳转 AI 出题自动绑定。",
+              "在未绑题或目标映射检查列表中，可直接新建题目或就地勾选确认 OBJ 目标，并实时同步至知识图谱。",
             targetSelector: '[data-guide-target="coverage-gaps"]',
           },
           {
-            title: "批量关联已有题库或补齐目标映射",
+            title: "批量关联已有题库或打开目标映射矩阵",
             description:
-              "点击右上角「批量关联题目」或「知识点—目标映射」，快速完善课程内容闭环。",
+              "点击右上角「知识点—目标映射」或「批量关联题目」，按章节快速完善课程内容闭环。",
             targetSelector: '[data-guide-target="coverage-actions"]',
           },
         ]}

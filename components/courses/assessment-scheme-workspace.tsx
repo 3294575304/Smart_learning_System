@@ -382,7 +382,7 @@ export function AssessmentSchemeWorkspace({
   );
 
   return (
-    <div className="space-y-5 pb-20">
+    <div className="space-y-5 pb-24">
       {error ? (
         <div
           className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
@@ -1081,7 +1081,7 @@ export function AssessmentSchemeWorkspace({
       </section>
 
       {structure && workspace.draft && readiness ? (
-        <div className="sticky bottom-3 z-20 mr-16 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-slate-200/90 bg-white/95 py-3 pr-4 pl-4 shadow-[0_10px_28px_-14px_rgba(15,23,42,0.22)] backdrop-blur">
+        <div className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-slate-200/90 bg-white/95 px-4 py-3 shadow-[0_10px_28px_-14px_rgba(15,23,42,0.22)] backdrop-blur">
           <div className="min-w-0 flex-1 text-xs">
             {readiness.ready ? (
               <p className="flex items-center gap-1.5 font-medium text-emerald-700">

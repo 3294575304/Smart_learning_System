@@ -33,6 +33,7 @@ import {
   KNOWLEDGE_GRAPH_RULE_VERSION,
 } from "@/services/knowledge-graph/constants";
 import { KnowledgeGraphOperationError } from "@/services/knowledge-graph/errors";
+import { refreshDerivedConceptObjectiveLinksBestEffort } from "@/services/learner-profiles/concept-objectives";
 import {
   currentPublishedSyllabusOrThrow,
   getCurrentPublishedSyllabusForKnowledgeGraph,
@@ -1245,6 +1246,7 @@ export async function publishTeacherKnowledgeGraph(
           console.error("[shared-graph-propagate-failed]", error);
         }
       }
+      await refreshDerivedConceptObjectiveLinksBestEffort(courseId);
       return result.view;
     } catch (error) {
       if (

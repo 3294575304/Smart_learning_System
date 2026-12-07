@@ -39,6 +39,11 @@ import {
 import { getStorageService } from "@/services/storage";
 import { verifyProgrammingCandidate } from "@/services/ai-question-generation/verify-programming";
 import { storedPublishableSyllabusStructureSchema } from "@/services/syllabus-parsing/schemas";
+import {
+  conflictingObjectiveCodes,
+  mappedObjectiveCodes,
+} from "@/services/question-objectives/mapping-scope";
+import { loadConfirmedObjectiveScope } from "@/services/question-objectives/mapping-scope-repository";
 
 export const FILE_LIFETIME_MS = 30 * 24 * 60 * 60 * 1_000;
 async function generationObjectives(syllabusStructureId: string | null) {
@@ -85,6 +90,41 @@ function canonicalJson(value: unknown): string {
   return JSON.stringify(value) ?? "null";
 }
 
+async function validateCandidateMapping(
+  batch: {
+    courseId: string;
+    syllabusStructureId: string | null;
+    graphVersionId: string | null;
+    request: Prisma.JsonValue;
+  },
+  conceptId: string | null,
+  codes: readonly string[],
+  db: Prisma.TransactionClient = prisma,
+) {
+  const request = questionGenerationRequestSchema.parse(batch.request);
+  const points = await loadConfirmedObjectiveScope(
+    batch.courseId,
+    batch.syllabusStructureId,
+    batch.graphVersionId,
+    request,
+    db,
+  );
+  const point = points.find((item) => item.conceptId === conceptId);
+  const mapped = mappedObjectiveCodes(points);
+  if (conceptId && !point)
+    throw new AIQuestionGenerationError("主知识点不在本批出题范围内");
+  if (mapped.length && !point?.objectiveCodes.length)
+    throw new AIQuestionGenerationError("请选择已确认课程目标绑定的主知识点");
+  const outside = [
+    ...conflictingObjectiveCodes(codes, request.objectiveCodes),
+    ...conflictingObjectiveCodes(codes, point?.objectiveCodes ?? []),
+  ];
+  if (outside.length)
+    throw new AIQuestionGenerationError(
+      `课程目标与本批范围或主知识点的已确认绑定不一致：${[...new Set(outside)].join("、")}`,
+    );
+}
+
 async function ownedCourse(teacherId: string, courseId: string) {
   const course = await prisma.course.findFirst({
     where: { id: courseId, teacherId, status: { not: "ARCHIVED" } },
@@ -94,7 +134,9 @@ async function ownedCourse(teacherId: string, courseId: string) {
       questionCategoryId: true,
       currentPublishedKnowledgeGraphVersionId: true,
       currentPublishedSyllabusStructureId: true,
-      currentPublishedSyllabusStructure: { select: { structureJson: true } },
+      currentPublishedSyllabusStructure: {
+        select: { id: true, structureJson: true },
+      },
       questionCategory: { select: { isActive: true } },
     },
   });
@@ -129,7 +171,9 @@ export async function listGenerationOptions(teacherId: string) {
       name: true,
       term: true,
       questionCategoryId: true,
-      currentPublishedSyllabusStructure: { select: { structureJson: true } },
+      currentPublishedSyllabusStructure: {
+        select: { id: true, structureJson: true },
+      },
       currentPublishedKnowledgeGraphVersion: {
         select: {
           id: true,
@@ -158,6 +202,25 @@ export async function listGenerationOptions(teacherId: string) {
   const categories = [
     ...new Set(courses.map((item) => item.questionCategoryId)),
   ];
+  const confirmed = await prisma.conceptObjectiveLink.findMany({
+    where: {
+      courseId: { in: courses.map(({ id }) => id) },
+      syllabusStructureId: {
+        in: courses.flatMap((c) =>
+          c.currentPublishedSyllabusStructure
+            ? [c.currentPublishedSyllabusStructure.id]
+            : [],
+        ),
+      },
+      source: "MANUAL",
+    },
+    select: {
+      courseId: true,
+      syllabusStructureId: true,
+      conceptId: true,
+      objectiveCode: true,
+    },
+  });
   const sourceQuestions = await prisma.question.findMany({
     where: {
       ...schoolQuestionAccessWhere(teacherId),
@@ -175,6 +238,18 @@ export async function listGenerationOptions(teacherId: string) {
       const syllabus = storedPublishableSyllabusStructureSchema.safeParse(
         course.currentPublishedSyllabusStructure?.structureJson,
       );
+      const byConcept = new Map<string, string[]>();
+      for (const link of confirmed) {
+        if (
+          link.courseId !== course.id ||
+          link.syllabusStructureId !==
+            course.currentPublishedSyllabusStructure?.id
+        )
+          continue;
+        const codes = byConcept.get(link.conceptId) ?? [];
+        codes.push(link.objectiveCode);
+        byConcept.set(link.conceptId, codes);
+      }
       return {
         ...course,
         currentPublishedKnowledgeGraphVersion:
@@ -184,6 +259,7 @@ export async function listGenerationOptions(teacherId: string) {
                 nodes: course.currentPublishedKnowledgeGraphVersion.nodes.map(
                   ({ incomingEdges, ...node }) => ({
                     ...node,
+                    objectiveCodes: byConcept.get(node.conceptId) ?? [],
                     chapterIds: incomingEdges.map(
                       ({ fromNodeId }) => fromNodeId,
                     ),
@@ -306,6 +382,33 @@ export async function queueQuestionGeneration(
   if (!syllabus.success && input.objectiveCodes.length > 1)
     throw new AIQuestionGenerationError("没有正式大纲时只能选择一个通用分类");
   await validateRange(course, input);
+  const points = await loadConfirmedObjectiveScope(
+    course.id,
+    course.currentPublishedSyllabusStructureId,
+    course.currentPublishedKnowledgeGraphVersionId,
+    input,
+  );
+  const mapped = mappedObjectiveCodes(points).filter((code) =>
+    allowedCodes.includes(code),
+  );
+  if (conflictingObjectiveCodes(input.objectiveCodes, mapped).length)
+    throw new AIQuestionGenerationError(
+      "所选课程目标超出当前章节或知识点的已确认绑定范围",
+    );
+  const targetCodes = input.objectiveCodes.length
+    ? input.objectiveCodes
+    : mapped;
+  if (
+    mapped.length &&
+    input.conceptIds.some((id) => {
+      const codes =
+        points.find((point) => point.conceptId === id)?.objectiveCodes ?? [];
+      return !codes.some((code) => targetCodes.includes(code));
+    })
+  )
+    throw new AIQuestionGenerationError(
+      "部分所选知识点没有绑定本批目标，请调整知识点或课程目标",
+    );
   if (input.mode === "ANALOGY") {
     const source = await prisma.question.findFirst({
       where: {
@@ -578,10 +681,14 @@ export async function editQuestionCandidate(
     throw new AIQuestionGenerationError("候选题已变化，请刷新", 409);
   if (input.data.question.questionCategoryId !== batch.questionCategoryId)
     throw new AIQuestionGenerationError("课程分类不可修改", 409);
-  await validateCandidateObjectives(
+  const codes = await validateCandidateObjectives(
     input.data.question,
     batch.syllabusStructureId,
   );
+  const primaryConceptId =
+    input.data.primaryConceptId === undefined
+      ? candidate.primaryConceptId
+      : input.data.primaryConceptId;
   if (
     (input.data.question.type === QuestionType.PYTHON_PROGRAMMING) !==
     Boolean(input.data.programmingConfig)
@@ -595,6 +702,7 @@ export async function editQuestionCandidate(
   if (input.data.sourceIds.some((id) => !knownIds.has(id)))
     throw new AIQuestionGenerationError("来源引用不属于此候选题");
   await prisma.$transaction(async (tx) => {
+    await validateCandidateMapping(batch, primaryConceptId, codes, tx);
     const result = await tx.aIQuestionGenerationCandidate.updateMany({
       where: {
         id: candidateId,
@@ -603,6 +711,7 @@ export async function editQuestionCandidate(
         status: "REVIEW",
       },
       data: {
+        primaryConceptId,
         questionJson: input.data.question as unknown as Prisma.InputJsonObject,
         programmingConfig:
           (input.data.programmingConfig as unknown as Prisma.InputJsonObject) ??
@@ -765,6 +874,12 @@ export async function confirmQuestionCandidate(
   try {
     return await prisma.$transaction(
       async (tx) => {
+        await validateCandidateMapping(
+          batch,
+          primaryConceptId,
+          objectiveCodes,
+          tx,
+        );
         const locked = await tx.aIQuestionGenerationCandidate.findFirst({
           where: {
             id: candidateId,

@@ -86,6 +86,7 @@ export function CandidateReview({
     conceptId: string;
     code: string;
     name: string;
+    objectiveCodes?: string[];
   }>;
   objectives: Array<{ code: string; title: string }>;
   hasSyllabus: boolean;
@@ -108,6 +109,13 @@ export function CandidateReview({
       : "",
   );
 
+  const mappedCodes = graphNodes.find(
+    (node) => node.conceptId === selectedConceptId,
+  )?.objectiveCodes;
+  const mappedOptions = objectives.filter(({ code }) =>
+    mappedCodes?.includes(code),
+  );
+  const editingObjectives = mappedOptions.length ? mappedOptions : objectives;
   const statusMeta = presentAiCandidateStatus(candidate.status);
 
   async function action(
@@ -168,12 +176,13 @@ export function CandidateReview({
         "",
         {
           expectedRevision: candidate.revision,
-          questionJson: {
+          question: {
             ...question,
             objectiveCodes: codes,
             objectiveCode: null,
           },
           programmingConfig,
+          sourceIds: candidate.sourceRefs.map(({ id }) => id),
           primaryConceptId: selectedConceptId || null,
         },
         "PATCH",
@@ -225,7 +234,7 @@ export function CandidateReview({
       {editing ? (
         <div className="mt-3 space-y-3 border-t border-slate-100 pt-3 text-sm">
           <AIObjectivePicker
-            options={objectives}
+            options={editingObjectives}
             hasSyllabus={hasSyllabus}
             required
             value={generationObjectiveCodes(question)}

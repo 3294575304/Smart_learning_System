@@ -1,10 +1,12 @@
 "use client";
 
+import { ChevronDown, ChevronUp, HelpCircle, Search } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { requestApi } from "@/components/courses/request-api";
 import { planKnowledgePointBindingChange } from "@/components/courses/knowledge-point-binding-change";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { StatusBadge } from "@/components/ui/status-badge";
 import type {
   GraphConceptQuestions,
   GraphQuestionPoint,
@@ -22,11 +24,15 @@ export function KnowledgePointQuestionPanel({
   graphVersionId,
   point,
   onChanged,
+  embedded = false,
+  versionHint,
 }: {
   courseId: string;
   graphVersionId: string;
   point: GraphQuestionPoint;
   onChanged: () => void;
+  embedded?: boolean;
+  versionHint?: string;
 }) {
   const [mode, setMode] = useState<"BOUND" | "AVAILABLE">("BOUND");
   const [keyword, setKeyword] = useState("");
@@ -38,18 +44,7 @@ export function KnowledgePointQuestionPanel({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [selected, setSelected] = useState<QuestionItem | null>(null);
-  const editorRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!selected) return;
-    const frame = window.requestAnimationFrame(() => {
-      editorRef.current?.scrollIntoView({
-        behavior: "smooth",
-        block: "nearest",
-      });
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [selected]);
+  const [showRuleHint, setShowRuleHint] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -60,7 +55,7 @@ export function KnowledgePointQuestionPanel({
       mode,
       keyword: search,
       page: String(page),
-      pageSize: "8",
+      pageSize: "6",
     });
     void requestApi<GraphConceptQuestions>(
       `/api/teacher/courses/${courseId}/knowledge-graph/concepts/${point.conceptId}/questions?${query}`,
@@ -79,49 +74,83 @@ export function KnowledgePointQuestionPanel({
 
   return (
     <section
-      className="mt-4 space-y-3 border-t pt-4"
+      className={
+        embedded
+          ? "space-y-3"
+          : "mt-4 space-y-3 border-t border-slate-200/80 pt-4"
+      }
       aria-label="知识点关联题目"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h5 className="font-semibold">
-          关联题目{" "}
-          <span className="text-emerald-700">{point.questionCount} 道</span>
-        </h5>
-        <Link
-          className="inline-flex items-center rounded-md border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-medium text-sky-800 transition-colors hover:border-sky-400 hover:bg-sky-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
-          href={`/teacher/courses/${courseId}/question-mapping?from=knowledge-graph`}
-          target="_blank"
-          rel="noreferrer"
+        <div
+          className="inline-flex rounded-[7px] border border-slate-200 bg-slate-50 p-0.5"
+          role="group"
+          aria-label="题目范围"
         >
-          一键关联绑定题目 ↗
-        </Link>
-      </div>
-      <p className="text-xs leading-5 text-gray-500">
-        AI
-        或教师确认的课程知识点关联会作为独立标签展示，不会覆盖题目原有教师标签。题目可关联多个知识点，区分主要考查与次要涉及。
-      </p>
-      <div className="flex gap-2" role="group" aria-label="题目范围">
-        {(
-          [
-            ["BOUND", "已关联题目"],
-            ["AVAILABLE", "从题库添加"],
-          ] as const
-        ).map(([value, label]) => (
+          {(
+            [
+              ["BOUND", `已关联 (${point.questionCount})`],
+              ["AVAILABLE", "从题库添加"],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={mode === value}
+              className={`rounded-[5px] px-2.5 py-1 text-xs font-medium transition-colors ${
+                mode === value
+                  ? "bg-white text-sky-700 shadow-xs"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+              onClick={() => {
+                setMode(value);
+                setPage(1);
+                setSelected(null);
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
-            key={value}
+            aria-expanded={showRuleHint}
+            className="inline-flex items-center gap-1 rounded-[6px] border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
+            onClick={() => setShowRuleHint((prev) => !prev)}
             type="button"
-            aria-pressed={mode === value}
-            className={`rounded-md border px-3 py-2 text-xs transition-colors active:scale-[0.98] ${mode === value ? "border-sky-600 bg-sky-50 text-sky-800" : "hover:bg-slate-50"}`}
-            onClick={() => {
-              setMode(value);
-              setPage(1);
-              setSelected(null);
-            }}
           >
-            {label}
+            <HelpCircle
+              aria-hidden="true"
+              className="size-3.5 text-slate-400"
+            />
+            说明
+            {showRuleHint ? (
+              <ChevronUp aria-hidden="true" className="size-3" />
+            ) : (
+              <ChevronDown aria-hidden="true" className="size-3" />
+            )}
           </button>
-        ))}
+          <Link
+            className="inline-flex items-center rounded-[6px] border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-medium text-sky-800 transition-colors hover:border-sky-300 hover:bg-sky-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
+            href={`/teacher/courses/${courseId}/question-mapping?from=knowledge-graph`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            一键批量关联 ↗
+          </Link>
+        </div>
       </div>
+
+      {showRuleHint ? (
+        <div className="space-y-1 rounded-[8px] border border-sky-200/80 bg-sky-50/70 px-3 py-2 text-xs leading-5 text-sky-900">
+          {versionHint ? <p>{versionHint}</p> : null}
+          <p>
+            AI
+            或教师确认的课程知识点关联会作为独立标签展示，不会覆盖题目原有教师标签。题目可关联多个知识点，区分主要考查与次要涉及。
+          </p>
+        </div>
+      ) : null}
+
       <form
         className="flex gap-2"
         onSubmit={(event) => {
@@ -131,26 +160,33 @@ export function KnowledgePointQuestionPanel({
           setRefresh((value) => value + 1);
         }}
       >
-        <input
-          aria-label="搜索题目标题或题干"
-          placeholder="输入题目标题或题干关键词"
-          className="min-w-0 flex-1 rounded border px-2 py-2 text-sm"
-          maxLength={120}
-          value={keyword}
-          onChange={(event) => setKeyword(event.target.value)}
-        />
+        <div className="flex min-w-0 flex-1 items-center gap-2 rounded-[8px] border border-slate-200 bg-white px-2.5 focus-within:border-sky-500 focus-within:ring-2 focus-within:ring-sky-500/15">
+          <Search
+            aria-hidden="true"
+            className="size-3.5 shrink-0 text-slate-400"
+          />
+          <input
+            aria-label="搜索题目标题或题干"
+            placeholder="搜索题目标题或题干关键词"
+            className="min-h-8 w-full min-w-0 bg-transparent py-1.5 text-xs text-slate-900 outline-none"
+            maxLength={120}
+            value={keyword}
+            onChange={(event) => setKeyword(event.target.value)}
+          />
+        </div>
         <button
           type="submit"
           disabled={loading}
-          className="rounded border px-3 text-sm transition-colors hover:bg-slate-50 active:scale-[0.98] disabled:cursor-wait disabled:opacity-60"
+          className="rounded-[8px] border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-wait disabled:opacity-60"
         >
           {loading ? "查找中…" : "查找"}
         </button>
       </form>
+
       {notice ? (
         <p
           role="status"
-          className="rounded bg-emerald-50 p-2 text-xs text-emerald-800"
+          className="rounded-[8px] border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800"
         >
           {notice}
         </p>
@@ -158,12 +194,12 @@ export function KnowledgePointQuestionPanel({
       {error ? (
         <div
           role="alert"
-          className="rounded bg-red-50 p-3 text-sm text-red-700"
+          className="rounded-[8px] border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
         >
           {error}
           <button
             type="button"
-            className="ml-2 underline"
+            className="ml-2 font-medium underline"
             onClick={() => {
               onChanged();
               setRefresh((value) => value + 1);
@@ -173,107 +209,145 @@ export function KnowledgePointQuestionPanel({
           </button>
         </div>
       ) : null}
+
       {loading ? (
-        <p className="py-4 text-sm text-gray-500">正在读取题目…</p>
+        <div className="space-y-2 py-2">
+          <div className="h-14 animate-pulse rounded-[8px] bg-slate-100" />
+          <div className="h-14 animate-pulse rounded-[8px] bg-slate-100" />
+        </div>
       ) : result ? (
         <>
           {result.items.length === 0 ? (
-            <p className="rounded border border-dashed p-4 text-sm leading-6 text-gray-500">
+            <p className="rounded-[8px] border border-dashed border-slate-200 bg-slate-50/60 p-4 text-center text-xs leading-6 text-slate-500">
               {search
                 ? "没有找到匹配题目，请换一个关键词。"
                 : mode === "BOUND"
-                  ? "该知识点尚未关联题目，可从本课程分类的共享题库添加。"
+                  ? "该知识点尚未关联题目，可切至「从题库添加」或点击右上角「一键批量关联」。"
                   : "暂无可添加的题目。可先维护共享题库，再按课程知识图谱确认关联。"}
             </p>
           ) : (
-            <ul className="max-h-96 space-y-2 overflow-y-auto">
-              {result.items.map((question) => (
-                <li
-                  className={`rounded-lg border bg-white p-3 transition-[border-color,box-shadow] ${selected?.id === question.id ? "border-sky-500 ring-2 ring-sky-100" : "hover:border-sky-300"}`}
-                  key={question.id}
-                >
-                  <Link
-                    href={`/teacher/questions/${question.id}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="leading-6 font-medium text-sky-800 hover:underline"
+            <ul className="divide-y divide-slate-100 overflow-hidden rounded-[8px] border border-slate-200 bg-white">
+              {result.items.map((question) => {
+                const isSelected = selected?.id === question.id;
+                return (
+                  <li
+                    className={`px-3 py-2.5 transition-colors ${isSelected ? "bg-sky-50/40" : "hover:bg-slate-50/70"}`}
+                    key={question.id}
                   >
-                    {question.title} ↗
-                  </Link>
-                  <p className="mt-1 line-clamp-3 text-xs leading-5 whitespace-pre-wrap text-gray-600">
-                    {question.content}
-                  </p>
-                  <div className="mt-2 flex flex-wrap gap-2 text-xs text-gray-500">
-                    <span>{QUESTION_TYPE_LABELS[question.type]}</span>
-                    <span>{QUESTION_STATUS_LABELS[question.status]}</span>
-                    {question.bindingType ? (
-                      <span className="text-emerald-700">
-                        {question.bindingType === "PRIMARY"
-                          ? "主要考查"
-                          : "次要涉及"}{" "}
-                        · 来源 v{question.sourceVersionNumber}
-                      </span>
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Link
+                            href={`/teacher/questions/${question.id}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="truncate text-xs leading-5 font-semibold text-sky-800 hover:underline"
+                          >
+                            {question.title} ↗
+                          </Link>
+                          <StatusBadge tone="neutral">
+                            {QUESTION_TYPE_LABELS[question.type]}
+                          </StatusBadge>
+                          {question.bindingType ? (
+                            <StatusBadge
+                              tone={
+                                question.bindingType === "PRIMARY"
+                                  ? "success"
+                                  : "info"
+                              }
+                            >
+                              {question.bindingType === "PRIMARY"
+                                ? "主要考查"
+                                : "次要涉及"}{" "}
+                              · v{question.sourceVersionNumber}
+                            </StatusBadge>
+                          ) : (
+                            <span className="text-[11px] text-slate-400">
+                              {QUESTION_STATUS_LABELS[question.status]}
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-1 line-clamp-1 text-xs text-slate-500">
+                          {question.content}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        aria-pressed={isSelected}
+                        className={`shrink-0 rounded-[6px] border px-2.5 py-1 text-xs font-medium transition-colors ${
+                          isSelected
+                            ? "border-sky-600 bg-sky-700 text-white"
+                            : "border-slate-200 bg-white text-slate-700 hover:border-sky-300 hover:bg-sky-50 hover:text-sky-800"
+                        }`}
+                        onClick={() => {
+                          setSelected(isSelected ? null : question);
+                          setNotice(null);
+                        }}
+                      >
+                        {isSelected
+                          ? "收起"
+                          : question.bindingType
+                            ? "调整关联"
+                            : "关联此题"}
+                      </button>
+                    </div>
+                    {isSelected ? (
+                      <div className="mt-2.5">
+                        <PointBindingEditor
+                          key={question.id}
+                          courseId={courseId}
+                          graphVersionId={graphVersionId}
+                          point={point}
+                          question={question}
+                          onCancel={() => setSelected(null)}
+                          onSaved={() => {
+                            setSelected(null);
+                            setNotice(
+                              "题目关联已保存，历史作业与成绩不受影响。",
+                            );
+                            setPage(1);
+                            setRefresh((value) => value + 1);
+                            onChanged();
+                          }}
+                        />
+                      </div>
                     ) : null}
-                  </div>
-                  <button
-                    type="button"
-                    aria-pressed={selected?.id === question.id}
-                    className="mt-2 rounded border px-3 py-1.5 text-xs text-sky-800 transition-colors hover:border-sky-500 hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-sky-600 active:scale-[0.98]"
-                    onClick={() => {
-                      setSelected(question);
-                      setNotice(null);
-                    }}
-                  >
-                    {question.bindingType ? "调整或移除关联" : "关联此题"}
-                  </button>
-                </li>
-              ))}
+                  </li>
+                );
+              })}
             </ul>
           )}
-          <div className="flex items-center justify-between text-xs text-gray-500">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 tabular-nums">
             <span>
-              共 {result.pagination.total} 道 · 第 {page}/
+              共 {result.pagination.total} 道 · 第 {page} /{" "}
               {Math.max(1, result.pagination.totalPages)} 页
             </span>
-            <div className="flex gap-2">
+            <div className="flex gap-1.5">
               <button
                 type="button"
                 disabled={page <= 1}
-                className="rounded border px-2 py-1 disabled:opacity-40"
-                onClick={() => setPage((value) => value - 1)}
+                className="rounded-[6px] border border-slate-200 bg-white px-2.5 py-1 text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                onClick={() => {
+                  setSelected(null);
+                  setPage((value) => value - 1);
+                }}
               >
                 上一页
               </button>
               <button
                 type="button"
                 disabled={page >= result.pagination.totalPages}
-                className="rounded border px-2 py-1 disabled:opacity-40"
-                onClick={() => setPage((value) => value + 1)}
+                className="rounded-[6px] border border-slate-200 bg-white px-2.5 py-1 text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                onClick={() => {
+                  setSelected(null);
+                  setPage((value) => value + 1);
+                }}
               >
                 下一页
               </button>
             </div>
           </div>
         </>
-      ) : null}
-      {selected ? (
-        <div ref={editorRef} className="scroll-mt-4" tabIndex={-1}>
-          <PointBindingEditor
-            key={selected.id}
-            courseId={courseId}
-            graphVersionId={graphVersionId}
-            point={point}
-            question={selected}
-            onCancel={() => setSelected(null)}
-            onSaved={() => {
-              setSelected(null);
-              setNotice("题目关联已保存，历史作业与成绩不受影响。");
-              setPage(1);
-              setRefresh((value) => value + 1);
-              onChanged();
-            }}
-          />
-        </div>
       ) : null}
     </section>
   );
@@ -365,47 +439,47 @@ function PointBindingEditor({
   }
   return (
     <div
-      className="space-y-3 rounded-lg border border-sky-200 bg-sky-50 p-3 shadow-sm transition-shadow"
+      className="space-y-2.5 rounded-[8px] border border-sky-200 bg-sky-50/70 p-3 text-xs"
       aria-label="确认知识点关联"
       aria-busy={saving || !binding}
     >
-      <p className="font-medium">{question.title}</p>
-      <p className="text-sm">关联到：{point.name}</p>
       {!binding && !error ? (
-        <p className="text-sm">正在读取已有知识点关联…</p>
+        <p className="text-slate-600">正在读取已有知识点关联…</p>
       ) : null}
       {binding ? (
         <>
-          <label className="block text-sm">
-            考查关系
-            <select
-              className="mt-1 w-full rounded border bg-white px-2 py-2"
-              value={type}
-              disabled={saving}
-              onChange={(event) =>
-                setType(event.target.value as "PRIMARY" | "SECONDARY")
-              }
-            >
-              <option value="PRIMARY">主要考查（每题一个）</option>
-              <option value="SECONDARY">次要涉及（可多个）</option>
-            </select>
-          </label>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="flex min-w-0 flex-1 items-center gap-2 text-slate-700">
+              <span className="shrink-0 font-medium">考查关系</span>
+              <select
+                className="min-w-0 flex-1 rounded-[6px] border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-sky-500 focus:outline-none"
+                value={type}
+                disabled={saving}
+                onChange={(event) =>
+                  setType(event.target.value as "PRIMARY" | "SECONDARY")
+                }
+              >
+                <option value="PRIMARY">主要考查（每题一个）</option>
+                <option value="SECONDARY">次要涉及（可多个）</option>
+              </select>
+            </label>
+          </div>
           {type === "PRIMARY" && otherPrimary ? (
-            <p className="text-xs leading-5 text-amber-800">
+            <p className="leading-5 text-amber-800">
               保存后，原主要知识点“
               {otherPrimary.currentNode?.name ?? otherPrimary.sourceNode.name}
               ”将改为次要涉及。
             </p>
           ) : null}
-          <p className="text-xs leading-5 text-gray-600">
-            本题在该课程已有 {binding.bindings.length}{" "}
-            个关联。保存会使用当前正式图谱版本，保留其余知识点关联。
+          <p className="leading-5 text-slate-600">
+            本题在本课已有 {binding.bindings.length}{" "}
+            个关联，保存保留其余知识点关联。
           </p>
           {needsReview ? (
-            <p className="text-xs text-amber-800">
+            <p className="text-amber-800">
               有历史知识点未解析到当前版本，请先
               <Link
-                className="underline"
+                className="font-medium underline"
                 href={`/teacher/questions/${question.id}/edit`}
                 target="_blank"
                 rel="noreferrer"
@@ -418,11 +492,11 @@ function PointBindingEditor({
         </>
       ) : null}
       {error ? (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="text-red-700">
           {error}{" "}
           <button
             type="button"
-            className="underline"
+            className="font-medium underline"
             disabled={saving}
             onClick={() => setRefresh((value) => value + 1)}
           >
@@ -430,29 +504,29 @@ function PointBindingEditor({
           </button>
         </p>
       ) : null}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-2 pt-0.5">
         <button
           type="button"
           disabled={!binding || saving || needsReview}
-          className="rounded bg-sky-700 px-3 py-2 text-xs text-white transition hover:bg-sky-800 active:scale-[0.98] disabled:cursor-wait disabled:opacity-50"
+          className="rounded-[6px] bg-sky-700 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-sky-800 disabled:cursor-wait disabled:opacity-50"
           onClick={() => void save(false)}
         >
-          {saving ? "正在保存关联…" : current ? "确认更新关联" : "确认绑定此题"}
+          {saving ? "保存中…" : current ? "保存关联" : "确认绑定"}
         </button>
         {current ? (
           <button
             type="button"
             disabled={saving || needsReview}
-            className="rounded border bg-white px-3 py-2 text-xs text-red-700 transition hover:bg-red-50 active:scale-[0.98] disabled:cursor-wait disabled:opacity-50"
+            className="rounded-[6px] border border-red-200 bg-white px-2.5 py-1.5 text-xs font-medium text-red-700 transition-colors hover:bg-red-50 disabled:cursor-wait disabled:opacity-50"
             onClick={() => setConfirmRemove(true)}
           >
-            移除此关联
+            移除关联
           </button>
         ) : null}
         <button
           type="button"
           disabled={saving}
-          className="rounded border px-3 py-2 text-xs"
+          className="rounded-[6px] border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
           onClick={onCancel}
         >
           取消

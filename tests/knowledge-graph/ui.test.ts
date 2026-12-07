@@ -2,13 +2,22 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 test("教师图谱页面包含来源过期、进度、审核、发布、筛选与离页保护", async () => {
-  const source = await readFile(
-    new URL(
-      "../../components/courses/knowledge-graph-workspace.tsx",
-      import.meta.url,
+  const [source, questionPanel] = await Promise.all([
+    readFile(
+      new URL(
+        "../../components/courses/knowledge-graph-workspace.tsx",
+        import.meta.url,
+      ),
+      "utf8",
     ),
-    "utf8",
-  );
+    readFile(
+      new URL(
+        "../../components/courses/knowledge-point-question-panel.tsx",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  ]);
   for (const text of [
     "当前正式图谱来自旧正式大纲",
     "进度",
@@ -16,14 +25,26 @@ test("教师图谱页面包含来源过期、进度、审核、发布、筛选�
     "发布知识图谱",
     "重试 AI 增强",
     "搜索编码或名称",
-    "筛选节点类型",
     "筛选关系类型",
-    "节点详情与审核",
+    "全部关系",
+    "待补题（",
+    "节点详情与绑题",
+    "节点属性与溯源",
+    "上一个节点",
+    "下一个节点",
     "关系审核与编辑",
+    "版本差异与历史",
     "发布前版本差异预览",
     "beforeunload",
   ])
     assert.match(source, new RegExp(text, "u"));
+  assert.doesNotMatch(source, /重要程度/u);
+  assert.doesNotMatch(source, /lg:absolute lg:inset-y-0 lg:right-0/u);
+  assert.match(source, /收起节点目录/u);
+  assert.match(source, /展开节点目录/u);
+  assert.match(questionPanel, /embedded\?: boolean/u);
+  assert.match(questionPanel, /versionHint\?: string/u);
+  assert.doesNotMatch(questionPanel, /max-h-96 overflow-y-auto/u);
 });
 
 test("教师图谱提供可平移缩放的图形视图和文字图例", async () => {
@@ -88,6 +109,7 @@ test("学生只查看有成员权限课程的正式图谱并复用图谱画布",
   assert.match(view, /练习此知识点/u);
   assert.doesNotMatch(view, /尚未将此知识点纳入已授进度/u);
   assert.match(view, /conceptId=/u);
+  assert.doesNotMatch(view, /重要程度/u);
   assert.doesNotMatch(view, /KnowledgeGraphWorkspace/u);
 });
 
@@ -244,4 +266,39 @@ test("三维图谱以浅色舞台呈现，并默认开启呼吸与自动旋转",
   assert.doesNotMatch(visual, /rgba\(8, 15, 30/u);
   // 页面主标题在无知识点上下文时固定为“课程知识图谱”，不绑定具体课程名。
   assert.match(page, /: "课程知识图谱"/u);
+});
+
+test("教师端与学生端图谱按章节筛选统一补齐中文序数前缀，节点详情实时读取权威目标映射", async () => {
+  const [workspace, publishedView, directory] = await Promise.all([
+    readFile(
+      new URL(
+        "../../components/courses/knowledge-graph-workspace.tsx",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+    readFile(
+      new URL(
+        "../../components/courses/knowledge-graph-published-view.tsx",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+    readFile(
+      new URL(
+        "../../components/courses/knowledge-graph-directory.tsx",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  ]);
+  assert.match(workspace, /formatChapterTitle\(chapter\.name, index\)/u);
+  assert.match(publishedView, /formatChapterTitle\(chapter\.name, index\)/u);
+  assert.match(directory, /formatChapterTitle\(chapter\.name, index\)/u);
+  assert.match(
+    workspace,
+    /\/api\/teacher\/courses\/\$\{courseId\}\/objective-map/u,
+  );
+  assert.match(workspace, /目标映射（OBJ）/u);
+  assert.match(workspace, /handleNodeObjectiveAction/u);
 });

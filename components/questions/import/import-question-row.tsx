@@ -10,9 +10,16 @@ import type {
 } from "@/services/question-import/types";
 import {
   emptyImportAnswer,
+  importObjectiveSelection,
+  importObjectiveText,
   IMPORT_TYPE_LABELS,
   IMPORT_TYPE_OPTIONS,
 } from "@/components/questions/import/import-helpers";
+import { maxGenerationObjectives } from "@/services/ai-question-generation/selection";
+import {
+  conflictingObjectiveCodes,
+  matchImportObjectivePoint,
+} from "@/services/question-objectives/mapping-scope";
 
 interface ImportQuestionRowProps {
   question: QuestionImportDraft;
@@ -44,19 +51,39 @@ export function ImportQuestionRow({
 }: ImportQuestionRowProps) {
   const hasIssues = issues.length > 0;
   const objectiveLabels = objectiveCourse?.objectives ?? [];
-  const selectedCodes = question.objectiveCodes ?? [];
+  const selection = importObjectiveSelection(question, objectiveCourse);
+  const selectedCodes = selection.objectiveCodes;
+  const evidence =
+    expanded && objectiveCourse
+      ? matchImportObjectivePoint(
+          importObjectiveText(question),
+          objectiveCourse.objectivePoints ?? [],
+        )
+      : undefined;
+  const conflicts = conflictingObjectiveCodes(
+    selectedCodes,
+    evidence?.objectiveCodes ?? [],
+  );
 
   const toggleObjectiveCode = (code: string) => {
     onUpdate((current) => {
-      const existing = current.objectiveCodes ?? [];
+      const existing = importObjectiveSelection(
+        current,
+        objectiveCourse,
+      ).objectiveCodes;
       if (existing.includes(code)) {
         return {
           ...current,
+          acceptedObjectiveSuggestion: undefined,
           objectiveCodes: existing.filter((item) => item !== code),
         };
       }
-      if (existing.length >= 3) return current;
-      return { ...current, objectiveCodes: [...existing, code] };
+      if (existing.length >= maxGenerationObjectives) return current;
+      return {
+        ...current,
+        acceptedObjectiveSuggestion: undefined,
+        objectiveCodes: [...existing, code],
+      };
     });
   };
 
@@ -89,7 +116,9 @@ export function ImportQuestionRow({
             {IMPORT_TYPE_LABELS[question.type]}
           </span>
           <span className="truncate text-sm font-medium text-slate-900">
-            {question.title.trim() || question.content.trim() || "（未命名题目）"}
+            {question.title.trim() ||
+              question.content.trim() ||
+              "（未命名题目）"}
           </span>
         </button>
 
@@ -260,9 +289,10 @@ export function ImportQuestionRow({
                     return;
                   }
                   try {
-                    const parsed = programmingConfigRevisionInputSchema.safeParse(
-                      JSON.parse(raw),
-                    );
+                    const parsed =
+                      programmingConfigRevisionInputSchema.safeParse(
+                        JSON.parse(raw),
+                      );
                     if (!parsed.success) {
                       onUpdate((current) => ({
                         ...current,
@@ -342,9 +372,85 @@ export function ImportQuestionRow({
               {!isAdmin && objectiveLabels.length > 0 ? (
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-600">
-                    课程目标（点击勾选，最多 3 项）
+                    课程目标（可多选）
                   </label>
+                  <div className="mb-2 space-y-1 text-xs text-slate-600">
+                    {selection.objectiveConceptId && evidence ? (
+                      <p>
+                        已采用「{evidence.code} · {evidence.name}」的目标绑定。
+                      </p>
+                    ) : conflicts.length && evidence ? (
+                      <p className="text-amber-800">
+                        {conflicts.join("、")} 与「{evidence.code} ·{" "}
+                        {evidence.name}」的已确认绑定不一致，请核对。
+                      </p>
+                    ) : !selectedCodes.length &&
+                      evidence?.objectiveCodes.length ? (
+                      <p>
+                        匹配「{evidence.code} · {evidence.name}」，建议{" "}
+                        {evidence.objectiveCodes.join("、")}。
+                      </p>
+                    ) : !selectedCodes.length ? (
+                      <p>暂无明确的知识点目标绑定，可手动选择课程目标。</p>
+                    ) : null}
+                    {selection.objectiveConceptId ? (
+                      <button
+                        type="button"
+                        className="text-sky-700 underline"
+                        onClick={() =>
+                          onUpdate((current) => ({
+                            ...current,
+                            acceptedObjectiveSuggestion: undefined,
+                          }))
+                        }
+                      >
+                        撤销采用
+                      </button>
+                    ) : !selectedCodes.length &&
+                      evidence?.objectiveCodes.length &&
+                      evidence.objectiveCodes.length <=
+                        maxGenerationObjectives &&
+                      objectiveCourse?.graphVersionId ? (
+                      <button
+                        type="button"
+                        className="text-sky-700 underline"
+                        onClick={() => {
+                          const graphVersionId = objectiveCourse.graphVersionId;
+                          if (!graphVersionId) return;
+                          onUpdate((current) => ({
+                            ...current,
+                            acceptedObjectiveSuggestion: {
+                              courseId: objectiveCourse.id,
+                              syllabusStructureId:
+                                objectiveCourse.syllabusStructureId,
+                              graphVersionId,
+                              conceptId: evidence.conceptId,
+                              text: importObjectiveText(current),
+                              objectiveCodes: [...evidence.objectiveCodes],
+                            },
+                          }));
+                        }}
+                      >
+                        采用建议并绑定知识点
+                      </button>
+                    ) : null}
+                  </div>
                   <div className="flex flex-wrap gap-1.5">
+                    {selectedCodes
+                      .filter(
+                        (code) =>
+                          !objectiveLabels.some((obj) => obj.code === code),
+                      )
+                      .map((code) => (
+                        <button
+                          type="button"
+                          key={code}
+                          className="rounded border border-amber-300 px-2 py-0.5 text-xs text-amber-900"
+                          onClick={() => toggleObjectiveCode(code)}
+                        >
+                          移除无效编码 {code}
+                        </button>
+                      ))}
                     {objectiveLabels.map((obj) => {
                       const active = selectedCodes.includes(obj.code);
                       return (

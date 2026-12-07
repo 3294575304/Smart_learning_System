@@ -6,6 +6,7 @@ import { BookOpen, Focus, RotateCcw } from "lucide-react";
 import { KnowledgeGraphCanvas } from "@/components/courses/knowledge-graph-canvas";
 import { KnowledgeGraphDirectory } from "@/components/courses/knowledge-graph-directory";
 import { filterKnowledgeGraph } from "@/components/courses/knowledge-graph-filter";
+import { formatChapterTitle } from "@/lib/chapter-label";
 import type { KnowledgeGraphStructure } from "@/services/knowledge-graph/schemas";
 
 const NO_QUESTION_COUNTS = new Map<string, number>();
@@ -108,9 +109,9 @@ export function KnowledgeGraphPublishedView({
             value={chapterKey}
           >
             <option value="ALL">全部章节</option>
-            {chapters.map((chapter) => (
+            {chapters.map((chapter, index) => (
               <option key={chapter.key} value={chapter.key}>
-                {chapter.name}
+                {formatChapterTitle(chapter.name, index)}
               </option>
             ))}
           </select>
@@ -219,28 +220,20 @@ export function KnowledgeGraphPublishedView({
                   {selectedNode.description}
                 </p>
               ) : null}
-              <div className="mt-2 flex flex-wrap gap-2 text-xs">
-                {selectedNode.isKeyTopic ? (
-                  <span className="rounded-full bg-sky-50 px-2.5 py-1 text-sky-700">
-                    重点
-                  </span>
-                ) : null}
-                {selectedNode.isDifficultTopic ? (
-                  <span className="rounded-full bg-amber-50 px-2.5 py-1 text-amber-700">
-                    难点
-                  </span>
-                ) : null}
-                {selectedNode.importance ? (
-                  <span className="rounded border px-2 py-1">
-                    重要程度：
-                    {
-                      { CORE: "核心", NORMAL: "常规", EXTENDED: "拓展" }[
-                        selectedNode.importance
-                      ]
-                    }
-                  </span>
-                ) : null}
-              </div>
+              {selectedNode.isKeyTopic || selectedNode.isDifficultTopic ? (
+                <div className="mt-2 flex flex-wrap gap-2 text-xs">
+                  {selectedNode.isKeyTopic ? (
+                    <span className="rounded-full bg-sky-50 px-2.5 py-1 text-sky-700">
+                      重点
+                    </span>
+                  ) : null}
+                  {selectedNode.isDifficultTopic ? (
+                    <span className="rounded-full bg-amber-50 px-2.5 py-1 text-amber-700">
+                      难点
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
               {selectedNode.type === "KNOWLEDGE_POINT" ? (
                 <div className="rounded-xl border border-sky-100 bg-sky-50/60 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">

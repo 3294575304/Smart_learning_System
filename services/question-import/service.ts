@@ -29,6 +29,8 @@ import {
 } from "@/services/question-import/schemas";
 import type { QuestionImportPreview } from "@/services/question-import/types";
 import { listCourseObjectives } from "@/services/learner-profiles/concept-objectives";
+import { matchImportObjectivePoint } from "@/services/question-objectives/mapping-scope";
+import { loadConfirmedObjectiveScope } from "@/services/question-objectives/mapping-scope-repository";
 import {
   questionUpsertSchema,
   type QuestionUpsertData,
@@ -185,6 +187,63 @@ export interface ValidatedQuestionImportCommit {
   questions: QuestionUpsertData[];
 }
 
+async function validateImportedObjectiveBindings(
+  actorId: string,
+  input: QuestionImportCommitData,
+  questions: QuestionImportCommitData["questions"],
+  db: Prisma.TransactionClient = prisma,
+) {
+  const matched = questions.filter((item) => item.objectiveConceptId);
+  if (!matched.length) return new Map<string, string>();
+  const scope = input.objectiveScope;
+  const course =
+    scope?.graphVersionId &&
+    (await db.course.findFirst({
+      where: {
+        id: scope.courseId,
+        teacherId: actorId,
+        status: { not: "ARCHIVED" },
+        questionCategoryId: input.categoryId,
+        currentPublishedSyllabusStructureId: scope.syllabusStructureId,
+        currentPublishedKnowledgeGraphVersionId: scope.graphVersionId,
+      },
+      select: { id: true },
+    }));
+  if (!course || !scope?.graphVersionId)
+    throw new QuestionImportError(
+      "知识图谱或大纲已变化，请重新打开导入预览。",
+      409,
+      "OBJECTIVE_SCOPE_STALE",
+    );
+  const points = await loadConfirmedObjectiveScope(
+    course.id,
+    scope.syllabusStructureId,
+    scope.graphVersionId,
+    {},
+    db,
+  );
+  const nodeIds = new Map<string, string>();
+  for (const item of matched) {
+    const point = matchImportObjectivePoint(
+      [item.title, item.content].join("\n"),
+      points,
+    );
+    if (
+      !point ||
+      point.conceptId !== item.objectiveConceptId ||
+      !item.objectiveCodes?.length ||
+      item.objectiveCodes.some((code) => !point.objectiveCodes.includes(code))
+    )
+      throw new QuestionImportError(
+        `题目「${item.title}」的知识点或课程目标绑定已变化，请重新核对。`,
+        409,
+        "OBJECTIVE_BINDING_STALE",
+      );
+    nodeIds.set(point.conceptId, point.id);
+  }
+  return nodeIds;
+}
+
 export async function validateQuestionImportCommitPayload(
   actorId: string,
   input: QuestionImportCommitData,
@@ -232,7 +291,10 @@ export async function validateQuestionImportCommitPayload(
   );
   const scoped = input.objectiveScope;
   if (
-    (input.questions.some((item) => item.objectiveCodes?.length) && !scoped) ||
+    (input.questions.some(
+      (item) => item.objectiveCodes?.length || item.objectiveConceptId,
+    ) &&
+      !scoped) ||
     (scoped && role !== Role.TEACHER)
   ) {
     throw new QuestionImportError(
@@ -277,6 +339,7 @@ export async function validateQuestionImportCommitPayload(
       );
   }
 
+  await validateImportedObjectiveBindings(actorId, input, input.questions);
   return { questions };
 }
 
@@ -340,6 +403,12 @@ export async function executeQuestionImportCommit(
           actorId,
           transaction,
         );
+        const graphNodes = await validateImportedObjectiveBindings(
+          actorId,
+          input,
+          input.questions.slice(offset, chunkEnd),
+          transaction,
+        );
         for (let index = offset; index < chunkEnd; index += 1) {
           const question = questions[index];
           if (!question) continue;
@@ -374,15 +443,39 @@ export async function executeQuestionImportCommit(
           });
           if (skipDuplicates) existingDuplicateKeys.add(dupKey);
           const config = input.questions[index]?.programmingConfig;
-          const codes = input.questions[index]?.objectiveCodes ?? [];
+          const importItem = input.questions[index];
+          const codes = importItem?.objectiveCodes ?? [];
           if (scoped && codes.length) {
             await transaction.questionCourseObjective.createMany({
               data: codes.map((objectiveCode) => ({
                 questionId: created.id,
-                ...scoped,
+                courseId: scoped.courseId,
+                syllabusStructureId: scoped.syllabusStructureId,
                 objectiveCode,
                 source: "TEACHER",
               })),
+            });
+          }
+          const conceptId = importItem?.objectiveConceptId;
+          const sourceNodeId = conceptId
+            ? graphNodes.get(conceptId)
+            : undefined;
+          if (scoped?.graphVersionId && conceptId && sourceNodeId) {
+            const set =
+              await transaction.questionKnowledgeGraphBindingSet.create({
+                data: { questionId: created.id, courseId: scoped.courseId },
+              });
+            await transaction.questionKnowledgeGraphBinding.create({
+              data: {
+                bindingSetId: set.id,
+                questionId: created.id,
+                courseId: scoped.courseId,
+                conceptId,
+                sourceGraphVersionId: scoped.graphVersionId,
+                sourceNodeId,
+                bindingType: "PRIMARY",
+                createdById: actorId,
+              },
             });
           }
           if (question.type === QuestionType.PYTHON_PROGRAMMING && config) {

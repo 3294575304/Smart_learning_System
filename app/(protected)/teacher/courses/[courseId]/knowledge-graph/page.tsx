@@ -67,7 +67,7 @@ export default async function Page({
             }
           >
             {point.success
-              ? "返回内容覆盖自检"
+              ? "返回内容覆盖检查"
               : (returnOrigin?.label ?? "返回课程")}
           </TeacherBackLink>
         }

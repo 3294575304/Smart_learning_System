@@ -5,7 +5,13 @@ import {
   AlertCircle,
   ArrowRight,
   CheckCircle2,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
   GitBranch,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   RefreshCw,
   Save,
@@ -13,6 +19,7 @@ import {
   Send,
   Sparkles,
   Trash2,
+  X,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -28,13 +35,19 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import type { SharedKnowledgeGraphSummary } from "@/services/courses/shared-baseline-types";
 import type { GraphQuestionCoverage } from "@/services/question-graph-bindings/types";
 import { KnowledgeGraphCanvas } from "@/components/courses/knowledge-graph-canvas";
-import { filterKnowledgeGraph } from "@/components/courses/knowledge-graph-filter";
+import {
+  filterKnowledgeGraph,
+  graphChapterMembership,
+} from "@/components/courses/knowledge-graph-filter";
 import { requestApi } from "@/components/courses/request-api";
 import {
   presentKnowledgeGraphGeneration,
   type KnowledgeGraphGenerationStatus,
 } from "@/components/courses/knowledge-graph-generation-state";
+import { formatChapterTitle } from "@/lib/chapter-label";
+import { withTeacherReturnOrigin } from "@/lib/teacher-return-origin";
 import type { KnowledgeGraphStructure } from "@/services/knowledge-graph/schemas";
+import type { CourseObjectiveMap } from "@/services/learner-profiles/concept-objectives";
 import type { ActionResult } from "@/types/action-result";
 
 interface State {
@@ -149,13 +162,18 @@ export function KnowledgeGraphWorkspace({
   }, [dirty]);
   const [query, setQuery] = useState("");
   const [chapterKey, setChapterKey] = useState("ALL");
-  const [nodeType, setNodeType] = useState<"ALL" | keyof typeof nodeTypeLabel>(
-    "ALL",
-  );
   const [edgeType, setEdgeType] = useState<"ALL" | keyof typeof edgeTypeLabel>(
     "ALL",
   );
+  const [showAllUncovered, setShowAllUncovered] = useState(false);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [drawerTab, setDrawerTab] = useState<"props" | "questions">("props");
+  const [directoryCollapsed, setDirectoryCollapsed] = useState(false);
+  const [belowTab, setBelowTab] = useState<"edges" | "history">("edges");
+  const [belowPanelOpen, setBelowPanelOpen] = useState(false);
+  const [edgeFilterType, setEdgeFilterType] = useState<
+    "ALL" | keyof typeof edgeTypeLabel
+  >("ALL");
   const [newEdge, setNewEdge] = useState<{
     type: "PREREQUISITE" | "RELATED";
     from: string;
@@ -175,6 +193,14 @@ export function KnowledgeGraphWorkspace({
   const [coverageError, setCoverageError] = useState<string | null>(null);
   const [coverageLoading, setCoverageLoading] = useState(true);
   const [coverageRefresh, setCoverageRefresh] = useState(0);
+  const [objectiveMap, setObjectiveMap] = useState<CourseObjectiveMap | null>(
+    null,
+  );
+  const [objectiveBusyKey, setObjectiveBusyKey] = useState<string | null>(null);
+  const [objectiveNotice, setObjectiveNotice] = useState<string | null>(null);
+  useEffect(() => {
+    setObjectiveNotice(null);
+  }, [selectedKey]);
   const refreshCoverage = useCallback(
     () => setCoverageRefresh((value) => value + 1),
     [],
@@ -195,8 +221,48 @@ export function KnowledgeGraphWorkspace({
         setCoverageError(result.error);
       }
     });
+    void requestApi<CourseObjectiveMap>(
+      `/api/teacher/courses/${courseId}/objective-map`,
+      { signal: controller.signal },
+    ).then((result) => {
+      if (controller.signal.aborted) return;
+      if (result.success) setObjectiveMap(result.data);
+    });
     return () => controller.abort();
   }, [courseId, state?.published.current?.id, coverageRefresh]);
+  async function handleNodeObjectiveAction(
+    conceptId: string,
+    objectiveCode: string,
+    action: "confirm" | "remove",
+  ) {
+    const key = `${conceptId}:${objectiveCode}`;
+    setObjectiveBusyKey(key);
+    setObjectiveNotice(null);
+    const result = await requestApi<CourseObjectiveMap>(
+      `/api/teacher/courses/${courseId}/objective-map`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          operation: "set",
+          conceptId,
+          objectiveCode,
+          action,
+        }),
+      },
+    );
+    setObjectiveBusyKey(null);
+    if (!result.success) {
+      setObjectiveNotice(result.error);
+      return;
+    }
+    setObjectiveMap(result.data);
+    setObjectiveNotice(
+      action === "confirm"
+        ? `已确认归属 ${objectiveCode}（同步生效至内容覆盖检查与学生端）`
+        : `已移除 ${objectiveCode} 映射`,
+    );
+  }
   const load = useCallback(
     async (preserveNotice = false, options?: { silent?: boolean }) => {
       const silent = Boolean(options?.silent);
@@ -269,16 +335,33 @@ export function KnowledgeGraphWorkspace({
     () =>
       filterKnowledgeGraph(graph, {
         query,
-        nodeType,
+        nodeType: "ALL",
         edgeType,
         chapterKey,
       }),
-    [graph, query, chapterKey, nodeType, edgeType],
+    [graph, query, chapterKey, edgeType],
   );
   const selectedNode = useMemo(
     () => graph?.nodes.find((node) => node.key === selectedKey) ?? null,
     [graph, selectedKey],
   );
+  const selectedNodeIndex = useMemo(
+    () =>
+      selectedKey ? nodes.findIndex((node) => node.key === selectedKey) : -1,
+    [nodes, selectedKey],
+  );
+  useEffect(() => {
+    if (!selectedKey || publishDialogOpen || pendingRemoveEdgeKey !== null) {
+      return;
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setSelectedKey(null);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [selectedKey, publishDialogOpen, pendingRemoveEdgeKey]);
   const pointByConceptKey = useMemo(
     () =>
       new Map(coverage?.points.map((point) => [point.conceptKey, point]) ?? []),
@@ -308,6 +391,38 @@ export function KnowledgeGraphWorkspace({
   const selectedPoint = selectedNode
     ? pointByConceptKey.get(selectedNode.conceptKey)
     : undefined;
+  const objectiveConceptByKey = useMemo(
+    () =>
+      new Map(
+        objectiveMap?.concepts.map((item) => [item.conceptKey, item]) ?? [],
+      ),
+    [objectiveMap],
+  );
+  const chapterMembership = useMemo(
+    () => (graph ? graphChapterMembership(graph) : new Map<string, string>()),
+    [graph],
+  );
+  const selectedObjectiveConcept = selectedNode
+    ? (objectiveConceptByKey.get(selectedNode.conceptKey) ?? null)
+    : null;
+  const selectedChapterObjectives = useMemo(() => {
+    if (!selectedNode || selectedNode.type !== "CHAPTER" || !graph) return [];
+    const codes = new Set<string>();
+    for (const node of graph.nodes) {
+      if (
+        node.type === "KNOWLEDGE_POINT" &&
+        chapterMembership.get(node.key) === selectedNode.key
+      ) {
+        const mapped = objectiveConceptByKey.get(node.conceptKey);
+        for (const link of mapped?.links ?? []) {
+          codes.add(link.objectiveCode);
+        }
+      }
+    }
+    return [...codes].sort((a, b) =>
+      a.localeCompare(b, "zh-CN", { numeric: true }),
+    );
+  }, [selectedNode, graph, chapterMembership, objectiveConceptByKey]);
   const uncoveredPoints =
     coverage?.points.filter((point) => point.questionCount === 0) ?? [];
   const pendingDiff = useMemo(
@@ -316,6 +431,21 @@ export function KnowledgeGraphWorkspace({
         ? changeCount(state.published.current.structure, graph)
         : null,
     [graph, state?.published],
+  );
+  const pendingDiffTotal = pendingDiff
+    ? pendingDiff.nodes.added +
+      pendingDiff.nodes.removed +
+      pendingDiff.nodes.modified +
+      pendingDiff.edges.added +
+      pendingDiff.edges.removed +
+      pendingDiff.edges.modified
+    : 0;
+  const filteredWorkbenchEdges = useMemo(
+    () =>
+      (graph?.edges ?? []).filter(
+        (edge) => edgeFilterType === "ALL" || edge.type === edgeFilterType,
+      ),
+    [edgeFilterType, graph?.edges],
   );
   async function generate() {
     setBusy(true);
@@ -573,15 +703,43 @@ export function KnowledgeGraphWorkspace({
     setPendingRemoveEdgeKey(null);
   }
   const handleSelectNode = useCallback(
-    (key: string) => {
+    (key: string, initialTab?: "props" | "questions") => {
       if (!nodes.some((node) => node.key === key)) {
         setQuery("");
         setChapterKey("ALL");
       }
+      const target = graph?.nodes.find((node) => node.key === key);
+      if (target && target.type !== "KNOWLEDGE_POINT") {
+        setDrawerTab("props");
+      } else if (initialTab) {
+        setDrawerTab(initialTab);
+      }
       setSelectedKey(key);
     },
-    [nodes],
+    [graph?.nodes, nodes],
   );
+  const stepSelectedNode = useCallback(
+    (delta: -1 | 1) => {
+      if (nodes.length === 0) return;
+      const baseIndex = selectedNodeIndex >= 0 ? selectedNodeIndex : 0;
+      const nextIndex = (baseIndex + delta + nodes.length) % nodes.length;
+      const nextNode = nodes[nextIndex];
+      if (!nextNode) return;
+      if (nextNode.type !== "KNOWLEDGE_POINT") {
+        setDrawerTab("props");
+      }
+      setSelectedKey(nextNode.key);
+    },
+    [nodes, selectedNodeIndex],
+  );
+  function toggleBelowTab(tab: "edges" | "history") {
+    if (belowPanelOpen && belowTab === tab) {
+      setBelowPanelOpen(false);
+    } else {
+      setBelowTab(tab);
+      setBelowPanelOpen(true);
+    }
+  }
   if (conceptId) {
     const point = coverage?.points.find((item) => item.conceptId === conceptId);
     return (
@@ -622,7 +780,7 @@ export function KnowledgeGraphWorkspace({
           </>
         ) : (
           <p className="text-sm text-gray-500">
-            当前正式图谱中没有此知识点，请返回内容覆盖自检。
+            当前正式图谱中没有此知识点，请返回内容覆盖检查。
           </p>
         )}
       </section>
@@ -639,7 +797,7 @@ export function KnowledgeGraphWorkspace({
   );
 
   return (
-    <section className="space-y-5 pb-20" aria-live="polite">
+    <section className="space-y-5 pb-24" aria-live="polite">
       <div className="bg-card rounded-[10px] border border-slate-200/90 p-5 shadow-[var(--shadow-card)]">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
@@ -789,18 +947,29 @@ export function KnowledgeGraphWorkspace({
         </p>
       ) : null}
       {coverage?.graphVersionId ? (
-        <div className="bg-card rounded-[10px] border border-slate-200/90 p-4 shadow-[var(--shadow-card)]">
+        <div className="bg-card rounded-[6px] border border-slate-200/90 px-4 py-3 shadow-[var(--shadow-card)]">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold text-slate-900">
-              正式图谱题库覆盖
-            </h3>
-            <span className="text-xs font-medium text-slate-600">
-              v{coverage.versionNumber} ·{" "}
-              {coverage.points.length - uncoveredPoints.length} /{" "}
-              {coverage.points.length} 个知识点已有题目
+            <div className="flex flex-wrap items-baseline gap-2.5">
+              <h3 className="text-sm font-semibold text-slate-900">
+                正式图谱题库覆盖
+              </h3>
+              <span className="text-xs font-medium text-slate-600 tabular-nums">
+                v{coverage.versionNumber} ·{" "}
+                <strong className="text-slate-900">
+                  {coverage.points.length - uncoveredPoints.length} /{" "}
+                  {coverage.points.length}
+                </strong>{" "}
+                个知识点已有题目
+                {coverage.points.length
+                  ? `（${Math.round(((coverage.points.length - uncoveredPoints.length) / coverage.points.length) * 100)}%）`
+                  : ""}
+              </span>
+            </div>
+            <span className="text-[11px] text-slate-500">
+              统计您可管理的题目；草稿与已停用题仍可维护关联，作业与推荐沿用原有规则。
             </span>
           </div>
-          <div className="mt-2 h-2 overflow-hidden rounded-full bg-sky-100/70">
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100">
             <div
               className="h-full bg-emerald-500 transition-[width] duration-300"
               style={{
@@ -808,40 +977,56 @@ export function KnowledgeGraphWorkspace({
               }}
             />
           </div>
-          <p className="mt-2 text-xs text-slate-500">
-            统计您可管理的题目。草稿、已停用题目仍可维护关联，是否用于作业和推荐由原有规则控制。
-          </p>
           {uncoveredPoints.length ? (
-            <details className="mt-3">
-              <summary className="cursor-pointer text-xs font-medium text-amber-800">
-                待补充题目的知识点（{uncoveredPoints.length}）
-              </summary>
-              <div className="mt-2 flex max-h-40 flex-wrap gap-2 overflow-auto">
-                {uncoveredPoints.map((point) => {
-                  const node = graph?.nodes.find(
-                    (item) => item.conceptKey === point.conceptKey,
-                  );
-                  return (
-                    <button
-                      key={point.conceptId}
-                      type="button"
-                      disabled={!node}
-                      className="rounded-[6px] border border-slate-200 bg-white px-2.5 py-1 text-xs text-sky-800 transition-colors hover:border-sky-300 hover:bg-sky-50 disabled:text-slate-400"
-                      title={
-                        node
-                          ? "定位知识点并关联题目"
-                          : "当前审核稿未包含该正式知识点"
-                      }
-                      onClick={() => {
-                        if (node) handleSelectNode(node.key);
-                      }}
-                    >
-                      {point.name}
-                    </button>
-                  );
-                })}
-              </div>
-            </details>
+            <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2.5">
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-800">
+                <span
+                  aria-hidden="true"
+                  className="size-1.5 rounded-full bg-amber-500"
+                />
+                待补题（{uncoveredPoints.length}）：
+              </span>
+              {(showAllUncovered
+                ? uncoveredPoints
+                : uncoveredPoints.slice(0, 6)
+              ).map((point) => {
+                const node = graph?.nodes.find(
+                  (item) => item.conceptKey === point.conceptKey,
+                );
+                return (
+                  <button
+                    key={point.conceptId}
+                    type="button"
+                    disabled={!node}
+                    className="inline-flex items-center gap-1 rounded-[4px] border border-amber-200 bg-amber-50/80 px-2.5 py-0.5 text-xs font-medium text-amber-900 transition-colors hover:border-[#bfd4ff] hover:bg-[#eef4ff] hover:text-[#1b56e8] disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-400"
+                    title={
+                      node
+                        ? "定位知识点并关联题目"
+                        : "当前审核稿未包含该正式知识点"
+                    }
+                    onClick={() => {
+                      if (node) handleSelectNode(node.key, "questions");
+                    }}
+                  >
+                    <span>{point.name}</span>
+                    {node ? (
+                      <ArrowRight aria-hidden="true" className="size-3" />
+                    ) : null}
+                  </button>
+                );
+              })}
+              {uncoveredPoints.length > 6 ? (
+                <button
+                  type="button"
+                  onClick={() => setShowAllUncovered((prev) => !prev)}
+                  className="rounded-[4px] border border-slate-200 bg-white px-2 py-0.5 text-xs font-medium text-slate-600 transition-colors hover:border-[#bfd4ff] hover:text-[#1b56e8]"
+                >
+                  {showAllUncovered
+                    ? "收起"
+                    : `+ 查看其余 ${uncoveredPoints.length - 6} 个`}
+                </button>
+              ) : null}
+            </div>
           ) : null}
         </div>
       ) : null}
@@ -852,15 +1037,46 @@ export function KnowledgeGraphWorkspace({
               <h3 className="text-base font-semibold text-slate-900">
                 图谱审核工作台
               </h3>
-              <p className="text-muted-foreground text-xs">
+              <p className="text-muted-foreground text-xs tabular-nums">
                 当前显示 {nodes.length} 个节点 · {edges.length} 条关系（共{" "}
                 {graph.nodes.length} 个节点 · {graph.edges.length} 条关系）
               </p>
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <div
+                role="group"
+                aria-label="筛选关系类型"
+                className="inline-flex flex-wrap items-center gap-0.5 rounded-[5px] border border-slate-200 bg-slate-100/90 p-0.5"
+              >
+                {(
+                  [
+                    ["ALL", "全部关系"],
+                    ...(Object.entries(edgeTypeLabel) as Array<
+                      [keyof typeof edgeTypeLabel, string]
+                    >),
+                  ] as const
+                ).map(([value, label]) => {
+                  const active = edgeType === value;
+                  return (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setEdgeType(value)}
+                      className={`rounded-[4px] px-2.5 py-1 text-xs font-medium transition ${
+                        active
+                          ? "bg-white text-[#1b56e8] shadow-xs"
+                          : "text-slate-600 hover:text-slate-900"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
               <select
                 aria-label="按章节筛选"
-                className="border-input max-w-64 rounded-[8px] border bg-white px-3 py-2 text-sm"
+                className="border-input max-w-60 rounded-[6px] border bg-white px-3 py-1.5 text-xs sm:text-sm"
                 value={chapterKey}
                 onChange={(event) => {
                   setChapterKey(event.target.value);
@@ -868,16 +1084,16 @@ export function KnowledgeGraphWorkspace({
                 }}
               >
                 <option value="ALL">全部章节</option>
-                {chapters.map((chapter) => (
+                {chapters.map((chapter, index) => (
                   <option key={chapter.key} value={chapter.key}>
-                    {chapter.name}
+                    {formatChapterTitle(chapter.name, index)}
                   </option>
                 ))}
               </select>
-              <label className="border-input flex items-center gap-2 rounded-[8px] border bg-white px-3 py-2 text-sm">
-                <Search className="size-4 text-slate-400" />
+              <label className="border-input flex items-center gap-1.5 rounded-[6px] border bg-white px-2.5 py-1.5 text-xs sm:text-sm">
+                <Search className="size-3.5 text-slate-400" />
                 <input
-                  className="outline-none"
+                  className="w-36 outline-none sm:w-44"
                   placeholder="搜索编码或名称"
                   value={query}
                   onChange={(event) => {
@@ -885,395 +1101,945 @@ export function KnowledgeGraphWorkspace({
                     setSelectedKey(null);
                   }}
                 />
+                {query ? (
+                  <button
+                    type="button"
+                    aria-label="清除搜索"
+                    onClick={() => {
+                      setQuery("");
+                      setSelectedKey(null);
+                    }}
+                    className="rounded p-0.5 text-slate-400 hover:text-slate-700"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                ) : null}
               </label>
             </div>
           </div>
-          <details className="mt-3 rounded-[8px] border border-slate-200/80 bg-slate-50/50 p-3 text-sm">
-            <summary className="cursor-pointer text-xs font-medium text-slate-600">
-              更多筛选 · 节点与关系
-            </summary>
-            <div className="mt-3 flex flex-wrap gap-3">
-              <select
-                aria-label="筛选节点类型"
-                value={nodeType}
-                onChange={(event) => {
-                  setNodeType(
-                    event.target.value as "ALL" | keyof typeof nodeTypeLabel,
-                  );
-                  setSelectedKey(null);
-                }}
-                className="border-input rounded-[8px] border bg-white px-3 py-1.5 text-sm"
-              >
-                <option value="ALL">全部节点类型</option>
-                {Object.entries(nodeTypeLabel).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label="筛选关系类型"
-                value={edgeType}
-                onChange={(event) =>
-                  setEdgeType(
-                    event.target.value as "ALL" | keyof typeof edgeTypeLabel,
-                  )
-                }
-                className="border-input rounded-[8px] border bg-white px-3 py-1.5 text-sm"
-              >
-                <option value="ALL">全部关系类型</option>
-                {Object.entries(edgeTypeLabel).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </details>
-          <div className="mt-4 grid min-w-0 gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
+          <div
+            className={`mt-4 grid min-w-0 items-stretch gap-3.5 transition-[grid-template-columns] duration-200 ${
+              selectedNode
+                ? directoryCollapsed
+                  ? "lg:grid-cols-[3rem_minmax(0,1fr)_22rem] xl:grid-cols-[3rem_minmax(0,1fr)_25rem] 2xl:grid-cols-[3rem_minmax(0,1fr)_27rem]"
+                  : "lg:grid-cols-[13rem_minmax(0,1fr)_21rem] xl:grid-cols-[13.5rem_minmax(0,1fr)_24rem] 2xl:grid-cols-[14.5rem_minmax(0,1fr)_26rem]"
+                : directoryCollapsed
+                  ? "lg:grid-cols-[3rem_minmax(0,1fr)]"
+                  : "lg:grid-cols-[15rem_minmax(0,1fr)]"
+            }`}
+          >
             <aside
-              className="min-w-0 rounded-[10px] border border-slate-200 bg-white"
+              className="flex min-w-0 flex-col overflow-hidden rounded-[10px] border border-slate-200 bg-white"
               aria-label="章节与知识点目录"
             >
-              <KnowledgeGraphDirectory
-                graph={graph}
-                nodes={nodes}
-                selectedKey={selectedKey}
-                counts={questionCountByPoint}
-                onSelect={handleSelectNode}
-              />
+              {directoryCollapsed ? (
+                <button
+                  aria-expanded={false}
+                  aria-label="展开节点目录"
+                  className="flex h-full min-h-12 w-full flex-row items-center justify-center gap-2 bg-slate-50/70 px-2 py-3 text-xs font-medium text-slate-600 transition-colors hover:bg-sky-50 hover:text-sky-800 lg:flex-col lg:justify-start lg:py-4"
+                  onClick={() => setDirectoryCollapsed(false)}
+                  title="展开节点目录"
+                  type="button"
+                >
+                  <PanelLeftOpen className="size-4 shrink-0" />
+                  <span className="lg:tracking-widest lg:[writing-mode:vertical-rl]">
+                    展开目录
+                  </span>
+                </button>
+              ) : (
+                <>
+                  <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/90 px-3 py-2">
+                    <span className="text-xs font-semibold text-slate-700">
+                      目录导航
+                    </span>
+                    <button
+                      aria-expanded={true}
+                      aria-label="收起节点目录"
+                      className="inline-flex items-center gap-1 rounded-[6px] border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-600 transition-colors hover:border-sky-300 hover:text-sky-700"
+                      onClick={() => setDirectoryCollapsed(true)}
+                      title="收起目录，扩大图谱视野"
+                      type="button"
+                    >
+                      <PanelLeftClose className="size-3.5" />
+                      收起
+                    </button>
+                  </div>
+                  <div className="min-h-0 flex-1">
+                    <KnowledgeGraphDirectory
+                      graph={graph}
+                      nodes={nodes}
+                      selectedKey={selectedKey}
+                      counts={questionCountByPoint}
+                      onSelect={(key) => handleSelectNode(key)}
+                    />
+                  </div>
+                </>
+              )}
             </aside>
             <div className="min-w-0 space-y-3">
               <KnowledgeGraphCanvas
                 structure={graph}
                 edges={edges}
                 nodes={nodes}
-                onSelect={handleSelectNode}
+                onSelect={(key) => handleSelectNode(key)}
                 onClearSelection={() => setSelectedKey(null)}
                 questionCountByPoint={questionCountByPoint}
                 selectedKey={selectedKey}
               />
             </div>
-            <aside className="min-w-0 rounded-[10px] border border-slate-200/90 bg-slate-50/40 p-4 lg:col-span-2">
-              <div className="flex items-center justify-between gap-2 border-b border-slate-200/70 pb-2.5">
-                <h4 className="text-sm font-semibold text-slate-900">
-                  节点详情与审核
-                </h4>
-                {selectedNode ? (
+
+            {/* 图谱右侧真分栏详情面板：参与网格布局挤压画布，ResizeObserver 自动居中 3D 球且零遮挡 */}
+            {selectedNode ? (
+              <aside
+                aria-label="节点详情与绑题"
+                className="flex min-w-0 flex-col overflow-hidden rounded-[10px] border border-slate-200/90 bg-white shadow-[var(--shadow-card)] lg:max-h-[780px]"
+              >
+                <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200 bg-slate-50/90 px-4 py-3">
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <StatusBadge tone="info">{selectedNode.code}</StatusBadge>
+                      <StatusBadge tone="neutral">
+                        {nodeTypeLabel[selectedNode.type]}
+                      </StatusBadge>
+                    </div>
+                    <h4
+                      className="truncate text-sm font-semibold text-slate-900"
+                      title={selectedNode.name}
+                    >
+                      {selectedNode.name}
+                    </h4>
+                  </div>
                   <button
-                    className="text-xs text-slate-500 hover:text-slate-800"
+                    aria-label="关闭节点详情"
+                    className="inline-flex size-7 shrink-0 items-center justify-center rounded-[6px] border border-slate-200 bg-white text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900"
                     onClick={() => setSelectedKey(null)}
+                    title="关闭抽屉（Esc）"
                     type="button"
                   >
-                    取消选中
+                    <X className="size-4" />
                   </button>
-                ) : null}
-              </div>
-              {selectedNode ? (
-                <div className="mt-3 space-y-3 text-sm">
-                  <div className="grid grid-cols-2 gap-2">
-                    <label className="space-y-1">
-                      <span className="text-xs text-gray-500">
-                        节点编码
-                        <FieldRequirement />
-                      </span>
-                      <input
-                        className="w-full rounded border bg-sky-50/60 px-2 py-1.5"
-                        readOnly
-                        value={selectedNode.code}
-                      />
-                    </label>
-                    <label className="space-y-1">
-                      <span className="text-xs text-gray-500">
-                        节点类型
-                        <FieldRequirement />
-                      </span>
-                      <input
-                        className="w-full rounded border bg-sky-50/60 px-2 py-1.5"
-                        readOnly
-                        value={nodeTypeLabel[selectedNode.type]}
-                      />
-                    </label>
+                </div>
+
+                <div
+                  aria-label="节点抽屉子标签切换"
+                  className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4"
+                  role="tablist"
+                >
+                  <div className="flex items-center gap-5">
+                    <button
+                      aria-selected={drawerTab === "props"}
+                      className={`relative -mb-px inline-flex items-center gap-1.5 border-b-2 py-2.5 text-xs transition-colors ${
+                        drawerTab === "props"
+                          ? "border-sky-700 font-semibold text-sky-700"
+                          : "border-transparent font-medium text-slate-500 hover:text-slate-900"
+                      }`}
+                      onClick={() => setDrawerTab("props")}
+                      role="tab"
+                      type="button"
+                    >
+                      节点属性与溯源
+                    </button>
+                    {selectedNode.type === "KNOWLEDGE_POINT" ? (
+                      <button
+                        aria-selected={drawerTab === "questions"}
+                        className={`relative -mb-px inline-flex items-center gap-1.5 border-b-2 py-2.5 text-xs transition-colors ${
+                          drawerTab === "questions"
+                            ? "border-sky-700 font-semibold text-sky-700"
+                            : "border-transparent font-medium text-slate-500 hover:text-slate-900"
+                        }`}
+                        onClick={() => setDrawerTab("questions")}
+                        role="tab"
+                        type="button"
+                      >
+                        <span>关联题目</span>
+                        <span
+                          className={`inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[11px] tabular-nums ${
+                            drawerTab === "questions"
+                              ? "bg-sky-100 text-sky-800"
+                              : "bg-slate-100 text-slate-600"
+                          }`}
+                        >
+                          {selectedPoint?.questionCount ?? 0}
+                        </span>
+                      </button>
+                    ) : null}
                   </div>
-                  <label className="block space-y-1">
-                    <span className="text-xs text-gray-500">
-                      名称
-                      <FieldRequirement />
+                  {selectedNode.type !== "KNOWLEDGE_POINT" ? (
+                    <span className="text-[11px] text-slate-400">
+                      仅知识点支持关联题目
                     </span>
-                    <input
-                      className="w-full rounded border px-2 py-1.5"
-                      value={selectedNode.name}
-                      onChange={(event) =>
-                        updateSelectedNode((node) => ({
-                          ...node,
-                          name: event.target.value,
-                        }))
-                      }
-                    />
-                  </label>
-                  <label className="block space-y-1">
-                    <span className="text-xs text-gray-500">
-                      说明
-                      <FieldRequirement optional />
-                    </span>
-                    <AutoResizeTextarea
-                      className="min-h-28 w-full rounded-[8px] border border-slate-200 bg-white px-2.5 py-2 text-sm leading-6"
-                      minRows={3}
-                      value={selectedNode.description ?? ""}
-                      onChange={(event) =>
-                        updateSelectedNode((node) => ({
-                          ...node,
-                          description: event.target.value || null,
-                        }))
-                      }
-                    />
-                  </label>
-                  {selectedNode.type === "KNOWLEDGE_POINT" ? (
-                    <>
+                  ) : null}
+                </div>
+
+                <div className="min-h-0 flex-1 overflow-y-auto p-4">
+                  {drawerTab === "props" ||
+                  selectedNode.type !== "KNOWLEDGE_POINT" ? (
+                    <div className="space-y-3.5 text-sm">
                       <label className="block space-y-1">
-                        <span className="text-xs text-gray-500">
-                          重要程度
+                        <span className="text-xs font-medium text-slate-600">
+                          名称
                           <FieldRequirement />
                         </span>
-                        <select
-                          className="w-full rounded border px-2 py-1.5"
-                          value={selectedNode.importance ?? "NORMAL"}
+                        <input
+                          className="w-full rounded-[8px] border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/15 focus:outline-none"
+                          value={selectedNode.name}
                           onChange={(event) =>
                             updateSelectedNode((node) => ({
                               ...node,
-                              importance: event.target.value as
-                                "CORE" | "NORMAL" | "EXTENDED",
+                              name: event.target.value,
                             }))
                           }
-                        >
-                          <option value="CORE">核心</option>
-                          <option value="NORMAL">普通</option>
-                          <option value="EXTENDED">拓展</option>
-                        </select>
-                      </label>
-                      <div className="flex flex-wrap gap-4">
-                        <label className="flex items-center gap-2">
-                          <input
-                            checked={selectedNode.isKeyTopic}
-                            onChange={(event) =>
-                              updateSelectedNode((node) => ({
-                                ...node,
-                                isKeyTopic: event.target.checked,
-                              }))
-                            }
-                            type="checkbox"
-                          />
-                          重点
-                        </label>
-                        <label className="flex items-center gap-2">
-                          <input
-                            checked={selectedNode.isDifficultTopic}
-                            onChange={(event) =>
-                              updateSelectedNode((node) => ({
-                                ...node,
-                                isDifficultTopic: event.target.checked,
-                              }))
-                            }
-                            type="checkbox"
-                          />
-                          难点
-                        </label>
-                      </div>
-                    </>
-                  ) : null}
-                  <div className="rounded bg-sky-50/60 p-3 text-xs text-gray-600">
-                    <p>来源：{sourceLabel[selectedNode.sourceType]}</p>
-                    <p className="mt-1">
-                      原文：
-                      {selectedNode.sourceRefs
-                        .map((ref) => "第 " + ref.page + " 页")
-                        .join("、") || "无大纲证据"}
-                    </p>
-                    <p className="mt-1">
-                      目标映射：
-                      {selectedNode.objectiveMappings.join("、") || "无"}
-                    </p>
-                  </div>
-                  {selectedNode.type === "KNOWLEDGE_POINT" ? (
-                    coverageLoading && !coverage ? (
-                      <p className="mt-4 text-sm text-gray-500">
-                        正在核对正式知识点…
-                      </p>
-                    ) : coverageError ? (
-                      <p role="alert" className="mt-4 text-sm text-red-700">
-                        {coverageError}{" "}
-                        <button
-                          type="button"
-                          className="underline"
-                          onClick={refreshCoverage}
-                        >
-                          重新读取
-                        </button>
-                      </p>
-                    ) : selectedPoint && coverage?.graphVersionId ? (
-                      <>
-                        <p className="mt-4 rounded bg-sky-50 p-2 text-xs leading-5 text-sky-800">
-                          题目关联使用正式图谱 v{coverage.versionNumber} 的“
-                          {selectedPoint.name}
-                          ”。审核稿中的名称或结构修改须发布后才生效。
-                        </p>
-                        <KnowledgePointQuestionPanel
-                          key={`${coverage.graphVersionId}:${selectedPoint.conceptId}`}
-                          courseId={courseId}
-                          graphVersionId={coverage.graphVersionId}
-                          point={selectedPoint}
-                          onChanged={refreshCoverage}
                         />
-                      </>
-                    ) : (
-                      <p className="mt-4 rounded border border-dashed p-3 text-sm text-gray-500">
-                        该知识点尚未进入当前正式图谱，请先保存审核稿并发布，再关联题目。
-                      </p>
-                    )
-                  ) : null}
-                </div>
-              ) : (
-                <p className="mt-3 text-sm text-gray-500">
-                  点击图中的节点查看来源并修改审核属性。
-                </p>
-              )}
-            </aside>
-          </div>
-          <details className="mt-4 rounded-lg border p-4">
-            <summary className="cursor-pointer font-medium">
-              关系审核与编辑（{graph.edges.length}）
-            </summary>
-            <div className="mt-4 grid gap-2 md:grid-cols-[130px_1fr_1fr_auto]">
-              <select
-                aria-label="新增关系类型"
-                className="rounded border px-2 py-2 text-sm"
-                value={newEdge.type}
-                onChange={(event) =>
-                  setNewEdge((value) => ({
-                    ...value,
-                    type: event.target.value as "PREREQUISITE" | "RELATED",
-                  }))
-                }
-              >
-                <option value="PREREQUISITE">先修</option>
-                <option value="RELATED">相关</option>
-              </select>
-              <select
-                aria-label="新增关系起点"
-                className="rounded border px-2 py-2 text-sm"
-                value={newEdge.from}
-                onChange={(event) =>
-                  setNewEdge((value) => ({
-                    ...value,
-                    from: event.target.value,
-                  }))
-                }
-              >
-                <option value="">选择起点知识点</option>
-                {graph.nodes
-                  .filter((node) => node.type === "KNOWLEDGE_POINT")
-                  .map((node) => (
-                    <option key={node.key} value={node.key}>
-                      {node.code} · {node.name}
-                    </option>
-                  ))}
-              </select>
-              <select
-                aria-label="新增关系终点"
-                className="rounded border px-2 py-2 text-sm"
-                value={newEdge.to}
-                onChange={(event) =>
-                  setNewEdge((value) => ({
-                    ...value,
-                    to: event.target.value,
-                  }))
-                }
-              >
-                <option value="">选择终点知识点</option>
-                {graph.nodes
-                  .filter((node) => node.type === "KNOWLEDGE_POINT")
-                  .map((node) => (
-                    <option key={node.key} value={node.key}>
-                      {node.code} · {node.name}
-                    </option>
-                  ))}
-              </select>
-              <button
-                className="flex items-center justify-center gap-1 rounded border px-3 py-2 text-sm"
-                onClick={addRelationship}
-                type="button"
-              >
-                <Plus className="h-4 w-4" />
-                添加关系
-              </button>
-            </div>
-            <div className="mt-4 overflow-hidden rounded-[8px] border border-slate-200/90">
-              <div className="hidden grid-cols-[90px_1fr_1fr_1fr_44px] gap-2 border-b border-slate-200/80 bg-slate-50/80 px-3 py-2 text-xs font-semibold text-slate-600 md:grid">
-                <span>关系类型</span>
-                <span>起点知识点</span>
-                <span>终点知识点</span>
-                <span>关系说明</span>
-                <span className="text-center">操作</span>
-              </div>
-              <div className="max-h-80 divide-y divide-slate-100 overflow-auto bg-white">
-                {graph.edges.map((edge) => (
-                  <div
-                    className="grid items-center gap-2 p-3 text-sm md:grid-cols-[90px_1fr_1fr_1fr_44px]"
-                    key={edge.key}
-                  >
-                    <span className="inline-flex w-fit rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
-                      {edgeTypeLabel[edge.type]}
-                    </span>
-                    <span className="truncate text-slate-800">
-                      {graph.nodes.find((node) => node.key === edge.from)
-                        ?.name ?? edge.from}
-                    </span>
-                    <span className="truncate text-slate-800">
-                      {graph.nodes.find((node) => node.key === edge.to)?.name ??
-                        edge.to}
-                    </span>
-                    <input
-                      aria-label="关系说明"
-                      className="rounded-[6px] border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
-                      placeholder="补充关系说明"
-                      value={edge.description ?? ""}
-                      onChange={(event) =>
-                        updateEdgeDescription(edge.key, event.target.value)
-                      }
-                    />
-                    <div className="flex justify-center">
+                      </label>
+
+                      <label className="block space-y-1">
+                        <span className="text-xs font-medium text-slate-600">
+                          说明
+                          <FieldRequirement optional />
+                        </span>
+                        <AutoResizeTextarea
+                          className="min-h-24 w-full rounded-[8px] border border-slate-200 bg-white px-3 py-2 text-sm leading-6 text-slate-900 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/15 focus:outline-none"
+                          minRows={3}
+                          placeholder="补充该节点的教学内容边界、核心要点或先修说明"
+                          value={selectedNode.description ?? ""}
+                          onChange={(event) =>
+                            updateSelectedNode((node) => ({
+                              ...node,
+                              description: event.target.value || null,
+                            }))
+                          }
+                        />
+                      </label>
+
+                      {selectedNode.type === "KNOWLEDGE_POINT" ? (
+                        <div className="space-y-1.5">
+                          <span className="block text-xs font-medium text-slate-600">
+                            教学标记
+                          </span>
+                          <div className="flex flex-wrap gap-2.5">
+                            <label
+                              className={`inline-flex cursor-pointer items-center gap-2 rounded-[8px] border px-3 py-1.5 text-xs font-medium transition-colors ${
+                                selectedNode.isKeyTopic
+                                  ? "border-sky-300 bg-sky-50 text-sky-800"
+                                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                              }`}
+                            >
+                              <input
+                                checked={selectedNode.isKeyTopic}
+                                className="size-3.5 accent-sky-700"
+                                onChange={(event) =>
+                                  updateSelectedNode((node) => ({
+                                    ...node,
+                                    isKeyTopic: event.target.checked,
+                                  }))
+                                }
+                                type="checkbox"
+                              />
+                              重点
+                            </label>
+                            <label
+                              className={`inline-flex cursor-pointer items-center gap-2 rounded-[8px] border px-3 py-1.5 text-xs font-medium transition-colors ${
+                                selectedNode.isDifficultTopic
+                                  ? "border-amber-300 bg-amber-50 text-amber-800"
+                                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                              }`}
+                            >
+                              <input
+                                checked={selectedNode.isDifficultTopic}
+                                className="size-3.5 accent-amber-600"
+                                onChange={(event) =>
+                                  updateSelectedNode((node) => ({
+                                    ...node,
+                                    isDifficultTopic: event.target.checked,
+                                  }))
+                                }
+                                type="checkbox"
+                              />
+                              难点
+                            </label>
+                          </div>
+                        </div>
+                      ) : null}
+
+                      <div className="grid gap-2 pt-1 sm:grid-cols-2">
+                        <div className="rounded-[8px] border border-slate-200/80 bg-slate-50/70 px-3 py-2">
+                          <p className="text-[11px] text-slate-400">来源</p>
+                          <p className="mt-0.5 text-xs font-medium text-slate-800">
+                            {sourceLabel[selectedNode.sourceType]}
+                          </p>
+                        </div>
+                        <div className="rounded-[8px] border border-slate-200/80 bg-slate-50/70 px-3 py-2">
+                          <p className="text-[11px] text-slate-400">大纲原文</p>
+                          <p className="mt-0.5 text-xs font-medium text-slate-800">
+                            {selectedNode.sourceRefs
+                              .map((ref) => "第 " + ref.page + " 页")
+                              .join("、") || "无大纲证据"}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="rounded-[8px] border border-sky-200/80 bg-sky-50/40 p-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-xs font-semibold text-sky-900">
+                            目标映射（OBJ）
+                          </p>
+                          <Link
+                            className="text-[11px] font-medium text-sky-700 hover:underline"
+                            href={withTeacherReturnOrigin(
+                              `/teacher/courses/${courseId}/objective-map`,
+                              {
+                                type: "course-subpage",
+                                courseId,
+                                subpage: "knowledge-graph",
+                              },
+                            )}
+                          >
+                            目标映射矩阵 →
+                          </Link>
+                        </div>
+                        {selectedNode.type === "COURSE" ? (
+                          <p className="mt-1.5 text-xs text-slate-700">
+                            {(objectiveMap?.objectives.length
+                              ? objectiveMap.objectives.map((o) => o.code)
+                              : selectedNode.objectiveMappings
+                            ).join("、") || "暂无正式大纲目标"}
+                          </p>
+                        ) : selectedNode.type === "CHAPTER" ? (
+                          <div className="mt-1.5 flex flex-wrap gap-1.5">
+                            {selectedChapterObjectives.length ? (
+                              selectedChapterObjectives.map((code) => (
+                                <span
+                                  key={code}
+                                  className="rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-violet-800"
+                                >
+                                  {code}
+                                </span>
+                              ))
+                            ) : (
+                              <span className="text-xs text-slate-500">
+                                本章下属知识点暂未映射到课程目标
+                              </span>
+                            )}
+                          </div>
+                        ) : !selectedPoint ? (
+                          <p className="mt-1.5 text-xs text-slate-500">
+                            该知识点尚未发布到正式图谱，发布后即可自动推断或手动指定课程目标。
+                          </p>
+                        ) : !objectiveMap?.objectives.length ? (
+                          <p className="mt-1.5 text-xs text-slate-500">
+                            当前课程尚未发布含课程目标（OBJ）的正式大纲。
+                          </p>
+                        ) : (
+                          <div className="mt-2 space-y-2">
+                            {selectedObjectiveConcept?.links.length ? (
+                              <div className="space-y-1.5">
+                                {selectedObjectiveConcept.links.map((link) => {
+                                  const busyKey = `${selectedPoint.conceptId}:${link.objectiveCode}`;
+                                  const isManual =
+                                    link.source === "MANUAL" &&
+                                    !link.needsReview;
+                                  return (
+                                    <div
+                                      key={link.id}
+                                      className="flex items-center justify-between gap-2 rounded-md border border-slate-200/80 bg-white px-2.5 py-1.5"
+                                    >
+                                      <div className="min-w-0">
+                                        <span
+                                          className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+                                            isManual
+                                              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                                              : "border-amber-200 bg-amber-50 text-amber-800"
+                                          }`}
+                                        >
+                                          {link.objectiveCode} ·{" "}
+                                          {link.needsReview
+                                            ? "旧版待复核"
+                                            : isManual
+                                              ? "已确认"
+                                              : "自动推断"}
+                                        </span>
+                                        {link.support > 0 ? (
+                                          <span className="ml-2 text-[11px] text-slate-500">
+                                            题库支持率{" "}
+                                            {Math.round(link.support * 100)}%
+                                          </span>
+                                        ) : null}
+                                      </div>
+                                      <button
+                                        type="button"
+                                        disabled={objectiveBusyKey === busyKey}
+                                        onClick={() =>
+                                          void handleNodeObjectiveAction(
+                                            selectedPoint.conceptId,
+                                            link.objectiveCode,
+                                            isManual ? "remove" : "confirm",
+                                          )
+                                        }
+                                        className="shrink-0 rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                                      >
+                                        {isManual ? "移除" : "确认"}
+                                      </button>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            ) : (
+                              <p className="text-xs text-rose-700">
+                                暂无目标映射（可在下方直接点击 OBJ 手动指定）
+                              </p>
+                            )}
+                            <div className="border-t border-dashed border-sky-200 pt-2">
+                              <p className="mb-1.5 text-[11px] text-slate-500">
+                                快捷指定 / 取消（教师确认后同步学生端）：
+                              </p>
+                              <div className="flex flex-wrap gap-1.5">
+                                {objectiveMap.objectives.map((objective) => {
+                                  const existing =
+                                    selectedObjectiveConcept?.links.find(
+                                      (item) =>
+                                        item.objectiveCode === objective.code,
+                                    );
+                                  const isManual =
+                                    existing?.source === "MANUAL" &&
+                                    !existing.needsReview;
+                                  const busyKey = `${selectedPoint.conceptId}:${objective.code}`;
+                                  return (
+                                    <button
+                                      key={objective.code}
+                                      type="button"
+                                      disabled={objectiveBusyKey === busyKey}
+                                      title={objective.title}
+                                      onClick={() =>
+                                        void handleNodeObjectiveAction(
+                                          selectedPoint.conceptId,
+                                          objective.code,
+                                          isManual ? "remove" : "confirm",
+                                        )
+                                      }
+                                      className={`rounded-md border px-2 py-1 text-[11px] font-medium transition-colors disabled:opacity-50 ${
+                                        isManual
+                                          ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                                          : existing
+                                            ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                                            : "border-slate-200 bg-white text-slate-600 hover:border-sky-300 hover:text-sky-800"
+                                      }`}
+                                    >
+                                      {isManual
+                                        ? `✓ ${objective.code}`
+                                        : existing
+                                          ? `待确认 ${objective.code}`
+                                          : `+ ${objective.code}`}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                            {objectiveNotice ? (
+                              <p
+                                role="status"
+                                className="text-[11px] text-emerald-700"
+                              >
+                                {objectiveNotice}
+                              </p>
+                            ) : null}
+                          </div>
+                        )}
+                      </div>
+
+                      {selectedNode.type === "KNOWLEDGE_POINT" ? (
+                        <div className="flex items-center justify-between gap-3 rounded-[8px] border border-sky-200/80 bg-sky-50/50 px-3.5 py-2.5">
+                          <div className="min-w-0 text-xs text-slate-700">
+                            {selectedPoint ? (
+                              <span>
+                                正式图谱已关联{" "}
+                                <strong className="font-semibold text-sky-800 tabular-nums">
+                                  {selectedPoint.questionCount}
+                                </strong>{" "}
+                                道题目
+                              </span>
+                            ) : (
+                              <span>该知识点尚未发布到正式图谱</span>
+                            )}
+                          </div>
+                          <button
+                            className="inline-flex shrink-0 items-center gap-1 rounded-[6px] border border-sky-200 bg-white px-2.5 py-1 text-xs font-medium text-sky-800 transition-colors hover:bg-sky-50"
+                            onClick={() => setDrawerTab("questions")}
+                            type="button"
+                          >
+                            维护关联题目
+                            <ArrowRight className="size-3.5" />
+                          </button>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : coverageLoading && !coverage ? (
+                    <p className="py-8 text-center text-sm text-slate-500">
+                      正在核对正式知识点…
+                    </p>
+                  ) : coverageError ? (
+                    <p
+                      role="alert"
+                      className="rounded-[8px] border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+                    >
+                      {coverageError}{" "}
                       <button
-                        aria-label="移除关系"
-                        className="rounded-[6px] border border-slate-200 p-1.5 text-red-600 transition-colors hover:bg-red-50 disabled:opacity-30"
-                        disabled={edge.type === "CONTAINS"}
-                        onClick={() => removeEdge(edge.key)}
-                        title={
-                          edge.type === "CONTAINS"
-                            ? "包含关系用于维持图谱层级，不能直接移除"
-                            : "移除关系"
+                        type="button"
+                        className="font-medium underline"
+                        onClick={refreshCoverage}
+                      >
+                        重新读取
+                      </button>
+                    </p>
+                  ) : selectedPoint && coverage?.graphVersionId ? (
+                    <KnowledgePointQuestionPanel
+                      key={`${coverage.graphVersionId}:${selectedPoint.conceptId}`}
+                      courseId={courseId}
+                      embedded
+                      graphVersionId={coverage.graphVersionId}
+                      onChanged={refreshCoverage}
+                      point={selectedPoint}
+                      versionHint={`题目关联使用正式图谱 v${coverage.versionNumber} 的“${selectedPoint.name}”。审核稿中的名称或结构修改须发布后才生效。`}
+                    />
+                  ) : (
+                    <div className="rounded-[8px] border border-dashed border-slate-200 bg-slate-50/60 px-4 py-8 text-center">
+                      <p className="text-sm font-medium text-slate-800">
+                        该知识点尚未进入当前正式图谱
+                      </p>
+                      <p className="mt-1 text-xs leading-5 text-slate-500">
+                        请先保存审核稿并发布知识图谱，再为该知识点关联题目。
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex shrink-0 items-center justify-between gap-2 border-t border-slate-200 bg-slate-50/90 px-4 py-2 text-xs">
+                  <span className="hidden text-[11px] text-slate-400 sm:inline">
+                    按 Esc 关闭
+                  </span>
+                  <div className="ml-auto flex items-center gap-1.5">
+                    <button
+                      aria-label="上一个节点"
+                      className="inline-flex items-center gap-1 rounded-[6px] border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40"
+                      disabled={nodes.length <= 1}
+                      onClick={() => stepSelectedNode(-1)}
+                      type="button"
+                    >
+                      <ChevronLeft className="size-3.5" />
+                      上一个
+                    </button>
+                    <span className="min-w-12 text-center text-[11px] text-slate-500 tabular-nums">
+                      {selectedNodeIndex >= 0
+                        ? `${selectedNodeIndex + 1} / ${nodes.length}`
+                        : `— / ${nodes.length}`}
+                    </span>
+                    <button
+                      aria-label="下一个节点"
+                      className="inline-flex items-center gap-1 rounded-[6px] border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40"
+                      disabled={nodes.length <= 1}
+                      onClick={() => stepSelectedNode(1)}
+                      type="button"
+                    >
+                      下一个
+                      <ChevronRight className="size-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </aside>
+            ) : null}
+          </div>
+
+          {/* 图谱下方轻量两 Tab 可折叠管理条（关系审核与编辑 / 版本差异与历史） */}
+          <div className="mt-4 overflow-hidden rounded-[10px] border border-slate-200/90 bg-white">
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50/80 px-4 py-2.5 sm:px-5">
+              <div
+                aria-label="图谱下方辅助管理面板"
+                className="flex flex-wrap items-center gap-2"
+                role="tablist"
+              >
+                <button
+                  aria-selected={belowPanelOpen && belowTab === "edges"}
+                  className={`inline-flex items-center gap-1.5 rounded-[7px] border px-3 py-1.5 text-xs font-medium transition-colors ${
+                    belowPanelOpen && belowTab === "edges"
+                      ? "border-sky-300 bg-sky-50 font-semibold text-sky-800"
+                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                  }`}
+                  onClick={() => toggleBelowTab("edges")}
+                  role="tab"
+                  type="button"
+                >
+                  <span>关系审核与编辑</span>
+                  <span
+                    className={`inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[11px] tabular-nums ${
+                      belowPanelOpen && belowTab === "edges"
+                        ? "bg-sky-100 text-sky-800"
+                        : "bg-slate-100 text-slate-600"
+                    }`}
+                  >
+                    {graph.edges.length}
+                  </span>
+                </button>
+                <button
+                  aria-selected={belowPanelOpen && belowTab === "history"}
+                  className={`inline-flex items-center gap-1.5 rounded-[7px] border px-3 py-1.5 text-xs font-medium transition-colors ${
+                    belowPanelOpen && belowTab === "history"
+                      ? "border-sky-300 bg-sky-50 font-semibold text-sky-800"
+                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                  }`}
+                  onClick={() => toggleBelowTab("history")}
+                  role="tab"
+                  type="button"
+                >
+                  <span>版本差异与历史</span>
+                  {pendingDiffTotal > 0 ? (
+                    <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+                      有变更
+                    </span>
+                  ) : state?.published.history.length ? (
+                    <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600 tabular-nums">
+                      {state.published.history.length}
+                    </span>
+                  ) : null}
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
+                {selectedNode ? (
+                  <span>
+                    已选中：
+                    <strong className="font-medium text-slate-800">
+                      {selectedNode.name}
+                    </strong>
+                  </span>
+                ) : (
+                  <span>
+                    点击上方目录或图谱节点，在右侧抽屉查看属性与关联题目
+                  </span>
+                )}
+                <button
+                  aria-expanded={belowPanelOpen}
+                  className="inline-flex items-center gap-1 rounded-[6px] border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+                  onClick={() => setBelowPanelOpen((open) => !open)}
+                  type="button"
+                >
+                  {belowPanelOpen ? (
+                    <>
+                      收起
+                      <ChevronUp className="size-3.5" />
+                    </>
+                  ) : (
+                    <>
+                      展开管理
+                      <ChevronDown className="size-3.5" />
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {belowPanelOpen ? (
+              <div className="border-t border-slate-200 p-4 sm:p-5">
+                {belowTab === "edges" ? (
+                  <div className="space-y-4">
+                    <div className="grid gap-2.5 rounded-[8px] border border-slate-200/80 bg-slate-50/70 p-3 md:grid-cols-[120px_1fr_1fr_auto]">
+                      <select
+                        aria-label="新增关系类型"
+                        className="min-h-9 rounded-[8px] border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-900"
+                        value={newEdge.type}
+                        onChange={(event) =>
+                          setNewEdge((value) => ({
+                            ...value,
+                            type: event.target.value as
+                              "PREREQUISITE" | "RELATED",
+                          }))
                         }
+                      >
+                        <option value="PREREQUISITE">先修</option>
+                        <option value="RELATED">相关</option>
+                      </select>
+                      <select
+                        aria-label="新增关系起点"
+                        className="min-h-9 rounded-[8px] border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-900"
+                        value={newEdge.from}
+                        onChange={(event) =>
+                          setNewEdge((value) => ({
+                            ...value,
+                            from: event.target.value,
+                          }))
+                        }
+                      >
+                        <option value="">选择起点知识点</option>
+                        {graph.nodes
+                          .filter((node) => node.type === "KNOWLEDGE_POINT")
+                          .map((node) => (
+                            <option key={node.key} value={node.key}>
+                              {node.code} · {node.name}
+                            </option>
+                          ))}
+                      </select>
+                      <select
+                        aria-label="新增关系终点"
+                        className="min-h-9 rounded-[8px] border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-900"
+                        value={newEdge.to}
+                        onChange={(event) =>
+                          setNewEdge((value) => ({
+                            ...value,
+                            to: event.target.value,
+                          }))
+                        }
+                      >
+                        <option value="">选择终点知识点</option>
+                        {graph.nodes
+                          .filter((node) => node.type === "KNOWLEDGE_POINT")
+                          .map((node) => (
+                            <option key={node.key} value={node.key}>
+                              {node.code} · {node.name}
+                            </option>
+                          ))}
+                      </select>
+                      <button
+                        className="inline-flex min-h-9 items-center justify-center gap-1 rounded-[8px] bg-sky-700 px-3.5 py-1.5 text-sm font-medium text-white transition-colors hover:bg-sky-800"
+                        onClick={addRelationship}
                         type="button"
                       >
-                        <Trash2 className="h-4 w-4" />
+                        <Plus className="size-4" />
+                        添加关系
                       </button>
                     </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div
+                        aria-label="按关系类型筛选"
+                        className="flex flex-wrap items-center gap-1.5"
+                        role="group"
+                      >
+                        {(
+                          [
+                            ["ALL", "全部"],
+                            ["CONTAINS", "包含"],
+                            ["PREREQUISITE", "先修"],
+                            ["RELATED", "相关"],
+                          ] as const
+                        ).map(([value, label]) => (
+                          <button
+                            key={value}
+                            aria-pressed={edgeFilterType === value}
+                            className={`rounded-[6px] border px-2.5 py-1 text-xs font-medium transition-colors ${
+                              edgeFilterType === value
+                                ? "border-sky-300 bg-sky-50 text-sky-800"
+                                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                            }`}
+                            onClick={() => setEdgeFilterType(value)}
+                            type="button"
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                      <span className="text-xs text-slate-500 tabular-nums">
+                        共 {filteredWorkbenchEdges.length} 条关系 ·
+                        包含关系用于维持层级不可移除
+                      </span>
+                    </div>
+
+                    <div className="overflow-hidden rounded-[8px] border border-slate-200/90">
+                      <div className="hidden grid-cols-[90px_1fr_1fr_1.1fr_48px] gap-2.5 border-b border-slate-200/80 bg-slate-50/80 px-3.5 py-2.5 text-xs font-semibold text-slate-600 md:grid">
+                        <span>关系类型</span>
+                        <span>起点知识点</span>
+                        <span>终点知识点</span>
+                        <span>关系说明</span>
+                        <span className="text-center">操作</span>
+                      </div>
+                      <div className="max-h-80 divide-y divide-slate-100 overflow-auto bg-white">
+                        {filteredWorkbenchEdges.length > 0 ? (
+                          filteredWorkbenchEdges.map((edge) => (
+                            <div
+                              className="grid items-center gap-2.5 px-3.5 py-2.5 text-sm md:grid-cols-[90px_1fr_1fr_1.1fr_48px]"
+                              key={edge.key}
+                            >
+                              <StatusBadge
+                                tone={
+                                  edge.type === "PREREQUISITE"
+                                    ? "info"
+                                    : edge.type === "RELATED"
+                                      ? "warning"
+                                      : "neutral"
+                                }
+                              >
+                                {edgeTypeLabel[edge.type]}
+                              </StatusBadge>
+                              <span className="truncate text-slate-800">
+                                {graph.nodes.find(
+                                  (node) => node.key === edge.from,
+                                )?.name ?? edge.from}
+                              </span>
+                              <span className="truncate text-slate-800">
+                                {graph.nodes.find(
+                                  (node) => node.key === edge.to,
+                                )?.name ?? edge.to}
+                              </span>
+                              <input
+                                aria-label="关系说明"
+                                className="rounded-[6px] border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-sky-500 focus:outline-none"
+                                placeholder="补充关系说明"
+                                value={edge.description ?? ""}
+                                onChange={(event) =>
+                                  updateEdgeDescription(
+                                    edge.key,
+                                    event.target.value,
+                                  )
+                                }
+                              />
+                              <div className="flex justify-center">
+                                <button
+                                  aria-label="移除关系"
+                                  className="rounded-[6px] border border-slate-200 p-1.5 text-red-600 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-30"
+                                  disabled={edge.type === "CONTAINS"}
+                                  onClick={() => removeEdge(edge.key)}
+                                  title={
+                                    edge.type === "CONTAINS"
+                                      ? "包含关系用于维持图谱层级，不能直接移除"
+                                      : "移除关系"
+                                  }
+                                  type="button"
+                                >
+                                  <Trash2 className="size-4" />
+                                </button>
+                              </div>
+                            </div>
+                          ))
+                        ) : (
+                          <p className="px-4 py-6 text-center text-xs text-slate-500">
+                            当前筛选类型下暂无知识点关系。
+                          </p>
+                        )}
+                      </div>
+                    </div>
                   </div>
-                ))}
+                ) : (
+                  <div className="grid gap-4 lg:grid-cols-2">
+                    <div className="rounded-[10px] border border-slate-200/90 bg-slate-50/50 p-4">
+                      <h4 className="text-sm font-semibold text-slate-900">
+                        发布前版本差异预览
+                      </h4>
+                      {pendingDiff && state?.published.current ? (
+                        <>
+                          <p className="mt-1 text-xs text-slate-500">
+                            对比当前正式版本 v
+                            {state.published.current.versionNumber}
+                            ，统计待发布的节点与关系变更。
+                          </p>
+                          <div className="mt-3 space-y-3">
+                            <div>
+                              <p className="text-xs font-medium text-slate-600">
+                                节点变更
+                              </p>
+                              <div className="mt-1.5 grid grid-cols-3 gap-2">
+                                <div className="rounded-[8px] border border-slate-200 bg-white px-3 py-2 text-center">
+                                  <span className="block text-[11px] text-slate-500">
+                                    新增
+                                  </span>
+                                  <strong className="mt-0.5 block text-base text-emerald-700 tabular-nums">
+                                    +{pendingDiff.nodes.added}
+                                  </strong>
+                                </div>
+                                <div className="rounded-[8px] border border-slate-200 bg-white px-3 py-2 text-center">
+                                  <span className="block text-[11px] text-slate-500">
+                                    修改
+                                  </span>
+                                  <strong className="mt-0.5 block text-base text-sky-700 tabular-nums">
+                                    {pendingDiff.nodes.modified}
+                                  </strong>
+                                </div>
+                                <div className="rounded-[8px] border border-slate-200 bg-white px-3 py-2 text-center">
+                                  <span className="block text-[11px] text-slate-500">
+                                    移除
+                                  </span>
+                                  <strong className="mt-0.5 block text-base text-slate-700 tabular-nums">
+                                    {pendingDiff.nodes.removed}
+                                  </strong>
+                                </div>
+                              </div>
+                            </div>
+                            <div>
+                              <p className="text-xs font-medium text-slate-600">
+                                关系变更
+                              </p>
+                              <div className="mt-1.5 grid grid-cols-3 gap-2">
+                                <div className="rounded-[8px] border border-slate-200 bg-white px-3 py-2 text-center">
+                                  <span className="block text-[11px] text-slate-500">
+                                    新增
+                                  </span>
+                                  <strong className="mt-0.5 block text-base text-emerald-700 tabular-nums">
+                                    +{pendingDiff.edges.added}
+                                  </strong>
+                                </div>
+                                <div className="rounded-[8px] border border-slate-200 bg-white px-3 py-2 text-center">
+                                  <span className="block text-[11px] text-slate-500">
+                                    修改
+                                  </span>
+                                  <strong className="mt-0.5 block text-base text-sky-700 tabular-nums">
+                                    {pendingDiff.edges.modified}
+                                  </strong>
+                                </div>
+                                <div className="rounded-[8px] border border-slate-200 bg-white px-3 py-2 text-center">
+                                  <span className="block text-[11px] text-slate-500">
+                                    移除
+                                  </span>
+                                  <strong className="mt-0.5 block text-base text-slate-700 tabular-nums">
+                                    {pendingDiff.edges.removed}
+                                  </strong>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        </>
+                      ) : (
+                        <p className="mt-2 text-xs leading-5 text-slate-500">
+                          尚未发布正式知识图谱，首次发布后将在此展示后续修订与线上版本的差异明细。
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="rounded-[10px] border border-slate-200/90 bg-white p-4">
+                      <h4 className="text-sm font-semibold text-slate-900">
+                        正式版本历史（{state?.published.history.length ?? 0}）
+                      </h4>
+                      <p className="mt-1 text-xs text-slate-500">
+                        已发布的正式图谱版本不可变，历史作业与学情画像始终绑定对应版本。
+                      </p>
+                      {state?.published.history.length ? (
+                        <ul className="mt-3 space-y-2 text-sm">
+                          {state.published.history.map((item) => (
+                            <li
+                              className="flex items-center justify-between gap-2 rounded-[8px] border border-slate-200/80 bg-slate-50/50 px-3 py-2"
+                              key={item.id}
+                            >
+                              <span className="font-medium text-slate-800">
+                                正式 v{item.versionNumber}
+                              </span>
+                              <StatusBadge
+                                tone={
+                                  item.isSourceCurrent ? "success" : "warning"
+                                }
+                              >
+                                {item.isSourceCurrent ? "当前大纲" : "历史大纲"}
+                              </StatusBadge>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="mt-3 rounded-[8px] border border-dashed border-slate-200 px-3 py-5 text-center text-xs text-slate-500">
+                          暂无已发布的正式知识图谱版本。
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
-            </div>
-          </details>
-          {pendingDiff ? (
-            <div className="mt-4 rounded-lg bg-blue-50 p-4 text-sm text-blue-800">
-              <p className="font-medium">发布前版本差异预览</p>
-              <p className="mt-1">
-                节点：新增 {pendingDiff.nodes.added}、移除{" "}
-                {pendingDiff.nodes.removed}、修改 {pendingDiff.nodes.modified}；
-                关系：新增 {pendingDiff.edges.added}、移除{" "}
-                {pendingDiff.edges.removed}、修改 {pendingDiff.edges.modified}。
-              </p>
-            </div>
-          ) : null}
-          <div className="sticky bottom-3 z-20 mt-5 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-slate-200/90 bg-white/95 py-3 pr-16 pl-4 shadow-[0_10px_28px_-14px_rgba(15,23,42,0.22)] backdrop-blur">
+            ) : null}
+          </div>
+
+          <div className="sticky bottom-3 z-20 mt-5 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-slate-200/90 bg-white/95 px-4 py-3 shadow-[0_10px_28px_-14px_rgba(15,23,42,0.22)] backdrop-blur">
             <div className="flex flex-wrap items-center gap-2 text-xs">
               {dirty ? (
                 <span className="font-medium text-amber-800">
@@ -1289,6 +2055,20 @@ export function KnowledgeGraphWorkspace({
                   已就绪，随时可发布为正式知识图谱
                 </span>
               )}
+              {pendingDiff && pendingDiffTotal > 0 ? (
+                <button
+                  className="inline-flex items-center rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-[11px] font-medium text-sky-800 transition-colors hover:bg-sky-100"
+                  onClick={() => {
+                    setBelowTab("history");
+                    setBelowPanelOpen(true);
+                  }}
+                  type="button"
+                >
+                  待发布变更：+{pendingDiff.nodes.added} 节点 ·{" "}
+                  {pendingDiff.nodes.modified} 修改 · +{pendingDiff.edges.added}{" "}
+                  关系
+                </button>
+              ) : null}
               {state?.draft?.aiEnhancementStatus === "PROCESSING" ? (
                 <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-amber-700">
                   <RefreshCw className="size-3.5 animate-spin" />
@@ -1346,7 +2126,7 @@ export function KnowledgeGraphWorkspace({
           />
         </div>
       ) : null}
-      {state?.published.history.length ? (
+      {!graph && state?.published.history.length ? (
         <details className="bg-card rounded-[10px] border border-slate-200/90 p-5 shadow-[var(--shadow-card)]">
           <summary className="cursor-pointer text-sm font-semibold text-slate-900">
             正式版本历史（{state.published.history.length}）

@@ -21,15 +21,16 @@ const router: AppRouterInstance = {
   replace() {},
   prefetch() {},
 };
+const courseId = "cmcourse0000000000000001";
 const linked: TeacherCourseClassroomView = {
-  id: "linked",
+  id: "cmclass00000000000000001",
   name: "已关联测试班",
   description: null,
   status: "ACTIVE",
   allowStudentLeave: false,
   studentCount: 1,
   currentCourse: {
-    id: "course-a",
+    id: courseId,
     name: "Python",
     courseNo: "PY",
     term: "term",
@@ -48,7 +49,7 @@ function render(
       AppRouterContext.Provider,
       { value: router },
       React.createElement(CourseClassroomManager, {
-        courseId: "course-a",
+        courseId,
         courseName: "Python",
         courseNo: "PY",
         term: "2026春",
@@ -59,17 +60,44 @@ function render(
   );
 }
 
-test("已有班级时提供新建班级按钮并保留既有班级管理入口", () => {
+test("已有班级卡片收口为统一双键底栏、移除学生画像并携带返回课程班级来源", () => {
   const html = render([linked]);
   assert.equal((html.match(/已关联测试班/g) ?? []).length, 1);
   assert.match(html, /新建班级/u);
   assert.doesNotMatch(html, /要创建的班级个数|开始逐个创建/u);
-  assert.match(html, /teacher\/classrooms\/linked/u);
-  assert.match(html, /teaching-progress\?classroomId=linked/u);
-  assert.match(html, /profiles\?classroomId=linked/u);
-  assert.match(html, /students\?classroomId=linked/u);
-  assert.match(html, /students\/import\?classroomId=linked/u);
+  assert.match(
+    html,
+    new RegExp(
+      `teacher/classrooms/${linked.id}\\?from=course-subpage&amp;fromCourseId=${courseId}&amp;fromSubpage=classrooms`,
+      "u",
+    ),
+  );
+  assert.match(
+    html,
+    new RegExp(
+      `teacher/courses/${courseId}/students\\?classroomId=${linked.id}&amp;from=course-subpage&amp;fromCourseId=${courseId}&amp;fromSubpage=classrooms`,
+      "u",
+    ),
+  );
+  assert.match(html, /管理名单/u);
+  assert.match(html, /管理 \/ 确认结课/u);
+  assert.doesNotMatch(html, /学生画像|profiles\?classroomId=/u);
+  assert.doesNotMatch(html, /尚无学生成员|立即导入/u);
   assert.doesNotMatch(html, /关联到此课程|解除关联/u);
+});
+
+test("0 人新建空班在正文展示轻引导导入条并保持统一双键底栏", () => {
+  const emptyClassroom: TeacherCourseClassroomView = {
+    ...linked,
+    id: "cmclass00000000000000002",
+    name: "计科3班",
+    studentCount: 0,
+  };
+  const html = render([emptyClassroom]);
+  assert.match(html, /尚无学生成员/u);
+  assert.match(html, /立即导入/u);
+  assert.match(html, /管理名单/u);
+  assert.match(html, /管理 \/ 确认结课/u);
 });
 
 test("尚无课程班级时直接展开一步式创建表单，不再要求先输入班级数量", () => {

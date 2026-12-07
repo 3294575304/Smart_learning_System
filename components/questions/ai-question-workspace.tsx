@@ -23,6 +23,7 @@ import {
   groupGenerationConcepts,
   maxGenerationConcepts,
 } from "@/services/ai-question-generation/selection";
+import { mappedObjectiveCodes } from "@/services/question-objectives/mapping-scope";
 import { QUESTION_TYPE_LABELS } from "@/services/questions/constants";
 
 export { CandidateReview, type Candidate };
@@ -43,6 +44,7 @@ interface CourseOption {
       nodeType: KnowledgeGraphNodeType;
       sortOrder: number;
       chapterIds: string[];
+      objectiveCodes: string[];
     }>;
   } | null;
 }
@@ -186,7 +188,26 @@ export function AIQuestionWorkspace({
   const course = options.courses.find((item) => item.id === courseId);
   const { chapters, groups } = groupGenerationConcepts(
     course?.currentPublishedKnowledgeGraphVersion?.nodes ?? [],
-    chapterCode,
+    mode === "RANGE" ? chapterCode : "",
+  );
+  const points = groups.flatMap((group) => group.points);
+  const selectedPoints = points.filter((point) =>
+    conceptIds.includes(point.conceptId),
+  );
+  const mappedCodes = mappedObjectiveCodes(
+    selectedPoints.length ? selectedPoints : points,
+  );
+  const officialOptions = course?.objectives ?? [];
+  const scopedOptions = officialOptions.filter(({ code }) =>
+    mappedCodes.includes(code),
+  );
+  const objectiveOptions = officialOptions.length
+    ? scopedOptions.length
+      ? scopedOptions
+      : officialOptions
+    : genericGenerationObjectives;
+  const selectedObjectiveCodes = objectiveCodes.filter((code) =>
+    objectiveOptions.some((option) => option.code === code),
   );
   const search = conceptSearch.trim().normalize("NFKC").toLowerCase();
   const visibleGroups = groups
@@ -301,7 +322,7 @@ export function AIQuestionWorkspace({
             .map(({ conceptId }) => conceptId),
         ),
         sourceQuestionId: mode === "ANALOGY" ? sourceQuestionId : null,
-        objectiveCodes,
+        objectiveCodes: selectedObjectiveCodes,
         counts,
         singleChoiceOptions,
         multipleChoiceOptions,
@@ -746,12 +767,13 @@ export function AIQuestionWorkspace({
             </fieldset>
 
             <AIObjectivePicker
-              options={
-                course?.objectives.length
-                  ? course.objectives
-                  : genericGenerationObjectives
+              options={objectiveOptions}
+              value={selectedObjectiveCodes}
+              hint={
+                scopedOptions.length
+                  ? "按当前知识点的已确认绑定筛选。留空时，AI 从这里选择。"
+                  : "当前范围暂无已确认目标绑定，可从正式大纲选择。"
               }
-              value={objectiveCodes}
               hasSyllabus={Boolean(course?.objectives.length)}
               onChange={setObjectiveCodes}
             />

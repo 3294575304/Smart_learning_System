@@ -28,6 +28,11 @@ import { verifyProgrammingCandidate } from "@/services/ai-question-generation/ve
 import { programmingConfigRevisionInputSchema } from "@/services/programming-questions/schemas";
 import { extractQuestionFile } from "@/services/question-import/file-extractor";
 import { generationObjectiveCodes, maxGenerationObjectives } from "./selection";
+import {
+  conflictingObjectiveCodes,
+  mappedObjectiveCodes,
+} from "@/services/question-objectives/mapping-scope";
+import { loadConfirmedObjectiveScope } from "@/services/question-objectives/mapping-scope-repository";
 import { getStorageService } from "@/services/storage";
 import { extractTextFromPdf } from "@/services/syllabus-parsing/pdf-extractor";
 import { storedPublishableSyllabusStructureSchema } from "@/services/syllabus-parsing/schemas";
@@ -155,38 +160,41 @@ async function loadEvidence(batch: {
       ...identities.map((item) => item.name),
     ]),
   ];
-  let chapterNodeIds: string[] | null = null;
-  if (request.chapterCode && batch.graphVersionId) {
-    const chapter = await prisma.publishedKnowledgeGraphNode.findFirst({
-      where: {
-        graphVersionId: batch.graphVersionId,
-        nodeType: "CHAPTER",
-        code: request.chapterCode,
-      },
-      select: {
-        outgoingEdges: {
-          where: { relationType: "CONTAINS" },
-          select: { toNodeId: true },
-        },
-      },
-    });
-    chapterNodeIds = chapter?.outgoingEdges.map((edge) => edge.toNodeId) ?? [];
-  }
+  const scope = await loadConfirmedObjectiveScope(
+    batch.courseId,
+    batch.syllabusStructureId,
+    batch.graphVersionId,
+    request,
+  );
+  const mapped = mappedObjectiveCodes(scope);
+  if (conflictingObjectiveCodes(request.objectiveCodes, mapped).length)
+    throw new Error("已确认的课程目标绑定已变化，请重新选择出题范围");
+  const compatible = mapped.length
+    ? scope.filter((point) =>
+        point.objectiveCodes.some(
+          (code) =>
+            !request.objectiveCodes.length ||
+            request.objectiveCodes.includes(code),
+        ),
+      )
+    : scope;
+  const representativeIds = (
+    request.objectiveCodes.length ? request.objectiveCodes : mapped
+  ).flatMap(
+    (code) =>
+      compatible.find((point) => point.objectiveCodes.includes(code))?.id ?? [],
+  );
+  const nodeLimit =
+    request.balancedConcepts && request.conceptIds.length
+      ? request.conceptIds.length
+      : 60;
+  const nodeIds = [
+    ...new Set([...representativeIds, ...compatible.map(({ id }) => id)]),
+  ].slice(0, nodeLimit);
   const nodes = batch.graphVersionId
     ? await prisma.publishedKnowledgeGraphNode.findMany({
-        where: {
-          graphVersionId: batch.graphVersionId,
-          nodeType: "KNOWLEDGE_POINT",
-          ...(request.conceptIds.length
-            ? { conceptId: { in: request.conceptIds } }
-            : {}),
-          ...(chapterNodeIds ? { id: { in: chapterNodeIds } } : {}),
-        },
+        where: { id: { in: nodeIds } },
         orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
-        take:
-          request.balancedConcepts && request.conceptIds.length
-            ? request.conceptIds.length
-            : 60,
         select: {
           id: true,
           conceptId: true,
@@ -299,9 +307,15 @@ async function loadEvidence(batch: {
   return {
     request,
     courseName: course.name,
-    objectives: request.objectiveCodes.length
-      ? objectives.filter(({ code }) => request.objectiveCodes.includes(code))
-      : objectives,
+    objectives: objectives.filter(
+      ({ code }) =>
+        (!request.objectiveCodes.length ||
+          request.objectiveCodes.includes(code)) &&
+        (!mapped.length || mapped.includes(code)),
+    ),
+    objectiveCodesByConcept: new Map(
+      scope.map((point) => [point.conceptId, point.objectiveCodes]),
+    ),
     evidence: selected,
     concepts: nodes.flatMap((node) =>
       node.conceptId
@@ -502,12 +516,6 @@ export async function executeClaimedAIQuestionGenerationJob(
       offset += count;
       if (!missing.length) continue;
       for (const ordinal of missing) {
-        const targetObjective =
-          source.request.objectiveCodes.length > 1 &&
-          source.objectives.length > 1
-            ? (source.objectives[(ordinal - 1) % source.objectives.length] ??
-              null)
-            : null;
         const targetConcept =
           source.request.balancedConcepts && source.concepts.length
             ? source.concepts[
@@ -518,6 +526,26 @@ export async function executeClaimedAIQuestionGenerationJob(
                 )
               ]
             : null;
+        const pointCodes = targetConcept
+          ? (source.objectiveCodesByConcept.get(targetConcept.id) ?? [])
+          : [];
+        const itemObjectives = source.objectives.filter(
+          ({ code }) => !pointCodes.length || pointCodes.includes(code),
+        );
+        const targetObjective =
+          source.request.objectiveCodes.length > 1 && itemObjectives.length > 1
+            ? itemObjectives[(ordinal - 1) % itemObjectives.length]
+            : undefined;
+        const itemConcepts = targetConcept
+          ? [targetConcept]
+          : source.concepts.filter(({ id }) => {
+              const codes = source.objectiveCodesByConcept.get(id) ?? [];
+              return (
+                !targetObjective ||
+                !codes.length ||
+                codes.includes(targetObjective.code)
+              );
+            });
         const targetEvidence =
           targetConcept && source.evidenceById.get(targetConcept.evidenceId);
         const questionEvidence = targetEvidence
@@ -558,7 +586,7 @@ export async function executeClaimedAIQuestionGenerationJob(
               type,
               count: 1,
               sequence: ordinal,
-              objectives: source.objectives,
+              objectives: itemObjectives,
               targetObjectiveCode: targetObjective?.code,
               bloomLevel:
                 batch.promptVersion === legacyQuestionPromptVersion
@@ -575,9 +603,15 @@ export async function executeClaimedAIQuestionGenerationJob(
                     : null,
               evidence: questionEvidence,
               sourceQuestion: source.sourceQuestion,
-              concepts: (targetConcept ? [targetConcept] : source.concepts).map(
-                ({ id, name }) => ({ id, name }),
-              ),
+              concepts: itemConcepts.map(({ id, name }) => ({
+                id,
+                name,
+                confirmedObjectiveCodes: (
+                  source.objectiveCodesByConcept.get(id) ?? []
+                ).filter((code) =>
+                  itemObjectives.some((item) => item.code === code),
+                ),
+              })),
             };
             if (attempt === 0) firstChecks++;
             const raw = await provider.generateQuestions(aiInput, {
@@ -596,7 +630,7 @@ export async function executeClaimedAIQuestionGenerationJob(
               if (
                 codes.some(
                   (target) =>
-                    !source.objectives.some(({ code }) => code === target),
+                    !itemObjectives.some(({ code }) => code === target),
                 )
               )
                 throw new Error("课程目标不在当前大纲范围内");
@@ -638,7 +672,7 @@ export async function executeClaimedAIQuestionGenerationJob(
                 throw new Error("题干包含来源提示");
               if (
                 source.concepts.length > 0 &&
-                !source.concepts.some(
+                !itemConcepts.some(
                   (concept) => concept.id === item.primaryConceptId,
                 )
               )
@@ -654,6 +688,12 @@ export async function executeClaimedAIQuestionGenerationJob(
                 item.primaryConceptId !== null
               )
                 throw new Error("主知识点不在正式图谱范围内");
+              const confirmedCodes = item.primaryConceptId
+                ? (source.objectiveCodesByConcept.get(item.primaryConceptId) ??
+                  [])
+                : [];
+              if (conflictingObjectiveCodes(codes, confirmedCodes).length)
+                throw new Error("课程目标与主知识点的已确认绑定不一致");
               const question = aiCandidateQuestionSchema.parse({
                 ...item.question,
                 objectiveCodes: [...codes],

@@ -320,6 +320,18 @@ test("四个建设工作区均已修复关键轮询、脏状态、刷新、统�
   assert.match(syllabusReview, /void load\(true\)/u);
   assert.match(syllabusReview, /router\.refresh\(\)/u);
   assert.match(syllabusReview, /aria-label="大纲审核分段导航"/u);
+  assert.match(syllabusReview, /展开更多属性/u);
+  assert.match(syllabusReview, /联动总占比/u);
+  assert.match(syllabusReview, /去定位/u);
+  assert.match(syllabusReview, /id="syllabus-review-navigation"/u);
+  assert.match(syllabusReview, /CourseFeatureGuide/u);
+  assert.match(syllabusReview, /data-guide-target="syllabus-side-nav"/u);
+  assert.doesNotMatch(
+    syllabusReview,
+    /sticky top-\[calc\(var\(--dashboard-header-height/u,
+  );
+  assert.doesNotMatch(syllabusReview, /sticky bottom-3 z-20 mr-16/u);
+  assert.doesNotMatch(assessmentWorkspace, /sticky bottom-3 z-20 mr-16/u);
   assert.match(syllabusReview, /AutoResizeTextarea/u);
   assert.match(syllabusReview, /4\. 实践教学项目/u);
   assert.match(syllabusReview, /<span>项目编码<\/span>/u);

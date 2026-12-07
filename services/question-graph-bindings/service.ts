@@ -11,6 +11,7 @@ import { prisma } from "@/lib/prisma";
 import { ResourceNotFoundError } from "@/services/auth/policy";
 import { writeGovernanceAuditLog } from "@/services/audit/repository";
 import type { AuditRequestContext } from "@/services/audit/types";
+import { refreshDerivedConceptObjectiveLinksBestEffort } from "@/services/learner-profiles/concept-objectives";
 import { QuestionGraphBindingError } from "@/services/question-graph-bindings/errors";
 import { coverageQuestionWhere } from "@/services/question-graph-bindings/question-scope";
 import type {
@@ -490,6 +491,7 @@ export async function saveQuestionGraphBindings(
     }
     throw error;
   }
+  await refreshDerivedConceptObjectiveLinksBestEffort(input.courseId);
   return getQuestionGraphBindings(teacherId, questionId, input.courseId);
 }
 
@@ -524,5 +526,6 @@ export async function clearQuestionGraphBindings(
       context,
     });
   });
+  await refreshDerivedConceptObjectiveLinksBestEffort(courseId);
   return { cleared: true, revision: 0 };
 }
