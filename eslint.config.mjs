@@ -11,8 +11,16 @@ const eslintConfig = [
   {
     ignores: [
       ".next/**",
+      ".next-verify/**",
+      ".next-build/**",
+      ".next.bak-*/**",
+      "out/**",
+      "build/**",
       ".data/**",
       "tmp/**",
+      "output/**",
+      "outputs/**",
+      "artifacts/**",
       "node_modules/**",
       "coverage/**",
       "next-env.d.ts",

@@ -1,6 +1,15 @@
 .next
+.next-verify
+.next-build
+.next.bak-*
+out
+build
 .data
 node_modules
+output
+outputs
+artifacts
+tmp
 package-lock.json
 coverage
 AGENTS.md
