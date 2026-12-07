@@ -74,7 +74,7 @@ export function previewBlockingReason(
 export function executionSummaryItems(summary: StudentImportExecutionSummary) {
   return [
     { label: "新建学生账号", value: summary.createdUserRows },
-    { label: "历史待认领身份", value: summary.createdIdentityRows ?? 0 },
+    { label: "待认领身份", value: summary.createdIdentityRows ?? 0 },
     { label: "已有账号入班", value: summary.matchedExistingUserRows },
     { label: "原本已在班级", value: summary.alreadyEnrolledRows },
     { label: "跳过", value: summary.skippedRows },

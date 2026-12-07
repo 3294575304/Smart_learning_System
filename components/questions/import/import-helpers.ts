@@ -5,6 +5,8 @@ import type {
 import type { QuestionAnswer } from "@/services/questions/types";
 
 import { maxGenerationObjectives } from "@/services/ai-question-generation/selection";
+import { questionImportCommitItemSchema } from "@/services/question-import/schemas";
+import { questionUpsertSchema } from "@/services/questions/schemas";
 
 export function importObjectiveText(question: QuestionImportDraft) {
   return [question.title, question.content].join("\n");
@@ -102,13 +104,30 @@ export function issuesForImportQuestion(
   question: QuestionImportDraft,
   isAdmin: boolean,
   objectiveCourse: QuestionImportObjectiveCourse | undefined,
+  categoryId: string,
 ): string[] {
   const issues = currentImportIssues(question);
-  const codes = importObjectiveSelection(
-    question,
-    objectiveCourse,
-  ).objectiveCodes;
-  if (isAdmin || !codes.length) return issues;
+  const selection = importObjectiveSelection(question, objectiveCourse);
+  const commitItem = questionImportCommitItemSchema.safeParse({
+    ...question,
+    ...selection,
+  });
+  const bankItem = questionUpsertSchema.safeParse({
+    ...question,
+    questionCategoryId: categoryId,
+    knowledgePointIds: [],
+    tags: question.tags.length ? question.tags : ["题库导入"],
+  });
+  for (const parsed of [commitItem, bankItem]) {
+    if (parsed.success) continue;
+    for (const issue of parsed.error.issues) {
+      if (issue.path[0] === "questionCategoryId") continue;
+      if (issue.path[0] === "answer" && !question.answer) continue;
+      issues.push(issue.message);
+    }
+  }
+  const codes = selection.objectiveCodes;
+  if (isAdmin || !codes.length) return [...new Set(issues)];
   const objectiveLabels = objectiveCourse?.objectives ?? [];
   if (!objectiveCourse) {
     issues.push("有目标编码时须先选择本人课程");
@@ -123,7 +142,7 @@ export function issuesForImportQuestion(
   ) {
     issues.push(`每题最多填写 ${maxGenerationObjectives} 个不同的目标编码`);
   }
-  return issues;
+  return [...new Set(issues)];
 }
 
 export function emptyImportAnswer(
@@ -142,7 +161,7 @@ export function emptyImportAnswer(
 interface ApiEnvelope<T> {
   success?: boolean;
   data?: T;
-  error?: { message?: string };
+  error?: string;
 }
 
 export async function requestQuestionImportApi<T>(
@@ -154,7 +173,11 @@ export async function requestQuestionImportApi<T>(
     .json()
     .catch(() => null)) as ApiEnvelope<T> | null;
   if (!response.ok || !payload?.success) {
-    throw new Error(payload?.error?.message ?? "请求失败，请稍后重试。");
+    throw new Error(
+      typeof payload?.error === "string" && payload.error
+        ? payload.error
+        : `请求失败（HTTP ${response.status}），请稍后重试。`,
+    );
   }
   return payload.data as T;
 }

@@ -1093,7 +1093,7 @@ export function CourseRosterImportWizard({
                   {(execution.summary.createdIdentityRows ?? 0) > 0 ? (
                     <div className="rounded-lg border bg-sky-50/70 p-4 text-sm text-gray-700">
                       另有 {execution.summary.createdIdentityRows ?? 0}{" "}
-                      条历史待认领身份记录。
+                      条待认领身份记录。
                     </div>
                   ) : null}
                 </div>

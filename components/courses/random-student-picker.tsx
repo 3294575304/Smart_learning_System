@@ -288,7 +288,6 @@ export function RandomStudentPicker({
               </label>
             ) : null}
             <div className="flex items-center gap-2 text-sm text-slate-600">
-              <span className="shrink-0">单次抽取</span>
               <div
                 aria-label="单次抽取人数"
                 className={SECTION_TABS_LIST}

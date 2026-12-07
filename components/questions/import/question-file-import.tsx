@@ -130,10 +130,13 @@ export function QuestionFileImport({
   const issueMap = useMemo(() => {
     const map = new Map<string, string[]>();
     for (const q of allQuestions) {
-      map.set(q.rowKey, issuesForImportQuestion(q, isAdmin, objectiveCourse));
+      map.set(
+        q.rowKey,
+        issuesForImportQuestion(q, isAdmin, objectiveCourse, categoryId),
+      );
     }
     return map;
-  }, [allQuestions, isAdmin, objectiveCourse]);
+  }, [allQuestions, isAdmin, objectiveCourse, categoryId]);
 
   const counts = useMemo(() => {
     let issue = 0;

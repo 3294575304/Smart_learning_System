@@ -208,14 +208,13 @@ export function AttendanceWorkspace({
 
   return (
     <div className="space-y-5">
-      <div className="tt-fbar-card">
+      <div className="tt-fbar-card p-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
-            <label className="flex items-center gap-2 text-sm text-slate-600">
-              <span className="shrink-0">查看班级</span>
+            <div className="min-w-0">
               <select
                 data-guide-target="attendance-classroom"
-                aria-label="查看出勤班级"
+                aria-label="选择班级"
                 value={classroomFilter}
                 onChange={(e) => {
                   setClassroomFilter(e.target.value);
@@ -230,7 +229,7 @@ export function AttendanceWorkspace({
                   </option>
                 ))}
               </select>
-            </label>
+            </div>
             <div
               data-guide-target="attendance-tabs"
               aria-label="切换出勤视图"

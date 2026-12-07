@@ -6,6 +6,7 @@ import { aiAttemptErrorCode, getPilotAIProvider } from "@/services/ai/gateway";
 import type { AuditRequestContext } from "@/services/audit/types";
 import { writeGovernanceAuditLog } from "@/services/audit/repository";
 import { ResourceNotFoundError } from "@/services/auth/policy";
+import { schoolQuestionAccessWhere } from "@/services/questions/access";
 import { assignmentEditorClassroomWhere } from "./creation-context";
 import { AssignmentOperationError } from "./errors";
 import { validateEditorAction } from "./editor-review";
@@ -188,15 +189,22 @@ export async function assembleAssignmentReview(
     graph.nodes.map((node) => [node.conceptId, node.name]),
   );
   const binding = { courseId, conceptId: { in: input.conceptIds } };
+  const bankScope = {
+    ...schoolQuestionAccessWhere(teacherId),
+    status: "ACTIVE" as const,
+    deletedAt: null,
+    isAssignmentOnly: false,
+    questionCategoryId: course.questionCategoryId,
+  };
+  const conceptScope = { ...bankScope, graphBindings: { some: binding } };
+  const typeScope = {
+    ...conceptScope,
+    ...(input.types.length ? { type: { in: input.types } } : {}),
+  };
   const candidates = await prisma.question.findMany({
     where: {
+      ...typeScope,
       id: { notIn: input.excludedIds },
-      status: "ACTIVE",
-      deletedAt: null,
-      isAssignmentOnly: false,
-      questionCategoryId: course.questionCategoryId,
-      graphBindings: { some: binding },
-      ...(input.types.length ? { type: { in: input.types } } : {}),
     },
     orderBy: [{ id: "asc" }],
     select: {
@@ -206,11 +214,22 @@ export async function assembleAssignmentReview(
       graphBindings: { where: binding, select: { conceptId: true } },
     },
   });
-  if (!candidates.length)
-    throw new AssignmentOperationError(
-      "所选范围没有可用的未选题，请调整条件",
-      400,
-    );
+  if (!candidates.length) {
+    const [bankCount, boundCount, matchingCount] = await Promise.all([
+      prisma.question.count({ where: bankScope }),
+      prisma.question.count({ where: conceptScope }),
+      prisma.question.count({ where: typeScope }),
+    ]);
+    const message =
+      bankCount === 0
+        ? "当前课程分类没有已启用的题目，请先导入或启用题目。"
+        : boundCount === 0
+          ? "所选知识点没有正式绑定的可用题目，请在课程的「题目知识点映射」中确认绑定，或扩大知识点范围。"
+          : matchingCount === 0
+            ? `所选知识点有 ${boundCount} 道可用题，但没有匹配所选题型的题目，请调整题型。`
+            : `符合条件的 ${matchingCount} 道题已全部加入本作业，请扩大知识点范围或调整题型。`;
+    throw new AssignmentOperationError(message, 400);
+  }
   const history = await questionHistory(
     teacherId,
     candidates.map((q) => q.id),
