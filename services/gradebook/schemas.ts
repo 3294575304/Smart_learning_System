@@ -48,6 +48,14 @@ export const correctGradeEntrySchema = z
 export const gradebookIdSchema = z.string().cuid("成绩台账 ID 格式无效");
 export const gradeItemIdSchema = z.string().cuid("成绩项 ID 格式无效");
 export const studentIdSchema = z.string().cuid("学生 ID 格式无效");
+export const classroomParticipationBonusSchema = z
+  .object({
+    classroomId: z.string().cuid(),
+    studentId: studentIdSchema,
+    points: z.number().positive().max(100).multipleOf(0.01),
+    requestId: z.string().uuid(),
+  })
+  .strict();
 export const gradeImportBatchIdSchema = z.string().cuid("导入批次 ID 格式无效");
 
 export const gradeExportFormatSchema = z.enum(["workbook"]);

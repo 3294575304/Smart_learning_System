@@ -135,7 +135,7 @@ const LEFT_TAB_GROUPS: WorkspaceGroup[] = [
 
 const CLASSROOM_ACTIVITY_GROUP: WorkspaceGroup = {
   title: "课堂活动",
-  tone: "indigo",
+  tone: "sky",
   classroomScoped: true,
   items: [
     {
@@ -144,6 +144,20 @@ const CLASSROOM_ACTIVITY_GROUP: WorkspaceGroup = {
       path: "check-in",
       icon: CalendarCheck,
     },
+    {
+      title: "随机选人",
+      description: "课堂随机点名互动",
+      path: "random-picker",
+      icon: Shuffle,
+    },
+  ],
+};
+
+const TEACHING_ACTIONS_GROUP: WorkspaceGroup = {
+  title: "课程任务",
+  tone: "indigo",
+  classroomScoped: true,
+  items: [
     {
       title: "发布作业",
       description: "创建并布置班级作业",
@@ -161,12 +175,6 @@ const CLASSROOM_ACTIVITY_GROUP: WorkspaceGroup = {
       description: "组卷排考与监考分析",
       path: "/teacher/exams",
       icon: FilePenLine,
-    },
-    {
-      title: "随机选人",
-      description: "课堂随机点名互动",
-      path: "random-picker",
-      icon: Shuffle,
     },
   ],
 };
@@ -322,7 +330,10 @@ export function CourseWorkspaceNavigation({
         returnOrigin,
       );
     }
-    if (group.title === "课堂活动") {
+    if (
+      group === CLASSROOM_ACTIVITY_GROUP ||
+      group === TEACHING_ACTIONS_GROUP
+    ) {
       if (classrooms.length === 0) {
         return `/teacher/courses/${courseId}/classrooms`;
       }
@@ -731,78 +742,87 @@ export function CourseWorkspaceNavigation({
           ) : null}
         </div>
 
-        {/* 右侧常驻：课堂活动（5 项高频动作零切换直达；选「全部班级」时自带紧凑上课班级选择器） */}
         <aside
-          aria-label="课堂活动"
-          className="bg-card flex flex-col rounded-[10px] border border-t-[3px] border-indigo-200/80 border-t-indigo-600 p-4 shadow-[var(--shadow-card)] sm:p-5"
+          aria-label="班级快捷操作"
+          className="bg-card space-y-4 rounded-[10px] border border-slate-200 p-4 shadow-[var(--shadow-card)] sm:p-5"
         >
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-indigo-100/80 pb-3">
-            <h2 className="text-sm font-semibold text-slate-900">
-              {CLASSROOM_ACTIVITY_GROUP.title}
-            </h2>
-            {isAllScope && classrooms.length > 1 ? (
-              <label className="flex items-center gap-1.5 text-xs text-indigo-800">
-                <span className="shrink-0 font-medium">上课班级</span>
-                <select
-                  aria-label="课堂活动目标班级"
-                  className="max-w-[11rem] rounded-[7px] border border-indigo-200 bg-indigo-50/75 px-2 py-1 text-xs font-semibold text-indigo-900 outline-none focus:border-indigo-400"
-                  onChange={(event) =>
-                    setRememberedActivityClassId(event.target.value)
-                  }
-                  value={effectiveActivityClassroomId}
-                >
-                  {classrooms.map((classroom) => (
-                    <option key={classroom.id} value={classroom.id}>
-                      {classroom.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : (
-              <span
-                className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium ${
-                  effectiveActivityClassroom
-                    ? "bg-indigo-50 text-indigo-800"
-                    : "bg-amber-50 text-amber-800"
-                }`}
-              >
-                {effectiveActivityClassroom
-                  ? `${effectiveActivityClassroom.name} · ${CLASSROOM_ACTIVITY_GROUP.items.length} 项`
-                  : "需先创建班级"}
-              </span>
-            )}
-          </div>
-
-          <div className="flex flex-1 flex-col justify-between gap-2">
-            {CLASSROOM_ACTIVITY_GROUP.items.map(
-              ({ id, title, description, path, icon: Icon }) => (
-                <Link
-                  className="group flex min-w-0 items-center gap-3 rounded-[9px] border border-slate-200/90 bg-white px-3.5 py-2.5 transition-colors hover:border-indigo-300 hover:bg-indigo-50/35 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
-                  href={resolveItemHref(CLASSROOM_ACTIVITY_GROUP, path)}
-                  id={id}
-                  key={path}
-                >
-                  <span
-                    className={`flex size-8 shrink-0 items-center justify-center rounded-[8px] border transition-colors ${ICON_TONE_CLASSES.indigo}`}
+          {[CLASSROOM_ACTIVITY_GROUP, TEACHING_ACTIONS_GROUP].map((group) => {
+            const isActivity = group === CLASSROOM_ACTIVITY_GROUP;
+            return (
+              <section key={group.title} aria-label={group.title}>
+                <div className="mb-1 flex flex-wrap items-center justify-between gap-2 px-2">
+                  <h2
+                    className={`text-xs font-semibold ${isActivity ? "text-sky-700" : "text-indigo-700"}`}
                   >
-                    <Icon aria-hidden="true" className="size-4" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-semibold text-slate-900">
-                      {title}
-                    </div>
-                    <p className="text-muted-foreground truncate text-xs">
-                      {description}
-                    </p>
-                  </div>
-                  <ChevronRight
-                    aria-hidden="true"
-                    className="size-4 shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-indigo-700"
-                  />
-                </Link>
-              ),
-            )}
-          </div>
+                    {group.title}
+                  </h2>
+                  {isActivity &&
+                    (isAllScope && classrooms.length > 1 ? (
+                      <label className="flex items-center gap-1.5 text-xs text-indigo-800">
+                        <span className="shrink-0 font-medium">上课班级</span>
+                        <select
+                          aria-label="课堂活动目标班级"
+                          className="max-w-[11rem] rounded-[7px] border border-indigo-200 bg-indigo-50/75 px-2 py-1 text-xs font-semibold text-indigo-900 outline-none focus:border-indigo-400"
+                          onChange={(event) =>
+                            setRememberedActivityClassId(event.target.value)
+                          }
+                          value={effectiveActivityClassroomId}
+                        >
+                          {classrooms.map((classroom) => (
+                            <option key={classroom.id} value={classroom.id}>
+                              {classroom.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    ) : (
+                      <span
+                        className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium ${
+                          effectiveActivityClassroom
+                            ? "bg-indigo-50 text-indigo-800"
+                            : "bg-amber-50 text-amber-800"
+                        }`}
+                      >
+                        {effectiveActivityClassroom
+                          ? effectiveActivityClassroom.name
+                          : "需先创建班级"}
+                      </span>
+                    ))}
+                </div>
+
+                <div className="space-y-2">
+                  {group.items.map(
+                    ({ id, title, description, path, icon: Icon }) => (
+                      <Link
+                        className={`group flex min-w-0 items-center gap-3 rounded-[7px] border px-2 py-2 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 ${isActivity ? "border-sky-200 hover:border-sky-300 hover:bg-sky-50 focus-visible:outline-sky-600" : "border-indigo-200 hover:border-indigo-300 hover:bg-indigo-50 focus-visible:outline-indigo-600"}`}
+                        href={resolveItemHref(group, path)}
+                        id={id}
+                        key={path}
+                      >
+                        <span
+                          className={`flex size-8 shrink-0 items-center justify-center rounded-[8px] border transition-colors ${ICON_TONE_CLASSES[group.tone]}`}
+                        >
+                          <Icon aria-hidden="true" className="size-4" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-sm font-semibold text-slate-900">
+                            {title}
+                          </div>
+                          <p className="text-muted-foreground truncate text-xs">
+                            {description}
+                          </p>
+                        </div>
+                        <ChevronRight
+                          aria-hidden="true"
+                          className="size-4 shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-indigo-700"
+                        />
+                      </Link>
+                    ),
+                  )}
+                </div>
+              </section>
+            );
+          })}
         </aside>
       </div>
     </div>

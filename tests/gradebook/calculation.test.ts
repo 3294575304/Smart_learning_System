@@ -48,6 +48,44 @@ test("总评使用 Decimal、四位中间精度和两位四舍五入", () => {
   assert.equal(result.calculatedScore?.toFixed(2), "53.33");
 });
 
+test("课堂互动加分先计入平时分，再按权重计算总评", () => {
+  const result = calculateCourseGrade(
+    [
+      {
+        ...component(GradeValueStatus.SCORED, 85, 10),
+        name: "平时表现",
+        bonus: { revisionId: "bonus1", points: d(2) },
+      },
+      { ...component(GradeValueStatus.SCORED, 85, 90), componentId: "c2" },
+    ],
+    null,
+  );
+  assert.equal(result.componentResults[0]?.score, "87.0000");
+  assert.equal(result.componentResults[0]?.bonus?.revisionId, "bonus1");
+  assert.equal(result.calculatedScore?.toFixed(2), "85.20");
+});
+
+test("课堂加分不突破 100 分且可保留在待录入的平时成绩之外", () => {
+  const bonus = { revisionId: "bonus1", points: d(5) };
+  const capped = calculateCourseGrade(
+    [{ ...component(GradeValueStatus.SCORED, 98), bonus }],
+    null,
+  );
+  assert.equal(capped.componentResults[0]?.score, "100.0000");
+  const incomplete = calculateCourseGrade(
+    [{ ...component(GradeValueStatus.NOT_ENTERED, null), bonus }],
+    null,
+  );
+  assert.equal(incomplete.status, CourseGradeCalculationStatus.INCOMPLETE);
+  assert.equal(incomplete.componentResults[0]?.score, null);
+  const absent = calculateCourseGrade(
+    [{ ...component(GradeValueStatus.ABSENT, null), bonus }],
+    null,
+  );
+  assert.equal(absent.componentResults[0]?.score, "0.0000");
+  assert.equal(absent.componentResults[0]?.bonus, undefined);
+});
+
 test("0 分与缺失、缺考、缓考、请假、免修分别处理", () => {
   assert.equal(
     calculateCourseGrade(

@@ -1,4 +1,5 @@
 import { ChangeInitialPasswordForm } from "@/components/auth/change-initial-password-form";
+import { SpaceAuthLayout } from "@/components/auth/space-auth-layout";
 import { Role } from "@prisma/client";
 import { SchoolIdentity } from "@/components/dashboard/school-identity";
 import { requireAuthenticatedPageUser } from "@/services/auth/page-authorization";
@@ -9,6 +10,20 @@ export default async function ChangeInitialPasswordPage() {
     allowInitialPasswordChange: true,
   });
   const config = await getPublicSystemConfig();
+
+  if (user.role === Role.STUDENT) {
+    return (
+      <SpaceAuthLayout
+        platformName={config.platformName}
+        title="修改初始密码"
+        description="请设置新密码，完成后即可进入学习页面。"
+        entryLabel="学生账号"
+        welcomeLabel="ACCOUNT SECURITY"
+      >
+        <ChangeInitialPasswordForm spaceLayout />
+      </SpaceAuthLayout>
+    );
+  }
 
   return (
     <main className="bg-muted/40 flex min-h-screen flex-col px-6 py-12">

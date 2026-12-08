@@ -13,6 +13,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { ParticipationBonusDialog } from "@/components/courses/participation-bonus-dialog";
 import {
   SECTION_TABS_LIST,
   sectionTabClass,
@@ -56,6 +57,8 @@ export function RandomStudentPicker({
     null,
   );
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const [bonusStudent, setBonusStudent] = useState<Candidate | null>(null);
+  const [bonusNotice, setBonusNotice] = useState("");
   const [isFullscreen, setIsFullscreen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -213,7 +216,7 @@ export function RandomStudentPicker({
   // Support Spacebar shortcut for classroom projection.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.code !== "Space" || resetConfirmOpen) return;
+      if (event.code !== "Space" || resetConfirmOpen || bonusStudent) return;
       const target = event.target as HTMLElement | null;
       if (
         target &&
@@ -229,7 +232,7 @@ export function RandomStudentPicker({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [draw, resetConfirmOpen]);
+  }, [bonusStudent, draw, resetConfirmOpen]);
 
   function handleClassroomSwitch(nextClassroomId: string) {
     if (!courseId || !nextClassroomId) return;
@@ -473,6 +476,11 @@ export function RandomStudentPicker({
               已选 {pickedIds.length} / {students.length} 人
             </span>
           </div>
+          {bonusNotice && (
+            <p className="mt-2 text-sm text-emerald-700" role="status">
+              {bonusNotice}
+            </p>
+          )}
           {pickedIds.length === 0 ? (
             <div className="flex flex-1 items-center justify-center py-10 text-sm text-slate-500">
               本轮尚未点名，抽取结果会按倒序显示在这里。
@@ -507,6 +515,15 @@ export function RandomStudentPicker({
                           {student.studentNo}
                         </span>
                       ) : null}
+                      {courseId && classroomId && (
+                        <button
+                          type="button"
+                          className="rounded-md border border-sky-200 bg-white px-2 py-0.5 text-[11px] font-medium text-sky-700 hover:bg-sky-50"
+                          onClick={() => setBonusStudent(student)}
+                        >
+                          加分
+                        </button>
+                      )}
                       <button
                         aria-pressed={answeredMap[id] === "DONE"}
                         className={`inline-flex items-center gap-0.5 rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors ${
@@ -542,6 +559,18 @@ export function RandomStudentPicker({
         </section>
       </div>
 
+      {bonusStudent && courseId && classroomId && (
+        <ParticipationBonusDialog
+          student={bonusStudent}
+          courseId={courseId}
+          classroomId={classroomId}
+          onClose={() => setBonusStudent(null)}
+          onSaved={(points) => {
+            setBonusNotice(`已记录 ${bonusStudent.name} 的课堂加分 +${points}`);
+            setBonusStudent(null);
+          }}
+        />
+      )}
       <ConfirmDialog
         busy={false}
         cancelLabel="保留记录"
