@@ -111,12 +111,15 @@ export function calculateQualityReportStatistics(
             },
           ];
     });
-    const recomputedScores = calculateReportOutcomeScores(
-      source.components,
-      source.students,
-      outcome,
-      source.sourceType === "PLATFORM",
-    );
+    const recomputedScores =
+      source.sourceType === "PLATFORM" && outcome.attainmentIndex === null
+        ? null
+        : calculateReportOutcomeScores(
+            source.components,
+            source.students,
+            outcome,
+            source.sourceType === "PLATFORM",
+          );
     const weightedMaximum = recomputedScores?.length
       ? round(
           weightedParts.reduce((sum, item) => sum + item.maximum, 0),

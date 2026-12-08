@@ -3,6 +3,7 @@ import test from "node:test";
 import { inflateRawSync } from "node:zlib";
 
 import { buildQualityReportWorkbook } from "@/services/quality-reports/xlsx-writer";
+import { readExternalGradeWorkbook } from "@/services/gradebook/external-grade-workbook";
 import { parseUploadedGradeWorkbook } from "@/services/quality-reports/upload-parser";
 import type { QualityReportSourceSnapshot } from "@/services/quality-reports/schemas";
 import { GradeValueStatus, QualityReportSourceType } from "@prisma/client";
@@ -64,6 +65,52 @@ test("生成的成绩计算工作簿保留文本学号、分项工作表和总�
 });
 import { parseSpreadsheetWorkbook } from "@/services/student-imports/spreadsheet-parser";
 import { gradeExportFormatSchema } from "@/services/gradebook/schemas";
+
+test("正式成绩导出在总评后按目标排列加权得分和达成度，空值可原样重导入", () => {
+  const source = fixture();
+  source.students[0]!.studentId = "student-1";
+  source.outcomes = [
+    {
+      code: "OBJ-1.1",
+      title: "目标一",
+      threshold: 0.6,
+      attainmentIndex: 0.825,
+      participantCount: 1,
+      componentAllocations: [{ componentCode: "final", allocationRate: 1 }],
+      studentScoresById: { "student-1": 82.5 },
+    },
+    {
+      code: "OBJ-2.1",
+      title: "目标二",
+      threshold: 0.6,
+      attainmentIndex: null,
+      participantCount: 0,
+    },
+  ];
+  const workbook = buildQualityReportWorkbook(source, {
+    includeAttainment: true,
+  });
+  const sheet = xmlEntry(workbook, "xl/worksheets/sheet1.xml");
+  assert.match(sheet, /<mergeCell ref="I1:J1"\/>/u);
+  assert.match(
+    sheet,
+    /<c r="M2" t="inlineStr" s="1"><is><t xml:space="preserve"><\/t>/u,
+  );
+  assert.doesNotMatch(sheet, /加权计算参考|总评说明/u);
+  assert.match(sheet, /<c r="I3" s="6"><v>49\.5<\/v>/u);
+  assert.match(sheet, /<c r="J3" s="6"><v>0\.825<\/v>/u);
+  assert.match(
+    sheet,
+    /<c r="L3" t="inlineStr" s="6"><is><t xml:space="preserve"><\/t>/u,
+  );
+  const parsed = parseUploadedGradeWorkbook("xlsx", workbook);
+  assert.equal(parsed.students.length, 1);
+  assert.equal(parsed.students[0]?.totalScore, 68.5);
+  const external = readExternalGradeWorkbook(
+    parseSpreadsheetWorkbook("xlsx", workbook),
+  );
+  assert.equal(external.importRows.length, 1);
+});
 
 test("上传使用正式自定义项目和权重，表头冲突与重复列在解析时拦截", () => {
   const components = [

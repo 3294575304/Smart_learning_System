@@ -126,6 +126,18 @@ const syllabusKnowledgePointSchema = z
     name: nameSchema,
     description: nullableText,
     importance: z.enum(["CORE", "NORMAL", "EXTENDED"]),
+    subtopics: z
+      .array(
+        z
+          .object({
+            code: codeSchema,
+            name: nameSchema,
+            ...sourced,
+          })
+          .strict(),
+      )
+      .max(300)
+      .optional(),
     ...sourced,
   })
   .strict();
@@ -145,6 +157,7 @@ const syllabusChapterSchema = z
 const syllabusPracticeItemSchema = z
   .object({
     code: codeSchema,
+    practiceType: optionalMetadataText,
     title: nameSchema,
     description: nullableText,
     suggestedHours: nullableNumber,

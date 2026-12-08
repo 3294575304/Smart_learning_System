@@ -182,7 +182,22 @@ export async function createTeacherSyllabusParse(
 ): Promise<{ draft: SyllabusParseDraftView; reused: boolean }> {
   const logger = dependencies.logger ?? console;
   const syllabus = await currentSyllabusOrThrow(teacherId, courseId);
-  let draft = await getOrCreateDraft(teacherId, courseId, syllabus.id);
+  let draft = dependencies.jobId
+    ? await prisma.syllabusParseDraft.findFirst({
+        where: {
+          backgroundJobId: dependencies.jobId,
+          syllabusId: syllabus.id,
+          courseId,
+        },
+      })
+    : await getOrCreateDraft(teacherId, courseId, syllabus.id);
+  if (!draft) {
+    throw new SyllabusParseOperationError(
+      "解析任务对应的大纲已更新，请重新发起解析。",
+      409,
+      "SYLLABUS_PARSE_JOB_STALE",
+    );
+  }
   if (draft.status === SyllabusParseStatus.SUCCEEDED) {
     return {
       draft: draftView(draft, syllabus, syllabus.id),
@@ -297,10 +312,11 @@ export async function createTeacherSyllabusParse(
         jsonParseDurationMs: finalAttempt?.jsonParseDurationMs,
         validationDurationMs: finalAttempt?.validationDurationMs,
         errorPhase: finalAttempt?.errorPhase,
+        promptVersion: SYLLABUS_PROMPT_VERSION,
+        ruleVersion: SYLLABUS_RULE_VERSION,
       },
     });
-    draft =
-      (await findParseDraft(syllabus.id, SYLLABUS_PARSER_VERSION)) ?? draft;
+    draft = (await findParseDraft(syllabus.id, draft.parserVersion)) ?? draft;
     return {
       draft: draftView(draft, syllabus, syllabus.id),
       reused: false,

@@ -790,7 +790,7 @@ export function CourseGradebooksWorkspace({
                               )}
                             >
                               <FileText className="h-3.5 w-3.5" />
-                              去出质量报告
+                              生成质量报告
                             </Link>
                             <a
                               className="tt-btn-line"

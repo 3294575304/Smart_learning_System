@@ -37,9 +37,11 @@ export async function exportTeacherGradeWorkbook(
     {
       sourceType: QualityReportSourceType.PLATFORM,
       gradebookId,
+      expectedPublicationId: gradebook.currentPublicationId,
     },
+    true,
   );
-  const data = buildQualityReportWorkbook(source);
+  const data = buildQualityReportWorkbook(source, { includeAttainment: true });
   await prisma.$transaction(async (transaction) => {
     await writeGovernanceAuditLog(transaction, {
       actorId: teacherId,
@@ -53,7 +55,11 @@ export async function exportTeacherGradeWorkbook(
         publicationVersion: Number(source.sourceReference.publicationVersion),
         rowCount: source.students.length,
         componentCount: source.components.length,
-        format: "quality-report-workbook-v2",
+        format: "gradebook-workbook-v3",
+        outcomeAttainmentRunId:
+          typeof source.sourceReference.outcomeAttainmentRunId === "string"
+            ? source.sourceReference.outcomeAttainmentRunId
+            : null,
       },
       context,
     });

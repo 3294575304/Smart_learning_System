@@ -6,7 +6,7 @@ import {
   type QualityReportSourceSnapshot,
 } from "@/services/quality-reports/schemas";
 
-export const QUALITY_REPORT_AUDIT_RULE_VERSION = "quality-report-audit-v4";
+export const QUALITY_REPORT_AUDIT_RULE_VERSION = "quality-report-audit-v5";
 
 type AuditIssue = QualityReportAudit["issues"][number];
 
@@ -224,7 +224,7 @@ export function auditQualityReportDraft(
     if (missingAttainment.length === statistics.outcomes.length) {
       add(
         "OUTCOME_ATTAINMENT_MISSING",
-        "ERROR",
+        "WARNING",
         "OUTCOME_ATTAINMENT",
         "缺少课程目标定量达成度",
         `已识别 ${statistics.outcomes.length} 项正式课程目标，但没有可核验的达成度与期望值，不能生成目标达成结论。`,

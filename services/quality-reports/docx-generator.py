@@ -414,19 +414,19 @@ if outcomes:
             )
         set_cell(
             outcome_table.cell(row_index, average_column),
-            "—" if outcome.get("weightedAverage") is None else f"{outcome['weightedAverage']:.2f}",
+            "" if outcome.get("weightedAverage") is None else f"{outcome['weightedAverage']:.2f}",
             center=True,
             size=8,
         )
         set_cell(
             outcome_table.cell(row_index, maximum_column),
-            "—" if outcome.get("weightedMaximum") is None else f"{outcome['weightedMaximum']:.2f}",
+            "" if outcome.get("weightedMaximum") is None else f"{outcome['weightedMaximum']:.2f}",
             center=True,
             size=8,
         )
         set_cell(
             outcome_table.cell(row_index, ratio_column),
-            "—" if reported_attainment(outcome) is None else f"{reported_attainment(outcome):.2f}",
+            "" if reported_attainment(outcome) is None else f"{reported_attainment(outcome):.2f}",
             center=True,
             size=8,
         )
@@ -471,13 +471,15 @@ if chartable_outcomes:
     )
 paragraph = outcome_cell.add_paragraph()
 format_paragraph(paragraph, line=1.5, indent=True)
-add_text(paragraph, narrative["outcomeAnalysis"])
+if chartable_outcomes:
+    add_text(paragraph, narrative["outcomeAnalysis"])
 paragraph = outcome_cell.add_paragraph()
 format_paragraph(paragraph, before=3, line=1.3, keep_next=True)
 add_text(paragraph, "3.课程目标个体评价分布图及分析", bold=True)
 paragraph = outcome_cell.add_paragraph()
 format_paragraph(paragraph, line=1.25)
-add_text(paragraph, "下图展示学生各课程目标的达成情况，横坐标为学生序号，纵坐标为达成度，横线表示课程目标期望值。")
+if any(outcome.get("studentScores") and outcome.get("threshold") is not None for outcome in outcomes):
+    add_text(paragraph, "下图展示学生各课程目标的达成情况，横坐标为学生序号，纵坐标为达成度，横线表示课程目标期望值。")
 details = {item["code"]: item["analysis"] for item in narrative.get("outcomeDetails", [])}
 for index, outcome in enumerate(outcomes, start=2):
     heading = f"课程目标{display_number(outcome['code'])}达成情况分析："
@@ -496,7 +498,8 @@ for index, outcome in enumerate(outcomes, start=2):
         add_text(paragraph, heading, bold=True)
     paragraph = outcome_cell.add_paragraph()
     format_paragraph(paragraph, line=1.5, indent=True)
-    add_text(paragraph, details.get(outcome["code"], "暂无分析文字。"))
+    if reported_attainment(outcome) is not None:
+        add_text(paragraph, details.get(outcome["code"], ""))
 
 # Questionnaire aggregate, AI course summary and improvement measures.
 evaluation = doc.tables[6]

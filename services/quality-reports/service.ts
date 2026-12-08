@@ -9,6 +9,7 @@ import {
   AuditTargetType,
   BackgroundJobStatus,
   GradeValueStatus,
+  MembershipStatus,
   OutcomeStudentStatus,
   Prisma,
   QualityReportReviewStatus,
@@ -65,7 +66,6 @@ import { buildQualityReportWorkbook } from "@/services/quality-reports/xlsx-writ
 import { enhanceQualityReportNarrative } from "@/services/quality-reports/ai";
 import { auditQualityReportDraft } from "@/services/quality-reports/quality-audit";
 import { getStorageService } from "@/services/storage";
-import { generateTeacherOutcomeAttainment } from "@/services/outcome-attainment/service";
 import {
   storedSyllabusParseOutputSchema,
   type SyllabusParseOutput,
@@ -306,6 +306,7 @@ export async function getTeacherQualityReportPlatformSource(
   teacherId: string,
   courseId: string,
   rawInput: unknown,
+  includeStudentAttainment = false,
 ): Promise<QualityReportSourceSnapshot> {
   const input = qualityReportPlatformInputSchema.parse(rawInput);
   const gradebook = await prisma.courseGradebook.findFirst({
@@ -374,6 +375,25 @@ export async function getTeacherQualityReportPlatformSource(
       409,
       "GRADEBOOK_PUBLICATION_CHANGED",
     );
+  const publicationStudents = [...gradebook.currentPublication.students];
+  if (includeStudentAttainment) {
+    const rosterOrder = await prisma.classMembership.findMany({
+      where: {
+        classroomId: gradebook.classroomId,
+        status: MembershipStatus.ACTIVE,
+      },
+      orderBy: { joinedAt: "asc" },
+      select: { studentId: true },
+    });
+    const positionByStudentId = new Map(
+      rosterOrder.map(({ studentId }, index) => [studentId, index]),
+    );
+    publicationStudents.sort(
+      (first, second) =>
+        (positionByStudentId.get(first.studentId) ?? Number.MAX_SAFE_INTEGER) -
+        (positionByStudentId.get(second.studentId) ?? Number.MAX_SAFE_INTEGER),
+    );
+  }
   const attainment = input.outcomeAttainmentRunId
     ? await prisma.courseOutcomeAttainmentRun.findFirst({
         where: {
@@ -389,7 +409,7 @@ export async function getTeacherQualityReportPlatformSource(
               students: {
                 where: { status: OutcomeStudentStatus.INCLUDED },
                 orderBy: { studentId: "asc" },
-                select: { score: true },
+                select: { score: true, studentId: true },
               },
             },
           },
@@ -408,7 +428,7 @@ export async function getTeacherQualityReportPlatformSource(
               students: {
                 where: { status: OutcomeStudentStatus.INCLUDED },
                 orderBy: { studentId: "asc" },
-                select: { score: true },
+                select: { score: true, studentId: true },
               },
             },
           },
@@ -461,7 +481,7 @@ export async function getTeacherQualityReportPlatformSource(
       name: component.name,
       weight: Number(component.weight) / 100,
     })),
-    students: gradebook.currentPublication.students.map((row) => ({
+    students: publicationStudents.map((row) => ({
       studentId: row.studentId,
       studentNo: row.student.profile?.studentNo ?? row.studentId,
       displayName: row.student.profile?.displayName ?? "未命名学生",
@@ -513,6 +533,15 @@ export async function getTeacherQualityReportPlatformSource(
               result?.students.flatMap((student) =>
                 student.score === null ? [] : [Number(student.score)],
               ) ?? [],
+            ...(includeStudentAttainment && result
+              ? {
+                  studentScoresById: Object.fromEntries(
+                    result.students.flatMap(({ studentId, score }) =>
+                      score === null ? [] : [[studentId, Number(score)]],
+                    ),
+                  ),
+                }
+              : {}),
           };
         })
       : syllabusOnlyOutcomes(syllabusStructure),
@@ -1038,22 +1067,12 @@ export async function queuePlatformQualityReport(
       409,
       "GRADEBOOK_PUBLICATION_CHANGED",
     );
-  const outcomeAttainmentRunId =
-    parsedInput.outcomeAttainmentRunId ??
-    (
-      await generateTeacherOutcomeAttainment(
-        teacherId,
-        parsedInput.gradebookId,
-        context,
-      )
-    ).id;
   const source = await getTeacherQualityReportPlatformSource(
     teacherId,
     courseId,
     {
       ...parsedInput,
       expectedPublicationId: ownedGradebook.currentPublicationId ?? undefined,
-      outcomeAttainmentRunId,
     },
   );
   return queueReport(

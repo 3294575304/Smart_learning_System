@@ -598,8 +598,6 @@ def objective_rows(table):
 def fill_attainment(table, payload):
     columns = payload.get("columns") or []
     outcomes = payload.get("rows") or []
-    if not outcomes:
-        return
     slots = component_columns(table, columns)
     averages = logical_position(table, "加权平均分")
     totals = logical_position(table, "加权总分")
@@ -650,7 +648,7 @@ def fill_paired(table, pairs, columns, slots, outcomes, averages, totals, ratios
         for position, key in ((averages, "average"), (totals, "total"), (ratios, "attainment")):
             cell = cell_at(average_row, position) if position >= 0 else None
             if writable(cell):
-                write_cell_text(cell, merge_text(item.get(key)))
+                write_cell_text(cell, str(item.get(key) or ""))
 
 
 def fill_single(table, slots, outcomes, averages, totals, ratios):
@@ -675,7 +673,7 @@ def fill_single(table, slots, outcomes, averages, totals, ratios):
         for position, key in ((averages, "average"), (totals, "total"), (ratios, "attainment")):
             cell = cell_at(row, position) if position >= 0 else None
             if writable(cell):
-                write_cell_text(cell, merge_text(item.get(key)))
+                write_cell_text(cell, str(item.get(key) or ""))
 
 
 def rebuild_table(table, kind, payload):
@@ -1130,8 +1128,7 @@ def previous_any_picture(paragraph):
 def place_figures(parts, roots, payload):
     """按本次数据重绘图表并落在模板的图位，返回落位数量。"""
     plan = chart_plan(payload)
-    if not plan:
-        return 0
+    has_attainment = any(item["kind"] == "summary" for item in plan)
     name = "word/document.xml"
     root = roots.get(name)
     if root is None:
@@ -1152,7 +1149,8 @@ def place_figures(parts, roots, payload):
     for position, anchor in enumerate(anchors, start=1):
         if anchor["kind"] == "caption":
             plain = anchor["text"]
-            if any(word in plain for word in CAPTION_SKIP):
+            is_attainment = "达成度" in plain or "目标达成" in plain
+            if not is_attainment and any(word in plain for word in CAPTION_SKIP):
                 continue
             chart = None
             code = re.search(r"课程目标\s*([0-9]+(?:\.[0-9]+)?)", plain)
@@ -1170,6 +1168,9 @@ def place_figures(parts, roots, payload):
                     anchor["orphan"] = True
                     continue
             else:
+                if is_attainment and not has_attainment:
+                    anchor["orphan"] = True
+                    continue
                 chart = take(lambda item: item["kind"] == "summary")
                 if chart is None:
                     chart = take(lambda item: True)
@@ -1177,6 +1178,11 @@ def place_figures(parts, roots, payload):
                 continue
         else:
             context = norm(nearby_text(anchor["paragraph"]))
+            if ("达成度" in context or "目标达成" in context) and not has_attainment:
+                paragraph = anchor["paragraph"]
+                if paragraph.getparent() is not None:
+                    paragraph.getparent().remove(paragraph)
+                continue
             chart = None
             if any(word in context for word in ("成绩", "分数段", "分段")):
                 chart = take(lambda item: item["kind"] == "distribution")
@@ -1315,15 +1321,17 @@ def run():
     analyses = [
         {"code": str(item.get("code") or ""), "analysis": str(item.get("analysis") or "").strip()}
         for item in (payload.get("outcomeAnalysis") or [])
-        if str(item.get("analysis") or "").strip()
     ]
     last_outcome = None
     for position, ((paragraph, _code, _index), _mapping) in enumerate(outcome_slots):
         if position >= len(analyses):
             break
-        last_outcome = fill_outcome(paragraph, analyses[position]["analysis"])
+        analysis = analyses[position]["analysis"]
+        last_outcome = fill_outcome(paragraph, analysis) if analysis else paragraph
     # 模板里段数少于课程目标数时，按同样的版式补出「课程目标N达成情况分析：」小节。
     for item in analyses[len(outcome_slots) :]:
+        if not item["analysis"]:
+            continue
         if last_outcome is None:
             break
         heading = append_paragraph_after(last_outcome, last_outcome)

@@ -126,6 +126,44 @@ test("真实 DOCX 保留模板字体与私有字段边界，图表比例和坐�
       assert.equal(source.outcomes[0]?.code, "OBJ-1");
       assert.match(narrative.outcomeAnalysis, /OBJ-1/u);
     }
+    const withoutAttainment: QualityReportSourceSnapshot = {
+      ...source,
+      sourceType: QualityReportSourceType.PLATFORM,
+      outcomes: source.outcomes.map((outcome) => ({
+        ...outcome,
+        attainmentIndex: null,
+        participantCount: 0,
+        studentScores: [],
+      })),
+    };
+    const statistics = calculateQualityReportStatistics(withoutAttainment);
+    const narrative = buildDeterministicNarrative(
+      withoutAttainment,
+      statistics,
+    );
+    narrative.outcomeAnalysis = "无达成度时不应出现在文档中的分析";
+    const output = path.join(temp, "missing-attainment.docx");
+    await writeFile(
+      output,
+      await buildQualityReportDocx(withoutAttainment, statistics, narrative),
+    );
+    await exec(
+      python,
+      [
+        "-c",
+        [
+          "import sys; from docx import Document",
+          "document = Document(sys.argv[1])",
+          "section = document.tables[5].cell(5, 0)",
+          "assert section.tables and all(not cell.text.strip() for cell in section.tables[0].rows[-1].cells[-3:])",
+          "assert not section._tc.xpath('.//w:drawing')",
+          "assert sys.argv[2] not in section.text",
+        ].join("\n"),
+        output,
+        narrative.outcomeAnalysis,
+      ],
+      { windowsHide: true },
+    );
   } finally {
     await rm(temp, { recursive: true, force: true });
   }

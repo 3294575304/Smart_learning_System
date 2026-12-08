@@ -1419,77 +1419,100 @@ export async function getTeacherGradebookWorkspace(
   gradebookId: string,
 ) {
   const gradebook = await ownedGradebookOrThrow(teacherId, gradebookId);
-  const [items, memberships, states, publications, assignments, overrides] =
-    await Promise.all([
-      prisma.gradeItem.findMany({
-        where: { gradebookId },
-        orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
-        include: {
-          entries: {
-            include: {
-              revisions: {
-                orderBy: { revisionNumber: "desc" },
-                take: 1,
-              },
+  const [
+    items,
+    memberships,
+    states,
+    publications,
+    assignments,
+    overrides,
+    attainment,
+  ] = await Promise.all([
+    prisma.gradeItem.findMany({
+      where: { gradebookId },
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+      include: {
+        entries: {
+          include: {
+            revisions: {
+              orderBy: { revisionNumber: "desc" },
+              take: 1,
             },
           },
         },
-      }),
-      prisma.classMembership.findMany({
-        where: {
-          classroomId: gradebook.classroomId,
-          status: MembershipStatus.ACTIVE,
+      },
+    }),
+    prisma.classMembership.findMany({
+      where: {
+        classroomId: gradebook.classroomId,
+        status: MembershipStatus.ACTIVE,
+      },
+      orderBy: { joinedAt: "asc" },
+      select: {
+        studentId: true,
+        student: {
+          select: {
+            profile: { select: { displayName: true, studentNo: true } },
+          },
         },
-        orderBy: { joinedAt: "asc" },
-        select: {
-          studentId: true,
-          student: {
-            select: {
-              profile: { select: { displayName: true, studentNo: true } },
+      },
+    }),
+    prisma.studentCourseGradeState.findMany({
+      where: { gradebookId },
+      include: {
+        revisions: { orderBy: { revisionNumber: "desc" }, take: 1 },
+      },
+    }),
+    prisma.gradebookPublication.findMany({
+      where: { gradebookId },
+      orderBy: { versionNumber: "desc" },
+    }),
+    prisma.assignment.findMany({
+      where: {
+        classroomId: gradebook.classroomId,
+        deletedAt: null,
+        status: { not: "REVOKED" },
+      },
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        title: true,
+        status: true,
+        totalPoints: true,
+        publishedAt: true,
+        examSession: { select: { type: true, cancelledAt: true } },
+        category: true,
+        categoryNeedsReview: true,
+      },
+    }),
+    prisma.studentFinalGradeOverride.findMany({
+      where: { gradebookId },
+      select: {
+        studentId: true,
+        revisions: {
+          orderBy: { revisionNumber: "desc" },
+          take: 1,
+          select: { sourceType: true },
+        },
+      },
+    }),
+    gradebook.currentPublicationId
+      ? prisma.courseOutcomeAttainmentRun.findFirst({
+          where: {
+            gradebookId,
+            gradebookPublicationId: gradebook.currentPublicationId,
+          },
+          orderBy: { versionNumber: "desc" },
+          select: {
+            results: {
+              where: { meanScore: { not: null } },
+              select: { id: true },
+              take: 1,
             },
           },
-        },
-      }),
-      prisma.studentCourseGradeState.findMany({
-        where: { gradebookId },
-        include: {
-          revisions: { orderBy: { revisionNumber: "desc" }, take: 1 },
-        },
-      }),
-      prisma.gradebookPublication.findMany({
-        where: { gradebookId },
-        orderBy: { versionNumber: "desc" },
-      }),
-      prisma.assignment.findMany({
-        where: {
-          classroomId: gradebook.classroomId,
-          deletedAt: null,
-          status: { not: "REVOKED" },
-        },
-        orderBy: { createdAt: "desc" },
-        select: {
-          id: true,
-          title: true,
-          status: true,
-          totalPoints: true,
-          publishedAt: true,
-          examSession: { select: { type: true, cancelledAt: true } },
-          category: true,
-          categoryNeedsReview: true,
-        },
-      }),
-      prisma.studentFinalGradeOverride.findMany({
-        where: { gradebookId },
-        select: {
-          studentId: true,
-          revisions: {
-            orderBy: { revisionNumber: "desc" },
-            take: 1,
-            select: { sourceType: true },
-          },
-        },
-      }),
-    ]);
+        })
+      : null,
+  ]);
   const activeStudentIds = new Set(
     memberships.map(({ studentId }) => studentId),
   );
@@ -1550,6 +1573,7 @@ export async function getTeacherGradebookWorkspace(
       publications.find((item) => item.id === gradebook.currentPublicationId) ??
       null,
     publicationHistory: publications,
+    hasOutcomeAttainment: Boolean(attainment?.results.length),
   };
 }
 

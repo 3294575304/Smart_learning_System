@@ -16,8 +16,8 @@ export function buildSyllabusParseMessages(
 courseInfo={courseName:string|null,courseCode:string|null,description:string|null,credits:number|null,totalHours:number|null,theoryHours:number|null,practiceHours:number|null,courseCategory:string|null,courseNature:string|null,teachingLanguage:string|null,offeredTerm:string|null,applicableMajors:string|null,teachingCollege:string|null,sourceRefs:Ref[]}。其中 courseCategory 提取“课程类别”，courseNature 提取“课程性质”，applicableMajors 提取“适用专业”，teachingCollege 提取“授课学院”；表格中字段存在时不得遗漏。
 objectives=Objective[]，Objective={code:string,title:string,description:string,sourceRefs:Ref[]}；description 不允许 null，必须逐字保留原文中的完整课程目标，不得摘要、改写、合并、拆分或省略；title 使用原文目标编号或短标题（如“课程目标 1”），不得另行概括。
 chapters=Chapter[]，Chapter={code:string,title:string,description:string|null,suggestedHours:number|null,order:正整数,knowledgePoints:KnowledgePoint[],sourceRefs:Ref[]}。
-KnowledgePoint={code:string,name:string,description:string|null,importance:"CORE"|"NORMAL"|"EXTENDED",sourceRefs:Ref[]}。
-practiceItems=PracticeItem[]，PracticeItem={code:string,title:string,description:string|null,suggestedHours:number|null,relatedChapterCodes:string[],sourceRefs:Ref[]}；实验、实训或课程设计项目必须单独提取，不得混入理论章节。
+KnowledgePoint={code:string,name:string,description:string|null,importance:"CORE"|"NORMAL"|"EXTENDED",subtopics:Subtopic[],sourceRefs:Ref[]}，Subtopic={code:string,name:string,sourceRefs:Ref[]}。
+practiceItems=PracticeItem[]，PracticeItem={code:string,practiceType:string|null,title:string,description:string|null,suggestedHours:number|null,relatedChapterCodes:string[],sourceRefs:Ref[]}；实验、实训或课程设计项目必须单独提取，不得混入理论章节。practiceType 按项目所在行提取“实验类型”或“实践类型”列的原文（如“验证”），不要混入列标题的脚注标号；原文明示其他同义类型列时同样提取，未标明则填 null，不推断。
 prerequisites=Prerequisite[]，Prerequisite={fromKnowledgePointCode:string,toKnowledgePointCode:string,description:string|null,sourceRefs:Ref[]}。
 keyTopics 和 difficultTopics 均为 Topic[]，Topic={knowledgePointCode:string|null,name:string,description:string|null,sourceRefs:Ref[]}。
 assessments=Assessment[]，Assessment={code:string,name:string,type:string,weight:number|null,description:string|null,sourceRefs:Ref[]}。
@@ -30,7 +30,7 @@ warnings=string[]。Ref={page:正整数,verified:false}，仅在必要时增加 
 2. 课程目标的 description 是唯一禁止压缩的描述字段：复制对应目标正文的全部原文，保留原有语序、术语、编号和标点；不得使用“掌握……、理解……”等概括替换原文。即使目标较长也必须完整输出。
 3. courseInfo 的可用字段必须尽量完整提取。description 应具体保留原文中对课程定位、主要内容、教学任务、能力培养和先后课程关系的陈述，不得只返回“某课程基础信息”等空泛概括，最长 2000 字。
 4. 章节、实践项目、重点、难点、考核项目和资料的 description 保留能够区分内容范围与教学要求的具体原文要点，单项最长 300 字；不要在 warnings 或不同条目中机械重复大段原文。
-5. 章节和知识点按大纲实际层级提取。chapter 表示章/教学单元；knowledgePoints 必须解析到章标题的下一级具体小知识点（如大纲中的节、小节、条目、概念、语法结构、方法或技能点），不得把章标题、宽泛主题或整段“教学内容”原样当作唯一知识点。若原文在一个条目中并列多个可独立教学的概念，应拆成多个知识点；不要把单纯的教学要求措辞重复拆点。
+5. 章节和知识点按大纲实际层级提取。chapter 表示章/教学单元；下一级具体小知识点（如 1.1、1.2）是 knowledgePoints，更细的条目（如 1.2.1、1.2.2）按原文顺序放入所属 knowledgePoint 的 subtopics，每项保留原文编号、名称和来源，不得提升为同级知识点。无子条目时 subtopics 填 []。无编号时根据原文明确的层级提取，子条目无编号可用父知识点编码加顺序号。不要把章标题、宽泛主题或整段“教学内容”当作唯一知识点。
 6. KnowledgePoint.name 使用原文中的具体小知识点名称；description 具体记录其内容边界、操作要点或教学要求，原文有信息时不得留空。知识点按原文顺序输出，并使用 KP-章序-点序（如 KP-2-3）编码。
 7. 无法确定的课程字段和权重用 null；credits 只能在原文明确出现与“学分”字段直接对应的数值时填写，不得根据总学时推算，也不得把“总学时⁴”一类上标脚注编号当作学分；不得用 0 代替缺失学分；weight 使用百分数值，如 10% 输出 10。
 8. importance 只能是 CORE、NORMAL、EXTENDED。

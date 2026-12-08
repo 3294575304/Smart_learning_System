@@ -85,7 +85,10 @@ export function OutcomeAttainmentWorkspace({
           </button>
         </div>
       ) : null}
-      <section className="rounded-xl border bg-white p-5">
+      <section
+        id="generate-outcome-attainment"
+        className="scroll-mt-24 rounded-xl border bg-white p-5"
+      >
         <h2 className="font-semibold">生成正式达成度版本</h2>
         <p className="mt-1 text-sm text-gray-500">
           仅使用正式教学大纲课程目标、正式考核映射和正式成绩证据；重复输入幂等复用。

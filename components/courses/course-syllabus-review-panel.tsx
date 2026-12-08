@@ -2002,6 +2002,41 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                                       }
                                     />
                                   </label>
+                                  {point.subtopics?.length ? (
+                                    <ul className="space-y-2 border-l border-slate-200 pl-4">
+                                      {point.subtopics.map(
+                                        (subtopic, subtopicIndex) => (
+                                          <li
+                                            className="flex items-center gap-3 text-sm text-slate-600"
+                                            key={subtopicIndex}
+                                          >
+                                            <span className="shrink-0">
+                                              {subtopic.code}
+                                            </span>
+                                            <input
+                                              aria-label={`子知识点 ${subtopic.code} 名称`}
+                                              className={inputClass}
+                                              value={subtopic.name}
+                                              onChange={(event) =>
+                                                change((draft) => {
+                                                  const target =
+                                                    draft.chapters[chapterIndex]
+                                                      ?.knowledgePoints[
+                                                      pointIndex
+                                                    ]?.subtopics?.[
+                                                      subtopicIndex
+                                                    ];
+                                                  if (target)
+                                                    target.name =
+                                                      event.target.value;
+                                                })
+                                              }
+                                            />
+                                          </li>
+                                        ),
+                                      )}
+                                    </ul>
+                                  ) : null}
                                 </div>
                               ),
                             )}
@@ -2042,8 +2077,9 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
             </div>
             {structure.practiceItems.length ? (
               <div className="mt-4 overflow-hidden rounded-[10px] border border-slate-200/90">
-                <div className="hidden grid-cols-[130px_1fr_108px_180px_28px] gap-2.5 border-b border-slate-200/80 bg-slate-50/80 px-3.5 py-2.5 text-sm font-semibold text-slate-600 sm:grid">
+                <div className="hidden grid-cols-[112px_120px_minmax(0,1fr)_84px_144px_28px] gap-2.5 border-b border-slate-200/80 bg-slate-50/80 px-3.5 py-2.5 text-sm font-semibold text-slate-600 lg:grid">
                   <span>项目编码</span>
+                  <span>实践类型</span>
                   <span>实践项目名称</span>
                   <span>建议学时</span>
                   <span>关联章节编码</span>
@@ -2051,7 +2087,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                 <div className="divide-y divide-slate-100 bg-white">
                   {structure.practiceItems.map((item, index) => (
                     <div
-                      className="grid items-center gap-2.5 p-3.5 sm:grid-cols-[130px_1fr_108px_180px_28px]"
+                      className="grid items-center gap-2.5 p-3.5 lg:grid-cols-[112px_120px_minmax(0,1fr)_84px_144px_28px]"
                       key={item.code + "-" + index}
                     >
                       <input
@@ -2063,6 +2099,19 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                           change((draft) => {
                             draft.practiceItems[index]!.code =
                               event.target.value;
+                          })
+                        }
+                      />
+                      <input
+                        aria-label="实践类型"
+                        className={inputClass}
+                        maxLength={500}
+                        placeholder="实践类型"
+                        value={item.practiceType ?? ""}
+                        onChange={(event) =>
+                          change((draft) => {
+                            draft.practiceItems[index]!.practiceType =
+                              event.target.value || null;
                           })
                         }
                       />

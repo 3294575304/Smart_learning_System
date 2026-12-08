@@ -58,6 +58,11 @@ with tempfile.TemporaryDirectory(dir=root) as temp:
             raise AssertionError("Accepted unsafe template: " + name)
         except ValueError:
             pass
+no_attainment = Document()
+no_attainment.add_paragraph("图1 课程目标达成度与自评对比")
+no_attainment.add_paragraph("其他内容")
+assert custom.place_figures({}, {"word/document.xml": no_attainment._element}, {}) == 0
+assert [paragraph.text for paragraph in no_attainment.paragraphs] == ["其他内容"]
 print("custom template checks passed")
 
 # 图表必须按本次数据重绘：模板里的旧图（上一届的成品报告）不能留在报告里。

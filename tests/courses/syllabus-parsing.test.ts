@@ -272,6 +272,17 @@ test("2024 Python 固定样本验收结构覆盖目标原文、细粒度知识�
         name: "具体小知识点 " + (index + 1),
         description: "内容边界与教学要求 " + (index + 1),
         importance: "CORE" as const,
+        ...(index === 0
+          ? {
+              subtopics: [
+                {
+                  code: "1.1.1",
+                  name: "Python 语言的发展历史",
+                  sourceRefs: [{ page: 3, verified: false }],
+                },
+              ],
+            }
+          : {}),
         sourceRefs: [
           { page: Math.min(6, 3 + Math.floor(index / 3)), verified: false },
         ],
@@ -283,6 +294,7 @@ test("2024 Python 固定样本验收结构覆盖目标原文、细粒度知识�
   }));
   expected.practiceItems = Array.from({ length: 8 }, (_, index) => ({
     code: "EXP-" + (index + 1),
+    ...(index === 0 ? { practiceType: "验证" } : {}),
     title: "实验 " + (index + 1),
     description: null,
     suggestedHours: index < 4 ? 1 : 2,
@@ -332,6 +344,14 @@ test("2024 Python 固定样本验收结构覆盖目标原文、细粒度知识�
     objectiveTexts,
   );
   assert.equal(execution.output.chapters.length, 11);
+  assert.deepEqual(
+    execution.output.chapters[0]?.knowledgePoints.map((point) => point.code),
+    ["KP-1-1"],
+  );
+  assert.equal(
+    execution.output.chapters[0]?.knowledgePoints[0]?.subtopics?.[0]?.name,
+    "Python 语言的发展历史",
+  );
   assert.equal(
     execution.output.chapters.reduce(
       (sum, chapter) => sum + (chapter.suggestedHours ?? 0),
@@ -340,6 +360,8 @@ test("2024 Python 固定样本验收结构覆盖目标原文、细粒度知识�
     20,
   );
   assert.equal(execution.output.practiceItems.length, 8);
+  assert.equal(execution.output.practiceItems[0]?.practiceType, "验证");
+  assert.equal(execution.output.practiceItems[1]?.practiceType, undefined);
   assert.equal(
     execution.output.practiceItems.reduce(
       (sum, item) => sum + (item.suggestedHours ?? 0),

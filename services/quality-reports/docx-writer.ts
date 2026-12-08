@@ -92,6 +92,15 @@ export async function buildQualityReportDocx(
       narrative,
       source.outcomes,
     );
+    const calculatedCodes = new Set(
+      statistics.outcomes
+        .filter(
+          (outcome) =>
+            outcome.attainmentIndex !== null ||
+            outcome.computedAttainmentIndex !== null,
+        )
+        .map((outcome) => outcome.code),
+    );
     const ownerId =
       typeof source.sourceReference.ownerId === "string"
         ? source.sourceReference.ownerId
@@ -123,6 +132,7 @@ export async function buildQualityReportDocx(
       passRate: percent(statistics.passRate),
       excellentRate: percent(statistics.excellentRate),
       ...normalized,
+      outcomeAnalysis: calculatedCodes.size ? normalized.outcomeAnalysis : "",
       gradeComposition: narrative.gradeComposition,
       gradeDistribution: statistics.distribution
         .map(
@@ -130,12 +140,14 @@ export async function buildQualityReportDocx(
         )
         .join("\n"),
       outcomeSummary: statistics.outcomes
+        .filter((item) => calculatedCodes.has(item.code))
         .map(
           (item) =>
-            `${item.code} ${item.title}：${item.attainmentIndex === null ? "暂无数据" : item.attainmentIndex.toFixed(4)}`,
+            `${item.code} ${item.title}：${(item.attainmentIndex ?? item.computedAttainmentIndex)?.toFixed(4)}`,
         )
         .join("\n"),
       outcomeDetails: normalized.outcomeDetails
+        .filter((item) => calculatedCodes.has(item.code))
         .map((item) => `${item.code}：${item.analysis}`)
         .join("\n"),
       objectiveLabels: statistics.outcomes.map(
@@ -190,13 +202,13 @@ export async function buildQualityReportDocx(
         componentMaximums,
         average:
           outcome.weightedAverage === null
-            ? "—"
+            ? ""
             : outcome.weightedAverage.toFixed(2),
         total:
           outcome.weightedMaximum === null
-            ? "—"
+            ? ""
             : outcome.weightedMaximum.toFixed(2),
-        attainment: attainment === null ? "—" : attainment.toFixed(2),
+        attainment: attainment === null ? "" : attainment.toFixed(2),
       };
     });
     return runTemplateTool(template, {
@@ -219,7 +231,7 @@ export async function buildQualityReportDocx(
       },
       outcomeAnalysis: normalized.outcomeDetails.map((item, index) => ({
         code: displayNumber(item.code, index),
-        analysis: item.analysis,
+        analysis: calculatedCodes.has(item.code) ? item.analysis : "",
       })),
       // 模板里的图是上一届的旧图，必须按本次数据重画；这里只给数据，
       // 图位识别与尺寸沿用模板由 custom-template.py 处理。

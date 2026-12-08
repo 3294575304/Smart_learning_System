@@ -125,6 +125,31 @@ test("报告复算复用正式逐人免修规则，达成度与正式75分均值
   assert.equal(result.outcomes[0]?.weightedMaximum, 100);
 });
 
+test("平台报告缺少正式达成度时保留成绩统计，目标计算结果留空", () => {
+  const result = calculateQualityReportStatistics({
+    ...source,
+    sourceType: "PLATFORM",
+    components: [{ code: "a", name: "项目A", weight: 1 }],
+    students: [
+      { ...source.students[0]!, componentScores: { a: 80 }, totalScore: 80 },
+    ],
+    outcomes: [
+      {
+        code: "O1",
+        title: "目标一",
+        threshold: 0.6,
+        attainmentIndex: null,
+        participantCount: 0,
+        componentAllocations: [{ componentCode: "a", allocationRate: 1 }],
+      },
+    ],
+  });
+  assert.equal(result.mean, 80);
+  assert.equal(result.outcomes[0]?.computedAttainmentIndex, null);
+  assert.equal(result.outcomes[0]?.weightedAverage, null);
+  assert.equal(result.outcomes[0]?.weightedMaximum, null);
+});
+
 test("成绩构成保留正式大纲考核名称和实际权重，不替换为固定平台文案", () => {
   assert.equal(
     buildGradeComposition([

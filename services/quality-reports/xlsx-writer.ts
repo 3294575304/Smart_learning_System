@@ -36,6 +36,14 @@ interface Cell {
   style?: number;
 }
 
+interface Sheet {
+  name: string;
+  rows: Cell[][];
+  widths: number[];
+  headerRows?: number;
+  merges?: string[];
+}
+
 function cellXml(cell: Cell, row: number, column: number): string {
   const ref = `${columnName(column)}${row}`;
   const style = cell.style ?? (row === 1 ? 1 : 2);
@@ -57,11 +65,13 @@ function worksheetXml(
   rows: Cell[][],
   widths: number[],
   identityColumns: boolean,
+  headerRows = 1,
+  merges: string[] = [],
 ): string {
   const body = rows
     .map((values, index) => {
       const height =
-        index === 0
+        index < headerRows
           ? 36
           : Math.max(
               26,
@@ -85,7 +95,7 @@ function worksheetXml(
             );
       return `<row r="${index + 1}" ht="${height}" customHeight="1">${values
         .map((cell, column) => {
-          const style = cell.style ?? (index === 0 ? 1 : 2);
+          const style = cell.style ?? (index < headerRows ? 1 : 2);
           const stripeStyle =
             index > 0 && index % 2 === 0
               ? (({ 2: 5, 3: 6, 4: 7 } as Record<number, number>)[style] ??
@@ -100,7 +110,10 @@ function worksheetXml(
     Math.max(0, ...rows.map((row) => row.length - 1)),
   );
   const lastRow = Math.max(1, rows.length);
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:${maxColumn}${lastRow}"/><sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane ${identityColumns ? 'xSplit="2" ySplit="1" topLeftCell="C2" activePane="bottomRight"' : 'ySplit="1" topLeftCell="A2" activePane="bottomLeft"'} state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="26"/><cols>${widths.map((width, index) => `<col min="${index + 1}" max="${index + 1}" width="${width}" customWidth="1"/>`).join("")}</cols><sheetData>${body}</sheetData>${identityColumns ? `<autoFilter ref="A1:${maxColumn}${lastRow}"/>` : ""}<printOptions horizontalCentered="1"/><pageMargins left="0.25" right="0.25" top="0.5" bottom="0.5" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>&amp;L&amp;A&amp;R第 &amp;P 页 / 共 &amp;N 页</oddFooter></headerFooter></worksheet>`;
+  const pane = identityColumns
+    ? `xSplit="2" ySplit="${headerRows}" topLeftCell="C${headerRows + 1}" activePane="bottomRight"`
+    : `ySplit="${headerRows}" topLeftCell="A${headerRows + 1}" activePane="bottomLeft"`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:${maxColumn}${lastRow}"/><sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane ${pane} state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="26"/><cols>${widths.map((width, index) => `<col min="${index + 1}" max="${index + 1}" width="${width}" customWidth="1"/>`).join("")}</cols><sheetData>${body}</sheetData>${identityColumns && headerRows === 1 ? `<autoFilter ref="A1:${maxColumn}${lastRow}"/>` : ""}${merges.length ? `<mergeCells count="${merges.length}">${merges.map((ref) => `<mergeCell ref="${ref}"/>`).join("")}</mergeCells>` : ""}<printOptions horizontalCentered="1"/><pageMargins left="0.25" right="0.25" top="0.5" bottom="0.5" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>&amp;L&amp;A&amp;R第 &amp;P 页 / 共 &amp;N 页</oddFooter></headerFooter></worksheet>`;
 }
 
 interface ZipEntry {
@@ -165,6 +178,7 @@ function safeSheetName(name: string, used: Set<string>): string {
 
 export function buildQualityReportWorkbook(
   source: QualityReportSourceSnapshot,
+  { includeAttainment = false } = {},
 ): Buffer {
   const used = new Set<string>(["总评", "导出说明"]);
   const statusNames: Record<string, string> = {
@@ -183,6 +197,86 @@ export function buildQualityReportWorkbook(
     component,
     name: safeSheetName(component.name, used),
   }));
+  const outcomes = includeAttainment
+    ? source.outcomes.map((outcome) => {
+        const allocations = new Map(
+          outcome.componentAllocations?.map((item) => [
+            item.componentCode,
+            item.allocationRate,
+          ]),
+        );
+        const maximum = source.components.reduce(
+          (sum, component) =>
+            sum +
+            100 * component.weight * (allocations.get(component.code) ?? 0),
+          0,
+        );
+        return { ...outcome, maximum };
+      })
+    : [];
+  const headerRows = outcomes.length ? 2 : 1;
+  const outcomeStart = source.components.length + 3;
+  const outcomeCells = (index: number | null, maximum: number): Cell[] => [
+    {
+      value: index === null || maximum <= 0 ? null : index * maximum,
+      style: 3,
+    },
+    { value: index, style: 3 },
+  ];
+  const calculationReference = (
+    student: QualityReportSourceSnapshot["students"][number],
+    excelRow: number,
+  ): Cell[] => {
+    const included = source.components.flatMap((component, componentIndex) => {
+      if (
+        component.weight === 0 ||
+        student.componentStatuses?.[component.code] === "EXEMPT"
+      )
+        return [];
+      return [
+        { component, ref: `${columnName(componentIndex + 2)}${excelRow}` },
+      ];
+    });
+    const denominator = included.reduce(
+      (sum, item) => sum + item.component.weight,
+      0,
+    );
+    const complete = included.every(
+      ({ component }) => student.componentScores[component.code] != null,
+    );
+    const computed =
+      complete && denominator > 0
+        ? Number(
+            (
+              included.reduce(
+                (sum, { component }) =>
+                  sum +
+                  (student.componentScores[component.code] ?? 0) *
+                    component.weight,
+                0,
+              ) / denominator
+            ).toFixed(2),
+          )
+        : null;
+    const formula =
+      denominator > 0
+        ? `IF(COUNT(${included.map(({ ref }) => ref).join(",")})=${included.length},ROUND((${included.map(({ component, ref }) => `${ref}*${component.weight}`).join("+")})/${Number(denominator.toFixed(8))},2),"")`
+        : undefined;
+    const overridden =
+      student.totalScoreOverridden ||
+      (student.totalScore !== null &&
+        (computed === null || Math.abs(student.totalScore - computed) > 0.005));
+    return [
+      { value: computed, formula, style: 3 },
+      {
+        value: overridden
+          ? "采用已确认总评"
+          : student.status === "SCORED"
+            ? "按考核方案计算"
+            : "特殊状态或成绩未齐",
+      },
+    ];
+  };
   const totalRows: Cell[][] = [
     [
       "学号",
@@ -191,60 +285,33 @@ export function buildQualityReportWorkbook(
         (item) => `${item.name}（${Number((item.weight * 100).toFixed(4))}%）`,
       ),
       "总评成绩",
+      ...outcomes.flatMap(({ code }) => [
+        `课程目标 ${code.replace(/^OBJ-/iu, "")}`,
+        "",
+      ]),
       "特殊状态",
-      "加权计算参考",
-      "总评说明",
+      ...(includeAttainment ? [] : ["加权计算参考", "总评说明"]),
     ].map((value) => ({ value })),
+    ...(outcomes.length
+      ? [
+          [
+            ...Array.from({ length: outcomeStart }, () => ({ value: "" })),
+            ...outcomes.flatMap(() => [
+              { value: "加权得分" },
+              { value: "达成度" },
+            ]),
+            { value: "" },
+          ],
+        ]
+      : []),
     ...source.students.map((student, index) => {
-      const excelRow = index + 2;
-      const included = source.components.flatMap(
-        (component, componentIndex) => {
-          if (
-            component.weight === 0 ||
-            student.componentStatuses?.[component.code] === "EXEMPT"
-          )
-            return [];
-          return [
-            { component, ref: `${columnName(componentIndex + 2)}${excelRow}` },
-          ];
-        },
-      );
-      const denominator = included.reduce(
-        (sum, item) => sum + item.component.weight,
-        0,
-      );
-      const complete = included.every(
-        ({ component }) => student.componentScores[component.code] != null,
-      );
-      const computed =
-        complete && denominator > 0
-          ? Number(
-              (
-                included.reduce(
-                  (sum, { component }) =>
-                    sum +
-                    (student.componentScores[component.code] ?? 0) *
-                      component.weight,
-                  0,
-                ) / denominator
-              ).toFixed(2),
-            )
-          : null;
-      const formula =
-        denominator > 0
-          ? `IF(COUNT(${included.map(({ ref }) => ref).join(",")})=${included.length},ROUND((${included.map(({ component, ref }) => `${ref}*${component.weight}`).join("+")})/${Number(denominator.toFixed(8))},2),"")`
-          : undefined;
-      const overridden =
-        student.totalScoreOverridden ||
-        (student.totalScore !== null &&
-          (computed === null ||
-            Math.abs(student.totalScore - computed) > 0.005));
+      const componentRow = index + 2;
       return [
         { value: student.studentNo, style: 2 },
         { value: student.displayName },
         ...componentSheets.map(({ component, name }) => ({
           value: student.componentScores[component.code] ?? null,
-          formula: `IF('${name.replace(/'/gu, "''")}'!C${excelRow}="","",'${name.replace(/'/gu, "''")}'!C${excelRow})`,
+          formula: `IF('${name.replace(/'/gu, "''")}'!C${componentRow}="","",'${name.replace(/'/gu, "''")}'!C${componentRow})`,
           style: 3,
         })),
         // 正式总评是已确认结果，Excel 重算只能更新参考列，不能改写发布成绩。
@@ -252,18 +319,49 @@ export function buildQualityReportWorkbook(
           value: student.status === "SCORED" ? student.totalScore : null,
           style: 4,
         },
+        ...outcomes.flatMap((outcome) => {
+          const score = outcome.studentScoresById?.[student.studentId ?? ""];
+          return outcomeCells(
+            score === undefined ? null : score / 100,
+            outcome.maximum,
+          );
+        }),
         { value: statusNames[student.status] ?? "其他" },
-        { value: computed, formula, style: 3 },
-        {
-          value: overridden
-            ? "采用已确认总评"
-            : student.status === "SCORED"
-              ? "按考核方案计算"
-              : "特殊状态或成绩未齐",
-        },
+        ...(includeAttainment
+          ? []
+          : calculationReference(student, componentRow)),
       ];
     }),
   ];
+  if (outcomes.length) {
+    const average = (scores: Array<number | null | undefined>): Cell => {
+      const values = scores.filter((score): score is number => score != null);
+      return {
+        value: values.length
+          ? values.reduce((sum, score) => sum + score, 0) / values.length
+          : null,
+        style: 3,
+      };
+    };
+    totalRows.push([
+      { value: "平均分" },
+      { value: null },
+      ...source.components.map(({ code }) =>
+        average(
+          source.students.map(({ componentScores }) => componentScores[code]),
+        ),
+      ),
+      average(
+        source.students.map(({ status, totalScore }) =>
+          status === "SCORED" ? totalScore : null,
+        ),
+      ),
+      ...outcomes.flatMap((outcome) =>
+        outcomeCells(outcome.attainmentIndex, outcome.maximum),
+      ),
+      { value: null, style: 6 },
+    ]);
+  }
   const nameWidth = Math.min(
     32,
     Math.max(
@@ -273,10 +371,15 @@ export function buildQualityReportWorkbook(
       ),
     ),
   );
-  const sheets = [
+  const sheets: Sheet[] = [
     {
       name: "总评",
       rows: totalRows,
+      headerRows,
+      merges: outcomes.map((_, index) => {
+        const column = outcomeStart + index * 2;
+        return `${columnName(column)}1:${columnName(column + 1)}1`;
+      }),
       widths: [
         22,
         nameWidth,
@@ -284,9 +387,9 @@ export function buildQualityReportWorkbook(
           Math.min(32, Math.max(18, displayWidth(item.name) + 10)),
         ),
         16,
+        ...outcomes.flatMap(() => [15, 15]),
         16,
-        20,
-        28,
+        ...(includeAttainment ? [] : [20, 28]),
       ],
     },
     ...componentSheets.map(({ component, name }) => ({
@@ -339,12 +442,22 @@ export function buildQualityReportWorkbook(
         ["学生人数", source.students.length],
         [
           "总评口径",
-          "总评成绩保留已确认结果；加权计算参考随分项调整重算，不覆盖正式成绩。",
+          includeAttainment
+            ? "总评成绩取自已发布的正式成绩。"
+            : "总评成绩保留已确认结果；加权计算参考随分项调整重算，不覆盖正式成绩。",
         ],
         [
           "缺失与免修",
           "未录入成绩留空；免修分项按考核方案排除并重新分配其余权重。",
         ],
+        ...(outcomes.length
+          ? [
+              [
+                "达成度口径",
+                "达成度取当前正式成绩版本对应的计算结果，加权得分为达成度乘以该目标的加权满分。没有结果时留空。",
+              ],
+            ]
+          : []),
         ...source.components.map((component) => [
           component.name,
           `${Number((component.weight * 100).toFixed(4))}%`,
@@ -369,7 +482,7 @@ export function buildQualityReportWorkbook(
     {
       name: "xl/workbook.xml",
       data: Buffer.from(
-        `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((sheet, index) => `<sheet name="${xml(sheet.name)}" sheetId="${index + 1}" r:id="rId${index + 1}"/>`).join("")}</sheets><definedNames>${sheets.map((sheet, index) => `<definedName name="_xlnm.Print_Titles" localSheetId="${index}">'${xml(sheet.name.replace(/'/gu, "''"))}'!$1:$1</definedName>`).join("")}</definedNames><calcPr calcId="191029" fullCalcOnLoad="1" forceFullCalc="1"/></workbook>`,
+        `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((sheet, index) => `<sheet name="${xml(sheet.name)}" sheetId="${index + 1}" r:id="rId${index + 1}"/>`).join("")}</sheets><definedNames>${sheets.map((sheet, index) => `<definedName name="_xlnm.Print_Titles" localSheetId="${index}">'${xml(sheet.name.replace(/'/gu, "''"))}'!$1:$${sheet.headerRows ?? 1}</definedName>`).join("")}</definedNames><calcPr calcId="191029" fullCalcOnLoad="1" forceFullCalc="1"/></workbook>`,
       ),
     },
     {
@@ -387,7 +500,13 @@ export function buildQualityReportWorkbook(
     ...sheets.map((sheet, index) => ({
       name: `xl/worksheets/sheet${index + 1}.xml`,
       data: Buffer.from(
-        worksheetXml(sheet.rows, sheet.widths, sheet.name !== "导出说明"),
+        worksheetXml(
+          sheet.rows,
+          sheet.widths,
+          sheet.name !== "导出说明",
+          sheet.headerRows,
+          sheet.merges,
+        ),
       ),
     })),
   ];

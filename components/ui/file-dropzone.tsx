@@ -141,7 +141,11 @@ export function FileDropzone({
                 </p>
               ) : null}
               {selectedSummary ? (
-                <p className="mt-1 truncate text-xs font-medium text-sky-800">
+                <p
+                  className="mt-1 truncate text-xs font-medium text-sky-800"
+                  data-file-selection-summary
+                  role="status"
+                >
                   已选择：{selectedSummary}
                 </p>
               ) : null}

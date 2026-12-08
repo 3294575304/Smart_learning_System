@@ -1,23 +1,28 @@
 "use client";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { CourseFeatureGuide } from "@/components/courses/course-feature-guide";
+import {
+  GradeImportPreviewTable,
+  type GradeImportPreviewRow,
+} from "@/components/courses/grade-import-preview-table";
 import { FieldRequirement } from "@/components/ui/field-requirement";
 import {
   ASSIGNMENT_CATEGORY_LABELS,
   type AssignmentCategoryValue,
 } from "@/services/assignments/category";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import Link from "next/link";
 import { FileDropzone } from "@/components/ui/file-dropzone";
 import { TemplateFormatHint } from "@/components/ui/template-format-hint";
-import {
-  ArrowUpRight,
-  ChevronDown,
-  Download,
-  RefreshCw,
-  Send,
-} from "lucide-react";
+import { ChevronDown, Download, RefreshCw, Send, Target } from "lucide-react";
 import { correctGradeEntrySchema } from "@/services/gradebook/schemas";
 
 type Revision = {
@@ -80,6 +85,7 @@ type Workspace = {
     legacyBindingWarning: boolean;
   }>;
   currentPublication: { versionNumber: number; publishedAt: string } | null;
+  hasOutcomeAttainment: boolean;
 };
 type SourceGroupId =
   "regular" | "courseAssignment" | "courseExperiment" | "midterm" | "final";
@@ -189,7 +195,11 @@ export function GradebookWorkspace({
   });
   const [openMultiSourceGroup, setOpenMultiSourceGroup] =
     useState<MultiSourceGroupId | null>(null);
+  const multiSourceTrigger = useRef<HTMLButtonElement>(null);
+  const multiSourcePopover = useRef<HTMLDivElement>(null);
   const [fileInputVersion, setFileInputVersion] = useState(0);
+  const [exportWithoutAttainmentOpen, setExportWithoutAttainmentOpen] =
+    useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<{
     id: string;
@@ -203,12 +213,7 @@ export function GradebookWorkspace({
     }>;
     validRows: number;
     invalidRows: number;
-    rows: Array<{
-      rowNumber: number;
-      studentNo: string;
-      previewStatus: string;
-      errorDetail?: { message?: string };
-    }>;
+    rows: GradeImportPreviewRow[];
   } | null>(null);
 
   const load = useCallback(async () => {
@@ -237,8 +242,31 @@ export function GradebookWorkspace({
     });
     return () => window.cancelAnimationFrame(frame);
   }, [error]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!openMultiSourceGroup) return;
+    const trigger = multiSourceTrigger.current;
+    const panel = multiSourcePopover.current;
+    if (!trigger || !panel) return;
+    panel.showPopover?.();
+    const position = () => {
+      const anchor = trigger.getBoundingClientRect();
+      const width = Math.min(anchor.width, window.innerWidth - 16);
+      panel.style.width = `${width}px`;
+      const below = window.innerHeight - anchor.bottom - 12;
+      const above = anchor.top - 12;
+      const preferredHeight = Math.min(256, panel.scrollHeight + 2);
+      const opensAbove = below < preferredHeight && above > below;
+      const height = Math.max(
+        0,
+        Math.min(preferredHeight, opensAbove ? above : below),
+      );
+      Object.assign(panel.style, {
+        left: `${Math.max(8, Math.min(anchor.left, window.innerWidth - width - 8))}px`,
+        top: `${opensAbove ? anchor.top - height - 4 : anchor.bottom + 4}px`,
+        maxHeight: `${height}px`,
+      });
+    };
+    position();
     const closeWhenClickingOutside = (event: PointerEvent) => {
       if (
         event.target instanceof Element &&
@@ -247,9 +275,23 @@ export function GradebookWorkspace({
         return;
       setOpenMultiSourceGroup(null);
     };
+    const closeWithEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      setOpenMultiSourceGroup(null);
+      trigger.focus();
+    };
     document.addEventListener("pointerdown", closeWhenClickingOutside);
-    return () =>
+    document.addEventListener("keydown", closeWithEscape);
+    window.addEventListener("resize", position);
+    window.addEventListener("scroll", position, true);
+    return () => {
+      panel.hidePopover?.();
       document.removeEventListener("pointerdown", closeWhenClickingOutside);
+      document.removeEventListener("keydown", closeWithEscape);
+      window.removeEventListener("resize", position);
+      window.removeEventListener("scroll", position, true);
+    };
   }, [openMultiSourceGroup]);
 
   const platformComponents = useMemo(
@@ -613,6 +655,8 @@ export function GradebookWorkspace({
   );
   const statusLabel = (value: string) =>
     statusOptions.find(([status]) => status === value)?.[1] ?? "其他";
+  const attainmentHref = `/teacher/courses/${courseId}/gradebook/${gradebookId}/outcome-attainment#generate-outcome-attainment`;
+  const exportHref = `/api/teacher/gradebooks/${gradebookId}/export`;
   if (!data)
     return (
       <div className="rounded-xl border bg-white p-6">
@@ -874,13 +918,6 @@ export function GradebookWorkspace({
                 ? `已发布 v${data.currentPublication.versionNumber}`
                 : "待发布"}
             </span>
-            <Link
-              className="inline-flex items-center gap-2 rounded-lg border bg-white px-4 py-2.5 text-sm text-sky-700"
-              href={`/teacher/courses/${courseId}/gradebook/${gradebookId}/outcome-attainment`}
-            >
-              课程目标达成度
-              <ArrowUpRight size={16} />
-            </Link>
           </div>
         </div>
         <div className="mt-5 flex flex-wrap items-center gap-2 border-t pt-4">
@@ -903,10 +940,22 @@ export function GradebookWorkspace({
             <Send size={16} />
             {busy ? "正在处理…" : "发布正式成绩"}
           </button>
+          <Link
+            className="inline-flex items-center gap-2 rounded-lg border border-sky-200 bg-white px-4 py-2.5 text-sm font-medium text-sky-700 hover:bg-sky-50"
+            href={attainmentHref}
+          >
+            <Target size={16} aria-hidden="true" />
+            课程目标达成度
+          </Link>
           {data.currentPublication ? (
             <a
               className="inline-flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-4 py-2.5 text-sm font-medium text-sky-700"
-              href={`/api/teacher/gradebooks/${gradebookId}/export`}
+              href={exportHref}
+              onClick={(event) => {
+                if (data.hasOutcomeAttainment) return;
+                event.preventDefault();
+                setExportWithoutAttainmentOpen(true);
+              }}
             >
               <Download size={16} />
               导出完整成绩单
@@ -940,7 +989,7 @@ export function GradebookWorkspace({
                 setError(null);
                 setMessage(null);
               }}
-              className="inline-flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm font-medium text-sky-700 disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-lg border border-sky-700 bg-sky-700 px-3 py-2 text-sm font-medium text-white enabled:hover:bg-sky-800 disabled:opacity-50"
             >
               <RefreshCw size={16} className={busy ? "animate-spin" : ""} />
               同步与导入
@@ -1039,10 +1088,10 @@ export function GradebookWorkspace({
               <tbody>
                 {visibleStudents.map((student) => (
                   <tr
-                    className="border-b border-slate-100 hover:bg-slate-50/70"
+                    className="border-b border-slate-100 even:bg-slate-50/60 hover:bg-slate-50/70"
                     key={student.id}
                   >
-                    <td className="sticky left-0 z-10 border-r border-slate-200 bg-white px-3 py-2.5 text-xs">
+                    <td className="sticky left-0 z-10 border-r border-slate-200 bg-inherit px-3 py-2.5 text-xs">
                       <span className="font-semibold text-slate-900">
                         {student.studentNo ?? "—"}
                       </span>
@@ -1250,13 +1299,14 @@ export function GradebookWorkspace({
                           }
                           disabled={busy || group.items.length === 0}
                           className="flex w-full items-center justify-between rounded-md border px-3 py-2 text-left text-sm disabled:opacity-50"
-                          onClick={() =>
+                          onClick={(event) => {
+                            multiSourceTrigger.current = event.currentTarget;
                             setOpenMultiSourceGroup((current) =>
                               current === multiSourceGroupId
                                 ? null
                                 : multiSourceGroupId,
-                            )
-                          }
+                            );
+                          }}
                         >
                           <span>
                             {selection.length > 0
@@ -1270,9 +1320,11 @@ export function GradebookWorkspace({
                         {openMultiSourceGroup === multiSourceGroupId &&
                         group.items.length > 0 ? (
                           <div
+                            ref={multiSourcePopover}
+                            popover="manual"
                             role="group"
                             aria-label={group.label}
-                            className="absolute z-30 mt-1 max-h-64 w-full overflow-auto rounded-md border border-slate-200 bg-white p-2 shadow-lg"
+                            className="fixed inset-auto z-30 m-0 overflow-auto rounded-md border border-slate-200 bg-white p-2 shadow-lg"
                           >
                             <label className="flex cursor-pointer items-center gap-2 rounded px-2 py-2 font-medium text-slate-700 hover:bg-sky-50">
                               <input
@@ -1420,6 +1472,7 @@ export function GradebookWorkspace({
                 accept=".xls,.xlsx"
                 ariaLabel="选择外部成绩文件"
                 buttonLabel="选择成绩表"
+                className="data-[file-selected]:border-solid data-[file-selected]:border-sky-500 data-[file-selected]:bg-sky-50 [&_[data-file-selection-summary]]:mt-2 [&_[data-file-selection-summary]]:inline-block [&_[data-file-selection-summary]]:max-w-full [&_[data-file-selection-summary]]:rounded-md [&_[data-file-selection-summary]]:bg-sky-100 [&_[data-file-selection-summary]]:px-2.5 [&_[data-file-selection-summary]]:py-1 [&_[data-file-selection-summary]]:text-sm [&_[data-file-selection-summary]]:font-semibold"
                 compact
                 description="支持系统模板及常见外部成绩表。外部表按学号、姓名匹配学生，导入“总评成绩”列；超过 4 位的小数按台账精度四舍五入到 4 位，汇总表内的五类分项成绩也会导入。"
                 disabled={busy}
@@ -1433,7 +1486,7 @@ export function GradebookWorkspace({
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   disabled={busy || !file}
-                  className="rounded-[8px] border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                  className="rounded-[8px] border border-sky-700 bg-sky-700 px-3.5 py-2 text-sm font-medium text-white enabled:hover:bg-sky-800 disabled:opacity-50"
                   onClick={() => void upload()}
                   type="button"
                 >
@@ -1453,7 +1506,10 @@ export function GradebookWorkspace({
               </TemplateFormatHint>
             </div>
             {preview ? (
-              <div className="mt-4 rounded-lg bg-sky-50/70 p-4 text-sm">
+              <div className="mt-4 rounded-lg border border-sky-300 bg-sky-50 p-4 text-sm">
+                <p className="mb-1 font-semibold text-sky-900" role="status">
+                  成绩预览已生成
+                </p>
                 <p>
                   读取「{preview.sourceSheetName}」的「{preview.scoreHeader}
                   」。有效 {preview.validRows} 行，错误 {preview.invalidRows}{" "}
@@ -1477,15 +1533,10 @@ export function GradebookWorkspace({
                       .join("、")}
                   </p>
                 ))}
-                {preview.rows
-                  .filter((row) => row.previewStatus !== "VALID")
-                  .slice(0, 20)
-                  .map((row) => (
-                    <p className="mt-1 text-red-700" key={row.rowNumber}>
-                      第 {row.rowNumber} 行（{row.studentNo || "无学号"}）：
-                      {row.errorDetail?.message ?? row.previewStatus}
-                    </p>
-                  ))}
+                <GradeImportPreviewTable
+                  rows={preview.rows}
+                  statusLabel={statusLabel}
+                />
                 <button
                   disabled={
                     busy ||
@@ -1504,6 +1555,27 @@ export function GradebookWorkspace({
           </section>
         ) : null}
       </dialog>
+      <ConfirmDialog
+        open={exportWithoutAttainmentOpen}
+        title="当前正式成绩暂无课程目标达成度"
+        tone="warning"
+        busy={false}
+        confirmLabel="继续导出"
+        cancelLabel="取消"
+        onCancel={() => setExportWithoutAttainmentOpen(false)}
+        onConfirm={() => {
+          setExportWithoutAttainmentOpen(false);
+          window.location.assign(exportHref);
+        }}
+      >
+        <p>可以继续导出成绩单。目标加权得分和达成度将留空。</p>
+        <Link
+          className="mt-2 inline-block font-medium text-sky-700 underline"
+          href={attainmentHref}
+        >
+          前往生成课程目标达成度
+        </Link>
+      </ConfirmDialog>
       <ConfirmDialog
         open={platformConfirmOpen}
         title="确认切换至平台数据"

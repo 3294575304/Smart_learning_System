@@ -169,8 +169,28 @@ export function parseUploadedGradeWorkbook(
     throw new QualityReportOperationError(
       "多个考核项目匹配到了同一成绩列，请使用名称明确的正式成绩工作簿。",
     );
+  const subheader = sheet.rows[1];
+  const totalSheetWithAttainment =
+    sheet.name === "总评" &&
+    Boolean(
+      subheader?.cells.some(
+        (cell) =>
+          cell.value === "加权得分" &&
+          header[cell.columnIndex]?.startsWith("课程目标 ") &&
+          subheader.cells.some(
+            (next) =>
+              next.columnIndex === cell.columnIndex + 1 &&
+              next.value === "达成度",
+          ),
+      ),
+    );
   const rows = sheet.rows
-    .slice(1)
+    .slice(totalSheetWithAttainment ? 2 : 1)
+    .filter((row, index, data) => {
+      if (!totalSheetWithAttainment || index !== data.length - 1) return true;
+      const values = parsedRowValues(row);
+      return values[studentNoIndex] !== "平均分" || Boolean(values[nameIndex]);
+    })
     .filter((row) => row.cells.some((cell) => cell.value.trim()));
   if (rows.length === 0 || rows.length > QUALITY_REPORT_MAX_ROWS)
     throw new QualityReportOperationError(

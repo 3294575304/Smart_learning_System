@@ -71,3 +71,5 @@ __pycache__/
 # Local deployment packaging artifacts (regenerate on demand, never commit)
 /deploy-package-*.zip
 /deploy-package-*.tar.gz
+
+/Smart_learning_sys.zip
