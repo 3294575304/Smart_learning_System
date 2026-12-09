@@ -36,7 +36,7 @@ function component(
   };
 }
 
-test("总评使用 Decimal、四位中间精度和两位四舍五入", () => {
+test("总评使用 Decimal，分项向上取整后按权重计算", () => {
   const result = calculateCourseGrade(
     [
       { ...component(GradeValueStatus.SCORED, 33.335, 40), componentId: "c1" },
@@ -45,7 +45,24 @@ test("总评使用 Decimal、四位中间精度和两位四舍五入", () => {
     null,
   );
   assert.equal(result.status, CourseGradeCalculationStatus.COMPLETE);
-  assert.equal(result.calculatedScore?.toFixed(2), "53.33");
+  assert.equal(result.calculatedScore?.toFixed(2), "53.80");
+});
+
+test("台账显示的整数分项与总评计算口径一致", () => {
+  const result = calculateCourseGrade(
+    [
+      [100, 10],
+      [96.25, 5],
+      [79, 5],
+      [100, 20],
+      [90, 60],
+    ].map(([score, weight]) =>
+      component(GradeValueStatus.SCORED, score, weight),
+    ),
+    null,
+  );
+  assert.equal(result.calculatedScore?.toFixed(2), "92.80");
+  assert.equal(result.componentResults[1]?.score, "96.2500");
 });
 
 test("课堂互动加分先计入平时分，再按权重计算总评", () => {

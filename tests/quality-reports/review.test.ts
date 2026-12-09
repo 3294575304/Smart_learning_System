@@ -40,7 +40,7 @@ test("DOCX 生成器固定校验模板并保留外部审核签字区", async () 
     generator,
     /The template's review opinions, signatures and dates are intentionally untouched/u,
   );
-  assert.doesNotMatch(generator, /grade-distribution\.png/u);
+  assert.match(generator, /grade-distribution\.png/u);
   assert.match(generator, /outcome-summary\.png/u);
   assert.match(generator, /studentScores/u);
   assert.match(generator, /加权平均分\\nA/u);

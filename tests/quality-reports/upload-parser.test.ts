@@ -5,6 +5,7 @@ import { inflateRawSync } from "node:zlib";
 import { buildQualityReportWorkbook } from "@/services/quality-reports/xlsx-writer";
 import { readExternalGradeWorkbook } from "@/services/gradebook/external-grade-workbook";
 import { parseUploadedGradeWorkbook } from "@/services/quality-reports/upload-parser";
+import { calculateUploadedOutcomeAttainment } from "@/services/quality-reports/outcome-calculation";
 import type { QualityReportSourceSnapshot } from "@/services/quality-reports/schemas";
 import { GradeValueStatus, QualityReportSourceType } from "@prisma/client";
 
@@ -65,10 +66,13 @@ test("生成的成绩计算工作簿保留文本学号、分项工作表和总�
 });
 import { parseSpreadsheetWorkbook } from "@/services/student-imports/spreadsheet-parser";
 import { gradeExportFormatSchema } from "@/services/gradebook/schemas";
+import { validateGradebookTemplate } from "@/services/gradebook/grade-import-service";
 
 test("正式成绩导出在总评后按目标排列加权得分和达成度，空值可原样重导入", () => {
   const source = fixture();
+  source.sourceType = QualityReportSourceType.PLATFORM;
   source.students[0]!.studentId = "student-1";
+  source.students[0]!.componentScores.assignment = 96.25;
   source.outcomes = [
     {
       code: "OBJ-1.1",
@@ -77,7 +81,7 @@ test("正式成绩导出在总评后按目标排列加权得分和达成度，�
       attainmentIndex: 0.825,
       participantCount: 1,
       componentAllocations: [{ componentCode: "final", allocationRate: 1 }],
-      studentScoresById: { "student-1": 82.5 },
+      studentScoresById: { "student-1": 92.42 },
     },
     {
       code: "OBJ-2.1",
@@ -97,19 +101,54 @@ test("正式成绩导出在总评后按目标排列加权得分和达成度，�
     /<c r="M2" t="inlineStr" s="1"><is><t xml:space="preserve"><\/t>/u,
   );
   assert.doesNotMatch(sheet, /加权计算参考|总评说明/u);
-  assert.match(sheet, /<c r="I3" s="6"><v>49\.5<\/v>/u);
-  assert.match(sheet, /<c r="J3" s="6"><v>0\.825<\/v>/u);
+  assert.match(sheet, /<c r="D3" s="9"><f>[^<]+<\/f><v>97<\/v>/u);
+  assert.match(sheet, /<c r="H3" s="11"><v>68\.5<\/v>/u);
+  assert.match(sheet, /<c r="I3" s="9"><v>55\.45<\/v>/u);
+  assert.match(sheet, /<c r="J3" s="9"><v>0\.9242<\/v>/u);
   assert.match(
     sheet,
-    /<c r="L3" t="inlineStr" s="6"><is><t xml:space="preserve"><\/t>/u,
+    /<c r="L3" t="inlineStr" s="9"><is><t xml:space="preserve"><\/t>/u,
   );
   const parsed = parseUploadedGradeWorkbook("xlsx", workbook);
   assert.equal(parsed.students.length, 1);
   assert.equal(parsed.students[0]?.totalScore, 68.5);
+  assert.equal(parsed.students[0]?.componentScores.assignment, 97);
   const external = readExternalGradeWorkbook(
     parseSpreadsheetWorkbook("xlsx", workbook),
   );
   assert.equal(external.importRows.length, 1);
+});
+
+test("上传成绩工作簿使用正式版式，保留小数并按学号填入达成度", () => {
+  const source = fixture();
+  source.students[0]!.componentScores.final = 96.25;
+  source.students[0]!.componentScores.assignment = 76.6666667;
+  source.outcomes = calculateUploadedOutcomeAttainment(
+    source.components,
+    source.students,
+    [{
+      code: "OBJ-1",
+      title: "目标一",
+      threshold: 0.68,
+      attainmentIndex: null,
+      participantCount: 0,
+      componentAllocations: [{ componentCode: "final", allocationRate: 1 }],
+    }],
+  );
+  const workbook = buildQualityReportWorkbook(source, { includeAttainment: true });
+  const sheet = xmlEntry(workbook, "xl/worksheets/sheet1.xml");
+  assert.match(sheet, /<mergeCell ref="I1:J1"\/>/u);
+  assert.doesNotMatch(sheet, /加权计算参考|总评说明/u);
+  assert.match(sheet, /<c r="J3" s="9"><v>0\.9625<\/v>/u);
+  const parsed = parseUploadedGradeWorkbook("xlsx", workbook);
+  assert.equal(parsed.students[0]?.componentScores.final, 96.25);
+  assert.equal(parsed.students[0]?.componentScores.assignment, 76.6667);
+  assert.equal(parsed.students[0]?.totalScore, 68.5);
+  const external = parseSpreadsheetWorkbook("xlsx", workbook);
+  assert.equal(validateGradebookTemplate(external), false);
+  const { importRows } = readExternalGradeWorkbook(external);
+  assert.equal(importRows[0]?.scoreText, "");
+  assert.equal(importRows[0]?.components?.[1]?.scoreText, "76.6667");
 });
 
 test("上传使用正式自定义项目和权重，表头冲突与重复列在解析时拦截", () => {
@@ -328,7 +367,7 @@ test("成绩工作簿正文居中，冻结身份列，打印重复表头且保�
     styles.match(/<cellXfs[^>]*>([\s\S]*?)<\/cellXfs>/u)?.[1] ?? "";
   assert.equal(
     [...cellStyles.matchAll(/horizontal="center" vertical="center"/gu)].length,
-    7,
+    11,
   );
   assert.match(styles, /numFmtId="2"/u);
   assert.match(styles, /numFmtId="49"/u);
@@ -346,4 +385,25 @@ test("成绩工作簿正文居中，冻结身份列，打印重复表头且保�
     xmlEntry(workbook, "xl/worksheets/sheet7.xml"),
     /<autoFilter/u,
   );
+});
+
+test("正式成绩册的长姓名行与其他数据行使用相同行高", () => {
+  const source = fixture();
+  source.students.push({
+    ...source.students[0]!,
+    studentNo: "00002",
+    displayName: "用于验证成绩册行高的较长学生姓名".repeat(2),
+  });
+  const workbook = buildQualityReportWorkbook(source, {
+    includeAttainment: true,
+  });
+  for (const file of ["sheet1.xml", "sheet2.xml"]) {
+    const sheet = xmlEntry(workbook, `xl/worksheets/${file}`);
+    const heights = [...sheet.matchAll(/<row r="[23]" ht="(\d+)"/gu)].map(
+      (match) => Number(match[1]),
+    );
+    assert.equal(heights.length, 2);
+    assert.equal(heights[0], heights[1]);
+    assert.ok(heights[0]! > 26);
+  }
 });

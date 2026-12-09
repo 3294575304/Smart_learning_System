@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { findMissingComponentStudents } from "@/services/gradebook/grade-import-service";
+import {
+  findMissingComponentStudents,
+  transcriptImportRows,
+  validateGradebookTemplate,
+} from "@/services/gradebook/grade-import-service";
 import { readFile } from "node:fs/promises";
 
 import { GradebookOperationError } from "@/services/gradebook/errors";
@@ -41,10 +45,14 @@ function sheet(
   };
 }
 
-test("含分项的外部工作簿读取课程总评及公式缓存", () => {
+test("含分项的外部工作簿忽略总评并保留分项成绩", () => {
   const { sheetName, scoreHeader, importRows } = readExternalGradeWorkbook({
     format: "xlsx",
     sheets: [
+      sheet("课程实验", [
+        ["学号", "姓名", "课程实验", "总评成绩"],
+        ["00123", "学生甲", "20", "20"],
+      ]),
       sheet("期中考试", [
         ["学号", "姓名", "总成绩"],
         ["00123", "学生甲", "20"],
@@ -67,21 +75,22 @@ test("含分项的外部工作簿读取课程总评及公式缓存", () => {
     ],
   });
   assert.equal(sheetName, "成绩汇总");
-  assert.equal(scoreHeader, "总评成绩");
+  assert.equal(scoreHeader, "分项成绩（平台计算总评）");
   assert.deepEqual(
     importRows.map(({ rowNumber, studentNo, scoreText }) => [
       rowNumber,
       studentNo,
       scoreText,
     ]),
-    [
-      [3, "00123", "87.1235"],
-      [4, "124", "0"],
-    ],
+    [[3, "00123", ""], [4, "124", ""]],
+  );
+  assert.deepEqual(
+    importRows.map((row) => row.components?.[0]?.scoreText),
+    ["90", "0"],
   );
 });
 
-test("普通单表支持通用表头、缺考及可选班级信息", () => {
+test("普通单表保留特殊状态和班级信息，但不读取总评分数", () => {
   const { importRows } = readExternalGradeWorkbook({
     format: "xls",
     sheets: [
@@ -101,11 +110,11 @@ test("普通单表支持通用表头、缺考及可选班级信息", () => {
   });
   assert.equal(importRows[0]?.specialText, "缺考");
   assert.equal(importRows[0]?.className, "一班");
-  assert.equal(importRows[1]?.scoreText, "85.4321");
-  assert.equal(importRows[2]?.scoreText, "70");
+  assert.equal(importRows[1]?.scoreText, "");
+  assert.equal(importRows[2]?.scoreText, "");
 });
 
-test("无缓存、公式错误和超范围原值会标记具体行", () => {
+test("忽略总评公式错误和越界值，只读取分项成绩", () => {
   const { importRows } = readExternalGradeWorkbook({
     format: "xlsx",
     sheets: [
@@ -121,10 +130,12 @@ test("无缓存、公式错误和超范围原值会标记具体行", () => {
       ]),
     ],
   });
-  assert.deepEqual(
-    importRows.map((row) => row.sourceError?.code),
-    ["SCORE_FORMULA_NO_VALUE", "SCORE_CELL_INVALID", "SCORE_OUT_OF_RANGE"],
-  );
+  assert.deepEqual(importRows.map((row) => row.scoreText), ["", "", ""]);
+  assert.deepEqual(importRows.map((row) => row.sourceError), [
+    undefined,
+    undefined,
+    undefined,
+  ]);
 });
 
 test("总评列旁的五项汇总按考核类型读取，保留零分与公式文本数值", () => {
@@ -156,7 +167,7 @@ test("总评列旁的五项汇总按考核类型读取，保留零分与公式�
       ]),
     ],
   });
-  assert.equal(importRows[0]?.scoreText, "86");
+  assert.equal(importRows[0]?.scoreText, "");
   assert.deepEqual(
     importRows[0]?.components?.map(({ type, scoreText }) => [type, scoreText]),
     [
@@ -224,7 +235,9 @@ test("系统模板的空白单元格不会吞掉下一列的计算公式", async
       import.meta.url,
     ),
   );
-  const { sheets } = parseSpreadsheetWorkbook("xlsx", data);
+  const workbook = parseSpreadsheetWorkbook("xlsx", data);
+  assert.equal(validateGradebookTemplate(workbook), true);
+  const { sheets } = workbook;
   const total = sheets.find(({ name }) => name === "总评");
   assert.ok(total);
   const firstDataRow = total.rows.find(({ rowNumber }) => rowNumber === 2);
@@ -233,16 +246,29 @@ test("系统模板的空白单元格不会吞掉下一列的计算公式", async
     firstDataRow.cells
       .filter(({ hasFormula }) => hasFormula)
       .map(({ columnName }) => columnName),
-    ["C", "D", "E", "F", "G", "J"],
+    ["C", "D", "E", "F", "G"],
   );
   assert.equal(
     firstDataRow.cells.find(({ columnName }) => columnName === "A")?.value,
     "",
   );
   assert.equal(
-    firstDataRow.cells.find(({ columnName }) => columnName === "H")?.value,
-    "",
+    total.rows[0]?.cells.find(({ columnName }) => columnName === "H")?.value,
+    "特殊状态",
   );
+  const filled = sheet("分项示例", [
+    ["学号", "姓名", "平时表现"],
+    ["00123", "示例学生", "96.25"],
+  ]).rows[1];
+  assert.ok(filled);
+  firstDataRow.cells = filled.cells;
+  const rows = transcriptImportRows(workbook, {
+    course: { id: "course", name: "课程", term: "2026", courseNo: "01" },
+    classroom: { id: "classroom", name: "一班", courseId: "course" },
+  });
+  assert.equal(rows[0]?.studentNo, "00123");
+  assert.equal(rows[0]?.scoreText, "");
+  assert.equal(rows[0]?.components?.[0]?.scoreText, "96.25");
 });
 
 test("切换分项来源要求 97 名在读学生都有有效分项成绩", () => {

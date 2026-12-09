@@ -1074,6 +1074,7 @@ export async function queuePlatformQualityReport(
       ...parsedInput,
       expectedPublicationId: ownedGradebook.currentPublicationId ?? undefined,
     },
+    true,
   );
   return queueReport(
     teacherId,
@@ -1202,7 +1203,9 @@ export async function executeClaimedQualityReportJob(
     });
     const [docx, workbook] = await Promise.all([
       buildQualityReportDocx(source, statistics, narrative),
-      Promise.resolve(buildQualityReportWorkbook(source)),
+      Promise.resolve(
+        buildQualityReportWorkbook(source, { includeAttainment: true }),
+      ),
     ]);
     const reportScope = report.courseId ?? `standalone/${report.requestedById}`;
     docxKey = `quality-reports/${reportScope}/drafts/${report.id}-${leaseId}.docx`;

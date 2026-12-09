@@ -163,20 +163,35 @@ function isGradebookTemplate(workbook: ParsedSpreadsheetWorkbook) {
   );
 }
 
-function validateGradebookTemplate(workbook: ParsedSpreadsheetWorkbook) {
+const componentOnlyHeaders = [
+  ...GRADEBOOK_TOTAL_HEADERS.slice(0, 7),
+  "特殊状态",
+];
+
+export function validateGradebookTemplate(workbook: ParsedSpreadsheetWorkbook) {
   if (!isGradebookTemplate(workbook)) return false;
+  const total = workbook.sheets[0]!;
+  const totalHeader = total.rows.find((row) => row.rowNumber === 1);
+  const exportHeader = valuesByColumn(totalHeader, 9);
+  if (
+    exportHeader[7] === "总评成绩" &&
+    /^课程目标\s*\S/u.test(exportHeader[8] ?? "")
+  ) {
+    // Exported workbooks share the template's tabs but have grouped outcome headers.
+    return false;
+  }
   if (workbook.sheets.some((sheet) => sheet.hidden)) {
     throw new GradebookOperationError("系统成绩模板工作表不能隐藏。", 422);
   }
   if (workbook.sheets.some((sheet) => sheet.mergedRanges.length > 0)) {
     throw new GradebookOperationError("系统成绩模板不能包含合并单元格。", 422);
   }
-  const total = workbook.sheets[0]!;
-  const totalHeader = total.rows.find((row) => row.rowNumber === 1);
   if (
     !totalHeader ||
-    valuesByColumn(totalHeader, GRADEBOOK_TOTAL_HEADERS.length).some(
-      (value, index) => value !== normalize(GRADEBOOK_TOTAL_HEADERS[index]!),
+    ![componentOnlyHeaders, GRADEBOOK_TOTAL_HEADERS].some((headers) =>
+      valuesByColumn(totalHeader, headers.length).every(
+        (value, index) => value === normalize(headers[index] ?? ""),
+      ),
     )
   ) {
     throw new GradebookOperationError("总评工作表表头与系统模板不一致。", 422);
@@ -237,13 +252,20 @@ function validateGradebookTemplate(workbook: ParsedSpreadsheetWorkbook) {
   return true;
 }
 
-function transcriptImportRows(
+export function transcriptImportRows(
   workbook: ParsedSpreadsheetWorkbook,
-  gradebook: Awaited<ReturnType<typeof ownedGradebookOrThrow>>,
+  gradebook: Pick<
+    Awaited<ReturnType<typeof ownedGradebookOrThrow>>,
+    "course" | "classroom"
+  >,
 ): GradeImportRow[] {
   const [total, ...components] = workbook.sheets;
   if (!total) return [];
   const totalRows = new Map(total.rows.map((row) => [row.rowNumber, row]));
+  const componentOnly =
+    valuesByColumn(totalRows.get(1), 8)[7] === "特殊状态";
+  const statusColumn = componentOnly ? 7 : 8;
+  const reasonColumn = componentOnly ? 7 : 10;
   const componentRows = components
     .slice(0, 5)
     .map((sheet) => new Map(sheet.rows.map((row) => [row.rowNumber, row])));
@@ -251,7 +273,9 @@ function transcriptImportRows(
   for (const row of total.rows) {
     if (
       row.rowNumber > 1 &&
-      [0, 1, 7, 8, 10].some((index) => valuesByColumn(row, 11)[index])
+      [0, 1, statusColumn, reasonColumn].some(
+        (index) => valuesByColumn(row, 11)[index],
+      )
     ) {
       rowNumbers.add(row.rowNumber);
     }
@@ -313,9 +337,9 @@ function transcriptImportRows(
         studentNo: values[0] ?? "",
         studentName: values[1] ?? "",
         className: normalize(gradebook.classroom.name),
-        scoreText: values[7] ?? "",
-        specialText: values[8] ?? "",
-        specialReason: values[10] || values[8] || null,
+        scoreText: "",
+        specialText: values[statusColumn] ?? "",
+        specialReason: values[reasonColumn] || values[statusColumn] || null,
         gradeType: "百分制",
         components: parts,
       };
@@ -367,7 +391,11 @@ function importSummary(
   let finalCount = 0;
   for (const row of rows) {
     if (row.previewStatus !== GradeImportPreviewStatus.VALID) continue;
-    if (row.specialStatus !== GradeValueStatus.NOT_ENTERED) finalCount += 1;
+    if (
+      row.specialStatus !== GradeValueStatus.NOT_ENTERED &&
+      row.specialStatus !== GradeValueStatus.SCORED
+    )
+      finalCount += 1;
     for (const { componentId, name } of storedComponents(row.rawRow)) {
       const entry = counts.get(componentId) ?? { name, count: 0 };
       entry.count += 1;
@@ -662,7 +690,7 @@ export async function previewTeacherGradeImport(
   let importRows: GradeImportRow[];
   if (isSystemTemplate) {
     sourceSheetName = "总评";
-    scoreHeader = "总评成绩";
+    scoreHeader = "分项成绩（平台计算总评）";
     templateVersion = GRADEBOOK_TEMPLATE_VERSION;
     importRows = transcriptImportRows(workbook, gradebook);
   } else if (isLegacyTemplate) {
@@ -684,7 +712,7 @@ export async function previewTeacherGradeImport(
       throw new GradebookOperationError("固定成绩模板不能包含公式。", 422);
     }
     sourceSheetName = sheet.name;
-    scoreHeader = "期末成绩";
+    scoreHeader = "分项成绩（平台计算总评）";
     templateVersion = GRADE_TEMPLATE_VERSION;
     importRows = sheet.rows
       .filter((row) => row.rowNumber > 1 && rowValues(row).some(Boolean))
@@ -699,7 +727,7 @@ export async function previewTeacherGradeImport(
           studentNo: values[2] ?? "",
           studentName: values[3] ?? "",
           className: values[4] ?? "",
-          scoreText: values[6] ?? "",
+          scoreText: "",
           specialText: values[7] ?? "",
           specialReason: values[9] || values[7] || null,
           gradeType: values[8] ?? "",
@@ -1338,7 +1366,10 @@ export async function executeTeacherGradeImport(
             });
             changed ||= !result.reused;
           }
-          if (row.specialStatus !== GradeValueStatus.NOT_ENTERED) {
+          if (
+            row.specialStatus !== GradeValueStatus.NOT_ENTERED &&
+            row.specialStatus !== GradeValueStatus.SCORED
+          ) {
             const result = await appendFinalGradeOverrideRevision(transaction, {
               gradebookId: batch.gradebookId,
               studentId: row.matchedStudentId,

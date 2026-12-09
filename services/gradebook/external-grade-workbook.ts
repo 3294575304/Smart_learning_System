@@ -142,11 +142,26 @@ function identifyHeader(
       : COMPONENT_SHEET.test(sheet.name)
         ? []
         : matching(GENERAL_GRADE_HEADERS);
-  return scores.map((score) => ({
+  const componentHeaders = IMPORT_COMPONENT_COLUMNS.flatMap(({ aliases }) =>
+    cells.filter((cell) => aliases.some((alias) => alias === headerKey(cell))),
+  );
+  const component = componentHeaders[0];
+  // Component detail sheets may also contain a total for that single activity.
+  // Prefer the workbook's summary, then sheets covering multiple components.
+  const priority = component
+    ? /^(?:总评(?:成绩)?|成绩汇总|课程成绩汇总)$/u.test(sheet.name.trim())
+      ? 5
+      : componentHeaders.length > 1
+        ? 4
+        : 3
+    : totals.length > 0
+      ? 2
+      : 1;
+  return (component ? [component] : scores).map((score) => ({
     sheet,
     row,
     score,
-    priority: totals.length > 0 ? 2 : 1,
+    priority,
     studentNo: studentNos.length === 1 ? studentNos[0] : undefined,
     studentName: studentNames.length === 1 ? studentNames[0] : undefined,
   }));
@@ -229,9 +244,7 @@ export function readExternalGradeWorkbook(workbook: ParsedSpreadsheetWorkbook) {
       .filter((row) => row.rowNumber <= HEADER_SEARCH_LIMIT)
       .flatMap((row) => identifyHeader(sheet, row)),
   );
-  const priority = candidates.some((candidate) => candidate.priority === 2)
-    ? 2
-    : 1;
+  const priority = Math.max(...candidates.map((candidate) => candidate.priority));
   const preferred = candidates.filter(
     (candidate) => candidate.priority === priority,
   );
@@ -242,7 +255,7 @@ export function readExternalGradeWorkbook(workbook: ParsedSpreadsheetWorkbook) {
       .map((sheet) => `「${sheet.name}」`)
       .join("、");
     throw new GradebookOperationError(
-      `找不到课程总评表。请在可见工作表的前 ${HEADER_SEARCH_LIMIT} 行使用同一行的「学号」「姓名」「总评成绩」表头。${names ? `已检查 ${names}。` : ""}`,
+      `找不到成绩表。请在可见工作表的前 ${HEADER_SEARCH_LIMIT} 行使用同一行的「学号」「姓名」和分项成绩表头。${names ? `已检查 ${names}。` : ""}`,
       422,
       "EXTERNAL_GRADE_HEADER_MISSING",
     );
@@ -257,7 +270,7 @@ export function readExternalGradeWorkbook(workbook: ParsedSpreadsheetWorkbook) {
       ),
     ];
     throw new GradebookOperationError(
-      `识别到多处成绩来源或重复的学号、姓名列（${sources.slice(0, 8).join("、")}）。请留出一张课程总评表，并为学号、姓名和总评成绩各保留一列表头。`,
+      `识别到多处成绩来源或重复的学号、姓名列（${sources.slice(0, 8).join("、")}）。请保留一张分项成绩汇总表，学号和姓名各占一列。`,
       422,
       "EXTERNAL_GRADE_HEADER_AMBIGUOUS",
     );
@@ -331,7 +344,6 @@ export function readExternalGradeWorkbook(workbook: ParsedSpreadsheetWorkbook) {
     if ((!name && FOOTER_LABEL.test(no)) || (!no && FOOTER_LABEL.test(name)))
       continue;
 
-    const parsed = externalScore(scoreCell);
     const invalidIdentity =
       noCell?.hasFormula ||
       nameCell?.hasFormula ||
@@ -349,15 +361,21 @@ export function readExternalGradeWorkbook(workbook: ParsedSpreadsheetWorkbook) {
       specialReason: valueAt(reasonIndex) || status || null,
       gradeType: "百分制",
       components,
-      ...parsed,
+      // The workbook's overall score is deliberately ignored; the ledger
+      // calculates it from the imported assessment components.
+      scoreText: "",
       sourceError: invalidIdentity
         ? {
             code: "STUDENT_IDENTITY_CELL_INVALID",
             message: "学号和姓名需填写原始内容，姓名应为文本。",
           }
-        : parsed.sourceError,
+        : undefined,
     });
   }
 
-  return { sheetName: sheet.name, scoreHeader: score.value.trim(), importRows };
+  return {
+    sheetName: sheet.name,
+    scoreHeader: "分项成绩（平台计算总评）",
+    importRows,
+  };
 }

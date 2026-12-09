@@ -151,7 +151,10 @@ export function calculateCourseGrade(
     const componentScore = (
       bonus ? Prisma.Decimal.min(100, baseScore.plus(bonus.points)) : baseScore
     ).toDecimalPlaces(4, Prisma.Decimal.ROUND_HALF_UP);
-    courseNumerator = courseNumerator.add(componentScore.mul(component.weight));
+    // Use the same whole-number component scores shown in the gradebook.
+    courseNumerator = courseNumerator.add(
+      componentScore.ceil().mul(component.weight),
+    );
     courseDenominator = courseDenominator.add(component.weight);
     componentResults.push({
       componentId: component.componentId,

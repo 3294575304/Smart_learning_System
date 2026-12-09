@@ -12,7 +12,7 @@ output, template, mode = sys.argv[1:]
 doc, base = Document(output), Document(template)
 assert len(doc.sections) == 2
 assert len(doc.tables) == 8
-assert len(doc.inline_shapes) == 6
+assert len(doc.inline_shapes) == 7
 text = "".join(doc.element.body.itertext())
 assert "OBJ" not in text.upper()
 assert "本次纳入" not in text and "特殊状态或缺失数据" not in text
@@ -27,8 +27,8 @@ assert "".join(doc.tables[7]._tbl.itertext()) == "".join(base.tables[7]._tbl.ite
 if mode == "none":
     assert "本次未纳入问卷数据" in text
     assert "《示例问卷》" not in text
-    assert "图1 课程目标达成度计算值" in text
-    assert "图1 课程目标达成度与学生自评对照图" not in text
+    assert "图2 课程目标达成度计算值" in text
+    assert "图2 课程目标达成度与学生自评对照图" not in text
 else:
     assert "附件3.1" in text and "《示例问卷》" in text
 for actual, reference in zip(doc.sections, base.sections):
@@ -60,10 +60,10 @@ with zipfile.ZipFile(output) as actual, zipfile.ZipFile(template) as reference:
     charts = [Image.open(BytesIO(actual.read(name))).convert("RGB") for name in actual.namelist() if name.startswith("word/media/") and name.endswith(".png")]
     scatter = [chart for chart in charts if chart.size == (1400, 860)]
     assert len(scatter) == 3
-    # With [0.20, 0.40, 0.80], the middle diamond must sit on the 0.40 tick.
-    assert scatter[0].getpixel((727, 486)) == (91, 155, 213)
-    assert scatter[0].getpixel((300, 301)) == (255, 192, 0)  # 0.68 reference line.
-    summary = next(chart for chart in charts if chart.size == (1400, 800))
+    # With [0.20, 0.40, 0.80], the middle circle must sit on the 0.40 tick.
+    assert scatter[0].getpixel((727, 483)) == (120, 152, 203)
+    assert scatter[0].getpixel((331, 330)) == (227, 52, 52)  # 0.68 reference line.
+    summary = next(chart for chart in charts if chart.size == (1400, 834))
     has_orange = (237, 125, 49) in {color for _, color in summary.getcolors(summary.width * summary.height)}
     assert has_orange == (mode == "survey")
 print("DOCX typography, package, numbering, chart scale and privacy checks passed")

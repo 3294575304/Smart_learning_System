@@ -78,6 +78,12 @@ export function remapOutcomeAllocations(
 }
 
 export function calculateReportOutcomeScores(
+  ...args: Parameters<typeof calculateReportOutcomeRows>
+) {
+  return calculateReportOutcomeRows(...args)?.map(({ score }) => score) ?? null;
+}
+
+function calculateReportOutcomeRows(
   components: readonly ReportComponent[],
   students: readonly ReportStudent[],
   outcome: ReportOutcome,
@@ -121,7 +127,9 @@ export function calculateReportOutcomeScores(
       mappings,
       new Prisma.Decimal(60),
     );
-    return result.score === null ? [] : [result.score.toNumber()];
+    return result.score === null
+      ? []
+      : [{ studentNo: student.studentNo, score: result.score.toNumber() }];
   });
 }
 
@@ -136,8 +144,9 @@ export function calculateUploadedOutcomeAttainment(
   outcomes: readonly ReportOutcome[],
 ): ReportOutcome[] {
   return outcomes.map((outcome) => {
-    const studentScores =
-      calculateReportOutcomeScores(components, students, outcome) ?? [];
+    const rows =
+      calculateReportOutcomeRows(components, students, outcome) ?? [];
+    const studentScores = rows.map(({ score }) => score);
     const meanScore = studentScores.length
       ? studentScores.reduce((sum, score) => sum + score, 0) /
         studentScores.length
@@ -147,6 +156,9 @@ export function calculateUploadedOutcomeAttainment(
       attainmentIndex: meanScore === null ? null : round(meanScore / 100),
       participantCount: studentScores.length,
       studentScores,
+      studentScoresByNo: Object.fromEntries(
+        rows.map(({ studentNo, score }) => [studentNo, score]),
+      ),
     };
   });
 }

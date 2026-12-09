@@ -1309,11 +1309,16 @@ export async function calculateStudentGradeInTransaction(
     },
   );
   const overrideRevision = overrideRecord?.revisions[0] ?? null;
-  const override: FinalGradeOverrideInput | null = overrideRevision
+  const effectiveOverrideRevision =
+    overrideRevision?.sourceType === GradeSourceType.TEMPLATE_IMPORT &&
+    overrideRevision.status === GradeValueStatus.SCORED
+      ? null
+      : overrideRevision;
+  const override: FinalGradeOverrideInput | null = effectiveOverrideRevision
     ? {
-        revisionId: overrideRevision.id,
-        status: overrideRevision.status,
-        score: overrideRevision.score,
+        revisionId: effectiveOverrideRevision.id,
+        status: effectiveOverrideRevision.status,
+        score: effectiveOverrideRevision.score,
       }
     : null;
   const components: GradeCalculationComponent[] =
@@ -1368,11 +1373,11 @@ export async function calculateStudentGradeInTransaction(
     calculationRuleVersion: COURSE_GRADE_RULE_VERSION,
     studentId,
     components: result.componentResults,
-    override: overrideRevision
+    override: effectiveOverrideRevision
       ? {
-          revisionId: overrideRevision.id,
-          status: overrideRevision.status,
-          score: overrideRevision.score?.toFixed(4) ?? null,
+          revisionId: effectiveOverrideRevision.id,
+          status: effectiveOverrideRevision.status,
+          score: effectiveOverrideRevision.score?.toFixed(4) ?? null,
         }
       : null,
   };

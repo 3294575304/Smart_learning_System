@@ -24,6 +24,7 @@ import { FileDropzone } from "@/components/ui/file-dropzone";
 import { TemplateFormatHint } from "@/components/ui/template-format-hint";
 import { ChevronDown, Download, RefreshCw, Send, Target } from "lucide-react";
 import { correctGradeEntrySchema } from "@/services/gradebook/schemas";
+import { COURSE_GRADE_RULE_VERSION } from "@/services/gradebook/constants";
 
 type Revision = {
   revisionNumber: number;
@@ -45,6 +46,8 @@ type Student = {
   displayName: string;
   importedComponentScores?: Record<string, string>;
   latestGrade: {
+    calculationRuleVersion: string;
+    calculatedScore: string | null;
     componentResultsJson?: Array<{
       componentId: string;
       score: string | null;
@@ -965,9 +968,15 @@ export function GradebookWorkspace({
           )}
         </div>
         <p className="mt-3 text-xs text-slate-500">
-          {needsCalculation
-            ? "分项已修改，总评待更新。发布时会按台账分项重新汇总总评。"
-            : "先核对分项与总评，再发布。导出采用最近一次正式发布的成绩。"}
+          {data.students.some(
+            ({ latestGrade }) =>
+              latestGrade &&
+              latestGrade.calculationRuleVersion !== COURSE_GRADE_RULE_VERSION,
+          )
+            ? "当前台账中有旧规则的总评。点击「计算总评」，按向上取整后的分项和权重重新计算。"
+            : needsCalculation
+              ? "分项已修改，总评待更新。发布时会按台账分项重新汇总总评。"
+              : "先核对分项与总评，再发布。导出采用最近一次正式发布的成绩。"}
         </p>
       </section>
       <section className="rounded-2xl border bg-white p-5 sm:p-6">
@@ -1112,11 +1121,11 @@ export function GradebookWorkspace({
                       return (
                         <td className="p-3 tabular-nums" key={component.id}>
                           {result?.score != null
-                            ? Number(result.score).toFixed(2)
+                            ? Math.ceil(Number(result.score))
                             : result?.status === "EXEMPT"
                               ? "免修"
                               : imported != null
-                                ? Number(imported).toFixed(2)
+                                ? Math.ceil(Number(imported))
                                 : "待完善"}
                         </td>
                       );
@@ -1474,7 +1483,7 @@ export function GradebookWorkspace({
                 buttonLabel="选择成绩表"
                 className="data-[file-selected]:border-solid data-[file-selected]:border-sky-500 data-[file-selected]:bg-sky-50 [&_[data-file-selection-summary]]:mt-2 [&_[data-file-selection-summary]]:inline-block [&_[data-file-selection-summary]]:max-w-full [&_[data-file-selection-summary]]:rounded-md [&_[data-file-selection-summary]]:bg-sky-100 [&_[data-file-selection-summary]]:px-2.5 [&_[data-file-selection-summary]]:py-1 [&_[data-file-selection-summary]]:text-sm [&_[data-file-selection-summary]]:font-semibold"
                 compact
-                description="支持系统模板及常见外部成绩表。外部表按学号、姓名匹配学生，导入“总评成绩”列；超过 4 位的小数按台账精度四舍五入到 4 位，汇总表内的五类分项成绩也会导入。"
+                description="支持系统模板及常见外部成绩表。按学号、姓名匹配学生，只导入分项成绩；Excel 总评列不读取，由平台按考核权重计算。"
                 disabled={busy}
                 onFilesSelected={(files) => {
                   setFile(files[0] ?? null);
@@ -1511,12 +1520,10 @@ export function GradebookWorkspace({
                   成绩预览已生成
                 </p>
                 <p>
-                  读取「{preview.sourceSheetName}」的「{preview.scoreHeader}
-                  」。有效 {preview.validRows} 行，错误 {preview.invalidRows}{" "}
-                  行。
+                  已读取「{preview.sourceSheetName}」中的分项成绩，总评由平台按考核权重计算。有效 {preview.validRows} 行，错误 {preview.invalidRows} 行。
                 </p>
                 <p className="mt-1">
-                  总评 {preview.finalCount} 条
+                  特殊状态 {preview.finalCount} 条
                   {preview.componentSummary.map(
                     ({ name, count }) => " · " + name + " " + count + " 条",
                   )}
