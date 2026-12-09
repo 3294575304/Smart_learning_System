@@ -1,4 +1,5 @@
-export type AiStatusTone = "neutral" | "info" | "success" | "warning" | "danger";
+export type AiStatusTone =
+  "neutral" | "info" | "success" | "warning" | "danger";
 
 export interface AiStatusPresentation {
   label: string;
@@ -30,7 +31,9 @@ export function presentAiCandidateStatus(status: string): AiStatusPresentation {
   return CANDIDATE_STATUS_MAP[status] ?? { label: status, tone: "neutral" };
 }
 
-export function isAiBatchTerminalStatus(status: string | null | undefined): boolean {
+export function isAiBatchTerminalStatus(
+  status: string | null | undefined,
+): boolean {
   if (!status) return false;
   return status !== "PENDING" && status !== "RUNNING";
 }
@@ -39,10 +42,13 @@ const FAILURE_REASON_MAP: Record<string, string> = {
   AI_PROVIDER_TIMEOUT: "模型响应超时，请稍后重试或减少单次出题数量。",
   AI_PROVIDER_RATE_LIMITED: "模型调用频率受限，请稍等片刻后重试。",
   AI_PROVIDER_UNAVAILABLE: "AI 服务暂时不可用，请稍后重试。",
-  AI_SCHEMA_INVALID: "模型返回格式不符合题目规范，可点击「重试失败题」重新生成。",
-  SOURCE_FILE_UNREADABLE: "上传的教学文件无法提取文本内容，请确认不是纯图片扫描件。",
+  AI_SCHEMA_INVALID:
+    "模型返回格式不符合题目规范，可点击「重试失败题」重新生成。",
+  SOURCE_FILE_UNREADABLE:
+    "上传的教学文件无法提取文本内容，请确认不是纯图片扫描件。",
   SOURCE_QUESTION_MISSING: "原题已不存在或已被移除，请重新选择原题。",
-  NO_ACTIVE_CONCEPTS: "所选课程尚无已发布的知识图谱，请先发布知识图谱或切换出题模式。",
+  NO_ACTIVE_CONCEPTS:
+    "所选课程尚无已发布的知识图谱，请先发布知识图谱或切换出题模式。",
 };
 
 export function formatAiFailureReason(code: string | null | undefined): string {

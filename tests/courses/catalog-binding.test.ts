@@ -137,6 +137,69 @@ test("教师建课的课程号必须与课程目录一致", async () => {
   }
 });
 
+test("教师新建课程时同步创建本校目录项，重复课程号不产生新课程", async () => {
+  const { teacherId, templateId } = await loadTeacherAndTemplate();
+  const suffix = randomBytes(4).toString("hex").toUpperCase();
+  const courseNo = `NEW-${suffix}`;
+  const name = `教师自建课程-${suffix}`;
+  let courseId = "";
+  let categoryId = "";
+  try {
+    const created = await createTeacherCourse(
+      teacherId,
+      {
+        templateId,
+        questionCategoryId: "",
+        createNewCategory: true,
+        courseNo,
+        term: "2026-2027-1",
+        name,
+        description: "",
+      },
+      auditContext,
+    );
+    courseId = created.id;
+    categoryId = created.questionCategoryId;
+    const [teacher, category] = await Promise.all([
+      prisma.user.findUniqueOrThrow({
+        where: { id: teacherId },
+        select: { schoolId: true },
+      }),
+      prisma.questionCourseCategory.findUniqueOrThrow({
+        where: { id: categoryId },
+      }),
+    ]);
+    assert.equal(category.schoolId, teacher.schoolId);
+    assert.equal(category.name, name);
+    assert.equal(category.courseNo, courseNo);
+
+    await assert.rejects(
+      () =>
+        createTeacherCourse(
+          teacherId,
+          {
+            templateId,
+            questionCategoryId: "",
+            createNewCategory: true,
+            courseNo,
+            term: "2026-2027-2",
+            name: `${name}-duplicate`,
+            description: "",
+          },
+          auditContext,
+        ),
+      /课程号/u,
+    );
+    assert.equal(
+      await prisma.course.count({ where: { teacherId, courseNo } }),
+      1,
+    );
+  } finally {
+    if (courseId) await cleanupCourse(courseId);
+    if (categoryId) await cleanupCategory(categoryId);
+  }
+});
+
 test("目录未维护课程号时教师仍可手填课程号", async () => {
   const { teacherId, templateId } = await loadTeacherAndTemplate();
   const suffix = randomBytes(4).toString("hex").toUpperCase();

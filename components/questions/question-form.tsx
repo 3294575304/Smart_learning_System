@@ -375,7 +375,7 @@ export function QuestionForm({
           <div className="space-y-4">
             <fieldset
               disabled={form.formState.isSubmitting}
-              className="rounded-[6px] border border-slate-200 bg-white p-4 space-y-3"
+              className="space-y-3 rounded-[6px] border border-slate-200 bg-white p-4"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <legend className="text-sm font-semibold text-slate-900">
@@ -425,7 +425,7 @@ export function QuestionForm({
               </p>
             </fieldset>
 
-            <div className="rounded-[6px] border border-slate-200 bg-white p-4 space-y-4">
+            <div className="space-y-4 rounded-[6px] border border-slate-200 bg-white p-4">
               <h2 className="text-sm font-semibold text-slate-900">
                 2. 题干、答案与解析
               </h2>
@@ -515,7 +515,7 @@ export function QuestionForm({
 
           {/* 右栏：吸顶归属设置 + 学生作答视角实时预览 + 快捷保存 */}
           <div className="space-y-4 xl:sticky xl:top-20">
-            <div className="rounded-[6px] border border-slate-200 bg-white p-4 space-y-3.5">
+            <div className="space-y-3.5 rounded-[6px] border border-slate-200 bg-white p-4">
               <h2 className="text-sm font-semibold text-slate-900">
                 3. 课程归属与标签
               </h2>
@@ -683,7 +683,7 @@ export function QuestionForm({
             </div>
 
             {/* 实时学生作答视角预览 */}
-            <div className="rounded-[6px] border border-slate-200 bg-white p-4 space-y-2.5">
+            <div className="space-y-2.5 rounded-[6px] border border-slate-200 bg-white p-4">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800">
                   <Eye className="h-3.5 w-3.5 text-[#1b56e8]" />
@@ -693,12 +693,13 @@ export function QuestionForm({
                   {QUESTION_TYPE_LABELS[type]}
                 </span>
               </div>
-              <div className="rounded-[4px] border border-slate-200 bg-slate-50 p-3 text-xs space-y-2">
+              <div className="space-y-2 rounded-[4px] border border-slate-200 bg-slate-50 p-3 text-xs">
                 {title.trim() ? (
                   <div className="font-semibold text-slate-900">{title}</div>
                 ) : null}
                 <div className="whitespace-pre-wrap text-slate-700">
-                  {content.trim() || "（在左侧输入题干内容后，这里将实时预览学生看到的效果）"}
+                  {content.trim() ||
+                    "（在左侧输入题干内容后，这里将实时预览学生看到的效果）"}
                 </div>
                 {(type === QuestionType.SINGLE_CHOICE ||
                   type === QuestionType.MULTIPLE_CHOICE) &&
@@ -745,7 +746,7 @@ export function QuestionForm({
             </div>
 
             {/* 吸顶操作按钮区 */}
-            <div className="rounded-[6px] border border-slate-200 bg-slate-50 p-3.5 space-y-2">
+            <div className="space-y-2 rounded-[6px] border border-slate-200 bg-slate-50 p-3.5">
               <button
                 className="w-full rounded-[4px] bg-[#1b56e8] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#1546c4] disabled:opacity-50"
                 disabled={form.formState.isSubmitting}

@@ -70,8 +70,10 @@ const JSON_TEMPLATE = JSON.stringify(
         language: "PYTHON",
         timeLimitMs: 2000,
         memoryLimitMb: 128,
-        starterCode: "nums = list(map(int, input().split()))\nprint(sum(nums))\n",
-        referenceSolution: "nums = list(map(int, input().split()))\nprint(sum(nums))\n",
+        starterCode:
+          "nums = list(map(int, input().split()))\nprint(sum(nums))\n",
+        referenceSolution:
+          "nums = list(map(int, input().split()))\nprint(sum(nums))\n",
         testCases: [
           {
             name: "基础用例",

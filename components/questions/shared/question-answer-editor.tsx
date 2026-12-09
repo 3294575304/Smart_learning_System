@@ -81,6 +81,7 @@ export function QuestionAnswerEditor({
             {isMultiple
               ? "勾选全部正确选项（至少选 1 项，支持上下调整顺序）"
               : "勾选唯一正确选项（支持上下调整顺序）"}
+            <span className="block text-slate-500">支持 2–20 个选项</span>
           </span>
           <button
             type="button"
@@ -105,10 +106,12 @@ export function QuestionAnswerEditor({
                     : "border-slate-200 bg-white"
                 }`}
               >
-                <label className="inline-flex cursor-pointer items-center gap-1.5 shrink-0">
+                <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5">
                   <input
                     type={isMultiple ? "checkbox" : "radio"}
-                    name={isMultiple ? undefined : `choice-ans-${options.length}`}
+                    name={
+                      isMultiple ? undefined : `choice-ans-${options.length}`
+                    }
                     checked={checked}
                     disabled={disabled}
                     onChange={() => toggleCorrect(option.label)}
@@ -135,7 +138,7 @@ export function QuestionAnswerEditor({
                   className={INPUT_CLASS}
                 />
 
-                <div className="flex items-center gap-0.5 shrink-0">
+                <div className="flex shrink-0 items-center gap-0.5">
                   <button
                     type="button"
                     title="上移选项"

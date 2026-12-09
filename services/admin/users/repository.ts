@@ -138,7 +138,7 @@ export async function findUserWithEmail(
   });
 }
 
-/** 学号与工号共用登录标识空间，避免同一字符串同时属于两个账号。 */
+/** 自选账号、学号与工号共用登录标识空间，避免同一字符串同时属于两个账号。 */
 export async function findUserWithAccountIdentifier(
   client: DatabaseClient,
   identifier: string | null,
@@ -149,6 +149,7 @@ export async function findUserWithAccountIdentifier(
     where: {
       ...(excludeUserId ? { id: { not: excludeUserId } } : {}),
       OR: [
+        { username: identifier },
         { profile: { is: { studentNo: identifier } } },
         { profile: { is: { teacherNo: identifier } } },
       ],

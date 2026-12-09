@@ -68,7 +68,7 @@ test("删除确认说明历史数据保留并提供 loading、防重复提交和
   assert.match(source, /确认删除课程/u);
   assert.match(source, /<EditorDialog\s+open=\{dialogOpen\}/u);
   assert.match(source, /课程号：\{course\.courseNo\}/u);
-  assert.match(source, /关联班级、作业、成绩和其他历史教学数据会完整保留/u);
+  assert.match(source, /历史班级、作业、成绩和其他教学数据会完整保留/u);
   assert.match(source, /当前不提供恢复入口/u);
   assert.match(source, /if \(isDeleting\) return/u);
   assert.match(source, /disabled=\{isDeleting\}/u);

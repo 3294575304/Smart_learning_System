@@ -3,7 +3,10 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { StudentImportOperationError } from "@/services/student-imports/errors";
-import { parseSpreadsheetWorkbook, parsedRowValues } from "@/services/student-imports/spreadsheet-parser";
+import {
+  parseSpreadsheetWorkbook,
+  parsedRowValues,
+} from "@/services/student-imports/spreadsheet-parser";
 import {
   buildCsvFixture,
   buildXlsFixture,
@@ -177,7 +180,13 @@ test("Excel/WPS 另存产生的反斜杠目录条目不会被判成非法路径"
   const workbook = parseSpreadsheetWorkbook(
     "xlsx",
     buildXlsxFixture(
-      [{ name: "问卷汇总", headers: officialStudentRosterHeaders, rows: rosterRows }],
+      [
+        {
+          name: "问卷汇总",
+          headers: officialStudentRosterHeaders,
+          rows: rosterRows,
+        },
+      ],
       { windowsStyleDirectories: true },
     ),
   );

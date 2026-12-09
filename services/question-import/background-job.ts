@@ -108,7 +108,11 @@ export async function getQuestionImportJobStatus(
     job.type !== QUESTION_IMPORT_JOB_TYPE ||
     job.requestedById !== actorId
   ) {
-    throw new QuestionImportError("未找到对应的导入任务。", 404, "JOB_NOT_FOUND");
+    throw new QuestionImportError(
+      "未找到对应的导入任务。",
+      404,
+      "JOB_NOT_FOUND",
+    );
   }
 
   const parsedInput = questionImportJobInputSchema.safeParse(job.input);
@@ -209,7 +213,9 @@ export async function executeClaimedQuestionImportJob(
     });
   } catch (error: unknown) {
     const isClientError =
-      error instanceof QuestionImportError && error.status >= 400 && error.status < 500;
+      error instanceof QuestionImportError &&
+      error.status >= 400 &&
+      error.status < 500;
     if (isClientError) shouldCleanupStorage = true;
     await failBackgroundJob(jobId, {
       leaseId,

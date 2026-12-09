@@ -702,8 +702,13 @@ export class OpenAICompatibleProvider implements AIProvider {
     const content: AIMessagePart[] = [
       { type: "text", text: JSON.stringify({ figures: described }) },
       ...input.figures
-        .filter((figure): figure is typeof figure & { image: string } => Boolean(figure.image))
-        .map((figure): AIMessagePart => ({ type: "image", dataUrl: figure.image })),
+        .filter((figure): figure is typeof figure & { image: string } =>
+          Boolean(figure.image),
+        )
+        .map((figure): AIMessagePart => ({
+          type: "image",
+          dataUrl: figure.image,
+        })),
     ];
     return (
       await this.completeJson(

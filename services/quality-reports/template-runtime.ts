@@ -3,10 +3,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import { QualityReportOperationError } from "./errors";
-import {
-  reportFigureProbeSchema,
-  type ReportFigureProbe,
-} from "./figure-spec";
+import { reportFigureProbeSchema, type ReportFigureProbe } from "./figure-spec";
 import { templateManifestSchema } from "./template-schema";
 
 const execute = promisify(execFile);

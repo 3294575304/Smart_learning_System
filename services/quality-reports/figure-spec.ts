@@ -54,7 +54,7 @@ export const reportFigureTypesOutputSchema = z.object({
 export type ReportFigureTypesInput = { figures: ReportFigureProbe[] };
 
 export const REPORT_FIGURE_SYSTEM_PROMPT =
-  '你是教学质量报告的排版助手。输入给出报告里每个图位的图注、所在章节的文字，以及该图位原来那张图的截图。' +
+  "你是教学质量报告的排版助手。输入给出报告里每个图位的图注、所在章节的文字，以及该图位原来那张图的截图。" +
   "请逐张判断它属于哪种图表：bar=纵向柱状图，grouped_bar=多系列并排的对照柱状图，hbar=横向条形图，" +
   "pie=饼图，donut=环形图（中间是空的），line=折线图，scatter=散点图（离散的点、常带一条水平期望线），" +
   "radar=雷达图（多边形网状）。判断依据以截图为主、图注为辅；截图不是图表（例如校徽、表格截图）或实在看不出来时按图注估算，仍无法判断用 bar。" +

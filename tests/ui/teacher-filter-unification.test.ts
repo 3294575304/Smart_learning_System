@@ -368,7 +368,7 @@ test("第二、三期收口：学情筛选软刷新、一级页边界齐全、CS
   assert.match(studentView, /tt-sticky-table/u);
   assert.match(roster, /tt-sticky-table/u);
   assert.match(attendance, /tt-sticky-table/u);
-  assert.match(resultsPage, /<details[^>]*>[\s\S]*统计口径说明/u);
+  assert.match(resultsPage, /<TeacherCourseAnalyticsView/u);
   assert.match(classroomDetail, /<ClassroomSettingsDialog/u);
   const [classroomControls, classroomSettings] = await Promise.all([
     readFile("components/classrooms/teacher-classroom-controls.tsx", "utf8"),

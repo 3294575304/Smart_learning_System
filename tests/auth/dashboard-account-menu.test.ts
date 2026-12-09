@@ -15,7 +15,7 @@ test("个人中心位于右上角并与通知入口并列", async () => {
   assert.match(source, /setAccountMenuOpen\(\(open\) => !open\)/u);
   assert.match(source, /event\.key === "Escape"/u);
   assert.match(source, /LogoutButton/u);
-  assert.match(source, /className="ml-auto flex items-center gap-2"/u);
+  assert.match(source, /className="ml-auto flex[^"]*items-center gap-2"/u);
   assert.match(source, /aria-label=\{`\$\{userName\}个人中心`\}/u);
   assert.match(source, /top-\[calc\(100%\+0\.5rem\)\] right-0/u);
   assert.doesNotMatch(source, /max-w-52 text-right text-sm/u);

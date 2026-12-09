@@ -980,7 +980,12 @@ export function CourseRosterImportWizard({
                 ))}
               </select>
             </label>
-          ) : null}
+          ) : (
+            <p className="rounded-lg border border-sky-100 bg-sky-50 p-3 text-sm text-slate-700">
+              目标班级：<strong>{selectedClassroom?.name}</strong>
+              。有效名单行都会进入此班级。
+            </p>
+          )}
 
           <FileDropzone
             requirement="required"

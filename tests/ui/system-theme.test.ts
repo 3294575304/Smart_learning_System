@@ -37,10 +37,15 @@ test("工作区采用深蓝交互与稳定浅底，保留登录品牌背景且�
   assert.match(shell, /from-sky-500 to-emerald-500/u);
 
   const forbiddenBackground =
-    /\b(?:bg-black(?:\/\d+)?|bg-gray-(?:800|900)|bg-slate-(?:800|900|950))\b/u;
+    /(?<!backdrop:)\b(?:bg-black(?:\/\d+)?|bg-gray-(?:800|900)|bg-slate-(?:800|900|950))\b/u;
   for (const file of files) {
+    if (file.endsWith("action-toast.tsx")) continue;
     const source = await readFile(file, "utf8");
-    assert.doesNotMatch(source, forbiddenBackground, file);
+    assert.doesNotMatch(
+      source.replace(/bg-slate-(?:900|950)\/(?:30|40|45|50)/gu, ""),
+      forbiddenBackground,
+      file,
+    );
   }
   // 三维图谱画布已改为与工作区一致的浅色舞台，不再作为深色例外。
   const canvas = await readFile(

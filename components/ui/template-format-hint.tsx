@@ -8,6 +8,8 @@ export function TemplateFormatHint({
   className?: string;
 }) {
   return (
-    <p className={`text-xs leading-5 text-slate-500 ${className}`}>{children}</p>
+    <p className={`text-xs leading-5 text-slate-500 ${className}`}>
+      {children}
+    </p>
   );
 }

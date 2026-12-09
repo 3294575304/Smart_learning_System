@@ -97,13 +97,33 @@ export const updateCourseTemplateSchema = z
 export const createCourseSchema = z
   .object({
     templateId: courseTemplateIdSchema,
-    questionCategoryId: questionCategoryIdSchema,
+    questionCategoryId: z.string(),
+    createNewCategory: z.boolean().optional(),
     courseNo: courseNoSchema,
     term: termSchema,
     name: courseNameSchema,
     description: courseDescriptionSchema,
   })
-  .strict();
+  .strict()
+  .superRefine((value, ctx) => {
+    if (
+      !value.createNewCategory &&
+      !questionCategoryIdSchema.safeParse(value.questionCategoryId).success
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["questionCategoryId"],
+        message: "请选择课程目录",
+      });
+    }
+    if (value.createNewCategory && value.questionCategoryId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["questionCategoryId"],
+        message: "新建分类时不能同时选择现有分类",
+      });
+    }
+  });
 
 export const updateCourseSchema = z
   .object({

@@ -30,9 +30,9 @@ export type LoginAuthenticationResult =
     };
 
 /**
- * 用登录标识（邮箱 / 学号 / 工号）解析账号并校验凭据。
+ * 用登录标识（邮箱 / 自选账号 / 学号 / 工号）解析账号并校验凭据。
  *
- * 学校不再由调用方指定：三个登录标识在库中均为全局唯一，
+ * 学校不再由调用方指定：登录标识在库中均为全局唯一，
  * 「标识 → 账号 → 学校」是确定性映射，因此可由服务端自行解析。
  * 学号与工号共用同一标识空间，一条 OR 查询即可覆盖。
  */
@@ -47,6 +47,7 @@ export async function authenticateLogin(input: {
       deletedAt: null,
       OR: [
         { email: input.identifier },
+        { username: input.identifier },
         { profile: { studentNo: input.identifier } },
         { profile: { teacherNo: input.identifier } },
       ],

@@ -952,6 +952,32 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
           : "neutral";
 
   const badgeLabel = isCurrentReviewPublished ? "已发布" : statusLabel;
+  const sourceEntries = structure
+    ? [
+        ...structure.courseInfo.sourceRefs.map((ref) => ({
+          label: "课程信息",
+          ref,
+        })),
+        ...structure.objectives.flatMap((objective) =>
+          objective.sourceRefs.map((ref) => ({
+            label: `课程目标 ${objective.code}`,
+            ref,
+          })),
+        ),
+        ...structure.chapters.flatMap((chapter) =>
+          chapter.sourceRefs.map((ref) => ({
+            label: `章节 ${chapter.code}`,
+            ref,
+          })),
+        ),
+        ...structure.assessments.flatMap((assessment) =>
+          assessment.sourceRefs.map((ref) => ({
+            label: `考核方式 ${assessment.code}`,
+            ref,
+          })),
+        ),
+      ]
+    : [];
 
   return (
     <section
@@ -1097,6 +1123,23 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
 
       {structure && current?.status === "SUCCEEDED" ? (
         <div className="mt-6 space-y-12 pb-24">
+          {sourceEntries.length > 0 ? (
+            <details className="rounded-lg border border-sky-100 bg-sky-50/50 p-4 text-sm">
+              <summary className="cursor-pointer font-medium text-sky-900">
+                原文来源对照
+              </summary>
+              <ul className="mt-3 space-y-2 text-slate-700">
+                {sourceEntries.map(({ label, ref }, index) => (
+                  <li key={`${label}-${ref.page}-${index}`}>
+                    <span className="font-medium">
+                      {label} · 第 {ref.page} 页
+                    </span>
+                    {ref.quote ? <span>：{ref.quote}</span> : null}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
           {(() => {
             const navSections = [
               {

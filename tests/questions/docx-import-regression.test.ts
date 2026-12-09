@@ -128,15 +128,15 @@ test("没有题号的单题不拆成题干、答案、解析三道题", () => {
   assert.equal(rows[0]?.issues.length, 0);
 });
 
-test("单次超500题明确报错而不静默截断", () => {
+test("超过单次上限明确报错而不静默截断", () => {
   const text = Array.from(
-    { length: 501 },
+    { length: 3001 },
     (_, i) =>
       `题号：${i + 1}\n判断题 Python支持整数。\n答案：正确\n解析：内置整数类型。`,
   ).join("\n");
   assert.throws(
     () => parseQuestionImportText(text, "DOCX", "超量.docx"),
-    /501.*500.*未截断/,
+    /3001.*3000.*未截断/,
   );
 });
 

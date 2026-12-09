@@ -133,7 +133,9 @@ function normalizeShares(weights: number[]) {
   if (!(total > 0)) throw new Error("权重合计必须大于 0。");
   const shares = weights.map((item) => item / total);
   const fixed = shares.slice(0, -1).map((item) => Number(item.toFixed(6)));
-  fixed.push(Number((1 - fixed.reduce((sum, item) => sum + item, 0)).toFixed(6)));
+  fixed.push(
+    Number((1 - fixed.reduce((sum, item) => sum + item, 0)).toFixed(6)),
+  );
   return fixed;
 }
 
@@ -191,7 +193,9 @@ async function main() {
       ? [{ code: "C1", name: "总评", column: totalColumn, weight: 1 }]
       : (() => {
           if (!detected.length)
-            throw new Error("成绩文件里找不到可用成绩列，请用 --components 指定。");
+            throw new Error(
+              "成绩文件里找不到可用成绩列，请用 --components 指定。",
+            );
           const shares = normalizeShares(detected.map(() => 1));
           return detected.map((name, index) => ({
             code: `C${index + 1}`,
@@ -220,10 +224,14 @@ async function main() {
         weight: parts[2] ? Number(parts[2]) : 1,
       };
     });
-  const outcomes = (outcomeSpec.length
-    ? outcomeSpec
-    : [{ code: "1.1", title: "课程目标 1.1", weight: 1 }]
-  ).map((item) => ({ ...item, weight: Number.isFinite(item.weight) ? item.weight : 1 }));
+  const outcomes = (
+    outcomeSpec.length
+      ? outcomeSpec
+      : [{ code: "1.1", title: "课程目标 1.1", weight: 1 }]
+  ).map((item) => ({
+    ...item,
+    weight: Number.isFinite(item.weight) ? item.weight : 1,
+  }));
   const shares = normalizeShares(outcomes.map((item) => item.weight));
   const threshold = Number(options.threshold);
   if (!Number.isFinite(threshold) || threshold < 0 || threshold > 1)
@@ -263,7 +271,8 @@ async function main() {
   const template = options.template
     ? await resolveTemplate(options.template)
     : null;
-  const teacherId = template?.file.uploadedById ?? options.teacher ?? "dev-local";
+  const teacherId =
+    template?.file.uploadedById ?? options.teacher ?? "dev-local";
 
   const input = {
     courseName: options.course,
@@ -311,7 +320,9 @@ async function main() {
   await fs.writeFile(options.out!, buffer);
 
   const percent = (value: number | null | undefined) =>
-    value === null || value === undefined ? "暂无" : `${(value * 100).toFixed(2)}%`;
+    value === null || value === undefined
+      ? "暂无"
+      : `${(value * 100).toFixed(2)}%`;
   console.log(`模板：${source.reportTemplate?.name ?? "系统默认 · 2024 版"}`);
   console.log(
     `学生：${statistics.participantCount} 人（排除 ${statistics.excludedCount}），均分 ${

@@ -393,6 +393,7 @@ test("正式导入创建账号、匹配账号、跳过已入班并保持审计�
     assert.deepEqual(result.summary, {
       totalRows: 4,
       createdUserRows: 1,
+      createdIdentityRows: 0,
       matchedExistingUserRows: 1,
       alreadyEnrolledRows: 1,
       skippedRows: 1,
@@ -405,7 +406,7 @@ test("正式导入创建账号、匹配账号、跳过已入班并保持审计�
       include: { assignments: true },
     });
     assert.equal(pendingIdentity.name, "新建学生");
-    assert.equal(pendingIdentity.userId, null);
+    assert.ok(pendingIdentity.userId);
     assert.equal(pendingIdentity.assignments.length, 1);
 
     const existingAfter = await prisma.user.findUniqueOrThrow({
@@ -423,7 +424,7 @@ test("正式导入创建账号、匹配账号、跳过已入班并保持审计�
           status: MembershipStatus.ACTIVE,
         },
       }),
-      2,
+      3,
     );
 
     const repeat = await executeTeacherStudentImportBatch(
@@ -496,9 +497,9 @@ test("正式导入创建账号、匹配账号、跳过已入班并保持审计�
       secondPreview.batch.id,
       auditContext,
     );
-    assert.equal(secondResult.summary.createdUserRows, 1);
+    assert.equal(secondResult.summary.createdUserRows, 0);
     assert.equal(secondResult.summary.matchedExistingUserRows, 0);
-    assert.equal(secondResult.summary.alreadyEnrolledRows, 2);
+    assert.equal(secondResult.summary.alreadyEnrolledRows, 3);
     assert.equal(secondResult.summary.skippedRows, 1);
   } finally {
     await cleanup(context);
@@ -847,7 +848,7 @@ test("密码哈希在交互事务开始前完成", async () => {
       },
     );
 
-    assert.equal(hashCompleted, false);
+    assert.equal(hashCompleted, true);
     assert.equal(result.status, StudentImportBatchStatus.SUCCEEDED);
     assert.equal(result.summary.createdUserRows, 1);
   } finally {

@@ -36,6 +36,41 @@ function normalizedName(name: string) {
     .toLocaleLowerCase("zh-CN");
 }
 
+/** 教师建课事务内创建本校目录项，目录和课程一同提交或回滚。 */
+export async function createTeacherCourseCategory(
+  transaction: Prisma.TransactionClient,
+  schoolId: string,
+  actorId: string,
+  input: QuestionCourseCategoryInput,
+  context: AuditRequestContext,
+) {
+  await assertCourseNoAvailable(transaction, schoolId, input.courseNo);
+  const created = await transaction.questionCourseCategory.create({
+    data: {
+      schoolId,
+      name: input.name,
+      courseNo: input.courseNo,
+      normalizedName: normalizedName(input.name),
+    },
+    select: categorySelect,
+  });
+  await writeGovernanceAuditLog(transaction, {
+    actorId,
+    action: AuditAction.QUESTION_COURSE_CATEGORY_CREATED,
+    targetType: AuditTargetType.QUESTION_COURSE_CATEGORY,
+    targetId: created.id,
+    summary: `创建课程分类：${created.name}（课程号 ${created.courseNo}）`,
+    beforeData: null,
+    afterData: {
+      name: created.name,
+      courseNo: created.courseNo,
+      isActive: created.isActive,
+    },
+    context,
+  });
+  return created;
+}
+
 export async function listQuestionCourseCategories(
   userId: string,
   activeOnly = true,

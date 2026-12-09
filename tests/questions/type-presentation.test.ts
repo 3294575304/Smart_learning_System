@@ -188,7 +188,7 @@ test("subjective question editing supports mathematics, English and code analysi
   );
   assert.match(html, /数学推导、英语写作或代码分析/u);
   assert.match(html, /教师人工批改/u);
-  assert.match(html, /参考答案与评分要点/u);
+  assert.match(html, /填写参考答案或得分要点/u);
   for (const title of ["高等数学：极限推导", "英语：写作", "Java：代码分析"]) {
     assert.ok(
       questionUpsertSchema.safeParse({
@@ -219,7 +219,7 @@ test("programming creation uses a generic type but clearly states the supported 
     }),
   );
   assert.match(html, /aria-pressed="true"[^>]*><span[^>]*>编程题/u);
-  assert.match(html, /当前自动判题执行语言为 Python/u);
+  assert.match(html, /Python 沙箱用例判题/u);
   assert.doesNotMatch(
     html,
     /<option[^>]*>C<\/option>|<option[^>]*>Java<\/option>/u,
@@ -238,7 +238,7 @@ test("六种题型入口可见，选中状态明确，编程创建提供下一�
   );
   assert.equal((html.match(/aria-pressed=/gu) ?? []).length, 6);
   assert.match(html, /选择题型/u);
-  assert.match(html, /切换题型会保留/u);
+  assert.match(html, /切换题型会自动保留/u);
   assert.match(html, /支持 2–20 个选项/u);
   assert.doesNotMatch(html, /name="correct-option"[^>]* checked/u);
 });

@@ -19,7 +19,10 @@ export async function inferReportFigureTypes(
   figures: ReportFigureProbe[],
   context: { teacherId: string; requestId?: string },
   injectedProvider?: AIProvider,
-): Promise<{ types: Record<number, ReportFigureType>; errorCode: string | null }> {
+): Promise<{
+  types: Record<number, ReportFigureType>;
+  errorCode: string | null;
+}> {
   const usable = figures.filter((figure) => figure.index > 0);
   if (usable.length === 0) return { types: {}, errorCode: null };
   if (!injectedProvider && Date.now() < disabledUntil)
@@ -40,7 +43,8 @@ export async function inferReportFigureTypes(
       { signal: AbortSignal.timeout(20_000) },
     );
     const parsed = reportFigureTypesOutputSchema.safeParse(raw);
-    if (!parsed.success) return { types: {}, errorCode: "PROVIDER_SCHEMA_INVALID" };
+    if (!parsed.success)
+      return { types: {}, errorCode: "PROVIDER_SCHEMA_INVALID" };
     const types: Record<number, ReportFigureType> = {};
     for (const item of parsed.data.figures) {
       if (usable.some((figure) => figure.index === item.index))

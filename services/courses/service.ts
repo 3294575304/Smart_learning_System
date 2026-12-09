@@ -17,6 +17,7 @@ import { extractQuestionFile } from "@/services/question-import/file-extractor";
 import { prisma } from "@/lib/prisma";
 import { courseCoverOf } from "@/lib/course-covers";
 import { ResourceNotFoundError } from "@/services/auth/policy";
+import { GovernanceOperationError } from "@/services/admin/governance-errors";
 import { writeGovernanceAuditLog } from "@/services/audit/repository";
 import type {
   AuditConfigSnapshot,
@@ -61,6 +62,7 @@ import type {
 import { getStorageService } from "@/services/storage";
 import type { StorageService } from "@/services/storage/types";
 import {
+  createTeacherCourseCategory,
   listQuestionCourseCategories,
   requireActiveQuestionCourseCategory,
 } from "@/services/question-course-categories/service";
@@ -860,11 +862,19 @@ export async function createTeacherCourse(
       if (!template) {
         throw new ResourceNotFoundError("课程模板不存在或已停用");
       }
-      const questionCategory = await requireActiveQuestionCourseCategory(
-        input.questionCategoryId,
-        teacherId,
-        transaction,
-      );
+      const questionCategory = input.createNewCategory
+        ? await createTeacherCourseCategory(
+            transaction,
+            schoolId,
+            teacherId,
+            { name: input.name, courseNo: input.courseNo },
+            context,
+          )
+        : await requireActiveQuestionCourseCategory(
+            input.questionCategoryId,
+            teacherId,
+            transaction,
+          );
       assertCourseNoMatchesCatalog(questionCategory.courseNo, input.courseNo);
       const created = await transaction.course.create({
         data: {
@@ -937,6 +947,15 @@ export async function createTeacherCourse(
 
     return getTeacherCourse(teacherId, course);
   } catch (error: unknown) {
+    if (input.createNewCategory && error instanceof GovernanceOperationError) {
+      throw new CourseOperationError(error.message, error.status);
+    }
+    if (input.createNewCategory && isKnownPrismaError(error, "P2002")) {
+      throw new CourseOperationError(
+        "本校已有同名课程分类或相同课程号，请选择现有分类",
+        409,
+      );
+    }
     throwIfUniqueConstraintError(
       error,
       "同一教师在同一学期下已经存在相同课程号的课程",

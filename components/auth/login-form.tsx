@@ -170,7 +170,7 @@ export function LoginForm({
         icon={IdCard}
         id="email"
         label="登录账号"
-        placeholder="请输入学号/教工号或邮箱"
+        placeholder="请输入账号、学号/工号或邮箱"
         registration={{
           ...emailRegistration,
           onChange: emailRegistration.onChange,
@@ -221,7 +221,8 @@ export function LoginForm({
       </button>
       {allowRegistration ? (
         <p className={styles.registration}>
-          还没有学生账号？ <Link href="/register">注册</Link>
+          还没有账号？ <Link href="/register">学生注册</Link>{" "}
+          <Link href="/register-teacher">教师注册</Link>
         </p>
       ) : null}
     </form>

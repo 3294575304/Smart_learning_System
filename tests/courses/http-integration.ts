@@ -591,6 +591,13 @@ async function main(): Promise<void> {
     const remainder = 10_000 % objectiveCount;
     const reviewedStructure = {
       ...parsedStructure,
+      courseInfo: {
+        ...(parsedStructure.courseInfo as Record<string, unknown>),
+        credits: 2,
+        totalHours: 32,
+        theoryHours: 24,
+        practiceHours: 8,
+      },
       objectives: parsedStructure.objectives.map((objective, index) => ({
         ...objective,
         overallAllocationRate: (share + (index < remainder ? 1 : 0)) / 100,
@@ -1613,7 +1620,7 @@ async function main(): Promise<void> {
         where: { studentNo: "20260003" },
         include: { assignments: true },
       });
-    assert.equal(importedRosterIdentity.userId, null);
+    assert.ok(importedRosterIdentity.userId);
     assert.equal(importedRosterIdentity.name, "学生三");
     assert.equal(importedRosterIdentity.assignments.length, 1);
 
@@ -1696,7 +1703,7 @@ async function main(): Promise<void> {
     );
     assert.equal(
       (await requestJson(accountSheetPath, teacherCookie, "POST")).status,
-      409,
+      200,
     );
     assert.equal(
       (await requestJson(accountSheetPath, teacherCookie, "POST")).status,
@@ -1711,8 +1718,8 @@ async function main(): Promise<void> {
         },
       },
     );
-    assert.equal(accountSheetState.accountSheetDownloadCount, 0);
-    assert.equal(accountSheetState.accountSheetDownloadedAt, null);
+    assert.equal(accountSheetState.accountSheetDownloadCount, 1);
+    assert.ok(accountSheetState.accountSheetDownloadedAt);
 
     const repeatRosterUploadResponse = await requestMultipart(
       rosterPath,
@@ -1760,9 +1767,9 @@ async function main(): Promise<void> {
       };
       initialCredentials: unknown[];
     }>;
-    assert.equal(repeatImport.data.summary.createdUserRows, 1);
+    assert.equal(repeatImport.data.summary.createdUserRows, 0);
     assert.equal(repeatImport.data.summary.matchedExistingUserRows, 0);
-    assert.equal(repeatImport.data.summary.alreadyEnrolledRows, 1);
+    assert.equal(repeatImport.data.summary.alreadyEnrolledRows, 2);
     assert.equal(repeatImport.data.initialCredentials.length, 0);
     assert.equal(
       (
@@ -1778,7 +1785,7 @@ async function main(): Promise<void> {
       await prisma.userProfile.count({
         where: { studentNo: { in: ["20260003", "20260004"] } },
       }),
-      1,
+      2,
     );
     assert.equal(
       await prisma.classMembership.count({
@@ -1811,7 +1818,7 @@ async function main(): Promise<void> {
           "DELETE",
         )
       ).status,
-      200,
+      409,
     );
     assert.equal(
       (
@@ -1821,7 +1828,7 @@ async function main(): Promise<void> {
           "DELETE",
         )
       ).status,
-      404,
+      409,
     );
 
     const createClassroomPath = `/api/teacher/courses/${createdCourse.data.id}/classrooms`;
