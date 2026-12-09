@@ -5,6 +5,7 @@ import {
   changeInitialPasswordSchema,
   loginSchema,
   registerSchema,
+  teacherRegisterSchema,
 } from "@/services/auth/schemas";
 
 const testSchoolId = "school_nuist";
@@ -73,6 +74,33 @@ test("学生注册需要强密码和相同的确认密码", () => {
       confirmPassword: normalized.password,
       role: "ADMIN",
     }).success,
+    false,
+  );
+});
+
+test("教师注册只接受学校、账号、姓名和强密码", () => {
+  const input = {
+    schoolId: testSchoolId,
+    username: " t-001 ",
+    displayName: "测试教师",
+    password: "Teacher123!",
+    confirmPassword: "Teacher123!",
+  };
+  assert.equal(teacherRegisterSchema.parse(input).username, "T-001");
+  assert.equal(
+    teacherRegisterSchema.safeParse({ ...input, role: "ADMIN" }).success,
+    false,
+  );
+  assert.equal(
+    teacherRegisterSchema.safeParse({ ...input, password: "weak" }).success,
+    false,
+  );
+  assert.equal(
+    teacherRegisterSchema.safeParse({ ...input, username: "a@b" }).success,
+    false,
+  );
+  assert.equal(
+    teacherRegisterSchema.safeParse({ ...input, teacherNo: "T-001" }).success,
     false,
   );
 });

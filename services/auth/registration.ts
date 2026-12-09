@@ -1,4 +1,5 @@
 import {
+  AuditAction,
   ClassroomStatus,
   CourseStatus,
   MembershipStatus,
@@ -9,8 +10,13 @@ import {
 } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
+import { writeUserAuditLog } from "@/services/audit/repository";
+import type { AuditRequestContext } from "@/services/audit/types";
 import { hashPasswordCore } from "@/services/auth/password-core";
-import type { RegisterData } from "@/services/auth/schemas";
+import type {
+  RegisterData,
+  TeacherRegisterData,
+} from "@/services/auth/schemas";
 import {
   MaintenanceModeError,
   SelfRegistrationDisabledError,
@@ -29,6 +35,17 @@ export class StudentClaimError extends Error {
   }
 }
 
+export class TeacherRegistrationError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly fieldErrors?: Record<string, string[]>,
+  ) {
+    super(message);
+    this.name = "TeacherRegistrationError";
+  }
+}
+
 const INVALID_IDENTITY_MESSAGE = "学号或姓名信息不正确";
 const BOUND_IDENTITY_MESSAGE = "该学生信息已绑定账号，请直接登录或联系教师";
 
@@ -37,6 +54,91 @@ function isUniqueConflict(error: unknown): boolean {
     error instanceof Prisma.PrismaClientKnownRequestError &&
     error.code === "P2002"
   );
+}
+
+export async function registerTeacherAccount(
+  input: TeacherRegisterData,
+  context: AuditRequestContext,
+): Promise<{ id: string }> {
+  const passwordHash = await hashPasswordCore(input.password);
+  try {
+    return await prisma.$transaction(async (transaction) => {
+      const config = await transaction.systemConfig.findUnique({
+        where: { singletonKey: "default" },
+        select: {
+          maintenanceMode: true,
+          maintenanceMessage: true,
+          allowSelfRegistration: true,
+        },
+      });
+      assertRegistrationAvailable(
+        config ?? {
+          maintenanceMode: false,
+          maintenanceMessage: "系统维护中，请稍后再试。",
+          allowSelfRegistration: true,
+        },
+      );
+      const school = await transaction.school.findUnique({
+        where: { id: input.schoolId },
+        select: { id: true },
+      });
+      if (!school)
+        throw new TeacherRegistrationError("请选择有效学校", 400, {
+          schoolId: ["请选择有效学校"],
+        });
+      const identifierOwner = await transaction.user.findFirst({
+        where: {
+          OR: [
+            { username: input.username },
+            { profile: { teacherNo: input.username } },
+            { profile: { studentNo: input.username } },
+          ],
+        },
+        select: { id: true },
+      });
+      if (identifierOwner)
+        throw new TeacherRegistrationError("该账号已被使用", 409, {
+          username: ["该账号已被使用"],
+        });
+      // 教师自主注册直接创建可用账号：不再经过管理员启用环节。
+      const user = await transaction.user.create({
+        data: {
+          passwordHash,
+          username: input.username,
+          role: Role.TEACHER,
+          status: UserStatus.ACTIVE,
+          schoolId: school.id,
+          profile: {
+            create: {
+              displayName: input.displayName,
+            },
+          },
+        },
+        select: { id: true },
+      });
+      await writeUserAuditLog(transaction, {
+        actorId: user.id,
+        action: AuditAction.USER_CREATED,
+        targetId: user.id,
+        summary: "教师完成自主注册",
+        beforeData: null,
+        afterData: {
+          displayName: input.displayName,
+          email: null,
+          role: Role.TEACHER,
+          status: UserStatus.ACTIVE,
+        },
+        context,
+      });
+      return user;
+    });
+  } catch (error: unknown) {
+    if (isUniqueConflict(error))
+      throw new TeacherRegistrationError("该账号已被使用", 409, {
+        username: ["该账号已被使用"],
+      });
+    throw error;
+  }
 }
 
 export async function claimStudentAccount(
@@ -123,6 +225,15 @@ export async function claimStudentAccount(
       if (emailOwner) {
         throw new StudentClaimError("该邮箱已被注册", 409, {
           email: ["该邮箱已被注册"],
+        });
+      }
+      const usernameOwner = await transaction.user.findUnique({
+        where: { username: input.studentNo },
+        select: { id: true },
+      });
+      if (usernameOwner) {
+        throw new StudentClaimError("该学号已被账号占用，请联系管理员", 409, {
+          studentNo: ["该学号已被账号占用，请联系管理员"],
         });
       }
 

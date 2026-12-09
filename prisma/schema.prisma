@@ -718,6 +718,7 @@ model User {
   makeupGrantsIssued                 AssignmentMakeupGrant[] @relation("MakeupTeacher")
   id                                 String                  @id @default(cuid())
   email                              String?                 @unique
+  username                           String?                 @unique @db.VarChar(50)
   passwordHash                       String
   role                               Role
   status                             UserStatus              @default(ACTIVE)

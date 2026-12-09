@@ -87,18 +87,26 @@ test("显式合法班级优先，班级卡切换与日常入口携带同一班�
       url.pathname !== "/teacher/questions" &&
       url.pathname !== "/teacher/courses/course-a/content-coverage",
   );
-  assert.equal(classroomLinks.length, 12);
-  assert.ok(
-    classroomLinks.every(
-      (url) => url.searchParams.get("classroomId") === "class-b",
-    ),
+  assert.equal(classroomLinks.length, 14);
+  assert.deepEqual(
+    classroomLinks
+      .filter(
+        (url) =>
+          url.searchParams.get("classroomId") !== "class-b" &&
+          url.pathname !== "/teacher/classrooms/class-b",
+      )
+      .map((url) => url.toString()),
+    [],
   );
-  assert.equal((html.match(/role="tab"/g) ?? []).length, 4);
+  assert.equal((html.match(/role="tab"/g) ?? []).length, 3);
   assert.doesNotMatch(
     html,
     /课程建设|\/syllabus|\/knowledge-graph|\/assessment-scheme/u,
   );
-  assert.match(html, /lg:grid-cols-3/u);
+  assert.match(
+    html,
+    /xl:grid-cols-\[minmax\(0,1\.65fr\)_minmax\(18\.5rem,1fr\)\]/u,
+  );
 });
 
 test("容器显式选择密度和阅读宽度，不需要角色级padding补丁", () => {

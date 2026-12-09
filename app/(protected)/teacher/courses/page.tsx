@@ -49,7 +49,7 @@ export default async function TeacherCoursesPage({
   const defaultTemplateId =
     templates.find((template) => template.code === "python-programming-v1")
       ?.id ?? templates[0]?.id;
-  const canCreate = templates.length > 0 && categories.length > 0;
+  const canCreate = templates.length > 0;
 
   // 页头副标题：门数 / 进行中 / 最近一次改动，替代原来大段说明文字
   const activeCourseCount = courses.filter(
@@ -104,9 +104,9 @@ export default async function TeacherCoursesPage({
         ) : (
           <EmptyState
             compact
-            description="请联系管理员启用课程模板和课程分类。"
+            description="请联系管理员启用课程模板。"
             icon={BookOpenCheck}
-            title={templates.length ? "暂无可用课程分类" : "暂无可用模板"}
+            title="暂无可用模板"
           />
         )
       }

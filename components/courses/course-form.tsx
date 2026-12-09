@@ -75,6 +75,7 @@ function buildTemplateDefaults(
     templateId: selected?.id ?? "",
     // 课程目录必须由教师显式选择，避免默认选中一门与本次开课无关的课程。
     questionCategoryId: "",
+    createNewCategory: false,
     courseNo: "",
     term: "",
     name: selected?.name ?? "",
@@ -267,6 +268,7 @@ function CreateCourseForm({
 }: CreateCourseFormProps) {
   const router = useRouter();
   const [serverError, setServerError] = useState<string | null>(null);
+  const [creatingCategory, setCreatingCategory] = useState(false);
   const [sharedSummary, setSharedSummary] =
     useState<CourseCategorySharedSummary | null>(null);
   const {
@@ -334,6 +336,16 @@ function CreateCourseForm({
     });
   }
 
+  function toggleNewCategory(next: boolean) {
+    setCreatingCategory(next);
+    setServerError(null);
+    setSharedSummary(null);
+    setValue("createNewCategory", next, { shouldDirty: true });
+    setValue("questionCategoryId", "", { shouldDirty: true });
+    setValue("name", "", { shouldDirty: true });
+    setValue("courseNo", "", { shouldDirty: true });
+  }
+
   const onSubmit = handleSubmit(async (input) => {
     setServerError(null);
     const result = await requestApi<{ id: string }>("/api/teacher/courses", {
@@ -390,12 +402,34 @@ function CreateCourseForm({
           ) : null}
         </div>
       ) : null}
-      <CatalogField
-        categories={categories}
-        error={errors.questionCategoryId?.message}
-        onSelect={chooseCategory}
-        value={categoryId}
-      />
+      <div className="flex flex-wrap gap-2">
+        <button
+          className={!creatingCategory ? "tt-btn" : "tt-btn-line"}
+          onClick={() => toggleNewCategory(false)}
+          type="button"
+        >
+          选择已有课程分类
+        </button>
+        <button
+          className={creatingCategory ? "tt-btn" : "tt-btn-line"}
+          onClick={() => toggleNewCategory(true)}
+          type="button"
+        >
+          新建本校课程分类
+        </button>
+      </div>
+      {creatingCategory ? (
+        <p className="text-muted-foreground text-xs">
+          填写课程号和课程名称后，创建课程时会同时保存到本校课程分类目录。
+        </p>
+      ) : (
+        <CatalogField
+          categories={categories}
+          error={errors.questionCategoryId?.message}
+          onSelect={chooseCategory}
+          value={categoryId}
+        />
+      )}
       {hasSharedBaselineAssets && sharedSummary ? (
         <div
           aria-live="polite"

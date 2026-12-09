@@ -199,7 +199,8 @@ test("导入向导覆盖四步、阻断理由与完整结果分类", () => {
       importedRows: 6,
     }),
     [
-      { label: "新增待认领身份", value: 3 },
+      { label: "新建学生账号", value: 3 },
+      { label: "待认领身份", value: 0 },
       { label: "已有账号入班", value: 2 },
       { label: "原本已在班级", value: 1 },
       { label: "跳过", value: 3 },
@@ -219,7 +220,7 @@ test("向导源码明确展示待认领导入的处理中状态与注册说明",
 
   assert.match(source, /正在正式导入学生名单/u);
   assert.match(source, /disabled=\{\s*isExecuting/u);
-  assert.match(source, /导入过程不会创建默认密码/u);
-  assert.match(source, /学号和姓名在注册页认领账号/u);
+  assert.match(source, /注册新学生账号并加入班级/u);
+  assert.match(source, /初始密码为学号末尾四位/u);
   assert.match(source, /preview\.batch\.summary\.canImport/u);
 });

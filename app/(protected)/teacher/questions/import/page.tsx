@@ -32,8 +32,9 @@ export default async function TeacherQuestionImportPage() {
                 </span>
               </div>
               <p className="mt-1.5 max-w-3xl text-sm leading-6 text-slate-600">
-                上传已有 Word、PDF、文本或 JSON
-                题库（单次支持最多 3,000 题，超 500 题自动后台分批写入）。系统会拆分题目、识别答案并生成知识点标签，审核确认后按所选分类写入本校共享题库。
+                上传已有 Word、PDF、文本或 JSON 题库（单次支持最多 3,000 题，超
+                500
+                题自动后台分批写入）。系统会拆分题目、识别答案并生成知识点标签，审核确认后按所选分类写入本校共享题库。
               </p>
             </div>
           </div>

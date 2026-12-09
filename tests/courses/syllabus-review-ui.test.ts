@@ -17,7 +17,7 @@ test("教学大纲审核界面包含来源、保存、发布、脏状态和历�
   assert.match(source, /有未保存修改/u);
   assert.match(source, /beforeunload/u);
   assert.match(source, /当前正式版本来自旧教学大纲文件/u);
-  assert.match(source, /不会生成知识图谱/u);
+  assert.match(source, /发布后可继续配置考核方案与知识图谱/u);
   assert.match(source, /教学大纲版本历史/u);
   assert.match(source, /版本历史/u);
   assert.match(source, /解析成功/u);

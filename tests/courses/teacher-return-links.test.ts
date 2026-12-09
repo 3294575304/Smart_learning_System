@@ -6,6 +6,10 @@ import React, { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
+import {
+  COURSE_SUBPAGE_LABELS,
+  resolveTeacherReturnOrigin,
+} from "@/lib/teacher-return-origin";
 import { safeStudentReturn } from "@/services/assignments/student-query";
 
 Object.assign(globalThis, { React });
@@ -18,14 +22,18 @@ function files(dir: string): string[] {
   );
 }
 const pages = files(root).filter((file) => file.endsWith("page.tsx"));
-const routes = pages.map(
-  (file) =>
-    "/teacher/" +
-    path
-      .relative(root, file)
-      .replaceAll(path.sep, "/")
-      .replace(/\/page\.tsx$/, ""),
-);
+const routes = [
+  "/teacher",
+  ...pages.map(
+    (file) =>
+      "/teacher/" +
+      path
+        .relative(root, file)
+        .replaceAll(path.sep, "/")
+        .replace(/(?:^|\/)page\.tsx$/, "")
+        .replace(/\/$/, ""),
+  ),
+];
 
 function findVariableInitializer(
   tree: ts.SourceFile,
@@ -207,6 +215,39 @@ function resolveHrefTargets(
   tree: ts.SourceFile,
   visited = new Set<string>(),
 ): string[] {
+  if (
+    ts.isPropertyAccessExpression(expression) &&
+    expression.name.text === "href" &&
+    ts.isIdentifier(expression.expression)
+  ) {
+    const initializer = findVariableInitializer(
+      tree,
+      expression.expression.text,
+    );
+    if (
+      initializer &&
+      ts.isCallExpression(initializer) &&
+      initializer.expression.getText(tree) === "resolveTeacherReturnOrigin"
+    ) {
+      const courseId = "ccourse12345678";
+      const classroomId = "cclass12345678";
+      return [
+        { from: "workbench" },
+        { from: "courses" },
+        { from: "course", fromCourseId: courseId },
+        ...Object.keys(COURSE_SUBPAGE_LABELS).map((fromSubpage) => ({
+          from: "course-subpage",
+          fromCourseId: courseId,
+          fromSubpage,
+        })),
+        { from: "classroom", fromClassroomId: classroomId },
+        { from: "classrooms" },
+      ].flatMap((params) => {
+        const origin = resolveTeacherReturnOrigin(params);
+        return origin ? [origin.href] : [];
+      });
+    }
+  }
   if (ts.isConditionalExpression(expression)) {
     return [
       ...resolveHrefTargets(expression.whenTrue, tree, visited),
@@ -220,12 +261,19 @@ function resolveHrefTargets(
     return [expression.text];
   }
   if (ts.isTemplateExpression(expression)) {
-    let target = expression.head.text;
+    let targets = [expression.head.text];
     for (const span of expression.templateSpans) {
       const literal = resolveSpanLiteral(span.expression, tree, visited);
-      target += (literal ?? "resource-id") + span.literal.text;
+      const values = literal
+        ? [literal]
+        : resolveHrefTargets(span.expression, tree, visited);
+      targets = targets.flatMap((target) =>
+        (values.length ? values : ["resource-id"]).map(
+          (value) => target + value + span.literal.text,
+        ),
+      );
     }
-    return [target];
+    return targets;
   }
   if (
     ts.isBinaryExpression(expression) &&

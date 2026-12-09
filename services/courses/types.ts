@@ -27,7 +27,7 @@ export interface TeacherCourseTemplateOption {
   isBuiltin: boolean;
 }
 
-/** 教师建课时可选的课程目录项，课程号由管理员维护。 */
+/** 教师建课时可选的本校课程目录项。 */
 export interface TeacherCourseCategoryOption {
   id: string;
   name: string;

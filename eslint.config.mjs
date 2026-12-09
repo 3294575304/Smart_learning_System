@@ -23,6 +23,7 @@ const eslintConfig = [
       "artifacts/**",
       "node_modules/**",
       "coverage/**",
+      "docs/visualizations/**",
       "next-env.d.ts",
     ],
   },

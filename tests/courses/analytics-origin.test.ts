@@ -98,7 +98,7 @@ test("课程画像页按来源切换左上角返回入口", async () => {
   // 翻页与班级筛选均保留来源标记，不丢失返回入口。
   assert.match(
     page,
-    /"from",\s*"fromCourseId",\s*"fromClassroomId",\s*"section"/u,
+    /"from",\s*"fromCourseId",\s*"fromSubpage",\s*"fromClassroomId",\s*"section"/u,
   );
   assert.match(
     workspace,

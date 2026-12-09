@@ -239,12 +239,17 @@ test("strict AI JSON validation retries once and accepts a repaired output", asy
   });
   assert.equal(calls, 2);
   assert.equal(result.retryCount, 1);
-  // A complete matrix is tagged with its calculation method; every other field
-  // must still match the repaired AI output byte for byte.
+  // The matrix is tagged and unsupported credits are cleared before review.
   assert.equal(result.output.assessmentMethod, "REVERSE_MATRIX");
   const normalized: Partial<SyllabusParseOutput> = { ...result.output };
   delete normalized.assessmentMethod;
-  assert.deepEqual(normalized, validOutput);
+  const expected = structuredClone(validOutput);
+  expected.courseInfo.credits = null;
+  expected.warnings = [
+    "原文未找到与“学分”字段直接对应的数值，已清除自动推测值，请人工核对。",
+    "未提取到学分；生成教学质量报告前请对照大纲补充并发布审核修订。",
+  ];
+  assert.deepEqual(normalized, expected);
 });
 
 test("2024 Python 固定样本验收结构覆盖目标原文、细粒度知识点、实验、学时和考核权重", async () => {

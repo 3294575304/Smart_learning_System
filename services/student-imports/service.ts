@@ -2402,6 +2402,94 @@ async function applyExecutableImportRow(
       now,
       row.rowNumber,
     );
+    const existingIdentity = await transaction.studentIdentity.findUnique({
+      where: { studentNo },
+      select: {
+        id: true,
+        name: true,
+        status: true,
+        userId: true,
+        assignments: {
+          select: {
+            classroom: { select: { teacher: { select: { schoolId: true } } } },
+          },
+        },
+      },
+    });
+    if (
+      existingIdentity &&
+      normalizeStudentName(existingIdentity.name) !==
+        normalizeStudentName(row.studentName)
+    ) {
+      throwRowExecutionFailure({
+        code: "STUDENT_NO_NAME_CONFLICT",
+        message: "同一学号对应的名单姓名不一致，请先处理冲突。",
+        rowNumber: row.rowNumber,
+      });
+    }
+    if (existingIdentity?.status === StudentIdentityStatus.DISABLED) {
+      throwRowExecutionFailure({
+        code: "STUDENT_IDENTITY_DISABLED",
+        message: "该学生身份已停用，不能继续导入。",
+        rowNumber: row.rowNumber,
+      });
+    }
+    if (
+      existingIdentity?.assignments.some(
+        (assignment) =>
+          assignment.classroom.teacher.schoolId !==
+          batch.classroom?.teacher.schoolId,
+      )
+    ) {
+      throwRowExecutionFailure({
+        code: "STUDENT_IDENTITY_SCHOOL_CONFLICT",
+        message: "该学号已分配到其他学校的班级，不能在当前学校重复建号。",
+        rowNumber: row.rowNumber,
+      });
+    }
+    if (
+      existingIdentity?.userId &&
+      existingIdentity.userId !== byStudentNo.id
+    ) {
+      throwRowExecutionFailure({
+        code: "STUDENT_NO_ACCOUNT_CONFLICT",
+        message: "该学号已绑定其他学生账号，请重新预览名单。",
+        rowNumber: row.rowNumber,
+      });
+    }
+    const identity = existingIdentity
+      ? await transaction.studentIdentity.update({
+          where: { id: existingIdentity.id },
+          data: {
+            userId: byStudentNo.id,
+            status: StudentIdentityStatus.ACTIVATED,
+          },
+          select: { id: true },
+        })
+      : await transaction.studentIdentity.create({
+          data: {
+            studentNo,
+            name: normalizeStudentName(row.studentName),
+            email: byStudentNo.email,
+            status: StudentIdentityStatus.ACTIVATED,
+            userId: byStudentNo.id,
+          },
+          select: { id: true },
+        });
+    await transaction.studentIdentityClassroomAssignment.upsert({
+      where: {
+        studentIdentityId_classroomId: {
+          studentIdentityId: identity.id,
+          classroomId: batch.classroomId,
+        },
+      },
+      create: {
+        studentIdentityId: identity.id,
+        classroomId: batch.classroomId,
+        sourceBatchId: batch.id,
+      },
+      update: { withdrawnAt: null },
+    });
     await importDatabaseOperation(
       "UPDATE_MATCHED_IMPORT_ROW",
       row.rowNumber,
@@ -2530,6 +2618,17 @@ async function applyExecutableImportRow(
   }
 
   const phone = normalizeFieldValue(mappedValues.phone ?? "");
+  const usernameOwner = await transaction.user.findUnique({
+    where: { username: studentNo },
+    select: { id: true },
+  });
+  if (usernameOwner) {
+    throwRowExecutionFailure({
+      code: "STUDENT_ACCOUNT_CHANGED_REPREVIEW",
+      message: "该学号已被登录账号占用，请核对学号后重新预览。",
+      rowNumber: row.rowNumber,
+    });
+  }
   const user = await importDatabaseOperation(
     "CREATE_STUDENT_ACCOUNT",
     row.rowNumber,

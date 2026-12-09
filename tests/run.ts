@@ -55,6 +55,7 @@ const serverOnlyTests = new Set([
   "assignments/attachment-formats.test.ts",
   "attendance/notifications.test.ts",
   "auth/login-service.test.ts",
+  "auth/teacher-registration.test.ts",
   "assessment-schemes/service.test.ts",
   "classrooms/dissolution-service.test.ts",
   "course-files/service.test.ts",

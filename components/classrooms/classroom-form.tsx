@@ -175,9 +175,7 @@ export function ClassroomForm({
             className="text-sm font-medium text-slate-800"
             htmlFor={`${mode}-courseId`}
           >
-            <span>
-              关联课程
-            </span>
+            <span>关联课程</span>
           </label>
           <select
             {...register("courseId")}
@@ -217,9 +215,7 @@ export function ClassroomForm({
           className="text-sm font-medium text-slate-800"
           htmlFor={`${mode}-description`}
         >
-          <span>
-            班级描述
-          </span>
+          <span>班级描述</span>
         </label>
         <textarea
           {...register("description")}

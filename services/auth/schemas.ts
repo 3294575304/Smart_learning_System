@@ -83,6 +83,33 @@ export const registerSchema = z
     path: ["confirmPassword"],
   });
 
+export const teacherRegisterSchema = z
+  .object({
+    schoolId: z.string().trim().min(1, "请选择已有学校"),
+    username: z
+      .string()
+      .transform(normalizeStudentNo)
+      .pipe(
+        z
+          .string()
+          .min(1, "请输入账号")
+          .max(50, "账号长度不能超过 50 个字符")
+          .refine((value) => !value.includes("@"), "账号不能包含 @"),
+      ),
+    displayName: z
+      .string()
+      .trim()
+      .min(2, "姓名至少需要 2 个字符")
+      .max(50, "姓名长度不能超过 50 个字符"),
+    password: strongPasswordSchema,
+    confirmPassword: z.string().min(1, "请再次输入密码"),
+  })
+  .strict("注册信息包含不允许的字段")
+  .refine((input) => input.password === input.confirmPassword, {
+    message: "两次输入的密码不一致",
+    path: ["confirmPassword"],
+  });
+
 export const changeInitialPasswordSchema = z
   .object({
     currentPassword: z
@@ -120,6 +147,8 @@ export type LoginInput = z.input<typeof loginSchema>;
 export type AdminLoginInput = z.input<typeof adminLoginSchema>;
 export type RegisterInput = z.input<typeof registerSchema>;
 export type RegisterData = z.output<typeof registerSchema>;
+export type TeacherRegisterInput = z.input<typeof teacherRegisterSchema>;
+export type TeacherRegisterData = z.output<typeof teacherRegisterSchema>;
 export type ChangeInitialPasswordInput = z.input<
   typeof changeInitialPasswordSchema
 >;

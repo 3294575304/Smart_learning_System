@@ -136,7 +136,9 @@ function buildZip(entries: Array<{ name: string; data: Buffer }>): Buffer {
 }
 
 /** 直接构造 ZIP（测试压缩包边界用，例如带 `..` 的越界路径）。 */
-export function buildZipFixture(entries: Array<{ name: string; data: Buffer }>) {
+export function buildZipFixture(
+  entries: Array<{ name: string; data: Buffer }>,
+) {
   return buildZip(entries);
 }
 
@@ -192,7 +194,10 @@ function parseCellReference(ref: string): {
   };
 }
 
-function buildXlsxSheetXml(input: SheetFixtureInput, omitBlankCells = false): string {
+function buildXlsxSheetXml(
+  input: SheetFixtureInput,
+  omitBlankCells = false,
+): string {
   const formulaCells = new Map(
     (input.formulaCells ?? []).map((cell) => [
       `${cell.rowNumber}:${cell.columnIndex}`,

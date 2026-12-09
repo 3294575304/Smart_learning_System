@@ -142,10 +142,9 @@ test("submitted programming review retains both panels with judging details belo
     React.createElement(PracticeHistoryQuestion, { item }),
   );
   assert.match(html, /题目说明/);
-  assert.match(html, /main\.py/);
   assert.match(html, /已提交 · 只读/);
   assert.match(html, /公开检查点/);
   assert.match(html, /Python 正式判题/);
-  assert.ok(html.indexOf("Python 正式判题") > html.indexOf("main.py"));
+  assert.ok(html.indexOf("Python 正式判题") > html.indexOf("已提交 · 只读"));
   assert.doesNotMatch(html, /提交本题判题|未保存检测点记录/);
 });
