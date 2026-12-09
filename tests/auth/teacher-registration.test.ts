@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import test from "node:test";
 import { AuditAction, PrismaClient, Role, UserStatus } from "@prisma/client";
 
+import { resolveLoginSchoolAction } from "@/app/actions/auth";
 import { authenticateLogin } from "@/services/auth/login";
 import { registerTeacherAccount } from "@/services/auth/registration";
 import { teacherRegisterSchema } from "@/services/auth/schemas";
@@ -11,7 +12,9 @@ const prisma = new PrismaClient();
 const context = { ipAddress: null, userAgent: null };
 
 test("教师可以直接注册并立即用账号登录，重复账号不会再次创建", async () => {
-  const school = await prisma.school.findFirstOrThrow({ select: { id: true } });
+  const school = await prisma.school.findFirstOrThrow({
+    select: { id: true, name: true },
+  });
   const username = `T-${randomBytes(6).toString("hex").toUpperCase()}`;
   const input = teacherRegisterSchema.parse({
     schoolId: school.id,
@@ -36,6 +39,9 @@ test("教师可以直接注册并立即用账号登录，重复账号不会再�
     assert.equal(user.profile?.teacherNo, null);
     assert.equal(user.email, null);
     assert.notEqual(user.passwordHash, input.password);
+    assert.deepEqual(await resolveLoginSchoolAction(username), {
+      name: school.name,
+    });
 
     const audit = await prisma.auditLog.findFirstOrThrow({
       where: { targetId: userId, action: AuditAction.USER_CREATED },

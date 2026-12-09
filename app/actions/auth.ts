@@ -155,6 +155,7 @@ export async function resolveLoginSchoolAction(
       deletedAt: null,
       OR: [
         { email: normalized },
+        { username: normalized },
         { profile: { studentNo: normalized } },
         { profile: { teacherNo: normalized } },
       ],
