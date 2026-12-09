@@ -2578,7 +2578,8 @@ async function applyExecutableImportRow(
             where: { id: existingIdentity.id },
             data: {
               email: email || undefined,
-              status: StudentIdentityStatus.ACTIVATED,
+              // 方案 A：创建预置账号后保持 PENDING（待认领），待学生首次登录修改初始密码后再转为 ACTIVATED
+              status: StudentIdentityStatus.PENDING,
               userId: user.id,
             },
             select: { id: true },
@@ -2593,7 +2594,8 @@ async function applyExecutableImportRow(
               studentNo,
               name: normalizeStudentName(row.studentName),
               email: email || null,
-              status: StudentIdentityStatus.ACTIVATED,
+              // 方案 A：创建预置账号后保持 PENDING（待认领），待学生首次登录修改初始密码后再转为 ACTIVATED
+              status: StudentIdentityStatus.PENDING,
               userId: user.id,
             },
             select: { id: true },

@@ -71,7 +71,7 @@ body
     [class*="rows"],
     [class*="spotlight"],
     [class*="workspace"]
-  ):where(:not(.workspace-back-to-top)),
+  ):where(:not(.workspace-back-to-top):not([data-teacher-assistant-mascot])),
 body
   :is(
     button,
@@ -81,6 +81,6 @@ body
         [type="color"]
       ):not([type="file"]),
     a[class*="rounded-"][class*="border"]
-  ):where(:not(.workspace-back-to-top)) {
+  ):where(:not(.workspace-back-to-top):not([data-teacher-assistant-mascot])) {
   border-radius: 4px !important;
 }

@@ -2,7 +2,8 @@
 
 import type { ClassroomStatus } from "@prisma/client";
 import { RotateCcw } from "lucide-react";
-import { useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useTransition } from "react";
 
 import type { TeacherResultsOverviewQuery } from "@/services/assignment-results/schemas";
 import {
@@ -61,6 +62,8 @@ export function TeacherResultsFilters({
   query: TeacherResultsOverviewQuery;
   scopeChanged: boolean;
 }) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
   useEffect(() => {
     if (!scopeChanged) return;
     const url = new URL(window.location.href);
@@ -84,8 +87,7 @@ export function TeacherResultsFilters({
       classrooms,
       new URLSearchParams(window.location.search),
     );
-    // Keep filter navigation independent of the App Router's pending transition.
-    window.location.assign(href);
+    startTransition(() => router.push(href));
   }
 
   const courseSelectEmpty = courses.length === 0 && !query.courseId;
@@ -95,6 +97,7 @@ export function TeacherResultsFilters({
   return (
     <div className="max-w-full min-w-0 space-y-2">
       <form
+        aria-busy={pending}
         aria-label="学情分析筛选"
         className="tt-fbar"
         onSubmit={(event) => event.preventDefault()}
@@ -103,16 +106,18 @@ export function TeacherResultsFilters({
           <span className="sr-only">课程</span>
           <select
             className={control}
-            disabled={courseSelectEmpty}
+            disabled={pending || courseSelectEmpty}
             name="courseId"
             onChange={(event) =>
               navigate({ ...query, courseId: event.currentTarget.value })
             }
             value={query.courseId ?? ""}
           >
-            <option value="">
-              {courseSelectEmpty ? "暂无可选课程" : "全部课程"}
-            </option>
+            {!query.courseId ? (
+              <option value="" disabled>
+                {courseSelectEmpty ? "暂无可选课程" : "选择课程"}
+              </option>
+            ) : null}
             {courses.map((course) => (
               <option key={course.id} value={course.id}>
                 {course.name} · {course.term}
@@ -124,6 +129,7 @@ export function TeacherResultsFilters({
           <span className="sr-only">教学范围</span>
           <select
             className={control}
+            disabled={pending}
             name="section"
             onChange={(event) => {
               const value = event.target.value;
@@ -144,7 +150,7 @@ export function TeacherResultsFilters({
           <span className="sr-only">班级</span>
           <select
             className={control}
-            disabled={classroomSelectEmpty}
+            disabled={pending || classroomSelectEmpty}
             name="classroomId"
             onChange={(event) =>
               navigate({ ...query, classroomId: event.currentTarget.value })
@@ -167,6 +173,7 @@ export function TeacherResultsFilters({
         {query.courseId || query.classroomId || query.section !== "ALL" ? (
           <button
             className="tt-btn-ghost shrink-0"
+            disabled={pending}
             onClick={() => navigate({ section: "ALL" })}
             type="button"
           >
@@ -175,7 +182,12 @@ export function TeacherResultsFilters({
           </button>
         ) : null}
       </form>
-      {scopeChanged ? (
+      {pending ? (
+        <p role="status" className="tt-sub">
+          正在切换学情范围…
+        </p>
+      ) : null}
+      {scopeChanged && !pending ? (
         <p role="status" className="text-sm text-sky-800">
           原班级不属于新的课程或教学范围，已切换为该范围的全部班级。
         </p>

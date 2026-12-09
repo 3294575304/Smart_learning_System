@@ -11,6 +11,8 @@
   color: var(--tt-ink, #152d3e);
   font-size: 13px;
   line-height: 20px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .heading::before {
@@ -43,6 +45,14 @@
   inset: 0 0 auto 0;
   height: 2.5px;
   background: linear-gradient(90deg, #0369a1, #0ea5e9, #10b981);
+}
+
+.aiBanner {
+  border-radius: 8px;
+  border: 1px solid #bae6fd;
+  background:
+    linear-gradient(125deg, #f0f9ff 0%, #eef2ff 55%, #f0fdf4 100%);
+  box-shadow: 0 2px 10px -6px rgb(3 105 161 / 0.18);
 }
 
 .scrollArea {

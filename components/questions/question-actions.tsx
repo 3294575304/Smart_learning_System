@@ -1,6 +1,6 @@
 "use client";
 
-import { LoaderCircle, Pencil, Trash2 } from "lucide-react";
+import { Eye, LoaderCircle, Pencil, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import React, { useState } from "react";
@@ -12,11 +12,17 @@ import type { DeleteQuestionResult } from "@/services/questions/types";
 interface QuestionActionsProps {
   questionId: string;
   compact?: boolean;
+  canEdit?: boolean;
+  isEditing?: boolean;
+  onEditToggle?: () => void;
 }
 
 export function QuestionActions({
   questionId,
   compact = false,
+  canEdit = true,
+  isEditing = false,
+  onEditToggle,
 }: QuestionActionsProps) {
   const router = useRouter();
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -45,17 +51,47 @@ export function QuestionActions({
   return (
     <div className="flex max-w-full shrink-0 flex-col items-end gap-1.5">
       <div className="flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2">
-        <Link
-          aria-label="编辑题目"
-          className={
-            compact ? "tt-btn-line px-2.5 py-1.5 text-xs" : "tt-btn-line"
-          }
-          href={`/teacher/questions/${questionId}/edit`}
-          title="编辑题目"
-        >
-          <Pencil aria-hidden="true" className="size-3.5" />
-          <span>编辑</span>
-        </Link>
+        {canEdit ? (
+          onEditToggle ? (
+            <button
+              aria-label={isEditing ? "返回预览" : "编辑本题"}
+              className={
+                isEditing
+                  ? "tt-btn-line"
+                  : compact
+                    ? "tt-btn px-2.5 py-1.5 text-xs"
+                    : "tt-btn"
+              }
+              onClick={onEditToggle}
+              title={isEditing ? "返回预览" : "编辑本题"}
+              type="button"
+            >
+              {isEditing ? (
+                <>
+                  <Eye aria-hidden="true" className="size-3.5" />
+                  <span>返回预览</span>
+                </>
+              ) : (
+                <>
+                  <Pencil aria-hidden="true" className="size-3.5" />
+                  <span>编辑本题</span>
+                </>
+              )}
+            </button>
+          ) : (
+            <Link
+              aria-label="编辑题目"
+              className={
+                compact ? "tt-btn-line px-2.5 py-1.5 text-xs" : "tt-btn-line"
+              }
+              href={`/teacher/questions/${questionId}?mode=edit`}
+              title="编辑题目"
+            >
+              <Pencil aria-hidden="true" className="size-3.5" />
+              <span>编辑</span>
+            </Link>
+          )
+        ) : null}
         <button
           aria-label={pending ? "正在归档题目" : "归档题目"}
           className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-rose-200 bg-white font-medium text-rose-700 transition-colors hover:border-rose-300 hover:bg-rose-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600 disabled:cursor-wait disabled:opacity-60 ${

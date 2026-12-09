@@ -59,6 +59,10 @@ export async function listCourseRoster(
         student: {
           select: {
             id: true,
+            mustChangePassword: true,
+            studentIdentity: {
+              select: { status: true },
+            },
             profile: {
               select: { displayName: true, studentNo: true, updatedAt: true },
             },
@@ -109,7 +113,13 @@ export async function listCourseRoster(
         ),
       name: m.student.profile?.displayName ?? "未设置姓名",
       studentNo: m.student.profile?.studentNo ?? "",
-      status: m.status === "ACTIVE" ? "ACTIVE" : "REMOVED",
+      status:
+        m.status !== "ACTIVE"
+          ? "REMOVED"
+          : m.student.mustChangePassword ||
+              m.student.studentIdentity?.status === "PENDING"
+            ? "PENDING"
+            : "ACTIVE",
       updatedAt: m.updatedAt.toISOString(),
       identityUpdatedAt:
         m.student.profile?.updatedAt.toISOString() ?? m.updatedAt.toISOString(),
@@ -150,6 +160,21 @@ export async function listCourseRoster(
         ),
     })),
   ];
+  const studentNoCollator = new Intl.Collator("zh-CN", {
+    numeric: true,
+    sensitivity: "base",
+  });
+  rows.sort((a, b) => {
+    const aNo = a.studentNo.trim();
+    const bNo = b.studentNo.trim();
+    if (aNo && !bNo) return -1;
+    if (!aNo && bNo) return 1;
+    if (aNo && bNo) {
+      const cmp = studentNoCollator.compare(aNo, bNo);
+      if (cmp !== 0) return cmp;
+    }
+    return studentNoCollator.compare(a.name, b.name);
+  });
   const counts = {
     active: rows.filter((r) => r.status === "ACTIVE").length,
     pending: rows.filter((r) => r.status === "PENDING").length,

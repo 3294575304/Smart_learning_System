@@ -4,6 +4,7 @@ import {
   AuditAction,
   AuditTargetType,
   Role,
+  StudentIdentityStatus,
   UserStatus,
   type Role as UserRole,
 } from "@prisma/client";
@@ -98,6 +99,15 @@ export async function changePassword(
       );
     }
 
+    await transaction.studentIdentity.updateMany({
+      where: {
+        userId: user.id,
+        status: StudentIdentityStatus.PENDING,
+      },
+      data: {
+        status: StudentIdentityStatus.ACTIVATED,
+      },
+    });
     await transaction.authSession.deleteMany({
       where: { userId: user.id },
     });
@@ -172,6 +182,15 @@ export async function changeInitialPassword(
         passwordHash,
         mustChangePassword: false,
         passwordChangedAt: new Date(),
+      },
+    });
+    await transaction.studentIdentity.updateMany({
+      where: {
+        userId: user.id,
+        status: StudentIdentityStatus.PENDING,
+      },
+      data: {
+        status: StudentIdentityStatus.ACTIVATED,
       },
     });
     await transaction.authSession.deleteMany({

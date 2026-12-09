@@ -1,7 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useTransition } from "react";
+import { useEffect, useTransition } from "react";
+
+import { TEACHER_WORKBENCH_COURSE_COOKIE } from "@/lib/teacher-workbench-course";
 
 export function TeacherWorkspaceScope({
   courses,
@@ -12,6 +14,10 @@ export function TeacherWorkspaceScope({
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  useEffect(() => {
+    document.cookie = `${TEACHER_WORKBENCH_COURSE_COOKIE}=${encodeURIComponent(courseId)}; Path=/teacher; SameSite=Lax`;
+  }, [courseId]);
+
   function navigate(nextCourseId: string) {
     const params = new URLSearchParams({ courseId: nextCourseId });
     startTransition(() => router.push(`/teacher?${params.toString()}`));

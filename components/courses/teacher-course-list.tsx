@@ -55,8 +55,8 @@ const SORT_OPTIONS = [
 
 type CourseSortKey = (typeof SORT_OPTIONS)[number]["value"];
 
-/** 筛选项顺序固定，避免随数据顺序跳动。 */
-const COURSE_STATUS_FILTER_ORDER: CourseStatus[] = ["ACTIVE", "DRAFT"];
+/** 筛选项顺序固定，移除无业务意义的草稿态，保留启用与归档。 */
+const COURSE_STATUS_FILTER_ORDER: CourseStatus[] = ["ACTIVE", "ARCHIVED"];
 
 export interface TeacherCourseFilters {
   keyword: string;

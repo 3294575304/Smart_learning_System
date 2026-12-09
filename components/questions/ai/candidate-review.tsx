@@ -66,6 +66,22 @@ const TONE_CLASS = {
 const INPUT_CLASS =
   "mt-1 w-full rounded-[4px] border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 outline-none transition focus:border-[#1b56e8] focus:ring-2 focus:ring-[#1b56e8]/15";
 
+function formatSourceLocator(locator: string): string {
+  const cleaned = locator
+    .replace(
+      /chapters\.CH-(\d+)\.knowledgePoints\.KP-([\d-]+)/gi,
+      "· 第 $1 章 · 知识点 $2",
+    )
+    .replace(/chapters\.CH-(\d+)/gi, "· 第 $1 章")
+    .replace(/knowledgePoints\.KP-([\d-]+)/gi, "· 知识点 $1")
+    .replace(/objectives\.OBJ-([\d-]+)/gi, "· 课程目标 $1")
+    .replace(/sections\.(\S+)/gi, "· 小节 $1")
+    .replace(/\s*·\s*·\s*/g, " · ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return cleaned || "课程教学资料";
+}
+
 export function CandidateReview({
   candidate,
   batchId,
@@ -414,21 +430,68 @@ export function CandidateReview({
           <div className="space-y-2.5 lg:border-l lg:border-slate-100 lg:pl-4">
             <details className="rounded-[4px] border border-slate-200 bg-slate-50 p-2.5 text-xs">
               <summary className="cursor-pointer font-medium text-slate-700">
-                生成依据与质量提示（{candidate.sourceRefs.length}）
+                出题参考与核验说明（{candidate.sourceRefs.length} 处参考）
               </summary>
-              <ul className="mt-2 space-y-1.5 text-slate-600">
-                {candidate.sourceRefs.map((item) => (
-                  <li key={item.id}>
-                    <strong className="text-slate-800">{item.locator}</strong>
-                    <p>{item.text}</p>
-                  </li>
-                ))}
-              </ul>
-              {candidate.qualityFlags.map((flag) => (
-                <p className="mt-1 text-amber-700" key={flag}>
-                  {flag}
-                </p>
-              ))}
+              <div className="mt-2 space-y-2 text-slate-600">
+                {candidate.sourceRefs.length > 0 ? (
+                  <ul className="space-y-1.5">
+                    {candidate.sourceRefs.map((item) => {
+                      const trimmed = item.text.trim();
+                      const looksLikeJson =
+                        (trimmed.startsWith("{") && trimmed.endsWith("}")) ||
+                        (trimmed.startsWith("[") && trimmed.endsWith("]")) ||
+                        trimmed.includes('"objectives":') ||
+                        trimmed.includes('"chapters":');
+                      const readableText = looksLikeJson
+                        ? "已参考本课程正式教学大纲中的章节安排与课程目标要求"
+                        : trimmed.length > 140
+                          ? `${trimmed.slice(0, 140)}…`
+                          : trimmed;
+                      return (
+                        <li
+                          key={item.id}
+                          className="rounded border border-slate-200/80 bg-white px-2.5 py-1.5"
+                        >
+                          <div className="font-medium text-slate-800">
+                            参考来源：{formatSourceLocator(item.locator)}
+                          </div>
+                          <p className="mt-0.5 leading-5 text-slate-600">
+                            {readableText}
+                          </p>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <p className="text-slate-500">
+                    本题依据当前课程知识点与教学要求生成。
+                  </p>
+                )}
+                {candidate.qualityFlags.length > 0 ? (
+                  <div className="space-y-1 rounded border border-amber-200 bg-amber-50/70 px-2.5 py-1.5 text-amber-800">
+                    <div className="font-medium">核验提醒：</div>
+                    {candidate.qualityFlags.map((flag) => {
+                      const friendlyFlags: Record<string, string> = {
+                        PROGRAMMING_VERIFIED:
+                          "参考代码与测试用例已通过沙箱运行验证",
+                        UNVERIFIED_REFERENCE:
+                          "建议老师复核一下参考答案与解析细节",
+                        SIMILAR_TO_EXISTING:
+                          "与题库已有题目略微相似，入库前可酌情微调题干",
+                        OBJECTIVE_INFERRED:
+                          "课程目标由 AI 根据知识点自动推断，可按需调整",
+                      };
+                      return (
+                        <p key={flag}>• {friendlyFlags[flag] ?? flag}</p>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="text-emerald-700">
+                    ✓ AI 已完成题干与答案核验，暂未发现明显问题，老师确认后即可入库。
+                  </p>
+                )}
+              </div>
             </details>
 
             {candidate.reviewHistory.length ? (

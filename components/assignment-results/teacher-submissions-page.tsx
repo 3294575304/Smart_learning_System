@@ -15,6 +15,7 @@ import { ClipboardCheck, ClipboardList, Eye } from "lucide-react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
+import { FeedbackLink } from "@/components/dashboard/feedback-link";
 import { PageIndex } from "@/components/dashboard/page-index";
 import { PublishResultsButton } from "@/components/assignment-results/publish-results-button";
 import { requirePageRole } from "@/services/auth/page-authorization";
@@ -177,15 +178,15 @@ export async function TeacherSubmissionsContent({
                     listContext,
                   );
                   return (
-                    <Link
-                      prefetch={false}
-                      aria-current={active ? "page" : undefined}
-                      className="tt-seg-tab focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
+                    <FeedbackLink
+                      arrow={false}
+                      preserveLabel
+                      current={active}
+                      className="tt-seg-tab inline-flex items-center gap-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
                       href={href}
                       key={filter.label}
-                    >
-                      {filter.label}
-                    </Link>
+                      label={filter.label}
+                    />
                   );
                 })}
               </nav>

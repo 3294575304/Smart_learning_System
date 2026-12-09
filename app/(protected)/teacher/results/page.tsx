@@ -1,12 +1,15 @@
 import { Role } from "@prisma/client";
-import { BarChart3, BookOpenCheck } from "lucide-react";
+import { BookOpenCheck } from "lucide-react";
+import { cookies } from "next/headers";
 import Link from "next/link";
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
 
 import { TeacherResultsFilters } from "@/components/assignment-results/overview-filters";
 import { TeacherCourseAnalyticsView } from "@/components/courses/teacher-course-analytics";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
+import { TEACHER_WORKBENCH_COURSE_COOKIE } from "@/lib/teacher-workbench-course";
 import { resolveTeacherReturnOrigin } from "@/lib/teacher-return-origin";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import { ResourceNotFoundError } from "@/services/auth/policy";
@@ -45,22 +48,22 @@ export default async function TeacherResultsPage({ searchParams }: Props) {
     listTeacherCourses(teacher.id),
     getTeacherWorkbenchPreferences(teacher.id),
   ]);
-  // 从左侧目录进入（没有显式课程/班级参数）时，默认带入「教师工作台」绑定的默认课程；
-  // 显式选择「全部课程」（courseId=）或指定班级时保持原行为，不覆盖用户选择。
+  const workbenchCourseId = (await cookies()).get(
+    TEACHER_WORKBENCH_COURSE_COOKIE,
+  )?.value;
   const defaultCourseId =
-    rawQuery.courseId === undefined && rawQuery.classroomId === undefined
-      ? (courses.find((course) => course.id === preferences.defaultCourseId)
-          ?.id ?? undefined)
-      : undefined;
-  // 左侧导航直接进入（地址没有显式课程）时不显示「返回课程管理」，避免给出不存在的上级入口；
-  // 从课程工作台跳进来（?courseId=...）才展示。
+    preferences.courses.find((course) => course.id === workbenchCourseId)?.id ??
+    preferences.defaultCourseId ??
+    preferences.courses[0]?.id ??
+    courses[0]?.id;
   const enteredFromCourse = Boolean(firstValue(rawQuery.courseId));
   const parsedQuery: TeacherResultsOverviewQuery = {
     ...filters.data,
-    courseId: filters.data.courseId ?? defaultCourseId,
+    courseId: filters.data.courseId,
     page: 1,
     pageSize: 5,
   };
+  if (!parsedQuery.classroomId) parsedQuery.courseId ??= defaultCourseId;
   const classrooms = await getTeacherReportingScope(
     teacher.id,
     parsedQuery,
@@ -69,29 +72,18 @@ export default async function TeacherResultsPage({ searchParams }: Props) {
     if (error instanceof ResourceNotFoundError) notFound();
     throw error;
   });
-  const selectedCourse = parsedQuery.courseId
-    ? (courses.find((course) => course.id === parsedQuery.courseId) ?? null)
-    : null;
-  if (parsedQuery.courseId && !selectedCourse) notFound();
   const selectedClassroom = parsedQuery.classroomId
     ? (classrooms.find(
         (classroom) => classroom.id === parsedQuery.classroomId,
       ) ?? null)
     : null;
   if (parsedQuery.classroomId && !selectedClassroom) notFound();
+  const courseId =
+    parsedQuery.courseId ?? selectedClassroom?.courseId ?? undefined;
+  const selectedCourse = courses.find((course) => course.id === courseId);
+  if (courseId && !selectedCourse) notFound();
   const classroomId = parsedQuery.classroomId;
-  const query: TeacherResultsOverviewQuery = { ...parsedQuery, classroomId };
-  const [recentResults, analytics] = await Promise.all([
-    selectedCourse
-      ? listTeacherResultsOverview(teacher.id, query, now, true)
-      : Promise.resolve(null),
-    selectedCourse
-      ? getTeacherCourseAnalytics(teacher.id, selectedCourse.id, classroomId, {
-          section: query.section,
-          now,
-        })
-      : Promise.resolve(null),
-  ]);
+  const query: TeacherResultsOverviewQuery = { ...parsedQuery, courseId };
 
   return (
     <section className="w-full min-w-0 space-y-5">
@@ -124,39 +116,32 @@ export default async function TeacherResultsPage({ searchParams }: Props) {
       {courses.length > 0 ? (
         <>
           <TeacherResultsFilters
-            key={JSON.stringify(query)}
             courses={courses}
             classrooms={classrooms}
             query={query}
             scopeChanged={rawQuery.scopeChanged === "1"}
           />
-          {analytics ? (
-            <TeacherCourseAnalyticsView
-              data={analytics}
-              classroomId={classroomId}
-              recentAssignments={recentResults?.items ?? []}
-            />
+          {selectedCourse ? (
+            <Suspense
+              key={JSON.stringify(query)}
+              fallback={
+                <p role="status" className="tt-sub">
+                  正在加载学情数据…
+                </p>
+              }
+            >
+              <TeacherResultsContent
+                teacherId={teacher.id}
+                courseId={selectedCourse.id}
+                query={query}
+                now={now}
+              />
+            </Suspense>
           ) : (
             <EmptyState
-              action={
-                <div className="flex flex-wrap items-center justify-center gap-2">
-                  {courses.slice(0, 3).map((course, index) => (
-                    <Link
-                      key={course.id}
-                      className={index === 0 ? "tt-btn" : "tt-btn-line"}
-                      href={`/teacher/results?${new URLSearchParams({
-                        courseId: course.id,
-                        section: query.section,
-                      }).toString()}`}
-                    >
-                      查看「{course.name}」
-                    </Link>
-                  ))}
-                </div>
-              }
-              description="学情分析按课程维度汇总作业与考试表现、成绩走势及章节掌握度。请在上方选择课程，或直接点击下方快捷入口进入。"
-              icon={BarChart3}
-              title="请选择一门课程查看学情分析"
+              icon={BookOpenCheck}
+              title="当前班级未关联课程"
+              description="选择课程后可查看对应班级的学情。"
             />
           )}
         </>
@@ -173,5 +158,33 @@ export default async function TeacherResultsPage({ searchParams }: Props) {
         />
       )}
     </section>
+  );
+}
+
+async function TeacherResultsContent({
+  teacherId,
+  courseId,
+  query,
+  now,
+}: {
+  teacherId: string;
+  courseId: string;
+  query: TeacherResultsOverviewQuery;
+  now: Date;
+}) {
+  const [recentResults, analytics] = await Promise.all([
+    listTeacherResultsOverview(teacherId, query, now, true),
+    getTeacherCourseAnalytics(teacherId, courseId, query.classroomId, {
+      section: query.section,
+      now,
+    }),
+  ]);
+
+  return (
+    <TeacherCourseAnalyticsView
+      data={analytics}
+      classroomId={query.classroomId}
+      recentAssignments={recentResults.items}
+    />
   );
 }

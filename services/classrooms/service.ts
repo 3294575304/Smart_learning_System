@@ -531,7 +531,11 @@ export async function getTeacherClassroom(
       },
       memberships: {
         where: { status: MembershipStatus.ACTIVE },
-        orderBy: [{ joinedAt: "asc" }, { id: "asc" }],
+        orderBy: [
+          { student: { profile: { studentNo: "asc" } } },
+          { joinedAt: "asc" },
+          { id: "asc" },
+        ],
         ...(studentPage ? { take: 20, skip: (studentPage - 1) * 20 } : {}),
         select: {
           id: true,

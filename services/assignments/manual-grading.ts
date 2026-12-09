@@ -296,7 +296,20 @@ export async function listTeacherAssignmentSubmissions(
   const { total, submissions, latestSubmissions, page, totalPages } =
     await prisma.$transaction(
       async (transaction) => {
-        const total = await transaction.submission.count({ where });
+        const total =
+          query.status !== SubmissionStatus.IN_PROGRESS &&
+          assignment._count.submissions === 0
+            ? 0
+            : await transaction.submission.count({ where });
+        if (total === 0) {
+          return {
+            total,
+            submissions: [],
+            latestSubmissions: [],
+            page: 1,
+            totalPages: 1,
+          };
+        }
         const totalPages = Math.max(1, Math.ceil(total / query.pageSize));
         const page = Math.min(query.page, totalPages);
         const submissions = await transaction.submission.findMany({

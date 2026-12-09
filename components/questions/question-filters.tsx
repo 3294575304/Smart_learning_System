@@ -19,6 +19,7 @@ import type { QuestionListQuery } from "@/services/questions/schemas";
 interface QuestionFiltersProps {
   query: QuestionListQuery;
   legacyScopeLabel?: string;
+  typeCounts?: Partial<Record<string, number>>;
   courses: Array<{
     id: string;
     courseIds: string[];
@@ -91,7 +92,14 @@ export function QuestionFilters({
   query,
   courses,
   legacyScopeLabel,
+  typeCounts,
 }: QuestionFiltersProps) {
+  const totalTypeCount = typeCounts
+    ? Object.values(typeCounts).reduce<number>(
+        (sum, count) => sum + (count ?? 0),
+        0,
+      )
+    : null;
   const [keyword, setKeyword] = useState(query.keyword ?? "");
   useEffect(() => {
     setKeyword(query.keyword ?? "");
@@ -226,18 +234,26 @@ export function QuestionFilters({
           </select>
           <select
             aria-label="题型"
-            className="max-w-full sm:max-w-40"
+            className="max-w-full sm:max-w-44"
             value={query.type ?? ""}
             onChange={(event) => update("type", event.target.value)}
           >
-            <option value="">全部题型</option>
+            <option value="">
+              {totalTypeCount !== null
+                ? `全部题型（${totalTypeCount} 题）`
+                : "全部题型"}
+            </option>
             {QUESTION_TYPE_GROUPS.map((group) => (
               <optgroup key={group.label} label={group.label}>
-                {group.types.map((type) => (
-                  <option key={type} value={type}>
-                    {QUESTION_TYPE_LABELS[type]}
-                  </option>
-                ))}
+                {group.types.map((type) => {
+                  const count = typeCounts?.[type];
+                  return (
+                    <option key={type} value={type}>
+                      {QUESTION_TYPE_LABELS[type]}
+                      {typeof count === "number" ? `（${count} 题）` : ""}
+                    </option>
+                  );
+                })}
               </optgroup>
             ))}
           </select>

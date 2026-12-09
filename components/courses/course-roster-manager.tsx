@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { EditorDialog } from "@/components/assignments/editor-dialog";
+import { CourseSetupCompletionToast } from "@/components/courses/course-setup-guide-controls";
 import { requestApi } from "@/components/courses/request-api";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -25,8 +26,8 @@ type Filter = {
 };
 
 const labels: Record<string, string> = {
-  ACTIVE: "在读",
-  PENDING: "待认领",
+  ACTIVE: "在读（已认领）",
+  PENDING: "待认领（未改密）",
   REMOVED: "已移出",
 };
 
@@ -58,6 +59,9 @@ export function CourseRosterManager({
     page: 1,
   });
   const [keyword, setKeyword] = useState("");
+  const [addedStudentToast, setAddedStudentToast] = useState<string | null>(
+    null,
+  );
   const addButton = useRef<HTMLButtonElement>(null);
   const wasAdding = useRef(false);
   const activeRequest = useRef(0);
@@ -268,6 +272,9 @@ export function CourseRosterManager({
       if (!response.ok || !body.success) throw Error(body.error ?? "保存失败");
       setForm(null);
       setConfirm(null);
+      if (input.action === "ADD") {
+        setAddedStudentToast(input.name);
+      }
       setNotice(
         input.action === "EDIT" || input.action === "EDIT_MEMBER"
           ? "名单信息已更新"
@@ -924,6 +931,22 @@ export function CourseRosterManager({
           名学生移出对应班级？在读学生将失去本班访问权限，历史记录保留，后续可从“已移出”恢复。
         </p>
       </ConfirmDialog>
+      <CourseSetupCompletionToast
+        description="学生已加入课程名单。可继续添加或批量导入其他学生，或进入下一步配置考核方案。"
+        onClose={() => setAddedStudentToast(null)}
+        open={Boolean(addedStudentToast)}
+        primaryAction={{
+          label: "下一步：配置考核方案",
+          href: `/teacher/courses/${courseId}/assessment-scheme`,
+        }}
+        progressPercent={50}
+        secondaryAction={{
+          label: "返回课程工作区",
+          href: `/teacher/courses/${courseId}`,
+        }}
+        stepLabel="2 / 4"
+        title={`学生「${addedStudentToast ?? ""}」已添加`}
+      />
     </div>
   );
 }

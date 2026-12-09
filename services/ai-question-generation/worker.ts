@@ -532,9 +532,22 @@ export async function executeClaimedAIQuestionGenerationJob(
         const itemObjectives = source.objectives.filter(
           ({ code }) => !pointCodes.length || pointCodes.includes(code),
         );
+        const activeObjectives = (() => {
+          if (targetConcept || !source.concepts.length) return itemObjectives;
+          const boundCodes = new Set(
+            source.concepts.flatMap(
+              ({ id }) => source.objectiveCodesByConcept.get(id) ?? [],
+            ),
+          );
+          if (!boundCodes.size) return itemObjectives;
+          const matched = itemObjectives.filter(({ code }) =>
+            boundCodes.has(code),
+          );
+          return matched.length ? matched : itemObjectives;
+        })();
         const targetObjective =
-          source.request.objectiveCodes.length > 1 && itemObjectives.length > 1
-            ? itemObjectives[(ordinal - 1) % itemObjectives.length]
+          activeObjectives.length > 1
+            ? activeObjectives[(ordinal - 1) % activeObjectives.length]
             : undefined;
         const itemConcepts = targetConcept
           ? [targetConcept]
@@ -817,18 +830,27 @@ export async function executeClaimedAIQuestionGenerationJob(
           failed += 1;
           failureDetails.push({ ordinal, type, code: failureCode });
         }
-        await heartbeatBackgroundJob(jobId, {
-          leaseId,
-          progress: Math.max(
-            1,
-            Math.floor(
-              ((saved.length + batch.candidates.length + failed) /
-                batch.requestedCount) *
-                90,
+        await Promise.all([
+          heartbeatBackgroundJob(jobId, {
+            leaseId,
+            progress: Math.max(
+              1,
+              Math.floor(
+                ((saved.length + batch.candidates.length + failed) /
+                  batch.requestedCount) *
+                  90,
+              ),
             ),
-          ),
-          leaseDurationMs: 180_000,
-        });
+            leaseDurationMs: 180_000,
+          }),
+          prisma.aIQuestionGenerationBatch.update({
+            where: { id: batch.id },
+            data: {
+              generatedCount: batch.candidates.length + saved.length,
+              failedCount: failed,
+            },
+          }),
+        ]);
       }
     }
     const generatedCount = batch.candidates.length + saved.length;

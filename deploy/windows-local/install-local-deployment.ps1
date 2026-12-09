@@ -18,8 +18,7 @@ if ($SkipSandbox -and $EnableSandbox) {
 $SkipSandbox = $SkipSandbox -or -not $EnableSandbox
 
 if ([string]::IsNullOrWhiteSpace($SshKeyPath)) {
-  $materialSuffix = -join @([char]0x6750, [char]0x6599)
-  $SshKeyPath = "${RepoRoot}${materialSuffix}\codex.pem"
+  $SshKeyPath = Join-Path $RepoRoot "codex.pem"
 }
 
 function New-RandomSecret {

@@ -210,7 +210,7 @@ export function QuestionList({
                 ) : null}
               </div>
               <Link className="tq-detail" href={href}>
-                查看题目
+                详情与管理
                 <ArrowUpRight aria-hidden="true" />
               </Link>
             </footer>

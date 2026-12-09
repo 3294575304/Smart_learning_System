@@ -1,5 +1,35 @@
 .greeting {
-  transform-origin: 36px 46px;
+  transform-origin: 36px 36px;
+}
+
+.orbButton {
+  border-radius: 9999px !important;
+  background: linear-gradient(135deg, #0284c7 0%, #4f46e5 55%, #7c3aed 100%);
+  box-shadow: 0 10px 26px -8px rgb(79 70 229 / 0.55);
+}
+
+.orbButton:hover {
+  box-shadow: 0 12px 28px -6px rgb(79 70 229 / 0.68);
+}
+
+.dockButton {
+  background: linear-gradient(180deg, #0369a1 0%, #4f46e5 100%);
+  box-shadow: -4px 8px 22px -8px rgb(3 105 161 / 0.48);
+}
+
+.pulseRing {
+  position: absolute;
+  inset: -4px;
+  border-radius: 9999px !important;
+  background: linear-gradient(135deg, #2563eb, #7c3aed);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.guideBubble {
+  border-radius: 14px !important;
+  border: 1.5px solid rgb(79 70 229 / 0.32);
+  box-shadow: 0 16px 36px -12px rgb(15 23 42 / 0.22);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -7,17 +37,23 @@
     animation: assistant-greet 600ms ease-in-out 2;
   }
   .intro {
-    animation: assistant-appear 180ms ease-out;
+    animation: assistant-appear 220ms ease-out;
+  }
+  .pulseRing {
+    animation: assistant-pulse 2.6s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+  }
+  .float {
+    animation: assistant-float 3s ease-in-out infinite;
   }
 }
 
 @keyframes assistant-greet {
   0%,
   100% {
-    transform: rotate(0deg);
+    transform: rotate(0deg) scale(1);
   }
   50% {
-    transform: rotate(-6deg);
+    transform: rotate(-8deg) scale(1.06);
   }
 }
 
@@ -29,5 +65,30 @@
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+@keyframes assistant-pulse {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.55;
+  }
+  70% {
+    transform: scale(1.24);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.24);
+    opacity: 0;
+  }
+}
+
+@keyframes assistant-float {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-3px);
   }
 }

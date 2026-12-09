@@ -79,6 +79,10 @@ export function CourseClassroomManager({
   );
   const [serverError, setServerError] = useState<string | null>(null);
   const [createdToastName, setCreatedToastName] = useState<string | null>(null);
+  const [importedToastInfo, setImportedToastInfo] = useState<{
+    classroomName: string;
+    count: number;
+  } | null>(null);
   const [boundClassroom, setBoundClassroom] =
     useState<TeacherUnlinkedClassroomOption | null>(null);
 
@@ -199,6 +203,7 @@ export function CourseClassroomManager({
   function openImportWizard(classroomId: string) {
     setShowCreateForm(false);
     setCreatedToastName(null);
+    setImportedToastInfo(null);
     setImportClassroomId(classroomId);
   }
 
@@ -563,6 +568,7 @@ export function CourseClassroomManager({
                 lockedClassroomId={importClassroom.id}
                 linkedClassrooms={[importClassroom]}
                 onContinue={closeImportWizard}
+                onImportCompleted={(info) => setImportedToastInfo(info)}
               />
             </div>
           </div>
@@ -716,9 +722,19 @@ export function CourseClassroomManager({
       </section>
 
       <CourseSetupCompletionToast
-        description="课程班级已绑定就绪。可继续导入本班名单，或进入下一步配置考核方案。"
-        onClose={() => setCreatedToastName(null)}
-        open={Boolean(createdToastName) && !importClassroom}
+        description={
+          importedToastInfo
+            ? `已为班级「${importedToastInfo.classroomName}」导入 ${importedToastInfo.count} 名学生。可继续新建其他教学班，或进入下一步配置考核方案。`
+            : "课程班级已绑定就绪。可继续导入本班名单，或进入下一步配置考核方案。"
+        }
+        onClose={() => {
+          setCreatedToastName(null);
+          setImportedToastInfo(null);
+        }}
+        open={
+          (Boolean(createdToastName) || Boolean(importedToastInfo)) &&
+          !importClassroom
+        }
         primaryAction={{
           label: "下一步：配置考核方案",
           href: `/teacher/courses/${courseId}/assessment-scheme`,
@@ -729,7 +745,11 @@ export function CourseClassroomManager({
           href: `/teacher/courses/${courseId}`,
         }}
         stepLabel="2 / 4"
-        title={`班级「${createdToastName ?? ""}」已创建`}
+        title={
+          importedToastInfo
+            ? `班级「${importedToastInfo.classroomName}」名单已导入`
+            : `班级「${createdToastName ?? ""}」已创建`
+        }
       />
     </div>
   );

@@ -5,7 +5,7 @@ import { QuestionGraphBindingType, QuestionType } from "@prisma/client";
 import { CheckCircle2, Eye } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
 
 import { QuestionAnswerEditor } from "@/components/questions/shared/question-answer-editor";
@@ -47,6 +47,8 @@ interface QuestionFormProps {
     graphVersionId: string;
     publishedNodeId: string;
   };
+  extraAttributesSlot?: ReactNode;
+  onCancel?: () => void;
 }
 
 type CoverageContext = NonNullable<QuestionFormProps["coverage"]>;
@@ -143,6 +145,8 @@ export function QuestionForm({
   question,
   defaultCategoryId,
   coverage,
+  extraAttributesSlot,
+  onCancel,
 }: QuestionFormProps) {
   const router = useRouter();
   const [serverError, setServerError] = useState<string | null>(null);
@@ -302,6 +306,10 @@ export function QuestionForm({
       setConfirmCancelOpen(true);
       return;
     }
+    if (onCancel) {
+      onCancel();
+      return;
+    }
     router.back();
   }
 
@@ -361,8 +369,8 @@ export function QuestionForm({
           </div>
         ) : null}
 
-        {/* 桌面双栏：左 65% 主编辑区 + 右 35% 吸顶属性与学生视角预览 */}
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,1.55fr)_minmax(320px,1fr)] xl:items-start">
+        {/* 桌面双栏：左 62% 主编辑区 + 右 38% 吸顶属性与学生视角预览 */}
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(320px,1fr)] lg:items-start">
           {/* 左栏：题型 + 题干 + 答案 + 解析 */}
           <div className="space-y-4">
             <fieldset
@@ -445,8 +453,8 @@ export function QuestionForm({
                   <FieldRequirement />
                 </span>
                 <textarea
-                  rows={4}
-                  className={INPUT_CLASS}
+                  rows={7}
+                  className={`${INPUT_CLASS} min-h-[168px] resize-y leading-6`}
                   placeholder="输入完整题干描述；填空题可用 ____ 标出空位"
                   {...form.register("content")}
                 />
@@ -491,8 +499,8 @@ export function QuestionForm({
                   答案解析
                 </span>
                 <textarea
-                  rows={3}
-                  className={INPUT_CLASS}
+                  rows={5}
+                  className={`${INPUT_CLASS} min-h-[120px] resize-y leading-6`}
                   placeholder="说明解题思路、常见误区或得分要点"
                   {...form.register("explanation")}
                 />
@@ -627,6 +635,12 @@ export function QuestionForm({
                   </p>
                 ) : null}
               </div>
+
+              {extraAttributesSlot ? (
+                <div className="space-y-3 border-t border-slate-100 pt-3">
+                  {extraAttributesSlot}
+                </div>
+              ) : null}
 
               <details className="rounded-[4px] border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-600">
                 <summary className="cursor-pointer font-medium text-slate-700">
@@ -783,6 +797,10 @@ export function QuestionForm({
         onCancel={() => setConfirmCancelOpen(false)}
         onConfirm={() => {
           setConfirmCancelOpen(false);
+          if (onCancel) {
+            onCancel();
+            return;
+          }
           router.back();
         }}
       >

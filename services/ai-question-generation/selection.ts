@@ -1,5 +1,5 @@
 export const maxGenerationObjectives = 20;
-export const maxGenerationConcepts = 20;
+export const maxGenerationConcepts = 200;
 export const genericGenerationObjectives = [
   { code: "KNOWLEDGE", title: "知识" },
   { code: "ABILITY", title: "能力" },

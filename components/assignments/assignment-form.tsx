@@ -16,11 +16,14 @@ import {
   Plus,
   Sparkles,
   Trash2,
+  X,
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
+
+import { AssignmentCreateGuide } from "@/components/assignments/assignment-create-guide";
 
 import { requestAssignmentApi } from "@/components/assignments/request-api";
 import { markTeacherWorkspaceDirty } from "@/components/dashboard/teacher-workspace-refresh";
@@ -249,6 +252,15 @@ export function AssignmentForm({
   const [keyword, setKeyword] = useState("");
   const [filterType, setFilterType] = useState("");
   const [page, setPage] = useState(1);
+  const [showDescription, setShowDescription] = useState(() =>
+    Boolean(assignment?.description?.trim()),
+  );
+  const [expandedPreviewIds, setExpandedPreviewIds] = useState<
+    Record<string, boolean>
+  >({});
+  const [basketCollapsed, setBasketCollapsed] = useState(false);
+  const [selectedFilterType, setSelectedFilterType] = useState("");
+  const [selectedKeyword, setSelectedKeyword] = useState("");
   const course = courses.find((item) => item.id === filterCourse);
   const chapter = course?.chapters.find((item) => item.id === filterChapter);
   const conceptOptions = [
@@ -260,14 +272,13 @@ export function AssignmentForm({
       numeric: true,
     }),
   );
-  const available = questions.filter(
+  const availableWithoutType = questions.filter(
     (question) =>
       (!filterCategory || question.questionCategoryId === filterCategory) &&
       (!keyword ||
         `${question.title} ${question.content ?? ""}`
           .toLowerCase()
           .includes(keyword.trim().toLowerCase())) &&
-      (!filterType || question.type === filterType) &&
       (!filterCourse ||
         question.graphBindings?.some(
           (binding) =>
@@ -280,6 +291,15 @@ export function AssignmentForm({
                     (node.code ?? node.conceptId) === filterConcept),
               )),
         )),
+  );
+  const assignmentTypeCounts = availableWithoutType.reduce<
+    Record<string, number>
+  >((acc, item) => {
+    acc[item.type] = (acc[item.type] ?? 0) + 1;
+    return acc;
+  }, {});
+  const available = availableWithoutType.filter(
+    (question) => !filterType || question.type === filterType,
   );
   const [selected, setSelected] = useState<SelectedQuestion[]>(() =>
     (assignment?.questions ?? []).flatMap((item) => {
@@ -516,6 +536,72 @@ export function AssignmentForm({
         error instanceof Error ? error.message : "请检查目标总分",
       );
     }
+  }
+  /** 推荐整数配分：按题型权重给出整洁的整数单题分，避免 3.33 这类零散小数。 */
+  function applySmartIntegerPoints() {
+    if (!selected.length) return;
+    const weights: Record<string, number> = {
+      SINGLE_CHOICE: 2,
+      TRUE_FALSE: 2,
+      MULTIPLE_CHOICE: 4,
+      FILL_BLANK: 5,
+      SHORT_ANSWER: 10,
+      PYTHON_PROGRAMMING: 15,
+    };
+    const rawUnits = new Map<string, number>();
+    const counts = new Map<string, number>();
+    for (const item of selected) {
+      counts.set(item.type, (counts.get(item.type) ?? 0) + 1);
+      if (!rawUnits.has(item.type)) {
+        rawUnits.set(item.type, weights[item.type] ?? 5);
+      }
+    }
+    const rawTotal = Array.from(counts.entries()).reduce(
+      (sum, [t, c]) => sum + (rawUnits.get(t) ?? 5) * c,
+      0,
+    );
+    const goal =
+      Number.isFinite(targetPoints) && targetPoints > 0 ? targetPoints : 100;
+    const scale = rawTotal > 0 ? goal / rawTotal : 1;
+    const units = new Map<string, number>();
+    for (const [t, w] of rawUnits.entries()) {
+      units.set(t, Math.max(1, Math.round(w * scale)));
+    }
+    let nextItems = selected.map((item) => ({
+      ...item,
+      points: units.get(item.type) ?? 2,
+    }));
+    // 微调至尽量贴近目标总分（优先调整题数最少的题型单题分）
+    const sumPoints = (arr: typeof nextItems) =>
+      Math.round(arr.reduce((s, it) => s + it.points, 0) * 100) / 100;
+    let diff = Math.round(goal - sumPoints(nextItems));
+    const typesByCountAsc = Array.from(counts.entries()).sort(
+      (a, b) => a[1] - b[1],
+    );
+    for (const [t, c] of typesByCountAsc) {
+      if (diff === 0) break;
+      const step = Math.trunc(diff / c);
+      if (step !== 0) {
+        const cur = units.get(t) ?? 1;
+        const nextUnit = Math.max(1, cur + step);
+        const delta = (nextUnit - cur) * c;
+        units.set(t, nextUnit);
+        diff -= delta;
+      }
+    }
+    nextItems = selected.map((item) => ({
+      ...item,
+      points: units.get(item.type) ?? 2,
+    }));
+    const finalTotal = sumPoints(nextItems);
+    setTypedScore(null);
+    setDefaultHundredPoints(false);
+    setSelected(nextItems);
+    setOrderFeedback(
+      finalTotal === goal
+        ? `已按题型应用推荐整数配分，当前总分刚好 ${finalTotal} 分；仍可在下方按题型或逐题微调。`
+        : `已按题型应用推荐整数配分，当前总分 ${finalTotal} 分（距 ${goal} 分差 ${Math.abs(Math.round((goal - finalTotal) * 100) / 100)} 分），可直接在下方按题型微调。`,
+    );
   }
   function courseLabelFor(classroomId: string) {
     const id = classrooms.find((item) => item.id === classroomId)?.courseId;
@@ -901,15 +987,32 @@ export function AssignmentForm({
       onSubmit={form.handleSubmit((v) => persist(v, false))}
     >
       <fieldset disabled={busy} className="min-w-0 space-y-4">
-        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
-          <div className="workspace-panel min-w-0 space-y-5">
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
+          <div className="workspace-panel min-w-0 space-y-4">
             <section
               aria-labelledby="assignment-basic-heading"
+              data-guide-target="assignment-basic"
               className="min-w-0 space-y-3"
             >
-              <h2 id="assignment-basic-heading" className="font-semibold">
-                基本信息
-              </h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 id="assignment-basic-heading" className="font-semibold">
+                  基本信息
+                </h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowDescription((prev) => !prev)}
+                    className="text-xs font-medium text-sky-700 hover:underline"
+                  >
+                    {showDescription
+                      ? "− 收起作业说明"
+                      : "+ 添加作业说明（选填）"}
+                  </button>
+                  {mode === "create" ? (
+                    <AssignmentCreateGuide autoShow={mode === "create"} />
+                  ) : null}
+                </div>
+              </div>
               <div className="grid gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
                 <label className="block space-y-1 text-sm">
                   <span className="font-medium">
@@ -951,43 +1054,27 @@ export function AssignmentForm({
                   </span>
                 </label>
               </div>
-              <label className="block space-y-1 text-sm">
-                <span className="font-medium">
-                  作业说明
-                </span>
-                <textarea
-                  className="min-h-24 w-full rounded-lg border p-3"
-                  {...form.register("description")}
-                />
-              </label>
-              <label className="flex items-start gap-2 text-sm leading-6">
-                <input
-                  className="mt-1"
-                  type="checkbox"
-                  {...form.register("allowResubmission")}
-                />
-                允许学生在截止时间前重复提交（每次结果独立保留）
-              </label>
-            </section>
-            <div
-              className="space-y-4 border-t pt-5"
-              role="group"
-              aria-labelledby="assignment-content-heading"
-            >
-              <h2 id="assignment-content-heading" className="font-semibold">
-                作业内容
-              </h2>
-              <fieldset className="border-b pb-4">
-                <legend className="sr-only">作业形式</legend>
-                <div className="flex flex-wrap items-center gap-x-6 gap-y-3 text-sm">
-                  <span className="font-medium">作业形式</span>
+              {showDescription ? (
+                <label className="block space-y-1 text-sm">
+                  <span className="font-medium">作业说明（选填）</span>
+                  <textarea
+                    className="min-h-20 w-full rounded-lg border p-3"
+                    placeholder="可补充作答要求、提交格式或参考资料说明…"
+                    {...form.register("description")}
+                  />
+                </label>
+              ) : null}
+              <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-slate-100 pt-3 text-sm">
+                <fieldset className="flex flex-wrap items-center gap-x-5 gap-y-2">
+                  <legend className="sr-only">作业形式</legend>
+                  <span className="font-medium text-slate-700">作业形式</span>
                   {[
                     ["bank", "从题库选择题目"],
                     ["task", "直接布置任务"],
                   ].map(([value, label]) => (
                     <label
                       key={value}
-                      className="flex cursor-pointer items-center gap-2"
+                      className="flex cursor-pointer items-center gap-1.5"
                     >
                       <input
                         type="radio"
@@ -998,8 +1085,21 @@ export function AssignmentForm({
                       {label}
                     </label>
                   ))}
-                </div>
-              </fieldset>
+                </fieldset>
+                <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-600 sm:text-sm">
+                  <input
+                    type="checkbox"
+                    {...form.register("allowResubmission")}
+                  />
+                  允许截止前重复提交（独立保留每次记录）
+                </label>
+              </div>
+            </section>
+            <div
+              className="space-y-4 border-t border-slate-200/80 pt-4"
+              role="group"
+              aria-label="作业内容"
+            >
               {assignmentType === "task" ? (
                 <section className="space-y-4">
                   <h2 className="font-semibold">任务要求与评分</h2>
@@ -1131,201 +1231,211 @@ export function AssignmentForm({
                   </label>
                 </section>
               ) : (
-                <div className="space-y-4">
-                  <div
-                    role="tablist"
-                    aria-label="作业选题与已选题目切换"
-                    className="inline-flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-slate-100/80 p-1"
-                  >
-                    <button
-                      role="tab"
-                      type="button"
-                      aria-selected={questionTab === "bank"}
-                      onClick={() => setQuestionTab("bank")}
-                      className={`min-h-9 rounded-lg px-3.5 text-sm font-medium transition-colors ${
-                        questionTab === "bank"
-                          ? "bg-white text-sky-800 shadow-xs"
-                          : "text-slate-600 hover:text-slate-900"
-                      }`}
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    <div
+                      role="tablist"
+                      aria-label="作业选题与已选题目切换"
+                      className="inline-flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-slate-100/80 p-1"
                     >
-                      从题库选择题目
-                      <span className="ml-1.5 text-xs text-slate-500 tabular-nums">
-                        {available.length}
-                      </span>
-                    </button>
-                    <button
-                      role="tab"
-                      type="button"
-                      aria-selected={questionTab === "selected"}
-                      onClick={() => setQuestionTab("selected")}
-                      className={`min-h-9 rounded-lg px-3.5 text-sm font-medium transition-colors ${
-                        questionTab === "selected"
-                          ? "bg-white text-sky-800 shadow-xs"
-                          : "text-slate-600 hover:text-slate-900"
-                      }`}
-                    >
-                      已选作业题目
-                      <span className="ml-1.5 rounded-full bg-sky-50 px-1.5 py-0.5 text-xs font-semibold text-sky-700 tabular-nums">
-                        {selected.length} 题 ·{" "}
-                        {Math.round(
-                          selected.reduce((sum, item) => sum + item.points, 0) *
-                            100,
-                        ) / 100}{" "}
-                        分
-                      </span>
-                    </button>
+                      <button
+                        role="tab"
+                        type="button"
+                        aria-selected={questionTab === "bank"}
+                        onClick={() => setQuestionTab("bank")}
+                        className={`min-h-8 rounded-lg px-3 text-sm font-medium transition-colors ${
+                          questionTab === "bank"
+                            ? "bg-white text-sky-800 shadow-xs"
+                            : "text-slate-600 hover:text-slate-900"
+                        }`}
+                      >
+                        题库选题
+                        <span className="ml-1 text-xs text-slate-500 tabular-nums">
+                          ({available.length})
+                        </span>
+                      </button>
+                      <button
+                        role="tab"
+                        type="button"
+                        aria-selected={questionTab === "selected"}
+                        onClick={() => setQuestionTab("selected")}
+                        className={`min-h-8 rounded-lg px-3 text-sm font-medium transition-colors ${
+                          questionTab === "selected"
+                            ? "bg-white text-sky-800 shadow-xs"
+                            : "text-slate-600 hover:text-slate-900"
+                        }`}
+                      >
+                        已选题目
+                        <span className="ml-1.5 rounded-full bg-sky-50 px-1.5 py-0.5 text-xs font-semibold text-sky-700 tabular-nums">
+                          {selected.length} 题 ·{" "}
+                          {Math.round(
+                            selected.reduce(
+                              (sum, item) => sum + item.points,
+                              0,
+                            ) * 100,
+                          ) / 100}{" "}
+                          分
+                        </span>
+                      </button>
+                    </div>
+                    {questionTab === "bank" ? (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <div className="inline-flex items-center overflow-hidden rounded-lg border border-slate-200 bg-white">
+                          <span className="pl-2.5 text-xs text-slate-500">
+                            随机抽
+                          </span>
+                          <input
+                            aria-label="一键出题数量"
+                            className="!h-8 w-12 border-0 bg-transparent px-1 text-center text-xs font-semibold text-slate-800 focus:outline-none"
+                            type="number"
+                            min="1"
+                            max="200"
+                            value={pickCount}
+                            onChange={(event) =>
+                              setPickCount(Number(event.target.value))
+                            }
+                          />
+                          <button
+                            type="button"
+                            className="inline-flex h-8 shrink-0 items-center gap-1 border-l border-slate-200 bg-slate-50 px-2.5 text-xs font-medium whitespace-nowrap text-sky-800 hover:bg-sky-50"
+                            onClick={autoPickQuestions}
+                          >
+                            <Plus aria-hidden="true" className="size-3.5" />
+                            抽取
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setAssemblyOpen(true)}
+                          disabled={
+                            !effectiveClassroomIds.length ||
+                            !currentAssemblyChapters.length ||
+                            selected.length >= 200
+                          }
+                          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-sky-700 px-3 text-xs font-medium text-white shadow-xs hover:bg-sky-800 disabled:opacity-50"
+                        >
+                          <Sparkles aria-hidden="true" className="size-3.5" />
+                          智能组卷
+                        </button>
+                      </div>
+                    ) : null}
                   </div>
                   <section className="min-w-0" hidden={questionTab !== "bank"}>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h2 className="font-semibold">从题库选择题目</h2>
-                      <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600">
-                        筛选结果 {available.length} 道
-                      </span>
-                    </div>
-                    <div className="mt-3 flex flex-wrap items-end gap-2 rounded-lg bg-sky-50 p-3">
-                      <label className="text-xs text-slate-600">
-                        新增题量
+                    <div
+                      data-guide-target="assignment-picker"
+                      className="space-y-3 border-y border-slate-100 py-3"
+                    >
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_auto] [&>input]:min-w-0 [&>select]:min-w-0">
                         <input
-                          aria-label="一键出题数量"
-                          className="mt-1 block w-20 rounded-md border bg-white px-2 py-2"
-                          type="number"
-                          min="1"
-                          max="200"
-                          value={pickCount}
-                          onChange={(event) =>
-                            setPickCount(Number(event.target.value))
-                          }
+                          aria-label="搜索题目"
+                          placeholder="搜索题目标题或题干…"
+                          className="rounded-lg border px-3 text-sm"
+                          value={keyword}
+                          onChange={(e) => {
+                            setKeyword(e.target.value);
+                            setPage(1);
+                          }}
                         />
-                      </label>
-                      <button
-                        type="button"
-                        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-sky-700 px-3 py-2 text-sm font-medium whitespace-nowrap text-white hover:bg-sky-800"
-                        onClick={autoPickQuestions}
-                      >
-                        <Plus aria-hidden="true" className="size-4" />
-                        一键添加题目
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setAssemblyOpen(true)}
-                        disabled={
-                          !effectiveClassroomIds.length ||
-                          !currentAssemblyChapters.length ||
-                          selected.length >= 200
-                        }
-                        className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-sky-200 bg-white px-3 text-sm font-medium text-sky-800 hover:bg-sky-50 disabled:opacity-50"
-                      >
-                        <Sparkles aria-hidden="true" className="size-4" />
-                        智能组卷
-                      </button>
-                    </div>
-                    <div className="mt-4 grid gap-3 sm:grid-cols-2 [&>input]:min-w-0 [&>select]:min-w-0">
-                      <select
-                        aria-label="按课程选题"
-                        className="rounded-lg border p-2.5 text-sm"
-                        value={filterCourse}
-                        onChange={(e) => {
-                          setFilterCourse(e.target.value);
-                          setFilterChapter("");
-                          setFilterConcept("");
-                          setPage(1);
-                        }}
-                      >
-                        <option value="">全部课程题目</option>
-                        {courses.map((item) => (
-                          <option key={item.id} value={item.id}>
-                            {item.name}
-                            {item.term ? ` · ${item.term}` : ""}
-                            {item.courseNo ? ` · ${item.courseNo}` : ""}
-                          </option>
-                        ))}
-                      </select>
-                      <select
-                        aria-label="按章节选题"
-                        disabled={!course?.chapters.length}
-                        className="rounded-lg border p-2.5 text-sm"
-                        value={filterChapter}
-                        onChange={(e) => {
-                          setFilterChapter(e.target.value);
-                          setFilterConcept("");
-                          setPage(1);
-                        }}
-                      >
-                        <option value="">全部章节</option>
-                        {course?.chapters.map((item) => (
-                          <option key={item.id} value={item.id}>
-                            {item.name}
-                          </option>
-                        ))}
-                      </select>
-                      <select
-                        aria-label="按知识点选题"
-                        className="rounded-lg border p-2.5 text-sm"
-                        value={filterConcept}
-                        disabled={!chapter}
-                        onChange={(event) => {
-                          setFilterConcept(event.target.value);
-                          setPage(1);
-                        }}
-                      >
-                        <option value="">
-                          {chapter ? "本章全部知识点" : "请先选择章节"}
-                        </option>
-                        {conceptOptions.map((node) => (
-                          <option
-                            key={node.code ?? node.conceptId}
-                            value={node.code ?? node.conceptId}
-                          >
-                            {node.code} · {node.name ?? "知识点"}
-                          </option>
-                        ))}
-                      </select>
-                      <button
-                        type="button"
-                        className="rounded-lg border p-2.5 text-sm"
-                        onClick={() => {
-                          setFilterCourse("");
-                          setFilterChapter("");
-                          setFilterConcept("");
-                          setKeyword("");
-                          setFilterType("");
-                          setPage(1);
-                        }}
-                      >
-                        重置筛选
-                      </button>
-                      <input
-                        aria-label="搜索题目"
-                        placeholder="搜索标题或题干"
-                        className="rounded-lg border p-2.5 text-sm"
-                        value={keyword}
-                        onChange={(e) => {
-                          setKeyword(e.target.value);
-                          setPage(1);
-                        }}
-                      />
-                      <select
-                        aria-label="按题型选题"
-                        className="rounded-lg border p-2.5 text-sm"
-                        value={filterType}
-                        onChange={(e) => {
-                          setFilterType(e.target.value);
-                          setPage(1);
-                        }}
-                      >
-                        <option value="">全部题型</option>
-                        {Object.entries(QUESTION_TYPE_LABELS).map(
-                          ([value, label]) => (
-                            <option key={value} value={value}>
-                              {label}
+                        <select
+                          aria-label="按章节选题"
+                          disabled={!course?.chapters.length}
+                          className="rounded-lg border px-2.5 text-sm"
+                          value={filterChapter}
+                          onChange={(e) => {
+                            setFilterChapter(e.target.value);
+                            setFilterConcept("");
+                            setPage(1);
+                          }}
+                        >
+                          <option value="">全部章节</option>
+                          {course?.chapters.map((item) => (
+                            <option key={item.id} value={item.id}>
+                              {item.name}
                             </option>
-                          ),
+                          ))}
+                        </select>
+                        <select
+                          aria-label="按知识点选题"
+                          className="rounded-lg border px-2.5 text-sm"
+                          value={filterConcept}
+                          disabled={!chapter}
+                          onChange={(event) => {
+                            setFilterConcept(event.target.value);
+                            setPage(1);
+                          }}
+                        >
+                          <option value="">
+                            {chapter ? "本章全部知识点" : "全部知识点"}
+                          </option>
+                          {conceptOptions.map((node) => (
+                            <option
+                              key={node.code ?? node.conceptId}
+                              value={node.code ?? node.conceptId}
+                            >
+                              {node.code} · {node.name ?? "知识点"}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          className="h-10 shrink-0 rounded-lg border bg-white px-3 text-xs font-medium whitespace-nowrap text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                          onClick={() => {
+                            setFilterChapter("");
+                            setFilterConcept("");
+                            setKeyword("");
+                            setFilterType("");
+                            setPage(1);
+                          }}
+                        >
+                          重置
+                        </button>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                        <span className="text-slate-500">题型：</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFilterType("");
+                            setPage(1);
+                          }}
+                          className={`rounded-full border px-2.5 py-1 transition ${
+                            !filterType
+                              ? "border-sky-700 bg-sky-700 font-medium text-white"
+                              : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                          }`}
+                        >
+                          全部 {availableWithoutType.length}
+                        </button>
+                        {Object.entries(QUESTION_TYPE_LABELS).map(
+                          ([value, label]) => {
+                            const count = assignmentTypeCounts[value] ?? 0;
+                            const active = filterType === value;
+                            return (
+                              <button
+                                key={value}
+                                type="button"
+                                onClick={() => {
+                                  setFilterType(active ? "" : value);
+                                  setPage(1);
+                                }}
+                                className={`rounded-full border px-2.5 py-1 transition ${
+                                  active
+                                    ? "border-sky-700 bg-sky-700 font-medium text-white"
+                                    : count === 0
+                                      ? "border-slate-200 bg-slate-50 text-slate-400"
+                                      : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                                }`}
+                              >
+                                {label} {count}
+                              </button>
+                            );
+                          },
                         )}
-                      </select>
+                      </div>
                     </div>
-                    <div className="mt-4 max-h-[40rem] space-y-2 overflow-y-auto pr-1">
+                    <div className="mt-4 space-y-2.5">
                       {available.length === 0 ? (
-                        <p className="text-sm text-slate-500">
+                        <p className="rounded-lg border border-dashed p-6 text-center text-sm text-slate-500">
                           没有符合条件的题目，请调整筛选。
                         </p>
                       ) : (
@@ -1335,42 +1445,76 @@ export function AssignmentForm({
                             const added = selected.some(
                               (item) => item.id === question.id,
                             );
+                            const expanded = Boolean(
+                              expandedPreviewIds[question.id],
+                            );
+                            const stemText = (question.content ?? "").trim();
                             return (
                               <div
-                                className={`relative flex items-start justify-between gap-3 rounded-lg border p-3 focus-within:border-sky-300 hover:border-sky-300 hover:bg-sky-50/50 ${added ? "border-sky-200 bg-sky-50/50" : ""}`}
+                                className={`rounded-lg border p-3.5 transition hover:border-sky-300 hover:bg-sky-50/40 ${added ? "border-sky-200 bg-sky-50/50" : "bg-white"}`}
                                 key={question.id}
                               >
-                                <div className="min-w-0 flex-1">
-                                  <Link
-                                    href={`/teacher/questions/${question.id}?${questionPreviewSource}`}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    prefetch={false}
-                                    className="text-sm leading-6 font-medium break-words text-sky-900 after:absolute after:inset-0 after:rounded-lg hover:underline focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-sky-700"
-                                  >
-                                    {question.title}
-                                    <ExternalLink
-                                      aria-hidden="true"
-                                      className="ms-1 inline size-3 align-baseline text-sky-700"
-                                    />
-                                    <span className="sr-only">
-                                      （在新标签页查看题目详情）
-                                    </span>
-                                  </Link>
-                                  <p className="mt-1 text-xs leading-5 text-slate-500">
-                                    {question.questionCategory?.name ??
-                                      "课程题库"}{" "}
-                                    · {QUESTION_TYPE_LABELS[question.type]}
-                                  </p>
+                                <div className="flex items-start justify-between gap-3">
+                                  <div className="min-w-0 flex-1 space-y-1">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <Link
+                                        href={`/teacher/questions/${question.id}?${questionPreviewSource}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        prefetch={false}
+                                        className="text-sm leading-6 font-medium break-words text-sky-900 hover:underline"
+                                      >
+                                        {question.title}
+                                        <ExternalLink
+                                          aria-hidden="true"
+                                          className="ms-1 inline size-3 align-baseline text-sky-700"
+                                        />
+                                      </Link>
+                                      <span className="rounded border border-sky-200/80 bg-sky-50 px-1.5 py-0.5 text-[11px] font-medium text-sky-800">
+                                        {QUESTION_TYPE_LABELS[question.type]}
+                                      </span>
+                                      <span className="text-[11px] text-slate-500">
+                                        {question.questionCategory?.name ??
+                                          "课程题库"}
+                                      </span>
+                                    </div>
+                                    {stemText ? (
+                                      <p
+                                        className={`text-xs leading-5 whitespace-pre-wrap text-slate-600 ${expanded ? "" : "line-clamp-2"}`}
+                                      >
+                                        {stemText}
+                                      </p>
+                                    ) : null}
+                                  </div>
+                                  <div className="flex shrink-0 items-center gap-1.5">
+                                    {stemText ? (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setExpandedPreviewIds((prev) => ({
+                                            ...prev,
+                                            [question.id]: !prev[question.id],
+                                          }))
+                                        }
+                                        className="inline-flex h-8 items-center justify-center rounded-md border border-slate-200 bg-white px-2.5 text-xs whitespace-nowrap text-slate-600 hover:bg-slate-50"
+                                      >
+                                        {expanded ? "收起" : "预览"}
+                                      </button>
+                                    ) : null}
+                                    <button
+                                      className={`inline-flex h-8 min-w-16 items-center justify-center rounded-md border px-2.5 text-xs font-medium whitespace-nowrap transition ${
+                                        added
+                                          ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                          : "border-sky-700 bg-sky-700 text-white hover:bg-sky-800"
+                                      }`}
+                                      disabled={added}
+                                      onClick={() => addQuestion(question)}
+                                      type="button"
+                                    >
+                                      {added ? "✓ 已添加" : "+ 添加"}
+                                    </button>
+                                  </div>
                                 </div>
-                                <button
-                                  className="relative z-10 inline-flex h-9 w-16 shrink-0 items-center justify-center rounded-md border bg-white text-sm whitespace-nowrap text-sky-700 hover:bg-sky-50 disabled:text-slate-400"
-                                  disabled={added}
-                                  onClick={() => addQuestion(question)}
-                                  type="button"
-                                >
-                                  {added ? "已添加" : "添加"}
-                                </button>
                               </div>
                             );
                           })
@@ -1449,29 +1593,64 @@ export function AssignmentForm({
                         </button>
                       </div>
                       <div className="space-y-3 border-t pt-3">
-                        <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-800">
-                          <input
-                            type="checkbox"
-                            className="size-4 accent-sky-600"
-                            checked={defaultHundredPoints}
-                            onChange={(event) => {
-                              setDefaultHundredPoints(event.target.checked);
-                              if (event.target.checked) setTypedScore(null);
-                              setOrderFeedback(
-                                event.target.checked
-                                  ? "已恢复默认百分制，当前题目自动均分至100分。"
-                                  : "已切换为自定义总分，保留当前分值。",
-                              );
-                            }}
-                          />
-                          总分固定 100 分，自动按题型配分
-                        </label>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-800">
+                            <input
+                              type="checkbox"
+                              className="size-4 accent-sky-600"
+                              checked={defaultHundredPoints}
+                              onChange={(event) => {
+                                setDefaultHundredPoints(event.target.checked);
+                                if (event.target.checked) setTypedScore(null);
+                                setOrderFeedback(
+                                  event.target.checked
+                                    ? "已恢复默认百分制，当前题目自动均分至100分。"
+                                    : "已切换为自定义总分，保留当前分值。",
+                                );
+                              }}
+                            />
+                            总分固定 100 分，自动按题型配分
+                          </label>
+                          {selected.length > 0 ? (() => {
+                            const goal =
+                              Number.isFinite(targetPoints) && targetPoints > 0
+                                ? targetPoints
+                                : 100;
+                            const diff =
+                              Math.round((totalPoints - goal) * 100) / 100;
+                            const exact = Math.abs(diff) < 0.01;
+                            return (
+                              <span
+                                className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium tabular-nums ${
+                                  exact
+                                    ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                    : "border-amber-200 bg-amber-50 text-amber-800"
+                                }`}
+                              >
+                                {exact
+                                  ? `当前总分 ${totalPoints} / ${goal} 分 · 刚好凑满 ✓`
+                                  : diff < 0
+                                    ? `当前 ${totalPoints} 分 · 距 ${goal} 分还差 ${Math.abs(diff)} 分`
+                                    : `当前 ${totalPoints} 分 · 超出 ${goal} 分 ${diff} 分`}
+                              </span>
+                            );
+                          })() : null}
+                        </div>
                         <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={!selected.length}
+                            onClick={applySmartIntegerPoints}
+                            className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-sky-700 px-3 py-2 text-xs font-medium whitespace-nowrap text-white hover:bg-sky-800 disabled:opacity-50"
+                          >
+                            <Sparkles aria-hidden="true" className="size-3.5" />
+                            推荐整数配分
+                          </button>
                           <label className="flex items-center gap-1 text-xs text-slate-600">
                             目标总分
                             <input
                               aria-label="整理分值目标总分"
-                              className="w-20 rounded-md border bg-white px-2 py-2"
+                              className="!h-8 w-20 rounded-md border bg-white px-2 text-xs"
                               type="number"
                               min="0.01"
                               max="10000"
@@ -1598,108 +1777,270 @@ export function AssignmentForm({
                       <p className="mt-4 rounded-md border border-dashed p-8 text-center text-sm text-slate-500">
                         尚未选择题目
                       </p>
-                    ) : (
-                      <div className="mt-4 max-h-[52rem] space-y-3 overflow-y-auto pr-1">
-                        {selected.map((question, index) => (
-                          <div
-                            className="rounded-lg border p-3 sm:p-4"
-                            key={question.id}
-                          >
-                            <div className="flex items-start justify-between gap-3">
-                              <div className="min-w-0 flex-1">
-                                <p className="text-sm leading-6 font-medium break-words">
-                                  {index + 1}. {question.title}
-                                </p>
-                                <p className="mt-1 text-xs text-slate-500">
-                                  {QUESTION_TYPE_LABELS[question.type]}
-                                </p>
-                              </div>
-                              <button
-                                className="shrink-0 rounded-md px-2 py-1 text-sm whitespace-nowrap text-red-600 hover:bg-red-50"
-                                aria-label={`移除第 ${index + 1} 题`}
-                                onClick={() => {
-                                  setOrderFeedback(null);
-                                  setSelected((items) =>
-                                    items.filter(
-                                      (item) => item.id !== question.id,
-                                    ),
-                                  );
-                                }}
-                                type="button"
-                              >
-                                移除
-                              </button>
-                            </div>
-                            <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 text-sm">
-                              <button
-                                className="inline-flex shrink-0 items-center gap-1 rounded border px-2 py-1.5 whitespace-nowrap hover:bg-slate-50 disabled:opacity-40"
-                                aria-label={`上移第 ${index + 1} 题`}
-                                disabled={index === 0}
-                                onClick={() => moveQuestion(index, -1)}
-                                type="button"
-                              >
-                                <ArrowUp
-                                  aria-hidden="true"
-                                  className="size-3.5"
-                                />
-                                上移
-                              </button>
-                              <button
-                                className="inline-flex shrink-0 items-center gap-1 rounded border px-2 py-1.5 whitespace-nowrap hover:bg-slate-50 disabled:opacity-40"
-                                aria-label={`下移第 ${index + 1} 题`}
-                                disabled={index === selected.length - 1}
-                                onClick={() => moveQuestion(index, 1)}
-                                type="button"
-                              >
-                                <ArrowDown
-                                  aria-hidden="true"
-                                  className="size-3.5"
-                                />
-                                下移
-                              </button>
-                              <label className="ml-auto flex items-center gap-2 whitespace-nowrap">
-                                <span>
-                                  分值
-                                  <FieldRequirement />
-                                </span>
-                                <input
-                                  aria-label={`第 ${index + 1} 题分值`}
-                                  className="w-20 rounded border px-2 py-1.5"
-                                  min="0.01"
-                                  onChange={(event) => {
-                                    setDefaultHundredPoints(false);
-                                    setSelected((items) =>
-                                      items.map((item) =>
-                                        item.id === question.id
-                                          ? {
-                                              ...item,
-                                              points: Number(
-                                                event.target.value,
-                                              ),
-                                            }
-                                          : item,
-                                      ),
-                                    );
-                                  }}
-                                  step="0.01"
-                                  type="number"
-                                  value={question.points}
-                                />
-                              </label>
-                            </div>
+                    ) : (() => {
+                      const selectedByType = selected.reduce<
+                        Record<
+                          string,
+                          { count: number; subtotal: number; unit: number }
+                        >
+                      >((acc, item) => {
+                        if (!acc[item.type]) {
+                          acc[item.type] = {
+                            count: 0,
+                            subtotal: 0,
+                            unit: item.points,
+                          };
+                        }
+                        acc[item.type].count += 1;
+                        acc[item.type].subtotal = Number(
+                          (acc[item.type].subtotal + item.points).toFixed(2),
+                        );
+                        return acc;
+                      }, {});
+                      const filteredSelected = selected
+                        .map((item, originalIndex) => ({
+                          item,
+                          originalIndex,
+                        }))
+                        .filter(
+                          ({ item }) =>
+                            (!selectedFilterType ||
+                              item.type === selectedFilterType) &&
+                            (!selectedKeyword.trim() ||
+                              item.title
+                                .toLowerCase()
+                                .includes(
+                                  selectedKeyword.trim().toLowerCase(),
+                                )),
+                        );
+                      return (
+                        <div className="mt-4 space-y-3">
+                          {/* 按题型批量设单题分卡片 */}
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                            {Object.entries(selectedByType).map(
+                              ([typeKey, info]) => (
+                                <div
+                                  key={typeKey}
+                                  className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs"
+                                >
+                                  <div>
+                                    <div className="font-semibold text-slate-800">
+                                      {
+                                        QUESTION_TYPE_LABELS[
+                                          typeKey as QuestionType
+                                        ]
+                                      }{" "}
+                                      <span className="font-normal text-slate-500">
+                                        ({info.count}题)
+                                      </span>
+                                    </div>
+                                    <div className="text-[11px] text-slate-500">
+                                      小计{" "}
+                                      <strong className="text-slate-800 tabular-nums">
+                                        {info.subtotal}
+                                      </strong>{" "}
+                                      分
+                                    </div>
+                                  </div>
+                                  <label className="inline-flex shrink-0 items-center gap-1">
+                                    <span className="text-[11px] text-slate-500">
+                                      每题
+                                    </span>
+                                    <input
+                                      type="number"
+                                      step="0.5"
+                                      min="0.5"
+                                      aria-label={`${QUESTION_TYPE_LABELS[typeKey as QuestionType]}每题分值`}
+                                      value={info.unit}
+                                      onChange={(event) => {
+                                        const unit = Math.max(
+                                          0.5,
+                                          Number(event.target.value) || 0.5,
+                                        );
+                                        setDefaultHundredPoints(false);
+                                        setSelected((items) =>
+                                          items.map((it) =>
+                                            it.type === typeKey
+                                              ? { ...it, points: unit }
+                                              : it,
+                                          ),
+                                        );
+                                      }}
+                                      className="h-8 w-14 rounded border bg-white px-1.5 text-center font-mono text-xs"
+                                    />
+                                    <span>分</span>
+                                  </label>
+                                </div>
+                              ),
+                            )}
                           </div>
-                        ))}
-                      </div>
-                    )}
+
+                          {/* 已选题目内部筛选与搜索 */}
+                          <div className="flex flex-wrap items-center justify-between gap-2 border-y border-slate-100 py-2.5 text-xs">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setSelectedFilterType("")}
+                                className={`rounded-full border px-2.5 py-1 transition ${
+                                  !selectedFilterType
+                                    ? "border-sky-700 bg-sky-700 font-medium text-white"
+                                    : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                                }`}
+                              >
+                                全部 {selected.length}
+                              </button>
+                              {Object.entries(selectedByType).map(
+                                ([typeKey, info]) => (
+                                  <button
+                                    key={typeKey}
+                                    type="button"
+                                    onClick={() =>
+                                      setSelectedFilterType(
+                                        selectedFilterType === typeKey
+                                          ? ""
+                                          : typeKey,
+                                      )
+                                    }
+                                    className={`rounded-full border px-2.5 py-1 transition ${
+                                      selectedFilterType === typeKey
+                                        ? "border-sky-700 bg-sky-700 font-medium text-white"
+                                        : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                                    }`}
+                                  >
+                                    {
+                                      QUESTION_TYPE_LABELS[
+                                        typeKey as QuestionType
+                                      ]
+                                    }{" "}
+                                    {info.count}
+                                  </button>
+                                ),
+                              )}
+                            </div>
+                            <input
+                              type="search"
+                              aria-label="在已选题目中搜索"
+                              placeholder="在已选题目中搜索…"
+                              value={selectedKeyword}
+                              onChange={(event) =>
+                                setSelectedKeyword(event.target.value)
+                              }
+                              className="h-8 w-44 rounded-lg border px-2.5 text-xs"
+                            />
+                          </div>
+
+                          {filteredSelected.length === 0 ? (
+                            <p className="rounded-md border border-dashed p-6 text-center text-xs text-slate-500">
+                              当前筛选条件下暂无已选题目。
+                            </p>
+                          ) : (
+                            <div className="max-h-[36rem] space-y-2.5 overflow-y-auto pr-1">
+                              {filteredSelected.map(
+                                ({ item: question, originalIndex: index }) => (
+                                  <div
+                                    className="rounded-lg border p-3 sm:p-4"
+                                    key={question.id}
+                                  >
+                                    <div className="flex items-start justify-between gap-3">
+                                      <div className="min-w-0 flex-1">
+                                        <p className="text-sm leading-6 font-medium break-words">
+                                          {index + 1}. {question.title}
+                                        </p>
+                                        <p className="mt-1 text-xs text-slate-500">
+                                          {QUESTION_TYPE_LABELS[question.type]}
+                                        </p>
+                                      </div>
+                                      <button
+                                        className="shrink-0 rounded-md px-2 py-1 text-sm whitespace-nowrap text-red-600 hover:bg-red-50"
+                                        aria-label={`移除第 ${index + 1} 题`}
+                                        onClick={() => {
+                                          setOrderFeedback(null);
+                                          setSelected((items) =>
+                                            items.filter(
+                                              (item) => item.id !== question.id,
+                                            ),
+                                          );
+                                        }}
+                                        type="button"
+                                      >
+                                        移除
+                                      </button>
+                                    </div>
+                                    <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 text-sm">
+                                      <button
+                                        className="inline-flex shrink-0 items-center gap-1 rounded border px-2 py-1.5 whitespace-nowrap hover:bg-slate-50 disabled:opacity-40"
+                                        aria-label={`上移第 ${index + 1} 题`}
+                                        disabled={index === 0}
+                                        onClick={() => moveQuestion(index, -1)}
+                                        type="button"
+                                      >
+                                        <ArrowUp
+                                          aria-hidden="true"
+                                          className="size-3.5"
+                                        />
+                                        上移
+                                      </button>
+                                      <button
+                                        className="inline-flex shrink-0 items-center gap-1 rounded border px-2 py-1.5 whitespace-nowrap hover:bg-slate-50 disabled:opacity-40"
+                                        aria-label={`下移第 ${index + 1} 题`}
+                                        disabled={index === selected.length - 1}
+                                        onClick={() => moveQuestion(index, 1)}
+                                        type="button"
+                                      >
+                                        <ArrowDown
+                                          aria-hidden="true"
+                                          className="size-3.5"
+                                        />
+                                        下移
+                                      </button>
+                                      <label className="ml-auto flex items-center gap-2 whitespace-nowrap">
+                                        <span>
+                                          分值
+                                          <FieldRequirement />
+                                        </span>
+                                        <input
+                                          aria-label={`第 ${index + 1} 题分值`}
+                                          className="w-20 rounded border px-2 py-1.5"
+                                          min="0.01"
+                                          onChange={(event) => {
+                                            setDefaultHundredPoints(false);
+                                            setSelected((items) =>
+                                              items.map((item) =>
+                                                item.id === question.id
+                                                  ? {
+                                                      ...item,
+                                                      points: Number(
+                                                        event.target.value,
+                                                      ),
+                                                    }
+                                                  : item,
+                                              ),
+                                            );
+                                          }}
+                                          step="0.01"
+                                          type="number"
+                                          value={question.points}
+                                        />
+                                      </label>
+                                    </div>
+                                  </div>
+                                ),
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </section>
                 </div>
               )}
             </div>
           </div>
-          <section
-            aria-labelledby="assignment-publish-heading"
-            className="workspace-panel min-w-0 space-y-3 xl:sticky xl:top-20"
-          >
+          <aside className="min-w-0 space-y-4 lg:sticky lg:top-20">
+            <section
+              aria-labelledby="assignment-publish-heading"
+              className="workspace-panel min-w-0 space-y-3"
+            >
             <h2 id="assignment-publish-heading" className="font-semibold">
               发布设置
             </h2>
@@ -1858,7 +2199,109 @@ export function AssignmentForm({
                 </span>
               </label>
             </div>
-          </section>
+            </section>
+            {assignmentType === "bank" && questionTab === "bank" ? (
+              <section
+                aria-label="已选题目速览"
+                className={`workspace-panel flex min-w-0 flex-col gap-2.5 text-xs ${
+                  basketCollapsed ? "" : "h-[396px]"
+                }`}
+              >
+                <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-100 pb-2">
+                  <h2 className="text-sm font-semibold text-slate-900">
+                    已选题目速览
+                  </h2>
+                  <span className="rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 font-semibold text-sky-800 tabular-nums">
+                    {selected.length} 题 ·{" "}
+                    {Number.isFinite(totalPoints) ? totalPoints : 0} 分
+                  </span>
+                </div>
+                <div className="flex shrink-0 items-center justify-between gap-2">
+                  <span className="text-[11px] text-slate-500">
+                    题型构成（左侧点添加实时同步）
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setBasketCollapsed((prev) => !prev)}
+                    className="text-[11px] text-slate-500 hover:text-slate-800 hover:underline"
+                  >
+                    {basketCollapsed ? "展开列表 ▾" : "收起列表 ▴"}
+                  </button>
+                </div>
+                <div className="flex min-h-[52px] shrink-0 flex-wrap content-start gap-1.5 text-[11px]">
+                  {selected.length === 0 ? (
+                    <span className="text-slate-400">暂未选题</span>
+                  ) : (
+                    Object.entries(
+                      selected.reduce<Record<string, number>>((acc, item) => {
+                        acc[item.type] = (acc[item.type] ?? 0) + 1;
+                        return acc;
+                      }, {}),
+                    ).map(([typeKey, count]) => (
+                      <span
+                        key={typeKey}
+                        className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-slate-600"
+                      >
+                        {QUESTION_TYPE_LABELS[typeKey as QuestionType]}{" "}
+                        <strong className="text-slate-900">{count}</strong>
+                      </span>
+                    ))
+                  )}
+                </div>
+                {!basketCollapsed ? (
+                  <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-1">
+                    {selected.length === 0 ? (
+                      <div className="flex h-full items-center justify-center text-slate-400">
+                        在左侧点击「+ 添加」即可加入
+                      </div>
+                    ) : (
+                      selected.map((item, idx) => (
+                        <div
+                          key={item.id}
+                          className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-slate-50/70 px-2.5 py-1.5"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate font-medium text-slate-800">
+                              {idx + 1}. {item.title}
+                            </p>
+                            <p className="text-[11px] text-slate-500">
+                              {QUESTION_TYPE_LABELS[item.type]} · {item.points}{" "}
+                              分
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            aria-label={`移出第 ${idx + 1} 题`}
+                            onClick={() => {
+                              setOrderFeedback(null);
+                              setSelected((items) =>
+                                items.filter((entry) => entry.id !== item.id),
+                              );
+                            }}
+                            className="shrink-0 rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                          >
+                            <X aria-hidden="true" className="size-3.5" />
+                          </button>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                ) : null}
+                <div className="flex shrink-0 items-center justify-between border-t border-slate-100 pt-2">
+                  <span className="text-[11px] text-slate-500">
+                    固定高度 · 内部滚动
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setQuestionTab("selected")}
+                    className="font-medium text-sky-700 hover:underline"
+                  >
+                    详细配分与调序 →
+                  </button>
+                </div>
+              </section>
+            ) : null}
+          </aside>
         </div>
         {serverError ? (
           <div
@@ -1870,6 +2313,7 @@ export function AssignmentForm({
         ) : null}
         <div
           data-back-to-top-toolbar
+          data-guide-target="assignment-footer"
           className="workspace-panel sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 bg-white/95 px-4 py-3 backdrop-blur-sm"
         >
           <p className="text-sm text-slate-600">

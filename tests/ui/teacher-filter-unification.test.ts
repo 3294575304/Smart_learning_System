@@ -785,7 +785,8 @@ test("班级跳转作业自动带课程与分区、0作业授课班级保留在�
   assert.match(studentView, /管理班级名单/u);
   assert.match(examsPage, /暂无考试安排/u);
   assert.match(examsPage, /暂无教学班/u);
-  assert.match(resultsPage, /请选择一门课程查看学情分析/u);
+  assert.match(resultsPage, /preferences\.defaultCourseId/u);
+  assert.match(resultsPage, /当前班级未关联课程/u);
   assert.match(gradebooksWorkspace, /<EmptyState/u);
   assert.match(attendanceWorkspace, /<EmptyState/u);
 });

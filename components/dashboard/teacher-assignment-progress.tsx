@@ -259,9 +259,9 @@ export function TeacherAssignmentProgress({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2
           id="assignment-progress-title"
-          className={`${styles.heading} font-semibold`}
+          className={`${styles.heading} shrink-0 font-semibold whitespace-nowrap`}
         >
-          班级作业完成与正确情况
+          作业完成与正确率
         </h2>
         <TeacherCardClassroomFilter
           label="作业图表班级"

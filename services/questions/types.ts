@@ -73,6 +73,7 @@ export interface QuestionPagination {
 export interface QuestionListResult {
   items: QuestionListItem[];
   pagination: QuestionPagination;
+  typeCounts?: Partial<Record<QuestionType, number>>;
 }
 
 export interface QuestionReferenceCounts {

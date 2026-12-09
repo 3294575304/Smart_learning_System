@@ -162,6 +162,7 @@ export function ExamForm({
   const [objectiveCode, setObjectiveCode] = useState("");
   const [count, setCount] = useState(10);
   const [questions, setQuestions] = useState<Q[]>([]);
+  const [bankTypeCounts, setBankTypeCounts] = useState<Record<string, number> | null>(null);
   const [selectedQuestions, setSelected] = useState<Selected[]>([]);
   const [typeSubtotals, setTypeSubtotals] = useState<ExamTypeSubtotals | null>(
     null,
@@ -628,6 +629,13 @@ export function ExamForm({
       if (!response.ok || !body.success)
         throw new Error(body.error ?? "题库加载失败");
       setQuestions(body.data);
+      if (!type && Array.isArray(body.data)) {
+        const nextCounts: Record<string, number> = {};
+        for (const item of body.data as Q[]) {
+          nextCounts[item.type] = (nextCounts[item.type] ?? 0) + 1;
+        }
+        setBankTypeCounts(nextCounts);
+      }
       setBankLoaded(true);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "题库加载失败");
@@ -1522,11 +1530,18 @@ export function ExamForm({
                       void load({ questionType: event.target.value });
                     }}
                   >
-                    <option value="">全部题型</option>
+                    <option value="">
+                      {bankTypeCounts
+                        ? `全部题型（${Object.values(bankTypeCounts).reduce((sum, n) => sum + n, 0)} 题）`
+                        : "全部题型"}
+                    </option>
                     {Object.entries(QUESTION_TYPE_LABELS).map(
                       ([value, label]) => (
                         <option key={value} value={value}>
                           {label}
+                          {bankTypeCounts
+                            ? `（${bankTypeCounts[value] ?? 0} 题）`
+                            : ""}
                         </option>
                       ),
                     )}

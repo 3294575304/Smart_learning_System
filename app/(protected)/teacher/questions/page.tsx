@@ -148,6 +148,7 @@ export default async function QuestionsPage({
           courses={courseOptions}
           legacyScopeLabel={selectedCategoryOption?.name}
           query={query}
+          typeCounts={questions.typeCounts}
         />
       ) : null}
       <QuestionListWorkspace

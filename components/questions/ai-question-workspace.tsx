@@ -98,30 +98,40 @@ export function readableFailure(code: string): string {
   if (code.startsWith("SCHEMA:")) {
     const detail = code.split(":").slice(2).join(":");
     return detail && detail !== "custom"
-      ? `AI 返回的题目未通过校验：${detail}`
-      : "AI 返回的题目字段不完整或格式无效";
+      ? `有部分题目内容不够完整（${detail}），系统已自动为您拦截`
+      : "这道题的解析或参考答案不够完整，系统已自动为您拦截，建议稍后重试";
   }
   if (code.startsWith("PROVIDER:"))
-    return "AI 服务请求失败，请检查服务状态后重试";
-  if (code === "REVIEW_REJECTED") return "AI 复核发现事实、答案或表述问题";
+    return "AI 出题服务暂时繁忙，请稍等片刻后重新点击生成";
+  if (code === "REVIEW_REJECTED")
+    return "AI 复核发现题干表述或参考答案不够严谨，已为您自动过滤";
   if (code === "PROGRAMMING_TEST_FAILED")
-    return "参考代码或测试用例未通过沙箱验证，已阻止进入审核区";
+    return "AI 编写的参考代码未能跑通全部测试用例，为避免误导学生已为您自动过滤，建议微调知识点后重试";
   if (code === "SANDBOX_UNAVAILABLE")
-    return "隔离沙箱暂不可用，恢复后可重试生成";
+    return "编程题自动验证环境正在维护中，您可先生成客观题或简答题，稍后再试编程题";
   const messages: Record<string, string> = {
-    题目数量与请求不一致: "AI 返回的题目数量不符",
-    题型与请求不一致: "题型不符合设置",
-    选项数量与请求不一致: "选项数量不符合设置",
-    编程判题配置缺失或多余: "编程题判题配置无效",
-    "编程题测试用例超过 10 个": "编程题测试用例过多",
-    引用了不存在的证据: "题目引用的来源不存在",
-    生成题与现有题重复: "题干与本批或题库已有题目重复",
-    题干包含来源提示: "题干包含不适合学生阅读的来源提示",
-    主知识点不在正式图谱范围内: "主知识点不属于本次正式图谱范围",
-    主知识点不符合本题分配的知识点: "主知识点与本题分配的知识点不一致",
+    题目数量与请求不一致: "本批实际生成的题量与设置略有偏差，可再补生成几道",
+    题型与请求不一致: "生成的题型与您选择的题型不一致，已自动拦截",
+    选项数量与请求不一致: "选项数量与设置不符，已自动拦截",
+    编程判题配置缺失或多余: "编程题测试用例配置不完整，已自动拦截",
+    "编程题测试用例超过 10 个": "编程题测试用例过多，已自动拦截",
+    引用了不存在的证据: "题目引用的课程资料片段未能匹配，已自动拦截",
+    生成题与现有题重复: "这道题与题库里已有题目高度重复，已帮您自动去重",
+    题干包含来源提示: "题干中出现了不适合学生阅读的资料出处提示，已自动过滤",
+    主知识点不在正式图谱范围内: "题目未命中当前课程正式知识点，已自动拦截",
+    主知识点不符合本题分配的知识点: "题目偏离了您勾选的知识点，已自动拦截",
   };
-  return messages[code] ?? "生成结果未通过校验，请重试";
+  return messages[code] ?? "这道题未通过教学质量核验，系统已自动过滤，建议稍后重试";
 }
+
+const QUESTION_TYPE_LIMITS: Record<QuestionType, number> = {
+  SINGLE_CHOICE: 20,
+  MULTIPLE_CHOICE: 20,
+  TRUE_FALSE: 20,
+  FILL_BLANK: 15,
+  SHORT_ANSWER: 10,
+  PYTHON_PROGRAMMING: 5,
+};
 
 function initialCounts(): Record<QuestionType, number> {
   return Object.fromEntries(
@@ -160,6 +170,12 @@ export function AIQuestionWorkspace({
   const [objectiveCodes, setObjectiveCodes] = useState<string[]>([]);
   const [conceptSearch, setConceptSearch] = useState("");
   const [counts, setCounts] = useState(initialCounts);
+  const [activeTypes, setActiveTypes] = useState<QuestionType[]>([
+    QuestionType.SINGLE_CHOICE,
+  ]);
+  const [typeToAdd, setTypeToAdd] = useState<QuestionType>(
+    QuestionType.MULTIPLE_CHOICE,
+  );
   const [singleChoiceOptions, setSingleChoiceOptions] = useState(4);
   const [multipleChoiceOptions, setMultipleChoiceOptions] = useState(4);
 
@@ -292,9 +308,24 @@ export function AIQuestionWorkspace({
   async function generate() {
     setError("");
     setNotice("");
-    if (!courseId || total < 1 || total > 20) {
-      setError("请选择课程，并设置 1–20 道题");
+    if (!courseId) {
+      setError("请先选择一门课程");
       return;
+    }
+    if (total < 1 || total > 90) {
+      setError("请至少设置 1 道题目（单次总题数上限 90 道）");
+      return;
+    }
+    for (const type of TYPES) {
+      const limit = QUESTION_TYPE_LIMITS[type];
+      if ((counts[type] ?? 0) > limit) {
+        setError(
+          type === QuestionType.PYTHON_PROGRAMMING
+            ? "Python 编程题需运行沙箱验证，单次最多生成 5 道（建议 1–3 道）"
+            : `${QUESTION_TYPE_LABELS[type]}单次最多生成 ${limit} 道`,
+        );
+        return;
+      }
     }
     if (mode === "RANGE" && !course?.currentPublishedKnowledgeGraphVersion) {
       setError("该课程尚未发布正式知识图谱");
@@ -701,12 +732,27 @@ export function AIQuestionWorkspace({
                   disabled={!groups.length}
                 />
                 <span className="text-xs text-slate-500" role="status">
-                  已选 {conceptIds.length} / {maxGenerationConcepts}
+                  已选 {conceptIds.length} / {points.length} 个知识点
                 </span>
+                {points.length > 0 && conceptIds.length < points.length ? (
+                  <button
+                    type="button"
+                    className="inline-flex items-center rounded-[5px] border border-[#1b56e8]/30 bg-[#eef4ff] px-2.5 py-1 text-xs font-medium text-[#1b56e8] transition hover:border-[#1b56e8]/50 hover:bg-[#e0ebff]"
+                    onClick={() =>
+                      setConceptIds(
+                        points
+                          .slice(0, maxGenerationConcepts)
+                          .map((point) => point.conceptId),
+                      )
+                    }
+                  >
+                    全选全部知识点
+                  </button>
+                ) : null}
                 {conceptIds.length ? (
                   <button
                     type="button"
-                    className="text-xs text-[#1b56e8] underline underline-offset-2"
+                    className="inline-flex items-center rounded-[5px] border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
                     onClick={() => setConceptIds([])}
                   >
                     清空知识点
@@ -714,48 +760,89 @@ export function AIQuestionWorkspace({
                 ) : null}
               </div>
               <div className="max-h-56 space-y-2.5 overflow-y-auto rounded-[4px] border border-slate-200 p-3">
-                {visibleGroups.map(({ chapter, points }) => (
-                  <fieldset key={chapter?.id ?? "ungrouped"}>
-                    <legend className="pb-1 text-xs font-semibold text-slate-700">
-                      {chapter
-                        ? `${chapter.code} · ${chapter.name}`
-                        : "未归入章节"}
-                    </legend>
-                    <div className="grid gap-1 sm:grid-cols-2">
-                      {points.map((item) => {
-                        const checked = conceptIds.includes(item.conceptId);
-                        return (
-                          <label
-                            key={item.id}
-                            className="flex items-start gap-2 rounded-[3px] px-2 py-1 text-xs hover:bg-slate-50"
-                          >
-                            <input
-                              className="mt-0.5 shrink-0 accent-[#1b56e8]"
-                              type="checkbox"
-                              checked={checked}
-                              disabled={
-                                !checked &&
-                                conceptIds.length >= maxGenerationConcepts
-                              }
-                              onChange={() =>
-                                setConceptIds((previous) =>
-                                  checked
-                                    ? previous.filter(
-                                        (id) => id !== item.conceptId,
-                                      )
-                                    : [...previous, item.conceptId],
-                                )
-                              }
-                            />
-                            <span className="min-w-0 wrap-anywhere text-slate-700">
-                              {item.code} · {item.name}
-                            </span>
-                          </label>
-                        );
-                      })}
-                    </div>
-                  </fieldset>
-                ))}
+                {visibleGroups.map(({ chapter, points: groupPoints }) => {
+                  const groupConceptIds = groupPoints.map(
+                    (point) => point.conceptId,
+                  );
+                  const allGroupSelected =
+                    groupConceptIds.length > 0 &&
+                    groupConceptIds.every((id) => conceptIds.includes(id));
+                  const selectedInGroup = groupConceptIds.filter((id) =>
+                    conceptIds.includes(id),
+                  ).length;
+                  return (
+                    <fieldset key={chapter?.id ?? "ungrouped"}>
+                      <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
+                        <legend className="text-xs font-semibold text-slate-700">
+                          {chapter
+                            ? `${chapter.code} · ${chapter.name}`
+                            : "未归入章节"}
+                          <span className="ml-1.5 font-normal text-slate-400">
+                            ({selectedInGroup}/{groupConceptIds.length})
+                          </span>
+                        </legend>
+                        <button
+                          type="button"
+                          className={`inline-flex items-center rounded-[4px] border px-2 py-0.5 text-[11px] font-medium transition ${
+                            allGroupSelected
+                              ? "border-[#1b56e8]/30 bg-[#eef4ff] text-[#1b56e8] hover:bg-[#e0ebff]"
+                              : "border-slate-200 bg-white text-slate-600 hover:border-[#1b56e8]/40 hover:bg-[#eef4ff] hover:text-[#1b56e8]"
+                          }`}
+                          onClick={() => {
+                            if (allGroupSelected) {
+                              setConceptIds((prev) =>
+                                prev.filter(
+                                  (id) => !groupConceptIds.includes(id),
+                                ),
+                              );
+                            } else {
+                              setConceptIds((prev) =>
+                                Array.from(
+                                  new Set([...prev, ...groupConceptIds]),
+                                ).slice(0, maxGenerationConcepts),
+                              );
+                            }
+                          }}
+                        >
+                          {allGroupSelected ? "取消本章" : "全选本章"}
+                        </button>
+                      </div>
+                      <div className="grid gap-1 sm:grid-cols-2">
+                        {groupPoints.map((item) => {
+                          const checked = conceptIds.includes(item.conceptId);
+                          return (
+                            <label
+                              key={item.id}
+                              className="flex items-start gap-2 rounded-[3px] px-2 py-1 text-xs hover:bg-slate-50"
+                            >
+                              <input
+                                className="mt-0.5 shrink-0 accent-[#1b56e8]"
+                                type="checkbox"
+                                checked={checked}
+                                disabled={
+                                  !checked &&
+                                  conceptIds.length >= maxGenerationConcepts
+                                }
+                                onChange={() =>
+                                  setConceptIds((previous) =>
+                                    checked
+                                      ? previous.filter(
+                                          (id) => id !== item.conceptId,
+                                        )
+                                      : [...previous, item.conceptId],
+                                  )
+                                }
+                              />
+                              <span className="min-w-0 wrap-anywhere text-slate-700">
+                                {item.code} · {item.name}
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </fieldset>
+                  );
+                })}
                 {visibleGroups.length === 0 ? (
                   <p className="text-xs text-slate-500" role="status">
                     {search
@@ -778,38 +865,172 @@ export function AIQuestionWorkspace({
               onChange={setObjectiveCodes}
             />
 
-            <div>
-              <h3 className="text-xs font-semibold text-slate-700">
-                题目数量{" "}
-                <span className="font-normal text-slate-500">
-                  （合计 {total}/20）
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs font-semibold text-slate-700">
+                  您想生成哪些题型？
+                </h3>
+                <span className="text-xs text-slate-500">
+                  已选 {activeTypes.length} 种题型 · 共 {total} 题（各题型按独立上限累加，总计最多 90 题）
                 </span>
-              </h3>
-              <div className="mt-2 grid gap-2 sm:grid-cols-3">
-                {TYPES.map((type) => (
-                  <label
-                    key={type}
-                    className="flex items-center justify-between gap-2 rounded-[4px] border border-slate-200 px-2.5 py-1.5 text-xs"
+              </div>
+              <div className="space-y-2">
+                {activeTypes.map((type) => {
+                  const maxForType = QUESTION_TYPE_LIMITS[type];
+                  const isProgramming =
+                    type === QuestionType.PYTHON_PROGRAMMING;
+                  return (
+                    <div
+                      key={type}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-slate-200 bg-slate-50/50 px-3 py-2 text-xs"
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium text-slate-800">
+                          {QUESTION_TYPE_LABELS[type]}
+                        </span>
+                        {isProgramming ? (
+                          <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] text-amber-800">
+                            单次上限 {maxForType} 题（建议 1–3 题）
+                          </span>
+                        ) : (
+                          <span className="text-[11px] text-slate-500">
+                            上限 {maxForType} 题
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          aria-label={`减少${QUESTION_TYPE_LABELS[type]}数量`}
+                          className="h-7 w-7 rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                          onClick={() =>
+                            setCounts((prev) => ({
+                              ...prev,
+                              [type]: Math.max(1, (prev[type] ?? 1) - 1),
+                            }))
+                          }
+                        >
+                          −
+                        </button>
+                        <input
+                          aria-label={`${QUESTION_TYPE_LABELS[type]}数量`}
+                          className="w-14 rounded-[3px] border border-slate-300 bg-white px-1.5 py-1 text-center text-xs tabular-nums"
+                          type="number"
+                          min={1}
+                          max={maxForType}
+                          value={counts[type]}
+                          onChange={(event) => {
+                            const nextVal = Math.max(
+                              1,
+                              Math.min(
+                                maxForType,
+                                Number(event.target.value) || 1,
+                              ),
+                            );
+                            setCounts((prev) => ({
+                              ...prev,
+                              [type]: nextVal,
+                            }));
+                          }}
+                        />
+                        <button
+                          type="button"
+                          aria-label={`增加${QUESTION_TYPE_LABELS[type]}数量`}
+                          className="h-7 w-7 rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                          onClick={() =>
+                            setCounts((prev) => ({
+                              ...prev,
+                              [type]: Math.min(
+                                maxForType,
+                                (prev[type] ?? 0) + 1,
+                              ),
+                            }))
+                          }
+                        >
+                          +
+                        </button>
+                        {activeTypes.length > 1 ? (
+                          <button
+                            type="button"
+                            className="ml-1 text-rose-600 hover:underline"
+                            onClick={() => {
+                              setActiveTypes((prev) =>
+                                prev.filter((item) => item !== type),
+                              );
+                              setCounts((prev) => ({ ...prev, [type]: 0 }));
+                            }}
+                          >
+                            移除
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {TYPES.some((t) => !activeTypes.includes(t)) ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    aria-label="选择要添加的题型"
+                    className="rounded-[4px] border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-[#1b56e8]"
+                    value={
+                      activeTypes.includes(typeToAdd)
+                        ? (TYPES.find((t) => !activeTypes.includes(t)) ??
+                          typeToAdd)
+                        : typeToAdd
+                    }
+                    onChange={(event) =>
+                      setTypeToAdd(event.target.value as QuestionType)
+                    }
                   >
-                    <span className="text-slate-700">
-                      {QUESTION_TYPE_LABELS[type]}
-                    </span>
-                    <input
-                      aria-label={`${QUESTION_TYPE_LABELS[type]}数量`}
-                      className="w-16 rounded-[3px] border border-slate-300 px-1.5 py-0.5 text-center text-xs"
-                      type="number"
-                      min={0}
-                      max={10}
-                      value={counts[type]}
-                      onChange={(event) =>
-                        setCounts({
-                          ...counts,
-                          [type]: Number(event.target.value),
-                        })
-                      }
-                    />
-                  </label>
-                ))}
+                    {TYPES.filter((t) => !activeTypes.includes(t)).map((t) => (
+                      <option key={t} value={t}>
+                        {QUESTION_TYPE_LABELS[t]}
+                        {t === QuestionType.PYTHON_PROGRAMMING
+                          ? "（单次上限 5 题，建议 1–3 题）"
+                          : `（上限 ${QUESTION_TYPE_LIMITS[t]} 题）`}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1 rounded-[4px] border border-[#1b56e8] bg-[#eef4ff] px-3 py-1.5 text-xs font-medium text-[#1b56e8] hover:bg-[#e0ebff]"
+                    onClick={() => {
+                      const nextType = activeTypes.includes(typeToAdd)
+                        ? TYPES.find((t) => !activeTypes.includes(t))
+                        : typeToAdd;
+                      if (!nextType) return;
+                      setActiveTypes((prev) => [...prev, nextType]);
+                      setCounts((prev) => ({
+                        ...prev,
+                        [nextType]:
+                          nextType === QuestionType.PYTHON_PROGRAMMING ? 2 : 3,
+                      }));
+                    }}
+                  >
+                    + 添加题型
+                  </button>
+                </div>
+              ) : null}
+
+              <div className="rounded-[6px] border border-sky-200/80 bg-sky-50/70 px-3 py-2.5 text-xs leading-5 text-slate-700">
+                <p className="font-medium text-sky-900">💡 贴心提示</p>
+                {activeTypes.includes(QuestionType.PYTHON_PROGRAMMING) ? (
+                  <p className="mt-0.5">
+                    您已添加 <strong>Python 编程题</strong>
+                    ：系统会自动编写参考代码并在隔离沙箱中运行测试用例，算力消耗与耗时较高，因此单独限制每次最多生成{" "}
+                    <strong>5 道</strong>（建议 1–3
+                    道），确保每道题都能直接用于课堂教学。
+                  </p>
+                ) : (
+                  <p className="mt-0.5">
+                    常规客观题单次最多可生成 20
+                    道，方便您快速凑齐随堂测验；如需生成{" "}
+                    <strong>Python 编程题</strong>，点击上方「+
+                    添加题型」即可（编程题单次上限 5 道，自动运行沙箱校验）。
+                  </p>
+                )}
               </div>
             </div>
 
@@ -897,8 +1118,19 @@ export function AIQuestionWorkspace({
                   </span>
                 </div>
                 <p className="text-xs text-slate-600">
-                  已生成 {batch.generatedCount}/{batch.requestedCount} · 失败{" "}
-                  {batch.failedCount}
+                  已生成{" "}
+                  <strong className="text-slate-900 tabular-nums">
+                    {batch.generatedCount}
+                  </strong>{" "}
+                  / {batch.requestedCount} 题
+                  {batch.failedCount > 0 ? (
+                    <> · 未通过 {batch.failedCount} 题</>
+                  ) : null}
+                  {batch.status === "PENDING" || batch.status === "RUNNING" ? (
+                    <span className="ml-2 font-medium text-[#1b56e8]">
+                      当前进度 {batch.job?.progress ?? 0}%
+                    </span>
+                  ) : null}
                 </p>
               </div>
 
@@ -955,21 +1187,54 @@ export function AIQuestionWorkspace({
               </p>
             ) : null}
 
-            {batch.failureDetails.length ? (
-              <details className="rounded-[4px] border border-amber-200 bg-amber-50/70 p-3 text-xs">
-                <summary className="cursor-pointer font-medium text-amber-900">
-                  查看未完成题目原因（{batch.failureDetails.length}）
-                </summary>
-                <ul className="mt-2 space-y-1 text-amber-800">
-                  {batch.failureDetails.map((item) => (
-                    <li key={item.ordinal}>
-                      第 {item.ordinal} 题 · {QUESTION_TYPE_LABELS[item.type]}：
-                      {readableFailure(item.code)}
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            ) : null}
+            {batch.failureDetails.length ? (() => {
+              const groupedFailures = Array.from(
+                batch.failureDetails.reduce(
+                  (map, item) => {
+                    const reason = readableFailure(item.code);
+                    const list = map.get(reason) ?? [];
+                    list.push(item);
+                    map.set(reason, list);
+                    return map;
+                  },
+                  new Map<
+                    string,
+                    Array<{ ordinal: number; type: QuestionType; code: string }>
+                  >(),
+                ),
+              );
+              return (
+                <details className="rounded-[6px] border border-amber-200 bg-amber-50/70 p-3 text-xs">
+                  <summary className="cursor-pointer font-medium text-amber-900">
+                    查看未完成题目原因（共 {batch.failureDetails.length} 题，归类为{" "}
+                    {groupedFailures.length} 类原因）
+                  </summary>
+                  <ul className="mt-2.5 max-h-44 space-y-2 overflow-y-auto pr-1 text-amber-900">
+                    {groupedFailures.map(([reason, items]) => {
+                      const ordinals = items
+                        .map((item) => `第${item.ordinal}题`)
+                        .join("、");
+                      return (
+                        <li
+                          key={reason}
+                          className="rounded border border-amber-200/80 bg-white/80 px-2.5 py-2"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2 font-medium">
+                            <span>{reason}</span>
+                            <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] text-amber-900">
+                              {items.length} 题
+                            </span>
+                          </div>
+                          <p className="mt-1 text-[11px] leading-5 text-amber-800/90">
+                            涉及题号：{ordinals}
+                          </p>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </details>
+              );
+            })() : null}
 
             {/* 候选题状态筛选胶囊 */}
             {batch.candidates.length > 0 ? (

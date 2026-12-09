@@ -494,7 +494,7 @@ export async function listTeacherQuestions(
   }
   if (query.objectiveCode && !query.courseId)
     throw new ResourceNotFoundError("请选择课程后再筛选课程目标");
-  const where: Prisma.QuestionWhereInput = {
+  const whereWithoutType: Prisma.QuestionWhereInput = {
     ...teacherQuestionAccessWhere(teacherId),
     deletedAt: null,
     status: query.status
@@ -513,7 +513,6 @@ export async function listTeacherQuestions(
           ],
         }
       : {}),
-    ...(query.type ? { type: query.type } : {}),
     ...(!syllabusStructureId && query.defaultObjectiveKind
       ? { defaultObjectiveKind: query.defaultObjectiveKind }
       : {}),
@@ -546,22 +545,38 @@ export async function listTeacherQuestions(
         }
       : {}),
   };
-  const { total, records, page, totalPages } = await prisma.$transaction(
-    async (transaction) => {
-      const total = await transaction.question.count({ where });
-      const totalPages = Math.max(1, Math.ceil(total / query.pageSize));
-      const page = Math.min(query.page, totalPages);
-      const records = await transaction.question.findMany({
-        where,
-        include: questionInclude,
-        orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
-        skip: (page - 1) * query.pageSize,
-        take: query.pageSize,
-      });
-      return { total, records, page, totalPages };
-    },
-    { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
-  );
+  const where: Prisma.QuestionWhereInput = {
+    ...whereWithoutType,
+    ...(query.type ? { type: query.type } : {}),
+  };
+  const { total, records, page, totalPages, typeCounts } =
+    await prisma.$transaction(
+      async (transaction) => {
+        const [total, groupedTypes] = await Promise.all([
+          transaction.question.count({ where }),
+          transaction.question.groupBy({
+            by: ["type"],
+            where: whereWithoutType,
+            _count: { _all: true },
+          }),
+        ]);
+        const typeCounts: Partial<Record<QuestionType, number>> = {};
+        for (const row of groupedTypes) {
+          typeCounts[row.type] = row._count._all;
+        }
+        const totalPages = Math.max(1, Math.ceil(total / query.pageSize));
+        const page = Math.min(query.page, totalPages);
+        const records = await transaction.question.findMany({
+          where,
+          include: questionInclude,
+          orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+          skip: (page - 1) * query.pageSize,
+          take: query.pageSize,
+        });
+        return { total, records, page, totalPages, typeCounts };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
 
   const courseBindings = query.courseId
     ? await prisma.questionKnowledgeGraphBinding.findMany({
@@ -671,6 +686,7 @@ export async function listTeacherQuestions(
   }
 
   return {
+    typeCounts,
     items: records.map((question) => ({
       ...listItemFromRecord(teacherId, question),
       ...(query.courseId && syllabusStructureId

@@ -55,7 +55,7 @@ export const questionGenerationRequestSchema = z
     objectiveCodes: objectiveCodes.optional(),
     counts: z.record(
       z.nativeEnum(QuestionType),
-      z.number().int().min(0).max(10),
+      z.number().int().min(0).max(20),
     ),
     singleChoiceOptions: z.number().int().min(2).max(6),
     multipleChoiceOptions: z.number().int().min(2).max(6),
@@ -72,15 +72,38 @@ export const questionGenerationRequestSchema = z
         path: ["conceptIds"],
         message: `最多选择 ${conceptLimit} 个知识点`,
       });
+    const perTypeLimits: Record<QuestionType, number> = {
+      SINGLE_CHOICE: 20,
+      MULTIPLE_CHOICE: 20,
+      TRUE_FALSE: 20,
+      FILL_BLANK: 15,
+      SHORT_ANSWER: 10,
+      PYTHON_PROGRAMMING: 5,
+    };
+    for (const [type, limit] of Object.entries(perTypeLimits) as Array<
+      [QuestionType, number]
+    >) {
+      const typeCount = value.counts[type] ?? 0;
+      if (typeCount > limit) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["counts"],
+          message:
+            type === QuestionType.PYTHON_PROGRAMMING
+              ? "Python 编程题需自动生成参考代码并运行沙箱验证，单次最多生成 5 道（建议 1–3 道）"
+              : `该题型单次最多生成 ${limit} 道，请适当调小数量`,
+        });
+      }
+    }
     const total = Object.values(value.counts).reduce(
       (sum, count) => sum + count,
       0,
     );
-    if (total < 1 || total > 20)
+    if (total < 1 || total > 90)
       ctx.addIssue({
         code: "custom",
         path: ["counts"],
-        message: "每批生成 1–20 道题",
+        message: "请至少选择 1 道题（单次总题数上限 90 道）",
       });
     if (value.mode === "ANALOGY" && !value.sourceQuestionId)
       ctx.addIssue({
@@ -176,7 +199,7 @@ export const confirmAllCandidatesSchema = z.object({
       }),
     )
     .min(1)
-    .max(20),
+    .max(90),
 });
 
 export const questionGenerationJobInputSchema = z.object({

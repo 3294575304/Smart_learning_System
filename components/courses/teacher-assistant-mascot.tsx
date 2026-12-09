@@ -3,12 +3,15 @@
 import { useId } from "react";
 import styles from "./teacher-assistant-mascot.module.css";
 
+/**
+ * 方案 1：智学星辉光球 AI 形象（蓝紫渐变星芒 + 微光呼吸）。
+ */
 export function TeacherAssistantMascot({
   greeting = false,
 }: {
   greeting?: boolean;
 }) {
-  const clipId = useId();
+  const gradId = useId();
   return (
     <svg
       viewBox="0 0 72 72"
@@ -17,31 +20,27 @@ export function TeacherAssistantMascot({
       focusable="false"
     >
       <defs>
-        <clipPath id={clipId}>
-          <circle cx="36" cy="36" r="33" />
-        </clipPath>
+        <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#0284c7" />
+          <stop offset="55%" stopColor="#4f46e5" />
+          <stop offset="100%" stopColor="#7c3aed" />
+        </linearGradient>
       </defs>
-      <circle cx="36" cy="36" r="33" fill="#f4effa" />
-      <g clipPath={`url(#${clipId})`}>
-        <path d="M12 75c0-28 48-28 48 0" fill="#8b72b5" />
-        <path d="m28 52 8 8 8-8" fill="#fff" />
-        <rect x="31" y="42" width="10" height="14" rx="4" fill="#edc9aa" />
-        <g className={greeting ? styles.greeting : undefined}>
-          <ellipse cx="36" cy="31" rx="17" ry="20" fill="#f8e1ca" />
-          <path
-            d="M19 31C12 6 53-1 54 31c-7-1-14-6-18-13-3 7-9 11-17 13Z"
-            fill="#493b59"
-          />
-          <circle cx="30" cy="33" r="1.7" fill="#493b59" />
-          <circle cx="42" cy="33" r="1.7" fill="#493b59" />
-          <path
-            d="M32 40q4 3 8 0"
-            fill="none"
-            stroke="#976c67"
-            strokeWidth="1.7"
-            strokeLinecap="round"
-          />
-        </g>
+      <circle cx="36" cy="36" r="34" fill={`url(#${gradId})`} />
+      <circle
+        cx="25"
+        cy="22"
+        r="14"
+        fill="#ffffff"
+        fillOpacity="0.16"
+      />
+      <g className={greeting ? styles.greeting : undefined}>
+        <path
+          d="M36 14L40.8 29.2L56 34L40.8 38.8L36 54L31.2 38.8L16 34L31.2 29.2L36 14Z"
+          fill="#ffffff"
+        />
+        <circle cx="51" cy="21" r="3.4" fill="#bae6fd" />
+        <circle cx="22" cy="49" r="2.2" fill="#e0e7ff" fillOpacity="0.85" />
       </g>
     </svg>
   );

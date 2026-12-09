@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { CourseChapterMastery } from "@/components/courses/course-chapter-mastery";
 import { CourseAttentionConcepts } from "@/components/courses/course-attention-concepts";
+import { StudentAnalysisPopup } from "@/components/courses/student-analysis-popup";
 import type { TeacherResultOverviewItem } from "@/services/assignment-results/types";
 import type { TeacherCourseAnalytics } from "@/services/course-analytics/service";
 import { withAnalyticsOrigin } from "@/lib/analytics-origin";
@@ -304,7 +305,7 @@ function RecentAssignmentsPanel({
           </h2>
         </div>
         <Link
-          className="shrink-0 text-sm font-medium text-sky-700 hover:text-sky-900"
+          className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-sky-200/90 bg-sky-50/75 px-3 py-1.5 text-xs font-medium text-sky-700 transition-colors hover:border-sky-300 hover:bg-sky-100/80 hover:text-sky-900"
           href={allAssignmentsHref}
         >
           全部作业 →
@@ -455,12 +456,22 @@ export function TeacherCourseAnalyticsView({
                 章节掌握度
               </h2>
             </div>
-            <Link
-              href={courseSectionHref("/profiles")}
-              className="text-sm font-medium text-sky-700 hover:text-sky-900"
-            >
-              查看课程画像 →
-            </Link>
+            <div className="flex flex-wrap items-center gap-2">
+              <StudentAnalysisPopup
+                attentionConcepts={data.attentionConcepts}
+                courseId={data.course.id}
+                courseName={data.course.name}
+                overview={data.overview}
+                profiles={data.profiles}
+                profilesHref={courseSectionHref("/profiles")}
+              />
+              <Link
+                href={courseSectionHref("/profiles")}
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-sky-200/90 bg-sky-50/75 px-3 py-1.5 text-xs font-medium text-sky-700 transition-colors hover:border-sky-300 hover:bg-sky-100/80 hover:text-sky-900"
+              >
+                查看课程画像 →
+              </Link>
+            </div>
           </div>
           <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <DataCell

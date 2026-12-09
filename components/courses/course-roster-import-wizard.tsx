@@ -18,14 +18,17 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { requestApi } from "@/components/courses/request-api";
+import { CourseSetupCompletionToast } from "@/components/courses/course-setup-guide-controls";
 import { RosterImportMappingForm } from "@/components/courses/roster-import-mapping-form";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FileDropzone } from "@/components/ui/file-dropzone";
 import {
   EXECUTION_ACTION_LABELS,
+  EXECUTION_ACTION_STYLES,
   PREVIEW_STATUS_LABELS,
   PREVIEW_STATUS_STYLES,
   ROSTER_IMPORT_STEPS,
+  executionRowGuidance,
   executionSummaryItems,
   previewBlockingReason,
 } from "@/components/courses/roster-import-presenters";
@@ -267,160 +270,321 @@ function PreviewRowsTable({
     ) || preview.rows.some((row) => Boolean(row.className));
   const serialOffset =
     (preview.pagination.page - 1) * preview.pagination.pageSize;
+  const [statusFilter, setStatusFilter] = useState<string>("ALL");
+  const filteredRows = preview.rows.filter((row) => {
+    if (statusFilter === "ALL") return true;
+    if (statusFilter === "ISSUES") return row.issues.length > 0;
+    return row.previewStatus === statusFilter;
+  });
+  const filterCounts = {
+    ALL: preview.rows.length,
+    NEW_USER: preview.rows.filter((r) => r.previewStatus === "NEW_USER").length,
+    EXISTING_USER: preview.rows.filter(
+      (r) => r.previewStatus === "EXISTING_USER",
+    ).length,
+    ALREADY_ENROLLED: preview.rows.filter(
+      (r) => r.previewStatus === "ALREADY_ENROLLED",
+    ).length,
+    ISSUES: preview.rows.filter((r) => r.issues.length > 0).length,
+  };
 
   return (
-    <div className="overflow-x-auto rounded-lg border">
-      <table className="w-full min-w-[980px] table-fixed text-left text-sm">
-        <colgroup>
-          <col className="w-[7%]" />
-          <col className="w-[15%]" />
-          <col className="w-[16%]" />
-          <col className="w-[15%]" />
-          <col className="w-[19%]" />
-          <col className="w-[20%]" />
-          <col className="w-[8%]" />
-        </colgroup>
-        <thead className="bg-sky-50/70 text-xs text-gray-600">
-          <tr>
-            <th className="px-4 py-3 text-center font-medium">序号</th>
-            <th className="px-4 py-3 font-medium">学号</th>
-            <th className="px-4 py-3 font-medium">姓名</th>
-            <th className="px-4 py-3 font-medium">
-              {hasSourceClassName ? "名单班级" : "导入班级"}
-            </th>
-            <th className="px-4 py-3 font-medium">判定</th>
-            <th className="px-4 py-3 font-medium">校验信息</th>
-            <th className="px-4 py-3 font-medium">操作</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y">
-          {preview.rows.map((row, index) => {
-            const serialNumber = serialOffset + index + 1;
-            return (
-              <tr key={row.rowNumber} data-roster-row={row.rowNumber}>
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        {(
+          [
+            ["ALL", `本页全部 (${filterCounts.ALL})`],
+            ["NEW_USER", `新建待认领 (${filterCounts.NEW_USER})`],
+            ["EXISTING_USER", `已有账号入班 (${filterCounts.EXISTING_USER})`],
+            ["ALREADY_ENROLLED", `已在班级 (${filterCounts.ALREADY_ENROLLED})`],
+            ["ISSUES", `有提醒/错误 (${filterCounts.ISSUES})`],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setStatusFilter(key)}
+            className={`rounded-full border px-3 py-1 transition ${
+              statusFilter === key
+                ? "border-sky-700 bg-sky-50 font-medium text-sky-800"
+                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="overflow-x-auto rounded-lg border">
+        <table className="w-full min-w-[600px] text-left text-sm">
+          <thead className="bg-sky-50/70 text-xs text-gray-600">
+            <tr>
+              <th className="w-14 px-3 py-3 text-center font-medium">序号</th>
+              <th className="px-3 py-3 font-medium">学号</th>
+              <th className="px-3 py-3 font-medium">姓名</th>
+              <th className="px-3 py-3 font-medium">
+                {hasSourceClassName ? "名单班级" : "导入班级"}
+              </th>
+              <th className="px-3 py-3 font-medium">判定</th>
+              <th className="px-3 py-3 font-medium">校验信息</th>
+              <th className="w-16 px-3 py-3 font-medium">操作</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y">
+            {filteredRows.length === 0 ? (
+              <tr>
                 <td
-                  className="px-4 py-3 text-center text-slate-600 tabular-nums"
-                  title={`源文件第 ${row.rowNumber} 行`}
+                  colSpan={7}
+                  className="px-4 py-6 text-center text-xs text-slate-500"
                 >
-                  {serialNumber}
-                </td>
-                <td className="px-4 py-3 font-mono text-xs">
-                  {row.studentNo || "—"}
-                </td>
-                <td className="px-4 py-3 font-medium">
-                  {row.studentName || "—"}
-                </td>
-                <td className="px-4 py-3 text-slate-700">
-                  {row.className || targetClassroomName || "—"}
-                </td>
-                <td className="px-4 py-3">
-                  <span
-                    className={`inline-flex rounded-full px-2.5 py-1 text-xs ${PREVIEW_STATUS_STYLES[row.previewStatus]}`}
-                  >
-                    {PREVIEW_STATUS_LABELS[row.previewStatus]}
-                  </span>
-                </td>
-                <td className="px-4 py-3">
-                  {row.issues.length === 0 ? (
-                    <span className="text-emerald-700">校验通过</span>
-                  ) : (
-                    <details className="block w-full max-w-[360px] min-w-0">
-                      <summary className="cursor-pointer font-medium text-gray-700">
-                        {
-                          row.issues.filter((issue) => issue.level === "error")
-                            .length
-                        }{" "}
-                        个错误，
-                        {
-                          row.issues.filter(
-                            (issue) => issue.level === "warning",
-                          ).length
-                        }{" "}
-                        个提醒
-                        <span className="ml-1 text-xs font-normal text-slate-500">
-                          （源文件第 {row.rowNumber} 行）
-                        </span>
-                      </summary>
-                      <ul className="mt-2 w-full min-w-0 space-y-2 rounded-md bg-sky-50/70 p-3 text-xs">
-                        {row.issues.map((issue, issueIndex) => (
-                          <li
-                            className="break-words"
-                            key={`${issue.code}-${issueIndex}`}
-                          >
-                            <span
-                              className={
-                                issue.level === "error"
-                                  ? "font-medium text-red-700"
-                                  : "font-medium text-amber-800"
-                              }
-                            >
-                              {issue.level === "error" ? "错误" : "提醒"}
-                            </span>
-                            ：{issue.message}
-                          </li>
-                        ))}
-                      </ul>
-                    </details>
-                  )}
-                </td>
-                <td className="px-4 py-3">
-                  <button
-                    type="button"
-                    disabled={busy}
-                    aria-label={`删除第 ${serialNumber} 条记录（源文件第 ${row.rowNumber} 行）`}
-                    onClick={() => onRemove(row.rowNumber)}
-                    className="text-red-700 underline-offset-2 hover:underline disabled:opacity-50"
-                  >
-                    删除
-                  </button>
+                  当前筛选条件下暂无记录。
                 </td>
               </tr>
-            );
-          })}
-        </tbody>
-      </table>
+            ) : (
+              filteredRows.map((row, index) => {
+                const serialNumber = serialOffset + index + 1;
+                return (
+                  <tr key={row.rowNumber} data-roster-row={row.rowNumber}>
+                    <td
+                      className="px-3 py-3 text-center text-slate-600 tabular-nums"
+                      title={`源文件第 ${row.rowNumber} 行`}
+                    >
+                      {serialNumber}
+                    </td>
+                    <td className="px-3 py-3 font-mono text-xs whitespace-nowrap">
+                      {row.studentNo || "—"}
+                    </td>
+                    <td className="px-3 py-3 font-medium whitespace-nowrap">
+                      {row.studentName || "—"}
+                    </td>
+                    <td className="px-3 py-3 text-slate-700">
+                      {row.className || targetClassroomName || "—"}
+                    </td>
+                    <td className="px-3 py-3">
+                      <span
+                        className={`inline-flex rounded-full px-2.5 py-1 text-xs ${PREVIEW_STATUS_STYLES[row.previewStatus]}`}
+                      >
+                        {PREVIEW_STATUS_LABELS[row.previewStatus]}
+                      </span>
+                    </td>
+                    <td className="px-3 py-3">
+                      {row.issues.length === 0 ? (
+                        <span className="text-emerald-700">校验通过</span>
+                      ) : (
+                        <details className="block w-full max-w-[320px] min-w-0">
+                          <summary className="cursor-pointer font-medium text-gray-700">
+                            {
+                              row.issues.filter(
+                                (issue) => issue.level === "error",
+                              ).length
+                            }{" "}
+                            个错误，
+                            {
+                              row.issues.filter(
+                                (issue) => issue.level === "warning",
+                              ).length
+                            }{" "}
+                            个提醒
+                            <span className="ml-1 text-xs font-normal text-slate-500">
+                              （源文件第 {row.rowNumber} 行）
+                            </span>
+                          </summary>
+                          <ul className="mt-2 w-full min-w-0 space-y-2 rounded-md bg-sky-50/70 p-3 text-xs">
+                            {row.issues.map((issue, issueIndex) => (
+                              <li
+                                className="break-words"
+                                key={`${issue.code}-${issueIndex}`}
+                              >
+                                <span
+                                  className={
+                                    issue.level === "error"
+                                      ? "font-medium text-red-700"
+                                      : "font-medium text-amber-800"
+                                  }
+                                >
+                                  {issue.level === "error" ? "错误" : "提醒"}
+                                </span>
+                                ：{issue.message}
+                              </li>
+                            ))}
+                          </ul>
+                        </details>
+                      )}
+                    </td>
+                    <td className="px-3 py-3">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        aria-label={`删除第 ${serialNumber} 条记录（源文件第 ${row.rowNumber} 行）`}
+                        onClick={() => onRemove(row.rowNumber)}
+                        className="text-red-700 underline-offset-2 hover:underline disabled:opacity-50"
+                      >
+                        删除
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
 
 function ResultRows({ result }: { result: StudentImportExecutionResult }) {
+  const [filter, setFilter] = useState<string>("ALL");
+  const [page, setPage] = useState(1);
+  const pageSize = 20;
+
+  const filtered = result.rows.filter((row) => {
+    if (filter === "ALL") return true;
+    if (filter === "CREATED") {
+      return (
+        row.action === "CREATED_ACCOUNT" || row.action === "CREATED_IDENTITY"
+      );
+    }
+    if (filter === "MATCHED") {
+      return (
+        row.action === "MATCHED_EXISTING_USER" ||
+        row.action === "ALREADY_ENROLLED"
+      );
+    }
+    return row.action === "FAILED" || row.action === "SKIPPED";
+  });
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const visibleRows = filtered.slice(
+    (safePage - 1) * pageSize,
+    safePage * pageSize,
+  );
+
+  const counts = {
+    ALL: result.rows.length,
+    CREATED: result.rows.filter(
+      (r) => r.action === "CREATED_ACCOUNT" || r.action === "CREATED_IDENTITY",
+    ).length,
+    MATCHED: result.rows.filter(
+      (r) =>
+        r.action === "MATCHED_EXISTING_USER" || r.action === "ALREADY_ENROLLED",
+    ).length,
+    ISSUES: result.rows.filter(
+      (r) => r.action === "FAILED" || r.action === "SKIPPED",
+    ).length,
+  };
+
   return (
-    <div className="overflow-x-auto rounded-lg border">
-      <table className="w-full min-w-[760px] text-left text-sm">
-        <thead className="bg-sky-50/70 text-xs text-gray-600">
-          <tr>
-            <th className="px-4 py-3 text-center font-medium">序号</th>
-            <th className="px-4 py-3 font-medium">学号</th>
-            <th className="px-4 py-3 font-medium">姓名</th>
-            <th className="px-4 py-3 font-medium">处理结果</th>
-            <th className="px-4 py-3 font-medium">错误代码</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y">
-          {result.rows.map((row, index) => {
-            return (
-              <tr key={row.rowNumber}>
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        {(
+          [
+            ["ALL", `全部 (${counts.ALL})`],
+            ["CREATED", `新建待认领 (${counts.CREATED})`],
+            ["MATCHED", `已有账号/已在班 (${counts.MATCHED})`],
+            ["ISSUES", `未导入/跳过 (${counts.ISSUES})`],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => {
+              setFilter(key);
+              setPage(1);
+            }}
+            className={`rounded-full border px-3 py-1 transition ${
+              filter === key
+                ? "border-sky-700 bg-sky-50 font-medium text-sky-800"
+                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="overflow-x-auto rounded-lg border">
+        <table className="w-full min-w-[560px] text-left text-sm">
+          <thead className="bg-sky-50/70 text-xs text-gray-600">
+            <tr>
+              <th className="w-14 px-3 py-3 text-center font-medium">序号</th>
+              <th className="px-3 py-3 font-medium">学号</th>
+              <th className="px-3 py-3 font-medium">姓名</th>
+              <th className="px-3 py-3 font-medium">处理结果</th>
+              <th className="px-3 py-3 font-medium">说明与后续建议</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y">
+            {visibleRows.length === 0 ? (
+              <tr>
                 <td
-                  className="px-4 py-3 text-center text-slate-600 tabular-nums"
-                  title={`源文件第 ${row.rowNumber} 行`}
+                  colSpan={5}
+                  className="px-4 py-6 text-center text-xs text-slate-500"
                 >
-                  {index + 1}
-                </td>
-                <td className="px-4 py-3 font-mono text-xs">
-                  {row.studentNo || "—"}
-                </td>
-                <td className="px-4 py-3">{row.studentName || "—"}</td>
-                <td className="px-4 py-3 font-medium">
-                  {EXECUTION_ACTION_LABELS[row.action]}
-                </td>
-                <td className="px-4 py-3 text-xs text-gray-600">
-                  {row.errorCode ?? "—"}
+                  当前筛选条件下暂无记录。
                 </td>
               </tr>
-            );
-          })}
-        </tbody>
-      </table>
+            ) : (
+              visibleRows.map((row, index) => {
+                const serialNumber = (safePage - 1) * pageSize + index + 1;
+                return (
+                  <tr key={row.rowNumber}>
+                    <td
+                      className="px-3 py-3 text-center text-slate-600 tabular-nums"
+                      title={`源文件第 ${row.rowNumber} 行`}
+                    >
+                      {serialNumber}
+                    </td>
+                    <td className="px-3 py-3 font-mono text-xs whitespace-nowrap">
+                      {row.studentNo || "—"}
+                    </td>
+                    <td className="px-3 py-3 font-medium whitespace-nowrap">
+                      {row.studentName || "—"}
+                    </td>
+                    <td className="px-3 py-3">
+                      <span
+                        className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${EXECUTION_ACTION_STYLES[row.action]}`}
+                      >
+                        {EXECUTION_ACTION_LABELS[row.action]}
+                      </span>
+                    </td>
+                    <td className="px-3 py-3 text-xs text-slate-600">
+                      {executionRowGuidance(row.action, row.errorCode)}
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+      {totalPages > 1 ? (
+        <div className="flex items-center justify-between gap-3 text-xs text-slate-600">
+          <span>
+            共 {filtered.length} 条 · 第 {safePage} / {totalPages} 页（每页{" "}
+            {pageSize} 条）
+          </span>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={safePage <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 disabled:opacity-50"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+              上一页
+            </button>
+            <button
+              type="button"
+              disabled={safePage >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 disabled:opacity-50"
+            >
+              下一页
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -431,14 +595,18 @@ export function CourseRosterImportWizard({
   initialClassroomId,
   lockedClassroomId,
   onContinue,
+  onImportCompleted,
 }: {
   courseId: string;
   linkedClassrooms: TeacherCourseClassroomView[];
   initialClassroomId?: string;
   lockedClassroomId?: string;
   onContinue?: () => void;
+  onImportCompleted?: (info: { classroomName: string; count: number }) => void;
 }) {
   const [currentStep, setCurrentStep] = useState(1);
+  const [completionToastDismissed, setCompletionToastDismissed] =
+    useState(false);
   const resultOverviewRef = useRef<HTMLDivElement>(null);
   const [files, setFiles] = useState<CourseFileVersionClientView[]>([]);
   const [selectedFileId, setSelectedFileId] = useState("");
@@ -549,7 +717,7 @@ export function CourseRosterImportWizard({
           classroomId: selectedClassroomId,
           confirmMapping: false,
           page: 1,
-          pageSize: 100,
+          pageSize: 20,
         }),
       },
     );
@@ -578,7 +746,7 @@ export function CourseRosterImportWizard({
           excludedRowNumbers: excludedRows,
           confirmMapping: true,
           page: 1,
-          pageSize: 100,
+          pageSize: 20,
         }),
       },
     );
@@ -692,10 +860,20 @@ export function CourseRosterImportWizard({
       return;
     }
     setExecution(result.data);
+    setCompletionToastDismissed(false);
+    const importedCount =
+      result.data.summary.createdUserRows +
+      (result.data.summary.createdIdentityRows ?? 0) +
+      result.data.summary.matchedExistingUserRows +
+      result.data.summary.alreadyEnrolledRows;
+    onImportCompleted?.({
+      classroomName: selectedClassroom?.name ?? "当前班级",
+      count: importedCount,
+    });
     setMessage(
       alreadyImported
         ? "已载入本批次的导入结果。"
-        : "正式导入完成。新学生可使用名单中的学号和姓名认领账号。",
+        : "正式导入完成。新账号需学生在首次登录并修改初始密码后完成认领。",
     );
   }
 
@@ -883,11 +1061,39 @@ export function CourseRosterImportWizard({
 
       {currentStep === 3 && preview ? (
         <section className="space-y-5 rounded-xl border bg-white p-5">
-          <div>
-            <h2 className="font-semibold">第三步：数据预览与错误处理</h2>
-            <p className="text-muted-foreground mt-1 text-sm">
-              正式导入时，系统会为没有现有账号的学生自动注册账号并加入班级；展开每行校验信息可查看完整错误。
-            </p>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="font-semibold">第三步：数据预览与错误处理</h2>
+              <p className="text-muted-foreground mt-1 text-sm">
+                正式导入时，系统会为没有现有账号的学生预创建账号（学生首次登录修改初始密码后完成认领）；长名单可直接在右上角确认导入。
+              </p>
+            </div>
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <button
+                className="inline-flex items-center justify-center gap-1.5 rounded-md border bg-white px-3 py-1.5 text-xs font-medium hover:bg-sky-50/70"
+                onClick={() => setCurrentStep(2)}
+                type="button"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                调整映射
+              </button>
+              {preview.batch.status !== "SUCCEEDED" && !staleSourceFile ? (
+                <button
+                  className="inline-flex items-center justify-center gap-1.5 rounded-md bg-sky-700 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-sky-800 disabled:cursor-not-allowed disabled:opacity-50"
+                  disabled={
+                    isExecuting ||
+                    isPreviewing ||
+                    !preview.batch.summary.canImport ||
+                    preview.batch.status !== "CONFIRMED"
+                  }
+                  onClick={() => setConfirmImportOpen(true)}
+                  type="button"
+                >
+                  <UsersRound className="h-3.5 w-3.5" />
+                  确认正式导入
+                </button>
+              ) : null}
+            </div>
           </div>
           <PreviewSummary preview={preview} />
           <BatchIssues preview={preview} />
@@ -1186,6 +1392,29 @@ export function CourseRosterImportWizard({
           <p>新账号初始密码为学号末尾四位，首次登录后必须修改。</p>
         ) : null}
       </ConfirmDialog>
+      {!onContinue ? (
+        <CourseSetupCompletionToast
+          description="学生名单已导入完成。接下来可以进入「考核方案」配置成绩构成，或返回课程工作区。"
+          onClose={() => setCompletionToastDismissed(true)}
+          open={
+            currentStep === 4 &&
+            Boolean(execution) &&
+            !isExecuting &&
+            !completionToastDismissed
+          }
+          primaryAction={{
+            label: "下一步：配置考核方案",
+            href: `/teacher/courses/${courseId}/assessment-scheme`,
+          }}
+          progressPercent={50}
+          secondaryAction={{
+            label: "返回课程工作区",
+            href: `/teacher/courses/${courseId}`,
+          }}
+          stepLabel="2 / 4"
+          title={`班级「${selectedClassroom?.name ?? "当前班级"}」名单已导入`}
+        />
+      ) : null}
     </div>
   );
 }

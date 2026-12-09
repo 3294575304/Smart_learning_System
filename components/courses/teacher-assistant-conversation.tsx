@@ -172,6 +172,14 @@ export function TeacherAssistantConversation({
         上传模板和成绩，问卷可选，生成教学质量报告{" "}
         <ArrowUpRight className="inline size-4" aria-hidden="true" />
       </Link>
+      <Link
+        href="/teacher/results?openAnalysis=1"
+        onNavigate={onNavigate}
+        className="block rounded-xl border border-amber-300/90 bg-amber-50/90 px-3 py-2.5 text-sm font-semibold text-amber-950 hover:bg-amber-100/90"
+      >
+        查看学生学情分析与薄弱点预警弹窗{" "}
+        <ArrowUpRight className="inline size-4" aria-hidden="true" />
+      </Link>
       <div className="flex flex-wrap gap-2" aria-label="试着问我">
         {assistantStarters.map((starter) => (
           <button

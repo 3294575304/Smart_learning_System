@@ -354,12 +354,6 @@ export function TeacherWorkspaceCards({
           >
             教学概况
           </h2>
-          <Link
-            className="text-xs text-sky-700 hover:underline"
-            href={withTeacherReturnOrigin(base, workbenchOrigin)}
-          >
-            课程详情 →
-          </Link>
         </div>
         <div className="mt-3">
           <TeacherCardClassroomFilter
@@ -406,7 +400,7 @@ export function TeacherWorkspaceCards({
             近期作业动态
           </h2>
           <Link
-            className="text-xs font-medium text-sky-700 hover:underline"
+            className="inline-flex items-center gap-1 rounded-md border border-sky-200/80 bg-sky-50/70 px-2.5 py-1 text-xs font-medium text-sky-700 transition hover:border-sky-300 hover:bg-sky-100/80"
             href={withTeacherReturnOrigin(
               scopedAssignmentsHref(activityClass),
               workbenchOrigin,
