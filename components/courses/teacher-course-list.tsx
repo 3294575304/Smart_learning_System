@@ -24,6 +24,7 @@ import { CourseCover } from "@/components/courses/course-cover";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { useListFilterUrlSync } from "@/components/dashboard/use-list-filter-url-sync";
 import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
+import { ClickableCard } from "@/components/ui/clickable-card";
 import {
   hasActiveFilterCondition,
   matchesFilterKeyword,
@@ -517,8 +518,10 @@ export function TeacherCourseList({
           ) : (
             <div className="grid auto-rows-fr gap-3 md:grid-cols-2 xl:grid-cols-3">
               {visibleCourses.map((course) => (
-                <article
-                  className="tt-course-card flex h-full min-w-0 flex-col rounded-xl border border-slate-200 bg-white transition-colors hover:border-sky-300"
+                <ClickableCard
+                  as="article"
+                  href={`/teacher/courses/${course.id}`}
+                  className="tt-course-card flex h-full min-w-0 flex-col rounded-xl border border-slate-200 bg-white transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md"
                   key={course.id}
                 >
                   {/* 不再复用 .tt-course-cover：主题里那条规则是 align-items:flex-end，
@@ -590,7 +593,7 @@ export function TeacherCourseList({
                       </div>
                     </div>
                   </div>
-                </article>
+                </ClickableCard>
               ))}
               {createEntry ? (
                 <React.Fragment key="create-entry">

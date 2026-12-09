@@ -67,6 +67,20 @@ export const standaloneInputSchema = z
         nameColumn: column.optional(),
         statusColumn: column.optional(),
         components: z.array(component).min(1).max(30),
+        rowOverrides: z
+          .array(
+            z
+              .object({
+                rowNumber: z.number().int().min(2),
+                status: z.nativeEnum(GradeValueStatus).optional(),
+                componentScores: z
+                  .record(z.number().min(0).max(100).nullable())
+                  .optional(),
+              })
+              .strict(),
+          )
+          .max(500)
+          .optional(),
       })
       .strict(),
     outcomes: z
@@ -240,10 +254,15 @@ function readFile(file: ReportUploadFile | null, label: string) {
 export async function previewStandaloneWorkbook(file: ReportUploadFile | null) {
   const data = await readFile(file, "数据文件");
   const sheet = workbook(data);
+  const dataRows = rows(sheet);
   return {
     sheetName: sheet.name,
     headers: cells(sheet.rows[0]!),
-    rowCount: rows(sheet).length,
+    rowCount: dataRows.length,
+    sampleRows: dataRows.slice(0, 3).map((row, index) => ({
+      rowNumber: index + 2,
+      values: cells(row),
+    })),
   };
 }
 
@@ -477,17 +496,35 @@ export async function prepareStandaloneQualityReport(
         `第 ${row.rowNumber} 行特殊状态无效。`,
         400,
       );
+    const override = input.grade.rowOverrides?.find(
+      (item) => item.rowNumber === row.rowNumber,
+    );
+    const effectiveStatus = override?.status ?? status;
     const componentScores = Object.fromEntries(
-      input.grade.components.map((item, index) => [
-        item.code,
-        score(values[componentIndexes[index]!] ?? "", row.rowNumber, item.name),
-      ]),
+      input.grade.components.map((item, index) => {
+        const hasOverride =
+          override?.componentScores &&
+          Object.prototype.hasOwnProperty.call(
+            override.componentScores,
+            item.code,
+          );
+        return [
+          item.code,
+          hasOverride
+            ? (override!.componentScores![item.code] ?? null)
+            : score(
+                values[componentIndexes[index]!] ?? "",
+                row.rowNumber,
+                item.name,
+              ),
+        ];
+      }),
     );
     const complete = Object.values(componentScores).every(
       (value) => value !== null,
     );
     const totalScore =
-      status === GradeValueStatus.SCORED && complete
+      effectiveStatus === GradeValueStatus.SCORED && complete
         ? Number(
             input.grade.components
               .reduce(
@@ -506,9 +543,9 @@ export async function prepareStandaloneQualityReport(
           ? values[nameIndex] || `第 ${row.rowNumber} 行`
           : `第 ${row.rowNumber} 行`,
       status:
-        status === GradeValueStatus.SCORED && !complete
+        effectiveStatus === GradeValueStatus.SCORED && !complete
           ? GradeValueStatus.NOT_ENTERED
-          : status,
+          : effectiveStatus,
       componentScores,
       totalScore,
     };
@@ -637,6 +674,89 @@ export async function previewStandaloneQualityReport(
     surveyFile,
   );
   const statistics = calculateQualityReportStatistics(source);
+  const statusLabels: Record<string, string> = {
+    SCORED: "正常",
+    NOT_ENTERED: "未录入",
+    ABSENT: "缺考",
+    DEFERRED: "缓考",
+    CHEATING: "作弊",
+    EXEMPT: "免修",
+  };
+  const studentNoCounts = new Map<string, number>();
+  for (const st of source.students) {
+    const key = st.studentNo.trim();
+    if (key) studentNoCounts.set(key, (studentNoCounts.get(key) ?? 0) + 1);
+  }
+  const duplicateStudentNos = [...studentNoCounts.entries()]
+    .filter(([, count]) => count > 1)
+    .map(([no]) => no);
+  const duplicateSet = new Set(duplicateStudentNos);
+  const componentNameMap = new Map(
+    source.components.map((c) => [c.code, c.name]),
+  );
+  const collator = new Intl.Collator("zh-CN", { numeric: true });
+  const ledgerRows = source.students
+    .map((st, index) => {
+      const missingComponents = source.components
+        .filter((c) => st.componentScores[c.code] == null)
+        .map((c) => componentNameMap.get(c.code) ?? c.code);
+      const isDuplicate = duplicateSet.has(st.studentNo.trim());
+      const isSpecial =
+        st.status !== GradeValueStatus.SCORED &&
+        st.status !== GradeValueStatus.NOT_ENTERED;
+      let issueKind: "normal" | "fail" | "special" | "issue" = "normal";
+      let issueLabel = "正常";
+      let issueNote = "正常计入统计";
+      if (isDuplicate) {
+        issueKind = "issue";
+        issueLabel = "学号重复";
+        issueNote = `学号「${st.studentNo}」在表中出现多次，请核对是否重复录入`;
+      } else if (st.status === GradeValueStatus.NOT_ENTERED) {
+        issueKind = "issue";
+        issueLabel = missingComponents.length ? "分项缺分" : "未录入";
+        issueNote = missingComponents.length
+          ? `「${missingComponents.join("、")}」为空且未标特殊状态，暂不计入均分`
+          : "成绩未录入，暂不计入均分";
+      } else if (isSpecial) {
+        issueKind = "special";
+        issueLabel = statusLabels[st.status] ?? st.status;
+        issueNote = `特殊状态（${issueLabel}）· 不计入均分`;
+      } else if (st.totalScore !== null && st.totalScore === 0) {
+        issueKind = "issue";
+        issueLabel = "总评 0 分";
+        issueNote = "总评为 0 分但未标记缺考，请核实是否漏标特殊状态";
+      } else if (st.totalScore !== null && st.totalScore < 60) {
+        issueKind = "fail";
+        issueLabel = "不及格";
+        issueNote = "正常计入统计 · 总评低于 60 分";
+      }
+      return {
+        rowNumber: index + 2,
+        studentNo: st.studentNo,
+        displayName: st.displayName,
+        status: st.status,
+        componentScores: st.componentScores,
+        totalScore: st.totalScore,
+        issueKind,
+        issueLabel,
+        issueNote,
+      };
+    })
+    .sort((a, b) => collator.compare(a.studentNo, b.studentNo));
+  const ledger = {
+    totalCount: ledgerRows.length,
+    scoredCount: statistics.participantCount,
+    specialCount: ledgerRows.filter((r) => r.issueKind === "special").length,
+    issueCount: ledgerRows.filter((r) => r.issueKind === "issue").length,
+    failCount: ledgerRows.filter((r) => r.issueKind === "fail").length,
+    duplicateStudentNos,
+    components: source.components.map((c) => ({
+      code: c.code,
+      name: c.name,
+      weight: c.weight,
+    })),
+    rows: ledgerRows,
+  };
   return {
     courseName: source.course.name,
     templateName: source.reportTemplate?.name ?? DEFAULT_REPORT_TEMPLATE_NAME,
@@ -663,6 +783,7 @@ export async function previewStandaloneQualityReport(
           dimensionCount: source.survey.dimensions.length,
         }
       : null,
+    ledger,
   };
 }
 

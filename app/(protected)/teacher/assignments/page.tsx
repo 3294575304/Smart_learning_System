@@ -4,15 +4,14 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { AssignmentListCard } from "@/components/assignments/assignment-list-card";
-import { AssignmentListFilters } from "@/components/assignments/assignment-list-filters";
-import { AssignmentManagementTabs } from "@/components/assignments/management-tabs";
+import { AssignmentListBrowser } from "@/components/assignments/assignment-list-browser";
 import { TeacherStudentAssignmentsView } from "@/components/assignments/student-query-view";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { PageHeader } from "@/components/dashboard/page-header";
-import { PageIndex } from "@/components/dashboard/page-index";
 import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
 import { resolveTeacherReturnOrigin } from "@/lib/teacher-return-origin";
 import {
+  assignmentDisplayStatus,
   assignmentStatusOptions,
   type AssignmentFilterStatus,
 } from "@/services/assignments/presentation";
@@ -20,15 +19,16 @@ import {
   assignmentListQuerySchema,
   type AssignmentListQuery,
 } from "@/services/assignments/schemas";
-import { listTeacherAssignments } from "@/services/assignments/service";
+import {
+  listTeacherAssignmentFilterOptions,
+  listTeacherAssignments,
+} from "@/services/assignments/service";
 import {
   studentListHref,
   teacherStudentQuerySchema,
 } from "@/services/assignments/student-query";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import { ResourceNotFoundError } from "@/services/auth/policy";
-import { listTeacherClassrooms } from "@/services/classrooms/service";
-import { listTeacherCourses } from "@/services/courses/service";
 
 interface Props {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -80,25 +80,25 @@ export default async function TeacherAssignmentsPage({ searchParams }: Props) {
   if (!parsed.success) notFound();
   const query = parsed.data;
   const returnOrigin = resolveTeacherReturnOrigin(rawQuery);
-  const [assignments, allClassrooms, courses] = await Promise.all([
-    listTeacherAssignments(teacher.id, query).catch((error: unknown) => {
-      if (error instanceof ResourceNotFoundError) notFound();
-      throw error;
-    }),
-    listTeacherClassrooms(teacher.id, true),
-    listTeacherCourses(teacher.id),
-  ]);
-  const lastPage = Math.max(1, assignments.pagination.totalPages);
-  if (query.page > lastPage) redirect(queryHref(query, lastPage));
+  const [assignments, { classrooms: allClassrooms, courses }] =
+    await Promise.all([
+      listTeacherAssignments(teacher.id, query, "CATALOG").catch(
+        (error: unknown) => {
+          if (error instanceof ResourceNotFoundError) notFound();
+          throw error;
+        },
+      ),
+      listTeacherAssignmentFilterOptions(teacher.id),
+    ]);
   const availableClassroomIds = new Set(assignments.availableClassroomIds);
   const selectedClassroom = query.classroomId
     ? (allClassrooms.find((item) => item.id === query.classroomId) ?? null)
     : null;
   const effectiveCourseId =
     query.courseId ??
-    (selectedClassroom?.course?.id &&
-    courses.some((course) => course.id === selectedClassroom.course?.id)
-      ? selectedClassroom.course.id
+    (selectedClassroom?.courseId &&
+    courses.some((course) => course.id === selectedClassroom.courseId)
+      ? selectedClassroom.courseId
       : undefined);
   const effectiveQuery: AssignmentListQuery = {
     ...query,
@@ -117,7 +117,7 @@ export default async function TeacherAssignmentsPage({ searchParams }: Props) {
   const classrooms = effectiveCourseId
     ? sectionClassrooms.filter(
         (classroom) =>
-          classroom.course?.id === effectiveCourseId ||
+          classroom.courseId === effectiveCourseId ||
           classroom.id === query.classroomId,
       )
     : sectionClassrooms;
@@ -140,25 +140,6 @@ export default async function TeacherAssignmentsPage({ searchParams }: Props) {
     query.sort !== "CREATED_DESC",
   );
   const hasScopeFilter = Boolean(effectiveCourseId || query.classroomId);
-  const hasFilters = hasSearchOrFacetFilters || hasScopeFilter;
-  const showFilters = hasFilters || assignments.pagination.total > 0;
-  const pendingToggleHref = queryHref(
-    { ...effectiveQuery, pendingOnly: !query.pendingOnly },
-    1,
-  );
-  const resetHref = queryHref(
-    {
-      ...effectiveQuery,
-      keyword: undefined,
-      courseId: undefined,
-      classroomId: undefined,
-      category: undefined,
-      status: undefined,
-      pendingOnly: false,
-      sort: "CREATED_DESC",
-    },
-    1,
-  );
 
   return (
     <section className="w-full min-w-0 space-y-5">
@@ -180,161 +161,249 @@ export default async function TeacherAssignmentsPage({ searchParams }: Props) {
         title="作业管理"
       />
 
-      <AssignmentManagementTabs
-        view="ASSIGNMENTS"
-        section={query.section}
-        category={query.category}
-        courseId={effectiveCourseId}
-        classroomId={query.classroomId}
-      />
-      {query.section === "HISTORY" ? (
-        <p className="text-sm text-slate-500">
-          历史作业仅用于归档查看，可继续批改和发布成绩；学生不能继续作答。已撤销的作业会直接删除，不会出现在这里。
-        </p>
-      ) : null}
-      {showFilters ? (
-        <>
-          <AssignmentListFilters
-            allClassrooms={allClassrooms.map((item) => ({
-              id: item.id,
-              courseId: item.course?.id ?? null,
-            }))}
-            classrooms={classrooms.map((item) => ({
-              id: item.id,
-              name: item.name,
-              status: item.status,
-              courseId: item.course?.id ?? null,
-            }))}
-            courses={courses.map((course) => ({
-              id: course.id,
-              name: course.name,
-              term: course.term,
-            }))}
-            notice={rawQuery.scopeChanged === "1"}
-            pendingToggleHref={pendingToggleHref}
-            query={effectiveQuery}
-            resetHref={resetHref}
-            statusOptions={statusOptions}
-          />
-
-          <div className="text-muted-foreground flex items-center justify-between text-sm">
-            <span>共 {assignments.pagination.total} 份作业</span>
-            <span className="text-xs tabular-nums">
-              第 {assignments.pagination.page} /{" "}
-              {Math.max(assignments.pagination.totalPages, 1)} 页
-            </span>
-          </div>
-        </>
-      ) : null}
-
-      {assignments.items.length === 0 ? (
-        query.pendingOnly ? (
-          <EmptyState
-            action={
-              <a className="tt-btn-line" href={pendingToggleHref}>
-                关闭待批改筛选
-              </a>
-            }
-            description="当前范围内暂无待批改提交。关闭该筛选可查看同一范围内的其他作业。"
-            icon={SearchX}
-            title="暂无待批改作业"
-          />
-        ) : hasSearchOrFacetFilters ? (
-          <EmptyState
-            action={
-              <a className="tt-btn-line" href={resetHref}>
-                清除筛选条件
-              </a>
-            }
-            description="当前筛选条件下未找到匹配作业，可调整搜索词、类别或状态，或一键清空查看全部。"
-            icon={SearchX}
-            title="没有符合条件的作业"
-          />
-        ) : hasScopeFilter ? (
-          query.section === "CURRENT" &&
-          selectedClassroom &&
-          selectedClassroom.status !== "ACTIVE" ? (
-            <EmptyState
-              action={
-                <div className="flex flex-wrap items-center justify-center gap-2">
-                  <Link
-                    className="tt-btn"
+      <AssignmentListBrowser
+        initialQuery={effectiveQuery}
+        initialNotice={rawQuery.scopeChanged === "1"}
+        options={{
+          allClassrooms,
+          classrooms: sectionClassrooms,
+          courses,
+          statusOptions,
+        }}
+        items={assignments.items.map((assignment) => ({
+          id: assignment.id,
+          title: assignment.title,
+          category: assignment.category ?? "PRACTICE",
+          status: assignment.status,
+          displayStatus: assignmentDisplayStatus(assignment),
+          classroomId: assignment.classroom.id,
+          courseId:
+            allClassrooms.find(
+              (classroom) => classroom.id === assignment.classroom.id,
+            )?.courseId ?? null,
+          createdAt: assignment.createdAt.getTime(),
+          publishedAt: assignment.publishedAt?.getTime() ?? null,
+          dueAt: assignment.dueAt?.getTime() ?? null,
+          hasPendingSubmission: assignment.hasPendingSubmission,
+          card: (
+            <AssignmentListCard
+              assignment={assignment}
+              section={query.section}
+            />
+          ),
+        }))}
+        emptyState={
+          assignments.items.length === 0 ? (
+            query.pendingOnly ? (
+              <EmptyState
+                action={
+                  <a
+                    className="tt-btn-line"
                     href={queryHref(
-                      { ...effectiveQuery, section: "HISTORY" },
+                      { ...effectiveQuery, pendingOnly: false },
                       1,
                     )}
                   >
-                    查看该班历史作业
-                  </Link>
-                  <a className="tt-btn-line" href={resetHref}>
-                    查看全部当前作业
+                    关闭待批改筛选
                   </a>
-                </div>
-              }
-              description="该班级已结课或归档，相关作业已自动转入「历史作业」，切换后可继续查看、批改或公布成绩。"
-              icon={ClipboardList}
-              title={`「${selectedClassroom.name}」已结课，暂无当前作业`}
-            />
-          ) : query.section === "CURRENT" && selectedClassroom ? (
-            <EmptyState
-              action={
-                <div className="flex flex-wrap items-center justify-center gap-2">
-                  <Link
-                    className="tt-btn"
-                    href={`/teacher/assignments/new?classroomId=${selectedClassroom.id}`}
+                }
+                description="当前范围内暂无待批改提交。关闭该筛选可查看同一范围内的其他作业。"
+                icon={SearchX}
+                title="暂无待批改作业"
+              />
+            ) : hasSearchOrFacetFilters ? (
+              <EmptyState
+                action={
+                  <a
+                    className="tt-btn-line"
+                    href={queryHref(
+                      {
+                        section: query.section,
+                        page: 1,
+                        pageSize: query.pageSize,
+                        sort: "CREATED_DESC",
+                        pendingOnly: false,
+                      },
+                      1,
+                    )}
                   >
-                    为该班级创建作业
-                  </Link>
-                  <a className="tt-btn-line" href={resetHref}>
-                    查看全部作业
+                    清除筛选条件
                   </a>
-                </div>
-              }
-              description={`${selectedCourse ? `所属课程：${selectedCourse.name}。` : ""}该班级目前尚未布置当前作业，可直接创建第一份作业，或清空筛选查看全部作业。`}
-              icon={ClipboardList}
-              title={`「${selectedClassroom.name}」尚未布置作业`}
-            />
-          ) : query.section === "CURRENT" && selectedCourse ? (
-            classrooms.length === 0 ? (
+                }
+                description="当前筛选条件下未找到匹配作业，可调整搜索词、类别或状态，或一键清空查看全部。"
+                icon={SearchX}
+                title="没有符合条件的作业"
+              />
+            ) : hasScopeFilter ? (
+              query.section === "CURRENT" &&
+              selectedClassroom &&
+              selectedClassroom.status !== "ACTIVE" ? (
+                <EmptyState
+                  action={
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      <Link
+                        className="tt-btn"
+                        href={queryHref(
+                          { ...effectiveQuery, section: "HISTORY" },
+                          1,
+                        )}
+                      >
+                        查看该班历史作业
+                      </Link>
+                      <a
+                        className="tt-btn-line"
+                        href={queryHref(
+                          {
+                            section: query.section,
+                            page: 1,
+                            pageSize: query.pageSize,
+                            sort: "CREATED_DESC",
+                            pendingOnly: false,
+                          },
+                          1,
+                        )}
+                      >
+                        查看全部当前作业
+                      </a>
+                    </div>
+                  }
+                  description="该班级已结课或归档，相关作业已自动转入「历史作业」，切换后可继续查看、批改或公布成绩。"
+                  icon={ClipboardList}
+                  title={`「${selectedClassroom.name}」已结课，暂无当前作业`}
+                />
+              ) : query.section === "CURRENT" && selectedClassroom ? (
+                <EmptyState
+                  action={
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      <Link
+                        className="tt-btn"
+                        href={`/teacher/assignments/new?classroomId=${selectedClassroom.id}`}
+                      >
+                        为该班级创建作业
+                      </Link>
+                      <a
+                        className="tt-btn-line"
+                        href={queryHref(
+                          {
+                            section: query.section,
+                            page: 1,
+                            pageSize: query.pageSize,
+                            sort: "CREATED_DESC",
+                            pendingOnly: false,
+                          },
+                          1,
+                        )}
+                      >
+                        查看全部作业
+                      </a>
+                    </div>
+                  }
+                  description={`${selectedCourse ? `所属课程：${selectedCourse.name}。` : ""}该班级目前尚未布置当前作业，可直接创建第一份作业，或清空筛选查看全部作业。`}
+                  icon={ClipboardList}
+                  title={`「${selectedClassroom.name}」尚未布置作业`}
+                />
+              ) : query.section === "CURRENT" && selectedCourse ? (
+                classrooms.length === 0 ? (
+                  <EmptyState
+                    action={
+                      <div className="flex flex-wrap items-center justify-center gap-2">
+                        <Link
+                          className="tt-btn"
+                          href={`/teacher/courses/${selectedCourse.id}`}
+                        >
+                          前往课程管理班级
+                        </Link>
+                        <a
+                          className="tt-btn-line"
+                          href={queryHref(
+                            {
+                              section: query.section,
+                              page: 1,
+                              pageSize: query.pageSize,
+                              sort: "CREATED_DESC",
+                              pendingOnly: false,
+                            },
+                            1,
+                          )}
+                        >
+                          查看全部作业
+                        </a>
+                      </div>
+                    }
+                    description="该课程下当前还没有授课中的教学班，请先在课程中创建或关联班级后再布置作业。"
+                    icon={ClipboardList}
+                    title={`「${selectedCourse.name}」暂无授课中班级`}
+                  />
+                ) : (
+                  <EmptyState
+                    action={
+                      <div className="flex flex-wrap items-center justify-center gap-2">
+                        <Link
+                          className="tt-btn"
+                          href="/teacher/assignments/new"
+                        >
+                          创建作业
+                        </Link>
+                        <a
+                          className="tt-btn-line"
+                          href={queryHref(
+                            {
+                              section: query.section,
+                              page: 1,
+                              pageSize: query.pageSize,
+                              sort: "CREATED_DESC",
+                              pendingOnly: false,
+                            },
+                            1,
+                          )}
+                        >
+                          查看全部作业
+                        </a>
+                      </div>
+                    }
+                    description="该课程下的教学班目前尚未布置作业，可直接创建第一份作业，或清空筛选查看全部作业。"
+                    icon={ClipboardList}
+                    title={`「${selectedCourse.name}」尚未布置作业`}
+                  />
+                )
+              ) : (
+                <EmptyState
+                  action={
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      <Link
+                        className="tt-btn-line"
+                        href={queryHref(
+                          { ...effectiveQuery, section: "CURRENT" },
+                          1,
+                        )}
+                      >
+                        查看当前作业
+                      </Link>
+                      <a
+                        className="tt-btn-line"
+                        href={queryHref(
+                          {
+                            section: query.section,
+                            page: 1,
+                            pageSize: query.pageSize,
+                            sort: "CREATED_DESC",
+                            pendingOnly: false,
+                          },
+                          1,
+                        )}
+                      >
+                        查看全部历史作业
+                      </a>
+                    </div>
+                  }
+                  description="班级结课或归档后，相关作业会自动转入这里；授课中的作业可在「当前作业」中查看。"
+                  icon={ClipboardList}
+                  title={`「${selectedClassroom?.name ?? selectedCourse?.name ?? "当前范围"}」暂无历史作业`}
+                />
+              )
+            ) : query.section === "HISTORY" ? (
               <EmptyState
                 action={
-                  <div className="flex flex-wrap items-center justify-center gap-2">
-                    <Link
-                      className="tt-btn"
-                      href={`/teacher/courses/${selectedCourse.id}`}
-                    >
-                      前往课程管理班级
-                    </Link>
-                    <a className="tt-btn-line" href={resetHref}>
-                      查看全部作业
-                    </a>
-                  </div>
-                }
-                description="该课程下当前还没有授课中的教学班，请先在课程中创建或关联班级后再布置作业。"
-                icon={ClipboardList}
-                title={`「${selectedCourse.name}」暂无授课中班级`}
-              />
-            ) : (
-              <EmptyState
-                action={
-                  <div className="flex flex-wrap items-center justify-center gap-2">
-                    <Link className="tt-btn" href="/teacher/assignments/new">
-                      创建作业
-                    </Link>
-                    <a className="tt-btn-line" href={resetHref}>
-                      查看全部作业
-                    </a>
-                  </div>
-                }
-                description="该课程下的教学班目前尚未布置作业，可直接创建第一份作业，或清空筛选查看全部作业。"
-                icon={ClipboardList}
-                title={`「${selectedCourse.name}」尚未布置作业`}
-              />
-            )
-          ) : (
-            <EmptyState
-              action={
-                <div className="flex flex-wrap items-center justify-center gap-2">
                   <Link
                     className="tt-btn-line"
                     href={queryHref(
@@ -344,62 +413,26 @@ export default async function TeacherAssignmentsPage({ searchParams }: Props) {
                   >
                     查看当前作业
                   </Link>
-                  <a className="tt-btn-line" href={resetHref}>
-                    查看全部历史作业
-                  </a>
-                </div>
-              }
-              description="班级结课或归档后，相关作业会自动转入这里；授课中的作业可在「当前作业」中查看。"
-              icon={ClipboardList}
-              title={`「${selectedClassroom?.name ?? selectedCourse?.name ?? "当前范围"}」暂无历史作业`}
-            />
-          )
-        ) : query.section === "HISTORY" ? (
-          <EmptyState
-            action={
-              <Link
-                className="tt-btn-line"
-                href={queryHref({ ...effectiveQuery, section: "CURRENT" }, 1)}
-              >
-                查看当前作业
-              </Link>
-            }
-            description="班级结课或关闭后，相关作业会自动显示在这里。"
-            icon={ClipboardList}
-            title="暂无历史作业"
-          />
-        ) : (
-          <EmptyState
-            action={
-              <Link className="tt-btn" href="/teacher/assignments/new">
-                创建作业
-              </Link>
-            }
-            description="创建第一份作业并发布到教学班后，可在此查看作答进度与批改成绩。"
-            icon={ClipboardList}
-            title="暂无作业"
-          />
-        )
-      ) : (
-        <div className="space-y-3">
-          {assignments.items.map((assignment) => (
-            <AssignmentListCard
-              key={assignment.id}
-              assignment={assignment}
-              section={query.section}
-            />
-          ))}
-        </div>
-      )}
-
-      {assignments.pagination.totalPages > 1 ? (
-        <PageIndex
-          ariaLabel="作业分页"
-          hrefForPage={(page) => queryHref(query, page)}
-          page={assignments.pagination.page}
-          totalPages={assignments.pagination.totalPages}
-        />
-      ) : null}
+                }
+                description="班级结课或关闭后，相关作业会自动显示在这里。"
+                icon={ClipboardList}
+                title="暂无历史作业"
+              />
+            ) : (
+              <EmptyState
+                action={
+                  <Link className="tt-btn" href="/teacher/assignments/new">
+                    创建作业
+                  </Link>
+                }
+                description="创建第一份作业并发布到教学班后，可在此查看作答进度与批改成绩。"
+                icon={ClipboardList}
+                title="暂无作业"
+              />
+            )
+          ) : null
+        }
+      />
     </section>
   );
 }

@@ -156,7 +156,9 @@ export async function createPaperDraft(
 export async function listPaperDrafts(
   teacherId: string,
   scope?: { courseId?: string; classroomId?: string },
+  mode: "PAGE" | "CATALOG" = "PAGE",
 ) {
+  if (mode === "CATALOG") scope = {};
   return prisma.examPaperDraft.findMany({
     where: {
       teacherId,
@@ -169,6 +171,7 @@ export async function listPaperDrafts(
     select: {
       id: true,
       courseId: true,
+      classroomIds: true,
       title: true,
       status: true,
       sourceFileName: true,
@@ -180,7 +183,7 @@ export async function listPaperDrafts(
       job: { select: { status: true, progress: true, errorCode: true } },
     },
     orderBy: { updatedAt: "desc" },
-    take: 50,
+    take: mode === "CATALOG" ? undefined : 50,
   });
 }
 

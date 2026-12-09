@@ -14,6 +14,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { EmptyState } from "@/components/dashboard/empty-state";
+import { ClickableCard } from "@/components/ui/clickable-card";
 import { questionContentReview } from "@/services/questions/content-review";
 import { QuestionActions } from "@/components/questions/question-actions";
 import { QuestionObjectiveRetry } from "@/components/questions/question-objective-retry";
@@ -102,7 +103,9 @@ export function QuestionList({
         const review = questionContentReview(question.content);
         const href = `/teacher/questions/${question.id}`;
         return (
-          <article
+          <ClickableCard
+            as="article"
+            href={href}
             className="tq-card"
             key={question.id}
             data-question-type={question.type}
@@ -214,7 +217,7 @@ export function QuestionList({
                 <ArrowUpRight aria-hidden="true" />
               </Link>
             </footer>
-          </article>
+          </ClickableCard>
         );
       })}
     </div>

@@ -3,13 +3,34 @@
 }
 
 .orbButton {
+  position: relative;
   border-radius: 9999px !important;
   background: linear-gradient(135deg, #0284c7 0%, #4f46e5 55%, #7c3aed 100%);
   box-shadow: 0 10px 26px -8px rgb(79 70 229 / 0.55);
+  transition:
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    background 240ms ease,
+    box-shadow 240ms ease;
+}
+
+.orbButton::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border-radius: 9999px !important;
+  border: 1.5px dashed rgb(99 102 241 / 0.48);
+  pointer-events: none;
 }
 
 .orbButton:hover {
+  transform: scale(1.06);
   box-shadow: 0 12px 28px -6px rgb(79 70 229 / 0.68);
+}
+
+.orbButton[aria-expanded="true"] {
+  box-shadow:
+    0 0 0 4px rgb(99 102 241 / 0.22),
+    0 10px 24px -6px rgb(79 70 229 / 0.48);
 }
 
 .dockButton {
@@ -44,6 +65,15 @@
   }
   .float {
     animation: assistant-float 3s ease-in-out infinite;
+  }
+  .orbButton::after {
+    animation: assistant-orbit 14s linear infinite;
+  }
+}
+
+@keyframes assistant-orbit {
+  to {
+    transform: rotate(360deg);
   }
 }
 

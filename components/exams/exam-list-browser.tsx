@@ -1,0 +1,528 @@
+"use client";
+
+import { useEffect, useState, type ReactNode } from "react";
+import {
+  examListStatus,
+  filterExamItems,
+  filterExamDrafts,
+  type ExamListItem,
+  type ExamDraftListItem,
+} from "@/services/exams/list-filter";
+import { EmptyState } from "@/components/dashboard/empty-state";
+import { PageIndex } from "@/components/dashboard/page-index";
+import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
+import { ExamTypeBadge } from "@/components/exams/exam-type-badge";
+import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
+import { ClickableCard } from "@/components/ui/clickable-card";
+import Link from "next/link";
+import {
+  ArrowRight,
+  BookOpenCheck,
+  CalendarClock,
+  CheckCircle2,
+  ClipboardList,
+  Plus,
+  SearchX,
+  Upload,
+  Users,
+} from "lucide-react";
+import { CancelExamButton } from "@/components/exams/cancel-button";
+import {
+  teacherExamListSchema,
+  teacherExamStatusLabels,
+  type TeacherExamListScope,
+} from "@/services/exams/schemas";
+import { ExamListFilters } from "@/components/exams/exam-list-filters";
+
+interface Props {
+  initialScope: TeacherExamListScope;
+  initialPage: string;
+  allExams: ExamListItem[];
+  allDrafts: ExamDraftListItem[];
+  courses: Array<{
+    id: string;
+    name: string;
+    term: string;
+    courseNo: string;
+    classrooms: Array<{ id: string; name: string }>;
+  }>;
+  initialNow: number;
+  returnOriginQuery: string;
+  returnLink: ReactNode;
+  createdTitle: string;
+}
+
+const EXAM_STATUS_TONES: Record<
+  "UPCOMING" | "IN_PROGRESS" | "ENDED" | "CANCELLED",
+  StatusTone
+> = {
+  UPCOMING: "info",
+  IN_PROGRESS: "success",
+  ENDED: "neutral",
+  CANCELLED: "danger",
+};
+
+const EXAM_STATUS_ACCENTS: Record<
+  "UPCOMING" | "IN_PROGRESS" | "ENDED" | "CANCELLED",
+  string
+> = {
+  UPCOMING: "bg-sky-600/80",
+  IN_PROGRESS: "bg-emerald-500/80",
+  ENDED: "bg-slate-300",
+  CANCELLED: "bg-rose-500/80",
+};
+
+export function ExamListBrowser({
+  initialScope,
+  initialPage,
+  allExams,
+  allDrafts,
+  courses,
+  initialNow,
+  returnOriginQuery,
+  returnLink,
+  createdTitle,
+}: Props) {
+  const [scope, setScope] = useState(initialScope);
+  const [pageValue, setPageValue] = useState(initialPage);
+  const [now, setNow] = useState(initialNow);
+  useEffect(() => {
+    setScope(initialScope);
+    setPageValue(initialPage);
+    setNow(initialNow);
+  }, [initialScope, initialPage, initialNow]);
+
+  useEffect(() => {
+    function restore() {
+      const params = new URLSearchParams(window.location.search);
+      const parsed = teacherExamListSchema.safeParse(
+        Object.fromEntries(params),
+      );
+      if (parsed.success) {
+        setScope(parsed.data);
+        setPageValue(params.get("page") ?? "");
+        setNow(Date.now());
+      }
+    }
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, []);
+
+  function navigate(href: string) {
+    const url = new URL(href, window.location.origin);
+    const parsed = teacherExamListSchema.safeParse(
+      Object.fromEntries(url.searchParams),
+    );
+    if (!parsed.success) return;
+    setScope(parsed.data);
+    setPageValue(url.searchParams.get("page") ?? "");
+    setNow(Date.now());
+    window.history.replaceState(null, "", url.pathname + url.search);
+  }
+
+  const exams = filterExamItems(allExams, scope, now);
+  const drafts = filterExamDrafts(allDrafts, scope);
+  const fromCourse = courses.find((course) => course.id === scope.fromCourseId);
+  const listQuery = new URLSearchParams();
+  for (const [key, value] of Object.entries(scope)) {
+    if (value && (key !== "fromCourseId" || fromCourse))
+      listQuery.set(key, value);
+  }
+  const classrooms = courses.flatMap((course) =>
+    course.classrooms.map((classroom) => ({
+      ...classroom,
+      courseId: course.id,
+    })),
+  );
+  const archivedCourseSelected = Boolean(
+    scope.courseId && !courses.some((course) => course.id === scope.courseId),
+  );
+  const archivedClassroomSelected = Boolean(
+    scope.classroomId &&
+    !classrooms.some((classroom) => classroom.id === scope.classroomId),
+  );
+  const returnOriginParams = new URLSearchParams(returnOriginQuery);
+  const resetHref = returnOriginParams.size
+    ? `/teacher/exams?${returnOriginParams.toString()}`
+    : "/teacher/exams";
+  const createContextParams = new URLSearchParams();
+  if (scope.courseId) createContextParams.set("courseId", scope.courseId);
+  if (scope.classroomId)
+    createContextParams.set("classroomId", scope.classroomId);
+  const newExamHref = createContextParams.size
+    ? `/teacher/exams/new?${createContextParams.toString()}`
+    : "/teacher/exams/new";
+  const importPaperHref = createContextParams.size
+    ? `/teacher/exams/import?${createContextParams.toString()}`
+    : "/teacher/exams/import";
+  const hasFacetFilters = Boolean(scope.keyword || scope.status || scope.type);
+  const hasScopeFilters = Boolean(scope.courseId || scope.classroomId);
+  const hasFilters = hasFacetFilters || hasScopeFilters;
+  const selectedCourse = scope.courseId
+    ? (courses.find((course) => course.id === scope.courseId) ?? null)
+    : null;
+  const selectedClassroom = scope.classroomId
+    ? (classrooms.find((classroom) => classroom.id === scope.classroomId) ??
+      null)
+    : null;
+  const selectedCourseHasClassrooms = selectedCourse
+    ? selectedCourse.classrooms.length > 0
+    : true;
+  const showFilters =
+    courses.length > 0 || hasFilters || exams.length > 0 || drafts.length > 0;
+
+  const pageSize = 15;
+  const totalPages = Math.max(1, Math.ceil(exams.length / pageSize));
+  const rawPage = pageValue;
+  const currentPage = /^\d+$/.test(rawPage)
+    ? Math.min(totalPages, Math.max(1, Number(rawPage)))
+    : 1;
+  const pagedExams = exams.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize,
+  );
+  const pageHref = (nextPage: number) => {
+    const params = new URLSearchParams(listQuery);
+    for (const [key, value] of returnOriginParams) params.set(key, value);
+    if (nextPage > 1) params.set("page", String(nextPage));
+    else params.delete("page");
+    return params.size
+      ? `/teacher/exams?${params.toString()}`
+      : "/teacher/exams";
+  };
+  const summaryParts = [
+    hasFilters ? `筛选出 ${exams.length} 场考试` : `共 ${exams.length} 场考试`,
+  ];
+  if (drafts.length > 0) summaryParts.push(`${drafts.length} 份试卷草稿`);
+  const summaryLine = summaryParts.join(" · ");
+  return (
+    <section
+      className="w-full min-w-0 space-y-5"
+      onClickCapture={(event) => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
+          return;
+        const anchor = (event.target as Element).closest("a");
+        if (!anchor) return;
+        const url = new URL(anchor.href);
+        if (
+          url.origin !== window.location.origin ||
+          url.pathname !== "/teacher/exams" ||
+          url.hash
+        )
+          return;
+        event.preventDefault();
+        navigate(url.pathname + url.search);
+      }}
+    >
+      {createdTitle ? (
+        <div
+          role="status"
+          className="flex min-w-0 flex-wrap items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"
+        >
+          <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" />
+          <span className="min-w-0 [overflow-wrap:anywhere]">
+            「{createdTitle}」已创建并发布，学生可在对应班级的考试列表中看到。
+          </span>
+        </div>
+      ) : null}
+      <header className="tt-phead flex-wrap">
+        <div className="min-w-0">
+          <h1 className="tt-h1">考试管理</h1>
+          <p className="tt-sub">{summaryLine}</p>
+        </div>
+        <div className="tt-phead-act flex-wrap">
+          <Link prefetch={false} className="tt-btn-line" href={importPaperHref}>
+            <Upload aria-hidden="true" className="size-4" />
+            上传试卷
+          </Link>
+          <Link prefetch={false} className="tt-btn-cta" href={newExamHref}>
+            <Plus aria-hidden="true" className="size-4" />
+            新建考试
+          </Link>
+          {returnLink ? (
+            returnLink
+          ) : fromCourse ? (
+            <TeacherBackLink href={`/teacher/courses/${fromCourse.id}`}>
+              返回课程
+            </TeacherBackLink>
+          ) : null}
+        </div>
+      </header>
+      {showFilters ? (
+        <ExamListFilters
+          courses={courses.map(({ id, name, term, courseNo }) => ({
+            id,
+            name,
+            term,
+            courseNo,
+          }))}
+          classrooms={classrooms}
+          scope={scope}
+          fromCourseId={fromCourse?.id}
+          archivedCourseSelected={archivedCourseSelected}
+          archivedClassroomSelected={archivedClassroomSelected}
+          onNavigate={navigate}
+          returnOrigin={returnOriginQuery}
+        />
+      ) : null}
+      {drafts.length > 0 && (
+        <section
+          id="exam-paper-drafts"
+          className="bg-card scroll-mt-24 rounded-xl border border-slate-200 p-4"
+        >
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-semibold">试卷草稿</h2>
+            <Link
+              prefetch={false}
+              href="/teacher/exams/import"
+              className="rounded text-sm font-medium text-sky-800 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
+            >
+              查看全部草稿
+            </Link>
+          </div>
+          <ul className="grid gap-2.5 md:grid-cols-3">
+            {drafts.slice(0, 3).map((draft) => (
+              <li
+                key={draft.id}
+                className="min-w-0 rounded-lg border border-slate-200/85 bg-slate-50/75 p-3 transition-colors hover:border-sky-300 hover:bg-sky-50/40"
+              >
+                <Link
+                  prefetch={false}
+                  className="block rounded font-medium [overflow-wrap:anywhere] text-sky-800 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
+                  href={`/teacher/exams/drafts/${draft.id}`}
+                >
+                  {draft.title || draft.sourceFileName}
+                </Link>
+                <p className="mt-1.5 flex items-center gap-1.5 text-xs text-slate-600">
+                  <span
+                    aria-hidden="true"
+                    className={`size-1.5 rounded-full ${
+                      draft.status === "READY"
+                        ? "bg-emerald-500"
+                        : draft.status === "FAILED"
+                          ? "bg-rose-500"
+                          : "bg-amber-500"
+                    }`}
+                  />
+                  {draft.status === "READY"
+                    ? "待审核发布"
+                    : draft.status === "FAILED"
+                      ? "解析失败"
+                      : "解析中"}{" "}
+                  · {draft._count.questions} 题
+                </p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <section className="space-y-3" aria-labelledby="exam-results">
+        {showFilters ? (
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 id="exam-results" className="font-semibold text-slate-950">
+              考试场次
+            </h2>
+            <p className="text-sm text-slate-600 tabular-nums">
+              共 {exams.length} 场
+            </p>
+          </div>
+        ) : (
+          <h2 id="exam-results" className="sr-only">
+            考试场次
+          </h2>
+        )}
+        {exams.length ? (
+          <>
+            <ul className="space-y-3">
+              {pagedExams.map((exam) => {
+                const state = examListStatus(exam, now);
+                const examHref = `/teacher/exams/${exam.id}${listQuery.size ? `?${listQuery}` : ""}`;
+                return (
+                  <ClickableCard
+                    as="li"
+                    href={examHref}
+                    key={exam.id}
+                    className="bg-card relative flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 p-4 pl-5 transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`absolute inset-y-0 left-0 w-[3px] rounded-l-xl ${EXAM_STATUS_ACCENTS[state]}`}
+                    />
+                    <div className="min-w-0 flex-1 basis-64 space-y-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="font-semibold [overflow-wrap:anywhere] text-slate-950">
+                          {exam.title}
+                        </h3>
+                        <ExamTypeBadge type={exam.type} />
+                        <StatusBadge tone={EXAM_STATUS_TONES[state]}>
+                          {teacherExamStatusLabels[state]}
+                        </StatusBadge>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-600">
+                        <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
+                          <BookOpenCheck
+                            aria-hidden="true"
+                            className="size-3.5 text-slate-400"
+                          />
+                          <span className="[overflow-wrap:anywhere]">
+                            {exam.course.name}
+                          </span>
+                        </span>
+                        <span
+                          aria-hidden="true"
+                          className="h-3 w-px shrink-0 bg-slate-200"
+                        />
+                        <span className="inline-flex items-center gap-1.5">
+                          <Users
+                            aria-hidden="true"
+                            className="size-3.5 text-slate-400"
+                          />
+                          <span className="[overflow-wrap:anywhere]">
+                            {exam.assignments
+                              .filter(
+                                (assignment) =>
+                                  !scope.classroomId ||
+                                  assignment.classroom.id === scope.classroomId,
+                              )
+                              .map((item) => item.classroom.name)
+                              .join("、") || "暂无教学班"}
+                          </span>
+                        </span>
+                      </div>
+                      <p className="flex items-start gap-2 text-xs text-slate-600">
+                        <CalendarClock
+                          aria-hidden="true"
+                          className="mt-0.5 size-3.5 shrink-0 text-slate-400"
+                        />
+                        <span className="tabular-nums">
+                          {exam.startsAt.toLocaleString("zh-CN", {
+                            timeZone: "Asia/Shanghai",
+                            hour12: false,
+                          })}{" "}
+                          至{" "}
+                          {exam.endsAt.toLocaleString("zh-CN", {
+                            timeZone: "Asia/Shanghai",
+                            hour12: false,
+                          })}
+                        </span>
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {state === "UPCOMING" && (
+                        <CancelExamButton examId={exam.id} title={exam.title} />
+                      )}
+                      <Link
+                        prefetch={false}
+                        className="tt-btn-line"
+                        href={examHref}
+                      >
+                        场次详情{" "}
+                        <ArrowRight aria-hidden="true" className="size-3.5" />
+                      </Link>
+                    </div>
+                  </ClickableCard>
+                );
+              })}
+            </ul>
+            <PageIndex
+              ariaLabel="考试场次分页"
+              hrefForPage={pageHref}
+              page={currentPage}
+              summary={`共 ${exams.length} 场 · 第 ${currentPage} / ${totalPages} 页`}
+              totalPages={totalPages}
+              nativeNavigation
+            />
+          </>
+        ) : hasFacetFilters ? (
+          <EmptyState
+            action={
+              <Link prefetch={false} className="tt-btn-line" href={resetHref}>
+                清除筛选条件
+              </Link>
+            }
+            description="当前筛选条件下未找到匹配考试，可调整搜索词、状态或类型，或一键清空查看全部。"
+            icon={SearchX}
+            title="没有符合条件的考试"
+          />
+        ) : hasScopeFilters ? (
+          selectedCourse && !selectedCourseHasClassrooms ? (
+            <EmptyState
+              action={
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <Link
+                    prefetch={false}
+                    className="tt-btn"
+                    href={`/teacher/courses/${selectedCourse.id}`}
+                  >
+                    前往课程管理班级
+                  </Link>
+                  <Link
+                    prefetch={false}
+                    className="tt-btn-line"
+                    href={resetHref}
+                  >
+                    查看全部考试
+                  </Link>
+                </div>
+              }
+              description="该课程下当前还没有可用教学班，请先在课程中创建或关联班级后再安排考试。"
+              icon={ClipboardList}
+              title={`「${selectedCourse.name}」暂无教学班`}
+            />
+          ) : (
+            <EmptyState
+              action={
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <Link prefetch={false} className="tt-btn" href={newExamHref}>
+                    新建考试
+                  </Link>
+                  <Link
+                    prefetch={false}
+                    className="tt-btn-line"
+                    href={importPaperHref}
+                  >
+                    上传试卷
+                  </Link>
+                  <Link
+                    prefetch={false}
+                    className="tt-btn-line"
+                    href={resetHref}
+                  >
+                    查看全部考试
+                  </Link>
+                </div>
+              }
+              description="当前课程或教学班下尚未安排考试，你可以直接新建考试或上传试卷，也可以清空筛选查看全部场次。"
+              icon={ClipboardList}
+              title={`「${selectedClassroom?.name ?? selectedCourse?.name ?? "当前范围"}」暂无考试安排`}
+            />
+          )
+        ) : (
+          <EmptyState
+            action={
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <Link
+                  prefetch={false}
+                  className="tt-btn"
+                  href="/teacher/exams/new"
+                >
+                  新建考试
+                </Link>
+                <Link
+                  prefetch={false}
+                  className="tt-btn-line"
+                  href="/teacher/exams/import"
+                >
+                  上传试卷
+                </Link>
+              </div>
+            }
+            description="新建考试或上传试卷后，可按教学班查看答卷和成绩。"
+            icon={ClipboardList}
+            title="暂无考试场次"
+          />
+        )}
+      </section>
+    </section>
+  );
+}

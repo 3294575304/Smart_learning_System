@@ -2314,18 +2314,23 @@ export function AssignmentForm({
         <div
           data-back-to-top-toolbar
           data-guide-target="assignment-footer"
-          className="workspace-panel sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 bg-white/95 px-4 py-3 backdrop-blur-sm"
+          className="workspace-panel sl-dock-obsidian sticky bottom-2 z-20 flex flex-wrap items-center justify-between gap-3 px-5 py-3"
         >
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-slate-300">
             {assignmentType === "task" ? "直接任务" : `${selected.length}道题`}{" "}
             · 总分{" "}
-            <strong>{Number.isFinite(totalPoints) ? totalPoints : "—"}</strong>{" "}
+            <strong className="font-mono text-white">
+              {Number.isFinite(totalPoints) ? totalPoints : "—"}
+            </strong>{" "}
             · {describeScoreMode()} · 已选{" "}
-            {effectiveClassroomIds.filter(Boolean).length} 个班级
+            <strong className="font-mono text-white">
+              {effectiveClassroomIds.filter(Boolean).length}
+            </strong>{" "}
+            个班级
           </p>
           <div className="flex flex-wrap gap-3">
             <button
-              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border px-4 text-sm transition hover:bg-slate-50 active:scale-[0.98] active:bg-slate-100 disabled:opacity-50"
+              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-4 text-sm font-medium text-white transition hover:bg-white hover:text-slate-900 active:scale-[0.98] disabled:opacity-50"
               disabled={busy}
               type="submit"
             >
@@ -2339,7 +2344,7 @@ export function AssignmentForm({
               )}
             </button>
             <button
-              className="tt-btn-cta inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-sky-700 px-4 text-sm text-white transition hover:bg-sky-800 active:scale-[0.98] active:bg-sky-800 disabled:opacity-50"
+              className="sl-btn-ai inline-flex h-10 items-center justify-center gap-1.5 rounded-lg px-5 text-sm font-semibold text-white transition active:scale-[0.98] disabled:opacity-50"
               disabled={busy}
               onClick={form.handleSubmit((v) => persist(v, true))}
               type="button"

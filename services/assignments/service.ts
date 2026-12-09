@@ -46,6 +46,7 @@ import {
 } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
+import { teacherCourseManagementWhere } from "@/services/courses/repository";
 import {
   formatCorrectAnswer,
   formatStudentAnswer,
@@ -470,9 +471,26 @@ export async function getTeacherAssignmentEditorOptions(teacherId: string) {
   };
 }
 
+export async function listTeacherAssignmentFilterOptions(teacherId: string) {
+  const [classrooms, courses] = await Promise.all([
+    prisma.classroom.findMany({
+      where: { teacherId },
+      select: { id: true, name: true, status: true, courseId: true },
+      orderBy: { createdAt: "desc" },
+    }),
+    prisma.course.findMany({
+      where: teacherCourseManagementWhere(teacherId),
+      select: { id: true, name: true, term: true },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    }),
+  ]);
+  return { classrooms, courses };
+}
+
 export async function listTeacherAssignments(
   teacherId: string,
   query: AssignmentListQuery,
+  mode: "PAGE" | "CATALOG" = "PAGE",
 ) {
   if (query.courseId) {
     const course = await prisma.course.findFirst({
@@ -487,6 +505,16 @@ export async function listTeacherAssignments(
       });
       if (!classroom) throw new ResourceNotFoundError("课程或班级不存在");
     }
+  }
+  // The catalog contains this teacher's entire section so browser filters include every page.
+  if (mode === "CATALOG") {
+    query = {
+      section: query.section,
+      page: 1,
+      pageSize: query.pageSize,
+      sort: "CREATED_DESC",
+      pendingOnly: false,
+    };
   }
   const where: Prisma.AssignmentWhereInput = {
     teacherId,
@@ -535,8 +563,9 @@ export async function listTeacherAssignments(
         where,
         include: teacherAssignmentInclude,
         orderBy,
-        skip: (query.page - 1) * query.pageSize,
-        take: query.pageSize,
+        skip:
+          mode === "CATALOG" ? undefined : (query.page - 1) * query.pageSize,
+        take: mode === "CATALOG" ? undefined : query.pageSize,
       }),
       prisma.assignment.groupBy({
         by: ["status"],
@@ -567,28 +596,7 @@ export async function listTeacherAssignments(
         },
       }),
     ]);
-  const eligible = assignments.filter(
-    (assignment) =>
-      canRevokeAssignment(assignment) &&
-      Object.values(assignment._count).every((count) => count === 0),
-  );
-  const submissionCounts = new Map(
-    eligible.map((assignment) => [assignment.id, 0]),
-  );
-  if (eligible.length) {
-    const groups = await prisma.submission.groupBy({
-      by: ["assignmentId", "studentId"],
-      where: {
-        assignmentId: { in: eligible.map((assignment) => assignment.id) },
-        status: { in: EFFECTIVE_SUBMISSION_STATUSES },
-      },
-    });
-    for (const group of groups)
-      submissionCounts.set(
-        group.assignmentId,
-        (submissionCounts.get(group.assignmentId) ?? 0) + 1,
-      );
-  }
+  const evaluatedAt = new Date();
   const assignmentIds = assignments.map((assignment) => assignment.id);
   const classroomIds = Array.from(
     new Set(assignments.map((assignment) => assignment.classroomId)),
@@ -618,11 +626,8 @@ export async function listTeacherAssignments(
               status: { in: EFFECTIVE_SUBMISSION_STATUSES },
             },
             select: {
-              id: true,
               assignmentId: true,
               studentId: true,
-              attemptNumber: true,
-              submittedAt: true,
               status: true,
             },
             orderBy: [
@@ -654,6 +659,13 @@ export async function listTeacherAssignments(
     if (row.batchId) batchTotalById.set(row.batchId, row._count._all);
   }
 
+  const pendingAssignmentIds = new Set(
+    effectiveSubmissions
+      .filter((submission) =>
+        ["SUBMITTED", "PENDING_REVIEW"].includes(submission.status),
+      )
+      .map((submission) => submission.assignmentId),
+  );
   const latestByAssignment = new Map<string, Map<string, SubmissionStatus>>();
   for (const submission of effectiveSubmissions) {
     let byStudent = latestByAssignment.get(submission.assignmentId);
@@ -690,7 +702,12 @@ export async function listTeacherAssignments(
       }
       return {
         ...teacherView(assignment),
-        revocableSubmissionCount: submissionCounts.get(assignment.id),
+        hasPendingSubmission: pendingAssignmentIds.has(assignment.id),
+        revocableSubmissionCount:
+          canRevokeAssignment(assignment, evaluatedAt) &&
+          Object.values(assignment._count).every((count) => count === 0)
+            ? submittedCount
+            : undefined,
         batchTotalCount: assignment.batchId
           ? (batchTotalById.get(assignment.batchId) ?? 0)
           : 0,

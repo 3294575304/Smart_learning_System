@@ -66,6 +66,7 @@ test("历史和学生作业查询都能通过明确的链接返回当前作业",
 test("作业管理筛选条统一采用 tt-fbar，合并课程并支持空选项禁用与条件重置", () => {
   const emptyOptions = renderWithRouter(
     React.createElement(AssignmentListFilters, {
+      onNavigate: () => {},
       query: assignmentListQuerySchema.parse({}),
       courses: [],
       classrooms: [],
@@ -85,6 +86,7 @@ test("作业管理筛选条统一采用 tt-fbar，合并课程并支持空选项
 
   const filtered = renderWithRouter(
     React.createElement(AssignmentListFilters, {
+      onNavigate: () => {},
       query: assignmentListQuerySchema.parse({
         keyword: "实验",
         courseId: "ccourse00000000000000001",
@@ -160,6 +162,7 @@ test("学生作业查询筛选条合并课程与班级，无选项时明确置�
 test("考试管理筛选条收编至统一 tt-fbar 单行卡片，无筛选时隐藏重置", () => {
   const empty = renderWithRouter(
     React.createElement(ExamListFilters, {
+      onNavigate: () => {},
       courses: [],
       classrooms: [],
       scope: {},
@@ -176,6 +179,7 @@ test("考试管理筛选条收编至统一 tt-fbar 单行卡片，无筛选时�
 
   const active = renderWithRouter(
     React.createElement(ExamListFilters, {
+      onNavigate: () => {},
       courses: [
         {
           id: "ccourse00000000000000001",
@@ -254,7 +258,7 @@ test("五个管理模块统一全宽布局与纵向间距，班级管理不再�
     readFile("app/(protected)/teacher/classrooms/page.tsx", "utf8"),
     readFile("app/(protected)/teacher/questions/page.tsx", "utf8"),
     readFile("app/(protected)/teacher/assignments/page.tsx", "utf8"),
-    readFile("app/(protected)/teacher/exams/page.tsx", "utf8"),
+    readFile("components/exams/exam-list-browser.tsx", "utf8"),
   ]);
 
   for (const source of pages) {
@@ -282,7 +286,7 @@ test("第一期收口：状态徽标统一采用 StatusBadge，工作台/学情/
       ),
       readFile("app/(protected)/teacher/courses/[courseId]/page.tsx", "utf8"),
       readFile("app/(protected)/teacher/assignments/page.tsx", "utf8"),
-      readFile("app/(protected)/teacher/exams/page.tsx", "utf8"),
+      readFile("components/exams/exam-list-browser.tsx", "utf8"),
     ]);
 
   assert.match(home, /className="tt-btn"/u);
@@ -729,7 +733,7 @@ test("班级跳转作业自动带课程与分区、0作业授课班级保留在�
     ),
     readFile("app/(protected)/teacher/assignments/page.tsx", "utf8"),
     readFile("components/assignments/student-query-view.tsx", "utf8"),
-    readFile("app/(protected)/teacher/exams/page.tsx", "utf8"),
+    readFile("components/exams/exam-list-browser.tsx", "utf8"),
     readFile("app/(protected)/teacher/results/page.tsx", "utf8"),
     readFile("components/courses/course-gradebooks-workspace.tsx", "utf8"),
     readFile("components/courses/attendance-workspace.tsx", "utf8"),
@@ -750,6 +754,7 @@ test("班级跳转作业自动带课程与分区、0作业授课班级保留在�
 
   const courseEmptyClassroomSelect = renderWithRouter(
     React.createElement(AssignmentListFilters, {
+      onNavigate: () => {},
       query: assignmentListQuerySchema.parse({
         courseId: "ccourse00000000000000001",
       }),

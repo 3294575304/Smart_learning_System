@@ -17,6 +17,7 @@ import { formatAssessmentDateTime } from "@/components/assignments/assessment-he
 import { AssignmentCategoryBadge } from "@/components/assignments/category-badge";
 import { DraftManagementMenu } from "@/components/assignments/draft-management-menu";
 import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
+import { ClickableCard } from "@/components/ui/clickable-card";
 import { assignmentDraftAction } from "@/services/assignments/draft-action";
 import {
   ASSIGNMENT_FILTER_LABELS,
@@ -104,7 +105,11 @@ export function AssignmentListCard({
     assignment.status !== AssignmentStatus.REVOKED;
 
   return (
-    <article className="bg-card relative overflow-hidden rounded-xl border border-slate-200 p-4 pl-5 transition-colors hover:border-sky-300">
+    <ClickableCard
+      as="article"
+      href={`/teacher/assignments/${assignment.id}`}
+      className="bg-card relative overflow-hidden rounded-xl border border-slate-200 p-4 pl-5 transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md"
+    >
       <span
         aria-hidden="true"
         className={`absolute inset-y-0 left-0 w-[3px] ${STATUS_ACCENTS[displayTone]}`}
@@ -113,6 +118,7 @@ export function AssignmentListCard({
         <div className="min-w-0 flex-1 basis-64">
           <h2 className="flex min-w-0 flex-wrap items-center gap-2 font-semibold">
             <Link
+              prefetch={false}
               className="max-w-full min-w-0 [overflow-wrap:anywhere] text-slate-900 hover:text-sky-700 hover:underline"
               href={`/teacher/assignments/${assignment.id}`}
             >
@@ -166,6 +172,7 @@ export function AssignmentListCard({
                 </span>
                 {metrics.pendingGradingCount > 0 ? (
                   <Link
+                    prefetch={false}
                     href={`/teacher/assignments/${assignment.id}/submissions?status=PENDING_REVIEW`}
                     className="inline-flex items-center gap-1 rounded border border-amber-300 bg-amber-50 px-2 py-0.5 font-semibold text-amber-800 tabular-nums transition-colors hover:border-amber-400 hover:bg-amber-100/80"
                   >
@@ -209,6 +216,7 @@ export function AssignmentListCard({
               : displayStatus(assignment)}
           </StatusBadge>
           <Link
+            prefetch={false}
             className={actionLinkClassName}
             href={`/teacher/assignments/${assignment.id}`}
             aria-label={`查看作业：${assignment.title}`}
@@ -219,6 +227,7 @@ export function AssignmentListCard({
           {assignment.status === AssignmentStatus.DRAFT &&
           assignment.classroom.status === "ACTIVE" ? (
             <Link
+              prefetch={false}
               aria-label={
                 batchSize > 1
                   ? `编辑作业（同时作用于 ${batchSize} 个班级）`
@@ -238,6 +247,7 @@ export function AssignmentListCard({
           ) : assignment.status !== AssignmentStatus.DRAFT ? (
             <>
               <Link
+                prefetch={false}
                 aria-label={
                   assignment.status === "REVOKED" ? "查看提交" : "批改提交"
                 }
@@ -251,6 +261,7 @@ export function AssignmentListCard({
                 </span>
               </Link>
               <Link
+                prefetch={false}
                 aria-label="成绩统计"
                 className={actionLinkClassName}
                 href={`/teacher/assignments/${assignment.id}/results`}
@@ -273,6 +284,6 @@ export function AssignmentListCard({
           ) : null}
         </div>
       </div>
-    </article>
+    </ClickableCard>
   );
 }

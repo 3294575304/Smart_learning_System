@@ -11,8 +11,8 @@ export default async function StandaloneQualityReportPage() {
     <PageContainer density="compact">
       <PageHeader
         actions={<TeacherBackLink href="/teacher">返回工作台</TeacherBackLink>}
-        title="上传数据生成教学质量报告"
-        description="上传报告模板和成绩文件，问卷汇总可选；核对字段后生成待审核稿。"
+        title="AI 快捷生成教学质量报告"
+        description="上传成绩表与可选教学大纲，核对核心信息与目标配比，在最后一步预览确认后一键生成待审核稿。"
       />
       <StandaloneQualityReportWorkspace
         teacherName={teacher.displayName ?? ""}

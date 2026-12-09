@@ -12,6 +12,7 @@ import {
 import { AIObjectivePicker } from "@/components/questions/ai-objective-picker";
 import { requestQuestionApi } from "@/components/questions/request-api";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { AiTaskProgressCard } from "@/components/ui/ai-task-progress-card";
 import { FieldRequirement } from "@/components/ui/field-requirement";
 import { FileDropzone } from "@/components/ui/file-dropzone";
 import {
@@ -1169,12 +1170,26 @@ export function AIQuestionWorkspace({
               </div>
             </div>
 
-            <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
-              <div
-                className="ui-job-progress h-full bg-[#1b56e8]"
-                style={{ width: `${batch.job?.progress ?? 0}%` }}
+            {batch.status === "PENDING" || batch.status === "RUNNING" ? (
+              <AiTaskProgressCard
+                title={`AI 正在为「${course?.name ?? "当前课程"}」批量生成题目`}
+                progress={Math.max(8, batch.job?.progress ?? 8)}
+                stages={[
+                  "解析选中知识点",
+                  "均衡分配课程目标",
+                  "AI 生成题干与解析",
+                  "自动核验与绑定图谱",
+                ]}
+                subtitle={`已生成 ${batch.generatedCount} / ${batch.requestedCount} 道题${batch.failedCount > 0 ? `，${batch.failedCount} 道未通过校验` : ""} · 完成后可逐题审核或一键入库`}
               />
-            </div>
+            ) : (
+              <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
+                <div
+                  className="ui-job-progress h-full rounded-full bg-emerald-600 transition-all"
+                  style={{ width: `${batch.job?.progress ?? 100}%` }}
+                />
+              </div>
+            )}
 
             {batch.errorCode ? (
               <p

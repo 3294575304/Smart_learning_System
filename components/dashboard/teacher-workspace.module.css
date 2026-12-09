@@ -1,15 +1,19 @@
 .card {
-  border-color: var(--tt-line, #dfe6e9);
-  border-radius: 6px;
+  border-color: var(--tt-line, #e5e9f0);
+  border-radius: 14px;
   box-shadow: var(--shadow-card);
+  transition:
+    border-color 180ms var(--ease-expo, ease),
+    box-shadow 220ms var(--ease-expo, ease);
 }
 
 .heading {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--tt-ink, #152d3e);
-  font-size: 13px;
+  color: var(--tt-ink, #0f172a);
+  font-size: 13.5px;
+  font-weight: 600;
   line-height: 20px;
   white-space: nowrap;
   flex-shrink: 0;
@@ -19,8 +23,8 @@
   content: "";
   flex: 0 0 3px;
   height: 14px;
-  border-radius: 2px;
-  background: var(--brand, #0369a1);
+  border-radius: 999px;
+  background: #0f172a;
 }
 
 .todoHeading::before {
@@ -30,21 +34,29 @@
 .toolbar {
   position: relative;
   overflow: hidden;
-  border-color: var(--tt-line, #dfe6e9);
-  border-radius: 6px;
+  border-color: #1e293b;
+  border-radius: 14px;
   background:
-    radial-gradient(circle at 92% 16%, rgb(14 165 233 / 0.08), transparent 44%),
-    radial-gradient(circle at 76% 90%, rgb(16 185 129 / 0.05), transparent 38%),
-    var(--card);
-  box-shadow: var(--shadow-card);
+    radial-gradient(circle at 86% 14%, rgb(56 189 248 / 0.2), transparent 44%),
+    radial-gradient(circle at 18% 92%, rgb(99 102 241 / 0.16), transparent 42%),
+    linear-gradient(125deg, #0b1120 0%, #0f172a 52%, #0c4a6e 100%);
+  color: #ffffff;
+  box-shadow: 0 12px 32px -12px rgb(15 23 42 / 0.34);
 }
 
-.toolbar::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 2.5px;
-  background: linear-gradient(90deg, #0369a1, #0ea5e9, #10b981);
+.heroLineMask {
+  display: block;
+  overflow: hidden;
+}
+
+.heroLineInner {
+  display: block;
+  animation: slLineReveal 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.heroLineInnerDelayed {
+  display: block;
+  animation: slLineReveal 460ms cubic-bezier(0.22, 1, 0.36, 1) 70ms both;
 }
 
 .aiBanner {
@@ -62,46 +74,46 @@
 }
 
 .shortcut {
-  border-color: var(--tt-line, #e3edf5);
+  border-color: var(--tt-line, #e5e9f0);
   background: var(--card);
-  border-radius: 6px;
-  box-shadow: 0 1px 2px rgb(15 37 55 / 0.03);
+  border-radius: 10px;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.03);
   transition:
-    transform 160ms ease,
-    background-color 150ms,
-    border-color 150ms,
-    box-shadow 160ms ease;
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 160ms,
+    border-color 160ms,
+    box-shadow 200ms ease;
 }
 
 .shortcut:hover {
-  transform: translateY(-1px);
-  border-color: #93c5fd;
+  transform: translateY(-2px);
+  border-color: #cbd5e1;
   background: var(--card);
-  box-shadow: 0 6px 16px -10px rgb(3 105 161 / 0.22);
+  box-shadow: 0 8px 20px -10px rgb(15 23 42 / 0.14);
 }
 
 /* 同明度柔和多色哑光语义图标盒。 */
 .shortcutIcon {
-  border-radius: 4px;
+  border-radius: 8px;
 }
 
 .metric {
-  border-color: var(--tt-line, #e3edf5);
-  border-radius: 6px;
+  border-color: var(--tt-line, #e5e9f0);
+  border-radius: 10px;
   background: var(--card);
-  box-shadow: 0 1px 2px rgb(15 37 55 / 0.03);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.03);
   transition:
-    transform 160ms ease,
-    border-color 150ms,
-    background-color 150ms,
-    box-shadow 160ms ease;
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 160ms,
+    background-color 160ms,
+    box-shadow 200ms ease;
 }
 
 .metric:hover {
-  transform: translateY(-1px);
-  border-color: #7dd3fc;
-  background: #f8fcff;
-  box-shadow: 0 6px 16px -10px rgb(3 105 161 / 0.2);
+  transform: translateY(-2px);
+  border-color: #cbd5e1;
+  background: #ffffff;
+  box-shadow: 0 8px 20px -10px rgb(15 23 42 / 0.14);
 }
 
 @media (prefers-reduced-motion: reduce) {

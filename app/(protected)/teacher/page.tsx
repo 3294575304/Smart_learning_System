@@ -56,24 +56,33 @@ export default async function TeacherPage({ searchParams }: Props) {
   return (
     <section className="teacher-dashboard w-full min-w-0 space-y-5">
       <header
-        className={`${styles.toolbar} grid items-end gap-4 border p-4 lg:grid-cols-[minmax(0,1fr)_auto]`}
+        className={`${styles.toolbar} grid items-end gap-4 border p-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_auto]`}
       >
         <div className="min-w-0">
-          <h1 className="tt-h1">课程工作台</h1>
-          <p className="tt-sub">
-            {teacher.displayName}，查看学情与处理当前课程教学事项。
+          <p className="mb-1 font-mono text-[11px] tracking-[0.14em] text-sky-300 uppercase">
+            SMART LEARNING · TEACHER WORKSPACE
           </p>
+          <span className={styles.heroLineMask}>
+            <h1 className={`${styles.heroLineInner} text-2xl font-bold tracking-tight text-white!`}>
+              课程工作台
+            </h1>
+          </span>
+          <span className={styles.heroLineMask}>
+            <p className={`${styles.heroLineInnerDelayed} mt-1 text-sm text-slate-300`}>
+              {teacher.displayName}，查看学情与处理当前课程教学事项。
+            </p>
+          </span>
         </div>
         <section
           aria-label="课程范围"
-          className="grid min-w-0 items-end gap-2 sm:grid-cols-[minmax(0,18rem)_auto]"
+          className="grid min-w-0 items-end gap-2.5 sm:grid-cols-[minmax(0,18rem)_auto] [&_label]:text-slate-300!"
         >
           <TeacherWorkspaceScope
             courses={dashboard.courses}
             courseId={workspace.course.id}
           />
           <Link
-            className="tt-btn-line"
+            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-4 text-sm font-medium text-white backdrop-blur-xs transition hover:bg-white hover:text-slate-900"
             href={withTeacherReturnOrigin(base, {
               type: "workbench",
               courseId: workspace.course.id,
