@@ -442,8 +442,9 @@ export async function listTeacherExams(
   teacherId: string,
   scope: TeacherExamListScope = {},
   now = new Date(),
+  mode: "PAGE" | "CATALOG" = "PAGE",
 ) {
-  const { courseId, classroomId, keyword, status, type } =
+  let { courseId, classroomId, keyword, status, type } =
     teacherExamListSchema.parse(scope);
   if (
     courseId &&
@@ -461,6 +462,13 @@ export async function listTeacherExams(
     }))
   )
     throw new ResourceNotFoundError("班级不存在");
+  if (mode === "CATALOG") {
+    courseId = undefined;
+    classroomId = undefined;
+    keyword = undefined;
+    status = undefined;
+    type = undefined;
+  }
   const statusWhere: Record<
     NonNullable<TeacherExamListScope["status"]>,
     Prisma.ExamSessionWhereInput
@@ -489,7 +497,7 @@ export async function listTeacherExams(
       course: { select: { name: true } },
       assignments: {
         where: { deletedAt: null, ...(classroomId ? { classroomId } : {}) },
-        select: { id: true, classroom: { select: { name: true } } },
+        select: { id: true, classroom: { select: { id: true, name: true } } },
       },
     },
     orderBy: { startsAt: "desc" },

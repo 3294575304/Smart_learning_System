@@ -1,0 +1,103 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { assignmentListQuerySchema } from "@/services/assignments/schemas";
+import {
+  assignmentListHref,
+  filterAssignmentItems,
+  type AssignmentFilterItem,
+} from "@/services/assignments/list-filter";
+
+const items: AssignmentFilterItem[] = Array.from(
+  { length: 26 },
+  (_, index) => ({
+    id: String(index).padStart(2, "0"),
+    title: index === 25 ? "末页实验" : `练习 ${index}`,
+    category: index === 25 ? "COURSE_EXPERIMENT" : "PRACTICE",
+    courseId: "course-a",
+    classroomId: index === 25 ? "class-b" : "class-a",
+    status: "PUBLISHED",
+    displayStatus: "EXPIRED",
+    createdAt: index,
+    publishedAt: index === 25 ? null : index,
+    dueAt: index === 25 ? null : index,
+    hasPendingSubmission: index === 25,
+  }),
+);
+
+test("local category filtering finds assignments outside the first page and supports clearing", () => {
+  const query = assignmentListQuerySchema.parse({
+    category: "COURSE_EXPERIMENT",
+  });
+  assert.deepEqual(
+    filterAssignmentItems(items, query).map((item) => item.id),
+    ["25"],
+  );
+  assert.equal(
+    filterAssignmentItems(items, { ...query, category: undefined }).length,
+    26,
+  );
+  assert.equal(items[0].id, "00");
+});
+
+test("local filters combine keyword, course, classroom, published status and pending submissions", () => {
+  const query = {
+    ...assignmentListQuerySchema.parse({
+      pendingOnly: "1",
+      status: "PUBLISHED",
+      keyword: "末页",
+    }),
+    courseId: "course-a",
+    classroomId: "class-b",
+  };
+  assert.equal(filterAssignmentItems(items, query).length, 1);
+  assert.equal(
+    filterAssignmentItems(items, { ...query, courseId: "course-b" }).length,
+    0,
+  );
+  assert.equal(
+    filterAssignmentItems(items, { ...query, status: "IN_PROGRESS" }).length,
+    0,
+  );
+  const stalePending = {
+    ...items[25],
+    status: "DRAFT",
+    displayStatus: "DRAFT" as const,
+  };
+  assert.equal(
+    filterAssignmentItems([stalePending], { ...query, status: undefined })
+      .length,
+    0,
+  );
+});
+
+test("local sorting follows PostgreSQL null ordering and descending ID tie breaks", () => {
+  const query = assignmentListQuerySchema.parse({ sort: "DUE_ASC" });
+  assert.equal(filterAssignmentItems(items, query).at(-1)?.id, "25");
+  assert.equal(
+    filterAssignmentItems(items, { ...query, sort: "DUE_DESC" })[0].id,
+    "25",
+  );
+  const tied = [
+    { ...items[0], id: "a" },
+    { ...items[0], id: "b" },
+  ];
+  assert.deepEqual(
+    filterAssignmentItems(tied, query).map((item) => item.id),
+    ["b", "a"],
+  );
+});
+
+test("local filter URL preserves filter values and pagination after a reload", () => {
+  const query = assignmentListQuerySchema.parse({
+    category: "PRACTICE",
+    page: 2,
+    pageSize: 10,
+    pendingOnly: "1",
+    keyword: "练习",
+  });
+  const url = new URL(assignmentListHref(query), "http://localhost");
+  assert.deepEqual(
+    assignmentListQuerySchema.parse(Object.fromEntries(url.searchParams)),
+    query,
+  );
+});

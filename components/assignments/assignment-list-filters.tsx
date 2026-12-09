@@ -2,9 +2,7 @@
 
 import type { ClassroomStatus } from "@prisma/client";
 import { ClipboardCheck, RotateCcw, Search, X } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { RefreshFeedback } from "@/components/ui/refresh-feedback";
-import React, { useEffect, useState, useTransition } from "react";
+import React, { useEffect, useState } from "react";
 
 import { ASSIGNMENT_CATEGORY_LABELS } from "@/services/assignments/category";
 import {
@@ -36,6 +34,7 @@ export function AssignmentListFilters({
   notice,
   pendingToggleHref,
   resetHref,
+  onNavigate,
 }: {
   query: AssignmentListQuery;
   courses: CourseOption[];
@@ -45,10 +44,22 @@ export function AssignmentListFilters({
   notice: boolean;
   pendingToggleHref: string;
   resetHref: string;
+  onNavigate: (href: string) => void;
 }) {
-  const router = useRouter();
   const [keyword, setKeyword] = useState(query.keyword ?? "");
-  const [pending, startTransition] = useTransition();
+  const selection = {
+    courseId: query.courseId ?? "",
+    classroomId: query.classroomId ?? "",
+    category: query.category ?? "",
+    status: query.status ?? "",
+    sort: query.sort,
+  };
+  const visibleClassrooms = classrooms.filter(
+    (classroom) =>
+      !selection.courseId ||
+      classroom.courseId === selection.courseId ||
+      classroom.id === selection.classroomId,
+  );
 
   useEffect(() => {
     setKeyword(query.keyword ?? "");
@@ -68,12 +79,12 @@ export function AssignmentListFilters({
   const hasFilters = Boolean(
     keyword.trim() ||
     query.keyword ||
-    query.courseId ||
-    query.classroomId ||
-    query.category ||
-    query.status ||
+    selection.courseId ||
+    selection.classroomId ||
+    selection.category ||
+    selection.status ||
     query.pendingOnly ||
-    query.sort !== "CREATED_DESC",
+    selection.sort !== "CREATED_DESC",
   );
 
   function navigate(
@@ -91,18 +102,19 @@ export function AssignmentListFilters({
     const nextCourseId =
       overrides.courseId !== undefined
         ? overrides.courseId
-        : (query.courseId ?? "");
+        : selection.courseId;
     let nextClassroomId =
       overrides.classroomId !== undefined
         ? overrides.classroomId
-        : (query.classroomId ?? "");
+        : selection.classroomId;
     const nextCategory =
       overrides.category !== undefined
         ? overrides.category
-        : (query.category ?? "");
+        : selection.category;
     const nextStatus =
-      overrides.status !== undefined ? overrides.status : (query.status ?? "");
-    const nextSort = overrides.sort !== undefined ? overrides.sort : query.sort;
+      overrides.status !== undefined ? overrides.status : selection.status;
+    const nextSort =
+      overrides.sort !== undefined ? overrides.sort : selection.sort;
 
     let scopeChanged = false;
     if (overrides.courseId !== undefined && nextClassroomId) {
@@ -129,11 +141,7 @@ export function AssignmentListFilters({
     if (query.pendingOnly) params.set("pendingOnly", "1");
     if (scopeChanged) params.set("scopeChanged", "1");
 
-    startTransition(() => {
-      router.replace(`/teacher/assignments?${params.toString()}`, {
-        scroll: false,
-      });
-    });
+    onNavigate(`/teacher/assignments?${params}`);
   }
 
   function clearKeyword() {
@@ -141,13 +149,13 @@ export function AssignmentListFilters({
     if (query.keyword) navigate({ keyword: "" });
   }
 
-  const courseSelectEmpty = courses.length === 0 && !query.courseId;
-  const classroomSelectEmpty = classrooms.length === 0 && !query.classroomId;
+  const courseSelectEmpty = courses.length === 0 && !selection.courseId;
+  const classroomSelectEmpty =
+    visibleClassrooms.length === 0 && !selection.classroomId;
 
   return (
     <div className="min-w-0 space-y-2">
       <form
-        aria-busy={pending}
         aria-label="作业列表筛选"
         className="tt-fbar"
         onSubmit={(event) => {
@@ -201,7 +209,7 @@ export function AssignmentListFilters({
             disabled={courseSelectEmpty}
             name="courseId"
             onChange={(event) => navigate({ courseId: event.target.value })}
-            value={query.courseId ?? ""}
+            value={selection.courseId}
           >
             <option value="">
               {courseSelectEmpty ? "暂无可选课程" : "全部课程"}
@@ -221,16 +229,16 @@ export function AssignmentListFilters({
             disabled={classroomSelectEmpty}
             name="classroomId"
             onChange={(event) => navigate({ classroomId: event.target.value })}
-            value={query.classroomId ?? ""}
+            value={selection.classroomId}
           >
             <option value="">
               {classroomSelectEmpty
-                ? query.courseId
+                ? selection.courseId
                   ? "该课程暂无班级"
                   : "暂无可选班级"
                 : "全部班级"}
             </option>
-            {classrooms.map((classroom) => (
+            {visibleClassrooms.map((classroom) => (
               <option key={classroom.id} value={classroom.id}>
                 {classroom.name}
                 {classroom.status !== "ACTIVE"
@@ -247,7 +255,7 @@ export function AssignmentListFilters({
             className="max-w-full sm:max-w-36"
             name="category"
             onChange={(event) => navigate({ category: event.target.value })}
-            value={query.category ?? ""}
+            value={selection.category}
           >
             <option value="">全部类别</option>
             {Object.entries(ASSIGNMENT_CATEGORY_LABELS).map(
@@ -266,7 +274,7 @@ export function AssignmentListFilters({
             className="max-w-full sm:max-w-36"
             name="status"
             onChange={(event) => navigate({ status: event.target.value })}
-            value={query.status ?? ""}
+            value={selection.status}
           >
             <option value="">全部状态</option>
             {statusOptions.map((status) => (
@@ -283,7 +291,7 @@ export function AssignmentListFilters({
             className="max-w-full sm:max-w-36"
             name="sort"
             onChange={(event) => navigate({ sort: event.target.value })}
-            value={query.sort}
+            value={selection.sort}
           >
             <option value="CREATED_DESC">最新创建</option>
             <option value="PUBLISHED_DESC">最新发布</option>
@@ -294,6 +302,17 @@ export function AssignmentListFilters({
 
         <a
           href={pendingToggleHref}
+          onClick={(event) => {
+            if (
+              event.ctrlKey ||
+              event.metaKey ||
+              event.shiftKey ||
+              event.altKey
+            )
+              return;
+            event.preventDefault();
+            onNavigate(pendingToggleHref);
+          }}
           className={
             query.pendingOnly
               ? "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border border-amber-400 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
@@ -305,12 +324,26 @@ export function AssignmentListFilters({
         </a>
 
         {hasFilters ? (
-          <a className="tt-btn-ghost shrink-0" href={resetHref}>
+          <a
+            className="tt-btn-ghost shrink-0"
+            href={resetHref}
+            onClick={(event) => {
+              if (
+                event.ctrlKey ||
+                event.metaKey ||
+                event.shiftKey ||
+                event.altKey
+              )
+                return;
+              event.preventDefault();
+              setKeyword("");
+              onNavigate(resetHref);
+            }}
+          >
             <RotateCcw aria-hidden="true" className="size-3.5" />
             重置
           </a>
         ) : null}
-        <RefreshFeedback active={pending} />
       </form>
       {notice ? (
         <p role="status" className="text-sm text-sky-800">

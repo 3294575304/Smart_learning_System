@@ -1,10 +1,7 @@
 "use client";
 
-import { RefreshFeedback } from "@/components/ui/refresh-feedback";
-
 import { RotateCcw, Search, X } from "lucide-react";
-import { useRouter, useSearchParams } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useState } from "react";
 
 import { examTypeLabels } from "@/services/exams/exam-types";
 import {
@@ -19,6 +16,8 @@ export function ExamListFilters({
   archivedCourseSelected,
   fromCourseId,
   archivedClassroomSelected,
+  onNavigate,
+  returnOrigin = "",
 }: {
   courses: { id: string; name: string; term: string; courseNo: string }[];
   classrooms: { id: string; name: string; courseId: string }[];
@@ -26,11 +25,20 @@ export function ExamListFilters({
   archivedCourseSelected: boolean;
   fromCourseId?: string;
   archivedClassroomSelected: boolean;
+  onNavigate: (href: string) => void;
+  returnOrigin?: string;
 }) {
-  const router = useRouter();
-  const searchParams = useSearchParams();
+  const searchParams = new URLSearchParams(returnOrigin);
   const [keyword, setKeyword] = useState(scope.keyword ?? "");
-  const [pending, startTransition] = useTransition();
+  useEffect(() => {
+    setKeyword(scope.keyword ?? "");
+  }, [scope.keyword]);
+  const selection = {
+    courseId: scope.courseId ?? "",
+    classroomId: scope.classroomId ?? "",
+    status: scope.status ?? "",
+    type: scope.type ?? "",
+  };
 
   const returnOriginFrom = searchParams?.get("from") ?? "";
   const returnOriginCourseId =
@@ -45,15 +53,15 @@ export function ExamListFilters({
   }
 
   const visibleClassrooms = classrooms.filter(
-    (item) => !scope.courseId || item.courseId === scope.courseId,
+    (item) => !selection.courseId || item.courseId === selection.courseId,
   );
   const hasFilters = Boolean(
     keyword.trim() ||
     scope.keyword ||
-    scope.courseId ||
-    scope.classroomId ||
-    scope.status ||
-    scope.type,
+    selection.courseId ||
+    selection.classroomId ||
+    selection.status ||
+    selection.type,
   );
   const resetParams = new URLSearchParams();
   appendReturnOrigin(resetParams);
@@ -75,19 +83,19 @@ export function ExamListFilters({
     const nextCourseId =
       overrides.courseId !== undefined
         ? overrides.courseId
-        : (scope.courseId ?? "");
+        : selection.courseId;
     let nextClassroomId =
       overrides.classroomId !== undefined
         ? overrides.classroomId
-        : (scope.classroomId ?? "");
+        : selection.classroomId;
     const nextStatus =
-      overrides.status !== undefined ? overrides.status : (scope.status ?? "");
+      overrides.status !== undefined ? overrides.status : selection.status;
     const nextType =
-      overrides.type !== undefined ? overrides.type : (scope.type ?? "");
+      overrides.type !== undefined ? overrides.type : selection.type;
 
     if (
       overrides.courseId !== undefined ||
-      nextCourseId !== (scope.courseId ?? "")
+      nextCourseId !== selection.courseId
     ) {
       const selected = classrooms.find((item) => item.id === nextClassroomId);
       if (!selected || (nextCourseId && selected.courseId !== nextCourseId)) {
@@ -103,12 +111,7 @@ export function ExamListFilters({
     if (nextStatus) query.set("status", nextStatus);
     if (nextType) query.set("type", nextType);
 
-    startTransition(() => {
-      router.replace(
-        query.size ? `/teacher/exams?${query}` : "/teacher/exams",
-        { scroll: false },
-      );
-    });
+    onNavigate(query.size ? `/teacher/exams?${query}` : "/teacher/exams");
   }
 
   function clearKeyword() {
@@ -118,22 +121,19 @@ export function ExamListFilters({
 
   function resetAll() {
     setKeyword("");
-    startTransition(() => {
-      router.replace(resetHref, { scroll: false });
-    });
+    onNavigate(resetHref);
   }
 
   const courseSelectEmpty =
-    courses.length === 0 && !archivedCourseSelected && !scope.courseId;
+    courses.length === 0 && !archivedCourseSelected && !selection.courseId;
   const classroomSelectEmpty =
     visibleClassrooms.length === 0 &&
     !archivedClassroomSelected &&
-    !scope.classroomId;
+    !selection.classroomId;
 
   return (
     <form
       action="/teacher/exams"
-      aria-busy={pending}
       aria-label="筛选考试"
       className="tt-fbar"
       onSubmit={(event) => {
@@ -191,7 +191,7 @@ export function ExamListFilters({
           disabled={courseSelectEmpty}
           name="courseId"
           onChange={(event) => navigate({ courseId: event.target.value })}
-          value={scope.courseId ?? ""}
+          value={selection.courseId}
         >
           <option value="">
             {courseSelectEmpty ? "暂无可选课程" : "全部课程"}
@@ -222,11 +222,11 @@ export function ExamListFilters({
           disabled={classroomSelectEmpty}
           name="classroomId"
           onChange={(event) => navigate({ classroomId: event.target.value })}
-          value={scope.classroomId ?? ""}
+          value={selection.classroomId}
         >
           <option value="">
             {classroomSelectEmpty
-              ? scope.courseId
+              ? selection.courseId
                 ? "该课程暂无教学班"
                 : "暂无可选教学班"
               : "全部教学班"}
@@ -248,7 +248,7 @@ export function ExamListFilters({
           className="max-w-full sm:max-w-36"
           name="status"
           onChange={(event) => navigate({ status: event.target.value })}
-          value={scope.status ?? ""}
+          value={selection.status}
         >
           <option value="">全部状态</option>
           {Object.entries(teacherExamStatusLabels).map(([value, label]) => (
@@ -265,7 +265,7 @@ export function ExamListFilters({
           className="max-w-full sm:max-w-36"
           name="type"
           onChange={(event) => navigate({ type: event.target.value })}
-          value={scope.type ?? ""}
+          value={selection.type}
         >
           <option value="">全部类型</option>
           {Object.entries(examTypeLabels).map(([value, label]) => (
@@ -286,7 +286,6 @@ export function ExamListFilters({
           重置
         </button>
       ) : null}
-      <RefreshFeedback active={pending} />
     </form>
   );
 }
