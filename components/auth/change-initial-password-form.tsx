@@ -2,15 +2,18 @@
 
 import { FieldRequirement } from "@/components/ui/field-requirement";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { KeyRound, LockKeyhole } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { useForm } from "react-hook-form";
 
 import { changeInitialPasswordAction } from "@/app/actions/auth";
+import { AuthField } from "@/components/auth/auth-field";
 import {
   changeInitialPasswordSchema,
   type ChangeInitialPasswordInput,
 } from "@/services/auth/schemas";
+import styles from "./login-space.module.css";
 
 const passwordFields = [
   "currentPassword",
@@ -24,7 +27,9 @@ function isPasswordField(
   return passwordFields.includes(field as (typeof passwordFields)[number]);
 }
 
-export function ChangeInitialPasswordForm() {
+export function ChangeInitialPasswordForm({
+  spaceLayout = false,
+}: { spaceLayout?: boolean } = {}) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [serverError, setServerError] = useState<string | null>(null);
@@ -64,6 +69,43 @@ export function ChangeInitialPasswordForm() {
       router.refresh();
     });
   });
+
+  if (spaceLayout) {
+    return (
+      <form
+        data-validate-required=""
+        className={styles.form}
+        onSubmit={onSubmit}
+        noValidate
+        aria-busy={isPending}
+      >
+        {passwordFields.map((field, index) => {
+          const label = ["当前密码", "新密码", "确认新密码"][index];
+          return (
+            <AuthField
+              key={field}
+              id={field}
+              label={label}
+              placeholder={`请输入${label}`}
+              icon={index === 0 ? KeyRound : LockKeyhole}
+              autoComplete={index === 0 ? "current-password" : "new-password"}
+              type="password"
+              error={errors[field]?.message}
+              registration={register(field)}
+            />
+          );
+        })}
+        {serverError && (
+          <p role="alert" className="text-destructive text-sm">
+            {serverError}
+          </p>
+        )}
+        <button className={styles.submit} disabled={isPending} type="submit">
+          {isPending ? "正在修改…" : "修改密码"}
+        </button>
+      </form>
+    );
+  }
 
   return (
     <form

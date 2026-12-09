@@ -16,6 +16,7 @@ from lxml import etree
 # 图表绘制与自定义模板共用一套实现，两条路径出的图必须完全一致。
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from chart_render import (  # noqa: E402
+    distribution_chart,
     grouped_outcome_chart,
     scatter_chart,
 )
@@ -222,7 +223,9 @@ def cover_field(paragraph_index, value):
     paragraph = doc.paragraphs[paragraph_index]
     if len(paragraph.runs) < 2:
         return
-    paragraph.runs[1].text = f"  {value or ' '}  "
+    padding = "\u2002" * 9 if paragraph_index == 11 else "  "
+    paragraph.runs[1].text = padding + str(value or " ") + padding
+
 
 
 def cover_cell(cell, value):
@@ -324,8 +327,7 @@ for index, outcome in enumerate(source.get("outcomes", [])):
 if not source.get("outcomes"):
     add_text(paragraph, "当前数据源未提供正式课程目标。")
 
-# Grade composition and distribution table. The 2024 reference keeps this area
-# compact; omitting the redundant bar chart preserves the intended pagination.
+# Grade composition, distribution table and chart.
 grade_cell = main.cell(3, 0)
 paragraph = clear_cell(grade_cell)
 format_paragraph(paragraph, line=1.5, before=7.8, after=7.8, keep_next=True)
@@ -346,6 +348,11 @@ for row, values in zip(table.rows, (headers, counts, ratios)):
     for cell, value in zip(row.cells, values):
         set_cell(cell, value, center=True, size=10.5)
 style_table(table, header_rows=1, widths=[0.85] + [1.07] * len(distribution))
+if statistics.get("participantCount"):
+    chart_path = os.path.join(work_dir, "grade-distribution.png")
+    distribution_chart(distribution, chart_path, statistics)
+    add_picture(grade_cell, chart_path, 5.55)
+    add_caption(grade_cell, "图1 总评成绩分布图")
 paragraph = grade_cell.add_paragraph()
 format_paragraph(paragraph, before=3, line=1.5, indent=True)
 add_text(paragraph, narrative["gradeAnalysis"])
@@ -459,15 +466,15 @@ if chartable_outcomes:
     ]
     summary_chart = os.path.join(work_dir, "outcome-summary.png")
     grouped_outcome_chart(chartable_outcomes, summary_chart, label_fn=display_number)
-    add_picture(outcome_cell, summary_chart, 4.61)
+    add_picture(outcome_cell, summary_chart, 5.65)
     comparison_available = any(
         outcome.get("surveyNormalized") is not None for outcome in chartable_outcomes
     )
     add_caption(
         outcome_cell,
-        "图1 课程目标达成度与学生自评对照图"
+        "图2 课程目标达成度与学生自评对照图"
         if comparison_available
-        else "图1 课程目标达成度计算值",
+        else "图2 课程目标达成度计算值",
     )
 paragraph = outcome_cell.add_paragraph()
 format_paragraph(paragraph, line=1.5, indent=True)
@@ -479,9 +486,9 @@ add_text(paragraph, "3.课程目标个体评价分布图及分析", bold=True)
 paragraph = outcome_cell.add_paragraph()
 format_paragraph(paragraph, line=1.25)
 if any(outcome.get("studentScores") and outcome.get("threshold") is not None for outcome in outcomes):
-    add_text(paragraph, "下图展示学生各课程目标的达成情况，横坐标为学生序号，纵坐标为达成度，横线表示课程目标期望值。")
+    add_text(paragraph, "下图展示学生各课程目标的达成情况，横坐标为学生序号，纵坐标为达成度，蓝色实线表示平均达成度，红色虚线表示考核方案中的达成度阈值。")
 details = {item["code"]: item["analysis"] for item in narrative.get("outcomeDetails", [])}
-for index, outcome in enumerate(outcomes, start=2):
+for index, outcome in enumerate(outcomes, start=3):
     heading = f"课程目标{display_number(outcome['code'])}达成情况分析："
     if outcome.get("studentScores") and outcome.get("threshold") is not None:
         path = os.path.join(work_dir, f"outcome-{index}.png")
@@ -490,7 +497,7 @@ for index, outcome in enumerate(outcomes, start=2):
         )
         # Word can ignore keepNext within a split outer table row. Keep the
         # heading, picture and caption in one indivisible paragraph instead.
-        add_picture(outcome_cell, path, 4.0, heading=heading)
+        add_picture(outcome_cell, path, 5.55, heading=heading)
         add_caption(outcome_cell, f"图{index} 课程目标{display_number(outcome['code'])}达成情况分布", bold=True)
     else:
         paragraph = outcome_cell.add_paragraph()

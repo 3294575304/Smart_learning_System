@@ -67,39 +67,47 @@ function worksheetXml(
   identityColumns: boolean,
   headerRows = 1,
   merges: string[] = [],
+  uniformDataRows = false,
 ): string {
+  const rowHeights = rows.map((values, index) =>
+    index < headerRows
+      ? 36
+      : Math.max(
+          26,
+          ...values.map((cell, column) => {
+            const lines = String(cell.value ?? "")
+              .split("\n")
+              .reduce(
+                (count, line) =>
+                  count +
+                  Math.max(
+                    1,
+                    Math.ceil(
+                      displayWidth(line) /
+                        Math.max(1, (widths[column] ?? 20) - 2),
+                    ),
+                  ),
+                0,
+              );
+            return lines * 16 + 8;
+          }),
+        ),
+  );
+  const dataHeight = rowHeights
+    .slice(headerRows)
+    .reduce((max, height) => Math.max(max, height), 26);
   const body = rows
     .map((values, index) => {
       const height =
-        index < headerRows
-          ? 36
-          : Math.max(
-              26,
-              ...values.map((cell, column) => {
-                const lines = String(cell.value ?? "")
-                  .split("\n")
-                  .reduce(
-                    (count, line) =>
-                      count +
-                      Math.max(
-                        1,
-                        Math.ceil(
-                          displayWidth(line) /
-                            Math.max(1, (widths[column] ?? 20) - 2),
-                        ),
-                      ),
-                    0,
-                  );
-                return lines * 16 + 8;
-              }),
-            );
+        uniformDataRows && index >= headerRows ? dataHeight : rowHeights[index];
       return `<row r="${index + 1}" ht="${height}" customHeight="1">${values
         .map((cell, column) => {
           const style = cell.style ?? (index < headerRows ? 1 : 2);
           const stripeStyle =
             index > 0 && index % 2 === 0
-              ? (({ 2: 5, 3: 6, 4: 7 } as Record<number, number>)[style] ??
-                style)
+              ? (({ 2: 5, 3: 6, 4: 7, 8: 9, 10: 11 } as Record<number, number>)[
+                  style
+                ] ?? style)
               : style;
           return cellXml({ ...cell, style: stripeStyle }, index + 1, column);
         })
@@ -216,12 +224,25 @@ export function buildQualityReportWorkbook(
     : [];
   const headerRows = outcomes.length ? 2 : 1;
   const outcomeStart = source.components.length + 3;
+  const roundComponentScores =
+    includeAttainment && source.sourceType === "PLATFORM";
+  const exportComponentScore = (score: number | null | undefined) =>
+    score == null
+      ? null
+      : roundComponentScores
+        ? Math.ceil(score)
+        : includeAttainment
+          ? Number(score.toFixed(4))
+          : score;
   const outcomeCells = (index: number | null, maximum: number): Cell[] => [
     {
-      value: index === null || maximum <= 0 ? null : index * maximum,
-      style: 3,
+      value:
+        index === null || maximum <= 0
+          ? null
+          : Number((index * maximum).toFixed(2)),
+      style: 8,
     },
-    { value: index, style: 3 },
+    { value: index === null ? null : Number(index.toFixed(4)), style: 8 },
   ];
   const calculationReference = (
     student: QualityReportSourceSnapshot["students"][number],
@@ -310,17 +331,20 @@ export function buildQualityReportWorkbook(
         { value: student.studentNo, style: 2 },
         { value: student.displayName },
         ...componentSheets.map(({ component, name }) => ({
-          value: student.componentScores[component.code] ?? null,
+          value: exportComponentScore(student.componentScores[component.code]),
           formula: `IF('${name.replace(/'/gu, "''")}'!C${componentRow}="","",'${name.replace(/'/gu, "''")}'!C${componentRow})`,
-          style: 3,
+          style: includeAttainment ? 8 : 3,
         })),
         // 正式总评是已确认结果，Excel 重算只能更新参考列，不能改写发布成绩。
         {
           value: student.status === "SCORED" ? student.totalScore : null,
-          style: 4,
+          style: includeAttainment ? 10 : 4,
         },
         ...outcomes.flatMap((outcome) => {
-          const score = outcome.studentScoresById?.[student.studentId ?? ""];
+          const score =
+            source.sourceType === "UPLOAD"
+              ? outcome.studentScoresByNo?.[student.studentNo]
+              : outcome.studentScoresById?.[student.studentId ?? ""];
           return outcomeCells(
             score === undefined ? null : score / 100,
             outcome.maximum,
@@ -401,7 +425,12 @@ export function buildQualityReportWorkbook(
         ...source.students.map((student) => [
           { value: student.studentNo, style: 2 },
           { value: student.displayName },
-          { value: student.componentScores[component.code] ?? null, style: 3 },
+          {
+            value: exportComponentScore(
+              student.componentScores[component.code],
+            ),
+            style: includeAttainment ? 8 : 3,
+          },
           {
             value:
               statusNames[
@@ -442,9 +471,11 @@ export function buildQualityReportWorkbook(
         ["学生人数", source.students.length],
         [
           "总评口径",
-          includeAttainment
-            ? "总评成绩取自已发布的正式成绩。"
-            : "总评成绩保留已确认结果；加权计算参考随分项调整重算，不覆盖正式成绩。",
+          roundComponentScores
+            ? "学生各分项向上取整，仅用于导出。总评取自已发布的正式成绩，达成度按原始数据导出。"
+            : includeAttainment
+              ? "分项成绩按上传数据保留最多四位小数。总评及达成度采用报告数据。"
+              : "总评成绩保留已确认结果；加权计算参考随分项调整重算，不覆盖正式成绩。",
         ],
         [
           "缺失与免修",
@@ -494,7 +525,7 @@ export function buildQualityReportWorkbook(
     {
       name: "xl/styles.xml",
       data: Buffer.from(
-        `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="3"><font><sz val="11"/><name val="Microsoft YaHei"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Microsoft YaHei"/></font><font><b/><color rgb="FF1F4E78"/><sz val="11"/><name val="Microsoft YaHei"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1F4E78"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF2F7FC"/></patternFill></fill></fills><borders count="2"><border/><border><left style="thin"><color rgb="FFD9E2F3"/></left><right style="thin"><color rgb="FFD9E2F3"/></right><top style="thin"><color rgb="FFD9E2F3"/></top><bottom style="thin"><color rgb="FFD9E2F3"/></bottom></border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="8"><xf/><xf fontId="1" fillId="2" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="49" borderId="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="2" borderId="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="2" fontId="2" borderId="1" applyFont="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="49" fillId="3" borderId="1" applyFill="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="2" fillId="3" borderId="1" applyFill="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="2" fontId="2" fillId="3" borderId="1" applyFont="1" applyFill="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`,
+        `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="3"><font><sz val="11"/><name val="Microsoft YaHei"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Microsoft YaHei"/></font><font><b/><color rgb="FF1F4E78"/><sz val="11"/><name val="Microsoft YaHei"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1F4E78"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF2F7FC"/></patternFill></fill></fills><borders count="2"><border/><border><left style="thin"><color rgb="FFD9E2F3"/></left><right style="thin"><color rgb="FFD9E2F3"/></right><top style="thin"><color rgb="FFD9E2F3"/></top><bottom style="thin"><color rgb="FFD9E2F3"/></bottom></border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="12"><xf/><xf fontId="1" fillId="2" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="49" borderId="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="2" borderId="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="2" fontId="2" borderId="1" applyFont="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="49" fillId="3" borderId="1" applyFill="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="2" fillId="3" borderId="1" applyFill="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="2" fontId="2" fillId="3" borderId="1" applyFont="1" applyFill="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" borderId="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fillId="3" borderId="1" applyFill="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="2" borderId="1" applyFont="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="2" fillId="3" borderId="1" applyFont="1" applyFill="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`,
       ),
     },
     ...sheets.map((sheet, index) => ({
@@ -506,6 +537,7 @@ export function buildQualityReportWorkbook(
           sheet.name !== "导出说明",
           sheet.headerRows,
           sheet.merges,
+          includeAttainment && sheet.name !== "导出说明",
         ),
       ),
     })),

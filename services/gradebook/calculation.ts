@@ -20,6 +20,7 @@ export interface GradeCalculationComponent {
   name: string;
   weight: Prisma.Decimal;
   entries: GradeCalculationEntry[];
+  bonus?: { revisionId: string; points: Prisma.Decimal };
 }
 
 export interface FinalGradeOverrideInput {
@@ -49,6 +50,7 @@ export interface CourseGradeCalculationResult {
       maxScore: string;
       itemWeight: string;
     }>;
+    bonus?: { revisionId: string; points: string };
   }>;
 }
 
@@ -140,10 +142,19 @@ export function calculateCourseGrade(
       (sum, item) => sum.add(item.score!.mul(item.entry.itemWeight)),
       new Prisma.Decimal(0),
     );
-    const componentScore = itemNumerator
-      .div(itemDenominator)
-      .toDecimalPlaces(4, Prisma.Decimal.ROUND_HALF_UP);
-    courseNumerator = courseNumerator.add(componentScore.mul(component.weight));
+    const baseScore = itemNumerator.div(itemDenominator);
+    const bonus = included.some(
+      (entry) => entry.status === GradeValueStatus.SCORED,
+    )
+      ? component.bonus
+      : undefined;
+    const componentScore = (
+      bonus ? Prisma.Decimal.min(100, baseScore.plus(bonus.points)) : baseScore
+    ).toDecimalPlaces(4, Prisma.Decimal.ROUND_HALF_UP);
+    // Use the same whole-number component scores shown in the gradebook.
+    courseNumerator = courseNumerator.add(
+      componentScore.ceil().mul(component.weight),
+    );
     courseDenominator = courseDenominator.add(component.weight);
     componentResults.push({
       componentId: component.componentId,
@@ -153,6 +164,12 @@ export function calculateCourseGrade(
       score: componentScore.toFixed(4),
       weight: component.weight.toFixed(4),
       evidence,
+      ...(bonus && {
+        bonus: {
+          revisionId: bonus.revisionId,
+          points: bonus.points.toFixed(4),
+        },
+      }),
     });
   }
 

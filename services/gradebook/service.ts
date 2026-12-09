@@ -19,6 +19,7 @@ import {
   type GradeCalculationComponent,
 } from "@/services/gradebook/calculation";
 import {
+  CLASSROOM_PARTICIPATION_BONUS_SOURCE_KEY,
   COURSE_GRADE_RULE_VERSION,
   importedComponentSourceKey,
   externalComponentSourceKey,
@@ -29,6 +30,8 @@ import type { AuditRequestContext } from "@/services/audit/types";
 import { writeGovernanceAuditLog } from "@/services/audit/repository";
 import { ResourceNotFoundError } from "@/services/auth/policy";
 import { getTeacherCourseClassroom } from "@/services/courses/classroom-context";
+import type { z } from "zod";
+import type { classroomParticipationBonusSchema } from "@/services/gradebook/schemas";
 
 const examComponentTypes = {
   MIDTERM: "MIDTERM_EXAM",
@@ -1109,6 +1112,155 @@ export async function syncTeacherAttendanceGrades(
   );
 }
 
+export async function awardClassroomParticipationBonus(
+  teacherId: string,
+  courseId: string,
+  input: z.infer<typeof classroomParticipationBonusSchema>,
+  context: AuditRequestContext,
+) {
+  return prisma.$transaction(async (transaction) => {
+    await transaction.$queryRaw`
+      SELECT "id" FROM "Course"
+      WHERE "id" = ${courseId} AND "teacherId" = ${teacherId}
+      FOR UPDATE
+    `;
+    const course = await ownedCourseOrThrow(teacherId, courseId, transaction);
+    const membership = await transaction.classMembership.findFirst({
+      where: {
+        classroomId: input.classroomId,
+        studentId: input.studentId,
+        status: MembershipStatus.ACTIVE,
+        classroom: { courseId, teacherId, status: "ACTIVE" },
+        student: { role: "STUDENT", status: "ACTIVE", deletedAt: null },
+      },
+      select: { id: true },
+    });
+    if (!membership) throw new ResourceNotFoundError("学生不在当前授课班级。");
+    const gradebook = course.currentPublishedAssessmentSchemeId
+      ? await transaction.courseGradebook.findUnique({
+          where: {
+            courseId_classroomId_schemeId: {
+              courseId,
+              classroomId: input.classroomId,
+              schemeId: course.currentPublishedAssessmentSchemeId,
+            },
+          },
+          include: {
+            scheme: {
+              include: {
+                components: {
+                  where: { enabled: true, type: "REGULAR_PERFORMANCE" },
+                },
+              },
+            },
+          },
+        })
+      : null;
+    if (!gradebook) {
+      throw new GradebookOperationError(
+        "请先在成绩台账为当前班级建立台账。",
+        409,
+        "GRADEBOOK_REQUIRED",
+      );
+    }
+    const component = gradebook.scheme.components[0];
+    if (!component || gradebook.scheme.components.length !== 1) {
+      throw new GradebookOperationError(
+        "当前考核方案需要有一个已启用的平时表现项目。",
+        409,
+        "REGULAR_PERFORMANCE_REQUIRED",
+      );
+    }
+
+    // Serialize cumulative bonus writes and retries for this gradebook.
+    await transaction.$queryRaw`SELECT "id" FROM "CourseGradebook" WHERE "id" = ${gradebook.id} FOR UPDATE`;
+    const item = await transaction.gradeItem.upsert({
+      where: {
+        gradebookId_sourceKey: {
+          gradebookId: gradebook.id,
+          sourceKey: CLASSROOM_PARTICIPATION_BONUS_SOURCE_KEY,
+        },
+      },
+      update: {},
+      create: {
+        gradebookId: gradebook.id,
+        componentId: component.id,
+        sourceKey: CLASSROOM_PARTICIPATION_BONUS_SOURCE_KEY,
+        name: "课堂互动加分",
+        maxScore: 100,
+        sourceType: GradeSourceType.MANUAL,
+        sortOrder: 1,
+        // The item stores revisions and is applied after the weighted average.
+        enabled: false,
+      },
+    });
+    const fingerprint = gradeFingerprint({
+      source: item.sourceKey,
+      requestId: input.requestId,
+    });
+    const reason = `随机点名加分 +${input.points}`;
+    const [replay, latest] = await Promise.all([
+      transaction.studentGradeEntryRevision.findFirst({
+        where: {
+          gradeItemId: item.id,
+          studentId: input.studentId,
+          sourceFingerprint: fingerprint,
+        },
+      }),
+      transaction.studentGradeEntryRevision.findFirst({
+        where: { gradeItemId: item.id, studentId: input.studentId },
+        orderBy: { revisionNumber: "desc" },
+      }),
+    ]);
+    if (replay) {
+      if (replay.reason !== reason) {
+        throw new GradebookOperationError(
+          "该请求已用其他分值提交，请重新发起加分。",
+          409,
+          "BONUS_REQUEST_CONFLICT",
+        );
+      }
+      return { totalBonus: latest?.score?.toNumber() ?? 0 };
+    }
+
+    const previous = latest?.score ?? new Prisma.Decimal(0);
+    const next = Prisma.Decimal.min(100, previous.plus(input.points));
+    const { revision } = await appendGradeRevision(transaction, {
+      gradebookId: gradebook.id,
+      gradeItemId: item.id,
+      studentId: input.studentId,
+      status: GradeValueStatus.SCORED,
+      score: next.toNumber(),
+      sourceType: GradeSourceType.MANUAL,
+      sourceFingerprint: fingerprint,
+      changedById: teacherId,
+      reason,
+    });
+    await calculateStudentGradeInTransaction(
+      transaction,
+      gradebook.id,
+      input.studentId,
+      teacherId,
+    );
+    await writeGovernanceAuditLog(transaction, {
+      actorId: teacherId,
+      action: AuditAction.GRADE_ENTRY_CORRECTED,
+      targetType: AuditTargetType.GRADE_ENTRY,
+      targetId: revision.id,
+      summary: "随机点名加平时分",
+      beforeData: { bonus: previous.toFixed(4) },
+      afterData: {
+        gradebookId: gradebook.id,
+        studentId: input.studentId,
+        points: input.points,
+        bonus: next.toFixed(4),
+      },
+      context,
+    });
+    return { totalBonus: next.toNumber() };
+  });
+}
+
 export async function calculateStudentGradeInTransaction(
   transaction: Prisma.TransactionClient,
   gradebookId: string,
@@ -1127,7 +1279,12 @@ export async function calculateStudentGradeInTransaction(
         },
       },
       gradeItems: {
-        where: { enabled: true },
+        where: {
+          OR: [
+            { enabled: true },
+            { sourceKey: CLASSROOM_PARTICIPATION_BONUS_SOURCE_KEY },
+          ],
+        },
         orderBy: { sortOrder: "asc" },
         include: {
           entries: {
@@ -1152,18 +1309,28 @@ export async function calculateStudentGradeInTransaction(
     },
   );
   const overrideRevision = overrideRecord?.revisions[0] ?? null;
-  const override: FinalGradeOverrideInput | null = overrideRevision
+  const effectiveOverrideRevision =
+    overrideRevision?.sourceType === GradeSourceType.TEMPLATE_IMPORT &&
+    overrideRevision.status === GradeValueStatus.SCORED
+      ? null
+      : overrideRevision;
+  const override: FinalGradeOverrideInput | null = effectiveOverrideRevision
     ? {
-        revisionId: overrideRevision.id,
-        status: overrideRevision.status,
-        score: overrideRevision.score,
+        revisionId: effectiveOverrideRevision.id,
+        status: effectiveOverrideRevision.status,
+        score: effectiveOverrideRevision.score,
       }
     : null;
   const components: GradeCalculationComponent[] =
     gradebook.scheme.components.map((component) => {
       const items = gradebook.gradeItems.filter(
-        (item) => item.componentId === component.id,
+        (item) => item.componentId === component.id && item.enabled,
       );
+      const bonusRevision = gradebook.gradeItems.find(
+        (item) =>
+          item.componentId === component.id &&
+          item.sourceKey === CLASSROOM_PARTICIPATION_BONUS_SOURCE_KEY,
+      )?.entries[0]?.revisions[0];
       const importKey = importedComponentSourceKey(component.id);
       const imported = items.find((item) => item.sourceKey === importKey);
       const importRevision = imported?.entries[0]?.revisions[0];
@@ -1178,6 +1345,13 @@ export async function calculateStudentGradeInTransaction(
         code: component.code,
         name: component.name,
         weight: component.weight,
+        ...(bonusRevision?.status === GradeValueStatus.SCORED &&
+          bonusRevision.score !== null && {
+            bonus: {
+              revisionId: bonusRevision.id,
+              points: bonusRevision.score,
+            },
+          }),
         entries: evidenceItems.map((item) => {
           const revision = item.entries[0]?.revisions[0];
           return {
@@ -1199,11 +1373,11 @@ export async function calculateStudentGradeInTransaction(
     calculationRuleVersion: COURSE_GRADE_RULE_VERSION,
     studentId,
     components: result.componentResults,
-    override: overrideRevision
+    override: effectiveOverrideRevision
       ? {
-          revisionId: overrideRevision.id,
-          status: overrideRevision.status,
-          score: overrideRevision.score?.toFixed(4) ?? null,
+          revisionId: effectiveOverrideRevision.id,
+          status: effectiveOverrideRevision.status,
+          score: effectiveOverrideRevision.score?.toFixed(4) ?? null,
         }
       : null,
   };

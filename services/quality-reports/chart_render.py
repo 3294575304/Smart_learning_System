@@ -125,29 +125,58 @@ def _label_of(code, label_fn=None):
     return label_fn(code) if label_fn else str(code)
 
 
+def dashed_line(draw, left, right, y, color="#E33434"):
+    for x in range(int(left), int(right), 21):
+        draw.line((x, y, min(x + 13, right), y), fill=color, width=4)
+
+
+def chart_legend(draw, right, top, entries):
+    font = chart_font(27)
+    left = right - 80 - max(draw.textlength(label, font=font) for label, _, _ in entries)
+    draw.rectangle((left, top, right, top + 40 * len(entries) + 10), fill="white", outline="#B9B9B9")
+    for i, (label, color, style) in enumerate(entries):
+        y = top + 25 + i * 40
+        if style == "dash":
+            dashed_line(draw, left + 12, left + 58, y, color)
+        elif style == "line":
+            draw.line((left + 12, y, left + 58, y), fill=color, width=4)
+        else:
+            draw.rectangle((left + 12, y - 9, left + 58, y + 9), fill=color)
+        draw.text((left + 66, y), label, anchor="lm", font=font, fill="#404040")
+
+
+def draw_gridline(draw, left, right, y):
+    for x in range(left, right, 8):
+        draw.line((x, y, min(x + 4, right), y), fill="#B9BEC6", width=1)
+
+
 def grouped_outcome_chart(items, output, label_fn=None):
     """图1：各课程目标达成度（蓝）与学生问卷自评（橙）对照柱状图。"""
-    image, draw, width, height = chart_canvas("")
+    image, draw, width, height = chart_canvas("课程目标达成情况分析", height=834)
     draw.rectangle((1, 1, width - 2, height - 2), outline="#D9D9D9", width=2)
-    left, top, right, bottom = 120, 70, width - 55, height - 155
+    left, top, right, bottom = 120, 66, width - 55, height - 135
     draw.line((left, bottom, right, bottom), fill="#A6A6A6", width=2)
+    def y_for(value):
+        return bottom - value * (bottom - top) / 1.15
+
     for tick in range(6):
-        y = bottom - (bottom - top) * tick / 5
-        draw.line((left, y, right, y), fill="#D9D9D9", width=2)
+        y = y_for(tick / 5)
         draw.text((left - 15, y), f"{tick / 5:.2f}", anchor="rm", fill="#595959", font=chart_font(32, latin=True))
     has_survey = any(item.get("surveyNormalized") is not None for item in items)
     gap = (right - left) / max(len(items), 1)
     for index, item in enumerate(items):
-        bar_width = gap * (0.22 if has_survey else 0.30)
+        bar_width = gap * (0.40 if has_survey else 0.62)
         pair_width = bar_width * (2 if has_survey else 1)
         x = left + index * gap + (gap - pair_width) / 2
-        values = [(item["attainmentIndex"], "#5B9BD5")]
+        if has_survey and item.get("surveyNormalized") is None:
+            x += bar_width / 2
+        values = [(item["attainmentIndex"], "#406BB5")]
         if item.get("surveyNormalized") is not None:
             values.append((item["surveyNormalized"], "#ED7D31"))
         for offset, (value, color) in enumerate(values):
             normalized = max(0.0, min(1.0, float(value)))
             x0 = x + offset * bar_width
-            y = bottom - normalized * (bottom - top)
+            y = y_for(normalized)
             draw.rectangle((x0, y, x0 + bar_width - 3, bottom), fill=color)
             draw.text((x0 + bar_width / 2, y - 10), f"{normalized:.2f}", anchor="ms", fill="#595959", font=chart_font(34, latin=True))
         draw.text(
@@ -157,35 +186,67 @@ def grouped_outcome_chart(items, output, label_fn=None):
             fill="#595959",
             font=chart_font(32),
         )
-    legend_x = width / 2 - (330 if has_survey else 130)
-    legend_y = height - 48
-    draw.rectangle((legend_x, legend_y - 12, legend_x + 24, legend_y + 12), fill="#5B9BD5")
-    draw.text((legend_x + 36, legend_y), "达成度计算值", anchor="lm", fill="#595959", font=chart_font(34))
+    for tick in range(1, 6):
+        draw_gridline(draw, left, right, y_for(tick / 5))
+    entries = [("达成度计算值", "#406BB5", "bar")]
     if has_survey:
-        draw.rectangle((legend_x + 330, legend_y - 12, legend_x + 354, legend_y + 12), fill="#ED7D31")
-        draw.text((legend_x + 366, legend_y), "学生问卷调查值", anchor="lm", fill="#595959", font=chart_font(34))
+        entries.append(("学生问卷调查值", "#ED7D31", "bar"))
+    thresholds = [item.get("threshold") for item in items]
+    known = {value for value in thresholds if value is not None}
+    if known:
+        common = len(known) == 1 and None not in thresholds
+        for index, value in enumerate(thresholds):
+            if value is None:
+                continue
+            y = y_for(value)
+            if common:
+                dashed_line(draw, left, right, y)
+                break
+            dashed_line(draw, left + index * gap, left + (index + 1) * gap, y)
+            draw.text((left + (index + 0.5) * gap, y + 8), f"{value:.2f}", anchor="mt",
+                      font=chart_font(24, latin=True), fill="#B42323", stroke_width=2, stroke_fill="white")
+        label = f"达成度阈值（{next(iter(known)):.2f}）" if common else "各目标达成度阈值"
+        entries.append((label, "#E33434", "dash"))
+    chart_legend(draw, right - 8, top + 8, entries)
+    draw.text((width / 2, height - 42), "课程目标", anchor="mm", font=chart_font(32), fill="#595959")
+    draw.rectangle((left, top, right, bottom), outline="#595959", width=2)
+    draw.text((35, (top + bottom) / 2), "达\n成\n度", anchor="mm",
+              font=chart_font(28), fill="#595959", align="center")
     image.save(output)
 
 
-def distribution_chart(items, output):
+def distribution_chart(items, output, statistics=None):
     """总评成绩分段人数柱状图（分段来自本次成绩，非模板示例）。"""
-    image, draw, width, height = chart_canvas("")
-    draw.rectangle((1, 1, width - 2, height - 2), outline="#D9D9D9", width=2)
-    left, top, right, bottom = 120, 80, width - 55, height - 120
+    image, draw, width, height = chart_canvas("总评成绩分布图", height=780)
+    left, top, right, bottom = 120, 95, width - 55, height - 155
     maximum = max([int(item.get("count") or 0) for item in items] + [1])
-    draw.line((left, bottom, right, bottom), fill="#A6A6A6", width=2)
+    step = max(1, math.ceil(maximum / 6))
+    ceiling = (maximum // step + 1) * step
+    for tick in range(0, ceiling + 1, step):
+        y = bottom - (bottom - top) * tick / ceiling
+        draw.text((left - 12, y), str(tick), anchor="rm", font=chart_font(28, latin=True), fill="#595959")
     gap = (right - left) / max(len(items), 1)
     for index, item in enumerate(items):
         count = int(item.get("count") or 0)
-        bar = gap * 0.46
+        bar = gap * 0.76
         x0 = left + index * gap + (gap - bar) / 2
-        y = bottom - (bottom - top) * count / maximum
-        draw.rectangle((x0, y, x0 + bar, bottom), fill="#5B9BD5")
+        y = bottom - (bottom - top) * count / ceiling
+        draw.rectangle((x0, y, x0 + bar, bottom), fill="#406BB5")
         draw.text((x0 + bar / 2, y - 12), str(count), anchor="ms", fill="#595959", font=chart_font(32, latin=True))
         draw.text((x0 + bar / 2, bottom + 22), str(item.get("label") or ""), anchor="ma", fill="#595959", font=chart_font(28))
-        ratio = item.get("ratio")
-        if ratio:
-            draw.text((x0 + bar / 2, bottom + 62), str(ratio), anchor="ma", fill="#7F7F7F", font=chart_font(24, latin=True))
+    for tick in range(step, ceiling, step):
+        draw_gridline(draw, left, right, bottom - (bottom - top) * tick / ceiling)
+    draw.text((width / 2, height - 75), "分数段", anchor="mm", font=chart_font(30), fill="#595959")
+    draw.rectangle((left, top, right, bottom), outline="#595959", width=2)
+    draw.text((32, (top + bottom) / 2), "人\n数", anchor="mm",
+              font=chart_font(28), fill="#595959", align="center")
+    if statistics and statistics.get("participantCount"):
+        total = statistics["participantCount"]
+        passed = sum(item["count"] for item in items[:-1])
+        mean = statistics.get("mean")
+        mean_text = f"    平均分：{mean:.1f}" if mean is not None else ""
+        draw.text((width / 2, height - 28), f"总人数：{total}{mean_text}    及格率：{passed / total:.1%}",
+                  anchor="mm", font=chart_font(28), fill="#595959")
     image.save(output)
 
 
@@ -199,9 +260,9 @@ def scatter_chart(code, scores, threshold, output, label_fn=None):
     values = [normalize_score(value) for value in scores]
     expected = normalize_score(threshold)
     image, draw, width, height = chart_canvas(
-        f"目标{_label_of(code, label_fn)}达成情况", height=860
+        f"课程目标{_label_of(code, label_fn)}达成情况分析", height=860
     )
-    left, top, right, bottom = 120, 90, width - 65, height - 110
+    left, top, right, bottom = 120, 155, width - 65, height - 158
     # The points, grid and threshold share one scale; 0.80 must sit on 0.80.
     def y_for(value):
         return bottom - max(0.0, min(1.0, value)) * (bottom - top)
@@ -210,7 +271,7 @@ def scatter_chart(code, scores, threshold, output, label_fn=None):
         y = y_for(tick / 5)
         draw.line((left, y, right, y), fill="#A6A6A6", width=2)
         draw.text((left - 15, y), f"{tick / 5:.2f}", anchor="rm", fill="black", font=chart_font(30, latin=True))
-    draw.line((left, top, left, bottom, right, bottom), fill="#A6A6A6", width=2)
+    draw.rectangle((left, top, right, bottom), outline="#595959", width=2)
     step = max(1, math.ceil((len(values) - 1) / 5))
     tick_indices = sorted(set([1, len(values), *range(1, len(values) + 1, step)]))
     def x_for(index):
@@ -220,12 +281,22 @@ def scatter_chart(code, scores, threshold, output, label_fn=None):
         x = x_for(number - 1)
         draw.line((x, bottom, x, bottom - 10), fill="#A6A6A6", width=2)
         draw.text((x, bottom + 20), str(number), anchor="ma", fill="black", font=chart_font(30, latin=True))
-    radius = 10 if len(values) <= 40 else 7
+    average = sum(values) / max(len(values), 1)
+    draw.line((left, y_for(average), right, y_for(average)), fill="#527ABD", width=4)
+    dashed_line(draw, left, right, y_for(expected))
+    radius = 8 if len(values) <= 100 else 5
     for index, value in enumerate(values):
         x, y = x_for(index), y_for(value)
-        draw.polygon(((x, y - radius), (x + radius, y), (x, y + radius), (x - radius, y)), fill="#5B9BD5")
-    draw.line((left, y_for(expected), right, y_for(expected)), fill="#FFC000", width=4)
-    _threshold_label(draw, left + 10, y_for(expected) - 30, expected)
+        draw.ellipse((x - radius, y - radius, x + radius, y + radius), fill="#7898CB", outline="#527ABD")
+    chart_legend(draw, right - 8, 57, [
+        (f"平均达成度（{average:.2f}）", "#527ABD", "line"),
+        (f"达成度阈值（{expected:.2f}）", "#E33434", "dash"),
+    ])
+    passed = sum(value >= expected for value in values)
+    draw.text((width / 2, height - 75), "学生序号", anchor="mm", font=chart_font(30), fill="#595959")
+    draw.text((width / 2, height - 26),
+              f"学生数：{len(values)}    达到阈值：{passed}人（{passed / max(len(values), 1):.1%}）    未达到：{len(values) - passed}人",
+              anchor="mm", font=chart_font(27), fill="#595959")
     image.save(output)
 
 

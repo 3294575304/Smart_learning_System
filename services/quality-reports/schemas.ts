@@ -169,6 +169,7 @@ export const qualityReportSourceSnapshotSchema = z.object({
         .optional(),
       studentScores: z.array(z.number()).max(2000).optional(),
       studentScoresById: z.record(z.string(), z.number()).optional(),
+      studentScoresByNo: z.record(z.string(), z.number()).optional(),
     }),
   ),
   attendance: z.object({

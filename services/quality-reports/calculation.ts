@@ -266,7 +266,7 @@ export function buildDeterministicNarrative(
     `课程目标${source.outcomes.findIndex((outcome) => outcome.code === item.code) + 1}`;
   const outcomeAnalysis = !evaluated.length
     ? "课程目标达成情况待补充。"
-    : `本课程包含${stats.outcomes.length}个课程目标，达成结果如图1所示，${evaluated.map(label).join("、")}的达成度分别为${evaluated.map((item) => item.attainmentIndex?.toFixed(2) ?? "—").join("、")}。${
+    : `本课程包含${stats.outcomes.length}个课程目标，达成结果如课程目标达成情况图所示，${evaluated.map(label).join("、")}的达成度分别为${evaluated.map((item) => item.attainmentIndex?.toFixed(2) ?? "—").join("、")}。${
         below.length
           ? `${below.map(label).join("、")}低于各自期望值，相关目标要求仍需加强。`
           : "已计算的课程目标均达到各自期望值，说明班级整体基本达到相应目标要求。"

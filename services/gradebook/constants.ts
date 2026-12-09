@@ -1,4 +1,6 @@
-export const COURSE_GRADE_RULE_VERSION = "course-grade-v1";
+export const COURSE_GRADE_RULE_VERSION = "course-grade-v4";
+export const CLASSROOM_PARTICIPATION_BONUS_SOURCE_KEY =
+  "classroom-participation:bonus";
 export const GRADE_TEMPLATE_VERSION = "python-final-grade-template-v1";
 export const GRADEBOOK_TEMPLATE_VERSION = "course-gradebook-template-v2";
 export const EXTERNAL_GRADE_WORKBOOK_VERSION = "external-grade-workbook-v1";

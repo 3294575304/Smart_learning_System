@@ -62,7 +62,7 @@ export function GradeImportPreviewTable({
         </caption>
         <thead className="sticky top-0 bg-sky-100 text-sky-950">
           <tr>
-            {["原表行号", "学号", "姓名", "总评成绩"].map((label) => (
+            {["原表行号", "学号", "姓名", "平台计算总评"].map((label) => (
               <th
                 className="px-3 py-2 whitespace-nowrap"
                 key={label}
@@ -98,7 +98,10 @@ export function GradeImportPreviewTable({
                   {row.studentName || "—"}
                 </td>
                 <td className="px-3 py-2 whitespace-nowrap tabular-nums">
-                  {displayGrade(row.finalScore, row.specialStatus)}
+                  {row.specialStatus === "NOT_ENTERED" ||
+                  row.specialStatus === "SCORED"
+                    ? "导入后计算"
+                    : statusLabel(row.specialStatus)}
                   {row.specialReason ? `（${row.specialReason}）` : null}
                 </td>
                 {componentColumns.map(([id]) => {
