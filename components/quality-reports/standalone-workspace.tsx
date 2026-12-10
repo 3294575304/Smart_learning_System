@@ -2766,20 +2766,20 @@ export function StandaloneQualityReportWorkspace({
                 </section>
               ) : null}
 
-              {/* 底部曜石黑悬浮确认条 */}
-              <div className="workspace-panel sl-dock-obsidian sticky bottom-2 z-20 flex flex-wrap items-center justify-between gap-3 py-3">
+              {/* 底部纯白毛玻璃悬浮确认条 */}
+              <div className="workspace-panel sl-dock-obsidian sticky bottom-2 z-20 flex flex-wrap items-center justify-between gap-3 px-5 py-3">
                 <button
                   type="button"
                   disabled={step === 1}
                   onClick={() =>
                     setStep((s) => (s > 1 ? ((s - 1) as 1 | 2 | 3 | 4) : s))
                   }
-                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-white hover:text-slate-900 disabled:opacity-40"
+                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-medium text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 disabled:opacity-40"
                 >
                   ← 上一步
                 </button>
-                <div className="text-xs text-slate-300">
-                  第 <strong className="font-mono">{step} / 4</strong> 步
+                <div className="text-xs text-slate-600">
+                  第 <strong className="font-mono text-slate-900">{step} / 4</strong> 步
                   {pendingChecklist.length > 0
                     ? ` · 还需完成：${pendingChecklist.join("、")}`
                     : " · 全部必填已就绪"}
@@ -2788,7 +2788,7 @@ export function StandaloneQualityReportWorkspace({
                   <button
                     type="button"
                     onClick={() => setStep((s) => ((s + 1) as 1 | 2 | 3 | 4))}
-                    className="inline-flex items-center gap-1 rounded-lg bg-white px-4 py-2 text-xs font-semibold text-slate-900 transition hover:bg-slate-100"
+                    className="tt-btn inline-flex h-9 items-center gap-1 rounded-lg px-4 text-xs font-semibold text-white transition"
                   >
                     下一步：{step === 1 ? "核对课程信息" : "权重与目标矩阵"}
                     <ChevronRight className="size-3.5" />
@@ -2804,7 +2804,7 @@ export function StandaloneQualityReportWorkspace({
                         setStep(4);
                       }
                     }}
-                    className="sl-btn-ai inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
+                    className="tt-btn inline-flex h-9 items-center gap-1.5 rounded-lg px-4 text-xs font-semibold text-white disabled:opacity-50"
                   >
                     {busy ? (
                       <>

@@ -2,13 +2,15 @@
 
 import {
   ChevronDown,
+  Loader2,
   RotateCcw,
   Search,
   SlidersHorizontal,
   X,
 } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
 import React, { useEffect, useId, useState } from "react";
-import { navigateWorkspace } from "@/lib/workspace-navigation-feedback";
+import { workspaceNavigationEvent } from "@/lib/workspace-navigation-feedback";
 
 import {
   QUESTION_TYPE_GROUPS,
@@ -20,6 +22,8 @@ interface QuestionFiltersProps {
   query: QuestionListQuery;
   legacyScopeLabel?: string;
   typeCounts?: Partial<Record<string, number>>;
+  onNavigate?: (href: string) => void;
+  loading?: boolean;
   courses: Array<{
     id: string;
     courseIds: string[];
@@ -93,7 +97,14 @@ export function QuestionFilters({
   courses,
   legacyScopeLabel,
   typeCounts,
+  onNavigate,
+  loading = false,
 }: QuestionFiltersProps) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const searchKey = searchParams?.toString() ?? "";
+  const [navigating, setNavigating] = useState(false);
+  const [optimistic, setOptimistic] = useState<Partial<Record<FilterName, string>>>({});
   const totalTypeCount = typeCounts
     ? Object.values(typeCounts).reduce<number>(
         (sum, count) => sum + (count ?? 0),
@@ -103,7 +114,18 @@ export function QuestionFilters({
   const [keyword, setKeyword] = useState(query.keyword ?? "");
   useEffect(() => {
     setKeyword(query.keyword ?? "");
-  }, [query.keyword]);
+    setOptimistic({});
+    setNavigating(false);
+  }, [
+    searchKey,
+    query.keyword,
+    query.type,
+    query.courseId,
+    query.status,
+    query.courseConceptId,
+    query.objectiveCode,
+    query.defaultObjectiveKind,
+  ]);
   const advancedFilterCount = [
     query.status,
     query.courseConceptId,
@@ -121,8 +143,15 @@ export function QuestionFilters({
     query.knowledgePointId ||
     advancedFilterCount,
   );
+  const effectiveType = optimistic.type !== undefined ? optimistic.type : (query.type ?? "");
+  const effectiveCourseId = optimistic.courseId !== undefined ? optimistic.courseId : (query.courseId ?? "");
+  const effectiveStatus = optimistic.status !== undefined ? optimistic.status : (query.status ?? "");
+  const effectiveConceptId = optimistic.courseConceptId !== undefined ? optimistic.courseConceptId : (query.courseConceptId ?? "");
+  const effectiveObjectiveCode = optimistic.objectiveCode !== undefined ? optimistic.objectiveCode : (query.objectiveCode ?? "");
+  const effectiveObjectiveKind = optimistic.defaultObjectiveKind !== undefined ? optimistic.defaultObjectiveKind : (query.defaultObjectiveKind ?? "");
+
   const selectedCourse = courses.find((course) =>
-    course.courseIds.includes(query.courseId ?? ""),
+    course.courseIds.includes(effectiveCourseId),
   );
   const conceptGroups = new Map<
     string,
@@ -137,19 +166,40 @@ export function QuestionFilters({
   }
 
   function navigate(change?: Parameters<typeof getQuestionFilterHref>[2]) {
-    // A document request can finish even if an App Router transition stalls.
-    navigateWorkspace(
-      getQuestionFilterHref(
-        query,
-        new URLSearchParams(window.location.search),
-        change,
-      ),
+    const href = getQuestionFilterHref(
+      query,
+      new URLSearchParams(window.location.search),
+      change,
     );
+    const currentFull = `${window.location.pathname}${window.location.search}`;
+    if (href === currentFull) return;
+    if (onNavigate) {
+      onNavigate(href);
+      return;
+    }
+    setNavigating(true);
+    window.dispatchEvent(
+      new CustomEvent(workspaceNavigationEvent, { detail: href }),
+    );
+    router.replace(href, { scroll: false });
   }
 
   function update(name: FilterName, value: string) {
+    setOptimistic((prev) => ({
+      ...prev,
+      [name]: value,
+      ...(name === "courseId"
+        ? {
+            courseConceptId: "",
+            objectiveCode: "",
+            defaultObjectiveKind: "",
+          }
+        : {}),
+    }));
     navigate({ name, value, keyword: name === "keyword" ? value : keyword });
   }
+
+  const activeType = effectiveType;
 
   function clearKeyword() {
     setKeyword("");
@@ -171,9 +221,62 @@ export function QuestionFilters({
     <fieldset aria-label="题库搜索与筛选" className="min-w-0 space-y-2.5">
       <div className="tt-fbar-card">
         <div className="tt-fbar">
+          <div
+            aria-label="题型快捷筛选"
+            className="tt-tabs"
+            role="tablist"
+          >
+            {(
+              [
+                { value: "", label: "全部", count: totalTypeCount },
+                {
+                  value: "SINGLE_CHOICE",
+                  label: "单选",
+                  count: typeCounts?.SINGLE_CHOICE ?? null,
+                },
+                {
+                  value: "MULTIPLE_CHOICE",
+                  label: "多选",
+                  count: typeCounts?.MULTIPLE_CHOICE ?? null,
+                },
+                {
+                  value: "TRUE_FALSE",
+                  label: "判断",
+                  count: typeCounts?.TRUE_FALSE ?? null,
+                },
+                {
+                  value: "FILL_BLANK",
+                  label: "填空",
+                  count: typeCounts?.FILL_BLANK ?? null,
+                },
+                {
+                  value: "PYTHON_PROGRAMMING",
+                  label: "编程",
+                  count: typeCounts?.PYTHON_PROGRAMMING ?? null,
+                },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.value || "ALL"}
+                type="button"
+                role="tab"
+                aria-selected={activeType === tab.value}
+                className="tt-tab"
+                onClick={() => update("type", tab.value)}
+              >
+                {tab.label}
+                {typeof tab.count === "number" ? (
+                  <span className="ml-1 text-[11px] opacity-70 tabular-nums">
+                    {tab.count}
+                  </span>
+                ) : null}
+              </button>
+            ))}
+          </div>
+
+          <div className="ms-auto flex flex-1 flex-wrap items-center justify-end gap-2">
           <form
-            className="tt-search"
-            style={{ flex: "1 1 16rem" }}
+            className="tt-search w-full sm:w-60 sm:flex-none"
             onSubmit={submitSearch}
             role="search"
           >
@@ -192,14 +295,14 @@ export function QuestionFilters({
                   clearKeyword();
                 }
               }}
-              placeholder="搜索标题、题干或完整标签"
+              placeholder="搜索题干、知识点或标签..."
               type="search"
               value={keyword}
             />
             {keyword.length > 0 ? (
               <button
                 aria-label="清除搜索关键词"
-                className="shrink-0 rounded p-0.5 text-slate-400 hover:text-slate-700 focus-visible:outline-2 focus-visible:outline-sky-600"
+                className="shrink-0 rounded p-0.5 text-slate-400 hover:text-slate-700 focus-visible:outline-2 focus-visible:outline-slate-900"
                 onClick={clearKeyword}
                 type="button"
               >
@@ -215,7 +318,7 @@ export function QuestionFilters({
           </form>
           <select
             aria-label="课程"
-            className="max-w-full sm:max-w-56"
+            className="max-w-full sm:max-w-52"
             disabled={courseSelectEmpty}
             value={selectedCourse?.id ?? ""}
             onChange={(event) => update("courseId", event.target.value)}
@@ -232,31 +335,6 @@ export function QuestionFilters({
               </option>
             ))}
           </select>
-          <select
-            aria-label="题型"
-            className="max-w-full sm:max-w-44"
-            value={query.type ?? ""}
-            onChange={(event) => update("type", event.target.value)}
-          >
-            <option value="">
-              {totalTypeCount !== null
-                ? `全部题型（${totalTypeCount} 题）`
-                : "全部题型"}
-            </option>
-            {QUESTION_TYPE_GROUPS.map((group) => (
-              <optgroup key={group.label} label={group.label}>
-                {group.types.map((type) => {
-                  const count = typeCounts?.[type];
-                  return (
-                    <option key={type} value={type}>
-                      {QUESTION_TYPE_LABELS[type]}
-                      {typeof count === "number" ? `（${count} 题）` : ""}
-                    </option>
-                  );
-                })}
-              </optgroup>
-            ))}
-          </select>
           <button
             aria-controls={advancedId}
             aria-expanded={advancedOpen}
@@ -271,6 +349,15 @@ export function QuestionFilters({
               className={`size-3.5 transition-transform ${advancedOpen ? "rotate-180" : ""}`}
             />
           </button>
+          {navigating || loading ? (
+            <span
+              aria-live="polite"
+              className="inline-flex shrink-0 items-center gap-1.5 text-xs text-slate-400"
+            >
+              <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
+              筛选中
+            </span>
+          ) : null}
           {hasFilters ? (
             <button
               type="button"
@@ -281,6 +368,7 @@ export function QuestionFilters({
               重置
             </button>
           ) : null}
+          </div>
         </div>
         <div hidden={!advancedOpen} id={advancedId} className="tt-fbar-extra">
           <div className="grid max-w-4xl gap-3 sm:grid-cols-3">
@@ -291,7 +379,7 @@ export function QuestionFilters({
               <select
                 aria-label="题目状态"
                 className="w-full rounded-md border px-3 py-2"
-                value={query.status ?? ""}
+                value={effectiveStatus}
                 onChange={(event) => update("status", event.target.value)}
               >
                 <option value="">全部状态</option>
@@ -305,7 +393,7 @@ export function QuestionFilters({
               </span>
               <select
                 className="w-full rounded-md border px-3 py-2"
-                value={query.courseConceptId ?? ""}
+                value={effectiveConceptId}
                 disabled={!selectedCourse?.concepts.length}
                 onChange={(event) =>
                   update("courseConceptId", event.target.value)
@@ -336,7 +424,7 @@ export function QuestionFilters({
               {selectedCourse?.objectives.length ? (
                 <select
                   className="w-full rounded-md border px-3 py-2"
-                  value={query.objectiveCode ?? ""}
+                  value={effectiveObjectiveCode}
                   onChange={(event) =>
                     update("objectiveCode", event.target.value)
                   }
@@ -351,7 +439,7 @@ export function QuestionFilters({
               ) : (
                 <select
                   className="w-full rounded-md border px-3 py-2"
-                  value={query.defaultObjectiveKind ?? ""}
+                  value={effectiveObjectiveKind}
                   onChange={(event) =>
                     update("defaultObjectiveKind", event.target.value)
                   }

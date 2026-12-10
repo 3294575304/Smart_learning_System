@@ -76,19 +76,23 @@ export function NavigationProgress() {
     stopRef.current();
   }, [routeKey]);
 
-  if (pending === "refresh")
+  if (pending === "refresh" || pending === "page")
     return (
       <div
         aria-hidden="true"
-        className="ui-page-navigation pointer-events-none fixed inset-x-0 top-0 z-[100] h-0.5 overflow-hidden bg-[#1b56e8]/15"
-      />
-    );
-  if (pending === "page")
-    return (
-      <div
-        aria-hidden="true"
-        className="ui-page-navigation pointer-events-none fixed inset-x-0 top-0 z-[100] h-0.5 overflow-hidden bg-[#1b56e8]/20"
-      />
+        className="ui-page-navigation pointer-events-none fixed inset-x-0 top-0 z-[130] h-[2.5px] overflow-hidden bg-slate-900/5"
+      >
+        <div
+          className="h-full w-1/2 rounded-full"
+          style={{
+            background:
+              pending === "refresh"
+                ? "linear-gradient(90deg, transparent 0%, #0f172a 35%, #38bdf8 70%, transparent 100%)"
+                : "linear-gradient(90deg, transparent 0%, #0f172a 25%, #0284c7 65%, #6366f1 88%, transparent 100%)",
+            animation: "slNavSweep 1.15s cubic-bezier(0.22, 1, 0.36, 1) infinite",
+          }}
+        />
+      </div>
     );
   return null;
 }

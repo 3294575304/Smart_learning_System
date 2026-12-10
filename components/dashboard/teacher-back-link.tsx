@@ -16,7 +16,7 @@ export function TeacherBackLink({
   return (
     <Link
       href={href}
-      className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-sky-200/90 bg-white px-4 py-2 text-sm font-medium text-sky-800 transition-colors hover:border-sky-400 hover:bg-sky-50/75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
+      className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 transition-colors hover:border-sky-200 hover:bg-sky-50/70 hover:text-sky-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
       onClick={(event) => {
         if (
           !event.ctrlKey &&

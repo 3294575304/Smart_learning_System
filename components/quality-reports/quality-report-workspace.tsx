@@ -986,7 +986,7 @@ export function QualityReportWorkspace({
         <p className="text-sm text-rose-700">{error}</p>
         <button
           type="button"
-          className="mt-3 rounded-[4px] bg-[#1b56e8] px-4 py-2 text-sm font-medium text-white hover:bg-[#1546c4]"
+          className="mt-3 rounded-[4px] bg-[#0369a1] px-4 py-2 text-sm font-medium text-white hover:bg-[#075985]"
           onClick={() => {
             setError(null);
             void load().catch((reason: unknown) =>
@@ -1039,7 +1039,7 @@ export function QualityReportWorkspace({
               }}
               className={`rounded-[3px] px-2.5 py-1 text-xs transition ${
                 reportFilter === value
-                  ? "bg-white font-semibold text-[#1b56e8] shadow-xs"
+                  ? "bg-white font-semibold text-[#0369a1] shadow-xs"
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
@@ -1096,7 +1096,7 @@ export function QualityReportWorkspace({
           {activeOverview && reportFilter === "ALL" ? (
             <button
               type="button"
-              className="ms-2 font-medium text-[#1b56e8] underline"
+              className="ms-2 font-medium text-[#0369a1] underline"
               onClick={goToCreate}
             >
               去新建本班报告
@@ -1109,7 +1109,7 @@ export function QualityReportWorkspace({
             .slice(0, showHistory ? undefined : 4)
             .map((report) => (
               <div
-                className="rounded-[4px] border border-slate-200 p-3.5 transition hover:border-[#1b56e8]/35"
+                className="rounded-[4px] border border-slate-200 p-3.5 transition hover:border-[#0369a1]/35"
                 id={`quality-report-${report.id}`}
                 key={report.id}
                 tabIndex={-1}
@@ -1144,7 +1144,7 @@ export function QualityReportWorkspace({
                                 : "待教师核对"}
                       </StatusBadge>
                     </div>
-                    <p className="text-xs font-medium text-[#1b56e8]">
+                    <p className="text-xs font-medium text-[#0369a1]">
                       {report.classroom?.id
                         ? report.classroom.name
                         : "独立上传 · 未关联教学班"}
@@ -1176,7 +1176,7 @@ export function QualityReportWorkspace({
                     <div className="flex flex-wrap items-center gap-1.5">
                       {report.reviewStatus === "APPROVED" ? (
                         <a
-                          className="rounded-[4px] border border-[#1b56e8]/30 bg-[#eef4ff] px-2.5 py-1 text-xs font-medium text-[#1b56e8] hover:bg-[#e1ecff]"
+                          className="rounded-[4px] border border-[#0369a1]/30 bg-[#f0f9ff] px-2.5 py-1 text-xs font-medium text-[#0369a1] hover:bg-[#e0f2fe]"
                           href={`/api/teacher/courses/${courseId}/quality-reports/${report.id}/download?artifact=docx`}
                         >
                           下载正式 DOCX
@@ -1200,7 +1200,7 @@ export function QualityReportWorkspace({
                                 : report.id,
                             )
                           }
-                          className="rounded-[4px] bg-[#1b56e8] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[#1546c4] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
+                          className="rounded-[4px] bg-[#0369a1] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[#075985] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
                         >
                           {reviewingReportId === report.id
                             ? "收起审核内容"
@@ -1223,7 +1223,7 @@ export function QualityReportWorkspace({
                       className="h-1.5 overflow-hidden rounded-full bg-slate-100"
                     >
                       <div
-                        className="ui-job-progress h-full rounded-full bg-[#1b56e8]"
+                        className="ui-job-progress h-full rounded-full bg-[#0369a1]"
                         style={{
                           width: `${report.backgroundJob?.progress ?? 0}%`,
                         }}
@@ -1283,7 +1283,7 @@ export function QualityReportWorkspace({
           {filteredReports.length > 4 ? (
             <button
               type="button"
-              className="w-full rounded-[4px] border border-dashed border-slate-300 py-2 text-xs font-medium text-[#1b56e8] hover:bg-[#eef4ff]/50"
+              className="w-full rounded-[4px] border border-dashed border-slate-300 py-2 text-xs font-medium text-[#0369a1] hover:bg-[#f0f9ff]/50"
               onClick={() => setShowHistory(!showHistory)}
             >
               {showHistory
@@ -1466,7 +1466,7 @@ export function QualityReportWorkspace({
             >
               <section
                 data-guide-target="qr-source-section"
-                className="min-w-0 space-y-5 rounded-[6px] border border-slate-200 bg-white p-4 sm:p-5"
+                className="min-w-0 space-y-5 rounded-[14px] border border-slate-200 bg-white p-5 sm:p-6"
               >
                 <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-4">
                   <h2 className="text-base font-semibold text-slate-900">
@@ -1478,8 +1478,8 @@ export function QualityReportWorkspace({
                 </header>
                 <section className="space-y-3">
                   <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-                    <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#1b56e8] text-[11px] font-semibold text-white">
-                      1
+                    <span className="inline-flex h-5.5 items-center justify-center rounded-md border border-sky-200 bg-[#f0f9ff] px-2 font-mono text-[11px] font-bold text-[#0369a1]">
+                      01
                     </span>
                     报告样式与课程信息
                   </h3>
@@ -1686,8 +1686,8 @@ export function QualityReportWorkspace({
                 <section className="space-y-3 border-t border-slate-200 pt-5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-                      <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#1b56e8] text-[11px] font-semibold text-white">
-                        2
+                      <span className="inline-flex h-5.5 items-center justify-center rounded-md border border-sky-200 bg-[#f0f9ff] px-2 font-mono text-[11px] font-bold text-[#0369a1]">
+                        02
                       </span>
                       成绩来源
                     </h3>
@@ -1696,7 +1696,7 @@ export function QualityReportWorkspace({
                         <button
                           className={`rounded-[3px] px-3 py-1 text-xs font-medium transition ${
                             sourceType === value
-                              ? "bg-white text-[#1b56e8] shadow-xs"
+                              ? "bg-white text-[#0369a1] shadow-xs"
                               : "text-slate-600 hover:text-slate-900"
                           }`}
                           key={value}
@@ -1756,26 +1756,29 @@ export function QualityReportWorkspace({
                         </Link>
                       </div>
                     ) : (
-                      <div className="space-y-2 rounded-[4px] border border-dashed border-rose-200 bg-rose-50/40 px-4 py-4 text-center">
-                        <p className="text-xs font-semibold text-rose-700">
+                      <div className="space-y-2.5 rounded-xl border border-dashed border-sky-200 bg-[#f8fbff] px-5 py-6 text-center">
+                        <span className="inline-flex rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700">
+                          待准备成绩数据
+                        </span>
+                        <p className="text-sm font-semibold text-slate-900">
                           {activeOverview?.classroomName ?? "当前班级"}
                           暂无可引用的已发布成绩台账
                         </p>
-                        <p className="text-xs text-slate-600">
-                          系统已拦截跨班混选，防止误用其他班级的成绩台账。
+                        <p className="mx-auto max-w-md text-xs leading-relaxed text-slate-500">
+                          系统已拦截跨班混选，防止误用其他班级的成绩台账。你可以前往创建本班台账，或直接上传外部成绩文件。
                         </p>
-                        <div className="flex flex-wrap justify-center gap-2 pt-1">
+                        <div className="flex flex-wrap justify-center gap-2 pt-1.5">
                           <button
                             type="button"
                             onClick={() => setMissingModalOpen(true)}
-                            className="rounded-[4px] bg-[#1b56e8] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#1546c4]"
+                            className="inline-flex h-8 items-center rounded-lg bg-[#0369a1] px-3.5 text-xs font-medium text-white transition hover:bg-[#075985]"
                           >
                             查看处理引导
                           </button>
                           <button
                             type="button"
                             onClick={() => setSourceType("UPLOAD")}
-                            className="rounded-[4px] border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                            className="inline-flex h-8 items-center rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-medium text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
                           >
                             改用上传成绩文件
                           </button>
@@ -1811,7 +1814,7 @@ export function QualityReportWorkspace({
                         <TemplateFormatHint>
                           如果因文件格式或表头原因识别失败，请
                           <Link
-                            className="mx-1 font-medium text-[#1b56e8] underline underline-offset-2"
+                            className="mx-1 font-medium text-[#0369a1] underline underline-offset-2"
                             download
                             href="/api/teacher/gradebooks/system-template"
                           >
@@ -1830,8 +1833,8 @@ export function QualityReportWorkspace({
                 <section className="space-y-3 border-t border-slate-200 pt-5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-                      <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#1b56e8] text-[11px] font-semibold text-white">
-                        3
+                      <span className="inline-flex h-5.5 items-center justify-center rounded-md border border-sky-200 bg-[#f0f9ff] px-2 font-mono text-[11px] font-bold text-[#0369a1]">
+                        03
                       </span>
                       问卷来源（选填）
                     </h3>
@@ -1849,7 +1852,7 @@ export function QualityReportWorkspace({
                           aria-pressed={surveyMode === mode}
                           className={`rounded-[3px] px-2.5 py-1 text-xs font-medium transition ${
                             surveyMode === mode
-                              ? "bg-white text-[#1b56e8] shadow-xs"
+                              ? "bg-white text-[#0369a1] shadow-xs"
                               : "text-slate-600 hover:text-slate-900"
                           }`}
                           onClick={() => setSurveyMode(mode)}
@@ -2022,7 +2025,7 @@ export function QualityReportWorkspace({
                     DOCX。
                   </p>
                   <button
-                    className="rounded-[4px] bg-[#1b56e8] px-5 py-2 text-sm font-medium text-white transition hover:bg-[#1546c4] disabled:cursor-not-allowed disabled:opacity-50"
+                    className="rounded-[4px] bg-[#0369a1] px-5 py-2 text-sm font-medium text-white transition hover:bg-[#075985] disabled:cursor-not-allowed disabled:opacity-50"
                     disabled={
                       busy ||
                       templateBusy ||

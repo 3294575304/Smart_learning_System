@@ -145,7 +145,34 @@ export function ExamListFilters({
         <input name="fromCourseId" type="hidden" value={fromCourseId} />
       ) : null}
 
-      <div className="tt-search" role="search" style={{ flex: "1 1 16rem" }}>
+      <div
+        aria-label="考试状态快捷筛选"
+        className="tt-tabs"
+        role="tablist"
+      >
+        {(
+          [
+            { value: "", label: "全部" },
+            { value: "IN_PROGRESS", label: teacherExamStatusLabels.IN_PROGRESS },
+            { value: "UPCOMING", label: teacherExamStatusLabels.UPCOMING },
+            { value: "ENDED", label: teacherExamStatusLabels.ENDED },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.value || "ALL"}
+            type="button"
+            role="tab"
+            aria-selected={selection.status === tab.value}
+            className="tt-tab"
+            onClick={() => navigate({ status: tab.value })}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="ms-auto flex flex-1 flex-wrap items-center justify-end gap-2">
+      <div className="tt-search w-full sm:w-56 sm:flex-none" role="search">
         <Search
           aria-hidden="true"
           className="size-3.5 shrink-0 text-slate-400"
@@ -177,7 +204,7 @@ export function ExamListFilters({
           </button>
         ) : null}
         <button
-          className="shrink-0 text-xs font-medium text-sky-700 hover:text-sky-900"
+          className="shrink-0 rounded-md px-2 py-0.5 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-200/70 hover:text-slate-900"
           type="submit"
         >
           搜索
@@ -243,23 +270,6 @@ export function ExamListFilters({
       </label>
 
       <label className="max-w-full min-w-0">
-        <span className="sr-only">考试状态</span>
-        <select
-          className="max-w-full sm:max-w-36"
-          name="status"
-          onChange={(event) => navigate({ status: event.target.value })}
-          value={selection.status}
-        >
-          <option value="">全部状态</option>
-          {Object.entries(teacherExamStatusLabels).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
-
-      <label className="max-w-full min-w-0">
         <span className="sr-only">考试类型</span>
         <select
           className="max-w-full sm:max-w-36"
@@ -286,6 +296,7 @@ export function ExamListFilters({
           重置
         </button>
       ) : null}
+      </div>
     </form>
   );
 }

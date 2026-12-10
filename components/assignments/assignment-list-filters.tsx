@@ -195,7 +195,7 @@ export function AssignmentListFilters({
             </button>
           ) : null}
           <button
-            className="shrink-0 text-xs font-medium text-sky-700 hover:text-sky-900"
+            className="shrink-0 rounded-md px-2 py-0.5 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-200/70 hover:text-slate-900"
             type="submit"
           >
             搜索
@@ -315,7 +315,7 @@ export function AssignmentListFilters({
           }}
           className={
             query.pendingOnly
-              ? "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border border-amber-400 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
+              ? "inline-flex h-[34px] shrink-0 items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 text-xs font-semibold text-amber-800 transition-colors hover:bg-amber-100/70"
               : "tt-btn-line shrink-0 text-xs"
           }
         >

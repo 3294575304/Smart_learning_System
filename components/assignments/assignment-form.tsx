@@ -2316,21 +2316,21 @@ export function AssignmentForm({
           data-guide-target="assignment-footer"
           className="workspace-panel sl-dock-obsidian sticky bottom-2 z-20 flex flex-wrap items-center justify-between gap-3 px-5 py-3"
         >
-          <p className="text-sm text-slate-300">
-            {assignmentType === "task" ? "直接任务" : `${selected.length}道题`}{" "}
+          <p className="text-sm text-slate-600">
+            {assignmentType === "task" ? "直接任务" : `${selected.length} 道题`}{" "}
             · 总分{" "}
-            <strong className="font-mono text-white">
+            <strong className="font-mono text-slate-900">
               {Number.isFinite(totalPoints) ? totalPoints : "—"}
             </strong>{" "}
             · {describeScoreMode()} · 已选{" "}
-            <strong className="font-mono text-white">
+            <strong className="font-mono text-slate-900">
               {effectiveClassroomIds.filter(Boolean).length}
             </strong>{" "}
             个班级
           </p>
-          <div className="flex flex-wrap gap-3">
+          <div className="flex flex-wrap gap-2.5">
             <button
-              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-4 text-sm font-medium text-white transition hover:bg-white hover:text-slate-900 active:scale-[0.98] disabled:opacity-50"
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 active:scale-[0.98] disabled:opacity-50"
               disabled={busy}
               type="submit"
             >
@@ -2344,7 +2344,7 @@ export function AssignmentForm({
               )}
             </button>
             <button
-              className="sl-btn-ai inline-flex h-10 items-center justify-center gap-1.5 rounded-lg px-5 text-sm font-semibold text-white transition active:scale-[0.98] disabled:opacity-50"
+              className="tt-btn inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-5 text-sm font-semibold text-white transition active:scale-[0.98] disabled:opacity-50"
               disabled={busy}
               onClick={form.handleSubmit((v) => persist(v, true))}
               type="button"

@@ -4,11 +4,14 @@ import {
   useEffect,
   useMemo,
   useState,
+  useTransition,
   type ComponentProps,
   type ReactNode,
 } from "react";
 import { ClipboardList, SearchX, Sparkles } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { workspaceNavigationEvent } from "@/lib/workspace-navigation-feedback";
 import { AssignmentListFilters } from "./assignment-list-filters";
 import { AssignmentManagementTabs } from "./management-tabs";
 import { EmptyState } from "@/components/dashboard/empty-state";
@@ -41,6 +44,8 @@ export function AssignmentListBrowser({
   initialNotice,
   emptyState,
 }: Props) {
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
   const [query, setQuery] = useState(initialQuery);
   const [notice, setNotice] = useState(initialNotice);
   useEffect(() => {
@@ -93,7 +98,12 @@ export function AssignmentListBrowser({
     );
     if (!parsed.success) return;
     if (parsed.data.section !== initialQuery.section) {
-      window.location.assign(href);
+      window.dispatchEvent(
+        new CustomEvent(workspaceNavigationEvent, { detail: href }),
+      );
+      startTransition(() => {
+        router.replace(href, { scroll: false });
+      });
       return;
     }
     setQuery(parsed.data);
@@ -142,7 +152,11 @@ export function AssignmentListBrowser({
         ).length;
 
         return (
-          <div className="tt-split-b">
+          <div
+            className={`tt-split-b transition-opacity duration-150 ${
+              isPending ? "opacity-65" : "opacity-100"
+            }`}
+          >
             <div className="tt-split-b-main">
               {items.length > 0 || hasFilters ? (
                 <div className="text-muted-foreground flex items-center justify-between text-sm">

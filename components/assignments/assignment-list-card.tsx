@@ -201,7 +201,38 @@ export function AssignmentListCard({
           </p>
         </div>
 
-        <div className="ms-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2">
+        <div className="ms-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-3">
+          {showProgressMetrics && metrics ? (
+            (() => {
+              const rate =
+                metrics.expectedCount > 0
+                  ? Math.min(
+                      100,
+                      Math.round(
+                        (metrics.submittedCount / metrics.expectedCount) * 100,
+                      ),
+                    )
+                  : 0;
+              return (
+                <div className="hidden w-40 shrink-0 sm:block">
+                  <div className="mb-1 flex items-center justify-between text-[11.5px] tabular-nums">
+                    <span className="text-slate-500">提交进度</span>
+                    <strong className="font-semibold text-slate-900">
+                      {metrics.submittedCount}/{metrics.expectedCount} ({rate}%)
+                    </strong>
+                  </div>
+                  <div className="h-1.5 overflow-hidden rounded-full bg-slate-200">
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        rate >= 90 ? "bg-emerald-500" : "bg-slate-900"
+                      }`}
+                      style={{ width: `${rate}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })()
+          ) : null}
           <StatusBadge tone={displayTone}>
             {section === "HISTORY"
               ? STATUS_LABELS[assignment.status]

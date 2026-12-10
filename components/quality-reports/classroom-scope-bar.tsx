@@ -27,27 +27,25 @@ export function ClassroomScopeBar({
   if (!overviews.length) return null;
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5 rounded-[6px] border border-slate-200 bg-white p-1.5">
+    <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-white p-2 shadow-[0_1px_2px_rgb(15_23_42/0.03)]">
       {overviews.map((item) => {
         const active = activeClassroomId === item.classroomId;
         const dotClass =
           item.gradebookState === "PUBLISHED"
             ? "bg-emerald-500"
-            : item.gradebookState === "DRAFT"
-              ? "bg-amber-500"
-              : "bg-rose-500";
+            : "bg-amber-500";
         const badgeClass =
           item.gradebookState === "PUBLISHED"
             ? "border-emerald-200 bg-emerald-50 text-emerald-700"
             : item.gradebookState === "DRAFT"
               ? "border-amber-200 bg-amber-50 text-amber-700"
-              : "border-rose-200 bg-rose-50 text-rose-700";
+              : "border-slate-200 bg-slate-100 text-slate-600";
         const badgeLabel =
           item.gradebookState === "PUBLISHED"
             ? `台账 v${item.publishedVersion ?? 1}`
             : item.gradebookState === "DRAFT"
               ? "草稿未发布"
-              : "无台账";
+              : "待建台账";
 
         return (
           <button
@@ -56,16 +54,16 @@ export function ClassroomScopeBar({
             aria-pressed={active}
             disabled={disabled}
             onClick={() => onSelectClassroom(item.classroomId)}
-            className={`inline-flex items-center gap-2 rounded-[4px] border px-2.5 py-1.5 text-xs transition disabled:opacity-60 ${
+            className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs transition disabled:opacity-60 ${
               active
-                ? "border-[#1b56e8] bg-[#eef4ff] font-semibold text-[#1b56e8]"
-                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                ? "border-sky-200 bg-[#f0f9ff] font-semibold text-[#0369a1] shadow-[0_1px_2px_rgb(15_23_42/0.05)]"
+                : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
             }`}
           >
-            <span className={`h-2 w-2 rounded-full ${dotClass}`} />
+            <span className={`h-1.5 w-1.5 rounded-full ${dotClass}`} />
             <span>{item.classroomName}</span>
             <span
-              className={`rounded-[3px] border px-1.5 py-0.5 text-[10px] font-medium ${badgeClass}`}
+              className={`rounded-md border px-1.5 py-0.5 text-[10.5px] font-medium ${badgeClass}`}
             >
               {badgeLabel}
             </span>
@@ -79,10 +77,10 @@ export function ClassroomScopeBar({
           aria-pressed={activeClassroomId === "ALL"}
           disabled={disabled}
           onClick={() => onSelectClassroom("ALL")}
-          className={`ml-auto inline-flex items-center gap-1.5 rounded-[4px] border px-2.5 py-1.5 text-xs transition disabled:opacity-60 ${
+          className={`ml-auto inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs transition disabled:opacity-60 ${
             activeClassroomId === "ALL"
-              ? "border-[#1b56e8] bg-[#eef4ff] font-semibold text-[#1b56e8]"
-              : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+              ? "border-sky-200 bg-[#f0f9ff] font-semibold text-[#0369a1]"
+              : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50"
           }`}
         >
           全部教学班（总览）
@@ -169,7 +167,7 @@ export function ClassroomOverviewTable({
                     </td>
                     <td className="px-3 py-2.5">
                       {row.latestReport ? (
-                        <span className="rounded-[3px] border border-[#1b56e8]/25 bg-[#eef4ff] px-2 py-0.5 font-medium text-[#1b56e8]">
+                        <span className="rounded-md border border-sky-200 bg-[#f0f9ff] px-2 py-0.5 font-medium text-[#0369a1]">
                           v{row.latestReport.versionNumber} ·{" "}
                           {row.latestReport.status === "FAILED"
                             ? "失败"
@@ -200,7 +198,7 @@ export function ClassroomOverviewTable({
                         <button
                           type="button"
                           onClick={() => onEnterClassroom(row.classroomId)}
-                          className="inline-flex items-center gap-1 rounded-[4px] bg-[#1b56e8] px-2.5 py-1 font-medium text-white hover:bg-[#1546c4]"
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#0369a1] px-2.5 py-1 font-medium text-white transition hover:bg-[#075985]"
                         >
                           进入本班
                         </button>
@@ -225,13 +223,13 @@ export function ClassroomReadinessStrip({
   publishedSyllabusVersion: number | null;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-slate-200 bg-white px-3.5 py-2 text-xs">
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-semibold text-slate-900">
           当前班级：{overview.classroomName}
         </span>
         <span
-          className={`rounded-[3px] border px-2 py-0.5 font-medium ${
+          className={`rounded-md border px-2 py-0.5 font-medium ${
             publishedSyllabusVersion
               ? "border-emerald-200 bg-emerald-50 text-emerald-700"
               : "border-amber-200 bg-amber-50 text-amber-700"
@@ -242,27 +240,25 @@ export function ClassroomReadinessStrip({
             : "尚未发布正式大纲"}
         </span>
         <span
-          className={`rounded-[3px] border px-2 py-0.5 font-medium ${
+          className={`rounded-md border px-2 py-0.5 font-medium ${
             overview.gradebookState === "PUBLISHED"
               ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-              : overview.gradebookState === "DRAFT"
-                ? "border-amber-200 bg-amber-50 text-amber-700"
-                : "border-rose-200 bg-rose-50 text-rose-700"
+              : "border-amber-200 bg-amber-50 text-amber-700"
           }`}
         >
           {overview.gradebookState === "PUBLISHED"
             ? `本班成绩台账 v${overview.publishedVersion ?? 1} 已就绪`
             : overview.gradebookState === "DRAFT"
               ? "本班台账草稿未发布"
-              : "本班未创建成绩台账"}
+              : "本班成绩台账待创建"}
         </span>
-        <span className="rounded-[3px] border border-[#1b56e8]/25 bg-[#eef4ff] px-2 py-0.5 font-medium text-[#1b56e8]">
+        <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-medium text-slate-600">
           {overview.surveyCount > 0
             ? `本班问卷 ${overview.surveyCount} 份可用`
-            : "本班暂无结课问卷"}
+            : "结课问卷（可选）"}
         </span>
       </div>
-      <span className="text-[11px] text-slate-500">
+      <span className="text-[11px] text-slate-400">
         成绩、问卷与生成记录按班级查看
       </span>
     </div>
@@ -290,15 +286,15 @@ export function MissingGradebookBanner({
   const isDraft = overview.gradebookState === "DRAFT";
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-amber-200 bg-amber-50 px-4 py-3 text-xs">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-200/80 bg-[#f8fbff] px-4 py-3 text-xs">
       <div className="flex items-start gap-2.5">
-        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#0369a1]" />
         <div>
-          <p className="font-semibold text-amber-900">
+          <p className="font-semibold text-slate-900">
             {overview.classroomName}
             {isDraft ? "成绩台账尚未发布" : "尚未创建成绩台账"}
           </p>
-          <p className="mt-0.5 text-amber-800/90">
+          <p className="mt-0.5 text-slate-600">
             {isDraft
               ? "本班已有成绩台账草稿但未正式发布，无法使用平台正式数据生成报告。请先发布本班台账，或改用外部成绩文件上传。"
               : "本班暂无成绩台账，无法读取本班正式成绩与课程目标达成度。请先前往成绩台账创建并发布，或改用外部成绩文件上传。"}
@@ -308,7 +304,7 @@ export function MissingGradebookBanner({
       <div className="flex flex-wrap items-center gap-2">
         <Link
           href={gradebookHref}
-          className="inline-flex items-center gap-1 rounded-[4px] bg-[#1b56e8] px-3 py-1.5 font-medium text-white hover:bg-[#1546c4]"
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0369a1] px-3 font-medium text-white transition hover:bg-[#075985]"
         >
           <FileSpreadsheet className="h-3.5 w-3.5" />
           前往本班成绩台账
@@ -316,7 +312,7 @@ export function MissingGradebookBanner({
         <button
           type="button"
           onClick={onSwitchToUpload}
-          className="inline-flex items-center gap-1 rounded-[4px] border border-amber-300 bg-white px-3 py-1.5 font-medium text-amber-900 hover:bg-amber-100/60"
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 font-medium text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
         >
           <Upload className="h-3.5 w-3.5" />
           改用上传成绩文件
@@ -391,7 +387,7 @@ export function MissingGradebookGuideDialog({
             <Link
               href={gradebookHref}
               onClick={onClose}
-              className="inline-flex items-center gap-1 rounded-[4px] bg-[#1b56e8] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#1546c4]"
+              className="inline-flex items-center gap-1 rounded-lg bg-[#0369a1] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[#075985]"
             >
               前往 {overview.classroomName} 成绩台账
               <ArrowRight className="h-3.5 w-3.5" />

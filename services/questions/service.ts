@@ -549,65 +549,73 @@ export async function listTeacherQuestions(
     ...whereWithoutType,
     ...(query.type ? { type: query.type } : {}),
   };
-  const { total, records, page, totalPages, typeCounts } =
-    await prisma.$transaction(
-      async (transaction) => {
-        const [total, groupedTypes] = await Promise.all([
-          transaction.question.count({ where }),
-          transaction.question.groupBy({
-            by: ["type"],
-            where: whereWithoutType,
-            _count: { _all: true },
-          }),
-        ]);
-        const typeCounts: Partial<Record<QuestionType, number>> = {};
-        for (const row of groupedTypes) {
-          typeCounts[row.type] = row._count._all;
-        }
-        const totalPages = Math.max(1, Math.ceil(total / query.pageSize));
-        const page = Math.min(query.page, totalPages);
-        const records = await transaction.question.findMany({
+  const [total, groupedTypes, initialRecords] = await Promise.all([
+    prisma.question.count({ where }),
+    prisma.question.groupBy({
+      by: ["type"],
+      where: whereWithoutType,
+      _count: { _all: true },
+    }),
+    prisma.question.findMany({
+      where,
+      include: questionInclude,
+      orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+      skip: (query.page - 1) * query.pageSize,
+      take: query.pageSize,
+    }),
+  ]);
+  const typeCounts: Partial<Record<QuestionType, number>> = {};
+  for (const row of groupedTypes) {
+    typeCounts[row.type] = row._count._all;
+  }
+  const totalPages = Math.max(1, Math.ceil(total / query.pageSize));
+  const page = Math.min(query.page, totalPages);
+  const records =
+    page === query.page
+      ? initialRecords
+      : await prisma.question.findMany({
           where,
           include: questionInclude,
           orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
           skip: (page - 1) * query.pageSize,
           take: query.pageSize,
         });
-        return { total, records, page, totalPages, typeCounts };
-      },
-      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
-    );
 
-  const courseBindings = query.courseId
-    ? await prisma.questionKnowledgeGraphBinding.findMany({
-        where: {
-          courseId: { in: courseIds },
-          ...(query.courseConceptId
-            ? { conceptId: { in: courseGraphConceptIds } }
-            : {}),
-          questionId: { in: records.map((question) => question.id) },
-        },
-        select: {
-          questionId: true,
-          conceptId: true,
-          sourceNode: { select: { code: true, name: true } },
-        },
-      })
-    : [];
+  const recordIds = records.map((question) => question.id);
+  const [courseBindings, objectiveMappings] = await Promise.all([
+    query.courseId && recordIds.length > 0
+      ? prisma.questionKnowledgeGraphBinding.findMany({
+          where: {
+            courseId: { in: courseIds },
+            ...(query.courseConceptId
+              ? { conceptId: { in: courseGraphConceptIds } }
+              : {}),
+            questionId: { in: recordIds },
+          },
+          select: {
+            questionId: true,
+            conceptId: true,
+            sourceNode: { select: { code: true, name: true } },
+          },
+        })
+      : Promise.resolve([]),
+    query.courseId && syllabusStructureId && recordIds.length > 0
+      ? prisma.questionCourseObjective.findMany({
+          where: {
+            courseId: query.courseId,
+            syllabusStructureId,
+            questionId: { in: recordIds },
+          },
+          select: { questionId: true, objectiveCode: true },
+        })
+      : Promise.resolve([]),
+  ]);
   const conceptsByQuestion = new Map<string, typeof courseBindings>();
   const objectiveByQuestion = new Map<
     string,
     Array<{ code: string; title: string }>
   >();
   if (query.courseId && syllabusStructureId) {
-    const objectiveMappings = await prisma.questionCourseObjective.findMany({
-      where: {
-        courseId: query.courseId,
-        syllabusStructureId,
-        questionId: { in: records.map(({ id }) => id) },
-      },
-      select: { questionId: true, objectiveCode: true },
-    });
     for (const { questionId, objectiveCode } of objectiveMappings) {
       const title =
         syllabusObjectives.find(({ code }) => code === objectiveCode)?.title ??

@@ -1,6 +1,12 @@
 /* 教师端最终外观层：90% 洁净冷中性净白画布 + 10% 曜石黑锚点 + 智学蓝/AI星辉紫语义分层。 */
 :root[data-teacher-route],
 [data-workspace-theme="staff"] {
+  --font-sans:
+    var(--font-teacher-inter), var(--font-teacher-noto-sc), "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --font-mono:
+    var(--font-teacher-mono), ui-monospace, SFMono-Regular, Menlo, Monaco,
+    Consolas, monospace;
   --ease-expo: cubic-bezier(0.22, 1, 0.36, 1);
   --background: #f6f7f9;
   --page: #f6f7f9;
@@ -49,10 +55,26 @@
 :root[data-teacher-route] body {
   background: var(--background);
   background-image: none;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
 [data-workspace-theme="staff"] {
   background: var(--background);
   color: var(--foreground);
+  font-family: var(--font-sans);
+}
+:root[data-teacher-route] :where(button, input, select, textarea),
+[data-workspace-theme="staff"] :where(button, input, select, textarea) {
+  font-family: var(--font-sans);
+}
+:root[data-teacher-route] :where(code, pre, kbd, .font-mono),
+[data-workspace-theme="staff"] :where(code, pre, kbd, .font-mono) {
+  font-family: var(--font-mono);
+}
+[data-workspace-theme="staff"] :where(h1, h2, h3, .tt-h1) {
+  letter-spacing: -0.02em;
 }
 [data-workspace-theme="staff"] > aside,
 [data-workspace-theme="staff"] #mobile-navigation-dialog {
@@ -224,8 +246,11 @@
   outline-color: var(--brand);
 }
 [data-workspace-theme="staff"] .tt-fbar {
-  gap: 8px;
-  padding: 10px 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 10px 14px;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--card);
@@ -244,8 +269,41 @@
   box-shadow: none;
 }
 [data-workspace-theme="staff"] .tt-fbar-extra {
-  padding: 10px 12px 12px;
+  padding: 12px 14px 14px;
   border-top: 1px solid var(--border);
+}
+[data-workspace-theme="staff"] .tt-fbar .tt-tabs {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 0;
+  border-radius: 8px;
+  background: #f1f5f9;
+}
+[data-workspace-theme="staff"] .tt-fbar .tt-tab {
+  min-height: 28px;
+  padding: 4px 11px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #64748b;
+  font-size: 12.5px;
+  font-weight: 600;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease,
+    box-shadow 150ms ease;
+}
+[data-workspace-theme="staff"] .tt-fbar .tt-tab:hover {
+  color: #0f172a;
+}
+[data-workspace-theme="staff"] .tt-fbar .tt-tab[aria-selected="true"],
+[data-workspace-theme="staff"] .tt-fbar .tt-tab[aria-pressed="true"] {
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.08);
 }
 #dashboard-main[data-workspace-theme="staff"]
   .tt-fbar
@@ -253,30 +311,41 @@
   min-height: 34px;
   height: 34px;
   padding-block: 0;
-  border-color: color-mix(in srgb, var(--border) 82%, transparent);
+  border-color: var(--border);
   border-radius: 8px;
-  background-color: #f8fafc;
+  background-color: #ffffff;
+  color: #334155;
   font-size: 12.5px;
 }
 #dashboard-main[data-workspace-theme="staff"]
   .tt-fbar
   select:not([multiple]):not([size]):hover:not(:disabled) {
   border-color: #cbd5e1;
-  background-color: var(--card);
+  background-color: #f8fafc;
 }
 [data-workspace-theme="staff"] .tt-fbar :where(.tt-btn-line, .tt-btn-ghost) {
   min-height: 34px;
+  height: 34px;
   border-radius: 8px;
+  font-size: 12.5px;
 }
 [data-workspace-theme="staff"] .tt-search {
   min-height: 34px;
   height: 34px;
-  border-color: color-mix(in srgb, var(--border) 82%, transparent);
+  border-color: var(--border);
   border-radius: 8px;
   background: #f8fafc;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease;
 }
 [data-workspace-theme="staff"] .tt-search:hover {
-  border-color: var(--line);
+  border-color: #cbd5e1;
+}
+[data-workspace-theme="staff"] .tt-search:focus-within {
+  background: #ffffff;
+  border-color: #0f172a;
+  outline: none;
 }
 [data-workspace-theme="staff"] .tt-search:focus-within {
   background: var(--card);
@@ -306,15 +375,10 @@
 #dashboard-main[data-workspace-theme="staff"]
   .teacher-dashboard
   strong.tabular-nums {
-  font-family:
-    system-ui,
-    -apple-system,
-    "Segoe UI",
-    "Microsoft YaHei",
-    sans-serif;
+  font-family: var(--font-sans);
   font-variant-numeric: lining-nums tabular-nums;
-  font-weight: 600;
-  letter-spacing: -0.015em;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   font-size: 28px;
 }
 :root[data-teacher-route] :is(.animate-pulse, .motion-safe\:animate-pulse),
@@ -587,20 +651,20 @@
   gap: 2px;
   max-width: 100%;
   padding: 3px;
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: 8px;
   background: #f1f5f9;
 }
 [data-workspace-theme="staff"] .tt-seg-tab {
   display: inline-flex;
-  min-height: 30px;
+  min-height: 28px;
   align-items: center;
   justify-content: center;
   padding: 4px 12px;
-  border-radius: 3px;
+  border-radius: 6px;
   font-size: 12.5px;
   font-weight: 600;
-  color: var(--muted-foreground);
+  color: #64748b;
   white-space: nowrap;
   transition:
     background-color var(--motion-fast) var(--motion-ease),
@@ -609,20 +673,20 @@
     box-shadow var(--motion-fast) var(--motion-ease);
 }
 [data-workspace-theme="staff"] .tt-seg-tab:hover {
-  color: var(--foreground);
+  color: #0f172a;
 }
 [data-workspace-theme="staff"] .tt-seg-tab[aria-current="page"],
 [data-workspace-theme="staff"] .tt-seg-tab[aria-pressed="true"] {
-  background: var(--card);
-  color: var(--brand);
+  background: #ffffff;
+  color: #0f172a;
   box-shadow: 0 1px 2px rgb(15 23 42 / 0.08);
 }
 
 @media (hover: hover) {
   [data-workspace-theme="staff"]
     .tt-seg-tab:hover:not([aria-current="page"]):not([aria-pressed="true"]) {
-    background: color-mix(in srgb, var(--card) 60%, transparent);
-    color: var(--brand);
+    background: rgb(255 255 255 / 0.65);
+    color: #0f172a;
   }
 }
 
@@ -776,17 +840,19 @@
 }
 
 [data-workspace-theme="staff"] .sl-dock-obsidian {
-  border-color: #1e293b !important;
-  background: #0f172a !important;
-  color: #e2e8f0;
-  box-shadow: 0 12px 32px -10px rgb(15 23 42 / 0.34);
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.94) !important;
+  backdrop-filter: blur(14px);
+  color: #334155;
+  box-shadow: 0 14px 32px -14px rgb(15 23 42 / 0.16);
 }
 [data-workspace-theme="staff"] .sl-dock-obsidian p,
 [data-workspace-theme="staff"] .sl-dock-obsidian span {
-  color: #cbd5e1;
+  color: #475569;
 }
 [data-workspace-theme="staff"] .sl-dock-obsidian strong {
-  color: #ffffff;
+  color: #0f172a;
 }
 
 /* 全局子功能同步（方案 1 · 发丝线极简精密风）：柔和悬停、按钮微浮、弹窗淡入、等宽数字对齐 */
@@ -1013,6 +1079,23 @@
   [data-workspace-theme="staff"] .tt-split-b-side {
     position: static;
   }
+}
+
+@keyframes slNavSweep {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(310%);
+  }
+}
+
+/* 统一微压触感反馈（点击按钮 / 胶囊 Tab 时轻微回弹，贴合高级精密交互） */
+[data-workspace-theme="staff"]
+  :where(.tt-tab, .tt-seg-tab, .tt-btn, .tt-btn-cta, .tt-btn-line):active:not(
+    :disabled
+  ) {
+  transform: scale(0.975);
 }
 
 @media (prefers-reduced-motion: reduce) {

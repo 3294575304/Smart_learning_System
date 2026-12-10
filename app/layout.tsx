@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Inter, JetBrains_Mono, Noto_Sans_SC } from "next/font/google";
 import { Suspense, type ReactNode } from "react";
 import { CRYPTO_UUID_INIT } from "@/lib/crypto-uuid";
 import { TEACHER_THEME_INIT } from "@/lib/teacher-route-theme";
@@ -19,6 +20,27 @@ import "./workspace-select-menu.css";
 import "./question-cards.css";
 import "./card-radius.css";
 
+const teacherInter = Inter({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-teacher-inter",
+  display: "swap",
+});
+
+const teacherNotoSansSc = Noto_Sans_SC({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-teacher-noto-sc",
+  display: "swap",
+});
+
+const teacherJetBrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-teacher-mono",
+  display: "swap",
+});
+
 export const metadata: Metadata = {
   title: "智学课堂",
   description: "面向管理员、教师和学生的 AI 智能教学平台",
@@ -30,7 +52,11 @@ interface RootLayoutProps {
 
 export default function RootLayout({ children }: RootLayoutProps) {
   return (
-    <html lang="zh-CN" suppressHydrationWarning>
+    <html
+      lang="zh-CN"
+      suppressHydrationWarning
+      className={`${teacherInter.variable} ${teacherNotoSansSc.variable} ${teacherJetBrainsMono.variable}`}
+    >
       <head>
         <script
           dangerouslySetInnerHTML={{
