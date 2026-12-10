@@ -124,7 +124,7 @@ export default async function TeacherCoursesPage({
         <TeacherCourseList
           initialCourses={courses}
           initialFilters={initialFilters}
-          createEntry={<CreateEntry card />}
+          createEntry={<CreateEntry />}
           emptyAction={<CreateEntry />}
         />
       </section>

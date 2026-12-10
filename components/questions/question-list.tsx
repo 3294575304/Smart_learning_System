@@ -1,18 +1,5 @@
 import Link from "next/link";
-import type { QuestionType } from "@prisma/client";
-import {
-  AlignLeft,
-  ArrowUpRight,
-  BookOpenCheck,
-  CircleDot,
-  Code2,
-  Link2,
-  ListChecks,
-  SearchX,
-  TextCursorInput,
-  ToggleLeft,
-  type LucideIcon,
-} from "lucide-react";
+import { BookOpenCheck, SearchX, Sparkles } from "lucide-react";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { ClickableCard } from "@/components/ui/clickable-card";
 import { questionContentReview } from "@/services/questions/content-review";
@@ -24,14 +11,28 @@ import {
 } from "@/services/questions/constants";
 import type { QuestionListItem } from "@/services/questions/types";
 
-const TYPE_ICONS: Record<QuestionType, LucideIcon> = {
-  SINGLE_CHOICE: CircleDot,
-  MULTIPLE_CHOICE: ListChecks,
-  TRUE_FALSE: ToggleLeft,
-  FILL_BLANK: TextCursorInput,
-  SHORT_ANSWER: AlignLeft,
-  PYTHON_PROGRAMMING: Code2,
-};
+function compactStemSummary(content: string): string {
+  return content
+    .replace(/```[\s\S]*?```/g, (block) =>
+      block.replace(/```[a-zA-Z]*\s*/g, " ").replace(/\s+/g, " "),
+    )
+    .replace(/\s*\n+\s*/g, " ")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+function objectiveText(question: QuestionListItem): string {
+  if (question.courseObjectives?.length) {
+    return question.courseObjectives
+      .map(({ code, title }) => (title ? `${code} · ${title}` : code))
+      .join(" / ");
+  }
+  if (question.courseObjectives !== undefined) return "待分类";
+  if (question.defaultObjectiveKind === "KNOWLEDGE") return "OBJ-1 · 知识";
+  if (question.defaultObjectiveKind === "ABILITY") return "OBJ-2 · 能力";
+  if (question.defaultObjectiveKind === "LITERACY") return "OBJ-3 · 素养";
+  return "待分类";
+}
 
 export function QuestionList({
   items,
@@ -39,12 +40,16 @@ export function QuestionList({
   hasFilters = false,
   scopeLabel = null,
   resetHref = "/teacher/questions",
+  selectedIds = [],
+  onToggleSelect,
 }: {
   items: QuestionListItem[];
   courseId?: string | null;
   hasFilters?: boolean;
   scopeLabel?: string | null;
   resetHref?: string;
+  selectedIds?: string[];
+  onToggleSelect?: (id: string) => void;
 }) {
   if (!items.length)
     return hasFilters ? (
@@ -96,127 +101,166 @@ export function QuestionList({
         title="暂无题目"
       />
     );
+
+  const selectedSet = new Set(selectedIds);
+  const selectable = Boolean(onToggleSelect);
+
   return (
-    <div className="tq-list">
+    <div className="flex flex-col gap-2.5">
       {items.map((question) => {
-        const Icon = TYPE_ICONS[question.type];
         const review = questionContentReview(question.content);
         const href = `/teacher/questions/${question.id}`;
+        const isSelected = selectedSet.has(question.id);
+        const isCode = question.type === "PYTHON_PROGRAMMING";
+        const stem = compactStemSummary(question.content);
+        const visibleTags = question.tags.slice(0, 3);
+        const extraTagCount = Math.max(0, question.tags.length - 3);
+        const concepts = question.courseGraphConcepts ?? [];
+
         return (
           <ClickableCard
             as="article"
             href={href}
-            className="tq-card"
             key={question.id}
             data-question-type={question.type}
+            className={`group flex flex-col gap-2.5 rounded-[14px] border bg-white px-5 py-4 shadow-[0_1px_2px_rgb(15_23_42/0.025)] transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-[0_10px_24px_-14px_rgb(15_23_42/0.12)] ${
+              isSelected ? "border-slate-900 bg-slate-50/50" : "border-slate-200/90"
+            }`}
           >
-            <div className="tq-main">
-              <span className="tq-type-icon" aria-hidden="true">
-                <Icon />
-              </span>
-              <div className="tq-body">
-                <div className="tq-meta">
-                  <span className="tq-type-label">
-                    {QUESTION_TYPE_LABELS[question.type]}
-                  </span>
-                  <span className="tq-status" data-status={question.status}>
-                    <i aria-hidden="true" />
-                    {question.status === "ACTIVE"
-                      ? "使用中"
-                      : question.status === "DRAFT"
-                        ? "草稿 · 待配置"
-                        : "已归档"}
-                  </span>
-                  <span className="tq-objective">
-                    课程目标：
-                    {question.courseObjectives?.length
-                      ? question.courseObjectives
-                          .map(({ code, title }) => `${code} · ${title}`)
-                          .join(" / ")
-                      : question.courseObjectives !== undefined
-                        ? "待分类"
-                        : question.defaultObjectiveKind === "KNOWLEDGE"
-                          ? "1 · 知识"
-                          : question.defaultObjectiveKind === "ABILITY"
-                            ? "2 · 能力"
-                            : question.defaultObjectiveKind === "LITERACY"
-                              ? "3 · 素养"
-                              : "待分类"}
-                  </span>
-                  {(question.courseObjectives?.length === 0 ||
-                    (question.courseObjectives === undefined &&
-                      !question.defaultObjectiveKind)) && (
-                    <QuestionObjectiveRetry
-                      questionId={question.id}
-                      courseId={
-                        question.courseObjectives?.length === 0
-                          ? courseId
-                          : null
-                      }
-                    />
-                  )}
-                  {question.origin !== "MANUAL" ? (
-                    <span className="tq-source">
-                      {QUESTION_ORIGIN_LABELS[question.origin]}
-                    </span>
-                  ) : null}
-                </div>
-                <Link className="tq-title" href={href}>
+            {/* 第 1 层：勾选 + 题型微标 + 题目标题 + 右侧轻操作 */}
+            <div className="flex items-start justify-between gap-3.5">
+              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                {selectable ? (
+                  <input
+                    aria-label={`选择题目：${question.title}`}
+                    checked={isSelected}
+                    className="size-4 shrink-0 cursor-pointer rounded accent-slate-900"
+                    onChange={() => onToggleSelect?.(question.id)}
+                    onClick={(event) => event.stopPropagation()}
+                    type="checkbox"
+                  />
+                ) : null}
+                <span
+                  className={`inline-flex shrink-0 items-center rounded-md px-2 py-0.5 text-[11.5px] font-semibold ${
+                    isCode
+                      ? "bg-violet-50 text-violet-700"
+                      : "bg-slate-100 text-slate-900"
+                  }`}
+                >
+                  {QUESTION_TYPE_LABELS[question.type]}
+                </span>
+                <Link
+                  className="min-w-0 text-[15px] leading-snug font-bold tracking-[-0.01em] text-slate-900 transition-colors hover:text-slate-700"
+                  href={href}
+                >
                   {question.title}
                 </Link>
-                <p className="tq-stem">{question.content}</p>
-                {review.length > 0 ? (
-                  <p className="tq-warning">
-                    待核对题干 · {review.join("；")}
-                    。点击题目标题查看并修正，历史作业快照保持不变。
-                  </p>
-                ) : null}
-                {Boolean(question.courseGraphConcepts?.length) ||
-                question.tags.length > 0 ? (
-                  <div className="tq-tags">
-                    {Boolean(question.courseGraphConcepts?.length) ? (
-                      <span className="tq-tag-label">课程知识点</span>
-                    ) : null}
-                    {(question.courseGraphConcepts ?? []).map((point) => (
-                      <span className="tq-tag" key={point.id}>
-                        {point.code} · {point.name}
-                      </span>
-                    ))}
-                    {question.tags.length > 0 ? (
-                      <span className="tq-tag-label">标签</span>
-                    ) : null}
-                    {question.tags.map((tag) => (
-                      <span className="tq-tag tq-tag-plain" key={tag}>
-                        #{tag}
-                      </span>
-                    ))}
-                  </div>
-                ) : null}
-                {question.courseGraphConcepts &&
-                question.courseGraphConcepts.length === 0 ? (
-                  <p className="tq-scope-note">此题尚未绑定到所选课程</p>
-                ) : null}
               </div>
-              <div className="tq-actions">
+              <div className="shrink-0">
                 <QuestionActions compact questionId={question.id} />
               </div>
             </div>
-            <footer className="tq-footer">
-              <div className="tq-provenance">
-                <span>{question.questionCategoryName ?? "待补课程分类"}</span>
-                <span>创建者：{question.creator.displayName ?? "未设置"}</span>
-                {question.assignmentReferenceCount > 0 ? (
-                  <span className="tq-reference">
-                    <Link2 aria-hidden="true" />
-                    已被 {question.assignmentReferenceCount} 份作业引用
+
+            {/* 第 2 层：流畅双行题干摘要（与题型左对齐） */}
+            {stem ? (
+              <p
+                className={`line-clamp-2 text-[13px] leading-relaxed text-slate-600 ${
+                  selectable ? "pl-6" : ""
+                }`}
+              >
+                {stem}
+              </p>
+            ) : null}
+
+            {review.length > 0 ? (
+              <p
+                className={`rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-1.5 text-xs text-amber-800 ${
+                  selectable ? "ml-6" : ""
+                }`}
+              >
+                待核对题干 · {review.join("；")}
+              </p>
+            ) : null}
+
+            {/* 第 3 层：底部分割微线 + 左侧核心徽章 + 右侧克制元信息 */}
+            <div
+              className={`flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-100 pt-2.5 ${
+                selectable ? "ml-6" : ""
+              }`}
+            >
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center rounded-md border border-slate-200 bg-white px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-600">
+                  {objectiveText(question)}
+                </span>
+                {(question.courseObjectives?.length === 0 ||
+                  (question.courseObjectives === undefined &&
+                    !question.defaultObjectiveKind)) && (
+                  <QuestionObjectiveRetry
+                    questionId={question.id}
+                    courseId={
+                      question.courseObjectives?.length === 0 ? courseId : null
+                    }
+                  />
+                )}
+                {question.origin !== "MANUAL" ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-700">
+                    <Sparkles aria-hidden="true" className="size-3" />
+                    {QUESTION_ORIGIN_LABELS[question.origin]}
+                  </span>
+                ) : null}
+                {concepts.slice(0, 2).map((point) => (
+                  <span
+                    className="inline-flex items-center rounded-md border border-slate-200/80 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600"
+                    key={point.id}
+                  >
+                    {point.code} · {point.name}
+                  </span>
+                ))}
+                {visibleTags.map((tag) => (
+                  <span
+                    className="inline-flex items-center rounded-md border border-slate-100 bg-slate-50 px-1.5 py-0.5 text-[11.5px] text-slate-500"
+                    key={tag}
+                  >
+                    #{tag}
+                  </span>
+                ))}
+                {extraTagCount > 0 ? (
+                  <span className="text-[11px] text-slate-400">
+                    +{extraTagCount}
+                  </span>
+                ) : null}
+                {question.courseGraphConcepts &&
+                question.courseGraphConcepts.length === 0 ? (
+                  <span className="text-[11px] text-amber-700">
+                    未绑定课程知识点
                   </span>
                 ) : null}
               </div>
-              <Link className="tq-detail" href={href}>
-                详情与管理
-                <ArrowUpRight aria-hidden="true" />
-              </Link>
-            </footer>
+
+              <div className="flex items-center gap-2.5 text-[11.5px] text-slate-400 tabular-nums">
+                <span className="inline-flex items-center gap-1.5">
+                  <span
+                    aria-hidden="true"
+                    className={`size-1.5 rounded-full ${
+                      question.status === "ACTIVE"
+                        ? "bg-emerald-500"
+                        : question.status === "DRAFT"
+                          ? "bg-amber-500"
+                          : "bg-slate-400"
+                    }`}
+                  />
+                  {question.status === "ACTIVE"
+                    ? "使用中"
+                    : question.status === "DRAFT"
+                      ? "草稿"
+                      : "已归档"}
+                </span>
+                <span aria-hidden="true" className="size-0.5 rounded-full bg-slate-300" />
+                <span>{question.questionCategoryName ?? "未关联课程"}</span>
+                <span aria-hidden="true" className="size-0.5 rounded-full bg-slate-300" />
+                <span>引用 {question.assignmentReferenceCount} 次</span>
+              </div>
+            </div>
           </ClickableCard>
         );
       })}

@@ -418,26 +418,13 @@ export function TeacherClassroomList({
                       className="bg-card relative flex h-full flex-col overflow-hidden rounded-xl border border-slate-200 p-4 transition-colors hover:border-sky-300"
                       key={classroom.id}
                     >
-                      <span
-                        aria-hidden="true"
-                        className={`absolute inset-x-0 top-0 h-[2.5px] ${
-                          effectivelyActive
-                            ? "bg-sky-600/80"
-                            : classroom.status === "COMPLETED"
-                              ? "bg-emerald-600/70"
-                              : isCourseArchived
-                                ? "bg-amber-400/80"
-                                : "bg-slate-300"
-                        }`}
-                      />
-
                       <div className="flex items-start justify-between gap-2.5">
                         <Link
-                          className="min-w-0 flex-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
+                          className="min-w-0 flex-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
                           href={`/teacher/classrooms/${classroom.id}`}
                           prefetch={true}
                         >
-                          <h3 className="truncate font-semibold text-slate-900 hover:text-sky-700">
+                          <h3 className="truncate font-bold text-slate-900 transition-colors hover:text-slate-700">
                             {classroom.name}
                           </h3>
                           <p className="text-muted-foreground mt-1 line-clamp-2 min-h-[2.5rem] text-xs leading-5">
@@ -462,12 +449,12 @@ export function TeacherClassroomList({
                                 `/teacher/courses/${classroom.course.id}`,
                                 { type: "classrooms" },
                               )}
-                              className="inline-flex max-w-full min-w-0 items-center gap-1.5 font-medium text-sky-800 transition-colors hover:text-sky-950 hover:underline"
+                              className="inline-flex max-w-full min-w-0 items-center gap-1.5 font-medium text-slate-700 transition-colors hover:text-slate-950 hover:underline"
                               title={`进入课程：${classroom.course.name}`}
                             >
                               <BookOpen
                                 aria-hidden="true"
-                                className="size-3.5 shrink-0 text-sky-700"
+                                className="size-3.5 shrink-0 text-slate-500"
                               />
                               <span className="truncate">
                                 {classroom.course.name}
@@ -536,14 +523,14 @@ export function TeacherClassroomList({
                           <Link
                             href={`/teacher/classrooms/${classroom.id}`}
                             prefetch={true}
-                            className="inline-flex items-center gap-1 rounded-md border border-sky-200/90 bg-sky-50/70 px-2.5 py-1 font-medium text-sky-800 transition-colors hover:border-sky-300 hover:bg-sky-100/80"
+                            className="tt-btn inline-flex h-8 items-center gap-1 rounded-lg px-3 text-xs font-semibold"
                           >
                             进入班级
                             <ArrowRight aria-hidden="true" className="size-3" />
                           </Link>
                           <Link
                             href={`/teacher/classrooms/${classroom.id}#classroom-roster`}
-                            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-slate-700 transition-colors hover:border-sky-300 hover:text-sky-800"
+                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
                           >
                             <Users aria-hidden="true" className="size-3" />
                             名单

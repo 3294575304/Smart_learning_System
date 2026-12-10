@@ -46,15 +46,11 @@ const STATUS_TONES: Record<AssignmentFilterStatus, StatusTone> = {
   EXPIRED: "warning",
 };
 
-const STATUS_ACCENTS: Record<StatusTone, string> = {
-  success: "bg-emerald-500/80",
-  info: "bg-sky-600/80",
-  warning: "bg-amber-500/80",
-  danger: "bg-rose-500/80",
-  neutral: "bg-slate-300",
-};
+const actionLinkClassName =
+  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900";
 
-const actionLinkClassName = "tt-btn-line shrink-0";
+const primaryActionLinkClassName =
+  "tt-btn inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold";
 
 export interface AssignmentListMetrics {
   expectedCount: number;
@@ -108,18 +104,14 @@ export function AssignmentListCard({
     <ClickableCard
       as="article"
       href={`/teacher/assignments/${assignment.id}`}
-      className="bg-card relative overflow-hidden rounded-xl border border-slate-200 p-4 pl-5 transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md"
+      className="bg-card relative overflow-hidden rounded-[14px] border border-slate-200/90 px-5 py-4 transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-[0_10px_24px_-14px_rgb(15_23_42/0.12)]"
     >
-      <span
-        aria-hidden="true"
-        className={`absolute inset-y-0 left-0 w-[3px] ${STATUS_ACCENTS[displayTone]}`}
-      />
-      <div className="flex flex-wrap items-start justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0 flex-1 basis-64">
           <h2 className="flex min-w-0 flex-wrap items-center gap-2 font-semibold">
             <Link
               prefetch={false}
-              className="max-w-full min-w-0 [overflow-wrap:anywhere] text-slate-900 hover:text-sky-700 hover:underline"
+              className="max-w-full min-w-0 [overflow-wrap:anywhere] text-[15px] font-bold text-slate-900 transition-colors hover:text-slate-700"
               href={`/teacher/assignments/${assignment.id}`}
             >
               {assignment.title}
@@ -128,7 +120,7 @@ export function AssignmentListCard({
               category={assignment.category ?? "PRACTICE"}
             />
             {batchSize > 1 ? (
-              <span className="rounded-md bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-800 ring-1 ring-sky-200 ring-inset">
+              <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700 ring-1 ring-slate-200 ring-inset">
                 同批 {batchSize} 个班级
               </span>
             ) : null}
@@ -185,7 +177,7 @@ export function AssignmentListCard({
                       成绩已公布
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 rounded border border-sky-200 bg-sky-50 px-2 py-0.5 font-medium text-sky-800 tabular-nums">
+                    <span className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-100 px-2 py-0.5 font-medium text-slate-700 tabular-nums">
                       {metrics.publishedCount > 0
                         ? `已公布 ${metrics.publishedCount}/${metrics.submittedCount}`
                         : "已批改 · 待公布"}
@@ -248,27 +240,27 @@ export function AssignmentListCard({
             <>
               <Link
                 prefetch={false}
-                aria-label={
-                  assignment.status === "REVOKED" ? "查看提交" : "批改提交"
-                }
-                className={actionLinkClassName}
-                href={`/teacher/assignments/${assignment.id}/submissions`}
-                title="批改提交"
-              >
-                <ClipboardCheck aria-hidden="true" className="size-4" />
-                <span>
-                  {assignment.status === "REVOKED" ? "提交记录" : "批改"}
-                </span>
-              </Link>
-              <Link
-                prefetch={false}
                 aria-label="成绩统计"
                 className={actionLinkClassName}
                 href={`/teacher/assignments/${assignment.id}/results`}
                 title="成绩统计"
               >
-                <BarChart3 aria-hidden="true" className="size-4" />
+                <BarChart3 aria-hidden="true" className="size-3.5" />
                 <span>成绩</span>
+              </Link>
+              <Link
+                prefetch={false}
+                aria-label={
+                  assignment.status === "REVOKED" ? "查看提交" : "批改提交"
+                }
+                className={primaryActionLinkClassName}
+                href={`/teacher/assignments/${assignment.id}/submissions`}
+                title="批改提交"
+              >
+                <ClipboardCheck aria-hidden="true" className="size-3.5" />
+                <span>
+                  {assignment.status === "REVOKED" ? "提交记录" : "批改"}
+                </span>
               </Link>
             </>
           ) : null}

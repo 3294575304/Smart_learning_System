@@ -135,6 +135,17 @@ export function LoginForm({
           return;
         }
 
+        if (result.data.redirectTo.startsWith("/teacher")) {
+          try {
+            window.sessionStorage.setItem(
+              "sl_teacher_login_entrance_pending",
+              "1",
+            );
+          } catch {
+            // Ignore storage access errors.
+          }
+        }
+
         router.push(result.data.redirectTo);
         router.refresh();
       } catch {

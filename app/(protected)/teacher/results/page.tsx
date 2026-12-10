@@ -1,5 +1,5 @@
 import { Role } from "@prisma/client";
-import { BookOpenCheck } from "lucide-react";
+import { BookOpenCheck, Sparkles } from "lucide-react";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -133,6 +133,8 @@ export default async function TeacherResultsPage({ searchParams }: Props) {
               <TeacherResultsContent
                 teacherId={teacher.id}
                 courseId={selectedCourse.id}
+                courseName={selectedCourse.name}
+                classroomCount={classrooms.length}
                 query={query}
                 now={now}
               />
@@ -164,11 +166,15 @@ export default async function TeacherResultsPage({ searchParams }: Props) {
 async function TeacherResultsContent({
   teacherId,
   courseId,
+  courseName,
+  classroomCount,
   query,
   now,
 }: {
   teacherId: string;
   courseId: string;
+  courseName: string;
+  classroomCount: number;
   query: TeacherResultsOverviewQuery;
   now: Date;
 }) {
@@ -180,11 +186,89 @@ async function TeacherResultsContent({
     }),
   ]);
 
+  const assignmentCount = recentResults.items.length;
+
   return (
-    <TeacherCourseAnalyticsView
-      data={analytics}
-      classroomId={query.classroomId}
-      recentAssignments={recentResults.items}
-    />
+    <div className="tt-split-b">
+      <div className="tt-split-b-main">
+        <TeacherCourseAnalyticsView
+          data={analytics}
+          classroomId={query.classroomId}
+          recentAssignments={recentResults.items}
+        />
+      </div>
+
+      <aside aria-label="学情诊断与快捷操作" className="tt-split-b-side">
+        <div className="tt-side-card">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-[13.5px] font-bold text-slate-900">
+              当前分析范围
+            </h2>
+            <span className="max-w-[130px] truncate text-[11.5px] text-slate-400">
+              {courseName}
+            </span>
+          </div>
+          <div className="tt-side-kpi-grid">
+            <div className="tt-side-kpi">
+              <div className="tt-side-kpi-num">{classroomCount}</div>
+              <div className="tt-side-kpi-lbl">可选教学班</div>
+            </div>
+            <div className="tt-side-kpi">
+              <div className="tt-side-kpi-num">{assignmentCount}</div>
+              <div className="tt-side-kpi-lbl">近期统计作业</div>
+            </div>
+          </div>
+        </div>
+
+        <div className="tt-side-card">
+          <h2 className="text-[13px] font-bold text-slate-900">
+            教学跟进快捷入口
+          </h2>
+          <div className="tt-side-list">
+            <Link
+              className="tt-side-list-item"
+              href={`/teacher/questions/ai?courseId=${encodeURIComponent(courseId)}`}
+            >
+              <span>针对薄弱知识点 AI 出题</span>
+              <span className="font-semibold text-slate-900">出题 →</span>
+            </Link>
+            <Link
+              className="tt-side-list-item"
+              href={`/teacher/assignments?view=STUDENTS&courseId=${encodeURIComponent(courseId)}`}
+            >
+              <span>按学生核对作业提交明细</span>
+              <span className="font-semibold text-slate-900">查看 →</span>
+            </Link>
+            <Link
+              className="tt-side-list-item"
+              href={`/teacher/courses/${courseId}`}
+            >
+              <span>返回课程建设与考核方案</span>
+              <span className="font-semibold text-slate-900">前往 →</span>
+            </Link>
+          </div>
+        </div>
+
+        <div className="tt-side-obsidian">
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-violet-300">
+            <Sparkles aria-hidden="true" className="size-3.5" />
+            AI 学情与质量报告
+          </span>
+          <div className="text-[14.5px] font-bold leading-snug text-white">
+            一键生成课程教学质量报告
+          </div>
+          <p className="text-xs leading-relaxed text-slate-300">
+            结合课程目标权重与成绩台账，自动完成异常校验、达成度分析与 Word
+            报告导出。
+          </p>
+          <Link
+            className="tt-side-obsidian-btn mt-1"
+            href="/teacher/quality-reports/standalone"
+          >
+            立即生成报告 →
+          </Link>
+        </div>
+      </aside>
+    </div>
   );
 }

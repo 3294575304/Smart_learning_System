@@ -207,7 +207,7 @@ export function QuestionFilters({
               </button>
             ) : null}
             <button
-              className="shrink-0 text-xs font-medium text-sky-700 hover:text-sky-900"
+              className="shrink-0 rounded-md px-2 py-0.5 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-200/70 hover:text-slate-900"
               type="submit"
             >
               搜索

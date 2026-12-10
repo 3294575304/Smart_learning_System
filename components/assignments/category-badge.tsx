@@ -8,17 +8,17 @@ import {
 const presentation = {
   PRACTICE: {
     icon: PencilLine,
-    style: "border-violet-200 bg-violet-50 text-violet-800",
+    style: "border-violet-200/80 bg-violet-50 text-violet-700",
     target: "平时表现",
   },
   COURSE_ASSIGNMENT: {
     icon: ClipboardList,
-    style: "border-sky-200 bg-sky-50 text-sky-800",
+    style: "border-slate-200 bg-slate-100 text-slate-900",
     target: "课程作业",
   },
   COURSE_EXPERIMENT: {
     icon: FlaskConical,
-    style: "border-teal-200 bg-teal-50 text-teal-800",
+    style: "border-slate-200 bg-slate-100 text-slate-800",
     target: "课程实验",
   },
 };

@@ -29,45 +29,51 @@
 }
 [data-shell-role="TEACHER"] .tc-course-filters {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: 10px 12px;
-  padding: 0 16px 14px;
+  padding: 10px 14px;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--card);
   box-shadow: var(--shadow-card);
 }
 [data-shell-role="TEACHER"] .tc-course-filters .tt-tabs {
-  flex-basis: 100%;
-  padding: 0;
-  gap: 24px;
+  flex: none;
+  padding: 3px;
+  gap: 2px;
   border: 0;
-  border-bottom: 1px solid var(--border);
-  border-radius: 0;
-  background: transparent;
+  border-radius: 8px;
+  background: #f1f5f9;
 }
 [data-shell-role="TEACHER"] .tc-course-filters .tt-tab {
-  min-height: 48px;
-  margin-bottom: -1px;
-  padding: 12px 0;
+  min-height: 28px;
+  margin-bottom: 0;
+  padding: 4px 11px;
   border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
+  border-radius: 6px;
   background: transparent;
   color: var(--muted-foreground);
+  font-size: 12.5px;
 }
 [data-shell-role="TEACHER"] .tc-course-filters .tt-tab[aria-selected="true"] {
-  border-bottom-color: #0f172a;
   color: #0f172a;
   font-weight: 600;
-  background: transparent;
-  box-shadow: none;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.08);
 }
 [data-shell-role="TEACHER"] .tc-course-filters .tt-search {
-  flex: 1 1 20rem;
+  flex: 1 1 16rem;
+  min-height: 34px;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+[data-shell-role="TEACHER"] .tc-course-filters .tt-search:focus-within {
+  background: #ffffff;
 }
 [data-shell-role="TEACHER"] .tc-course-filters > select {
-  flex: 0 1 12rem;
+  flex: 0 1 11rem;
   min-width: 0;
 }
 [data-shell-role="TEACHER"] .tc-course-library > .tt-hint {
@@ -263,10 +269,10 @@
   [role="tabpanel"]
   a
   > span:first-child {
-  border: 1px solid #d6eaf8;
+  border: 1px solid #e2e8f0;
   border-radius: 8px;
-  background: #edf6fc;
-  color: var(--brand);
+  background: #f8fafc;
+  color: #0f172a;
 }
 [data-shell-role="TEACHER"] .tc-foundation-grid {
   display: grid;

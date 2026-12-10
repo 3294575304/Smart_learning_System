@@ -19,6 +19,12 @@
   --ink-muted: #94a3b8;
   --muted: #f1f5f9;
   --muted-foreground: #64748b;
+  --secondary: #f1f5f9;
+  --secondary-foreground: #0f172a;
+  --accent: #f1f5f9;
+  --accent-foreground: #0f172a;
+  --brand-soft: #eff6ff;
+  --ring: #94a3b8;
   --progress-track: #e5e9f0;
   --shadow-card:
     0 1px 2px rgb(15 23 42 / 0.04), 0 6px 20px -8px rgb(15 23 42 / 0.07);
@@ -127,10 +133,11 @@
 }
 #dashboard-main[data-workspace-theme="staff"]
   :where(article.bg-card, li.bg-card, .tt-course-card):hover {
-  transform: translateY(-1px);
+  transform: translateY(-2px);
+  border-color: #cbd5e1;
   box-shadow:
-    0 4px 12px rgb(3 105 161 / 0.07),
-    0 14px 28px -16px rgb(15 37 55 / 0.12);
+    0 4px 14px rgb(15 23 42 / 0.05),
+    0 16px 30px -16px rgb(15 23 42 / 0.13);
 }
 @media (prefers-reduced-motion: reduce) {
   #dashboard-main[data-workspace-theme="staff"]
@@ -466,13 +473,13 @@
   place-items: center;
   width: 38px;
   height: 38px;
-  border: 1px solid #cfe8f8;
+  border: 1px solid #dbeafe;
   border-radius: 8px;
-  background: #edf6fc;
+  background: #eff6ff;
   color: var(--brand);
 }
 
-/* 温润浅蓝空态舞台。 */
+/* 洁净空态舞台。 */
 [data-workspace-theme="staff"] .tt-empty-card {
   border-style: solid;
   border-color: var(--border);
@@ -483,10 +490,10 @@
 [data-workspace-theme="staff"] .tt-empty-halo {
   width: 46px;
   height: 46px;
-  border: 1px solid #cfe8f8;
+  border: 1px solid #e2e8f0;
   border-radius: 10px;
-  background: #edf6fc;
-  color: var(--brand);
+  background: #f8fafc;
+  color: #0f172a;
 }
 
 /* 柔和紫哑光 AI 入口按钮，与 AI 出题页形成呼应。 */
@@ -524,18 +531,15 @@
   box-shadow: none;
 }
 
-/* 课程建设轻量小消息框与右下角完成引导浮窗（浮层保留 8px 适度圆角区分层级）。 */
+/* 课程建设轻量小消息框与右下角完成引导浮窗（纯白发丝边框 + 中性弥散阴影）。 */
 [data-workspace-theme="staff"] .tt-guide-popover {
   position: relative;
-  border: 1px solid #d5e4f0;
-  border-radius: 8px;
-  background:
-    radial-gradient(circle at 94% 8%, rgb(14 165 233 / 0.09), transparent 46%),
-    radial-gradient(circle at 8% 96%, rgb(16 185 129 / 0.05), transparent 42%),
-    var(--card);
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #ffffff;
   box-shadow:
-    0 14px 34px -14px rgb(15 37 55 / 0.15),
-    0 2px 6px rgb(15 37 55 / 0.04);
+    0 14px 34px -14px rgb(15 23 42 / 0.16),
+    0 2px 6px rgb(15 23 42 / 0.04);
 }
 [data-workspace-theme="staff"] .tt-guide-popover::after {
   content: "";
@@ -544,21 +548,18 @@
   bottom: -6px;
   width: 10px;
   height: 10px;
-  background: var(--card);
-  border-right: 1px solid #d5e4f0;
-  border-bottom: 1px solid #d5e4f0;
+  background: #ffffff;
+  border-right: 1px solid #e2e8f0;
+  border-bottom: 1px solid #e2e8f0;
   transform: rotate(45deg);
 }
 [data-workspace-theme="staff"] .tt-guide-toast {
-  border: 1px solid #d5e4f0;
-  border-radius: 8px;
-  background:
-    radial-gradient(circle at 95% 6%, rgb(16 185 129 / 0.1), transparent 48%),
-    radial-gradient(circle at 12% 96%, rgb(14 165 233 / 0.06), transparent 44%),
-    var(--card);
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #ffffff;
   box-shadow:
-    0 18px 42px -16px rgb(15 37 55 / 0.18),
-    0 3px 10px rgb(15 37 55 / 0.05);
+    0 18px 42px -16px rgb(15 23 42 / 0.18),
+    0 3px 10px rgb(15 23 42 / 0.05);
 }
 
 /* 空课程全尺寸单页引导主画布与当前推荐聚焦卡片。 */
@@ -614,7 +615,7 @@
 [data-workspace-theme="staff"] .tt-seg-tab[aria-pressed="true"] {
   background: var(--card);
   color: var(--brand);
-  box-shadow: 0 1px 2px rgb(15 37 55 / 0.08);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.08);
 }
 
 @media (hover: hover) {
@@ -821,6 +822,197 @@
 }
 [data-workspace-theme="staff"] [role="dialog"] {
   animation: slRouteFade 180ms ease-out;
+}
+
+/* ==========================================================================
+   方案 B · 全站曜石黑主行动按钮统一 + 双栏工作台（右侧 Sticky 概览锚定栏）
+   ========================================================================== */
+[data-workspace-theme="staff"]
+  :is(button, a):is(
+    .tt-btn,
+    .tt-btn-cta,
+    .bg-primary,
+    .bg-sky-600,
+    .bg-sky-700
+  ),
+#dashboard-main[data-workspace-theme="staff"]
+  :is(button, a):is(
+    .tt-btn,
+    .tt-btn-cta,
+    .bg-primary,
+    .bg-sky-600,
+    .bg-sky-700
+  ) {
+  background-image: none;
+  background-color: #0f172a;
+  border-color: #0f172a;
+  color: #ffffff;
+}
+[data-workspace-theme="staff"]
+  :is(button, a):is(
+    .tt-btn,
+    .tt-btn-cta,
+    .bg-primary,
+    .bg-sky-600,
+    .bg-sky-700
+  ):hover:not(:disabled),
+#dashboard-main[data-workspace-theme="staff"]
+  :is(button, a):is(
+    .tt-btn,
+    .tt-btn-cta,
+    .bg-primary,
+    .bg-sky-600,
+    .bg-sky-700
+  ):hover:not(:disabled) {
+  background-color: #1e293b;
+  border-color: #1e293b;
+  color: #ffffff;
+}
+[data-workspace-theme="staff"]
+  :is(button, a):is(
+    .tt-btn,
+    .tt-btn-cta,
+    .bg-primary,
+    .bg-sky-600,
+    .bg-sky-700
+  ):active:not(:disabled),
+#dashboard-main[data-workspace-theme="staff"]
+  :is(button, a):is(
+    .tt-btn,
+    .tt-btn-cta,
+    .bg-primary,
+    .bg-sky-600,
+    .bg-sky-700
+  ):active:not(:disabled) {
+  background-color: #020617;
+  border-color: #020617;
+  color: #ffffff;
+}
+
+/* 方案 B 双栏工作台：通栏筛选下方，左主区 + 右侧 316px Sticky 概览栏严格顶部齐平 */
+[data-workspace-theme="staff"] .tt-split-b {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 316px;
+  gap: 20px;
+  align-items: start;
+}
+[data-workspace-theme="staff"] .tt-split-b-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+[data-workspace-theme="staff"] .tt-split-b-side {
+  position: sticky;
+  top: 84px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+[data-workspace-theme="staff"] .tt-side-card {
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px 18px;
+  box-shadow: var(--shadow-card);
+}
+[data-workspace-theme="staff"] .tt-side-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+[data-workspace-theme="staff"] .tt-side-kpi {
+  background: #f8fafc;
+  border: 1px solid #eef2f6;
+  border-radius: 10px;
+  padding: 10px 12px;
+  transition: border-color 150ms var(--ease-expo);
+}
+[data-workspace-theme="staff"] .tt-side-kpi:hover {
+  border-color: #cbd5e1;
+}
+[data-workspace-theme="staff"] .tt-side-kpi-num {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #0f172a;
+  font-variant-numeric: tabular-nums;
+}
+[data-workspace-theme="staff"] .tt-side-kpi-lbl {
+  font-size: 11.5px;
+  color: #64748b;
+  margin-top: 3px;
+}
+[data-workspace-theme="staff"] .tt-side-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+[data-workspace-theme="staff"] .tt-side-list-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: #f8fafc;
+  border: 1px solid #eef2f6;
+  font-size: 12.5px;
+  color: #334155;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
+}
+[data-workspace-theme="staff"] .tt-side-list-item:hover {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+[data-workspace-theme="staff"] .tt-side-obsidian {
+  background:
+    radial-gradient(circle at 100% 0%, rgb(91 70 232 / 0.28), transparent 56%),
+    linear-gradient(145deg, #0f172a 0%, #172033 100%);
+  color: #ffffff;
+  border-radius: 14px;
+  padding: 18px;
+  border: 1px solid rgb(255 255 255 / 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  box-shadow: 0 12px 26px -14px rgb(15 23 42 / 0.35);
+}
+[data-workspace-theme="staff"] .tt-side-obsidian-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 12.5px;
+  font-weight: 700;
+  transition:
+    background-color 150ms ease,
+    transform 160ms var(--ease-expo);
+}
+[data-workspace-theme="staff"] .tt-side-obsidian-btn:hover {
+  background: #f1f5f9;
+  transform: translateY(-1px);
+}
+
+@media (max-width: 1120px) {
+  [data-workspace-theme="staff"] .tt-split-b {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  [data-workspace-theme="staff"] .tt-split-b-side {
+    position: static;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

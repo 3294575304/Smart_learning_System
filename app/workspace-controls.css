@@ -1,8 +1,8 @@
 /* 各角色工作区共用控件：主操作蓝色，次操作白底，危险操作保留红色。 */
 :is([data-workspace-theme="staff"], [data-shell-role="STUDENT"]) {
-  --progress-track: #dfe6e9;
-  --destructive: #a83239;
-  --tt-ink-3: #63798a;
+  --progress-track: #e2e8f0;
+  --destructive: #be123c;
+  --tt-ink-3: #64748b;
 }
 :is([data-workspace-theme="staff"], [data-shell-role="STUDENT"])
   :where(button, a, input, select, textarea):focus-visible {
@@ -89,10 +89,10 @@
     appearance: base-select;
     min-height: 36px;
     background-image: none;
-    border: 1px solid #dfe6e9;
-    border-radius: 6px;
+    border: 1px solid var(--input, #d7dee8);
+    border-radius: 8px;
     padding: 7px 10px;
-    color: #3f5768;
+    color: var(--ink-body, #334155);
     font-size: 13px;
     box-shadow: none;
   }
@@ -111,11 +111,11 @@
     overflow: auto;
     margin-block: 6px;
     padding: 5px;
-    border: 1px solid #dfe6e9;
-    border-radius: 8px;
+    border: 1px solid var(--border, #e5e9f0);
+    border-radius: 10px;
     background: #fff;
-    color: #3f5768;
-    box-shadow: 0 8px 24px rgb(21 45 62 / 12%);
+    color: var(--ink-body, #334155);
+    box-shadow: 0 8px 24px rgb(15 23 42 / 10%);
   }
   :is([data-workspace-theme="staff"], [data-shell-role="STUDENT"])
     select:not([multiple]):not([size])
@@ -136,7 +136,7 @@
     overflow-wrap: normal;
     word-break: keep-all;
     font-size: 13px;
-    color: #3f5768;
+    color: var(--ink-body, #334155);
   }
   :is([data-workspace-theme="staff"], [data-shell-role="STUDENT"])
     select:not([multiple]):not([size])
@@ -182,7 +182,7 @@
       [data-workspace-role="STUDENT"]
     )
     select:not([multiple]):not([size])::picker-icon {
-    color: #63798a;
+    color: var(--ink-soft, #64748b);
   }
   :is([data-workspace-theme="staff"], [data-shell-role="STUDENT"])
     select:not([multiple]):not([size]):is(:open, :focus-visible),
@@ -192,7 +192,7 @@
     )
     select:not([multiple]):not([size]):is(:open, :focus-visible) {
     border-color: var(--brand);
-    outline: 2px solid rgb(50 143 150 / 25%);
+    outline: 2px solid rgb(3 105 161 / 16%);
     outline-offset: 2px;
     box-shadow: none;
   }
@@ -272,8 +272,8 @@
       [data-workspace-role="STUDENT"]
     )
     select:not([multiple]):not([size]):disabled {
-    background-color: #f3f6f7;
-    color: #84919b;
+    background-color: #f1f5f9;
+    color: #94a3b8;
     cursor: not-allowed;
     opacity: 0.65;
   }

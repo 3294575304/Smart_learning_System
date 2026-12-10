@@ -17,41 +17,41 @@
 
   /* --- sky：品牌色族，复用工作台品牌蓝 --- */
 
-  /* --- emerald：成功/达标 --- */
-  --color-emerald-50: #e7f4ed;
-  --color-emerald-100: #d6ede2;
-  --color-emerald-200: #b6ddc8;
-  --color-emerald-300: #8ac9ac;
-  --color-emerald-400: #5fb48d;
-  --color-emerald-500: #2c7a5b;
-  --color-emerald-600: #266c50;
-  --color-emerald-700: #215d45;
-  --color-emerald-800: #1c4e3a;
-  --color-emerald-900: #164030;
+  /* --- emerald：清澈成功/达标色（适配冷中性净白画布） --- */
+  --color-emerald-50: #ecfdf5;
+  --color-emerald-100: #d1fae5;
+  --color-emerald-200: #a7f3d0;
+  --color-emerald-300: #6ee7b7;
+  --color-emerald-400: #34d399;
+  --color-emerald-500: #10b981;
+  --color-emerald-600: #059669;
+  --color-emerald-700: #047857;
+  --color-emerald-800: #065f46;
+  --color-emerald-900: #064e3b;
 
-  /* --- amber：提醒/待处理，压暖以贴合墨蓝 --- */
-  --color-amber-50: #fbf1de;
-  --color-amber-100: #f7e7c6;
-  --color-amber-200: #efd49b;
-  --color-amber-300: #e3bc6c;
-  --color-amber-400: #d2a24a;
-  --color-amber-500: #b5862b;
-  --color-amber-600: #9a6b1e;
-  --color-amber-700: #855a18;
-  --color-amber-800: #6f4a15;
-  --color-amber-900: #5b3c12;
+  /* --- amber：清爽提醒/待处理色 --- */
+  --color-amber-50: #fffbeb;
+  --color-amber-100: #fef3c7;
+  --color-amber-200: #fde68a;
+  --color-amber-300: #fcd34d;
+  --color-amber-400: #fbbf24;
+  --color-amber-500: #f59e0b;
+  --color-amber-600: #d97706;
+  --color-amber-700: #b45309;
+  --color-amber-800: #92400e;
+  --color-amber-900: #78350f;
 
-  /* --- rose：错误/不通过 --- */
-  --color-rose-50: #fbeaea;
-  --color-rose-100: #f7dcdc;
-  --color-rose-200: #efc0c1;
-  --color-rose-300: #e39a9c;
-  --color-rose-400: #d2717a;
-  --color-rose-500: #bd3b43;
-  --color-rose-600: #a83239;
-  --color-rose-700: #8e2a31;
-  --color-rose-800: #742329;
-  --color-rose-900: #5d1d22;
+  /* --- rose：清晰错误/不通过色 --- */
+  --color-rose-50: #fff1f2;
+  --color-rose-100: #ffe4e6;
+  --color-rose-200: #fecdd3;
+  --color-rose-300: #fda4af;
+  --color-rose-400: #fb7185;
+  --color-rose-500: #f43f5e;
+  --color-rose-600: #e11d48;
+  --color-rose-700: #be123c;
+  --color-rose-800: #9f1239;
+  --color-rose-900: #881337;
 
   /* --- slate / gray：正文层级，统一到墨蓝灰 --- */
 }
@@ -320,7 +320,7 @@
         [type="file"]
       ):not([type="color"]):not([type="submit"]):not([type="button"])
   )::placeholder {
-  color: #a9bac6;
+  color: #94a3b8;
 }
 
 [data-workspace-theme="staff"]
@@ -330,7 +330,7 @@
       ):not([type="color"]):not([type="submit"]):not([type="button"])
   ):focus {
   border-color: var(--tt-brand);
-  outline: 2px solid rgb(50 143 150 / 20%);
+  outline: 2px solid rgb(3 105 161 / 16%);
   outline-offset: 1px;
 }
 
@@ -386,7 +386,7 @@
 [data-workspace-theme="staff"] .tt-tab[aria-current="page"] {
   background-color: #fff;
   color: var(--tt-brand-ink);
-  box-shadow: 0 1px 2px rgb(21 45 62 / 8%);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.08);
 }
 
 [data-workspace-theme="staff"] .tt-tab:focus-visible {
@@ -417,7 +417,7 @@
 
 [data-workspace-theme="staff"] .tt-search:focus-within {
   border-color: var(--tt-brand);
-  outline: 2px solid rgb(50 143 150 / 20%);
+  outline: 2px solid rgb(3 105 161 / 16%);
   outline-offset: 1px;
 }
 

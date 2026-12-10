@@ -118,10 +118,10 @@ export function DraftManagementMenu({
         <summary
           ref={trigger}
           aria-label={`更多操作：${title}`}
-          className="flex h-10 cursor-pointer list-none items-center gap-1 rounded-xl border px-3 text-sm text-slate-700 hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-sky-700 [&::-webkit-details-marker]:hidden"
+          title="更多操作"
+          className="inline-flex size-8 cursor-pointer list-none items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-slate-900 [&::-webkit-details-marker]:hidden"
         >
           <Ellipsis aria-hidden="true" className="size-4" />
-          更多
         </summary>
         <div className="absolute end-0 top-full z-10 mt-1 w-32 rounded-xl border bg-white p-1 shadow-md">
           <button

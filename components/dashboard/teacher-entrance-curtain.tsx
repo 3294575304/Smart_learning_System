@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-const STORAGE_KEY = "sl_teacher_entrance_v1";
+const PENDING_LOGIN_KEY = "sl_teacher_login_entrance_pending";
 
 export function TeacherEntranceCurtain({
   platformName,
@@ -16,8 +16,8 @@ export function TeacherEntranceCurtain({
   useEffect(() => {
     try {
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-      if (window.sessionStorage.getItem(STORAGE_KEY) === "1") return;
-      window.sessionStorage.setItem(STORAGE_KEY, "1");
+      if (window.sessionStorage.getItem(PENDING_LOGIN_KEY) !== "1") return;
+      window.sessionStorage.removeItem(PENDING_LOGIN_KEY);
     } catch {
       return;
     }

@@ -316,21 +316,40 @@ export function ExamListBrowser({
           </ul>
         </section>
       )}
-      <section className="space-y-3" aria-labelledby="exam-results">
-        {showFilters ? (
-          <div className="flex items-baseline justify-between gap-3">
-            <h2 id="exam-results" className="font-semibold text-slate-950">
-              考试场次
-            </h2>
-            <p className="text-sm text-slate-600 tabular-nums">
-              共 {exams.length} 场
-            </p>
-          </div>
-        ) : (
-          <h2 id="exam-results" className="sr-only">
-            考试场次
-          </h2>
-        )}
+      {(() => {
+        const upcomingCount = exams.filter(
+          (exam) => examListStatus(exam, now) === "UPCOMING",
+        ).length;
+        const ongoingCount = exams.filter(
+          (exam) => examListStatus(exam, now) === "IN_PROGRESS",
+        ).length;
+        const endedCount = exams.filter(
+          (exam) => examListStatus(exam, now) === "ENDED",
+        ).length;
+
+        return (
+          <div className="tt-split-b">
+            <section
+              className="tt-split-b-main"
+              aria-labelledby="exam-results"
+            >
+              {showFilters ? (
+                <div className="flex items-baseline justify-between gap-3">
+                  <h2
+                    id="exam-results"
+                    className="font-semibold text-slate-950"
+                  >
+                    考试场次
+                  </h2>
+                  <p className="text-sm text-slate-600 tabular-nums">
+                    共 {exams.length} 场
+                  </p>
+                </div>
+              ) : (
+                <h2 id="exam-results" className="sr-only">
+                  考试场次
+                </h2>
+              )}
         {exams.length ? (
           <>
             <ul className="space-y-3">
@@ -342,12 +361,8 @@ export function ExamListBrowser({
                     as="li"
                     href={examHref}
                     key={exam.id}
-                    className="bg-card relative flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 p-4 pl-5 transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md"
+                    className="bg-card relative flex flex-wrap items-center justify-between gap-4 rounded-[14px] border border-slate-200/90 px-5 py-4 transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-[0_10px_24px_-14px_rgb(15_23_42/0.12)]"
                   >
-                    <span
-                      aria-hidden="true"
-                      className={`absolute inset-y-0 left-0 w-[3px] rounded-l-xl ${EXAM_STATUS_ACCENTS[state]}`}
-                    />
                     <div className="min-w-0 flex-1 basis-64 space-y-2">
                       <div className="flex flex-wrap items-center gap-2">
                         <h3 className="font-semibold [overflow-wrap:anywhere] text-slate-950">
@@ -522,7 +537,94 @@ export function ExamListBrowser({
             title="暂无考试场次"
           />
         )}
-      </section>
+            </section>
+
+            <aside aria-label="考务状态一览" className="tt-split-b-side">
+              <div className="tt-side-card">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-[13.5px] font-bold text-slate-900">
+                    考务状态一览
+                  </h2>
+                  <span className="text-[11.5px] text-slate-400">实时统计</span>
+                </div>
+                <div className="tt-side-kpi-grid">
+                  <div className="tt-side-kpi">
+                    <div className="tt-side-kpi-num">{exams.length}</div>
+                    <div className="tt-side-kpi-lbl">考试总场次</div>
+                  </div>
+                  <div className="tt-side-kpi">
+                    <div className="tt-side-kpi-num text-amber-700">
+                      {upcomingCount}
+                    </div>
+                    <div className="tt-side-kpi-lbl">即将开考</div>
+                  </div>
+                  <div className="tt-side-kpi">
+                    <div className="tt-side-kpi-num text-emerald-700">
+                      {ongoingCount}
+                    </div>
+                    <div className="tt-side-kpi-lbl">进行中</div>
+                  </div>
+                  <div className="tt-side-kpi">
+                    <div className="tt-side-kpi-num">{endedCount}</div>
+                    <div className="tt-side-kpi-lbl">已结束</div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="tt-side-card">
+                <h2 className="text-[13px] font-bold text-slate-900">
+                  考务快捷操作
+                </h2>
+                <div className="tt-side-list">
+                  <Link
+                    prefetch={false}
+                    className="tt-side-list-item"
+                    href={newExamHref}
+                  >
+                    <span>从题库组卷新建考试</span>
+                    <span className="font-semibold text-slate-900">前往 →</span>
+                  </Link>
+                  <Link
+                    prefetch={false}
+                    className="tt-side-list-item"
+                    href={importPaperHref}
+                  >
+                    <span>上传已有试卷自动解析</span>
+                    <span className="font-semibold text-slate-900">上传 →</span>
+                  </Link>
+                  <Link
+                    prefetch={false}
+                    className="tt-side-list-item"
+                    href="/teacher/exams/drafts"
+                  >
+                    <span>试卷草稿箱（{drafts.length} 份）</span>
+                    <span className="font-semibold text-slate-900">查看 →</span>
+                  </Link>
+                </div>
+              </div>
+
+              <div className="tt-side-obsidian">
+                <span className="text-[11px] font-semibold text-violet-300">
+                  ✦ 考前核查建议
+                </span>
+                <div className="text-[14.5px] font-bold leading-snug text-white">
+                  发布前核对考试时段与班级名单
+                </div>
+                <p className="text-xs leading-relaxed text-slate-300">
+                  确认试卷满分与及格线无误，开考后系统将自动完成客观题判分并汇总成绩分析。
+                </p>
+                <Link
+                  prefetch={false}
+                  className="tt-side-obsidian-btn mt-1"
+                  href={newExamHref}
+                >
+                  + 新建考试 →
+                </Link>
+              </div>
+            </aside>
+          </div>
+        );
+      })()}
     </section>
   );
 }
