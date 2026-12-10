@@ -679,6 +679,15 @@
 /* ==========================================================================
    教师端动效与 10% 曜石黑锚点体系（BiA / TFTL / Merci-Michel 融合）
    ========================================================================== */
+@keyframes slRouteFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 @keyframes slFadeSlide {
   from {
     opacity: 0;
@@ -686,7 +695,7 @@
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 
@@ -697,12 +706,16 @@
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 
+[data-workspace-theme="staff"] .sl-route-fade {
+  animation: slRouteFade 180ms ease-out;
+}
+
 [data-workspace-theme="staff"] .sl-fade-slide {
-  animation: slFadeSlide 220ms var(--ease-expo) both;
+  animation: slFadeSlide 220ms var(--ease-expo);
 }
 
 [data-workspace-theme="staff"] .sl-btn-ink {
@@ -807,7 +820,7 @@
   transform: translateY(-1px);
 }
 [data-workspace-theme="staff"] [role="dialog"] {
-  animation: slFadeSlide 220ms var(--ease-expo) both;
+  animation: slRouteFade 180ms ease-out;
 }
 
 @media (prefers-reduced-motion: reduce) {

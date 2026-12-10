@@ -410,16 +410,21 @@ export function CourseSetupChecklist({
                 open
                 className="group/construction mt-4"
               >
-                <summary className="inline-flex w-fit cursor-pointer list-none items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 [&::-webkit-details-marker]:hidden">
-                  <ChevronRight
-                    aria-hidden="true"
-                    className="size-3.5 transition-transform group-open/construction:rotate-90"
-                  />
-                  <span className="group-open/construction:hidden">
-                    展开 4 项建设步骤
+                <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 [&::-webkit-details-marker]:hidden">
+                  <span className="text-xs text-slate-500">
+                    基础准备清单（共 {progress.totalCount} 项 · 点击任意卡片进入对应工作区）
                   </span>
-                  <span className="hidden group-open/construction:inline">
-                    收起建设步骤
+                  <span className="tt-btn-line shrink-0">
+                    <span className="group-open/construction:hidden">
+                      展开 {progress.totalCount} 项建设步骤
+                    </span>
+                    <span className="hidden group-open/construction:inline">
+                      收起建设步骤
+                    </span>
+                    <ChevronRight
+                      aria-hidden="true"
+                      className="size-3.5 transition-transform group-open/construction:rotate-90"
+                    />
                   </span>
                 </summary>
                 <div className="mt-3 grid gap-2.5 md:grid-cols-2">
