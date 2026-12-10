@@ -6,8 +6,8 @@ import type {
 
 export const QUESTION_ORIGIN_LABELS: Record<QuestionOrigin, string> = {
   MANUAL: "常规入库",
-  AI_GENERATED: "由AI生成已审核",
-  AI_ASSISTED: "由AI生成已审核",
+  AI_GENERATED: "AI 生成 · 已审核",
+  AI_ASSISTED: "AI 生成 · 已审核",
 };
 
 export const QUESTION_TYPE_LABELS: Record<QuestionType, string> = {

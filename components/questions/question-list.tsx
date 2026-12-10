@@ -1,5 +1,15 @@
+import type { QuestionType } from "@prisma/client";
 import Link from "next/link";
 import { BookOpenCheck, SearchX, Sparkles } from "lucide-react";
+
+const QUESTION_TYPE_DOT_CLASS: Record<QuestionType, string> = {
+  SINGLE_CHOICE: "bg-sky-600",
+  MULTIPLE_CHOICE: "bg-blue-600",
+  TRUE_FALSE: "bg-emerald-500",
+  FILL_BLANK: "bg-amber-500",
+  SHORT_ANSWER: "bg-slate-500",
+  PYTHON_PROGRAMMING: "bg-slate-900",
+};
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { ClickableCard } from "@/components/ui/clickable-card";
 import { questionContentReview } from "@/services/questions/content-review";
@@ -111,7 +121,6 @@ export function QuestionList({
         const review = questionContentReview(question.content);
         const href = `/teacher/questions/${question.id}`;
         const isSelected = selectedSet.has(question.id);
-        const isCode = question.type === "PYTHON_PROGRAMMING";
         const stem = compactStemSummary(question.content);
         const visibleTags = question.tags.slice(0, 3);
         const extraTagCount = Math.max(0, question.tags.length - 3);
@@ -140,13 +149,11 @@ export function QuestionList({
                     type="checkbox"
                   />
                 ) : null}
-                <span
-                  className={`inline-flex shrink-0 items-center rounded-md px-2 py-0.5 text-[11.5px] font-semibold ${
-                    isCode
-                      ? "bg-violet-50 text-violet-700"
-                      : "bg-slate-100 text-slate-900"
-                  }`}
-                >
+                <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11.5px] font-semibold text-slate-800">
+                  <span
+                    aria-hidden="true"
+                    className={`size-1.5 shrink-0 rounded-full ${QUESTION_TYPE_DOT_CLASS[question.type]}`}
+                  />
                   {QUESTION_TYPE_LABELS[question.type]}
                 </span>
                 <Link
@@ -203,9 +210,16 @@ export function QuestionList({
                   />
                 )}
                 {question.origin !== "MANUAL" ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-700">
-                    <Sparkles aria-hidden="true" className="size-3" />
-                    {QUESTION_ORIGIN_LABELS[question.origin]}
+                  <span
+                    className="inline-flex items-center gap-1 rounded-full border border-violet-200 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-slate-700 shadow-[0_1px_2px_rgb(109_40_217/0.06)]"
+                    title={QUESTION_ORIGIN_LABELS[question.origin]}
+                  >
+                    <Sparkles
+                      aria-hidden="true"
+                      className="size-3 text-violet-600"
+                    />
+                    <span>AI 生成 ·</span>
+                    <span className="text-emerald-700">已审核</span>
                   </span>
                 ) : null}
                 {concepts.slice(0, 2).map((point) => (
