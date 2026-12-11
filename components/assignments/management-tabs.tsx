@@ -3,7 +3,7 @@
 import { Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { workspaceNavigationEvent } from "@/lib/workspace-navigation-feedback";
 
 type Props = {
@@ -12,6 +12,7 @@ type Props = {
   courseId?: string;
   classroomId?: string;
   category?: string;
+  onSelectSection?: (section: "CURRENT" | "HISTORY", href: string) => void;
 };
 
 export function AssignmentManagementTabs({
@@ -20,15 +21,29 @@ export function AssignmentManagementTabs({
   courseId,
   classroomId,
   category,
+  onSelectSection,
 }: Props) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const searchKey = searchParams?.toString() ?? "";
   const [pendingLabel, setPendingLabel] = useState<string | null>(null);
+  const fallbackTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     setPendingLabel(null);
+    if (fallbackTimerRef.current !== null) {
+      window.clearTimeout(fallbackTimerRef.current);
+      fallbackTimerRef.current = null;
+    }
   }, [searchKey, view, section]);
+
+  useEffect(() => {
+    return () => {
+      if (fallbackTimerRef.current !== null) {
+        window.clearTimeout(fallbackTimerRef.current);
+      }
+    };
+  }, []);
 
   const tabs = [
     { label: "当前作业", view: "ASSIGNMENTS", section: "CURRENT" },
@@ -71,16 +86,34 @@ export function AssignmentManagementTabs({
                 return;
               }
               event.preventDefault();
+              // 当前作业 <-> 历史作业：直接在前端内存中 0ms 秒切，彻底告别卡顿
+              if (
+                onSelectSection &&
+                view === "ASSIGNMENTS" &&
+                tab.view === "ASSIGNMENTS"
+              ) {
+                onSelectSection(tab.section, href);
+                return;
+              }
               setPendingLabel(tab.label);
               window.dispatchEvent(
                 new CustomEvent(workspaceNavigationEvent, { detail: href }),
               );
               router.push(href, { scroll: false });
+              if (fallbackTimerRef.current !== null) {
+                window.clearTimeout(fallbackTimerRef.current);
+              }
+              fallbackTimerRef.current = window.setTimeout(() => {
+                window.location.assign(href);
+              }, 1400);
             }}
           >
             <span>{tab.label}</span>
             {pendingLabel === tab.label ? (
-              <Loader2 aria-hidden="true" className="size-3 animate-spin text-slate-400" />
+              <Loader2
+                aria-hidden="true"
+                className="size-3 animate-spin text-slate-400"
+              />
             ) : null}
           </Link>
         );

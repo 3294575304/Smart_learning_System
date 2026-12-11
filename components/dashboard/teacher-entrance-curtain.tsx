@@ -11,7 +11,9 @@ export function TeacherEntranceCurtain({
   platformName: string;
   teacherName?: string;
 }) {
-  const [phase, setPhase] = useState<"hidden" | "running" | "exiting">("hidden");
+  const [phase, setPhase] = useState<"hidden" | "entering" | "in" | "exiting">(
+    "hidden",
+  );
 
   useEffect(() => {
     try {
@@ -22,11 +24,12 @@ export function TeacherEntranceCurtain({
       return;
     }
 
-    const startTimer = window.setTimeout(() => setPhase("running"), 16);
-    const exitTimer = window.setTimeout(() => setPhase("exiting"), 480);
-    const hideTimer = window.setTimeout(() => setPhase("hidden"), 1020);
+    setPhase("entering");
+    const inTimer = window.setTimeout(() => setPhase("in"), 24);
+    const exitTimer = window.setTimeout(() => setPhase("exiting"), 700);
+    const hideTimer = window.setTimeout(() => setPhase("hidden"), 1420);
     return () => {
-      window.clearTimeout(startTimer);
+      window.clearTimeout(inTimer);
       window.clearTimeout(exitTimer);
       window.clearTimeout(hideTimer);
     };
@@ -34,42 +37,49 @@ export function TeacherEntranceCurtain({
 
   if (phase === "hidden") return null;
 
+  const revealed = phase === "in" || phase === "exiting";
+
   return (
     <div
       aria-hidden="true"
-      className={`fixed inset-0 z-[120] flex flex-col items-center justify-center gap-3.5 text-white transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-        phase === "exiting" ? "-translate-y-full pointer-events-none" : "translate-y-0"
+      className={`fixed inset-0 z-[120] flex flex-col items-center justify-center gap-3.5 bg-[#f8fafc] text-slate-900 transition-transform duration-[660ms] ease-[cubic-bezier(0.76,0,0.24,1)] ${
+        phase === "exiting"
+          ? "pointer-events-none -translate-y-full"
+          : "translate-y-0"
       }`}
-      style={{
-        background:
-          "radial-gradient(circle at 75% 22%, rgba(56, 189, 248, 0.16), transparent 44%), linear-gradient(145deg, #0b1120 0%, #0f172a 58%, #172554 100%)",
-      }}
     >
-      <div className="flex items-center gap-3 text-xl font-bold tracking-[0.14em] sm:text-2xl">
-        <span
-          className="inline-block size-3 rounded-full"
-          style={{
-            background:
-              "radial-gradient(circle at 30% 30%, #93c5fd, #3b82f6 55%, #7c3aed)",
-            boxShadow: "0 0 18px rgba(96, 165, 250, 0.85)",
-          }}
-        />
-        <span>{platformName || "智学系统"} · 教师工作台</span>
-      </div>
-      <div className="h-[2px] w-56 overflow-hidden rounded-full bg-white/15">
+      <div className="overflow-hidden px-4">
         <div
-          className="h-full rounded-full transition-all duration-[420ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
+          className="text-2xl font-bold tracking-[-0.025em] text-slate-900 transition-transform duration-[520ms] ease-[cubic-bezier(0.22,1,0.36,1)] sm:text-[28px]"
           style={{
-            width: phase === "running" || phase === "exiting" ? "100%" : "0%",
-            background: "linear-gradient(90deg, #38bdf8, #818cf8)",
+            transform: revealed ? "translateY(0%)" : "translateY(115%)",
+          }}
+        >
+          {platformName || "智学系统"} · 教师工作台
+        </div>
+      </div>
+
+      <div className="h-[1.5px] w-44 overflow-hidden rounded-full bg-slate-200">
+        <div
+          className="h-full rounded-full bg-slate-900 transition-[width] duration-[520ms] delay-[110ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
+          style={{
+            width: revealed ? "100%" : "0%",
           }}
         />
       </div>
-      {teacherName ? (
-        <p className="font-mono text-xs tracking-widest text-slate-400">
-          WELCOME BACK · {teacherName}
+
+      <div className="overflow-hidden px-4">
+        <p
+          className="text-xs tracking-[0.08em] text-slate-500 transition-transform duration-[520ms] delay-[90ms] ease-[cubic-bezier(0.22,1,0.36,1)] sm:text-[13px]"
+          style={{
+            transform: revealed ? "translateY(0%)" : "translateY(115%)",
+          }}
+        >
+          {teacherName
+            ? `欢迎回来，${teacherName} · 正在同步教学工作区`
+            : "正在同步教学工作区"}
         </p>
-      ) : null}
+      </div>
     </div>
   );
 }

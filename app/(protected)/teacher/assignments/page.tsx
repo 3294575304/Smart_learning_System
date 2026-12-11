@@ -1,4 +1,4 @@
-import { Role } from "@prisma/client";
+import { AssignmentStatus, Role } from "@prisma/client";
 import { ClipboardList, Plus, SearchX } from "lucide-react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -80,7 +80,8 @@ export default async function TeacherAssignmentsPage({ searchParams }: Props) {
   if (!parsed.success) notFound();
   const query = parsed.data;
   const returnOrigin = resolveTeacherReturnOrigin(rawQuery);
-  const [assignments, { classrooms: allClassrooms, courses }] =
+  const otherSection = query.section === "CURRENT" ? "HISTORY" : "CURRENT";
+  const [assignments, otherAssignments, { classrooms: allClassrooms, courses }] =
     await Promise.all([
       listTeacherAssignments(teacher.id, query, "CATALOG").catch(
         (error: unknown) => {
@@ -88,8 +89,27 @@ export default async function TeacherAssignmentsPage({ searchParams }: Props) {
           throw error;
         },
       ),
+      listTeacherAssignments(
+        teacher.id,
+        {
+          section: otherSection,
+          page: 1,
+          pageSize: query.pageSize,
+          sort: "CREATED_DESC",
+          pendingOnly: false,
+        },
+        "CATALOG",
+      ).catch(() => ({
+        items: [],
+        availableClassroomIds: [] as string[],
+        availableHistoryStatuses: [] as AssignmentStatus[],
+      })),
       listTeacherAssignmentFilterOptions(teacher.id),
     ]);
+  const currentCatalog =
+    query.section === "CURRENT" ? assignments : otherAssignments;
+  const historyCatalog =
+    query.section === "HISTORY" ? assignments : otherAssignments;
   const availableClassroomIds = new Set(assignments.availableClassroomIds);
   const selectedClassroom = query.classroomId
     ? (allClassrooms.find((item) => item.id === query.classroomId) ?? null)
@@ -141,6 +161,51 @@ export default async function TeacherAssignmentsPage({ searchParams }: Props) {
   );
   const hasScopeFilter = Boolean(effectiveCourseId || query.classroomId);
 
+  const mapCatalogItems = (
+    catalogItems: typeof assignments.items,
+    targetSection: "CURRENT" | "HISTORY",
+  ) =>
+    catalogItems.map((assignment) => ({
+      id: assignment.id,
+      title: assignment.title,
+      category: assignment.category ?? "PRACTICE",
+      status: assignment.status,
+      displayStatus: assignmentDisplayStatus(assignment),
+      classroomId: assignment.classroom.id,
+      courseId:
+        allClassrooms.find(
+          (classroom) => classroom.id === assignment.classroom.id,
+        )?.courseId ?? null,
+      createdAt: assignment.createdAt.getTime(),
+      publishedAt: assignment.publishedAt?.getTime() ?? null,
+      dueAt: assignment.dueAt?.getTime() ?? null,
+      hasPendingSubmission: assignment.hasPendingSubmission,
+      card: (
+        <AssignmentListCard
+          assignment={assignment}
+          section={targetSection}
+        />
+      ),
+    }));
+
+  const currentClassroomIds = new Set(currentCatalog.availableClassroomIds);
+  const historyClassroomIds = new Set(historyCatalog.availableClassroomIds);
+  const currentClassrooms = allClassrooms.filter(
+    (item) => currentClassroomIds.has(item.id) || item.status === "ACTIVE",
+  );
+  const historyClassrooms = allClassrooms.filter(
+    (item) => historyClassroomIds.has(item.id) || item.status !== "ACTIVE",
+  );
+  const currentStatusOptions = assignmentStatusOptions(
+    currentCatalog.availableHistoryStatuses,
+    query.section === "CURRENT" ? query.status : undefined,
+  );
+  const historyStatusOptions = [
+    "DRAFT",
+    "PUBLISHED",
+    ...historyCatalog.availableHistoryStatuses,
+  ] as AssignmentFilterStatus[];
+
   return (
     <section className="w-full min-w-0 space-y-5">
       <PageHeader
@@ -170,28 +235,21 @@ export default async function TeacherAssignmentsPage({ searchParams }: Props) {
           courses,
           statusOptions,
         }}
-        items={assignments.items.map((assignment) => ({
-          id: assignment.id,
-          title: assignment.title,
-          category: assignment.category ?? "PRACTICE",
-          status: assignment.status,
-          displayStatus: assignmentDisplayStatus(assignment),
-          classroomId: assignment.classroom.id,
-          courseId:
-            allClassrooms.find(
-              (classroom) => classroom.id === assignment.classroom.id,
-            )?.courseId ?? null,
-          createdAt: assignment.createdAt.getTime(),
-          publishedAt: assignment.publishedAt?.getTime() ?? null,
-          dueAt: assignment.dueAt?.getTime() ?? null,
-          hasPendingSubmission: assignment.hasPendingSubmission,
-          card: (
-            <AssignmentListCard
-              assignment={assignment}
-              section={query.section}
-            />
-          ),
-        }))}
+        sectionOptions={{
+          CURRENT: {
+            classrooms: currentClassrooms,
+            statusOptions: currentStatusOptions,
+          },
+          HISTORY: {
+            classrooms: historyClassrooms,
+            statusOptions: historyStatusOptions,
+          },
+        }}
+        sectionItems={{
+          CURRENT: mapCatalogItems(currentCatalog.items, "CURRENT"),
+          HISTORY: mapCatalogItems(historyCatalog.items, "HISTORY"),
+        }}
+        items={mapCatalogItems(assignments.items, query.section)}
         emptyState={
           assignments.items.length === 0 ? (
             query.pendingOnly ? (

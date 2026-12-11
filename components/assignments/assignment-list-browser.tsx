@@ -29,10 +29,24 @@ import {
 interface Props {
   initialQuery: AssignmentListQuery;
   items: Array<AssignmentFilterItem & { card: ReactNode }>;
+  sectionItems?: {
+    CURRENT: Array<AssignmentFilterItem & { card: ReactNode }>;
+    HISTORY: Array<AssignmentFilterItem & { card: ReactNode }>;
+  };
   options: Pick<
     ComponentProps<typeof AssignmentListFilters>,
     "courses" | "classrooms" | "allClassrooms" | "statusOptions"
   >;
+  sectionOptions?: {
+    CURRENT: Pick<
+      ComponentProps<typeof AssignmentListFilters>,
+      "classrooms" | "statusOptions"
+    >;
+    HISTORY: Pick<
+      ComponentProps<typeof AssignmentListFilters>,
+      "classrooms" | "statusOptions"
+    >;
+  };
   initialNotice: boolean;
   emptyState: ReactNode;
 }
@@ -40,7 +54,9 @@ interface Props {
 export function AssignmentListBrowser({
   initialQuery,
   items,
+  sectionItems,
   options,
+  sectionOptions,
   initialNotice,
   emptyState,
 }: Props) {
@@ -67,9 +83,14 @@ export function AssignmentListBrowser({
     return () => window.removeEventListener("popstate", restore);
   }, [initialQuery.section]);
 
+  const activeItems = sectionItems ? sectionItems[query.section] : items;
+  const activeOptions = sectionOptions
+    ? { ...options, ...sectionOptions[query.section] }
+    : options;
+
   const filtered = useMemo(
-    () => filterAssignmentItems(items, query),
-    [items, query],
+    () => filterAssignmentItems(activeItems, query),
+    [activeItems, query],
   );
   const totalPages = Math.max(1, Math.ceil(filtered.length / query.pageSize));
   const page = Math.min(query.page, totalPages);
@@ -91,13 +112,36 @@ export function AssignmentListBrowser({
     pendingOnly: !query.pendingOnly,
   });
 
+  function switchSectionLocally(
+    nextSection: "CURRENT" | "HISTORY",
+    href: string,
+  ) {
+    const nextQuery: AssignmentListQuery = {
+      ...query,
+      section: nextSection,
+      status: undefined,
+      classroomId: undefined,
+      pendingOnly: false,
+      page: 1,
+    };
+    setQuery(nextQuery);
+    setNotice(false);
+    window.history.replaceState(null, "", href);
+  }
+
   function navigate(href: string) {
     const url = new URL(href, window.location.origin);
     const parsed = assignmentListQuerySchema.safeParse(
       Object.fromEntries(url.searchParams),
     );
     if (!parsed.success) return;
-    if (parsed.data.section !== initialQuery.section) {
+    if (parsed.data.section !== query.section) {
+      if (sectionItems) {
+        setQuery(parsed.data);
+        setNotice(url.searchParams.get("scopeChanged") === "1");
+        window.history.replaceState(null, "", href);
+        return;
+      }
       window.dispatchEvent(
         new CustomEvent(workspaceNavigationEvent, { detail: href }),
       );
@@ -127,15 +171,16 @@ export function AssignmentListBrowser({
         category={query.category}
         courseId={query.courseId}
         classroomId={query.classroomId}
+        onSelectSection={sectionItems ? switchSectionLocally : undefined}
       />
       {query.section === "HISTORY" ? (
         <p className="text-sm text-slate-500">
           历史作业仅用于归档查看，可继续批改和发布成绩；学生不能继续作答。已撤销的作业会直接删除，不会出现在这里。
         </p>
       ) : null}
-      {items.length > 0 || hasFilters ? (
+      {activeItems.length > 0 || hasFilters ? (
         <AssignmentListFilters
-          {...options}
+          {...activeOptions}
           query={{ ...query, page }}
           notice={notice}
           resetHref={resetHref}
@@ -158,7 +203,7 @@ export function AssignmentListBrowser({
             }`}
           >
             <div className="tt-split-b-main">
-              {items.length > 0 || hasFilters ? (
+              {activeItems.length > 0 || hasFilters ? (
                 <div className="text-muted-foreground flex items-center justify-between text-sm">
                   <span>共 {filtered.length} 份作业</span>
                   <span className="text-xs tabular-nums">
@@ -188,11 +233,40 @@ export function AssignmentListBrowser({
                     </button>
                   }
                 />
+              ) : query.section === "HISTORY" ? (
+                <EmptyState
+                  action={
+                    <button
+                      type="button"
+                      className="tt-btn-line"
+                      onClick={() =>
+                        switchSectionLocally(
+                          "CURRENT",
+                          assignmentListHref({
+                            ...query,
+                            section: "CURRENT",
+                            page: 1,
+                          }),
+                        )
+                      }
+                    >
+                      查看当前作业
+                    </button>
+                  }
+                  description="班级结课或关闭后，相关作业会自动显示在这里。"
+                  icon={ClipboardList}
+                  title="暂无历史作业"
+                />
               ) : (
                 (emptyState ?? (
                   <EmptyState
+                    action={
+                      <Link className="tt-btn" href="/teacher/assignments/new">
+                        创建作业
+                      </Link>
+                    }
                     title="暂无作业"
-                    description="创建并发布作业后，可在此查看作答进度。"
+                    description="创建第一份作业并发布到教学班后，可在此查看作答进度与批改成绩。"
                     icon={ClipboardList}
                   />
                 ))
