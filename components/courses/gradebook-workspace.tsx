@@ -772,7 +772,7 @@ export function GradebookWorkspace({
             <div className="flex justify-end gap-2">
               <button
                 disabled={busy}
-                className="rounded-md bg-sky-700 px-4 py-2 text-sm text-white"
+                className="rounded-md bg-slate-900 px-4 py-2 text-sm text-white"
               >
                 {busy ? "保存中…" : "保存修订"}
               </button>
@@ -845,7 +845,7 @@ export function GradebookWorkspace({
 
       {/* 顶部 4 格 KPI 摘要带 */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="rounded-[6px] border border-slate-200 bg-white px-4 py-3">
+        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
           <p className="text-xs text-slate-500">当前台账状态</p>
           <p className="mt-1">
             <span
@@ -861,7 +861,7 @@ export function GradebookWorkspace({
             </span>
           </p>
         </div>
-        <div className="rounded-[6px] border border-slate-200 bg-white px-4 py-3">
+        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
           <p className="text-xs text-slate-500">在读学生 / 考核组成</p>
           <p className="mt-1 text-base font-bold text-slate-900 tabular-nums">
             {data.students.length} 人{" "}
@@ -870,9 +870,9 @@ export function GradebookWorkspace({
             </span>
           </p>
         </div>
-        <div className="rounded-[6px] border border-slate-200 bg-white px-4 py-3">
+        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
           <p className="text-xs text-slate-500">已计算总评均分</p>
-          <p className="mt-1 text-base font-bold text-[#1b56e8] tabular-nums">
+          <p className="mt-1 text-base font-bold text-[#0369a1] tabular-nums">
             {(() => {
               const scored = data.students
                 .map((s) =>
@@ -888,7 +888,7 @@ export function GradebookWorkspace({
             })()}
           </p>
         </div>
-        <div className="rounded-[6px] border border-slate-200 bg-white px-4 py-3">
+        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
           <p className="text-xs text-slate-500">待计算 / 特殊状态</p>
           <p className="mt-1 text-base font-bold text-slate-900 tabular-nums">
             {
@@ -903,7 +903,7 @@ export function GradebookWorkspace({
       </div>
 
       {/* 吸顶主操作与工作区切换条 */}
-      <section className="rounded-[6px] border border-slate-200 bg-white p-4">
+      <section className="rounded-xl border border-slate-200 bg-white p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
@@ -936,7 +936,7 @@ export function GradebookWorkspace({
           </button>
           <button
             disabled={busy || !data.students.length}
-            className="inline-flex items-center gap-2 rounded-lg bg-sky-700 px-4 py-2.5 text-sm text-white disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm text-white disabled:opacity-50"
             onClick={() => setPublishConfirmOpen(true)}
             type="button"
           >
@@ -998,7 +998,7 @@ export function GradebookWorkspace({
                 setError(null);
                 setMessage(null);
               }}
-              className="inline-flex items-center gap-2 rounded-lg border border-sky-700 bg-sky-700 px-3 py-2 text-sm font-medium text-white enabled:hover:bg-sky-800 disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-900 bg-slate-900 px-3 py-2 text-sm font-medium text-white enabled:hover:bg-slate-800 disabled:opacity-50"
             >
               <RefreshCw size={16} className={busy ? "animate-spin" : ""} />
               同步与导入
@@ -1088,7 +1088,7 @@ export function GradebookWorkspace({
                       </th>
                     ))}
                   {!itemFilter && (
-                    <th className="sticky top-0 right-0 z-20 min-w-24 border-b border-l border-slate-200 bg-[#f0f6ff] px-3 py-2.5 text-xs font-semibold text-[#1b56e8]">
+                    <th className="sticky top-0 right-0 z-20 min-w-24 border-b border-l border-slate-200 bg-[#f0f9ff] px-3 py-2.5 text-xs font-semibold text-[#0369a1]">
                       总评
                     </th>
                   )}
@@ -1141,7 +1141,7 @@ export function GradebookWorkspace({
                               className={`rounded-[3px] border px-2 py-1 text-left text-xs transition ${
                                 !current || current.status === "NOT_ENTERED"
                                   ? "border-rose-200 bg-rose-50/70 text-rose-700 hover:bg-rose-100"
-                                  : "border-slate-200 bg-white text-slate-800 hover:border-[#1b56e8] hover:bg-[#eef4ff]"
+                                  : "border-slate-200 bg-white text-slate-800 hover:border-[#0369a1] hover:bg-[#f0f9ff]"
                               }`}
                               disabled={busy}
                               aria-label={`编辑${student.displayName}的${item.name}成绩`}
@@ -1159,7 +1159,7 @@ export function GradebookWorkspace({
                         );
                       })}
                     {!itemFilter && (
-                      <td className="sticky right-0 z-10 border-l border-slate-200 bg-[#fafcff] px-3 py-2.5 text-xs font-semibold text-[#1b56e8] tabular-nums">
+                      <td className="sticky right-0 z-10 border-l border-slate-200 bg-[#f8fbff] px-3 py-2.5 text-xs font-semibold text-[#0369a1] tabular-nums">
                         {student.latestGrade
                           ? student.latestGrade.effectiveStatus === "SCORED"
                             ? student.latestGrade.effectiveScore == null
@@ -1254,7 +1254,7 @@ export function GradebookWorkspace({
                 setError(null);
                 setMessage(null);
               }}
-              className={`rounded-lg border px-4 py-2 text-sm font-medium disabled:opacity-50 ${sourceMode === mode ? "border-sky-700 bg-sky-700 text-white" : "border-slate-200 text-slate-700 hover:bg-sky-50"}`}
+              className={`rounded-lg border px-4 py-2 text-sm font-medium disabled:opacity-50 ${sourceMode === mode ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 text-slate-700 hover:bg-sky-50"}`}
             >
               {label}
             </button>
@@ -1455,7 +1455,7 @@ export function GradebookWorkspace({
                   busy ||
                   (!selectedPlatformSources.length && !shouldSyncAttendance)
                 }
-                className="rounded-md bg-sky-700 px-4 py-2 text-sm text-white disabled:opacity-50"
+                className="rounded-md bg-slate-900 px-4 py-2 text-sm text-white disabled:opacity-50"
                 onClick={() => void syncPlatformData()}
               >
                 {busy ? "正在同步…" : "一键导入所选来源"}
@@ -1495,7 +1495,7 @@ export function GradebookWorkspace({
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   disabled={busy || !file}
-                  className="rounded-[8px] border border-sky-700 bg-sky-700 px-3.5 py-2 text-sm font-medium text-white enabled:hover:bg-sky-800 disabled:opacity-50"
+                  className="rounded-[8px] border border-slate-900 bg-slate-900 px-3.5 py-2 text-sm font-medium text-white enabled:hover:bg-slate-800 disabled:opacity-50"
                   onClick={() => void upload()}
                   type="button"
                 >
@@ -1551,7 +1551,7 @@ export function GradebookWorkspace({
                     preview.validRows === 0 ||
                     preview.rosterIssues.length > 0
                   }
-                  className="mt-3 rounded-md bg-sky-700 px-3 py-2 text-sm text-white disabled:opacity-50"
+                  className="mt-3 rounded-md bg-slate-900 px-3 py-2 text-sm text-white disabled:opacity-50"
                   onClick={() => setImportConfirmOpen(true)}
                   type="button"
                 >

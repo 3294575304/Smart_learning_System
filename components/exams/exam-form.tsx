@@ -67,7 +67,7 @@ const emptyCounts = () =>
     Object.values(QuestionType).map((type) => [type, 0]),
   ) as Record<QuestionType, number>;
 const examField =
-  "h-10 w-full min-w-0 rounded-lg border bg-white px-3 font-normal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700";
+  "h-10 w-full min-w-0 rounded-lg border bg-white px-3 font-normal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900";
 const examFieldInvalid = "border-red-400 aria-invalid:border-red-500";
 const EXAM_DURATION_MS = 2 * 60 * 60 * 1000;
 
@@ -1480,7 +1480,7 @@ export function ExamForm({
                 </div>
                 <button
                   type="button"
-                  className="min-h-10 rounded-lg bg-sky-700 px-3 text-sm font-medium text-white hover:bg-sky-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 disabled:opacity-50"
+                  className="min-h-10 rounded-lg bg-slate-900 px-3 text-sm font-medium text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:opacity-50"
                   disabled={assembling}
                   onClick={() => void assembleFromBank()}
                 >
@@ -1604,7 +1604,7 @@ export function ExamForm({
                     onChange={(e) => setCount(Number(e.target.value))}
                   />
                   <button
-                    className="min-h-10 rounded-lg bg-sky-700 px-3 font-medium text-white hover:bg-sky-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
+                    className="min-h-10 rounded-lg bg-slate-900 px-3 font-medium text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
                     onClick={randomPick}
                   >
                     一键选题
@@ -1652,7 +1652,7 @@ export function ExamForm({
                           className={`relative z-10 min-h-10 shrink-0 rounded-lg border px-3 text-sm font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 ${
                             added
                               ? "border-red-200 bg-white text-red-700 hover:bg-red-50 focus-visible:outline-red-600"
-                              : "border-transparent text-sky-700 hover:bg-sky-50 focus-visible:outline-sky-700"
+                              : "border-transparent text-sky-700 hover:bg-sky-50 focus-visible:outline-slate-900"
                           } disabled:text-slate-400 disabled:hover:bg-transparent`}
                           disabled={item.blocked && !added}
                           onClick={() => (added ? remove(item.id) : add(item))}
@@ -1817,7 +1817,7 @@ export function ExamForm({
                     aria-label={`上移第 ${index + 1} 题`}
                     disabled={index === 0}
                     onClick={() => move(index, -1)}
-                    className="relative z-10 inline-grid size-10 place-items-center rounded-lg border text-slate-600 hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 disabled:opacity-40 disabled:hover:bg-transparent"
+                    className="relative z-10 inline-grid size-10 place-items-center rounded-lg border text-slate-600 hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:opacity-40 disabled:hover:bg-transparent"
                   >
                     <ChevronUp aria-hidden="true" className="size-4" />
                   </button>
@@ -1826,7 +1826,7 @@ export function ExamForm({
                     aria-label={`下移第 ${index + 1} 题`}
                     disabled={index === selected.length - 1}
                     onClick={() => move(index, 1)}
-                    className="relative z-10 inline-grid size-10 place-items-center rounded-lg border text-slate-600 hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 disabled:opacity-40 disabled:hover:bg-transparent"
+                    className="relative z-10 inline-grid size-10 place-items-center rounded-lg border text-slate-600 hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:opacity-40 disabled:hover:bg-transparent"
                   >
                     <ChevronDown aria-hidden="true" className="size-4" />
                   </button>
@@ -1834,7 +1834,7 @@ export function ExamForm({
                     type="button"
                     aria-label={`移除第 ${index + 1} 题`}
                     onClick={() => remove(item.questionId)}
-                    className="relative z-10 inline-grid size-10 place-items-center rounded-lg border border-red-200 text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
+                    className="relative z-10 inline-grid size-10 place-items-center rounded-lg border border-red-200 text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
                   >
                     <Trash2 aria-hidden="true" className="size-4" />
                   </button>
@@ -1921,7 +1921,7 @@ export function ExamForm({
             )}
             <button
               type="button"
-              className="tt-btn-cta inline-flex min-h-10 w-full items-center justify-center rounded-lg bg-sky-700 px-4 text-sm font-medium text-white hover:bg-sky-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 disabled:opacity-50"
+              className="tt-btn-cta inline-flex min-h-10 w-full items-center justify-center rounded-lg bg-slate-900 px-4 text-sm font-medium text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:opacity-50"
               disabled={busy || assembling}
               onClick={previewPublication}
             >

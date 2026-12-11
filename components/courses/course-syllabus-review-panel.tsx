@@ -1078,7 +1078,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
             </p>
           </div>
           <button
-            className="inline-flex items-center gap-1.5 rounded-[8px] bg-sky-700 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-sky-800 disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 rounded-[8px] bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-800 disabled:opacity-60"
             disabled={parsing}
             onClick={() => void parse()}
             type="button"
@@ -1107,7 +1107,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
         </div>
       ) : null}
       {current?.status === "PROCESSING" || current?.status === "PENDING" ? (
-        <p className="mt-4 flex items-center gap-2 rounded-lg bg-blue-50 p-4 text-sm text-blue-700">
+        <p className="mt-4 flex items-center gap-2 rounded-lg bg-[#f0f9ff] p-4 text-sm text-[#0369a1]">
           <RefreshCw className="h-4 w-4 animate-spin" />
           解析正在进行，请稍后刷新。
         </p>
@@ -1282,7 +1282,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                       aria-label={
                         syllabusNavOpen ? "收起大纲目录" : "打开大纲审核导航"
                       }
-                      className="flex h-8 w-9 items-center justify-center rounded-[8px] bg-sky-700 text-[11px] font-semibold text-white transition-colors hover:bg-sky-800"
+                      className="flex h-8 w-9 items-center justify-center rounded-[8px] bg-slate-900 text-[11px] font-semibold text-white transition-colors hover:bg-slate-800"
                       onClick={() => setSyllabusNavOpen((open) => !open)}
                       title={
                         syllabusNavOpen
@@ -1672,7 +1672,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/70 bg-white px-5 py-3">
                       <div className="flex min-w-0 flex-wrap items-center gap-2.5">
-                        <span className="inline-flex items-center rounded-[6px] bg-slate-100 px-2.5 py-0.5 text-sm font-semibold text-slate-700">
+                        <span className="inline-flex items-center rounded-xl bg-slate-100 px-2.5 py-0.5 text-sm font-semibold text-slate-700">
                           目标 {index + 1}
                         </span>
                         <span className="truncate text-[15px] font-semibold text-slate-900">
@@ -1680,7 +1680,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                           {objective.title ? ` · ${objective.title}` : ""}
                         </span>
                         {pending > 0 ? (
-                          <span className="inline-flex items-center gap-1 rounded-[6px] border border-red-200 bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700">
+                          <span className="inline-flex items-center gap-1 rounded-xl border border-red-200 bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700">
                             <AlertCircle
                               aria-hidden="true"
                               className="size-3.5 shrink-0"
@@ -1688,7 +1688,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                             {pending} 项待完善
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 rounded-[6px] border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">
+                          <span className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">
                             <CheckCircle2
                               aria-hidden="true"
                               className="size-3.5 shrink-0"
@@ -1698,7 +1698,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                         )}
                       </div>
                       <button
-                        className="rounded-[6px] border border-red-200 bg-white px-3 py-1 text-sm font-medium text-red-700 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-45"
+                        className="rounded-xl border border-red-200 bg-white px-3 py-1 text-sm font-medium text-red-700 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-45"
                         disabled={structure.objectives.length <= 1}
                         onClick={() =>
                           setPendingDeleteObjective({
@@ -1853,14 +1853,14 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/70 bg-white px-5 py-3">
                       <div className="flex flex-wrap items-center gap-2.5">
-                        <span className="inline-flex items-center rounded-[6px] bg-slate-100 px-2.5 py-0.5 text-sm font-semibold text-slate-700">
+                        <span className="inline-flex items-center rounded-xl bg-slate-100 px-2.5 py-0.5 text-sm font-semibold text-slate-700">
                           第 {chapterIndex + 1} 章
                         </span>
                         <span className="text-sm font-medium text-slate-600 tabular-nums">
                           共 {chapter.knowledgePoints.length} 个知识点
                         </span>
                         {chapterHasPending ? (
-                          <span className="inline-flex items-center gap-1 rounded-[6px] border border-red-200 bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700">
+                          <span className="inline-flex items-center gap-1 rounded-xl border border-red-200 bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700">
                             <AlertCircle
                               aria-hidden="true"
                               className="size-3.5 shrink-0"
@@ -1868,7 +1868,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                             待完善
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 rounded-[6px] border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">
+                          <span className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">
                             <CheckCircle2
                               aria-hidden="true"
                               className="size-3.5 shrink-0"
@@ -2765,7 +2765,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
             <div className="min-w-0 flex-1 text-sm">
               {unresolvedReviewSections.length > 0 ? (
                 <div className="flex flex-wrap items-center gap-2.5 font-medium text-amber-800">
-                  <span className="inline-flex shrink-0 items-center gap-1 rounded-[6px] border border-red-200 bg-red-50 px-2.5 py-0.5 text-[13px] font-semibold text-red-700 tabular-nums">
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-red-200 bg-red-50 px-2.5 py-0.5 text-[13px] font-semibold text-red-700 tabular-nums">
                     <AlertCircle aria-hidden="true" className="size-4" />
                     {unresolvedReviewTotal} 项待完善
                   </span>
@@ -2777,7 +2777,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                     {dirty ? " · 有未保存修改" : ""}
                   </span>
                   <button
-                    className="inline-flex shrink-0 items-center gap-1 rounded-[6px] border border-amber-300 bg-amber-50 px-2.5 py-1 text-sm font-medium text-amber-900 transition-colors hover:bg-amber-100"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-1 text-sm font-medium text-amber-900 transition-colors hover:bg-amber-100"
                     onClick={() =>
                       jumpToReviewTarget(unresolvedReviewSections[0]!.id)
                     }
@@ -2789,7 +2789,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                 </div>
               ) : (
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <span className="inline-flex items-center gap-1 rounded-[6px] border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[13px] font-semibold text-emerald-700">
+                  <span className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[13px] font-semibold text-emerald-700">
                     <CheckCircle2 aria-hidden="true" className="size-4" />
                     全部 6 节已就绪
                   </span>
@@ -2829,7 +2829,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                 {saving ? "保存中..." : "保存审核稿"}
               </button>
               <button
-                className="inline-flex items-center gap-1.5 rounded-[8px] bg-sky-700 px-4 py-2.5 text-[15px] font-medium text-white transition-colors hover:bg-sky-800 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-[8px] bg-slate-900 px-4 py-2.5 text-[15px] font-medium text-white transition-colors hover:bg-slate-800 disabled:opacity-50"
                 disabled={publishing || saving}
                 onClick={() => setPublishDialogOpen(true)}
                 type="button"
@@ -3176,7 +3176,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                     {item.label}：{item.pendingCount} 项仍带感叹号，请核对。
                   </span>
                   <button
-                    className="inline-flex shrink-0 items-center gap-1 rounded-[6px] border border-amber-300 bg-white px-2.5 py-1 text-xs font-medium text-amber-900 transition-colors hover:bg-amber-50"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-amber-300 bg-white px-2.5 py-1 text-xs font-medium text-amber-900 transition-colors hover:bg-amber-50"
                     onClick={() => jumpToReviewTarget(item.id)}
                     type="button"
                   >
@@ -3197,13 +3197,13 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
             </p>
             {structure ? (
               <div className="flex flex-wrap gap-2 pt-1">
-                <span className="rounded-[6px] border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700">
+                <span className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700">
                   {structure.objectives.length} 个课程目标
                 </span>
-                <span className="rounded-[6px] border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700">
+                <span className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700">
                   {structure.chapters.length} 个理论章节
                 </span>
-                <span className="rounded-[6px] border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700">
+                <span className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700">
                   {structure.practiceItems.length} 项实践教学
                 </span>
               </div>

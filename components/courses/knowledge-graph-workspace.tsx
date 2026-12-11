@@ -841,7 +841,7 @@ export function KnowledgeGraphWorkspace({
           </div>
           {!state?.sourceSyllabusStructureId && !loading ? (
             <Link
-              className="inline-flex items-center gap-1.5 rounded-[8px] bg-sky-700 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-sky-800"
+              className="inline-flex items-center gap-1.5 rounded-[8px] bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-800"
               href={`/teacher/courses/${courseId}/syllabus`}
             >
               前往发布教学大纲
@@ -852,7 +852,7 @@ export function KnowledgeGraphWorkspace({
               className={
                 hasReadyGraphDraft
                   ? "tt-btn-line inline-flex items-center gap-1.5 disabled:opacity-50"
-                  : "inline-flex items-center gap-1.5 rounded-[8px] bg-sky-700 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-sky-800 disabled:opacity-50"
+                  : "inline-flex items-center gap-1.5 rounded-[8px] bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-800 disabled:opacity-50"
               }
               disabled={
                 busy || !state?.sourceSyllabusStructureId || hasReadyGraphDraft
@@ -947,7 +947,7 @@ export function KnowledgeGraphWorkspace({
         </p>
       ) : null}
       {coverage?.graphVersionId ? (
-        <div className="bg-card rounded-[6px] border border-slate-200/90 px-4 py-3 shadow-[var(--shadow-card)]">
+        <div className="bg-card rounded-xl border border-slate-200/90 px-4 py-3 shadow-[var(--shadow-card)]">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-baseline gap-2.5">
               <h3 className="text-sm font-semibold text-slate-900">
@@ -998,7 +998,7 @@ export function KnowledgeGraphWorkspace({
                     key={point.conceptId}
                     type="button"
                     disabled={!node}
-                    className="inline-flex items-center gap-1 rounded-[4px] border border-amber-200 bg-amber-50/80 px-2.5 py-0.5 text-xs font-medium text-amber-900 transition-colors hover:border-[#bfd4ff] hover:bg-[#eef4ff] hover:text-[#1b56e8] disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-400"
+                    className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50/80 px-2.5 py-0.5 text-xs font-medium text-amber-900 transition-colors hover:border-[#bae6fd] hover:bg-[#f0f9ff] hover:text-[#0369a1] disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-400"
                     title={
                       node
                         ? "定位知识点并关联题目"
@@ -1019,7 +1019,7 @@ export function KnowledgeGraphWorkspace({
                 <button
                   type="button"
                   onClick={() => setShowAllUncovered((prev) => !prev)}
-                  className="rounded-[4px] border border-slate-200 bg-white px-2 py-0.5 text-xs font-medium text-slate-600 transition-colors hover:border-[#bfd4ff] hover:text-[#1b56e8]"
+                  className="rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-xs font-medium text-slate-600 transition-colors hover:border-[#bae6fd] hover:text-[#0369a1]"
                 >
                   {showAllUncovered
                     ? "收起"
@@ -1063,9 +1063,9 @@ export function KnowledgeGraphWorkspace({
                       type="button"
                       aria-pressed={active}
                       onClick={() => setEdgeType(value)}
-                      className={`rounded-[4px] px-2.5 py-1 text-xs font-medium transition ${
+                      className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
                         active
-                          ? "bg-white text-[#1b56e8] shadow-xs"
+                          ? "bg-white text-[#0369a1] shadow-xs"
                           : "text-slate-600 hover:text-slate-900"
                       }`}
                     >
@@ -1076,7 +1076,7 @@ export function KnowledgeGraphWorkspace({
               </div>
               <select
                 aria-label="按章节筛选"
-                className="border-input max-w-60 rounded-[6px] border bg-white px-3 py-1.5 text-xs sm:text-sm"
+                className="border-input max-w-60 rounded-xl border bg-white px-3 py-1.5 text-xs sm:text-sm"
                 value={chapterKey}
                 onChange={(event) => {
                   setChapterKey(event.target.value);
@@ -1090,7 +1090,7 @@ export function KnowledgeGraphWorkspace({
                   </option>
                 ))}
               </select>
-              <label className="border-input flex items-center gap-1.5 rounded-[6px] border bg-white px-2.5 py-1.5 text-xs sm:text-sm">
+              <label className="border-input flex items-center gap-1.5 rounded-xl border bg-white px-2.5 py-1.5 text-xs sm:text-sm">
                 <Search className="size-3.5 text-slate-400" />
                 <input
                   className="w-36 outline-none sm:w-44"
@@ -1155,7 +1155,7 @@ export function KnowledgeGraphWorkspace({
                     <button
                       aria-expanded={true}
                       aria-label="收起节点目录"
-                      className="inline-flex items-center gap-1 rounded-[6px] border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-600 transition-colors hover:border-sky-300 hover:text-sky-700"
+                      className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-600 transition-colors hover:border-sky-300 hover:text-sky-700"
                       onClick={() => setDirectoryCollapsed(true)}
                       title="收起目录，扩大图谱视野"
                       type="button"
@@ -1211,7 +1211,7 @@ export function KnowledgeGraphWorkspace({
                   </div>
                   <button
                     aria-label="关闭节点详情"
-                    className="inline-flex size-7 shrink-0 items-center justify-center rounded-[6px] border border-slate-200 bg-white text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900"
+                    className="inline-flex size-7 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900"
                     onClick={() => setSelectedKey(null)}
                     title="关闭抽屉（Esc）"
                     type="button"
@@ -1562,7 +1562,7 @@ export function KnowledgeGraphWorkspace({
                             )}
                           </div>
                           <button
-                            className="inline-flex shrink-0 items-center gap-1 rounded-[6px] border border-sky-200 bg-white px-2.5 py-1 text-xs font-medium text-sky-800 transition-colors hover:bg-sky-50"
+                            className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-sky-200 bg-white px-2.5 py-1 text-xs font-medium text-sky-800 transition-colors hover:bg-sky-50"
                             onClick={() => setDrawerTab("questions")}
                             type="button"
                           >
@@ -1619,7 +1619,7 @@ export function KnowledgeGraphWorkspace({
                   <div className="ml-auto flex items-center gap-1.5">
                     <button
                       aria-label="上一个节点"
-                      className="inline-flex items-center gap-1 rounded-[6px] border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40"
+                      className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40"
                       disabled={nodes.length <= 1}
                       onClick={() => stepSelectedNode(-1)}
                       type="button"
@@ -1634,7 +1634,7 @@ export function KnowledgeGraphWorkspace({
                     </span>
                     <button
                       aria-label="下一个节点"
-                      className="inline-flex items-center gap-1 rounded-[6px] border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40"
+                      className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40"
                       disabled={nodes.length <= 1}
                       onClick={() => stepSelectedNode(1)}
                       type="button"
@@ -1717,7 +1717,7 @@ export function KnowledgeGraphWorkspace({
                 )}
                 <button
                   aria-expanded={belowPanelOpen}
-                  className="inline-flex items-center gap-1 rounded-[6px] border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+                  className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
                   onClick={() => setBelowPanelOpen((open) => !open)}
                   type="button"
                 >
@@ -1797,7 +1797,7 @@ export function KnowledgeGraphWorkspace({
                           ))}
                       </select>
                       <button
-                        className="inline-flex min-h-9 items-center justify-center gap-1 rounded-[8px] bg-sky-700 px-3.5 py-1.5 text-sm font-medium text-white transition-colors hover:bg-sky-800"
+                        className="inline-flex min-h-9 items-center justify-center gap-1 rounded-[8px] bg-slate-900 px-3.5 py-1.5 text-sm font-medium text-white transition-colors hover:bg-slate-800"
                         onClick={addRelationship}
                         type="button"
                       >
@@ -1823,7 +1823,7 @@ export function KnowledgeGraphWorkspace({
                           <button
                             key={value}
                             aria-pressed={edgeFilterType === value}
-                            className={`rounded-[6px] border px-2.5 py-1 text-xs font-medium transition-colors ${
+                            className={`rounded-xl border px-2.5 py-1 text-xs font-medium transition-colors ${
                               edgeFilterType === value
                                 ? "border-sky-300 bg-sky-50 text-sky-800"
                                 : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
@@ -1879,7 +1879,7 @@ export function KnowledgeGraphWorkspace({
                               </span>
                               <input
                                 aria-label="关系说明"
-                                className="rounded-[6px] border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-sky-500 focus:outline-none"
+                                className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-sky-500 focus:outline-none"
                                 placeholder="补充关系说明"
                                 value={edge.description ?? ""}
                                 onChange={(event) =>
@@ -1892,7 +1892,7 @@ export function KnowledgeGraphWorkspace({
                               <div className="flex justify-center">
                                 <button
                                   aria-label="移除关系"
-                                  className="rounded-[6px] border border-slate-200 p-1.5 text-red-600 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-30"
+                                  className="rounded-xl border border-slate-200 p-1.5 text-red-600 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-30"
                                   disabled={edge.type === "CONTAINS"}
                                   onClick={() => removeEdge(edge.key)}
                                   title={
@@ -2098,7 +2098,7 @@ export function KnowledgeGraphWorkspace({
                 保存审核稿
               </button>
               <button
-                className="inline-flex items-center gap-1.5 rounded-[8px] bg-sky-700 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-sky-800 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-[8px] bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-800 disabled:opacity-50"
                 disabled={busy}
                 onClick={() => setPublishDialogOpen(true)}
                 type="button"
@@ -2191,10 +2191,10 @@ export function KnowledgeGraphWorkspace({
         </p>
         {graph ? (
           <div className="flex flex-wrap gap-2 pt-1">
-            <span className="rounded-[6px] border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700">
+            <span className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700">
               {graph.nodes.length} 个节点
             </span>
-            <span className="rounded-[6px] border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700">
+            <span className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700">
               {graph.edges.length} 条关系
             </span>
           </div>

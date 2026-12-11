@@ -75,7 +75,7 @@ function WizardSteps({ currentStep }: { currentStep: number }) {
             aria-current={active ? "step" : undefined}
             className={`rounded-lg border p-3 ${
               active
-                ? "border-sky-600 bg-sky-700 text-white"
+                ? "border-slate-900 bg-slate-900 text-white"
                 : complete
                   ? "border-emerald-200 bg-emerald-50 text-emerald-900"
                   : "bg-white text-gray-600"
@@ -157,7 +157,7 @@ function FileHistory({
         <tbody className="divide-y">
           {files.map((file, index) => (
             <tr
-              className={file.id === selectedFileId ? "bg-blue-50/50" : ""}
+              className={file.id === selectedFileId ? "bg-[#f0f9ff]/70" : ""}
               key={file.id}
             >
               <td className="px-4 py-3">
@@ -193,7 +193,7 @@ function FileHistory({
               </td>
               <td className="px-4 py-3">
                 <a
-                  className="font-medium text-blue-700 hover:underline"
+                  className="font-medium text-[#0369a1] hover:underline"
                   href={`/api/teacher/course-files/${file.id}/download`}
                 >
                   下载原文件
@@ -1025,7 +1025,7 @@ export function CourseRosterImportWizard({
 
           <div className="flex justify-end">
             <button
-              className="inline-flex items-center justify-center gap-2 rounded-md bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-60"
+              className="inline-flex items-center justify-center gap-2 rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60"
               disabled={
                 isPreviewing ||
                 isUploading ||
@@ -1084,7 +1084,7 @@ export function CourseRosterImportWizard({
               </button>
               {preview.batch.status !== "SUCCEEDED" && !staleSourceFile ? (
                 <button
-                  className="inline-flex items-center justify-center gap-1.5 rounded-md bg-sky-700 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-sky-800 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-md bg-slate-900 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
                   disabled={
                     isExecuting ||
                     isPreviewing ||
@@ -1207,7 +1207,7 @@ export function CourseRosterImportWizard({
             </button>
             {preview.batch.status === "SUCCEEDED" ? (
               <button
-                className="inline-flex items-center justify-center gap-2 rounded-md bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-2 rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
                 disabled={isPreviewing || isExecuting}
                 onClick={() => void executeImport()}
                 type="button"
@@ -1216,7 +1216,7 @@ export function CourseRosterImportWizard({
               </button>
             ) : staleSourceFile ? (
               <button
-                className="inline-flex items-center justify-center gap-2 rounded-md bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
+                className="inline-flex items-center justify-center gap-2 rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
                 onClick={() => void returnToLatestFileVersion()}
                 type="button"
               >
@@ -1224,7 +1224,7 @@ export function CourseRosterImportWizard({
               </button>
             ) : (
               <button
-                className="inline-flex items-center justify-center gap-2 rounded-md bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-2 rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
                 disabled={
                   isExecuting ||
                   isPreviewing ||
@@ -1253,14 +1253,14 @@ export function CourseRosterImportWizard({
 
           {isExecuting ? (
             <div
-              className="rounded-lg border border-blue-200 bg-blue-50 p-6 text-center"
+              className="rounded-xl border border-sky-200 bg-[#f8fbff] p-6 text-center"
               role="status"
             >
-              <RefreshCw className="mx-auto h-8 w-8 animate-spin text-blue-700" />
+              <RefreshCw className="mx-auto h-8 w-8 animate-spin text-[#0369a1]" />
               <p className="mt-3 font-semibold text-blue-950">
                 正在正式导入学生名单
               </p>
-              <p className="mt-1 text-sm text-blue-800">
+              <p className="mt-1 text-sm text-slate-600">
                 系统正在事务内匹配已有账号、注册新学生账号并加入班级，请勿重复提交或关闭页面。
               </p>
             </div>

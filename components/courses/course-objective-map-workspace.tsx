@@ -433,7 +433,7 @@ export function CourseObjectiveMapWorkspace({
                   type="button"
                   disabled={busyKey !== null}
                   onClick={() => void handleApplyRederive()}
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-sky-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-800 disabled:opacity-50"
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
                 >
                   确认应用 {diffCount} 项更新
                 </button>
@@ -586,7 +586,7 @@ export function CourseObjectiveMapWorkspace({
               onClick={() => setStatusFilter(item.key)}
               className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
                 statusFilter === item.key
-                  ? "border-sky-700 bg-sky-700 text-white"
+                  ? "border-slate-900 bg-slate-900 text-white"
                   : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
               }`}
             >
