@@ -1,9 +1,10 @@
 "use client";
 
 import { KnowledgeGraphNodeType, QuestionType } from "@prisma/client";
-import { Check, ChevronDown, ChevronUp, Search, X } from "lucide-react";
+import { Search, X } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import {
   CandidateReview,
@@ -122,7 +123,9 @@ export function readableFailure(code: string): string {
     主知识点不在正式图谱范围内: "题目未命中当前课程正式知识点，已自动拦截",
     主知识点不符合本题分配的知识点: "题目偏离了您勾选的知识点，已自动拦截",
   };
-  return messages[code] ?? "这道题未通过教学质量核验，系统已自动过滤，建议稍后重试";
+  return (
+    messages[code] ?? "这道题未通过教学质量核验，系统已自动过滤，建议稍后重试"
+  );
 }
 
 const QUESTION_TYPE_LIMITS: Record<QuestionType, number> = {
@@ -146,6 +149,8 @@ export function AIQuestionWorkspace({
   options,
   initialBatches,
   initialCourseId,
+  initialBatchId = "",
+  stage = "requirements",
 }: {
   options: {
     courses: CourseOption[];
@@ -158,7 +163,11 @@ export function AIQuestionWorkspace({
   };
   initialBatches: BatchSummary[];
   initialCourseId?: string;
+  initialBatchId?: string;
+  stage?: "requirements" | "review";
 }) {
+  const router = useRouter();
+  const inReviewStep = stage === "review";
   const [courseId, setCourseId] = useState(
     initialCourseId ?? options.courses[0]?.id ?? "",
   );
@@ -181,9 +190,8 @@ export function AIQuestionWorkspace({
   const [multipleChoiceOptions, setMultipleChoiceOptions] = useState(4);
 
   const [batches, setBatches] = useState(initialBatches);
-  const [batchId, setBatchId] = useState("");
+  const [batchId, setBatchId] = useState(initialBatchId);
   const [batch, setBatch] = useState<BatchDetail | null>(null);
-  const [configCollapsed, setConfigCollapsed] = useState(false);
   const [candidateFilter, setCandidateFilter] =
     useState<CandidateFilter>("ALL");
 
@@ -200,7 +208,12 @@ export function AIQuestionWorkspace({
     Record<string, string>
   >({});
   const [editingIds, setEditingIds] = useState<Record<string, boolean>>({});
-  const reviewSectionRef = useRef<HTMLDivElement>(null);
+  const requirementsHref = `/teacher/questions/ai${courseId ? `?courseId=${encodeURIComponent(courseId)}` : ""}`;
+  const reviewHref = (id = batchId) =>
+    `/teacher/questions/ai/review?${new URLSearchParams({
+      ...(courseId ? { courseId } : {}),
+      ...(id ? { batchId: id } : {}),
+    }).toString()}`;
 
   const course = options.courses.find((item) => item.id === courseId);
   const { chapters, groups } = groupGenerationConcepts(
@@ -270,7 +283,9 @@ export function AIQuestionWorkspace({
         { cache: "no-store" },
       );
       if (result.success) {
+        setError("");
         setBatch(result.data);
+        if (inReviewStep) setCourseId(result.data.courseId);
         if (isAiBatchTerminalStatus(result.data.status)) {
           void refreshBatches();
         }
@@ -278,7 +293,7 @@ export function AIQuestionWorkspace({
         setError(result.error);
       }
     },
-    [refreshBatches],
+    [refreshBatches, inReviewStep],
   );
 
   // 切换批次时加载详情
@@ -292,7 +307,7 @@ export function AIQuestionWorkspace({
 
   // 条件轮询：仅在 PENDING / RUNNING 状态每 3 秒拉取，进入终态立即停止
   useEffect(() => {
-    if (!batchId) return;
+    if (!batchId || error) return;
     if (
       batch &&
       batch.id === batchId &&
@@ -304,7 +319,7 @@ export function AIQuestionWorkspace({
       void loadBatch(batchId);
     }, 3_000);
     return () => window.clearInterval(interval);
-  }, [batchId, batch, loadBatch]);
+  }, [batchId, batch, error, loadBatch]);
 
   async function generate() {
     setError("");
@@ -371,13 +386,7 @@ export function AIQuestionWorkspace({
       setError(result.error);
       return;
     }
-    setBatchId(result.data.id);
-    setConfigCollapsed(true);
-    setNotice("任务已入队，下方审核区会自动更新生成进度。");
-    await refreshBatches();
-    requestAnimationFrame(() =>
-      reviewSectionRef.current?.scrollIntoView({ behavior: "smooth" }),
-    );
+    router.push(reviewHref(result.data.id));
   }
 
   async function retry() {
@@ -414,8 +423,8 @@ export function AIQuestionWorkspace({
     if (batchId === item.id) {
       setBatchId("");
       setBatch(null);
-      setConfigCollapsed(false);
       setError("");
+      router.replace(reviewHref(""));
     }
     setNotice("任务已从最近列表移除，已入库题目保留。");
   }
@@ -484,90 +493,36 @@ export function AIQuestionWorkspace({
   }, [batch, candidateFilter]);
 
   const batchStatusMeta = batch ? presentAiBatchStatus(batch.status) : null;
-  const inReviewStep = Boolean(batch);
 
   return (
     <div className="grid gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(260px,0.45fr)]">
       <div className="space-y-4">
-        {/* 真实动态步骤条 */}
-        <div className="flex flex-wrap items-center gap-2.5 rounded-[6px] border border-slate-200 bg-white px-4 py-2.5 text-xs">
-          <button
-            type="button"
-            onClick={() => setConfigCollapsed(false)}
-            className={`inline-flex items-center gap-2 rounded-[4px] border px-3 py-1.5 font-medium transition ${
-              inReviewStep
-                ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100/70"
-                : "border-[#1b56e8] bg-[#eef4ff] text-[#1b56e8]"
-            }`}
-          >
-            <span
-              className={`inline-flex h-4 w-4 items-center justify-center rounded-full text-[11px] font-semibold ${
-                inReviewStep
-                  ? "bg-emerald-600 text-white"
-                  : "bg-[#1b56e8] text-white"
-              }`}
+        <nav
+          aria-label="AI 出题步骤"
+          className="flex flex-wrap items-center gap-2.5 rounded-[6px] border border-slate-200 bg-white px-4 py-2.5 text-xs"
+        >
+          {(
+            [
+              [requirementsHref, "1 · 出题要求", !inReviewStep],
+              [reviewHref(), "2 · 候选题审核与入库", inReviewStep],
+            ] as const
+          ).map(([href, label, active]) => (
+            <Link
+              key={href}
+              href={href}
+              aria-current={active ? "step" : undefined}
+              className={`rounded-[4px] border px-3 py-1.5 font-medium ${active ? "border-[#1b56e8] bg-[#eef4ff] text-[#1b56e8]" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}
             >
-              {inReviewStep ? <Check className="h-3 w-3" /> : "1"}
-            </span>
-            <span>出题要求</span>
-          </button>
-          <span className="h-px w-8 bg-slate-200" aria-hidden="true" />
-          <span
-            className={`inline-flex items-center gap-2 rounded-[4px] border px-3 py-1.5 font-medium ${
-              inReviewStep
-                ? "border-[#1b56e8] bg-[#eef4ff] text-[#1b56e8]"
-                : "border-slate-200 bg-slate-50 text-slate-500"
-            }`}
-          >
-            <span
-              className={`inline-flex h-4 w-4 items-center justify-center rounded-full text-[11px] font-semibold ${
-                inReviewStep
-                  ? "bg-[#1b56e8] text-white"
-                  : "bg-slate-200 text-slate-600"
-              }`}
-            >
-              2
-            </span>
-            <span>候选题审核与入库</span>
-          </span>
-        </div>
+              {label}
+            </Link>
+          ))}
+        </nav>
 
-        {/* 配置折叠摘要条（审核态自动收起，点击可展开修改） */}
-        {configCollapsed ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-[3px] border border-[#1b56e8]/25 bg-[#eef4ff] px-1.5 py-0.5 font-medium text-[#1b56e8]">
-                {MODES.find(([v]) => v === mode)?.[1] ?? mode}
-              </span>
-              <span className="font-semibold text-slate-900">
-                {course?.name ?? "未选课程"}
-              </span>
-              <span className="text-slate-600">共设置 {total} 道题</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setConfigCollapsed(false)}
-              className="inline-flex items-center gap-1 rounded-[4px] border border-slate-300 bg-white px-2.5 py-1 font-medium text-slate-700 hover:bg-slate-100"
-            >
-              <ChevronDown className="h-3.5 w-3.5" />
-              展开修改配置
-            </button>
-          </div>
-        ) : (
+        {!inReviewStep ? (
           <div className="space-y-5 rounded-[6px] border border-slate-200 bg-white p-5">
-            <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
-              <h2 className="text-sm font-semibold text-slate-900">出题配置</h2>
-              {batch ? (
-                <button
-                  type="button"
-                  onClick={() => setConfigCollapsed(true)}
-                  className="inline-flex items-center gap-1 rounded-[4px] border border-slate-200 bg-white px-2 py-1 text-xs text-slate-600 hover:bg-slate-50"
-                >
-                  <ChevronUp className="h-3.5 w-3.5" />
-                  收起配置
-                </button>
-              ) : null}
-            </div>
+            <h2 className="border-b border-slate-100 pb-3 text-sm font-semibold text-slate-900">
+              出题要求
+            </h2>
 
             {!options.courses.length ? (
               <p className="rounded-[4px] border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
@@ -872,7 +827,8 @@ export function AIQuestionWorkspace({
                   您想生成哪些题型？
                 </h3>
                 <span className="text-xs text-slate-500">
-                  已选 {activeTypes.length} 种题型 · 共 {total} 题（各题型按独立上限累加，总计最多 90 题）
+                  已选 {activeTypes.length} 种题型 · 共 {total}{" "}
+                  题（各题型按独立上限累加，总计最多 90 题）
                 </span>
               </div>
               <div className="space-y-2">
@@ -1081,7 +1037,7 @@ export function AIQuestionWorkspace({
               </button>
             </div>
           </div>
-        )}
+        ) : null}
 
         {error ? (
           <p
@@ -1101,16 +1057,46 @@ export function AIQuestionWorkspace({
           </p>
         ) : null}
 
-        {batch && batchStatusMeta ? (
-          <div
-            ref={reviewSectionRef}
-            className="space-y-4 rounded-[6px] border border-slate-200 bg-white p-5"
-          >
+        {inReviewStep && !batch ? (
+          <div className="space-y-3 rounded-[6px] border border-slate-200 bg-white p-5">
+            <h2 className="text-base font-semibold text-slate-900">
+              候选题审核与入库
+            </h2>
+            <p role="status" className="text-sm text-slate-600">
+              {error
+                ? "任务加载失败，请重试或选择其他任务。"
+                : batchId
+                  ? "正在加载出题任务…"
+                  : "请选择最近的出题任务，或先填写出题要求生成候选题。"}
+            </p>
+            {batchId ? (
+              <button
+                type="button"
+                className="text-sm text-blue-700"
+                onClick={() => {
+                  setError("");
+                  void loadBatch(batchId);
+                }}
+              >
+                重新加载
+              </button>
+            ) : null}
+            <Link
+              className="inline-block text-sm text-blue-700"
+              href={requirementsHref}
+            >
+              前往出题要求
+            </Link>
+          </div>
+        ) : null}
+
+        {inReviewStep && batch && batchStatusMeta ? (
+          <div className="space-y-4 rounded-[6px] border border-slate-200 bg-white p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="text-base font-semibold text-slate-900">
-                    候选题审核
+                    候选题审核与入库
                   </h2>
                   <span
                     className={`rounded-[3px] border px-2 py-0.5 text-xs font-medium ${TONE_CLASS[batchStatusMeta.tone]}`}
@@ -1202,54 +1188,50 @@ export function AIQuestionWorkspace({
               </p>
             ) : null}
 
-            {batch.failureDetails.length ? (() => {
-              const groupedFailures = Array.from(
-                batch.failureDetails.reduce(
-                  (map, item) => {
-                    const reason = readableFailure(item.code);
-                    const list = map.get(reason) ?? [];
-                    list.push(item);
-                    map.set(reason, list);
-                    return map;
-                  },
-                  new Map<
-                    string,
-                    Array<{ ordinal: number; type: QuestionType; code: string }>
-                  >(),
-                ),
-              );
-              return (
-                <details className="rounded-[6px] border border-amber-200 bg-amber-50/70 p-3 text-xs">
-                  <summary className="cursor-pointer font-medium text-amber-900">
-                    查看未完成题目原因（共 {batch.failureDetails.length} 题，归类为{" "}
-                    {groupedFailures.length} 类原因）
-                  </summary>
-                  <ul className="mt-2.5 max-h-44 space-y-2 overflow-y-auto pr-1 text-amber-900">
-                    {groupedFailures.map(([reason, items]) => {
-                      const ordinals = items
-                        .map((item) => `第${item.ordinal}题`)
-                        .join("、");
-                      return (
-                        <li
-                          key={reason}
-                          className="rounded border border-amber-200/80 bg-white/80 px-2.5 py-2"
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2 font-medium">
-                            <span>{reason}</span>
-                            <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] text-amber-900">
-                              {items.length} 题
-                            </span>
-                          </div>
-                          <p className="mt-1 text-[11px] leading-5 text-amber-800/90">
-                            涉及题号：{ordinals}
-                          </p>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </details>
-              );
-            })() : null}
+            {batch.failureDetails.length
+              ? (() => {
+                  const groupedFailures = Array.from(
+                    batch.failureDetails.reduce((map, item) => {
+                      const reason = readableFailure(item.code);
+                      const list = map.get(reason) ?? [];
+                      list.push(item);
+                      map.set(reason, list);
+                      return map;
+                    }, new Map<string, Array<{ ordinal: number; type: QuestionType; code: string }>>()),
+                  );
+                  return (
+                    <details className="rounded-[6px] border border-amber-200 bg-amber-50/70 p-3 text-xs">
+                      <summary className="cursor-pointer font-medium text-amber-900">
+                        查看未完成题目原因（共 {batch.failureDetails.length}{" "}
+                        题，归类为 {groupedFailures.length} 类原因）
+                      </summary>
+                      <ul className="mt-2.5 max-h-44 space-y-2 overflow-y-auto pr-1 text-amber-900">
+                        {groupedFailures.map(([reason, items]) => {
+                          const ordinals = items
+                            .map((item) => `第${item.ordinal}题`)
+                            .join("、");
+                          return (
+                            <li
+                              key={reason}
+                              className="rounded border border-amber-200/80 bg-white/80 px-2.5 py-2"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2 font-medium">
+                                <span>{reason}</span>
+                                <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] text-amber-900">
+                                  {items.length} 题
+                                </span>
+                              </div>
+                              <p className="mt-1 text-[11px] leading-5 text-amber-800/90">
+                                涉及题号：{ordinals}
+                              </p>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </details>
+                  );
+                })()
+              : null}
 
             {/* 候选题状态筛选胶囊 */}
             {batch.candidates.length > 0 ? (
@@ -1350,9 +1332,7 @@ export function AIQuestionWorkspace({
                     type="button"
                     disabled={deletingBatchId === item.id}
                     onClick={() => {
-                      setBatchId(item.id);
-                      setConfigCollapsed(true);
-                      setError("");
+                      router.push(reviewHref(item.id));
                     }}
                     className={`block w-full rounded-[4px] border p-2.5 pr-9 text-left transition ${
                       selected

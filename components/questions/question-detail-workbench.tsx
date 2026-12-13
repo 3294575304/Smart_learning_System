@@ -155,10 +155,7 @@ export function QuestionDetailWorkbench({
               onEditToggle={() => setIsEditing((prev) => !prev)}
               questionId={question.id}
             />
-            <TeacherBackLink
-              href={backHref}
-              closePreviewTab={closePreviewTab}
-            >
+            <TeacherBackLink href={backHref} closePreviewTab={closePreviewTab}>
               {backLabel}
             </TeacherBackLink>
           </div>
@@ -182,7 +179,10 @@ export function QuestionDetailWorkbench({
                 <div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="flex items-center gap-1.5 font-medium text-slate-700">
-                      <Target aria-hidden="true" className="size-3.5 text-slate-500" />
+                      <Target
+                        aria-hidden="true"
+                        className="size-3.5 text-slate-500"
+                      />
                       课程目标
                     </span>
                     <button
@@ -213,7 +213,10 @@ export function QuestionDetailWorkbench({
                 <div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="flex items-center gap-1.5 font-medium text-slate-700">
-                      <GitBranch aria-hidden="true" className="size-3.5 text-slate-500" />
+                      <GitBranch
+                        aria-hidden="true"
+                        className="size-3.5 text-slate-500"
+                      />
                       知识图谱关联
                     </span>
                     <button

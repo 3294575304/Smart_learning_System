@@ -1,0 +1,65 @@
+import { Role } from "@prisma/client";
+import { Sparkles } from "lucide-react";
+import { notFound } from "next/navigation";
+
+import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
+import { AIQuestionWorkspace } from "@/components/questions/ai-question-workspace";
+import { requirePageRole } from "@/services/auth/page-authorization";
+import {
+  listGenerationOptions,
+  listQuestionGenerationBatches,
+} from "@/services/ai-question-generation/service";
+
+export async function AIQuestionsPage({
+  searchParams,
+  stage = "requirements",
+}: {
+  searchParams: Promise<{ courseId?: string; batchId?: string }>;
+  stage?: "requirements" | "review";
+}) {
+  const teacher = await requirePageRole(Role.TEACHER);
+  const [options, batches] = await Promise.all([
+    listGenerationOptions(teacher.id),
+    listQuestionGenerationBatches(teacher.id),
+  ]);
+  const { courseId, batchId } = await searchParams;
+  const initialCourseId = options.courses.find(
+    (course) => course.id === courseId,
+  )?.id;
+  if (courseId !== undefined && !initialCourseId) notFound();
+  return (
+    <section className="w-full min-w-0 space-y-5 pb-10">
+      <header className="tt-hero-card tt-hero-ai p-5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex min-w-0 items-start gap-3.5">
+            <span className="tt-hero-icon-ai" aria-hidden="true">
+              <Sparkles className="size-5" />
+            </span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="tt-h1">
+                  {stage === "review" ? "候选题审核与入库" : "AI 出题要求"}
+                </h1>
+                <span className="inline-flex items-center gap-1 rounded-full border border-violet-200 bg-violet-50 px-2.5 py-0.5 text-xs font-semibold text-violet-700">
+                  智能出题工作区
+                </span>
+              </div>
+              <p className="mt-1.5 max-w-3xl text-sm leading-6 text-slate-600">
+                根据正式课程内容、题库原题或上传文件生成候选题。逐题核对答案、依据与判题配置，确认后才会加入共享题库。
+              </p>
+            </div>
+          </div>
+          <TeacherBackLink href="/teacher/questions">返回题库</TeacherBackLink>
+        </div>
+      </header>
+      <AIQuestionWorkspace
+        key={`${stage}:${initialCourseId ?? "default"}:${batchId ?? ""}`}
+        options={options}
+        initialBatches={batches}
+        initialCourseId={initialCourseId}
+        initialBatchId={stage === "review" ? batchId : undefined}
+        stage={stage}
+      />
+    </section>
+  );
+}

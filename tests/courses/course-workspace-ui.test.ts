@@ -307,7 +307,7 @@ test("课程建设集中在原清单，四个工作台分类不重复提供建�
   );
   assert.match(html, /aria-selected="true"[^>]*>教学管理/u);
   assert.equal((html.match(/role="tab"/g) ?? []).length, 3);
-  assert.match(html, /<aside[^>]*aria-label="课堂活动"/u);
+  assert.match(html, /aria-label="课程功能"/u);
   assert.doesNotMatch(html, /课程建设/u);
   assert.match(html, /id="course-workspace-评价分析"[^>]*hidden/u);
   assert.match(html, /id="course-workspace-题目与题库"[^>]*hidden/u);
@@ -605,7 +605,7 @@ test("方案 D 建设清单位于日常功能上方，移除底部双层折叠�
     workspaceNav.includes("href={`/teacher/courses/${courseId}/classrooms`}"),
   );
   assert.match(workspaceNav, /xl:items-stretch/u);
-  assert.match(workspaceNav, /aria-label="课堂活动"/u);
+  assert.match(workspaceNav, /aria-label="课程功能"/u);
   const dashboard = await readFile(
     "components/dashboard/teacher-workspace-cards.tsx",
     "utf8",
@@ -833,7 +833,7 @@ test("15 个子模块三波次落地回归：统一返回闭环、4 处真实 Bu
   assert.match(gradebooksWs, /gradebook-history-tab/u);
   assert.doesNotMatch(gradebooksWs, /<details/u);
   assert.match(profilesPage, /<PageIndex/u);
-  assert.match(assignmentForm, /xl:sticky xl:top-20/u);
+  assert.match(assignmentForm, /selectedByType/u);
   assert.match(assignmentForm, /beforeunload/u);
   assert.match(coverageComp, /hideHeading/u);
   assert.match(questionsWs, /zhixue:teacher-question-view-mode/u);

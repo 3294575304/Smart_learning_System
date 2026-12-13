@@ -336,10 +336,7 @@ export function ExamListBrowser({
 
         return (
           <div className="tt-split-b">
-            <section
-              className="tt-split-b-main"
-              aria-labelledby="exam-results"
-            >
+            <section className="tt-split-b-main" aria-labelledby="exam-results">
               {showFilters ? (
                 <div className="flex items-baseline justify-between gap-3">
                   <h2
@@ -357,194 +354,215 @@ export function ExamListBrowser({
                   考试场次
                 </h2>
               )}
-        {exams.length ? (
-          <>
-            <ul className="space-y-3">
-              {pagedExams.map((exam) => {
-                const state = examListStatus(exam, now);
-                const examHref = `/teacher/exams/${exam.id}${listQuery.size ? `?${listQuery}` : ""}`;
-                const classroomNames =
-                  exam.assignments
-                    .filter(
-                      (assignment) =>
-                        !scope.classroomId ||
-                        assignment.classroom.id === scope.classroomId,
-                    )
-                    .map((item) => item.classroom.name)
-                    .join("、") || "暂无教学班";
-                const durationMinutes = Math.max(
-                  1,
-                  Math.round(
-                    (exam.endsAt.getTime() - exam.startsAt.getTime()) / 60000,
-                  ),
-                );
-                return (
-                  <ClickableCard
-                    as="li"
-                    href={examHref}
-                    key={exam.id}
-                    className="bg-card relative flex flex-col gap-3.5 rounded-[14px] border border-slate-200/90 px-5 py-4 transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-[0_10px_24px_-14px_rgb(15_23_42/0.12)]"
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="text-[15.5px] font-bold [overflow-wrap:anywhere] text-slate-950">
-                            {exam.title}
-                          </h3>
-                          <ExamTypeBadge type={exam.type} />
-                          <StatusBadge tone={EXAM_STATUS_TONES[state]}>
-                            {teacherExamStatusLabels[state]}
-                          </StatusBadge>
-                        </div>
-                        <p className="text-xs text-slate-500">
-                          {exam.course.name} · {classroomNames}
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        {state === "UPCOMING" && (
-                          <CancelExamButton examId={exam.id} title={exam.title} />
-                        )}
+              {exams.length ? (
+                <>
+                  <ul className="space-y-3">
+                    {pagedExams.map((exam) => {
+                      const state = examListStatus(exam, now);
+                      const examHref = `/teacher/exams/${exam.id}${listQuery.size ? `?${listQuery}` : ""}`;
+                      const classroomNames =
+                        exam.assignments
+                          .filter(
+                            (assignment) =>
+                              !scope.classroomId ||
+                              assignment.classroom.id === scope.classroomId,
+                          )
+                          .map((item) => item.classroom.name)
+                          .join("、") || "暂无教学班";
+                      const durationMinutes = Math.max(
+                        1,
+                        Math.round(
+                          (exam.endsAt.getTime() - exam.startsAt.getTime()) /
+                            60000,
+                        ),
+                      );
+                      return (
+                        <ClickableCard
+                          as="li"
+                          href={examHref}
+                          key={exam.id}
+                          className="bg-card relative flex flex-col gap-3.5 rounded-[14px] border border-slate-200/90 px-5 py-4 transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-[0_10px_24px_-14px_rgb(15_23_42/0.12)]"
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <h3 className="text-[15.5px] font-bold [overflow-wrap:anywhere] text-slate-950">
+                                  {exam.title}
+                                </h3>
+                                <ExamTypeBadge type={exam.type} />
+                                <StatusBadge tone={EXAM_STATUS_TONES[state]}>
+                                  {teacherExamStatusLabels[state]}
+                                </StatusBadge>
+                              </div>
+                              <p className="text-xs text-slate-500">
+                                {exam.course.name} · {classroomNames}
+                              </p>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              {state === "UPCOMING" && (
+                                <CancelExamButton
+                                  examId={exam.id}
+                                  title={exam.title}
+                                />
+                              )}
+                              <Link
+                                prefetch={false}
+                                className="tt-btn inline-flex h-8 items-center gap-1 rounded-lg px-3 text-xs font-semibold"
+                                href={examHref}
+                              >
+                                考务与成绩
+                                <ArrowRight
+                                  aria-hidden="true"
+                                  className="size-3.5"
+                                />
+                              </Link>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2.5 rounded-[10px] border border-slate-100 bg-slate-50/90 px-3.5 py-2.5 sm:grid-cols-4">
+                            <div className="min-w-0 sm:col-span-2">
+                              <div className="text-[11px] text-slate-500">
+                                考试时间
+                              </div>
+                              <div className="mt-0.5 truncate text-xs font-semibold text-slate-900 tabular-nums">
+                                {exam.startsAt.toLocaleString("zh-CN", {
+                                  timeZone: "Asia/Shanghai",
+                                  hour12: false,
+                                })}{" "}
+                                –{" "}
+                                {exam.endsAt.toLocaleString("zh-CN", {
+                                  timeZone: "Asia/Shanghai",
+                                  hour12: false,
+                                })}
+                              </div>
+                            </div>
+                            <div>
+                              <div className="text-[11px] text-slate-500">
+                                考试时长
+                              </div>
+                              <div className="mt-0.5 text-xs font-semibold text-slate-900 tabular-nums">
+                                {durationMinutes} 分钟
+                              </div>
+                            </div>
+                            <div>
+                              <div className="text-[11px] text-slate-500">
+                                参考班级
+                              </div>
+                              <div className="mt-0.5 truncate text-xs font-semibold text-slate-900 tabular-nums">
+                                {exam.assignments.length} 个教学班
+                              </div>
+                            </div>
+                          </div>
+                        </ClickableCard>
+                      );
+                    })}
+                  </ul>
+                  <PageIndex
+                    ariaLabel="考试场次分页"
+                    hrefForPage={pageHref}
+                    page={currentPage}
+                    summary={`共 ${exams.length} 场 · 第 ${currentPage} / ${totalPages} 页`}
+                    totalPages={totalPages}
+                    nativeNavigation
+                  />
+                </>
+              ) : hasFacetFilters ? (
+                <EmptyState
+                  action={
+                    <Link
+                      prefetch={false}
+                      className="tt-btn-line"
+                      href={resetHref}
+                    >
+                      清除筛选条件
+                    </Link>
+                  }
+                  description="当前筛选条件下未找到匹配考试，可调整搜索词、状态或类型，或一键清空查看全部。"
+                  icon={SearchX}
+                  title="没有符合条件的考试"
+                />
+              ) : hasScopeFilters ? (
+                selectedCourse && !selectedCourseHasClassrooms ? (
+                  <EmptyState
+                    action={
+                      <div className="flex flex-wrap items-center justify-center gap-2">
                         <Link
                           prefetch={false}
-                          className="tt-btn inline-flex h-8 items-center gap-1 rounded-lg px-3 text-xs font-semibold"
-                          href={examHref}
+                          className="tt-btn"
+                          href={`/teacher/courses/${selectedCourse.id}`}
                         >
-                          考务与成绩
-                          <ArrowRight aria-hidden="true" className="size-3.5" />
+                          前往课程管理班级
+                        </Link>
+                        <Link
+                          prefetch={false}
+                          className="tt-btn-line"
+                          href={resetHref}
+                        >
+                          查看全部考试
                         </Link>
                       </div>
+                    }
+                    description="该课程下当前还没有可用教学班，请先在课程中创建或关联班级后再安排考试。"
+                    icon={ClipboardList}
+                    title={`「${selectedCourse.name}」暂无教学班`}
+                  />
+                ) : (
+                  <EmptyState
+                    action={
+                      <div className="flex flex-wrap items-center justify-center gap-2">
+                        <Link
+                          prefetch={false}
+                          className="tt-btn"
+                          href={newExamHref}
+                        >
+                          新建考试
+                        </Link>
+                        <Link
+                          prefetch={false}
+                          className="tt-btn-line"
+                          href={importPaperHref}
+                        >
+                          上传试卷
+                        </Link>
+                        <Link
+                          prefetch={false}
+                          className="tt-btn-line"
+                          href={resetHref}
+                        >
+                          查看全部考试
+                        </Link>
+                      </div>
+                    }
+                    description="当前课程或教学班下尚未安排考试，你可以直接新建考试或上传试卷，也可以清空筛选查看全部场次。"
+                    icon={ClipboardList}
+                    title={`「${selectedClassroom?.name ?? selectedCourse?.name ?? "当前范围"}」暂无考试安排`}
+                  />
+                )
+              ) : (
+                <EmptyState
+                  action={
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      <Link
+                        prefetch={false}
+                        className="tt-btn"
+                        href="/teacher/exams/new"
+                      >
+                        新建考试
+                      </Link>
+                      <Link
+                        prefetch={false}
+                        className="tt-btn-line"
+                        href="/teacher/exams/import"
+                      >
+                        上传试卷
+                      </Link>
                     </div>
-
-                    <div className="grid grid-cols-2 gap-2.5 rounded-[10px] border border-slate-100 bg-slate-50/90 px-3.5 py-2.5 sm:grid-cols-4">
-                      <div className="min-w-0 sm:col-span-2">
-                        <div className="text-[11px] text-slate-500">考试时间</div>
-                        <div className="mt-0.5 truncate text-xs font-semibold text-slate-900 tabular-nums">
-                          {exam.startsAt.toLocaleString("zh-CN", {
-                            timeZone: "Asia/Shanghai",
-                            hour12: false,
-                          })}{" "}
-                          –{" "}
-                          {exam.endsAt.toLocaleString("zh-CN", {
-                            timeZone: "Asia/Shanghai",
-                            hour12: false,
-                          })}
-                        </div>
-                      </div>
-                      <div>
-                        <div className="text-[11px] text-slate-500">考试时长</div>
-                        <div className="mt-0.5 text-xs font-semibold text-slate-900 tabular-nums">
-                          {durationMinutes} 分钟
-                        </div>
-                      </div>
-                      <div>
-                        <div className="text-[11px] text-slate-500">参考班级</div>
-                        <div className="mt-0.5 truncate text-xs font-semibold text-slate-900 tabular-nums">
-                          {exam.assignments.length} 个教学班
-                        </div>
-                      </div>
-                    </div>
-                  </ClickableCard>
-                );
-              })}
-            </ul>
-            <PageIndex
-              ariaLabel="考试场次分页"
-              hrefForPage={pageHref}
-              page={currentPage}
-              summary={`共 ${exams.length} 场 · 第 ${currentPage} / ${totalPages} 页`}
-              totalPages={totalPages}
-              nativeNavigation
-            />
-          </>
-        ) : hasFacetFilters ? (
-          <EmptyState
-            action={
-              <Link prefetch={false} className="tt-btn-line" href={resetHref}>
-                清除筛选条件
-              </Link>
-            }
-            description="当前筛选条件下未找到匹配考试，可调整搜索词、状态或类型，或一键清空查看全部。"
-            icon={SearchX}
-            title="没有符合条件的考试"
-          />
-        ) : hasScopeFilters ? (
-          selectedCourse && !selectedCourseHasClassrooms ? (
-            <EmptyState
-              action={
-                <div className="flex flex-wrap items-center justify-center gap-2">
-                  <Link
-                    prefetch={false}
-                    className="tt-btn"
-                    href={`/teacher/courses/${selectedCourse.id}`}
-                  >
-                    前往课程管理班级
-                  </Link>
-                  <Link
-                    prefetch={false}
-                    className="tt-btn-line"
-                    href={resetHref}
-                  >
-                    查看全部考试
-                  </Link>
-                </div>
-              }
-              description="该课程下当前还没有可用教学班，请先在课程中创建或关联班级后再安排考试。"
-              icon={ClipboardList}
-              title={`「${selectedCourse.name}」暂无教学班`}
-            />
-          ) : (
-            <EmptyState
-              action={
-                <div className="flex flex-wrap items-center justify-center gap-2">
-                  <Link prefetch={false} className="tt-btn" href={newExamHref}>
-                    新建考试
-                  </Link>
-                  <Link
-                    prefetch={false}
-                    className="tt-btn-line"
-                    href={importPaperHref}
-                  >
-                    上传试卷
-                  </Link>
-                  <Link
-                    prefetch={false}
-                    className="tt-btn-line"
-                    href={resetHref}
-                  >
-                    查看全部考试
-                  </Link>
-                </div>
-              }
-              description="当前课程或教学班下尚未安排考试，你可以直接新建考试或上传试卷，也可以清空筛选查看全部场次。"
-              icon={ClipboardList}
-              title={`「${selectedClassroom?.name ?? selectedCourse?.name ?? "当前范围"}」暂无考试安排`}
-            />
-          )
-        ) : (
-          <EmptyState
-            action={
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                <Link
-                  prefetch={false}
-                  className="tt-btn"
-                  href="/teacher/exams/new"
-                >
-                  新建考试
-                </Link>
-                <Link
-                  prefetch={false}
-                  className="tt-btn-line"
-                  href="/teacher/exams/import"
-                >
-                  上传试卷
-                </Link>
-              </div>
-            }
-            description="新建考试或上传试卷后，可按教学班查看答卷和成绩。"
-            icon={ClipboardList}
-            title="暂无考试场次"
-          />
-        )}
+                  }
+                  description="新建考试或上传试卷后，可按教学班查看答卷和成绩。"
+                  icon={ClipboardList}
+                  title="暂无考试场次"
+                />
+              )}
             </section>
 
             <aside aria-label="考务状态一览" className="tt-split-b-side">
@@ -615,7 +633,7 @@ export function ExamListBrowser({
                 <span className="text-[11px] font-semibold text-violet-300">
                   ✦ 考前核查建议
                 </span>
-                <div className="text-[14.5px] font-bold leading-snug text-white">
+                <div className="text-[14.5px] leading-snug font-bold text-white">
                   发布前核对考试时段与班级名单
                 </div>
                 <p className="text-xs leading-relaxed text-slate-300">

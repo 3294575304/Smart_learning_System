@@ -549,24 +549,34 @@ export async function listTeacherQuestions(
     ...whereWithoutType,
     ...(query.type ? { type: query.type } : {}),
   };
-  const [total, groupedTypes, initialRecords] = await Promise.all([
-    prisma.question.count({ where }),
-    prisma.question.groupBy({
-      by: ["type"],
-      where: whereWithoutType,
-      _count: { _all: true },
-    }),
-    prisma.question.findMany({
-      where,
-      include: questionInclude,
-      orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
-      skip: (query.page - 1) * query.pageSize,
-      take: query.pageSize,
-    }),
-  ]);
+  const [total, groupedTypes, groupedOrigins, initialRecords] =
+    await Promise.all([
+      prisma.question.count({ where }),
+      prisma.question.groupBy({
+        by: ["type"],
+        where: whereWithoutType,
+        _count: { _all: true },
+      }),
+      prisma.question.groupBy({
+        by: ["origin"],
+        where,
+        _count: { _all: true },
+      }),
+      prisma.question.findMany({
+        where,
+        include: questionInclude,
+        orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+      }),
+    ]);
   const typeCounts: Partial<Record<QuestionType, number>> = {};
   for (const row of groupedTypes) {
     typeCounts[row.type] = row._count._all;
+  }
+  const originCounts: Partial<Record<QuestionOrigin, number>> = {};
+  for (const row of groupedOrigins) {
+    originCounts[row.origin] = row._count._all;
   }
   const totalPages = Math.max(1, Math.ceil(total / query.pageSize));
   const page = Math.min(query.page, totalPages);
@@ -695,6 +705,7 @@ export async function listTeacherQuestions(
 
   return {
     typeCounts,
+    originCounts,
     items: records.map((question) => ({
       ...listItemFromRecord(teacherId, question),
       ...(query.courseId && syllabusStructureId

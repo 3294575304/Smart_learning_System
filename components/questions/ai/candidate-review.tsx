@@ -481,14 +481,13 @@ export function CandidateReview({
                         OBJECTIVE_INFERRED:
                           "课程目标由 AI 根据知识点自动推断，可按需调整",
                       };
-                      return (
-                        <p key={flag}>• {friendlyFlags[flag] ?? flag}</p>
-                      );
+                      return <p key={flag}>• {friendlyFlags[flag] ?? flag}</p>;
                     })}
                   </div>
                 ) : (
                   <p className="text-emerald-700">
-                    ✓ AI 已完成题干与答案核验，暂未发现明显问题，老师确认后即可入库。
+                    ✓ AI
+                    已完成题干与答案核验，暂未发现明显问题，老师确认后即可入库。
                   </p>
                 )}
               </div>

@@ -216,7 +216,7 @@ async function main() {
       assert.match(html, /返回考试管理/);
     }
     await assertExamBackLink("/teacher/exams/import", "上传试卷");
-    await assertExamBackLink("/teacher/exams/new", "新建考试");
+    await assertExamBackLink("/teacher/exams/new/questions", "新建考试");
     for (const name of ["keyword", "courseId", "classroomId", "status", "type"])
       assert.ok(emptyHtml.includes(`name="${name}"`));
     const paperText = `题号：1\n填空题 HTTP 上传题 ${randomUUID()} ____\n答案：正确\n解析：HTTP 集成验证。`;

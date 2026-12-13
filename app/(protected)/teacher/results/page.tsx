@@ -254,7 +254,7 @@ async function TeacherResultsContent({
             <Sparkles aria-hidden="true" className="size-3.5" />
             AI 学情与质量报告
           </span>
-          <div className="text-[14.5px] font-bold leading-snug text-white">
+          <div className="text-[14.5px] leading-snug font-bold text-white">
             一键生成课程教学质量报告
           </div>
           <p className="text-xs leading-relaxed text-slate-300">

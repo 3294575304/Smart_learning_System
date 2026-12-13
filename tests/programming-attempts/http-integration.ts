@@ -661,7 +661,7 @@ async function main(): Promise<void> {
     assert.equal(publicResult.status, ProgrammingAttemptStatus.SUCCEEDED);
     assert.equal(publicResult.kind, "PUBLIC_RUN");
     assert.equal(publicResult.score, null);
-    assert.equal(publicResult.cases.length, 2);
+    assert.equal(publicResult.cases.length, 1);
     const publicJson = JSON.stringify(publicResult);
     assert.equal(publicJson.includes('"stdout"'), false);
     assert.equal(publicJson.includes('"stderr"'), false);

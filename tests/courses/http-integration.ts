@@ -2007,6 +2007,17 @@ async function main(): Promise<void> {
       });
     }
     if (createdImportUserIds.length > 0) {
+      const createdIdentities = await prisma.studentIdentity.findMany({
+        where: { userId: { in: createdImportUserIds } },
+        select: { id: true },
+      });
+      const identityIds = createdIdentities.map((identity) => identity.id);
+      await prisma.studentIdentityClassroomAssignment.deleteMany({
+        where: { studentIdentityId: { in: identityIds } },
+      });
+      await prisma.studentIdentity.deleteMany({
+        where: { id: { in: identityIds } },
+      });
       await prisma.classMembership.deleteMany({
         where: { studentId: { in: createdImportUserIds } },
       });

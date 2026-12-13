@@ -262,8 +262,7 @@ export function transcriptImportRows(
   const [total, ...components] = workbook.sheets;
   if (!total) return [];
   const totalRows = new Map(total.rows.map((row) => [row.rowNumber, row]));
-  const componentOnly =
-    valuesByColumn(totalRows.get(1), 8)[7] === "特殊状态";
+  const componentOnly = valuesByColumn(totalRows.get(1), 8)[7] === "特殊状态";
   const statusColumn = componentOnly ? 7 : 8;
   const reasonColumn = componentOnly ? 7 : 10;
   const componentRows = components

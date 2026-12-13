@@ -56,7 +56,8 @@ export const EXECUTION_ACTION_STYLES: Record<
 > = {
   CREATED_ACCOUNT: "bg-amber-50 text-amber-800 border border-amber-200",
   CREATED_IDENTITY: "bg-amber-50 text-amber-800 border border-amber-200",
-  MATCHED_EXISTING_USER: "bg-emerald-50 text-emerald-700 border border-emerald-200",
+  MATCHED_EXISTING_USER:
+    "bg-emerald-50 text-emerald-700 border border-emerald-200",
   ALREADY_ENROLLED: "bg-slate-100 text-slate-700 border border-slate-200",
   SKIPPED: "bg-slate-100 text-slate-600 border border-slate-200",
   FAILED: "bg-red-50 text-red-700 border border-red-200",
@@ -69,14 +70,20 @@ export function executionRowGuidance(
   if (errorCode) {
     const friendlyErrors: Record<string, string> = {
       STUDENT_IDENTITY_DISABLED: "该学号对应身份已停用，请联系管理员核对",
-      STUDENT_IDENTITY_ALREADY_ACTIVATED: "该学号已绑定其他账号，请核对学号与姓名是否一致",
-      STUDENT_IDENTITY_NAME_CONFLICT: "该学号在系统中对应的姓名不一致，请核对名单",
+      STUDENT_IDENTITY_ALREADY_ACTIVATED:
+        "该学号已绑定其他账号，请核对学号与姓名是否一致",
+      STUDENT_IDENTITY_NAME_CONFLICT:
+        "该学号在系统中对应的姓名不一致，请核对名单",
       STUDENT_IDENTITY_SCHOOL_CONFLICT: "该学号归属其他学校，无法导入当前班级",
-      STUDENT_ACCOUNT_CHANGED_REPREVIEW: "该学生账号状态已变化，建议重新预览后导入",
+      STUDENT_ACCOUNT_CHANGED_REPREVIEW:
+        "该学生账号状态已变化，建议重新预览后导入",
       STUDENT_SCHOOL_UNAVAILABLE: "当前班级未关联学校，暂无法创建账号",
       EMAIL_CONFLICT: "邮箱已被其他账号使用，请核对或留空",
     };
-    return friendlyErrors[errorCode] ?? "该条记录未能导入，请核对源文件学号与姓名后重试";
+    return (
+      friendlyErrors[errorCode] ??
+      "该条记录未能导入，请核对源文件学号与姓名后重试"
+    );
   }
   switch (action) {
     case "CREATED_ACCOUNT":

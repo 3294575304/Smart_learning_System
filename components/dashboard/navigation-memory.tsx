@@ -14,6 +14,7 @@ import { isTeacherClassroomHistory } from "@/lib/teacher-classroom-list-route";
 import {
   parsePageMemory,
   rememberedReturnUrl,
+  shouldRestoreRememberedReturn,
   NAVIGATION_MEMORY_MAX_AGE as MAX_AGE,
   type PageMemory,
 } from "./navigation-memory-state";
@@ -182,12 +183,7 @@ export function NavigationMemory({ userId }: { userId: string }) {
       save();
       if (!link.textContent?.includes("返回")) return;
       const target = new URL(link.href, location.origin);
-      if (
-        target.origin !== location.origin ||
-        target.search ||
-        target.hash ||
-        (classroomHistory && target.pathname === pathname)
-      )
+      if (!shouldRestoreRememberedReturn(pathname, target, location.origin))
         return;
       const previous = read<PageMemory>(
         `${PREFIX}${userId}:last:${target.pathname}`,

@@ -16,10 +16,7 @@ export function AiTaskProgressCard({
   const clamped = Math.max(0, Math.min(100, Math.round(progress)));
   const activeIndex =
     stages.length > 0
-      ? Math.min(
-          stages.length - 1,
-          Math.floor((clamped / 100) * stages.length),
-        )
+      ? Math.min(stages.length - 1, Math.floor((clamped / 100) * stages.length))
       : 0;
 
   return (

@@ -18,21 +18,21 @@ interface GuideStep {
 
 const GUIDE_STEPS: GuideStep[] = [
   {
-    title: "先填作业名称，再在右侧确认班级与截止时间",
+    title: "第一步：填写基本信息与发布设置",
     description:
-      "作业说明为选填，默认收起不占空间；右侧选定课程后，下方题库会自动同步该课程题目。",
-    targetSelector: '[data-guide-target="assignment-basic"]',
+      "填写作业名称、类别与形式，选择课程、班级及发布和截止时间，再点击下一步。",
+    targetSelector: '[data-guide-target="assignment-steps"]',
   },
   {
-    title: "用单行筛选与题型胶囊挑题，或点「智能组卷」",
+    title: "第二步：选择题目并设置分值",
     description:
-      "每道题直接展示题干摘要并支持原地预览；勾选后右侧「已选题目速览」会实时同步。",
-    targetSelector: '[data-guide-target="assignment-picker"]',
+      "进入选题页后，可筛选题库、随机抽题或智能组卷，并在已选题目中配分、调序；直接任务则填写要求与附件。",
+    targetSelector: '[data-guide-target="assignment-steps"]',
   },
   {
-    title: "核对总分后，点击「发布作业」即可发给学生",
+    title: "第三步：预览作业并确认发布",
     description:
-      "可在「已选题目」中按题型批量设单题分或一键推荐整数配分，也可先保存草稿稍后发布。",
+      "预览完整作业内容、分值、班级与时间；可返回修改，核对无误后发布，也可保存草稿。",
     targetSelector: '[data-guide-target="assignment-footer"]',
   },
 ];

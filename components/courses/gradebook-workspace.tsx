@@ -1520,7 +1520,9 @@ export function GradebookWorkspace({
                   成绩预览已生成
                 </p>
                 <p>
-                  已读取「{preview.sourceSheetName}」中的分项成绩，总评由平台按考核权重计算。有效 {preview.validRows} 行，错误 {preview.invalidRows} 行。
+                  已读取「{preview.sourceSheetName}
+                  」中的分项成绩，总评由平台按考核权重计算。有效{" "}
+                  {preview.validRows} 行，错误 {preview.invalidRows} 行。
                 </p>
                 <p className="mt-1">
                   特殊状态 {preview.finalCount} 条

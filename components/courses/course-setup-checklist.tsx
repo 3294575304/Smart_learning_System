@@ -412,7 +412,8 @@ export function CourseSetupChecklist({
               >
                 <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 [&::-webkit-details-marker]:hidden">
                   <span className="text-xs text-slate-500">
-                    基础准备清单（共 {progress.totalCount} 项 · 点击任意卡片进入对应工作区）
+                    基础准备清单（共 {progress.totalCount} 项 ·
+                    点击任意卡片进入对应工作区）
                   </span>
                   <span className="tt-btn-line shrink-0">
                     <span className="group-open/construction:hidden">

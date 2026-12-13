@@ -234,7 +234,10 @@ test("无问卷的目标分析按图号和两档个体占比陈述", () => {
     input,
     calculateQualityReportStatistics(input),
   );
-  assert.match(narrative.outcomeAnalysis, /图1.*课程目标1.*0\.70/u);
+  assert.match(
+    narrative.outcomeAnalysis,
+    /课程目标达成情况图.*课程目标1.*0\.70/u,
+  );
   assert.match(
     narrative.outcomeDetails[0]?.analysis ?? "",
     /达到0\.80的占50\.00%/u,

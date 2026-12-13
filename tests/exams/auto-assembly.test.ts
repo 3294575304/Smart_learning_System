@@ -158,14 +158,14 @@ test("考试 AI 出题请求保留知识点均衡标记与题型上限", () => {
     questionGenerationRequestSchema.safeParse({
       ...base,
       balancedConcepts: false,
-      conceptIds: conceptFixtures.slice(0, 21),
+      conceptIds: conceptFixtures,
     }).success,
     false,
   );
   assert.equal(
     questionGenerationRequestSchema.safeParse({
       ...base,
-      counts: { SINGLE_CHOICE: 11 },
+      counts: { SINGLE_CHOICE: 21 },
     }).success,
     false,
   );

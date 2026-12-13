@@ -83,10 +83,7 @@ test("学情分析保留课程权限、班级筛选和最近作业入口", async
     resultsPage,
     /classroomId: firstValue\(rawQuery\.classroomId\)/u,
   );
-  assert.match(
-    resultsPage,
-    /if \(parsedQuery\.courseId && !selectedCourse\) notFound\(\)/u,
-  );
+  assert.match(resultsPage, /if \(courseId && !selectedCourse\) notFound\(\)/u);
   assert.match(
     resultsPage,
     /if \(parsedQuery\.classroomId && !selectedClassroom\) notFound\(\)/u,
@@ -115,12 +112,9 @@ test("学情分析保留课程权限、班级筛选和最近作业入口", async
   assert.match(resultsPage, /page: 1,[\s\S]*?pageSize: 5/u);
   assert.match(
     resultsPage,
-    /selectedCourse\s*\? listTeacherResultsOverview\(teacher\.id, query, now, true\)/u,
+    /selectedCourse\s*\? \([\s\S]*?<TeacherResultsContent/u,
   );
-  assert.match(
-    resultsPage,
-    /recentAssignments=\{recentResults\?\.items \?\? \[\]\}/u,
-  );
+  assert.match(resultsPage, /recentAssignments=\{recentResults\.items\}/u);
   assert.match(resultsPage, /<h1 className="tt-h1">学情分析<\/h1>/u);
   assert.match(view, /assignmentParams\.set\("classroomId", classroomId\)/u);
   assert.match(

@@ -244,7 +244,9 @@ export function readExternalGradeWorkbook(workbook: ParsedSpreadsheetWorkbook) {
       .filter((row) => row.rowNumber <= HEADER_SEARCH_LIMIT)
       .flatMap((row) => identifyHeader(sheet, row)),
   );
-  const priority = Math.max(...candidates.map((candidate) => candidate.priority));
+  const priority = Math.max(
+    ...candidates.map((candidate) => candidate.priority),
+  );
   const preferred = candidates.filter(
     (candidate) => candidate.priority === priority,
   );

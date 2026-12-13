@@ -61,7 +61,7 @@ export function TeacherEntranceCurtain({
 
       <div className="h-[1.5px] w-44 overflow-hidden rounded-full bg-slate-200">
         <div
-          className="h-full rounded-full bg-slate-900 transition-[width] duration-[520ms] delay-[110ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
+          className="h-full rounded-full bg-slate-900 transition-[width] delay-[110ms] duration-[520ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
           style={{
             width: revealed ? "100%" : "0%",
           }}
@@ -70,7 +70,7 @@ export function TeacherEntranceCurtain({
 
       <div className="overflow-hidden px-4">
         <p
-          className="text-xs tracking-[0.08em] text-slate-500 transition-transform duration-[520ms] delay-[90ms] ease-[cubic-bezier(0.22,1,0.36,1)] sm:text-[13px]"
+          className="text-xs tracking-[0.08em] text-slate-500 transition-transform delay-[90ms] duration-[520ms] ease-[cubic-bezier(0.22,1,0.36,1)] sm:text-[13px]"
           style={{
             transform: revealed ? "translateY(0%)" : "translateY(115%)",
           }}

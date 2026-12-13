@@ -145,15 +145,14 @@ export function ExamListFilters({
         <input name="fromCourseId" type="hidden" value={fromCourseId} />
       ) : null}
 
-      <div
-        aria-label="考试状态快捷筛选"
-        className="tt-tabs"
-        role="tablist"
-      >
+      <div aria-label="考试状态快捷筛选" className="tt-tabs" role="tablist">
         {(
           [
             { value: "", label: "全部" },
-            { value: "IN_PROGRESS", label: teacherExamStatusLabels.IN_PROGRESS },
+            {
+              value: "IN_PROGRESS",
+              label: teacherExamStatusLabels.IN_PROGRESS,
+            },
             { value: "UPCOMING", label: teacherExamStatusLabels.UPCOMING },
             { value: "ENDED", label: teacherExamStatusLabels.ENDED },
           ] as const
@@ -172,130 +171,132 @@ export function ExamListFilters({
       </div>
 
       <div className="ms-auto flex flex-1 flex-wrap items-center justify-end gap-2">
-      <div className="tt-search w-full sm:w-56 sm:flex-none" role="search">
-        <Search
-          aria-hidden="true"
-          className="size-3.5 shrink-0 text-slate-400"
-        />
-        <input
-          aria-label="考试名称"
-          autoComplete="off"
-          maxLength={120}
-          name="keyword"
-          onChange={(event) => setKeyword(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Escape" && keyword.length > 0) {
-              event.preventDefault();
-              clearKeyword();
-            }
-          }}
-          placeholder="搜索考试名称"
-          type="search"
-          value={keyword}
-        />
-        {keyword.length > 0 ? (
+        <div className="tt-search w-full sm:w-56 sm:flex-none" role="search">
+          <Search
+            aria-hidden="true"
+            className="size-3.5 shrink-0 text-slate-400"
+          />
+          <input
+            aria-label="考试名称"
+            autoComplete="off"
+            maxLength={120}
+            name="keyword"
+            onChange={(event) => setKeyword(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && keyword.length > 0) {
+                event.preventDefault();
+                clearKeyword();
+              }
+            }}
+            placeholder="搜索考试名称"
+            type="search"
+            value={keyword}
+          />
+          {keyword.length > 0 ? (
+            <button
+              aria-label="清除搜索关键词"
+              className="shrink-0 rounded p-0.5 text-slate-400 hover:text-slate-700 focus-visible:outline-2 focus-visible:outline-sky-600"
+              onClick={clearKeyword}
+              type="button"
+            >
+              <X aria-hidden="true" className="size-3.5" />
+            </button>
+          ) : null}
           <button
-            aria-label="清除搜索关键词"
-            className="shrink-0 rounded p-0.5 text-slate-400 hover:text-slate-700 focus-visible:outline-2 focus-visible:outline-sky-600"
-            onClick={clearKeyword}
+            className="shrink-0 rounded-md px-2 py-0.5 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-200/70 hover:text-slate-900"
+            type="submit"
+          >
+            搜索
+          </button>
+        </div>
+
+        <label className="max-w-full min-w-0">
+          <span className="sr-only">课程</span>
+          <select
+            className="max-w-full sm:max-w-56"
+            disabled={courseSelectEmpty}
+            name="courseId"
+            onChange={(event) => navigate({ courseId: event.target.value })}
+            value={selection.courseId}
+          >
+            <option value="">
+              {courseSelectEmpty ? "暂无可选课程" : "全部课程"}
+            </option>
+            {archivedCourseSelected ? (
+              <option value={scope.courseId}>已归档课程（历史记录）</option>
+            ) : null}
+            {courses.map((course) => (
+              <option key={course.id} value={course.id}>
+                {course.name} · {course.term}
+                {courses.some(
+                  (other) =>
+                    other.id !== course.id &&
+                    other.name === course.name &&
+                    other.term === course.term,
+                )
+                  ? ` · ${course.courseNo}`
+                  : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="max-w-full min-w-0">
+          <span className="sr-only">教学班</span>
+          <select
+            className="max-w-full sm:max-w-48"
+            disabled={classroomSelectEmpty}
+            name="classroomId"
+            onChange={(event) => navigate({ classroomId: event.target.value })}
+            value={selection.classroomId}
+          >
+            <option value="">
+              {classroomSelectEmpty
+                ? selection.courseId
+                  ? "该课程暂无教学班"
+                  : "暂无可选教学班"
+                : "全部教学班"}
+            </option>
+            {archivedClassroomSelected ? (
+              <option value={scope.classroomId}>
+                已归档教学班（历史记录）
+              </option>
+            ) : null}
+            {visibleClassrooms.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="max-w-full min-w-0">
+          <span className="sr-only">考试类型</span>
+          <select
+            className="max-w-full sm:max-w-36"
+            name="type"
+            onChange={(event) => navigate({ type: event.target.value })}
+            value={selection.type}
+          >
+            <option value="">全部类型</option>
+            {Object.entries(examTypeLabels).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        {hasFilters ? (
+          <button
+            className="tt-btn-ghost shrink-0"
+            onClick={resetAll}
             type="button"
           >
-            <X aria-hidden="true" className="size-3.5" />
+            <RotateCcw aria-hidden="true" className="size-3.5" />
+            重置
           </button>
         ) : null}
-        <button
-          className="shrink-0 rounded-md px-2 py-0.5 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-200/70 hover:text-slate-900"
-          type="submit"
-        >
-          搜索
-        </button>
-      </div>
-
-      <label className="max-w-full min-w-0">
-        <span className="sr-only">课程</span>
-        <select
-          className="max-w-full sm:max-w-56"
-          disabled={courseSelectEmpty}
-          name="courseId"
-          onChange={(event) => navigate({ courseId: event.target.value })}
-          value={selection.courseId}
-        >
-          <option value="">
-            {courseSelectEmpty ? "暂无可选课程" : "全部课程"}
-          </option>
-          {archivedCourseSelected ? (
-            <option value={scope.courseId}>已归档课程（历史记录）</option>
-          ) : null}
-          {courses.map((course) => (
-            <option key={course.id} value={course.id}>
-              {course.name} · {course.term}
-              {courses.some(
-                (other) =>
-                  other.id !== course.id &&
-                  other.name === course.name &&
-                  other.term === course.term,
-              )
-                ? ` · ${course.courseNo}`
-                : ""}
-            </option>
-          ))}
-        </select>
-      </label>
-
-      <label className="max-w-full min-w-0">
-        <span className="sr-only">教学班</span>
-        <select
-          className="max-w-full sm:max-w-48"
-          disabled={classroomSelectEmpty}
-          name="classroomId"
-          onChange={(event) => navigate({ classroomId: event.target.value })}
-          value={selection.classroomId}
-        >
-          <option value="">
-            {classroomSelectEmpty
-              ? selection.courseId
-                ? "该课程暂无教学班"
-                : "暂无可选教学班"
-              : "全部教学班"}
-          </option>
-          {archivedClassroomSelected ? (
-            <option value={scope.classroomId}>已归档教学班（历史记录）</option>
-          ) : null}
-          {visibleClassrooms.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.name}
-            </option>
-          ))}
-        </select>
-      </label>
-
-      <label className="max-w-full min-w-0">
-        <span className="sr-only">考试类型</span>
-        <select
-          className="max-w-full sm:max-w-36"
-          name="type"
-          onChange={(event) => navigate({ type: event.target.value })}
-          value={selection.type}
-        >
-          <option value="">全部类型</option>
-          {Object.entries(examTypeLabels).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
-
-      {hasFilters ? (
-        <button
-          className="tt-btn-ghost shrink-0"
-          onClick={resetAll}
-          type="button"
-        >
-          <RotateCcw aria-hidden="true" className="size-3.5" />
-          重置
-        </button>
-      ) : null}
       </div>
     </form>
   );

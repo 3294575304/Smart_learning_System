@@ -115,14 +115,14 @@ test("三种模式与六类题型遵守题量、原题和选项边界", () => {
   assert.equal(
     questionGenerationRequestSchema.safeParse({
       ...request(),
-      counts: { SINGLE_CHOICE: 11 },
+      counts: { SINGLE_CHOICE: 21 },
     }).success,
     false,
   );
   assert.equal(
     questionGenerationRequestSchema.safeParse({
       ...request(),
-      counts: { SINGLE_CHOICE: 10, MULTIPLE_CHOICE: 10, TRUE_FALSE: 1 },
+      counts: { SINGLE_CHOICE: 20, MULTIPLE_CHOICE: 20, TRUE_FALSE: 21 },
     }).success,
     false,
   );

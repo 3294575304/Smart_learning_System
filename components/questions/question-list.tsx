@@ -49,7 +49,7 @@ export function QuestionList({
   courseId = null,
   hasFilters = false,
   scopeLabel = null,
-  resetHref = "/teacher/questions",
+  resetHref = "/teacher/questions?view=manage",
   selectedIds = [],
   onToggleSelect,
 }: {
@@ -133,7 +133,9 @@ export function QuestionList({
             key={question.id}
             data-question-type={question.type}
             className={`group flex flex-col gap-2.5 rounded-[14px] border bg-white px-5 py-4 shadow-[0_1px_2px_rgb(15_23_42/0.025)] transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-[0_10px_24px_-14px_rgb(15_23_42/0.12)] ${
-              isSelected ? "border-slate-900 bg-slate-50/50" : "border-slate-200/90"
+              isSelected
+                ? "border-slate-900 bg-slate-50/50"
+                : "border-slate-200/90"
             }`}
           >
             {/* 第 1 层：勾选 + 题型微标 + 题目标题 + 右侧轻操作 */}
@@ -156,6 +158,15 @@ export function QuestionList({
                   />
                   {QUESTION_TYPE_LABELS[question.type]}
                 </span>
+                {question.origin !== "MANUAL" ? (
+                  <span
+                    className="inline-flex shrink-0 items-center gap-1 rounded-md border border-violet-300 bg-violet-100 px-2.5 py-1 text-[11px] font-bold text-violet-900"
+                    title={QUESTION_ORIGIN_LABELS[question.origin]}
+                  >
+                    <Sparkles aria-hidden="true" className="size-3.5" />
+                    AI 生成题目 · 已审核
+                  </span>
+                ) : null}
                 <Link
                   className="min-w-0 text-[15px] leading-snug font-bold tracking-[-0.01em] text-slate-900 transition-colors hover:text-slate-700"
                   href={href}
@@ -209,19 +220,6 @@ export function QuestionList({
                     }
                   />
                 )}
-                {question.origin !== "MANUAL" ? (
-                  <span
-                    className="inline-flex items-center gap-1 rounded-full border border-violet-200 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-slate-700 shadow-[0_1px_2px_rgb(109_40_217/0.06)]"
-                    title={QUESTION_ORIGIN_LABELS[question.origin]}
-                  >
-                    <Sparkles
-                      aria-hidden="true"
-                      className="size-3 text-violet-600"
-                    />
-                    <span>AI 生成 ·</span>
-                    <span className="text-emerald-700">已审核</span>
-                  </span>
-                ) : null}
                 {concepts.slice(0, 2).map((point) => (
                   <span
                     className="inline-flex items-center rounded-md border border-slate-200/80 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600"
@@ -269,9 +267,15 @@ export function QuestionList({
                       ? "草稿"
                       : "已归档"}
                 </span>
-                <span aria-hidden="true" className="size-0.5 rounded-full bg-slate-300" />
+                <span
+                  aria-hidden="true"
+                  className="size-0.5 rounded-full bg-slate-300"
+                />
                 <span>{question.questionCategoryName ?? "未关联课程"}</span>
-                <span aria-hidden="true" className="size-0.5 rounded-full bg-slate-300" />
+                <span
+                  aria-hidden="true"
+                  className="size-0.5 rounded-full bg-slate-300"
+                />
                 <span>引用 {question.assignmentReferenceCount} 次</span>
               </div>
             </div>

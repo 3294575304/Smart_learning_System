@@ -387,6 +387,10 @@ export async function getTeacherAssignmentEditorOptions(teacherId: string) {
         id: true,
         title: true,
         content: true,
+        options: {
+          orderBy: { sortOrder: "asc" },
+          select: { label: true, content: true },
+        },
         type: true,
         questionCategoryId: true,
         questionCategory: { select: { name: true } },

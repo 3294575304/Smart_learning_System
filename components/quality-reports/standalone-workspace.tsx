@@ -825,7 +825,7 @@ export function StandaloneQualityReportWorkspace({
   const syllabusResult = syllabusJob?.result ?? null;
   const syllabusParsing = Boolean(
     syllabusBusy ||
-      (syllabusJob && ["PENDING", "RUNNING"].includes(syllabusJob.status)),
+    (syllabusJob && ["PENDING", "RUNNING"].includes(syllabusJob.status)),
   );
   const maxDistCount = useMemo(
     () =>
@@ -892,7 +892,8 @@ export function StandaloneQualityReportWorkspace({
           </button>
         </div>
         <p className="text-xs text-slate-500">
-          当前支持 Python 程序设计课程 · 上传数据仅用于本次报告，不影响平台既有成绩
+          当前支持 Python 程序设计课程 ·
+          上传数据仅用于本次报告，不影响平台既有成绩
         </p>
       </div>
 
@@ -1037,7 +1038,11 @@ export function StandaloneQualityReportWorkspace({
               type="button"
               onClick={() => {
                 setStep(4);
-                if (pendingChecklist.length === 0 && !isPreviewSynced && !busy) {
+                if (
+                  pendingChecklist.length === 0 &&
+                  !isPreviewSynced &&
+                  !busy
+                ) {
                   void handlePreviewOrGenerate(false);
                 }
               }}
@@ -1082,1075 +1087,1075 @@ export function StandaloneQualityReportWorkspace({
 
           {/* 全宽单栏主内容区 */}
           <div className="min-w-0 space-y-4">
-              {/* STEP 1: 上传资料与模板 */}
-              {step === 1 ? (
-                <section className="workspace-panel space-y-5">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                    <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
-                      <span className="inline-flex size-6 items-center justify-center rounded-full bg-sky-700 text-xs font-bold text-white">
-                        1
-                      </span>
-                      上传资料与报告模板
-                    </h2>
-                    <span className="text-xs text-slate-500">
-                      选中大纲与成绩表后自动识别，无需手动点解析
+            {/* STEP 1: 上传资料与模板 */}
+            {step === 1 ? (
+              <section className="workspace-panel space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                  <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
+                    <span className="inline-flex size-6 items-center justify-center rounded-full bg-sky-700 text-xs font-bold text-white">
+                      1
                     </span>
-                  </div>
+                    上传资料与报告模板
+                  </h2>
+                  <span className="text-xs text-slate-500">
+                    选中大纲与成绩表后自动识别，无需手动点解析
+                  </span>
+                </div>
 
-                  {/* ① 成绩文件（最核心必填，放第一位） */}
-                  <div className="space-y-2.5 rounded-xl border border-sky-200/80 bg-sky-50/30 p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <FileSpreadsheet className="size-4 text-sky-700" />
-                        <h3 className="text-sm font-semibold text-slate-900">
-                          成绩文件
-                          <span className="ml-1 text-red-600">*</span>
-                        </h3>
-                        {gradePreview ? (
-                          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
-                            ✓ 已识别 {gradePreview.rowCount} 行
-                          </span>
-                        ) : null}
-                      </div>
-                      <Link
-                        download
-                        href="/api/teacher/gradebooks/system-template"
-                        className={secondaryBtnClass}
-                      >
-                        <Download className="size-3.5" />
-                        下载通用成绩模板
-                      </Link>
+                {/* ① 成绩文件（最核心必填，放第一位） */}
+                <div className="space-y-2.5 rounded-xl border border-sky-200/80 bg-sky-50/30 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <FileSpreadsheet className="size-4 text-sky-700" />
+                      <h3 className="text-sm font-semibold text-slate-900">
+                        成绩文件
+                        <span className="ml-1 text-red-600">*</span>
+                      </h3>
+                      {gradePreview ? (
+                        <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
+                          ✓ 已识别 {gradePreview.rowCount} 行
+                        </span>
+                      ) : null}
                     </div>
+                    <Link
+                      download
+                      href="/api/teacher/gradebooks/system-template"
+                      className={secondaryBtnClass}
+                    >
+                      <Download className="size-3.5" />
+                      下载通用成绩模板
+                    </Link>
+                  </div>
+                  <FileDropzone
+                    accept=".xls,.xlsx,.csv"
+                    ariaLabel="上传成绩文件"
+                    buttonLabel={
+                      readingGradeName ? "正在读取…" : "选择成绩文件"
+                    }
+                    compact
+                    disabled={Boolean(readingGradeName) || busy}
+                    description="支持 .xls / .xlsx / .csv，拖入后自动读取表头并匹配分项。"
+                    onFilesSelected={(files) => {
+                      const file = files[0];
+                      if (file) void readGradeFile(file);
+                    }}
+                    selectedSummary={
+                      gradePreview
+                        ? `${gradeFile?.name ?? ""}（${gradePreview.sheetName} · ${gradePreview.rowCount} 行）`
+                        : null
+                    }
+                    title="将成绩表拖拽到此处，或点击选择"
+                  />
+                  {readingGradeName ? (
+                    <p
+                      role="status"
+                      className="flex items-center gap-2 text-xs text-sky-700"
+                    >
+                      <Loader2 className="size-3.5 animate-spin" />
+                      正在读取「{readingGradeName}」的表头…
+                    </p>
+                  ) : null}
+                  {gradeReadError ? (
+                    <p role="alert" className="text-xs text-red-700">
+                      读取失败：{gradeReadError}
+                    </p>
+                  ) : null}
+                  {gradePreview?.sampleRows &&
+                  gradePreview.sampleRows.length > 0 ? (
+                    <div className="overflow-hidden rounded-lg border border-sky-200/80 bg-white">
+                      <div className="flex flex-wrap items-center justify-between gap-2 bg-sky-50/80 px-3 py-1.5 text-xs">
+                        <span className="font-medium text-sky-900">
+                          原始表头与前 {gradePreview.sampleRows.length}{" "}
+                          行速览（确认未读错工作表或表头行）
+                        </span>
+                        <span className="text-slate-500">
+                          共 {gradePreview.headers.length} 列 ·{" "}
+                          {gradePreview.rowCount} 行数据
+                        </span>
+                      </div>
+                      <div className="overflow-x-auto">
+                        <table className="w-full border-collapse text-left text-xs">
+                          <thead>
+                            <tr className="border-t border-slate-100 bg-slate-50 text-slate-600">
+                              <th className="px-2.5 py-1.5 font-medium whitespace-nowrap">
+                                行号
+                              </th>
+                              {gradePreview.headers.map((h, idx) => (
+                                <th
+                                  key={`${idx}-${h}`}
+                                  className="px-2.5 py-1.5 font-medium whitespace-nowrap"
+                                >
+                                  {h || `第 ${idx + 1} 列`}
+                                </th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100 text-slate-700">
+                            {gradePreview.sampleRows.map((row) => (
+                              <tr key={row.rowNumber}>
+                                <td className="px-2.5 py-1.5 font-mono whitespace-nowrap text-slate-400">
+                                  第 {row.rowNumber} 行
+                                </td>
+                                {gradePreview.headers.map((_, colIdx) => (
+                                  <td
+                                    key={colIdx}
+                                    className="max-w-[160px] truncate px-2.5 py-1.5 whitespace-nowrap"
+                                  >
+                                    {row.values[colIdx]?.trim() || "—"}
+                                  </td>
+                                ))}
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+
+                {/* ② 教学大纲（推荐 · 选中即自动 AI 解析） */}
+                <div className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/50 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <FileText className="size-4 text-indigo-600" />
+                      <h3 className="text-sm font-semibold text-slate-900">
+                        教学大纲
+                        <span className="ml-1.5 text-xs font-normal text-slate-500">
+                          （推荐 · 上传后 AI 自动填表）
+                        </span>
+                      </h3>
+                      {syllabusApplied ? (
+                        <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-medium text-indigo-800">
+                          AI 已自动回填
+                        </span>
+                      ) : null}
+                    </div>
+                    <Link
+                      download
+                      href={`${base}/syllabus-template`}
+                      className={secondaryBtnClass}
+                    >
+                      <Download className="size-3.5" />
+                      下载大纲模板
+                    </Link>
+                  </div>
+                  <FileDropzone
+                    accept=".pdf,.docx"
+                    ariaLabel="上传教学大纲"
+                    buttonLabel={
+                      syllabusParsing ? "AI 解析中…" : "选择教学大纲"
+                    }
+                    compact
+                    description="支持文本型 PDF 或 DOCX，选中后自动提取课程信息、考核权重与课程目标。"
+                    disabled={syllabusParsing || busy}
+                    onFilesSelected={(files) => {
+                      const file = files[0] ?? null;
+                      setSyllabusFile(file);
+                      setSyllabusJob(null);
+                      setSyllabusApplied(false);
+                      setSyllabusError("");
+                      if (file) void parseSyllabusFile(file);
+                    }}
+                    selectedSummary={syllabusFile?.name ?? null}
+                    title="将教学大纲拖拽到此处，选中后自动开始 AI 解析"
+                  />
+                  {syllabusParsing ? (
+                    <AiTaskProgressCard
+                      title="AI 正在解析教学大纲"
+                      progress={Math.max(10, syllabusJob?.progress ?? 10)}
+                      stages={[
+                        "读取文档结构",
+                        "提取课程信息",
+                        "识别考核权重",
+                        "映射课程目标",
+                      ]}
+                      subtitle="解析完成后将自动回填下方表单，期间可继续上传成绩表。"
+                    />
+                  ) : null}
+                  {syllabusError ? (
+                    <div
+                      role="alert"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700"
+                    >
+                      <span>{syllabusError}</span>
+                      {syllabusFile ? (
+                        <button
+                          type="button"
+                          className="font-medium underline"
+                          onClick={() => void parseSyllabusFile(syllabusFile)}
+                        >
+                          重新解析
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  {syllabusResult ? (
+                    <div className="rounded-lg border border-amber-200/80 bg-amber-50/60 px-3 py-2.5 text-xs text-amber-900">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-medium">
+                          已从「{syllabusResult.fileName}」提取课程信息（来源{" "}
+                          {sourcePages(syllabusResult.courseInfo.sourceRefs)}
+                          ）、{syllabusResult.assessments.length} 项考核、
+                          {syllabusResult.objectives.length} 个课程目标
+                        </span>
+                        <button
+                          type="button"
+                          className="font-medium text-amber-900 underline"
+                          onClick={() => applySyllabus(syllabusResult)}
+                        >
+                          重新应用建议
+                        </button>
+                      </div>
+                      {syllabusResult.warnings.length > 0 ? (
+                        <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-amber-800">
+                          {syllabusResult.warnings.map((w) => (
+                            <li key={w}>{w}</li>
+                          ))}
+                        </ul>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+
+                {/* ③ 报告模板（默认 2024 版，支持切换/上传自定义模板） */}
+                <div className="rounded-xl border border-slate-200 bg-white p-4">
+                  <QualityReportTemplatePicker
+                    disabled={busy}
+                    onChange={setTemplate}
+                    onBusyChange={setTemplateBusy}
+                  />
+                </div>
+
+                {/* ④ 学生问卷汇总（选填 · 默认折叠收起） */}
+                <details
+                  className="group rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 open:bg-white"
+                  open={Boolean(surveyPreview)}
+                >
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium text-slate-700">
+                    <span className="flex items-center gap-2">
+                      <ChevronDown className="size-4 text-slate-400 transition group-open:rotate-180" />
+                      附加学生问卷汇总（选填）
+                    </span>
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-500">
+                      {surveyPreview
+                        ? `已传 ${surveyPreview.rowCount} 行`
+                        : "无问卷可直接跳过"}
+                    </span>
+                  </summary>
+                  <div className="mt-3 space-y-3 border-t border-slate-100 pt-3">
+                    <p className="text-xs leading-5 text-slate-500">
+                      没有问卷可直接跳过，报告会自动标注“本次未纳入问卷数据”。文件每行一个汇总指标，请勿上传逐份原始答卷。
+                    </p>
                     <FileDropzone
-                      accept=".xls,.xlsx,.csv"
-                      ariaLabel="上传成绩文件"
-                      buttonLabel={
-                        readingGradeName ? "正在读取…" : "选择成绩文件"
-                      }
+                      accept=".xlsx,.csv"
+                      ariaLabel="上传问卷汇总文件"
+                      buttonLabel="选择问卷汇总"
                       compact
-                      disabled={Boolean(readingGradeName) || busy}
-                      description="支持 .xls / .xlsx / .csv，拖入后自动读取表头并匹配分项。"
+                      description="支持 .xlsx / .csv 问卷汇总表，选中后自动预览表头。"
                       onFilesSelected={(files) => {
                         const file = files[0];
-                        if (file) void readGradeFile(file);
+                        if (file)
+                          void previewUploadedFile(file, "survey").catch(
+                            (reason: unknown) =>
+                              setError(
+                                reason instanceof Error
+                                  ? reason.message
+                                  : "问卷预览失败",
+                              ),
+                          );
                       }}
                       selectedSummary={
-                        gradePreview
-                          ? `${gradeFile?.name ?? ""}（${gradePreview.sheetName} · ${gradePreview.rowCount} 行）`
+                        surveyPreview
+                          ? `${surveyPreview.sheetName}（${surveyPreview.rowCount} 行）`
                           : null
                       }
-                      title="将成绩表拖拽到此处，或点击选择"
+                      title="将问卷汇总表拖拽到此处，或点击选择"
                     />
-                    {readingGradeName ? (
-                      <p
-                        role="status"
-                        className="flex items-center gap-2 text-xs text-sky-700"
-                      >
-                        <Loader2 className="size-3.5 animate-spin" />
-                        正在读取「{readingGradeName}」的表头…
-                      </p>
-                    ) : null}
-                    {gradeReadError ? (
-                      <p role="alert" className="text-xs text-red-700">
-                        读取失败：{gradeReadError}
-                      </p>
-                    ) : null}
-                    {gradePreview?.sampleRows &&
-                    gradePreview.sampleRows.length > 0 ? (
-                      <div className="overflow-hidden rounded-lg border border-sky-200/80 bg-white">
-                        <div className="flex flex-wrap items-center justify-between gap-2 bg-sky-50/80 px-3 py-1.5 text-xs">
-                          <span className="font-medium text-sky-900">
-                            原始表头与前 {gradePreview.sampleRows.length}{" "}
-                            行速览（确认未读错工作表或表头行）
-                          </span>
-                          <span className="text-slate-500">
-                            共 {gradePreview.headers.length} 列 ·{" "}
-                            {gradePreview.rowCount} 行数据
-                          </span>
-                        </div>
-                        <div className="overflow-x-auto">
-                          <table className="w-full border-collapse text-left text-xs">
-                            <thead>
-                              <tr className="border-t border-slate-100 bg-slate-50 text-slate-600">
-                                <th className="px-2.5 py-1.5 font-medium whitespace-nowrap">
-                                  行号
-                                </th>
-                                {gradePreview.headers.map((h, idx) => (
-                                  <th
-                                    key={`${idx}-${h}`}
-                                    className="px-2.5 py-1.5 font-medium whitespace-nowrap"
-                                  >
-                                    {h || `第 ${idx + 1} 列`}
-                                  </th>
-                                ))}
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100 text-slate-700">
-                              {gradePreview.sampleRows.map((row) => (
-                                <tr key={row.rowNumber}>
-                                  <td className="px-2.5 py-1.5 font-mono text-slate-400 whitespace-nowrap">
-                                    第 {row.rowNumber} 行
-                                  </td>
-                                  {gradePreview.headers.map((_, colIdx) => (
-                                    <td
-                                      key={colIdx}
-                                      className="max-w-[160px] truncate px-2.5 py-1.5 whitespace-nowrap"
-                                    >
-                                      {row.values[colIdx]?.trim() || "—"}
-                                    </td>
-                                  ))}
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      </div>
-                    ) : null}
-                  </div>
-
-                  {/* ② 教学大纲（推荐 · 选中即自动 AI 解析） */}
-                  <div className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/50 p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <FileText className="size-4 text-indigo-600" />
-                        <h3 className="text-sm font-semibold text-slate-900">
-                          教学大纲
-                          <span className="ml-1.5 text-xs font-normal text-slate-500">
-                            （推荐 · 上传后 AI 自动填表）
-                          </span>
-                        </h3>
-                        {syllabusApplied ? (
-                          <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-medium text-indigo-800">
-                            AI 已自动回填
-                          </span>
-                        ) : null}
-                      </div>
+                    <TemplateFormatHint>
+                      可先
                       <Link
+                        className="mx-1 font-medium text-sky-700 underline underline-offset-2"
                         download
-                        href={`${base}/syllabus-template`}
-                        className={secondaryBtnClass}
+                        href="/api/teacher/quality-reports/survey-template"
                       >
-                        <Download className="size-3.5" />
-                        下载大纲模板
+                        下载问卷汇总模板
                       </Link>
-                    </div>
-                    <FileDropzone
-                      accept=".pdf,.docx"
-                      ariaLabel="上传教学大纲"
-                      buttonLabel={
-                        syllabusParsing ? "AI 解析中…" : "选择教学大纲"
-                      }
-                      compact
-                      description="支持文本型 PDF 或 DOCX，选中后自动提取课程信息、考核权重与课程目标。"
-                      disabled={syllabusParsing || busy}
-                      onFilesSelected={(files) => {
-                        const file = files[0] ?? null;
-                        setSyllabusFile(file);
-                        setSyllabusJob(null);
-                        setSyllabusApplied(false);
-                        setSyllabusError("");
-                        if (file) void parseSyllabusFile(file);
-                      }}
-                      selectedSummary={syllabusFile?.name ?? null}
-                      title="将教学大纲拖拽到此处，选中后自动开始 AI 解析"
-                    />
-                    {syllabusParsing ? (
-                      <AiTaskProgressCard
-                        title="AI 正在解析教学大纲"
-                        progress={Math.max(10, syllabusJob?.progress ?? 10)}
-                        stages={[
-                          "读取文档结构",
-                          "提取课程信息",
-                          "识别考核权重",
-                          "映射课程目标",
-                        ]}
-                        subtitle="解析完成后将自动回填下方表单，期间可继续上传成绩表。"
-                      />
-                    ) : null}
-                    {syllabusError ? (
-                      <div
-                        role="alert"
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700"
-                      >
-                        <span>{syllabusError}</span>
-                        {syllabusFile ? (
-                          <button
-                            type="button"
-                            className="font-medium underline"
-                            onClick={() => void parseSyllabusFile(syllabusFile)}
-                          >
-                            重新解析
-                          </button>
-                        ) : null}
-                      </div>
-                    ) : null}
-                    {syllabusResult ? (
-                      <div className="rounded-lg border border-amber-200/80 bg-amber-50/60 px-3 py-2.5 text-xs text-amber-900">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-medium">
-                            已从「{syllabusResult.fileName}」提取课程信息（来源{" "}
-                            {sourcePages(syllabusResult.courseInfo.sourceRefs)}
-                            ）、{syllabusResult.assessments.length} 项考核、
-                            {syllabusResult.objectives.length} 个课程目标
+                      按模板填写后上传。
+                    </TemplateFormatHint>
+                    {surveyPreview ? (
+                      <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-medium text-slate-700">
+                            {surveyPreview.sheetName} · {surveyPreview.rowCount}{" "}
+                            行
                           </span>
                           <button
                             type="button"
-                            className="font-medium text-amber-900 underline"
-                            onClick={() => applySyllabus(syllabusResult)}
+                            className="text-xs text-red-600 hover:underline"
+                            onClick={() => {
+                              setSurveyFile(null);
+                              setSurveyPreview(null);
+                              setCalculationPreview(null);
+                              setPreviewKey("");
+                            }}
                           >
-                            重新应用建议
+                            移除问卷
                           </button>
                         </div>
-                        {syllabusResult.warnings.length > 0 ? (
-                          <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-amber-800">
-                            {syllabusResult.warnings.map((w) => (
-                              <li key={w}>{w}</li>
-                            ))}
-                          </ul>
-                        ) : null}
-                      </div>
-                    ) : null}
-                  </div>
-
-                  {/* ③ 报告模板（默认 2024 版，支持切换/上传自定义模板） */}
-                  <div className="rounded-xl border border-slate-200 bg-white p-4">
-                    <QualityReportTemplatePicker
-                      disabled={busy}
-                      onChange={setTemplate}
-                      onBusyChange={setTemplateBusy}
-                    />
-                  </div>
-
-                  {/* ④ 学生问卷汇总（选填 · 默认折叠收起） */}
-                  <details
-                    className="group rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 open:bg-white"
-                    open={Boolean(surveyPreview)}
-                  >
-                    <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium text-slate-700">
-                      <span className="flex items-center gap-2">
-                        <ChevronDown className="size-4 text-slate-400 transition group-open:rotate-180" />
-                        附加学生问卷汇总（选填）
-                      </span>
-                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-500">
-                        {surveyPreview
-                          ? `已传 ${surveyPreview.rowCount} 行`
-                          : "无问卷可直接跳过"}
-                      </span>
-                    </summary>
-                    <div className="mt-3 space-y-3 border-t border-slate-100 pt-3">
-                      <p className="text-xs leading-5 text-slate-500">
-                        没有问卷可直接跳过，报告会自动标注“本次未纳入问卷数据”。文件每行一个汇总指标，请勿上传逐份原始答卷。
-                      </p>
-                      <FileDropzone
-                        accept=".xlsx,.csv"
-                        ariaLabel="上传问卷汇总文件"
-                        buttonLabel="选择问卷汇总"
-                        compact
-                        description="支持 .xlsx / .csv 问卷汇总表，选中后自动预览表头。"
-                        onFilesSelected={(files) => {
-                          const file = files[0];
-                          if (file)
-                            void previewUploadedFile(file, "survey").catch(
-                              (reason: unknown) =>
-                                setError(
-                                  reason instanceof Error
-                                    ? reason.message
-                                    : "问卷预览失败",
-                                ),
-                            );
-                        }}
-                        selectedSummary={
-                          surveyPreview
-                            ? `${surveyPreview.sheetName}（${surveyPreview.rowCount} 行）`
-                            : null
-                        }
-                        title="将问卷汇总表拖拽到此处，或点击选择"
-                      />
-                      <TemplateFormatHint>
-                        可先
-                        <Link
-                          className="mx-1 font-medium text-sky-700 underline underline-offset-2"
-                          download
-                          href="/api/teacher/quality-reports/survey-template"
-                        >
-                          下载问卷汇总模板
-                        </Link>
-                        按模板填写后上传。
-                      </TemplateFormatHint>
-                      {surveyPreview ? (
-                        <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs font-medium text-slate-700">
-                              {surveyPreview.sheetName} ·{" "}
-                              {surveyPreview.rowCount} 行
+                        <div className="grid gap-2.5 sm:grid-cols-2">
+                          <label className="block space-y-1 text-xs">
+                            <span className="font-medium text-slate-700">
+                              有效回答数 <span className="text-red-600">*</span>
                             </span>
-                            <button
-                              type="button"
-                              className="text-xs text-red-600 hover:underline"
-                              onClick={() => {
-                                setSurveyFile(null);
-                                setSurveyPreview(null);
-                                setCalculationPreview(null);
-                                setPreviewKey("");
-                              }}
-                            >
-                              移除问卷
-                            </button>
-                          </div>
-                          <div className="grid gap-2.5 sm:grid-cols-2">
-                            <label className="block space-y-1 text-xs">
-                              <span className="font-medium text-slate-700">
-                                有效回答数 <span className="text-red-600">*</span>
-                              </span>
-                              <input
-                                className={inputClass}
-                                type="number"
-                                min="0"
-                                value={surveyResponseCount}
-                                onChange={(e) =>
-                                  setSurveyResponseCount(e.target.value)
-                                }
-                              />
-                            </label>
-                            <label className="block space-y-1 text-xs">
-                              <span className="font-medium text-slate-700">
-                                应答人数 <span className="text-red-600">*</span>
-                              </span>
-                              <input
-                                className={inputClass}
-                                type="number"
-                                min="1"
-                                value={surveyEligibleCount}
-                                onChange={(e) =>
-                                  setSurveyEligibleCount(e.target.value)
-                                }
-                              />
-                            </label>
-                          </div>
-                          <div className="grid gap-2.5 sm:grid-cols-3">
-                            {(
-                              [
-                                ["kind", "指标类型", false],
-                                ["code", "指标编码（选填）", true],
-                                ["title", "指标名称", false],
-                                ["count", "样本数", false],
-                                ["mean", "量表均值", false],
-                              ] as const
-                            ).map(([key, label, optional]) => (
-                              <label
-                                key={key}
-                                className="block space-y-1 text-xs"
-                              >
-                                <span className="font-medium text-slate-700">
-                                  {label}
-                                </span>
-                                <ColumnSelect
-                                  headers={surveyPreview.headers}
-                                  value={surveyColumns[key]}
-                                  onChange={(value) =>
-                                    setSurveyColumns((cur) => ({
-                                      ...cur,
-                                      [key]: value,
-                                    }))
-                                  }
-                                  optional={optional}
-                                />
-                              </label>
-                            ))}
-                          </div>
-                        </div>
-                      ) : null}
-                    </div>
-                  </details>
-                </section>
-              ) : null}
-
-              {/* STEP 2: 核对课程核心信息（仅 4 项必填，8 项选填默认折叠） */}
-              {step === 2 ? (
-                <section className="workspace-panel space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                    <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
-                      <span className="inline-flex size-6 items-center justify-center rounded-full bg-sky-700 text-xs font-bold text-white">
-                        2
-                      </span>
-                      核对课程核心信息
-                      {syllabusApplied ? (
-                        <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700">
-                          AI 已按大纲预填
-                        </span>
-                      ) : null}
-                    </h2>
-                    <span className="text-xs text-slate-500">
-                      只需确认以下 4 项必填，其余非必填已默认收起
-                    </span>
-                  </div>
-
-                  <div className="grid gap-3.5 sm:grid-cols-2">
-                    <label className="block space-y-1 text-sm">
-                      <span className="font-medium text-slate-800">
-                        课程名称 <span className="text-red-600">*</span>
-                      </span>
-                      <input
-                        className={inputClass}
-                        placeholder="例如：Python 程序设计"
-                        value={courseInfo.courseName}
-                        onChange={(e) =>
-                          setCourseField("courseName", e.target.value)
-                        }
-                      />
-                    </label>
-                    <label className="block space-y-1 text-sm">
-                      <span className="font-medium text-slate-800">
-                        学期 <span className="text-red-600">*</span>
-                      </span>
-                      <input
-                        className={inputClass}
-                        placeholder="例如：2026-2027-2"
-                        value={courseInfo.term}
-                        onChange={(e) => setCourseField("term", e.target.value)}
-                      />
-                    </label>
-                    <label className="block space-y-1 text-sm">
-                      <span className="font-medium text-slate-800">
-                        授课教师 <span className="text-red-600">*</span>
-                        <span className="ml-1.5 text-xs font-normal text-slate-400">
-                          （已自动带出）
-                        </span>
-                      </span>
-                      <input
-                        className={inputClass}
-                        value={courseInfo.teacherName}
-                        onChange={(e) =>
-                          setCourseField("teacherName", e.target.value)
-                        }
-                      />
-                    </label>
-                    <label className="block space-y-1 text-sm">
-                      <span className="font-medium text-slate-800">
-                        班级 <span className="text-red-600">*</span>
-                      </span>
-                      <input
-                        className={inputClass}
-                        placeholder="例如：计算机2401班"
-                        value={courseInfo.classroomName}
-                        onChange={(e) =>
-                          setCourseField("classroomName", e.target.value)
-                        }
-                      />
-                    </label>
-                  </div>
-
-                  {/* 其余 8 项非必填默认折叠 */}
-                  <details className="group rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 open:bg-white">
-                    <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium text-slate-700">
-                      <span className="flex items-center gap-2">
-                        <ChevronDown className="size-4 text-slate-400 transition group-open:rotate-180" />
-                        更多课程补充信息（选填：课程号、学分、学院、章节、授课与评分说明）
-                      </span>
-                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
-                        {optionalCourseFilledCount > 0
-                          ? `已填 ${optionalCourseFilledCount} 项`
-                          : "可不填"}
-                      </span>
-                    </summary>
-                    <div className="mt-3.5 space-y-3.5 border-t border-slate-100 pt-3.5">
-                      <div className="grid gap-3 sm:grid-cols-3">
-                        <label className="block space-y-1 text-xs">
-                          <span className="font-medium text-slate-700">
-                            课程号
-                          </span>
-                          <input
-                            className={inputClass}
-                            value={courseInfo.courseNo}
-                            onChange={(e) =>
-                              setCourseField("courseNo", e.target.value)
-                            }
-                          />
-                        </label>
-                        <label className="block space-y-1 text-xs">
-                          <span className="font-medium text-slate-700">
-                            学分
-                          </span>
-                          <input
-                            className={inputClass}
-                            type="number"
-                            min={0}
-                            max={20}
-                            step={0.5}
-                            value={courseInfo.credits}
-                            onChange={(e) =>
-                              setCourseField("credits", e.target.value)
-                            }
-                          />
-                        </label>
-                        <label className="block space-y-1 text-xs">
-                          <span className="font-medium text-slate-700">
-                            课程性质
-                          </span>
-                          <input
-                            className={inputClass}
-                            placeholder="如：专业必修"
-                            value={courseInfo.courseNature}
-                            onChange={(e) =>
-                              setCourseField("courseNature", e.target.value)
-                            }
-                          />
-                        </label>
-                        <label className="block space-y-1 text-xs sm:col-span-1">
-                          <span className="font-medium text-slate-700">
-                            学院
-                          </span>
-                          <input
-                            className={inputClass}
-                            value={courseInfo.college}
-                            onChange={(e) =>
-                              setCourseField("college", e.target.value)
-                            }
-                          />
-                        </label>
-                        <label className="block space-y-1 text-xs sm:col-span-2">
-                          <span className="font-medium text-slate-700">
-                            专业
-                          </span>
-                          <input
-                            className={inputClass}
-                            value={courseInfo.major}
-                            onChange={(e) =>
-                              setCourseField("major", e.target.value)
-                            }
-                          />
-                        </label>
-                      </div>
-                      <label className="block space-y-1 text-xs">
-                        <span className="font-medium text-slate-700">
-                          教学内容与章节（每行一项 · 共 {teachingItemCount} 项）
-                        </span>
-                        <AutoResizeTextarea
-                          className={textareaClass}
-                          maxLength={6000}
-                          minRows={3}
-                          value={teachingContent}
-                          onChange={(e) => setTeachingContent(e.target.value)}
-                        />
-                      </label>
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        <label className="block space-y-1 text-xs">
-                          <span className="font-medium text-slate-700">
-                            教学方式说明
-                          </span>
-                          <textarea
-                            className={`${textareaClass} min-h-20`}
-                            maxLength={2000}
-                            placeholder="例如：课堂讲授 + 上机实验 + 项目实践"
-                            value={courseInfo.teachingMethodDetails}
-                            onChange={(e) =>
-                              setCourseField(
-                                "teachingMethodDetails",
-                                e.target.value,
-                              )
-                            }
-                          />
-                        </label>
-                        <label className="block space-y-1 text-xs">
-                          <span className="font-medium text-slate-700">
-                            评分标准说明
-                          </span>
-                          <textarea
-                            className={`${textareaClass} min-h-20`}
-                            maxLength={2000}
-                            placeholder="例如：平时作业按完成度评分，期末闭卷机考"
-                            value={courseInfo.scoringCriteria}
-                            onChange={(e) =>
-                              setCourseField("scoringCriteria", e.target.value)
-                            }
-                          />
-                        </label>
-                      </div>
-                    </div>
-                  </details>
-                </section>
-              ) : null}
-
-              {/* STEP 3: 成绩权重与课程目标二维矩阵 */}
-              {step === 3 ? (
-                <section className="workspace-panel space-y-5">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                    <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
-                      <span className="inline-flex size-6 items-center justify-center rounded-full bg-sky-700 text-xs font-bold text-white">
-                        3
-                      </span>
-                      成绩分项权重 &amp; 课程目标分配矩阵
-                    </h2>
-                    {gradePreview ? (
-                      <span
-                        className={`rounded-full border px-2.5 py-0.5 text-xs font-medium tabular-nums ${
-                          weightValid
-                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                            : "border-amber-200 bg-amber-50 text-amber-800"
-                        }`}
-                      >
-                        {Math.abs(weightSum - 100) < 0.01
-                          ? "成绩权重合计：100% ✓"
-                          : `当前权重合计：${weightSum}%（需 100%）`}
-                      </span>
-                    ) : null}
-                  </div>
-
-                  {!gradePreview ? (
-                    <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-8 text-center">
-                      <p className="text-sm text-slate-600">
-                        请先在第 1 步上传成绩表，系统将自动识别表头并生成权重与目标矩阵。
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => setStep(1)}
-                        className="mt-3 inline-flex items-center gap-1 rounded-lg bg-sky-700 px-3.5 py-2 text-xs font-medium text-white hover:bg-sky-800"
-                      >
-                        去第 1 步上传成绩表
-                      </button>
-                    </div>
-                  ) : (
-                    <>
-                      {/* 成绩分项权重 */}
-                      <div className="space-y-2.5">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <h3 className="text-sm font-semibold text-slate-800">
-                            一、成绩分项与权重（合计 100%）
-                          </h3>
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={balanceComponentWeights}
-                              className={secondaryBtnClass}
-                            >
-                              <Sparkles className="size-3.5 text-sky-700" />
-                              一键均分权重
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setComponents((cur) => [
-                                  ...cur,
-                                  {
-                                    code: `C${cur.length + 1}_${Date.now().toString().slice(-3)}`,
-                                    name: "",
-                                    column: "",
-                                    weight: 0,
-                                  },
-                                ])
+                            <input
+                              className={inputClass}
+                              type="number"
+                              min="0"
+                              value={surveyResponseCount}
+                              onChange={(e) =>
+                                setSurveyResponseCount(e.target.value)
                               }
-                              className={secondaryBtnClass}
-                            >
-                              <Plus className="size-3.5" />
-                              添加分项
-                            </button>
-                          </div>
+                            />
+                          </label>
+                          <label className="block space-y-1 text-xs">
+                            <span className="font-medium text-slate-700">
+                              应答人数 <span className="text-red-600">*</span>
+                            </span>
+                            <input
+                              className={inputClass}
+                              type="number"
+                              min="1"
+                              value={surveyEligibleCount}
+                              onChange={(e) =>
+                                setSurveyEligibleCount(e.target.value)
+                              }
+                            />
+                          </label>
                         </div>
-
-                        <div className="space-y-2">
-                          {components.map((item, index) => (
-                            <div
-                              key={item.code}
-                              className="grid items-end gap-2.5 rounded-lg border border-slate-200 bg-slate-50/60 p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_96px_auto]"
+                        <div className="grid gap-2.5 sm:grid-cols-3">
+                          {(
+                            [
+                              ["kind", "指标类型", false],
+                              ["code", "指标编码（选填）", true],
+                              ["title", "指标名称", false],
+                              ["count", "样本数", false],
+                              ["mean", "量表均值", false],
+                            ] as const
+                          ).map(([key, label, optional]) => (
+                            <label
+                              key={key}
+                              className="block space-y-1 text-xs"
                             >
-                              <label className="block space-y-1 text-xs">
-                                <span className="font-medium text-slate-600">
-                                  分项名称
-                                </span>
-                                <input
-                                  className={inputClass}
-                                  placeholder="如：期末考试"
-                                  value={item.name}
-                                  onChange={(e) =>
-                                    changeComponent(index, {
-                                      name: e.target.value,
-                                    })
-                                  }
-                                />
-                              </label>
-                              <label className="block space-y-1 text-xs">
-                                <span className="font-medium text-slate-600">
-                                  对应表格列
-                                </span>
-                                <ColumnSelect
-                                  headers={gradePreview.headers}
-                                  value={item.column}
-                                  onChange={(value) =>
-                                    changeComponent(index, { column: value })
-                                  }
-                                />
-                              </label>
-                              <label className="block space-y-1 text-xs">
-                                <span className="font-medium text-slate-600">
-                                  权重 %
-                                </span>
-                                <input
-                                  className={`${inputClass} text-center font-mono`}
-                                  type="number"
-                                  min="0"
-                                  max="100"
-                                  step="0.5"
-                                  value={item.weight}
-                                  onChange={(e) =>
-                                    changeComponent(index, {
-                                      weight: Number(e.target.value),
-                                    })
-                                  }
-                                />
-                              </label>
-                              <button
-                                type="button"
-                                aria-label="移除该成绩分项"
-                                onClick={() =>
-                                  setComponents((cur) =>
-                                    cur.filter((_, i) => i !== index),
-                                  )
+                              <span className="font-medium text-slate-700">
+                                {label}
+                              </span>
+                              <ColumnSelect
+                                headers={surveyPreview.headers}
+                                value={surveyColumns[key]}
+                                onChange={(value) =>
+                                  setSurveyColumns((cur) => ({
+                                    ...cur,
+                                    [key]: value,
+                                  }))
                                 }
-                                className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-500 hover:border-red-200 hover:bg-red-50 hover:text-red-600"
-                              >
-                                <Trash2 className="size-3.5" />
-                              </button>
-                            </div>
+                                optional={optional}
+                              />
+                            </label>
                           ))}
                         </div>
+                      </div>
+                    ) : null}
+                  </div>
+                </details>
+              </section>
+            ) : null}
 
-                        {/* 学号/姓名/特殊状态列默认折叠 */}
-                        <details className="rounded-lg border border-slate-200/80 bg-slate-50/50 px-3 py-2 text-xs">
-                          <summary className="cursor-pointer font-medium text-slate-600">
-                            高级列映射（已自动识别：学号={idColumn || "未用"} ·
-                            姓名={nameColumn || "未用"} · 特殊状态=
-                            {statusColumn || "未用"}）
-                          </summary>
-                          <div className="mt-2.5 grid gap-2.5 sm:grid-cols-3">
-                            {(
-                              [
-                                ["学生标识列", idColumn, setIdColumn],
-                                ["姓名列", nameColumn, setNameColumn],
-                                ["特殊状态列", statusColumn, setStatusColumn],
-                              ] as const
-                            ).map(([label, val, setter]) => (
-                              <label key={label} className="block space-y-1">
-                                <span className="text-slate-600">{label}</span>
-                                <ColumnSelect
-                                  headers={gradePreview.headers}
-                                  value={val}
-                                  onChange={setter}
-                                  optional
-                                />
-                              </label>
-                            ))}
-                          </div>
-                        </details>
+            {/* STEP 2: 核对课程核心信息（仅 4 项必填，8 项选填默认折叠） */}
+            {step === 2 ? (
+              <section className="workspace-panel space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                  <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
+                    <span className="inline-flex size-6 items-center justify-center rounded-full bg-sky-700 text-xs font-bold text-white">
+                      2
+                    </span>
+                    核对课程核心信息
+                    {syllabusApplied ? (
+                      <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700">
+                        AI 已按大纲预填
+                      </span>
+                    ) : null}
+                  </h2>
+                  <span className="text-xs text-slate-500">
+                    只需确认以下 4 项必填，其余非必填已默认收起
+                  </span>
+                </div>
+
+                <div className="grid gap-3.5 sm:grid-cols-2">
+                  <label className="block space-y-1 text-sm">
+                    <span className="font-medium text-slate-800">
+                      课程名称 <span className="text-red-600">*</span>
+                    </span>
+                    <input
+                      className={inputClass}
+                      placeholder="例如：Python 程序设计"
+                      value={courseInfo.courseName}
+                      onChange={(e) =>
+                        setCourseField("courseName", e.target.value)
+                      }
+                    />
+                  </label>
+                  <label className="block space-y-1 text-sm">
+                    <span className="font-medium text-slate-800">
+                      学期 <span className="text-red-600">*</span>
+                    </span>
+                    <input
+                      className={inputClass}
+                      placeholder="例如：2026-2027-2"
+                      value={courseInfo.term}
+                      onChange={(e) => setCourseField("term", e.target.value)}
+                    />
+                  </label>
+                  <label className="block space-y-1 text-sm">
+                    <span className="font-medium text-slate-800">
+                      授课教师 <span className="text-red-600">*</span>
+                      <span className="ml-1.5 text-xs font-normal text-slate-400">
+                        （已自动带出）
+                      </span>
+                    </span>
+                    <input
+                      className={inputClass}
+                      value={courseInfo.teacherName}
+                      onChange={(e) =>
+                        setCourseField("teacherName", e.target.value)
+                      }
+                    />
+                  </label>
+                  <label className="block space-y-1 text-sm">
+                    <span className="font-medium text-slate-800">
+                      班级 <span className="text-red-600">*</span>
+                    </span>
+                    <input
+                      className={inputClass}
+                      placeholder="例如：计算机2401班"
+                      value={courseInfo.classroomName}
+                      onChange={(e) =>
+                        setCourseField("classroomName", e.target.value)
+                      }
+                    />
+                  </label>
+                </div>
+
+                {/* 其余 8 项非必填默认折叠 */}
+                <details className="group rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 open:bg-white">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium text-slate-700">
+                    <span className="flex items-center gap-2">
+                      <ChevronDown className="size-4 text-slate-400 transition group-open:rotate-180" />
+                      更多课程补充信息（选填：课程号、学分、学院、章节、授课与评分说明）
+                    </span>
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
+                      {optionalCourseFilledCount > 0
+                        ? `已填 ${optionalCourseFilledCount} 项`
+                        : "可不填"}
+                    </span>
+                  </summary>
+                  <div className="mt-3.5 space-y-3.5 border-t border-slate-100 pt-3.5">
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      <label className="block space-y-1 text-xs">
+                        <span className="font-medium text-slate-700">
+                          课程号
+                        </span>
+                        <input
+                          className={inputClass}
+                          value={courseInfo.courseNo}
+                          onChange={(e) =>
+                            setCourseField("courseNo", e.target.value)
+                          }
+                        />
+                      </label>
+                      <label className="block space-y-1 text-xs">
+                        <span className="font-medium text-slate-700">学分</span>
+                        <input
+                          className={inputClass}
+                          type="number"
+                          min={0}
+                          max={20}
+                          step={0.5}
+                          value={courseInfo.credits}
+                          onChange={(e) =>
+                            setCourseField("credits", e.target.value)
+                          }
+                        />
+                      </label>
+                      <label className="block space-y-1 text-xs">
+                        <span className="font-medium text-slate-700">
+                          课程性质
+                        </span>
+                        <input
+                          className={inputClass}
+                          placeholder="如：专业必修"
+                          value={courseInfo.courseNature}
+                          onChange={(e) =>
+                            setCourseField("courseNature", e.target.value)
+                          }
+                        />
+                      </label>
+                      <label className="block space-y-1 text-xs sm:col-span-1">
+                        <span className="font-medium text-slate-700">学院</span>
+                        <input
+                          className={inputClass}
+                          value={courseInfo.college}
+                          onChange={(e) =>
+                            setCourseField("college", e.target.value)
+                          }
+                        />
+                      </label>
+                      <label className="block space-y-1 text-xs sm:col-span-2">
+                        <span className="font-medium text-slate-700">专业</span>
+                        <input
+                          className={inputClass}
+                          value={courseInfo.major}
+                          onChange={(e) =>
+                            setCourseField("major", e.target.value)
+                          }
+                        />
+                      </label>
+                    </div>
+                    <label className="block space-y-1 text-xs">
+                      <span className="font-medium text-slate-700">
+                        教学内容与章节（每行一项 · 共 {teachingItemCount} 项）
+                      </span>
+                      <AutoResizeTextarea
+                        className={textareaClass}
+                        maxLength={6000}
+                        minRows={3}
+                        value={teachingContent}
+                        onChange={(e) => setTeachingContent(e.target.value)}
+                      />
+                    </label>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <label className="block space-y-1 text-xs">
+                        <span className="font-medium text-slate-700">
+                          教学方式说明
+                        </span>
+                        <textarea
+                          className={`${textareaClass} min-h-20`}
+                          maxLength={2000}
+                          placeholder="例如：课堂讲授 + 上机实验 + 项目实践"
+                          value={courseInfo.teachingMethodDetails}
+                          onChange={(e) =>
+                            setCourseField(
+                              "teachingMethodDetails",
+                              e.target.value,
+                            )
+                          }
+                        />
+                      </label>
+                      <label className="block space-y-1 text-xs">
+                        <span className="font-medium text-slate-700">
+                          评分标准说明
+                        </span>
+                        <textarea
+                          className={`${textareaClass} min-h-20`}
+                          maxLength={2000}
+                          placeholder="例如：平时作业按完成度评分，期末闭卷机考"
+                          value={courseInfo.scoringCriteria}
+                          onChange={(e) =>
+                            setCourseField("scoringCriteria", e.target.value)
+                          }
+                        />
+                      </label>
+                    </div>
+                  </div>
+                </details>
+              </section>
+            ) : null}
+
+            {/* STEP 3: 成绩权重与课程目标二维矩阵 */}
+            {step === 3 ? (
+              <section className="workspace-panel space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                  <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
+                    <span className="inline-flex size-6 items-center justify-center rounded-full bg-sky-700 text-xs font-bold text-white">
+                      3
+                    </span>
+                    成绩分项权重 &amp; 课程目标分配矩阵
+                  </h2>
+                  {gradePreview ? (
+                    <span
+                      className={`rounded-full border px-2.5 py-0.5 text-xs font-medium tabular-nums ${
+                        weightValid
+                          ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                          : "border-amber-200 bg-amber-50 text-amber-800"
+                      }`}
+                    >
+                      {Math.abs(weightSum - 100) < 0.01
+                        ? "成绩权重合计：100% ✓"
+                        : `当前权重合计：${weightSum}%（需 100%）`}
+                    </span>
+                  ) : null}
+                </div>
+
+                {!gradePreview ? (
+                  <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-8 text-center">
+                    <p className="text-sm text-slate-600">
+                      请先在第 1
+                      步上传成绩表，系统将自动识别表头并生成权重与目标矩阵。
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setStep(1)}
+                      className="mt-3 inline-flex items-center gap-1 rounded-lg bg-sky-700 px-3.5 py-2 text-xs font-medium text-white hover:bg-sky-800"
+                    >
+                      去第 1 步上传成绩表
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    {/* 成绩分项权重 */}
+                    <div className="space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="text-sm font-semibold text-slate-800">
+                          一、成绩分项与权重（合计 100%）
+                        </h3>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={balanceComponentWeights}
+                            className={secondaryBtnClass}
+                          >
+                            <Sparkles className="size-3.5 text-sky-700" />
+                            一键均分权重
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setComponents((cur) => [
+                                ...cur,
+                                {
+                                  code: `C${cur.length + 1}_${Date.now().toString().slice(-3)}`,
+                                  name: "",
+                                  column: "",
+                                  weight: 0,
+                                },
+                              ])
+                            }
+                            className={secondaryBtnClass}
+                          >
+                            <Plus className="size-3.5" />
+                            添加分项
+                          </button>
+                        </div>
                       </div>
 
-                      {/* 二、课程目标 × 成绩分项 二维矩阵 */}
-                      <div className="space-y-2.5 border-t border-slate-100 pt-4">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div>
-                            <h3 className="text-sm font-semibold text-slate-800">
-                              二、课程目标与成绩分配矩阵
-                            </h3>
-                            <p className="text-xs text-slate-500">
-                              每一列（每项成绩）在所有目标中的分配比例须合计 100%，底行实时校验。
-                            </p>
-                          </div>
-                          <div className="flex items-center gap-2">
+                      <div className="space-y-2">
+                        {components.map((item, index) => (
+                          <div
+                            key={item.code}
+                            className="grid items-end gap-2.5 rounded-lg border border-slate-200 bg-slate-50/60 p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_96px_auto]"
+                          >
+                            <label className="block space-y-1 text-xs">
+                              <span className="font-medium text-slate-600">
+                                分项名称
+                              </span>
+                              <input
+                                className={inputClass}
+                                placeholder="如：期末考试"
+                                value={item.name}
+                                onChange={(e) =>
+                                  changeComponent(index, {
+                                    name: e.target.value,
+                                  })
+                                }
+                              />
+                            </label>
+                            <label className="block space-y-1 text-xs">
+                              <span className="font-medium text-slate-600">
+                                对应表格列
+                              </span>
+                              <ColumnSelect
+                                headers={gradePreview.headers}
+                                value={item.column}
+                                onChange={(value) =>
+                                  changeComponent(index, { column: value })
+                                }
+                              />
+                            </label>
+                            <label className="block space-y-1 text-xs">
+                              <span className="font-medium text-slate-600">
+                                权重 %
+                              </span>
+                              <input
+                                className={`${inputClass} text-center font-mono`}
+                                type="number"
+                                min="0"
+                                max="100"
+                                step="0.5"
+                                value={item.weight}
+                                onChange={(e) =>
+                                  changeComponent(index, {
+                                    weight: Number(e.target.value),
+                                  })
+                                }
+                              />
+                            </label>
                             <button
                               type="button"
-                              onClick={balanceOutcomeAllocations}
-                              className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-xs font-medium text-sky-800 hover:bg-sky-100"
-                            >
-                              <Sparkles className="size-3.5" />
-                              一键按目标均分
-                            </button>
-                            <button
-                              type="button"
+                              aria-label="移除该成绩分项"
                               onClick={() =>
-                                setOutcomes((current) => [
-                                  ...current.map((item) => ({
-                                    ...item,
-                                    allocations: Object.fromEntries(
-                                      components.map((part) => [
-                                        part.code,
-                                        item.allocations[part.code] ??
-                                          (current.length === 1 ? 100 : 0),
-                                      ]),
-                                    ),
-                                  })),
-                                  {
-                                    code: `CO${current.length + 1}`,
-                                    title: `课程目标 ${current.length + 1}`,
-                                    description: "",
-                                    threshold: 60,
-                                    allocations: {},
-                                  },
-                                ])
+                                setComponents((cur) =>
+                                  cur.filter((_, i) => i !== index),
+                                )
                               }
-                              className={secondaryBtnClass}
+                              className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-500 hover:border-red-200 hover:bg-red-50 hover:text-red-600"
                             >
-                              <Plus className="size-3.5" />
-                              添加目标
+                              <Trash2 className="size-3.5" />
                             </button>
                           </div>
-                        </div>
+                        ))}
+                      </div>
 
-                        <div className="overflow-x-auto rounded-xl border border-slate-200">
-                          <table className="w-full min-w-[520px] border-collapse text-xs">
-                            <thead>
-                              <tr className="bg-slate-50 text-slate-700">
-                                <th className="border-b border-slate-200 px-3 py-2 text-left font-semibold">
-                                  课程目标（编号 / 名称 / 阈值%）
-                                </th>
-                                {components.map((part) => (
-                                  <th
-                                    key={part.code}
-                                    className="border-b border-l border-slate-200 px-2.5 py-2 text-center font-semibold"
-                                  >
-                                    <div>{part.name || part.code}</div>
-                                    <div className="font-normal text-slate-400">
-                                      权重 {part.weight}%
-                                    </div>
-                                  </th>
-                                ))}
-                                <th className="w-10 border-b border-l border-slate-200 px-2 py-2 text-center font-semibold">
-                                  删
-                                </th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {outcomes.map((item, index) => (
-                                <tr
-                                  key={index}
-                                  className="border-b border-slate-100 bg-white last:border-b-0"
+                      {/* 学号/姓名/特殊状态列默认折叠 */}
+                      <details className="rounded-lg border border-slate-200/80 bg-slate-50/50 px-3 py-2 text-xs">
+                        <summary className="cursor-pointer font-medium text-slate-600">
+                          高级列映射（已自动识别：学号={idColumn || "未用"} ·
+                          姓名={nameColumn || "未用"} · 特殊状态=
+                          {statusColumn || "未用"}）
+                        </summary>
+                        <div className="mt-2.5 grid gap-2.5 sm:grid-cols-3">
+                          {(
+                            [
+                              ["学生标识列", idColumn, setIdColumn],
+                              ["姓名列", nameColumn, setNameColumn],
+                              ["特殊状态列", statusColumn, setStatusColumn],
+                            ] as const
+                          ).map(([label, val, setter]) => (
+                            <label key={label} className="block space-y-1">
+                              <span className="text-slate-600">{label}</span>
+                              <ColumnSelect
+                                headers={gradePreview.headers}
+                                value={val}
+                                onChange={setter}
+                                optional
+                              />
+                            </label>
+                          ))}
+                        </div>
+                      </details>
+                    </div>
+
+                    {/* 二、课程目标 × 成绩分项 二维矩阵 */}
+                    <div className="space-y-2.5 border-t border-slate-100 pt-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <h3 className="text-sm font-semibold text-slate-800">
+                            二、课程目标与成绩分配矩阵
+                          </h3>
+                          <p className="text-xs text-slate-500">
+                            每一列（每项成绩）在所有目标中的分配比例须合计
+                            100%，底行实时校验。
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={balanceOutcomeAllocations}
+                            className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-xs font-medium text-sky-800 hover:bg-sky-100"
+                          >
+                            <Sparkles className="size-3.5" />
+                            一键按目标均分
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setOutcomes((current) => [
+                                ...current.map((item) => ({
+                                  ...item,
+                                  allocations: Object.fromEntries(
+                                    components.map((part) => [
+                                      part.code,
+                                      item.allocations[part.code] ??
+                                        (current.length === 1 ? 100 : 0),
+                                    ]),
+                                  ),
+                                })),
+                                {
+                                  code: `CO${current.length + 1}`,
+                                  title: `课程目标 ${current.length + 1}`,
+                                  description: "",
+                                  threshold: 60,
+                                  allocations: {},
+                                },
+                              ])
+                            }
+                            className={secondaryBtnClass}
+                          >
+                            <Plus className="size-3.5" />
+                            添加目标
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="overflow-x-auto rounded-xl border border-slate-200">
+                        <table className="w-full min-w-[520px] border-collapse text-xs">
+                          <thead>
+                            <tr className="bg-slate-50 text-slate-700">
+                              <th className="border-b border-slate-200 px-3 py-2 text-left font-semibold">
+                                课程目标（编号 / 名称 / 阈值%）
+                              </th>
+                              {components.map((part) => (
+                                <th
+                                  key={part.code}
+                                  className="border-b border-l border-slate-200 px-2.5 py-2 text-center font-semibold"
                                 >
-                                  <td className="px-2.5 py-2">
-                                    <div className="flex items-center gap-1.5">
+                                  <div>{part.name || part.code}</div>
+                                  <div className="font-normal text-slate-400">
+                                    权重 {part.weight}%
+                                  </div>
+                                </th>
+                              ))}
+                              <th className="w-10 border-b border-l border-slate-200 px-2 py-2 text-center font-semibold">
+                                删
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {outcomes.map((item, index) => (
+                              <tr
+                                key={index}
+                                className="border-b border-slate-100 bg-white last:border-b-0"
+                              >
+                                <td className="px-2.5 py-2">
+                                  <div className="flex items-center gap-1.5">
+                                    <input
+                                      aria-label="目标编码"
+                                      className="h-8 w-16 rounded border border-slate-200 px-1.5 font-mono text-xs"
+                                      value={item.code}
+                                      onChange={(e) =>
+                                        changeOutcome(index, {
+                                          code: e.target.value,
+                                        })
+                                      }
+                                    />
+                                    <input
+                                      aria-label="目标名称"
+                                      className="h-8 min-w-0 flex-1 rounded border border-slate-200 px-2 text-xs"
+                                      value={item.title}
+                                      onChange={(e) =>
+                                        changeOutcome(index, {
+                                          title: e.target.value,
+                                        })
+                                      }
+                                    />
+                                    <input
+                                      aria-label="达成阈值"
+                                      title="达成阈值 (%)"
+                                      type="number"
+                                      min="0"
+                                      max="100"
+                                      className="h-8 w-14 rounded border border-slate-200 px-1.5 text-center font-mono text-xs"
+                                      value={item.threshold}
+                                      onChange={(e) =>
+                                        changeOutcome(index, {
+                                          threshold: Number(e.target.value),
+                                        })
+                                      }
+                                    />
+                                  </div>
+                                </td>
+                                {components.map((part) => (
+                                  <td
+                                    key={part.code}
+                                    className="border-l border-slate-100 px-2 py-2 text-center"
+                                  >
+                                    <div className="inline-flex items-center gap-1">
                                       <input
-                                        aria-label="目标编码"
-                                        className="h-8 w-16 rounded border border-slate-200 px-1.5 font-mono text-xs"
-                                        value={item.code}
-                                        onChange={(e) =>
-                                          changeOutcome(index, {
-                                            code: e.target.value,
-                                          })
-                                        }
-                                      />
-                                      <input
-                                        aria-label="目标名称"
-                                        className="h-8 min-w-0 flex-1 rounded border border-slate-200 px-2 text-xs"
-                                        value={item.title}
-                                        onChange={(e) =>
-                                          changeOutcome(index, {
-                                            title: e.target.value,
-                                          })
-                                        }
-                                      />
-                                      <input
-                                        aria-label="达成阈值"
-                                        title="达成阈值 (%)"
+                                        aria-label={`${item.title}-${part.name}分配比例`}
                                         type="number"
                                         min="0"
                                         max="100"
-                                        className="h-8 w-14 rounded border border-slate-200 px-1.5 text-center font-mono text-xs"
-                                        value={item.threshold}
+                                        step="0.5"
+                                        className="h-8 w-16 rounded border border-slate-200 bg-slate-50/50 px-1.5 text-center font-mono text-xs font-semibold text-slate-800 focus:border-sky-600 focus:bg-white focus:outline-none"
+                                        value={
+                                          item.allocations[part.code] ??
+                                          (outcomes.length === 1 ? 100 : 0)
+                                        }
                                         onChange={(e) =>
                                           changeOutcome(index, {
-                                            threshold: Number(e.target.value),
+                                            allocations: {
+                                              ...item.allocations,
+                                              [part.code]: Number(
+                                                e.target.value,
+                                              ),
+                                            },
                                           })
                                         }
                                       />
+                                      <span className="text-slate-400">%</span>
                                     </div>
                                   </td>
-                                  {components.map((part) => (
-                                    <td
-                                      key={part.code}
-                                      className="border-l border-slate-100 px-2 py-2 text-center"
-                                    >
-                                      <div className="inline-flex items-center gap-1">
-                                        <input
-                                          aria-label={`${item.title}-${part.name}分配比例`}
-                                          type="number"
-                                          min="0"
-                                          max="100"
-                                          step="0.5"
-                                          className="h-8 w-16 rounded border border-slate-200 bg-slate-50/50 px-1.5 text-center font-mono text-xs font-semibold text-slate-800 focus:border-sky-600 focus:bg-white focus:outline-none"
-                                          value={
-                                            item.allocations[part.code] ??
-                                            (outcomes.length === 1 ? 100 : 0)
-                                          }
-                                          onChange={(e) =>
-                                            changeOutcome(index, {
-                                              allocations: {
-                                                ...item.allocations,
-                                                [part.code]: Number(
-                                                  e.target.value,
-                                                ),
-                                              },
-                                            })
-                                          }
-                                        />
-                                        <span className="text-slate-400">%</span>
-                                      </div>
-                                    </td>
-                                  ))}
-                                  <td className="border-l border-slate-100 px-1.5 py-2 text-center">
-                                    <button
-                                      type="button"
-                                      disabled={outcomes.length <= 1}
-                                      aria-label="移除该课程目标"
-                                      onClick={() =>
-                                        setOutcomes((cur) =>
-                                          cur.filter((_, i) => i !== index),
-                                        )
-                                      }
-                                      className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-30"
-                                    >
-                                      <Trash2 className="size-3.5" />
-                                    </button>
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                            <tfoot>
-                              <tr className="bg-slate-50/90 font-medium">
-                                <td className="border-t border-slate-200 px-3 py-2 text-slate-700">
-                                  各成绩项分配合计（须 = 100%）
+                                ))}
+                                <td className="border-l border-slate-100 px-1.5 py-2 text-center">
+                                  <button
+                                    type="button"
+                                    disabled={outcomes.length <= 1}
+                                    aria-label="移除该课程目标"
+                                    onClick={() =>
+                                      setOutcomes((cur) =>
+                                        cur.filter((_, i) => i !== index),
+                                      )
+                                    }
+                                    className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-30"
+                                  >
+                                    <Trash2 className="size-3.5" />
+                                  </button>
                                 </td>
-                                {columnAllocationSums.map((col) => {
-                                  const ok = Math.abs(col.sum - 100) < 0.01;
-                                  const diff =
-                                    Math.round((100 - col.sum) * 100) / 100;
-                                  return (
-                                    <td
-                                      key={col.code}
-                                      className="border-t border-l border-slate-200 px-2 py-2 text-center"
-                                    >
-                                      <span
-                                        className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
-                                          ok
-                                            ? "bg-emerald-100 text-emerald-800"
-                                            : "bg-red-100 text-red-700"
-                                        }`}
-                                      >
-                                        {ok
-                                          ? "100% ✓"
-                                          : diff > 0
-                                            ? `${col.sum}% (差${diff}%)`
-                                            : `${col.sum}% (超${Math.abs(diff)}%)`}
-                                      </span>
-                                    </td>
-                                  );
-                                })}
-                                <td className="border-t border-l border-slate-200" />
                               </tr>
-                            </tfoot>
-                          </table>
-                        </div>
+                            ))}
+                          </tbody>
+                          <tfoot>
+                            <tr className="bg-slate-50/90 font-medium">
+                              <td className="border-t border-slate-200 px-3 py-2 text-slate-700">
+                                各成绩项分配合计（须 = 100%）
+                              </td>
+                              {columnAllocationSums.map((col) => {
+                                const ok = Math.abs(col.sum - 100) < 0.01;
+                                const diff =
+                                  Math.round((100 - col.sum) * 100) / 100;
+                                return (
+                                  <td
+                                    key={col.code}
+                                    className="border-t border-l border-slate-200 px-2 py-2 text-center"
+                                  >
+                                    <span
+                                      className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
+                                        ok
+                                          ? "bg-emerald-100 text-emerald-800"
+                                          : "bg-red-100 text-red-700"
+                                      }`}
+                                    >
+                                      {ok
+                                        ? "100% ✓"
+                                        : diff > 0
+                                          ? `${col.sum}% (差${diff}%)`
+                                          : `${col.sum}% (超${Math.abs(diff)}%)`}
+                                    </span>
+                                  </td>
+                                );
+                              })}
+                              <td className="border-t border-l border-slate-200" />
+                            </tr>
+                          </tfoot>
+                        </table>
                       </div>
-                    </>
-                  )}
-                </section>
-              ) : null}
+                    </div>
+                  </>
+                )}
+              </section>
+            ) : null}
 
-              {/* STEP 4: 成绩台账检查 + A4 质感报告预览 */}
-              {step === 4 ? (
-                <section className="workspace-panel space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
-                    <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
-                      <span className="inline-flex size-6 items-center justify-center rounded-full bg-sky-700 text-xs font-bold text-white">
-                        4
-                      </span>
-                      成绩台账检查 &amp; 报告预览
-                    </h2>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <div
-                        role="tablist"
-                        aria-label="台账检查与报告预览切换"
-                        className="inline-flex rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 text-xs"
+            {/* STEP 4: 成绩台账检查 + A4 质感报告预览 */}
+            {step === 4 ? (
+              <section className="workspace-panel space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                  <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
+                    <span className="inline-flex size-6 items-center justify-center rounded-full bg-sky-700 text-xs font-bold text-white">
+                      4
+                    </span>
+                    成绩台账检查 &amp; 报告预览
+                  </h2>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div
+                      role="tablist"
+                      aria-label="台账检查与报告预览切换"
+                      className="inline-flex rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 text-xs"
+                    >
+                      <button
+                        role="tab"
+                        type="button"
+                        aria-selected={step4Tab === "ledger"}
+                        onClick={() => setStep4Tab("ledger")}
+                        className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium transition ${
+                          step4Tab === "ledger"
+                            ? "bg-white text-sky-800 shadow-xs"
+                            : "text-slate-600 hover:text-slate-900"
+                        }`}
                       >
-                        <button
-                          role="tab"
-                          type="button"
-                          aria-selected={step4Tab === "ledger"}
-                          onClick={() => setStep4Tab("ledger")}
-                          className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium transition ${
-                            step4Tab === "ledger"
-                              ? "bg-white text-sky-800 shadow-xs"
-                              : "text-slate-600 hover:text-slate-900"
-                          }`}
-                        >
-                          成绩台账检查
-                          {calculationPreview?.ledger ? (
-                            <span
-                              className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
-                                calculationPreview.ledger.issueCount > 0
-                                  ? "bg-amber-100 text-amber-800"
-                                  : "bg-emerald-100 text-emerald-800"
-                              }`}
-                            >
-                              {calculationPreview.ledger.issueCount > 0
-                                ? `${calculationPreview.ledger.issueCount} 项待核对`
-                                : `✓ ${calculationPreview.ledger.totalCount}人通过`}
-                            </span>
-                          ) : null}
-                        </button>
-                        <button
-                          role="tab"
-                          type="button"
-                          aria-selected={step4Tab === "preview"}
-                          onClick={() => setStep4Tab("preview")}
-                          className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium transition ${
-                            step4Tab === "preview"
-                              ? "bg-white text-sky-800 shadow-xs"
-                              : "text-slate-600 hover:text-slate-900"
-                          }`}
-                        >
-                          A4 报告预览
-                          {isPreviewSynced ? (
-                            <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
-                              已试算
-                            </span>
-                          ) : null}
-                        </button>
-                      </div>
+                        成绩台账检查
+                        {calculationPreview?.ledger ? (
+                          <span
+                            className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+                              calculationPreview.ledger.issueCount > 0
+                                ? "bg-amber-100 text-amber-800"
+                                : "bg-emerald-100 text-emerald-800"
+                            }`}
+                          >
+                            {calculationPreview.ledger.issueCount > 0
+                              ? `${calculationPreview.ledger.issueCount} 项待核对`
+                              : `✓ ${calculationPreview.ledger.totalCount}人通过`}
+                          </span>
+                        ) : null}
+                      </button>
+                      <button
+                        role="tab"
+                        type="button"
+                        aria-selected={step4Tab === "preview"}
+                        onClick={() => setStep4Tab("preview")}
+                        className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium transition ${
+                          step4Tab === "preview"
+                            ? "bg-white text-sky-800 shadow-xs"
+                            : "text-slate-600 hover:text-slate-900"
+                        }`}
+                      >
+                        A4 报告预览
+                        {isPreviewSynced ? (
+                          <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
+                            已试算
+                          </span>
+                        ) : null}
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={
+                        busy || templateBusy || Boolean(readingGradeName)
+                      }
+                      onClick={() => void handlePreviewOrGenerate(false)}
+                      className={secondaryBtnClass}
+                    >
+                      <RefreshCw className="size-3.5" />
+                      重新试算
+                    </button>
+                  </div>
+                </div>
+
+                {/* 子视图 1：成绩台账检查 */}
+                {step4Tab === "ledger" ? (
+                  !calculationPreview?.ledger ? (
+                    <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-8 text-center">
+                      <p className="text-sm text-slate-600">
+                        点击下方「试算精确指标并预览」后，将自动逐人核查成绩台账（缺分、重复学号、特殊状态与不及格名单）。
+                      </p>
                       <button
                         type="button"
                         disabled={
                           busy || templateBusy || Boolean(readingGradeName)
                         }
                         onClick={() => void handlePreviewOrGenerate(false)}
-                        className={secondaryBtnClass}
+                        className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-sky-700 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-800 disabled:opacity-50"
                       >
-                        <RefreshCw className="size-3.5" />
-                        重新试算
+                        <Sparkles className="size-3.5" />
+                        立即体检台账并试算
                       </button>
                     </div>
-                  </div>
-
-                  {/* 子视图 1：成绩台账检查 */}
-                  {step4Tab === "ledger" ? (
-                    !calculationPreview?.ledger ? (
-                      <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-8 text-center">
-                        <p className="text-sm text-slate-600">
-                          点击下方「试算精确指标并预览」后，将自动逐人核查成绩台账（缺分、重复学号、特殊状态与不及格名单）。
-                        </p>
-                        <button
-                          type="button"
-                          disabled={
-                            busy || templateBusy || Boolean(readingGradeName)
-                          }
-                          onClick={() => void handlePreviewOrGenerate(false)}
-                          className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-sky-700 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-800 disabled:opacity-50"
-                        >
-                          <Sparkles className="size-3.5" />
-                          立即体检台账并试算
-                        </button>
-                      </div>
-                    ) : (() => {
+                  ) : (
+                    (() => {
                       const ledger = calculationPreview.ledger;
                       const q = ledgerQuery.trim().toLowerCase();
                       const filteredRows = ledger.rows.filter((row) => {
-                        if (ledgerFilter === "issue" && row.issueKind !== "issue")
+                        if (
+                          ledgerFilter === "issue" &&
+                          row.issueKind !== "issue"
+                        )
                           return false;
                         if (
                           ledgerFilter === "special" &&
@@ -2192,7 +2197,7 @@ export function StandaloneQualityReportWorkspace({
                               <div className="text-xs text-slate-500">
                                 台账总人数
                               </div>
-                              <div className="mt-0.5 text-xl font-bold tabular-nums text-slate-900">
+                              <div className="mt-0.5 text-xl font-bold text-slate-900 tabular-nums">
                                 {ledger.totalCount} 人
                               </div>
                               <div className="mt-0.5 text-[11px] text-slate-500">
@@ -2214,7 +2219,7 @@ export function StandaloneQualityReportWorkspace({
                               <div className="text-xs text-emerald-800">
                                 正常计入均分
                               </div>
-                              <div className="mt-0.5 text-xl font-bold tabular-nums text-emerald-700">
+                              <div className="mt-0.5 text-xl font-bold text-emerald-700 tabular-nums">
                                 {ledger.scoredCount} 人
                               </div>
                               <div className="mt-0.5 text-[11px] text-emerald-700/80">
@@ -2236,7 +2241,7 @@ export function StandaloneQualityReportWorkspace({
                               <div className="text-xs text-amber-800">
                                 特殊状态（不计均分）
                               </div>
-                              <div className="mt-0.5 text-xl font-bold tabular-nums text-amber-700">
+                              <div className="mt-0.5 text-xl font-bold text-amber-700 tabular-nums">
                                 {ledger.specialCount} 人
                               </div>
                               <div className="mt-0.5 text-[11px] text-amber-700/80">
@@ -2297,7 +2302,8 @@ export function StandaloneQualityReportWorkspace({
                                 {issueRows[0].displayName ||
                                   issueRows[0].studentNo}
                                 」：{issueRows[0].issueNote}
-                                ）。如属 Excel 漏填或错录，修改后可返回第 1 步重传。
+                                ）。如属 Excel 漏填或错录，修改后可返回第 1
+                                步重传。
                               </span>
                               <button
                                 type="button"
@@ -2442,13 +2448,13 @@ export function StandaloneQualityReportWorkspace({
                                                 : "bg-white hover:bg-slate-50/70"
                                         }
                                       >
-                                        <td className="px-3 py-2 font-mono text-slate-400 whitespace-nowrap">
+                                        <td className="px-3 py-2 font-mono whitespace-nowrap text-slate-400">
                                           第 {row.rowNumber} 行
                                         </td>
-                                        <td className="px-3 py-2 font-mono text-slate-700 whitespace-nowrap">
+                                        <td className="px-3 py-2 font-mono whitespace-nowrap text-slate-700">
                                           {row.studentNo || "—"}
                                         </td>
-                                        <td className="px-3 py-2 font-medium text-slate-900 whitespace-nowrap">
+                                        <td className="px-3 py-2 font-medium whitespace-nowrap text-slate-900">
                                           {row.displayName || "—"}
                                         </td>
                                         {ledger.components.map((c) => {
@@ -2576,7 +2582,9 @@ export function StandaloneQualityReportWorkspace({
                                                         : "bg-emerald-100 text-emerald-800"
                                               }`}
                                             >
-                                              {ov ? "已临时修改" : row.issueLabel}
+                                              {ov
+                                                ? "已临时修改"
+                                                : row.issueLabel}
                                             </span>
                                             <span className="text-slate-500">
                                               {ov
@@ -2595,255 +2603,260 @@ export function StandaloneQualityReportWorkspace({
                         </div>
                       );
                     })()
-                  ) : (
-                    /* 子视图 2：居中 A4 Word 质感报告预览 */
-                    <div className="rounded-2xl border border-slate-200 bg-slate-100/90 p-4 sm:p-6">
-                      <div className="mx-auto max-w-3xl space-y-4 rounded-xl border border-slate-200/90 bg-white p-6 text-slate-900 shadow-sm sm:p-8">
-                        <div className="border-b border-slate-100 pb-3 text-center">
-                          <div className="text-lg font-bold tracking-wide text-slate-900">
-                            《{courseInfo.courseName.trim() || "待填课程名称"}》课程教学质量分析报告
-                          </div>
-                          <div className="mt-1 text-xs text-slate-500">
-                            {courseInfo.term.trim() || "待填学期"} · 班级：
-                            {courseInfo.classroomName.trim() || "待填班级"} ·
-                            授课教师：
-                            {courseInfo.teacherName.trim() || "待填教师"}
-                          </div>
+                  )
+                ) : (
+                  /* 子视图 2：居中 A4 Word 质感报告预览 */
+                  <div className="rounded-2xl border border-slate-200 bg-slate-100/90 p-4 sm:p-6">
+                    <div className="mx-auto max-w-3xl space-y-4 rounded-xl border border-slate-200/90 bg-white p-6 text-slate-900 shadow-sm sm:p-8">
+                      <div className="border-b border-slate-100 pb-3 text-center">
+                        <div className="text-lg font-bold tracking-wide text-slate-900">
+                          《{courseInfo.courseName.trim() || "待填课程名称"}
+                          》课程教学质量分析报告
                         </div>
-
-                        <div className="space-y-2">
-                          <div className="border-l-3 border-sky-700 pl-2.5 text-sm font-semibold text-slate-800">
-                            一、成绩总览与考核构成
-                          </div>
-                          <div className="grid grid-cols-2 gap-2.5 text-center sm:grid-cols-4">
-                            <div className="rounded-lg bg-slate-50 px-3 py-2.5">
-                              <div className="text-xs text-slate-500">
-                                有效成绩人数
-                              </div>
-                              <div className="mt-0.5 text-lg font-bold tabular-nums text-slate-900">
-                                {calculationPreview
-                                  ? `${calculationPreview.participantCount} 人`
-                                  : gradePreview
-                                    ? `${gradePreview.rowCount} 行`
-                                    : "—"}
-                              </div>
-                            </div>
-                            <div className="rounded-lg bg-sky-50/70 px-3 py-2.5">
-                              <div className="text-xs text-slate-500">
-                                课程总评均分
-                              </div>
-                              <div className="mt-0.5 text-lg font-bold tabular-nums text-sky-800">
-                                {calculationPreview?.mean != null
-                                  ? calculationPreview.mean.toFixed(2)
-                                  : "待试算"}
-                              </div>
-                            </div>
-                            <div className="rounded-lg bg-slate-50 px-3 py-2.5">
-                              <div className="text-xs text-slate-500">
-                                特殊/排除人数
-                              </div>
-                              <div className="mt-0.5 text-lg font-bold tabular-nums text-amber-700">
-                                {calculationPreview
-                                  ? `${calculationPreview.excludedCount} 人`
-                                  : "—"}
-                              </div>
-                            </div>
-                            <div className="rounded-lg bg-slate-50 px-3 py-2.5">
-                              <div className="text-xs text-slate-500">
-                                报告模板与问卷
-                              </div>
-                              <div className="mt-1 truncate text-xs font-semibold text-slate-800">
-                                {calculationPreview?.templateName ??
-                                  "系统默认 · 2024 版"}
-                              </div>
-                              <div className="text-[11px] text-slate-500">
-                                {calculationPreview?.survey
-                                  ? `问卷 ${calculationPreview.survey.responseCount}/${calculationPreview.survey.eligibleCount} 份`
-                                  : surveyFile
-                                    ? "已附加问卷"
-                                    : "未纳入问卷"}
-                              </div>
-                            </div>
-                          </div>
-                          <div className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
-                            考核权重：
-                            {components.length
-                              ? components
-                                  .map((c) => `${c.name || c.code} ${c.weight}%`)
-                                  .join(" + ")
-                              : "上传成绩表后自动显示"}
-                          </div>
-                        </div>
-
-                        <div className="space-y-2">
-                          <div className="border-l-3 border-sky-700 pl-2.5 text-sm font-semibold text-slate-800">
-                            二、成绩分数段分布
-                          </div>
-                          {calculationPreview?.distribution.length ? (
-                            <div className="space-y-1.5 rounded-lg bg-slate-50/80 p-3.5">
-                              {calculationPreview.distribution.map((bucket) => (
-                                <div
-                                  key={bucket.label}
-                                  className="flex items-center gap-3 text-xs"
-                                >
-                                  <span className="w-20 shrink-0 text-slate-600">
-                                    {bucket.label}
-                                  </span>
-                                  <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-slate-200/80">
-                                    <div
-                                      className="h-full rounded-full bg-sky-600 transition-all"
-                                      style={{
-                                        width: `${Math.round((bucket.count / maxDistCount) * 100)}%`,
-                                      }}
-                                    />
-                                  </div>
-                                  <span className="w-12 shrink-0 text-right font-mono text-slate-700">
-                                    {bucket.count} 人
-                                  </span>
-                                </div>
-                              ))}
-                            </div>
-                          ) : (
-                            <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50/50 px-4 py-4 text-center text-xs text-slate-400">
-                              点击下方「试算精确指标并预览」后在此实时绘制分数段分布
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="space-y-2">
-                          <div className="border-l-3 border-sky-700 pl-2.5 text-sm font-semibold text-slate-800">
-                            三、课程目标达成度评价（共 {outcomes.length} 项）
-                          </div>
-                          <div className="divide-y divide-slate-100 rounded-lg border border-slate-100 text-xs">
-                            {(calculationPreview?.outcomes ?? outcomes).map(
-                              (o) => {
-                                const calc = calculationPreview?.outcomes.find(
-                                  (item) => item.code === o.code,
-                                );
-                                const idx = calc?.attainmentIndex ?? null;
-                                const th =
-                                  calc != null
-                                    ? calc.threshold * 100
-                                    : "threshold" in o
-                                      ? o.threshold
-                                      : 60;
-                                const achieved =
-                                  idx !== null && idx * 100 >= th;
-                                return (
-                                  <div
-                                    key={o.code}
-                                    className="flex items-center justify-between gap-2 px-3 py-2"
-                                  >
-                                    <span className="truncate text-slate-700">
-                                      <strong>{o.code}</strong> · {o.title}
-                                    </span>
-                                    <span
-                                      className={`shrink-0 font-mono font-semibold ${
-                                        idx === null
-                                          ? "text-slate-400"
-                                          : achieved
-                                            ? "text-emerald-700"
-                                            : "text-amber-700"
-                                      }`}
-                                    >
-                                      {idx === null
-                                        ? `达成阈值 ${th.toFixed(0)}%`
-                                        : `${(idx * 100).toFixed(1)}% · ${achieved ? "达成 ✓" : "未达成 !"}`}
-                                    </span>
-                                  </div>
-                                );
-                              },
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="rounded-lg border border-dashed border-indigo-200 bg-indigo-50/50 px-3.5 py-2.5 text-xs leading-5 text-indigo-800">
-                          ✨ 确认生成后，AI 将结合以上精确统计数据，自动撰写《成绩分布分析》《课程目标达成分析》《教学反思与持续改进措施》并按所选模板导出可在线审稿的正式 DOCX。
+                        <div className="mt-1 text-xs text-slate-500">
+                          {courseInfo.term.trim() || "待填学期"} · 班级：
+                          {courseInfo.classroomName.trim() || "待填班级"} ·
+                          授课教师：
+                          {courseInfo.teacherName.trim() || "待填教师"}
                         </div>
                       </div>
-                    </div>
-                  )}
-                </section>
-              ) : null}
 
-              {/* 底部纯白毛玻璃悬浮确认条 */}
-              <div className="workspace-panel sl-dock-obsidian sticky bottom-2 z-20 flex flex-wrap items-center justify-between gap-3 px-5 py-3">
+                      <div className="space-y-2">
+                        <div className="border-l-3 border-sky-700 pl-2.5 text-sm font-semibold text-slate-800">
+                          一、成绩总览与考核构成
+                        </div>
+                        <div className="grid grid-cols-2 gap-2.5 text-center sm:grid-cols-4">
+                          <div className="rounded-lg bg-slate-50 px-3 py-2.5">
+                            <div className="text-xs text-slate-500">
+                              有效成绩人数
+                            </div>
+                            <div className="mt-0.5 text-lg font-bold text-slate-900 tabular-nums">
+                              {calculationPreview
+                                ? `${calculationPreview.participantCount} 人`
+                                : gradePreview
+                                  ? `${gradePreview.rowCount} 行`
+                                  : "—"}
+                            </div>
+                          </div>
+                          <div className="rounded-lg bg-sky-50/70 px-3 py-2.5">
+                            <div className="text-xs text-slate-500">
+                              课程总评均分
+                            </div>
+                            <div className="mt-0.5 text-lg font-bold text-sky-800 tabular-nums">
+                              {calculationPreview?.mean != null
+                                ? calculationPreview.mean.toFixed(2)
+                                : "待试算"}
+                            </div>
+                          </div>
+                          <div className="rounded-lg bg-slate-50 px-3 py-2.5">
+                            <div className="text-xs text-slate-500">
+                              特殊/排除人数
+                            </div>
+                            <div className="mt-0.5 text-lg font-bold text-amber-700 tabular-nums">
+                              {calculationPreview
+                                ? `${calculationPreview.excludedCount} 人`
+                                : "—"}
+                            </div>
+                          </div>
+                          <div className="rounded-lg bg-slate-50 px-3 py-2.5">
+                            <div className="text-xs text-slate-500">
+                              报告模板与问卷
+                            </div>
+                            <div className="mt-1 truncate text-xs font-semibold text-slate-800">
+                              {calculationPreview?.templateName ??
+                                "系统默认 · 2024 版"}
+                            </div>
+                            <div className="text-[11px] text-slate-500">
+                              {calculationPreview?.survey
+                                ? `问卷 ${calculationPreview.survey.responseCount}/${calculationPreview.survey.eligibleCount} 份`
+                                : surveyFile
+                                  ? "已附加问卷"
+                                  : "未纳入问卷"}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                          考核权重：
+                          {components.length
+                            ? components
+                                .map((c) => `${c.name || c.code} ${c.weight}%`)
+                                .join(" + ")
+                            : "上传成绩表后自动显示"}
+                        </div>
+                      </div>
+
+                      <div className="space-y-2">
+                        <div className="border-l-3 border-sky-700 pl-2.5 text-sm font-semibold text-slate-800">
+                          二、成绩分数段分布
+                        </div>
+                        {calculationPreview?.distribution.length ? (
+                          <div className="space-y-1.5 rounded-lg bg-slate-50/80 p-3.5">
+                            {calculationPreview.distribution.map((bucket) => (
+                              <div
+                                key={bucket.label}
+                                className="flex items-center gap-3 text-xs"
+                              >
+                                <span className="w-20 shrink-0 text-slate-600">
+                                  {bucket.label}
+                                </span>
+                                <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-slate-200/80">
+                                  <div
+                                    className="h-full rounded-full bg-sky-600 transition-all"
+                                    style={{
+                                      width: `${Math.round((bucket.count / maxDistCount) * 100)}%`,
+                                    }}
+                                  />
+                                </div>
+                                <span className="w-12 shrink-0 text-right font-mono text-slate-700">
+                                  {bucket.count} 人
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50/50 px-4 py-4 text-center text-xs text-slate-400">
+                            点击下方「试算精确指标并预览」后在此实时绘制分数段分布
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="space-y-2">
+                        <div className="border-l-3 border-sky-700 pl-2.5 text-sm font-semibold text-slate-800">
+                          三、课程目标达成度评价（共 {outcomes.length} 项）
+                        </div>
+                        <div className="divide-y divide-slate-100 rounded-lg border border-slate-100 text-xs">
+                          {(calculationPreview?.outcomes ?? outcomes).map(
+                            (o) => {
+                              const calc = calculationPreview?.outcomes.find(
+                                (item) => item.code === o.code,
+                              );
+                              const idx = calc?.attainmentIndex ?? null;
+                              const th =
+                                calc != null
+                                  ? calc.threshold * 100
+                                  : "threshold" in o
+                                    ? o.threshold
+                                    : 60;
+                              const achieved = idx !== null && idx * 100 >= th;
+                              return (
+                                <div
+                                  key={o.code}
+                                  className="flex items-center justify-between gap-2 px-3 py-2"
+                                >
+                                  <span className="truncate text-slate-700">
+                                    <strong>{o.code}</strong> · {o.title}
+                                  </span>
+                                  <span
+                                    className={`shrink-0 font-mono font-semibold ${
+                                      idx === null
+                                        ? "text-slate-400"
+                                        : achieved
+                                          ? "text-emerald-700"
+                                          : "text-amber-700"
+                                    }`}
+                                  >
+                                    {idx === null
+                                      ? `达成阈值 ${th.toFixed(0)}%`
+                                      : `${(idx * 100).toFixed(1)}% · ${achieved ? "达成 ✓" : "未达成 !"}`}
+                                  </span>
+                                </div>
+                              );
+                            },
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="rounded-lg border border-dashed border-indigo-200 bg-indigo-50/50 px-3.5 py-2.5 text-xs leading-5 text-indigo-800">
+                        ✨ 确认生成后，AI
+                        将结合以上精确统计数据，自动撰写《成绩分布分析》《课程目标达成分析》《教学反思与持续改进措施》并按所选模板导出可在线审稿的正式
+                        DOCX。
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </section>
+            ) : null}
+
+            {/* 底部纯白毛玻璃悬浮确认条 */}
+            <div className="workspace-panel sl-dock-obsidian sticky bottom-2 z-20 flex flex-wrap items-center justify-between gap-3 px-5 py-3">
+              <button
+                type="button"
+                disabled={step === 1}
+                onClick={() =>
+                  setStep((s) => (s > 1 ? ((s - 1) as 1 | 2 | 3 | 4) : s))
+                }
+                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-medium text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 disabled:opacity-40"
+              >
+                ← 上一步
+              </button>
+              <div className="text-xs text-slate-600">
+                第{" "}
+                <strong className="font-mono text-slate-900">{step} / 4</strong>{" "}
+                步
+                {pendingChecklist.length > 0
+                  ? ` · 还需完成：${pendingChecklist.join("、")}`
+                  : " · 全部必填已就绪"}
+              </div>
+              {step < 3 ? (
                 <button
                   type="button"
-                  disabled={step === 1}
-                  onClick={() =>
-                    setStep((s) => (s > 1 ? ((s - 1) as 1 | 2 | 3 | 4) : s))
-                  }
-                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-medium text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 disabled:opacity-40"
+                  onClick={() => setStep((s) => (s + 1) as 1 | 2 | 3 | 4)}
+                  className="tt-btn inline-flex h-9 items-center gap-1 rounded-lg px-4 text-xs font-semibold text-white transition"
                 >
-                  ← 上一步
+                  下一步：{step === 1 ? "核对课程信息" : "权重与目标矩阵"}
+                  <ChevronRight className="size-3.5" />
                 </button>
-                <div className="text-xs text-slate-600">
-                  第 <strong className="font-mono text-slate-900">{step} / 4</strong> 步
-                  {pendingChecklist.length > 0
-                    ? ` · 还需完成：${pendingChecklist.join("、")}`
-                    : " · 全部必填已就绪"}
-                </div>
-                {step < 3 ? (
-                  <button
-                    type="button"
-                    onClick={() => setStep((s) => ((s + 1) as 1 | 2 | 3 | 4))}
-                    className="tt-btn inline-flex h-9 items-center gap-1 rounded-lg px-4 text-xs font-semibold text-white transition"
-                  >
-                    下一步：{step === 1 ? "核对课程信息" : "权重与目标矩阵"}
-                    <ChevronRight className="size-3.5" />
-                  </button>
-                ) : step === 3 ? (
-                  <button
-                    type="button"
-                    disabled={busy || templateBusy || Boolean(readingGradeName)}
-                    onClick={() => {
-                      if (pendingChecklist.length === 0 && !isPreviewSynced) {
-                        void handlePreviewOrGenerate(false);
-                      } else {
-                        setStep(4);
-                      }
-                    }}
-                    className="tt-btn inline-flex h-9 items-center gap-1.5 rounded-lg px-4 text-xs font-semibold text-white disabled:opacity-50"
-                  >
-                    {busy ? (
-                      <>
-                        <Loader2 className="size-3.5 animate-spin" />
-                        正在试算…
-                      </>
-                    ) : (
-                      <>
-                        下一步：台账检查与预览
-                        <ChevronRight className="size-3.5" />
-                      </>
-                    )}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={busy || templateBusy || Boolean(readingGradeName)}
-                    onClick={() => void handlePreviewOrGenerate(isPreviewSynced)}
-                    className="sl-btn-ai inline-flex items-center gap-1.5 rounded-lg px-5 py-2 text-sm font-semibold text-white disabled:opacity-50"
-                  >
-                    {busy ? (
-                      <>
-                        <Loader2 className="size-4 animate-spin" />
-                        正在处理…
-                      </>
-                    ) : isPreviewSynced ? (
-                      <>
-                        <Sparkles className="size-4" />
-                        确认预览并一键生成报告
-                      </>
-                    ) : (
-                      <>
-                        <Sparkles className="size-4" />
-                        试算精确指标并预览
-                      </>
-                    )}
-                  </button>
-                )}
-              </div>
+              ) : step === 3 ? (
+                <button
+                  type="button"
+                  disabled={busy || templateBusy || Boolean(readingGradeName)}
+                  onClick={() => {
+                    if (pendingChecklist.length === 0 && !isPreviewSynced) {
+                      void handlePreviewOrGenerate(false);
+                    } else {
+                      setStep(4);
+                    }
+                  }}
+                  className="tt-btn inline-flex h-9 items-center gap-1.5 rounded-lg px-4 text-xs font-semibold text-white disabled:opacity-50"
+                >
+                  {busy ? (
+                    <>
+                      <Loader2 className="size-3.5 animate-spin" />
+                      正在试算…
+                    </>
+                  ) : (
+                    <>
+                      下一步：台账检查与预览
+                      <ChevronRight className="size-3.5" />
+                    </>
+                  )}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={busy || templateBusy || Boolean(readingGradeName)}
+                  onClick={() => void handlePreviewOrGenerate(isPreviewSynced)}
+                  className="sl-btn-ai inline-flex items-center gap-1.5 rounded-lg px-5 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                >
+                  {busy ? (
+                    <>
+                      <Loader2 className="size-4 animate-spin" />
+                      正在处理…
+                    </>
+                  ) : isPreviewSynced ? (
+                    <>
+                      <Sparkles className="size-4" />
+                      确认预览并一键生成报告
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="size-4" />
+                      试算精确指标并预览
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
           </div>
         </div>
       ) : (
@@ -2885,7 +2898,10 @@ export function StandaloneQualityReportWorkspace({
           </div>
 
           {loading ? (
-            <p role="status" className="py-8 text-center text-sm text-slate-500">
+            <p
+              role="status"
+              className="py-8 text-center text-sm text-slate-500"
+            >
               正在加载历史记录…
             </p>
           ) : reports.length === 0 ? (
@@ -2987,7 +3003,10 @@ export function StandaloneQualityReportWorkspace({
                     {isRunning ? (
                       <AiTaskProgressCard
                         title={`AI 正在生成《${report.courseName}》v${report.versionNumber}`}
-                        progress={Math.max(8, report.backgroundJob?.progress ?? 8)}
+                        progress={Math.max(
+                          8,
+                          report.backgroundJob?.progress ?? 8,
+                        )}
                         stages={[
                           "读取成绩台账",
                           "计算目标达成度",
