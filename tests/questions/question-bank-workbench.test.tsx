@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+
+import { QuestionBankWorkbench } from "@/components/questions/question-bank-workbench";
+
+test("题库工作台展示总数和全部题型，并保留创建编辑入口与返回来源", () => {
+  const html = renderToStaticMarkup(
+    React.createElement(QuestionBankWorkbench, {
+      result: {
+        items: [],
+        pagination: { page: 1, pageSize: 20, total: 12, totalPages: 1 },
+        typeCounts: { SINGLE_CHOICE: 7, SHORT_ANSWER: 5 },
+        originCounts: { AI_GENERATED: 4, AI_ASSISTED: 2, MANUAL: 6 },
+      },
+      returnOriginParams: { from: "course" },
+    }),
+  );
+
+  assert.match(html, /当前题目数量/u);
+  assert.match(html, /AI 生成题目<\/div><p[^>]*>6<\/p>/u);
+  assert.match(html, /非 AI 生成题目<\/div><p[^>]*>6<\/p>/u);
+  assert.match(
+    html,
+    /想快速扩充题库？按课程内容生成候选题，逐题审核后再入库。/u,
+  );
+  assert.match(
+    html,
+    /href="\/teacher\/questions\/ai"[^>]*>[\s\S]*?立即 AI 出题/u,
+  );
+  assert.match(html, /创建 \/ 编辑题目/u);
+  assert.match(html, /view=manage&amp;from=course/u);
+  for (const type of [
+    "SINGLE_CHOICE",
+    "MULTIPLE_CHOICE",
+    "TRUE_FALSE",
+    "FILL_BLANK",
+    "SHORT_ANSWER",
+    "PYTHON_PROGRAMMING",
+  ]) {
+    assert.match(html, new RegExp(`type=${type}`, "u"));
+  }
+  assert.match(html, /单选题/u);
+  assert.match(html, /简答与解答题/u);
+});

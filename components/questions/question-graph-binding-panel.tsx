@@ -344,7 +344,9 @@ export function QuestionGraphBindingPanel({
             </p>
           ) : null}
           {graphVersionId && nodes.length === 0 && status !== "loading" ? (
-            <p className="text-xs text-slate-500">没有匹配的知识点，请换个关键词试试。</p>
+            <p className="text-xs text-slate-500">
+              没有匹配的知识点，请换个关键词试试。
+            </p>
           ) : null}
 
           <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
@@ -369,7 +371,9 @@ export function QuestionGraphBindingPanel({
                       </span>
                     </div>
                     <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
-                      {node.parent ? <span>章节：{node.parent.name}</span> : null}
+                      {node.parent ? (
+                        <span>章节：{node.parent.name}</span>
+                      ) : null}
                       {node.isKeyTopic ? (
                         <span className="rounded bg-amber-50 px-1.5 py-0.5 text-amber-800">
                           重点

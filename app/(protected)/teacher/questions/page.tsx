@@ -1,11 +1,12 @@
 import { Role } from "@prisma/client";
-import { FileUp, Plus, Sparkles } from "lucide-react";
+import { ArrowLeft, FileUp, Plus, Sparkles } from "lucide-react";
 import Link from "next/link";
 
 import { PageHeader } from "@/components/dashboard/page-header";
 import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
 import { resolveTeacherReturnOrigin } from "@/lib/teacher-return-origin";
 import { QuestionBankBrowser } from "@/components/questions/question-bank-browser";
+import { QuestionBankWorkbench } from "@/components/questions/question-bank-workbench";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import { questionListQuerySchema } from "@/services/questions/schemas";
 import {
@@ -40,37 +41,6 @@ export default async function QuestionsPage({
   const query = parsed.success
     ? parsed.data
     : questionListQuerySchema.parse({});
-  const [questions, courseOptions, categories] = await Promise.all([
-    listTeacherQuestions(teacher.id, query),
-    listTeacherQuestionCourseOptions(teacher.id, query.courseId),
-    query.categoryId
-      ? listTeacherQuestionCategoryOptions(teacher.id)
-      : Promise.resolve([]),
-  ]);
-  const hasFacetFilters = Boolean(
-    query.keyword ||
-    query.type ||
-    query.status ||
-    query.knowledgePointId ||
-    query.courseConceptId ||
-    query.defaultObjectiveKind ||
-    query.objectiveCode,
-  );
-  const hasScopeFilters = Boolean(query.courseId || query.categoryId);
-  const hasFilters = hasFacetFilters || hasScopeFilters;
-  const selectedCourseOption = query.courseId
-    ? (courseOptions.find((course) =>
-        course.courseIds.some((id) => id === query.courseId),
-      ) ?? null)
-    : null;
-  const selectedCategoryOption = query.categoryId
-    ? (categories.find((category) => category.id === query.categoryId) ?? null)
-    : null;
-  const scopeLabel = !hasFacetFilters
-    ? (selectedCourseOption?.name ?? selectedCategoryOption?.name ?? null)
-    : null;
-  const showFilters = hasFilters || questions.pagination.total > 0;
-
   const returnOriginParams: Record<string, string> = {};
   for (const key of ["from", "fromCourseId", "fromClassroomId"] as const) {
     const value = rawParams[key];
@@ -78,6 +48,48 @@ export default async function QuestionsPage({
       returnOriginParams[key] = value;
     }
   }
+  const showQuestionList =
+    rawParams.view === "manage" ||
+    archivedNotice ||
+    Object.keys(params).some(
+      (key) =>
+        key !== "from" &&
+        key !== "fromCourseId" &&
+        key !== "fromClassroomId" &&
+        key !== "view" &&
+        key !== "archived",
+    );
+  const questions = await listTeacherQuestions(teacher.id, query);
+  if (!showQuestionList) {
+    return (
+      <section className="w-full min-w-0 space-y-5">
+        <PageHeader
+          title="题库管理"
+          description="查看题库规模和题型分布，进入题目列表创建、查找与编辑题目。"
+          actions={
+            returnOrigin ? (
+              <TeacherBackLink href={returnOrigin.href}>
+                {returnOrigin.label}
+              </TeacherBackLink>
+            ) : undefined
+          }
+        />
+        <QuestionBankWorkbench
+          result={questions}
+          returnOriginParams={returnOriginParams}
+        />
+      </section>
+    );
+  }
+  const [courseOptions, categories] = await Promise.all([
+    listTeacherQuestionCourseOptions(teacher.id, query.courseId),
+    query.categoryId
+      ? listTeacherQuestionCategoryOptions(teacher.id)
+      : Promise.resolve([]),
+  ]);
+  const selectedCategoryOption = query.categoryId
+    ? (categories.find((category) => category.id === query.categoryId) ?? null)
+    : null;
 
   return (
     <section className="w-full min-w-0 space-y-5">
@@ -112,8 +124,17 @@ export default async function QuestionsPage({
           </div>
         }
         description="教师共同维护的课程题库。可按课程、题型、课程目标、知识点和状态筛选，也可搜索标签。"
-        title="题库管理"
+        title="创建 / 编辑题目"
       />
+      <div>
+        <Link
+          className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+          href="/teacher/questions"
+        >
+          <ArrowLeft aria-hidden="true" className="size-4" />
+          返回题库工作台
+        </Link>
+      </div>
       <QuestionBankBrowser
         initialResult={questions}
         initialQuery={query}

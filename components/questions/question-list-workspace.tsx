@@ -108,7 +108,8 @@ export function QuestionListWorkspace({
               </label>
             ) : null}
             <span className="tabular-nums">
-              共 <strong className="font-semibold text-slate-900">{total}</strong>{" "}
+              共{" "}
+              <strong className="font-semibold text-slate-900">{total}</strong>{" "}
               道题 · 第 {page} / {Math.max(totalPages, 1)} 页
             </span>
           </div>

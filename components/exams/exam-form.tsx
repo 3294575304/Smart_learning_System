@@ -5,7 +5,7 @@ import { focusValidationField } from "@/lib/form-validation";
 import { ExamAttemptFields } from "./exam-attempt-fields";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Check,
   ChevronDown,
@@ -22,6 +22,7 @@ import { ExamRulePresets } from "@/components/exams/exam-rule-presets";
 import {
   checkExamPublication,
   collectExamPublicationIssues,
+  collectExamScheduleIssues,
 } from "@/services/exams/publication-check";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { TypedScoreDialog } from "@/components/assignments/typed-score-dialog";
@@ -144,6 +145,39 @@ export function ExamForm({
   }>;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const activeStep = pathname.endsWith("/review")
+    ? 2
+    : pathname.endsWith("/questions")
+      ? 1
+      : 0;
+  const stepPaths = [
+    "/teacher/exams/new",
+    "/teacher/exams/new/questions",
+    "/teacher/exams/new/review",
+  ];
+  useEffect(() => {
+    document
+      .getElementById("exam-create-steps")
+      ?.scrollIntoView({ block: "start" });
+  }, [activeStep]);
+  const [focusField, setFocusField] = useState<string | null>(null);
+  useEffect(() => {
+    if (!focusField) return;
+    const frame = requestAnimationFrame(() => {
+      const element = document.getElementById(FIELD_ANCHORS[focusField]);
+      if (!element) return;
+      const control = element.matches("input, select, textarea")
+        ? element
+        : element.querySelector<HTMLElement>(
+            "input:not(:disabled), select:not(:disabled), button:not(:disabled)",
+          );
+      if (control) focusValidationField(control);
+      else element.scrollIntoView({ block: "center" });
+      setFocusField(null);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [activeStep, focusField]);
   const requestIdRef = useRef<string | null>(null);
   const [publication, setPublication] = useState<ExamCreateInput | null>(null);
   const [courseId, setCourseId] = useState(courses[0]?.id ?? "");
@@ -162,7 +196,10 @@ export function ExamForm({
   const [objectiveCode, setObjectiveCode] = useState("");
   const [count, setCount] = useState(10);
   const [questions, setQuestions] = useState<Q[]>([]);
-  const [bankTypeCounts, setBankTypeCounts] = useState<Record<string, number> | null>(null);
+  const [bankTypeCounts, setBankTypeCounts] = useState<Record<
+    string,
+    number
+  > | null>(null);
   const [selectedQuestions, setSelected] = useState<Selected[]>([]);
   const [typeSubtotals, setTypeSubtotals] = useState<ExamTypeSubtotals | null>(
     null,
@@ -731,19 +768,44 @@ export function ExamForm({
     });
   }
   function focusFirstError(field: string) {
-    const target = FIELD_ANCHORS[field];
-    if (!target) return;
-    window.requestAnimationFrame(() => {
-      const element = document.getElementById(target);
-      if (!element) return;
-      const control = element.matches("input, select, textarea")
-        ? element
-        : element.querySelector<HTMLElement>(
-            "input:not(:disabled), select:not(:disabled), button:not(:disabled)",
-          );
-      if (control) focusValidationField(control);
-      else element.scrollIntoView({ block: "center" });
-    });
+    const destination = field === "questions" ? 1 : 0;
+    if (activeStep !== destination) router.push(stepPaths[destination]);
+    setFocusField(field);
+  }
+  function goToStep(next: number) {
+    if (!hydrated || busy || assembling) return;
+    if (next > activeStep) {
+      const issues = collectExamScheduleIssues(
+        {
+          courseId,
+          classroomIds,
+          type,
+          title,
+          startsAt,
+          endsAt,
+          allowedSwitches,
+          allowedAttempts,
+          autoSubmitOnExit,
+        },
+        availableClassrooms.map(({ id }) => id),
+      );
+      const errors = Object.fromEntries(
+        issues.map((issue) => [issue.field, issue.message]),
+      );
+      if (Object.keys(errors).length) {
+        setFieldErrors(errors);
+        setError(Object.values(errors)[0]);
+        focusFirstError(Object.keys(errors)[0]);
+        return;
+      }
+      if (next === 2) {
+        void previewPublication(true);
+        return;
+      }
+    }
+    setError("");
+    setFieldErrors({});
+    router.push(stepPaths[next]);
   }
   /** 切换课程会重置 9 组状态，所以先确认再执行（见 requestCourseChange）。 */
   function applyCourse(nextCourseId: string) {
@@ -777,14 +839,12 @@ export function ExamForm({
     }
     applyCourse(nextCourseId);
   }
-  async function previewPublication() {
+  async function previewPublication(navigateToReview = false) {
     if (pendingAiCount > 0) {
       setError(
         `本次组卷还有 ${pendingAiCount} 道 AI 候选题或生成任务待审核，请先完成审核。`,
       );
-      document
-        .getElementById("exam-ai-review")
-        ?.scrollIntoView({ block: "center" });
+      focusFirstError("questions");
       return;
     }
     let rows = selected;
@@ -821,13 +881,7 @@ export function ExamForm({
       const message = "请在已选题目中为多目标题选择本场考试的计分目标。";
       setError(message);
       setFieldErrors({ questions: message });
-      window.requestAnimationFrame(() => {
-        document
-          .getElementById(
-            `exam-scoring-objective-${firstMissingObjective.questionId}`,
-          )
-          ?.focus();
-      });
+      focusFirstError("questions");
       return;
     }
     if ((autoMode || typeSubtotals) && needsScoring) {
@@ -876,6 +930,10 @@ export function ExamForm({
     }
     setFieldErrors({});
     setError("");
+    if (navigateToReview) {
+      router.push(stepPaths[2]);
+      return;
+    }
     setPublication(result.data);
   }
 
@@ -927,6 +985,7 @@ export function ExamForm({
       <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_19rem]">
         <div className="min-w-0 space-y-5">
           <ol
+            id="exam-create-steps"
             aria-label="创建考试步骤"
             className="border-border bg-card divide-border grid divide-y rounded-xl border sm:grid-cols-3 sm:divide-x sm:divide-y-0"
           >
@@ -946,15 +1005,22 @@ export function ExamForm({
               {
                 id: "exam-publish",
                 label: "核对并发布",
-                hint: "右侧概要可随时核对",
+                hint: "核对安排、试题与规则",
                 done: false,
               },
             ].map((step, index) => (
               <li key={step.id} className="min-w-0">
-                <a
-                  href={`#${step.id}`}
-                  className={`hover:bg-muted/60 flex min-h-14 items-center gap-3 px-3 py-2.5 transition-colors ${
-                    step.done ? "bg-emerald-50/60 hover:bg-emerald-50" : ""
+                <button
+                  type="button"
+                  disabled={!hydrated || busy || assembling}
+                  onClick={() => goToStep(index)}
+                  aria-current={activeStep === index ? "step" : undefined}
+                  className={`hover:bg-muted/60 flex min-h-14 w-full items-center gap-3 px-3 py-2.5 text-left transition-colors ${
+                    activeStep === index
+                      ? "bg-sky-50 ring-2 ring-sky-600 ring-inset"
+                      : step.done
+                        ? "bg-emerald-50/60 hover:bg-emerald-50"
+                        : ""
                   }`}
                 >
                   <span
@@ -984,864 +1050,984 @@ export function ExamForm({
                       className="text-muted-foreground/60 ms-auto size-4 shrink-0"
                     />
                   ) : null}
-                </a>
+                </button>
               </li>
             ))}
           </ol>
-          <section
-            id="exam-schedule"
-            className="border-border bg-card grid scroll-mt-24 gap-4 rounded-xl border p-5 sm:grid-cols-2 xl:grid-cols-3"
-          >
-            <div className="flex items-start gap-3 sm:col-span-2 xl:col-span-3">
-              <span className="grid size-6 shrink-0 place-items-center rounded-full bg-sky-50 text-[11px] font-semibold text-sky-700 ring-1 ring-sky-200">
-                1
-              </span>
-              <div className="min-w-0">
-                <h2 className="font-semibold text-slate-950">考试安排</h2>
-                <p className="mt-0.5 text-xs text-slate-600">
-                  名称、课程与时间窗口；参加班级决定谁能看到这场考试。
-                </p>
+          {activeStep === 0 && (
+            <section
+              id="exam-schedule"
+              className="border-border bg-card grid scroll-mt-24 gap-4 rounded-xl border p-5 sm:grid-cols-2 xl:grid-cols-3"
+            >
+              <div className="flex items-start gap-3 sm:col-span-2 xl:col-span-3">
+                <span className="grid size-6 shrink-0 place-items-center rounded-full bg-sky-50 text-[11px] font-semibold text-sky-700 ring-1 ring-sky-200">
+                  1
+                </span>
+                <div className="min-w-0">
+                  <h2 className="font-semibold text-slate-950">考试安排</h2>
+                  <p className="mt-0.5 text-xs text-slate-600">
+                    名称、课程与时间窗口；参加班级决定谁能看到这场考试。
+                  </p>
+                </div>
               </div>
-            </div>
-            <label className="grid min-w-0 content-start gap-1.5 text-sm font-medium">
-              <span>
-                考试名称
-                <FieldRequirement />
-              </span>
-              <input
-                id="exam-field-title"
-                className={`${examField} ${fieldErrors.title ? examFieldInvalid : ""}`}
-                value={title}
-                aria-invalid={fieldErrors.title ? true : undefined}
-                aria-describedby={
-                  fieldErrors.title ? "exam-error-title" : undefined
-                }
-                onChange={(e) => {
-                  setTitle(e.target.value);
-                  clearFieldError("title");
-                }}
-              />
-              {fieldError("title")}
-            </label>
-            <label className="grid min-w-0 content-start gap-1.5 text-sm font-medium">
-              <span>
-                课程
-                <FieldRequirement />
-              </span>
-              <select
-                id="exam-field-course"
-                className={`${examField} ${fieldErrors.courseId ? examFieldInvalid : ""}`}
-                value={courseId}
-                aria-invalid={fieldErrors.courseId ? true : undefined}
-                aria-describedby={
-                  fieldErrors.courseId ? "exam-error-courseId" : undefined
-                }
-                disabled={assembling || busy || courses.length === 0}
-                onChange={(e) => requestCourseChange(e.target.value)}
-              >
-                {courses.length === 0 && <option value="">暂无可选课程</option>}
-                {courses.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name} · {item.term}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="grid min-w-0 content-start gap-1.5 text-sm font-medium">
-              <span>
-                考试类型
-                <FieldRequirement />
-              </span>
-              <select
-                className={examField}
-                value={type}
-                onChange={(e) => setType(e.target.value)}
-              >
-                {Object.entries(examTypeLabels).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="grid min-w-0 content-start gap-1.5 text-sm font-medium">
-              <span>
-                开考时间
-                <FieldRequirement />
-              </span>
-              <input
-                id="exam-field-starts"
-                className={`${examField} ${fieldErrors.startsAt ? examFieldInvalid : ""}`}
-                type="datetime-local"
-                value={startsAt}
-                aria-invalid={fieldErrors.startsAt ? true : undefined}
-                aria-describedby={
-                  fieldErrors.startsAt ? "exam-error-startsAt" : undefined
-                }
-                onChange={(e) => {
-                  const next = e.target.value;
-                  setStartsAt(next);
-                  clearFieldError("startsAt");
-                  // 开考时间后移导致窗口失效时，按 2 小时自动补齐截止时间
-                  if (next && endsAt && new Date(endsAt) <= new Date(next)) {
-                    setEndsAt(
-                      toDateTimeInput(
-                        new Date(new Date(next).getTime() + EXAM_DURATION_MS),
-                      ),
-                    );
-                    clearFieldError("endsAt");
-                    setTimeHint("已按 2 小时自动补齐截止时间");
-                  } else {
-                    setTimeHint("");
-                  }
-                }}
-              />
-              {fieldError("startsAt")}
-            </label>
-            <label className="grid min-w-0 content-start gap-1.5 text-sm font-medium">
-              <span>
-                截止时间
-                <FieldRequirement />
-              </span>
-              <input
-                id="exam-field-ends"
-                className={`${examField} ${fieldErrors.endsAt ? examFieldInvalid : ""}`}
-                type="datetime-local"
-                value={endsAt}
-                aria-invalid={fieldErrors.endsAt ? true : undefined}
-                aria-describedby={
-                  fieldErrors.endsAt ? "exam-error-endsAt" : undefined
-                }
-                min={startsAt || undefined}
-                onChange={(e) => {
-                  const next = e.target.value;
-                  setEndsAt(next);
-                  setTimeHint("");
-                  if (
-                    next &&
-                    startsAt &&
-                    new Date(next) <= new Date(startsAt)
-                  ) {
-                    setFieldErrors((old) => ({
-                      ...old,
-                      endsAt: "截止时间必须晚于开考时间",
-                    }));
-                  } else {
-                    clearFieldError("endsAt");
-                  }
-                }}
-              />
-              {fieldError("endsAt")}
-              {timeHint ? (
-                <span
-                  role="status"
-                  className="text-xs font-normal text-emerald-700"
-                >
-                  {timeHint}
-                </span>
-              ) : durationLabel ? (
-                <span className="text-muted-foreground text-xs font-normal">
-                  考试时长 {durationLabel}
-                </span>
-              ) : null}
-            </label>
-            <div className="min-w-0 space-y-2">
               <label className="grid min-w-0 content-start gap-1.5 text-sm font-medium">
                 <span>
-                  允许切屏次数
+                  考试名称
                   <FieldRequirement />
                 </span>
                 <input
-                  id="exam-field-switches"
-                  className={`${examField} ${fieldErrors.allowedSwitches ? examFieldInvalid : ""}`}
-                  type="number"
-                  min="0"
-                  max="20"
-                  value={allowedSwitches}
-                  aria-invalid={fieldErrors.allowedSwitches ? true : undefined}
+                  id="exam-field-title"
+                  className={`${examField} ${fieldErrors.title ? examFieldInvalid : ""}`}
+                  value={title}
+                  aria-invalid={fieldErrors.title ? true : undefined}
+                  aria-describedby={
+                    fieldErrors.title ? "exam-error-title" : undefined
+                  }
                   onChange={(e) => {
-                    setAllowedSwitches(Number(e.target.value));
-                    clearFieldError("allowedSwitches");
+                    setTitle(e.target.value);
+                    clearFieldError("title");
                   }}
                 />
+                {fieldError("title")}
               </label>
-              <ExamRulePresets
-                switches={allowedSwitches}
-                onChange={setAllowedSwitches}
-              />
-            </div>
-            <ExamAttemptFields
-              allowedAttempts={allowedAttempts}
-              autoSubmitOnExit={autoSubmitOnExit}
-              setAllowedAttempts={(value) => {
-                setAllowedAttempts(value);
-                clearFieldError("allowedAttempts");
-              }}
-              setAutoSubmitOnExit={setAutoSubmitOnExit}
-              fieldClass={`${examField} ${fieldErrors.allowedAttempts ? examFieldInvalid : ""}`}
-              attemptsError={fieldErrors.allowedAttempts}
-            />
-            <div className="border-border border-t sm:col-span-2 xl:col-span-3" />
-            <fieldset
-              id="exam-field-classrooms"
-              aria-describedby={
-                fieldErrors.classroomIds ? "exam-error-classroomIds" : undefined
-              }
-              className={`min-w-0 scroll-mt-24 sm:col-span-2 xl:col-span-3 ${
-                fieldErrors.classroomIds
-                  ? "rounded-lg border border-red-300 p-2"
-                  : ""
-              }`}
-            >
-              <legend className="text-sm font-medium">
-                参加班级（已选
-                <FieldRequirement /> {classroomIds.length} 个，上限 20）
-              </legend>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {availableClassrooms.map((item) => (
-                  <label
-                    key={item.id}
-                    className="inline-flex min-h-10 min-w-0 items-center gap-2 rounded-lg border bg-sky-50/40 px-3 text-sm [overflow-wrap:anywhere]"
-                  >
-                    <input
-                      className="size-4 shrink-0 accent-sky-700"
-                      type="checkbox"
-                      checked={classroomIds.includes(item.id)}
-                      onChange={(e) =>
-                        setClassroomIds((old) =>
-                          e.target.checked
-                            ? [...old, item.id]
-                            : old.filter((id) => id !== item.id),
-                        )
-                      }
-                    />
-                    {item.name}
-                  </label>
-                ))}
-                {availableClassrooms.length === 0 && (
-                  <p className="text-sm text-slate-600">
-                    所选课程暂无可参加考试的班级。
-                  </p>
-                )}
-              </div>
-              {fieldErrors.classroomIds ? (
-                <p
-                  id="exam-error-classroomIds"
-                  role="alert"
-                  className="mt-2 text-xs font-normal text-red-700"
-                >
-                  {fieldErrors.classroomIds}
-                </p>
-              ) : null}
-            </fieldset>
-          </section>
-          <section
-            id="exam-questions"
-            className="border-border bg-card scroll-mt-24 space-y-4 rounded-xl border p-5"
-          >
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="flex min-w-0 items-start gap-3">
-                <span className="grid size-6 shrink-0 place-items-center rounded-full bg-sky-50 text-[11px] font-semibold text-sky-700 ring-1 ring-sky-200">
-                  2
+              <label className="grid min-w-0 content-start gap-1.5 text-sm font-medium">
+                <span>
+                  课程
+                  <FieldRequirement />
                 </span>
-                <div className="min-w-0">
-                  <h2 className="font-semibold">试卷选题</h2>
-                  <p className="mt-0.5 text-xs text-slate-600">
-                    两种方式可混用：自动组一份底稿，再逐题补充。
-                  </p>
-                </div>
-              </div>
-              <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
-                已选 {selected.length} 题
-              </span>
-            </div>
-            <div
-              role="tablist"
-              aria-label="选题方式"
-              className="inline-flex rounded-lg border bg-slate-50 p-1"
-            >
-              {[
-                ["auto", "按知识点自动组卷"],
-                ["bank", "从题库逐题挑选"],
-              ].map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  role="tab"
-                  aria-selected={pickMode === value}
-                  onClick={() => setPickMode(value as "auto" | "bank")}
-                  className={`min-h-9 rounded-md px-3 text-sm font-medium transition-colors ${
-                    pickMode === value
-                      ? "bg-white text-slate-950 shadow-sm"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
+                <select
+                  id="exam-field-course"
+                  className={`${examField} ${fieldErrors.courseId ? examFieldInvalid : ""}`}
+                  value={courseId}
+                  aria-invalid={fieldErrors.courseId ? true : undefined}
+                  aria-describedby={
+                    fieldErrors.courseId ? "exam-error-courseId" : undefined
+                  }
+                  disabled={assembling || busy || courses.length === 0}
+                  onChange={(e) => requestCourseChange(e.target.value)}
                 >
-                  {label}
-                </button>
-              ))}
-            </div>
-            {pickMode === "auto" ? (
-              <div className="border-border bg-muted/30 space-y-4 rounded-lg border p-4">
-                <fieldset>
-                  <legend className="text-sm font-medium">
-                    知识点（已选 {conceptIds.length} 个，上限 {maxExamConcepts}
-                    ）
-                  </legend>
-                  <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-xs text-slate-600">
-                      可跨章勾选。组卷会优先覆盖所选范围，覆盖情况取决于题量与题库。
-                    </p>
-                    <button
-                      type="button"
-                      disabled={allConceptIds.length === 0}
-                      onClick={() => {
-                        const result = toggleChapterConcepts(
-                          conceptIds,
-                          allConceptIds,
-                          maxExamConcepts,
-                        );
-                        if (result.exceeded) {
-                          setConceptSelectionMessage(
-                            `当前课程共有 ${allConceptIds.length} 个知识点，最多选择 ${maxExamConcepts} 个，请按章节或逐个选择。`,
-                          );
-                          return;
-                        }
-                        setConceptIds(result.ids);
-                        setConceptSelectionMessage("");
-                      }}
-                      className="min-h-8 shrink-0 rounded-md border border-sky-200 bg-white px-3 text-xs font-medium text-sky-700 hover:bg-sky-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  {courses.length === 0 && (
+                    <option value="">暂无可选课程</option>
+                  )}
+                  {courses.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name} · {item.term}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="grid min-w-0 content-start gap-1.5 text-sm font-medium">
+                <span>
+                  考试类型
+                  <FieldRequirement />
+                </span>
+                <select
+                  className={examField}
+                  value={type}
+                  onChange={(e) => setType(e.target.value)}
+                >
+                  {Object.entries(examTypeLabels).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="grid min-w-0 content-start gap-1.5 text-sm font-medium">
+                <span>
+                  开考时间
+                  <FieldRequirement />
+                </span>
+                <input
+                  id="exam-field-starts"
+                  className={`${examField} ${fieldErrors.startsAt ? examFieldInvalid : ""}`}
+                  type="datetime-local"
+                  value={startsAt}
+                  aria-invalid={fieldErrors.startsAt ? true : undefined}
+                  aria-describedby={
+                    fieldErrors.startsAt ? "exam-error-startsAt" : undefined
+                  }
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setStartsAt(next);
+                    clearFieldError("startsAt");
+                    // 开考时间后移导致窗口失效时，按 2 小时自动补齐截止时间
+                    if (next && endsAt && new Date(endsAt) <= new Date(next)) {
+                      setEndsAt(
+                        toDateTimeInput(
+                          new Date(new Date(next).getTime() + EXAM_DURATION_MS),
+                        ),
+                      );
+                      clearFieldError("endsAt");
+                      setTimeHint("已按 2 小时自动补齐截止时间");
+                    } else {
+                      setTimeHint("");
+                    }
+                  }}
+                />
+                {fieldError("startsAt")}
+              </label>
+              <label className="grid min-w-0 content-start gap-1.5 text-sm font-medium">
+                <span>
+                  截止时间
+                  <FieldRequirement />
+                </span>
+                <input
+                  id="exam-field-ends"
+                  className={`${examField} ${fieldErrors.endsAt ? examFieldInvalid : ""}`}
+                  type="datetime-local"
+                  value={endsAt}
+                  aria-invalid={fieldErrors.endsAt ? true : undefined}
+                  aria-describedby={
+                    fieldErrors.endsAt ? "exam-error-endsAt" : undefined
+                  }
+                  min={startsAt || undefined}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setEndsAt(next);
+                    setTimeHint("");
+                    if (
+                      next &&
+                      startsAt &&
+                      new Date(next) <= new Date(startsAt)
+                    ) {
+                      setFieldErrors((old) => ({
+                        ...old,
+                        endsAt: "截止时间必须晚于开考时间",
+                      }));
+                    } else {
+                      clearFieldError("endsAt");
+                    }
+                  }}
+                />
+                {fieldError("endsAt")}
+                {timeHint ? (
+                  <span
+                    role="status"
+                    className="text-xs font-normal text-emerald-700"
+                  >
+                    {timeHint}
+                  </span>
+                ) : durationLabel ? (
+                  <span className="text-muted-foreground text-xs font-normal">
+                    考试时长 {durationLabel}
+                  </span>
+                ) : null}
+              </label>
+              <div className="min-w-0 space-y-2">
+                <label className="grid min-w-0 content-start gap-1.5 text-sm font-medium">
+                  <span>
+                    允许切屏次数
+                    <FieldRequirement />
+                  </span>
+                  <input
+                    id="exam-field-switches"
+                    className={`${examField} ${fieldErrors.allowedSwitches ? examFieldInvalid : ""}`}
+                    type="number"
+                    min="0"
+                    max="20"
+                    value={allowedSwitches}
+                    aria-invalid={
+                      fieldErrors.allowedSwitches ? true : undefined
+                    }
+                    onChange={(e) => {
+                      setAllowedSwitches(Number(e.target.value));
+                      clearFieldError("allowedSwitches");
+                    }}
+                  />
+                </label>
+                <ExamRulePresets
+                  switches={allowedSwitches}
+                  onChange={setAllowedSwitches}
+                />
+              </div>
+              <ExamAttemptFields
+                allowedAttempts={allowedAttempts}
+                autoSubmitOnExit={autoSubmitOnExit}
+                setAllowedAttempts={(value) => {
+                  setAllowedAttempts(value);
+                  clearFieldError("allowedAttempts");
+                }}
+                setAutoSubmitOnExit={setAutoSubmitOnExit}
+                fieldClass={`${examField} ${fieldErrors.allowedAttempts ? examFieldInvalid : ""}`}
+                attemptsError={fieldErrors.allowedAttempts}
+              />
+              <div className="border-border border-t sm:col-span-2 xl:col-span-3" />
+              <fieldset
+                id="exam-field-classrooms"
+                aria-describedby={
+                  fieldErrors.classroomIds
+                    ? "exam-error-classroomIds"
+                    : undefined
+                }
+                className={`min-w-0 scroll-mt-24 sm:col-span-2 xl:col-span-3 ${
+                  fieldErrors.classroomIds
+                    ? "rounded-lg border border-red-300 p-2"
+                    : ""
+                }`}
+              >
+                <legend className="text-sm font-medium">
+                  参加班级（已选
+                  <FieldRequirement /> {classroomIds.length} 个，上限 20）
+                </legend>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {availableClassrooms.map((item) => (
+                    <label
+                      key={item.id}
+                      className="inline-flex min-h-10 min-w-0 items-center gap-2 rounded-lg border bg-sky-50/40 px-3 text-sm [overflow-wrap:anywhere]"
                     >
-                      {allConceptsSelected ? "取消全选" : "全选"}
-                    </button>
+                      <input
+                        className="size-4 shrink-0 accent-sky-700"
+                        type="checkbox"
+                        checked={classroomIds.includes(item.id)}
+                        onChange={(e) =>
+                          setClassroomIds((old) =>
+                            e.target.checked
+                              ? [...old, item.id]
+                              : old.filter((id) => id !== item.id),
+                          )
+                        }
+                      />
+                      {item.name}
+                    </label>
+                  ))}
+                  {availableClassrooms.length === 0 && (
+                    <p className="text-sm text-slate-600">
+                      所选课程暂无可参加考试的班级。
+                    </p>
+                  )}
+                </div>
+                {fieldErrors.classroomIds ? (
+                  <p
+                    id="exam-error-classroomIds"
+                    role="alert"
+                    className="mt-2 text-xs font-normal text-red-700"
+                  >
+                    {fieldErrors.classroomIds}
+                  </p>
+                ) : null}
+              </fieldset>
+            </section>
+          )}
+          {activeStep === 1 && (
+            <>
+              <section
+                id="exam-questions"
+                className="border-border bg-card scroll-mt-24 space-y-4 rounded-xl border p-5"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex min-w-0 items-start gap-3">
+                    <span className="grid size-6 shrink-0 place-items-center rounded-full bg-sky-50 text-[11px] font-semibold text-sky-700 ring-1 ring-sky-200">
+                      2
+                    </span>
+                    <div className="min-w-0">
+                      <h2 className="font-semibold">试卷选题</h2>
+                      <p className="mt-0.5 text-xs text-slate-600">
+                        两种方式可混用：自动组一份底稿，再逐题补充。
+                      </p>
+                    </div>
                   </div>
-                  {chapters.length ? (
-                    <div className="mt-2 max-h-52 space-y-3 overflow-y-auto rounded border bg-white p-3">
-                      {chapters.map((chapter) => {
-                        const chapterIds = [
-                          ...new Set(
-                            chapter.nodes.map((node) => node.conceptId),
-                          ),
-                        ];
-                        const selectedCount = chapterIds.filter((id) =>
-                          conceptIds.includes(id),
-                        ).length;
-                        return (
-                          <div key={chapter.id}>
-                            <label className="inline-flex min-h-8 items-center gap-2 text-sm font-semibold text-slate-800">
-                              <input
-                                type="checkbox"
-                                aria-label={`选择整章：${chapter.name}`}
-                                checked={
-                                  chapterIds.length > 0 &&
-                                  selectedCount === chapterIds.length
-                                }
-                                disabled={chapterIds.length === 0}
-                                ref={(element) => {
-                                  if (element)
-                                    element.indeterminate =
-                                      selectedCount > 0 &&
-                                      selectedCount < chapterIds.length;
-                                }}
-                                onChange={() => {
-                                  const result = toggleChapterConcepts(
-                                    conceptIds,
-                                    chapterIds,
-                                    maxExamConcepts,
-                                  );
-                                  if (result.exceeded) {
-                                    setConceptSelectionMessage(
-                                      `最多选择 ${maxExamConcepts} 个知识点。整章选择会超出上限，请减少其他选择。`,
-                                    );
-                                    return;
-                                  }
-                                  setConceptIds(result.ids);
-                                  setConceptSelectionMessage("");
-                                }}
-                              />
-                              {chapter.name}（{selectedCount}/
-                              {chapterIds.length}）
-                            </label>
-                            <div className="border-border mt-1.5 grid gap-1.5 border-l pl-3 sm:grid-cols-2">
-                              {chapter.nodes.map((node) => (
-                                <label
-                                  key={node.conceptId}
-                                  className="flex min-h-7 items-center gap-2 text-sm text-slate-700"
-                                >
+                  <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
+                    已选 {selected.length} 题
+                  </span>
+                </div>
+                <div
+                  role="tablist"
+                  aria-label="选题方式"
+                  className="inline-flex rounded-lg border bg-slate-50 p-1"
+                >
+                  {[
+                    ["auto", "按知识点自动组卷"],
+                    ["bank", "从题库逐题挑选"],
+                  ].map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      role="tab"
+                      aria-selected={pickMode === value}
+                      onClick={() => setPickMode(value as "auto" | "bank")}
+                      className={`min-h-9 rounded-md px-3 text-sm font-medium transition-colors ${
+                        pickMode === value
+                          ? "bg-white text-slate-950 shadow-sm"
+                          : "text-slate-600 hover:text-slate-900"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                {pickMode === "auto" ? (
+                  <div className="border-border bg-muted/30 space-y-4 rounded-lg border p-4">
+                    <fieldset>
+                      <legend className="text-sm font-medium">
+                        知识点（已选 {conceptIds.length} 个，上限{" "}
+                        {maxExamConcepts}）
+                      </legend>
+                      <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-xs text-slate-600">
+                          可跨章勾选。组卷会优先覆盖所选范围，覆盖情况取决于题量与题库。
+                        </p>
+                        <button
+                          type="button"
+                          disabled={allConceptIds.length === 0}
+                          onClick={() => {
+                            const result = toggleChapterConcepts(
+                              conceptIds,
+                              allConceptIds,
+                              maxExamConcepts,
+                            );
+                            if (result.exceeded) {
+                              setConceptSelectionMessage(
+                                `当前课程共有 ${allConceptIds.length} 个知识点，最多选择 ${maxExamConcepts} 个，请按章节或逐个选择。`,
+                              );
+                              return;
+                            }
+                            setConceptIds(result.ids);
+                            setConceptSelectionMessage("");
+                          }}
+                          className="min-h-8 shrink-0 rounded-md border border-sky-200 bg-white px-3 text-xs font-medium text-sky-700 hover:bg-sky-50 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {allConceptsSelected ? "取消全选" : "全选"}
+                        </button>
+                      </div>
+                      {chapters.length ? (
+                        <div className="mt-2 max-h-52 space-y-3 overflow-y-auto rounded border bg-white p-3">
+                          {chapters.map((chapter) => {
+                            const chapterIds = [
+                              ...new Set(
+                                chapter.nodes.map((node) => node.conceptId),
+                              ),
+                            ];
+                            const selectedCount = chapterIds.filter((id) =>
+                              conceptIds.includes(id),
+                            ).length;
+                            return (
+                              <div key={chapter.id}>
+                                <label className="inline-flex min-h-8 items-center gap-2 text-sm font-semibold text-slate-800">
                                   <input
                                     type="checkbox"
-                                    checked={conceptIds.includes(
-                                      node.conceptId,
-                                    )}
-                                    disabled={
-                                      conceptIds.length >= maxExamConcepts &&
-                                      !conceptIds.includes(node.conceptId)
+                                    aria-label={`选择整章：${chapter.name}`}
+                                    checked={
+                                      chapterIds.length > 0 &&
+                                      selectedCount === chapterIds.length
                                     }
-                                    onChange={(event) => {
-                                      setConceptIds((old) =>
-                                        event.target.checked
-                                          ? [
-                                              ...new Set([
-                                                ...old,
-                                                node.conceptId,
-                                              ]),
-                                            ]
-                                          : old.filter(
-                                              (id) => id !== node.conceptId,
-                                            ),
+                                    disabled={chapterIds.length === 0}
+                                    ref={(element) => {
+                                      if (element)
+                                        element.indeterminate =
+                                          selectedCount > 0 &&
+                                          selectedCount < chapterIds.length;
+                                    }}
+                                    onChange={() => {
+                                      const result = toggleChapterConcepts(
+                                        conceptIds,
+                                        chapterIds,
+                                        maxExamConcepts,
                                       );
+                                      if (result.exceeded) {
+                                        setConceptSelectionMessage(
+                                          `最多选择 ${maxExamConcepts} 个知识点。整章选择会超出上限，请减少其他选择。`,
+                                        );
+                                        return;
+                                      }
+                                      setConceptIds(result.ids);
                                       setConceptSelectionMessage("");
                                     }}
                                   />
-                                  {node.code} · {node.name}
+                                  {chapter.name}（{selectedCount}/
+                                  {chapterIds.length}）
                                 </label>
-                              ))}
+                                <div className="border-border mt-1.5 grid gap-1.5 border-l pl-3 sm:grid-cols-2">
+                                  {chapter.nodes.map((node) => (
+                                    <label
+                                      key={node.conceptId}
+                                      className="flex min-h-7 items-center gap-2 text-sm text-slate-700"
+                                    >
+                                      <input
+                                        type="checkbox"
+                                        checked={conceptIds.includes(
+                                          node.conceptId,
+                                        )}
+                                        disabled={
+                                          conceptIds.length >=
+                                            maxExamConcepts &&
+                                          !conceptIds.includes(node.conceptId)
+                                        }
+                                        onChange={(event) => {
+                                          setConceptIds((old) =>
+                                            event.target.checked
+                                              ? [
+                                                  ...new Set([
+                                                    ...old,
+                                                    node.conceptId,
+                                                  ]),
+                                                ]
+                                              : old.filter(
+                                                  (id) => id !== node.conceptId,
+                                                ),
+                                          );
+                                          setConceptSelectionMessage("");
+                                        }}
+                                      />
+                                      {node.code} · {node.name}
+                                    </label>
+                                  ))}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <p className="mt-2 text-sm text-slate-500">
+                          当前课程暂无正式知识图谱知识点。
+                        </p>
+                      )}
+                      {conceptSelectionMessage ? (
+                        <p role="alert" className="mt-2 text-sm text-amber-700">
+                          {conceptSelectionMessage}
+                        </p>
+                      ) : null}
+                    </fieldset>
+                    <div>
+                      <p className="text-sm font-medium">
+                        各题型数量与配分权重
+                      </p>
+                      <div className="mt-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                        {Object.values(QuestionType).map((questionType) => (
+                          <div
+                            key={questionType}
+                            className="rounded border bg-white p-2 text-sm"
+                          >
+                            <span className="block font-medium">
+                              {QUESTION_TYPE_LABELS[questionType]}
+                            </span>
+                            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                              <label>
+                                题数
+                                <input
+                                  aria-label={`${QUESTION_TYPE_LABELS[questionType]}题数`}
+                                  className="ml-1 w-16 rounded border p-1"
+                                  type="number"
+                                  min="0"
+                                  max="200"
+                                  value={autoCounts[questionType]}
+                                  onChange={(event) =>
+                                    setAutoCounts((old) => ({
+                                      ...old,
+                                      [questionType]: Math.max(
+                                        0,
+                                        Math.min(
+                                          200,
+                                          Math.trunc(
+                                            Number(event.target.value) || 0,
+                                          ),
+                                        ),
+                                      ),
+                                    }))
+                                  }
+                                />
+                              </label>
+                              <label>
+                                权重
+                                <input
+                                  aria-label={`${QUESTION_TYPE_LABELS[questionType]}权重`}
+                                  className="ml-1 w-16 rounded border p-1"
+                                  type="number"
+                                  min="1"
+                                  max="100"
+                                  value={weights[questionType]}
+                                  onChange={(event) =>
+                                    setWeights((old) => ({
+                                      ...old,
+                                      [questionType]: Math.max(
+                                        1,
+                                        Math.min(
+                                          100,
+                                          Math.trunc(
+                                            Number(event.target.value) || 1,
+                                          ),
+                                        ),
+                                      ),
+                                    }))
+                                  }
+                                />
+                              </label>
                             </div>
                           </div>
+                        ))}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="min-h-10 rounded-lg bg-slate-900 px-3 text-sm font-medium text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:opacity-50"
+                      disabled={assembling}
+                      onClick={() => void assembleFromBank()}
+                    >
+                      {assembling ? "正在组卷…" : "从题库自动组卷"}
+                    </button>
+                    {assemblyCoverage?.selection === conceptIds.join(",") && (
+                      <p role="status" className="text-sm text-slate-700">
+                        本次新增题目覆盖 {assemblyCoverage.covered} /{" "}
+                        {conceptIds.length} 个所选知识点。
+                      </p>
+                    )}
+                    {shortages.length ? (
+                      <p role="status" className="text-sm text-amber-800">
+                        题库数量不足：
+                        {shortages
+                          .map(
+                            (item) =>
+                              `${QUESTION_TYPE_LABELS[item.type]}缺 ${item.requested - item.found} 道`,
+                          )
+                          .join("；")}
+                        。请调整条件或使用 AI 生成。
+                      </p>
+                    ) : null}
+                    <ExamAIGeneration
+                      key={courseId}
+                      courseId={courseId}
+                      conceptIds={conceptIds}
+                      counts={autoCounts}
+                      shortages={shortages}
+                      graphNodes={graphNodes}
+                      onPendingChange={setPendingAiCount}
+                      onConfirmed={(item) => {
+                        if (currentCourseRef.current === courseId)
+                          addConfirmed(item);
+                      }}
+                    />
+                  </div>
+                ) : (
+                  <div className="border-border bg-muted/30 space-y-3 rounded-lg border p-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        className="h-10 rounded-lg border px-2"
+                        value={questionType}
+                        aria-label="题型筛选"
+                        onChange={(event) => {
+                          setQuestionType(event.target.value);
+                          void load({ questionType: event.target.value });
+                        }}
+                      >
+                        <option value="">
+                          {bankTypeCounts
+                            ? `全部题型（${Object.values(bankTypeCounts).reduce((sum, n) => sum + n, 0)} 题）`
+                            : "全部题型"}
+                        </option>
+                        {Object.entries(QUESTION_TYPE_LABELS).map(
+                          ([value, label]) => (
+                            <option key={value} value={value}>
+                              {label}
+                              {bankTypeCounts
+                                ? `（${bankTypeCounts[value] ?? 0} 题）`
+                                : ""}
+                            </option>
+                          ),
+                        )}
+                      </select>
+                      <select
+                        className="h-10 min-w-0 rounded-lg border px-2"
+                        value={conceptId}
+                        aria-label="章节与知识点筛选"
+                        onChange={(event) => {
+                          setConceptId(event.target.value);
+                          void load({ conceptId: event.target.value });
+                        }}
+                      >
+                        <option value="">全部章节 / 知识点</option>
+                        {filterChapters.map((chapter) => (
+                          <optgroup key={chapter.id} label={chapter.name}>
+                            {chapter.nodes.map((node) => (
+                              <option
+                                key={node.conceptId}
+                                value={node.conceptId}
+                              >
+                                {formatPointCode(node.code, node.name)}
+                              </option>
+                            ))}
+                          </optgroup>
+                        ))}
+                      </select>
+                      <select
+                        className="h-10 rounded-lg border px-2"
+                        value={objectiveCode}
+                        onChange={(event) => {
+                          setObjectiveCode(event.target.value);
+                          void load({ objectiveCode: event.target.value });
+                        }}
+                        aria-label="课程目标筛选"
+                      >
+                        <option value="">全部课程目标</option>
+                        {courseObjectives
+                          .find((item) => item.courseId === courseId)
+                          ?.objectives.map((objective) => (
+                            <option key={objective.code} value={objective.code}>
+                              {objective.code} · {objective.title}
+                            </option>
+                          ))}
+                      </select>
+                      <span
+                        role="status"
+                        className="text-xs text-slate-600 tabular-nums"
+                      >
+                        {busy
+                          ? "正在查询…"
+                          : bankLoaded
+                            ? `共 ${questions.length} 道`
+                            : ""}
+                      </span>
+                      <input
+                        aria-label="一键选题数量"
+                        className="h-10 w-20 rounded-lg border px-2"
+                        type="number"
+                        min="1"
+                        max="200"
+                        value={count}
+                        onChange={(e) => setCount(Number(e.target.value))}
+                      />
+                      <button
+                        className="min-h-10 rounded-lg bg-slate-900 px-3 font-medium text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                        onClick={randomPick}
+                      >
+                        一键选题
+                      </button>
+                    </div>
+                    {questions.length === 0 ? (
+                      <p className="rounded-lg bg-slate-50 p-4 text-sm text-slate-600">
+                        {busy
+                          ? "正在加载题库…"
+                          : bankLoaded
+                            ? "没有符合条件的题目。调整上方筛选会自动重新查询。"
+                            : "尚未加载题库，选择上方筛选条件即可查询。"}
+                      </p>
+                    ) : null}
+                    <ul className="max-h-64 overflow-auto">
+                      {questions.map((item) => {
+                        const added = selected.some(
+                          (row) => row.questionId === item.id,
+                        );
+                        return (
+                          <li
+                            key={item.id}
+                            className={`relative flex items-start justify-between gap-3 border-b py-2 text-sm focus-within:bg-sky-50/40 hover:bg-sky-50/40 ${
+                              added ? "bg-sky-50/50" : ""
+                            }`}
+                          >
+                            <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]">
+                              <Link
+                                href={`/teacher/questions/${item.id}?from=exam-create`}
+                                prefetch={false}
+                                className="underline decoration-slate-300 underline-offset-2 after:absolute after:inset-0 after:rounded-md hover:text-sky-800 hover:decoration-sky-500 focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-sky-700"
+                              >
+                                {item.title}
+                              </Link>
+                              {item.blocked ? " · 三年禁重" : ""}
+                            </span>
+                            <button
+                              type="button"
+                              aria-pressed={added}
+                              aria-label={
+                                added
+                                  ? `从试卷移出：${item.title}`
+                                  : `加入试卷：${item.title}`
+                              }
+                              className={`relative z-10 min-h-10 shrink-0 rounded-lg border px-3 text-sm font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 ${
+                                added
+                                  ? "border-red-200 bg-white text-red-700 hover:bg-red-50 focus-visible:outline-red-600"
+                                  : "border-transparent text-sky-700 hover:bg-sky-50 focus-visible:outline-slate-900"
+                              } disabled:text-slate-400 disabled:hover:bg-transparent`}
+                              disabled={item.blocked && !added}
+                              onClick={() =>
+                                added ? remove(item.id) : add(item)
+                              }
+                            >
+                              {added ? "移出" : "加入"}
+                            </button>
+                          </li>
                         );
                       })}
-                    </div>
-                  ) : (
-                    <p className="mt-2 text-sm text-slate-500">
-                      当前课程暂无正式知识图谱知识点。
-                    </p>
-                  )}
-                  {conceptSelectionMessage ? (
-                    <p role="alert" className="mt-2 text-sm text-amber-700">
-                      {conceptSelectionMessage}
-                    </p>
-                  ) : null}
-                </fieldset>
-                <div>
-                  <p className="text-sm font-medium">各题型数量与配分权重</p>
-                  <div className="mt-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                    {Object.values(QuestionType).map((questionType) => (
-                      <div
-                        key={questionType}
-                        className="rounded border bg-white p-2 text-sm"
-                      >
-                        <span className="block font-medium">
-                          {QUESTION_TYPE_LABELS[questionType]}
-                        </span>
-                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <label>
-                            题数
-                            <input
-                              aria-label={`${QUESTION_TYPE_LABELS[questionType]}题数`}
-                              className="ml-1 w-16 rounded border p-1"
-                              type="number"
-                              min="0"
-                              max="200"
-                              value={autoCounts[questionType]}
-                              onChange={(event) =>
-                                setAutoCounts((old) => ({
-                                  ...old,
-                                  [questionType]: Math.max(
-                                    0,
-                                    Math.min(
-                                      200,
-                                      Math.trunc(
-                                        Number(event.target.value) || 0,
-                                      ),
-                                    ),
-                                  ),
-                                }))
-                              }
-                            />
-                          </label>
-                          <label>
-                            权重
-                            <input
-                              aria-label={`${QUESTION_TYPE_LABELS[questionType]}权重`}
-                              className="ml-1 w-16 rounded border p-1"
-                              type="number"
-                              min="1"
-                              max="100"
-                              value={weights[questionType]}
-                              onChange={(event) =>
-                                setWeights((old) => ({
-                                  ...old,
-                                  [questionType]: Math.max(
-                                    1,
-                                    Math.min(
-                                      100,
-                                      Math.trunc(
-                                        Number(event.target.value) || 1,
-                                      ),
-                                    ),
-                                  ),
-                                }))
-                              }
-                            />
-                          </label>
-                        </div>
-                      </div>
-                    ))}
+                    </ul>
                   </div>
-                </div>
-                <button
-                  type="button"
-                  className="min-h-10 rounded-lg bg-slate-900 px-3 text-sm font-medium text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:opacity-50"
-                  disabled={assembling}
-                  onClick={() => void assembleFromBank()}
-                >
-                  {assembling ? "正在组卷…" : "从题库自动组卷"}
-                </button>
-                {assemblyCoverage?.selection === conceptIds.join(",") && (
-                  <p role="status" className="text-sm text-slate-700">
-                    本次新增题目覆盖 {assemblyCoverage.covered} /{" "}
-                    {conceptIds.length} 个所选知识点。
-                  </p>
                 )}
-                {shortages.length ? (
-                  <p role="status" className="text-sm text-amber-800">
-                    题库数量不足：
-                    {shortages
-                      .map(
-                        (item) =>
-                          `${QUESTION_TYPE_LABELS[item.type]}缺 ${item.requested - item.found} 道`,
-                      )
-                      .join("；")}
-                    。请调整条件或使用 AI 生成。
-                  </p>
-                ) : null}
-                <ExamAIGeneration
-                  key={courseId}
-                  courseId={courseId}
-                  conceptIds={conceptIds}
-                  counts={autoCounts}
-                  shortages={shortages}
-                  graphNodes={graphNodes}
-                  onPendingChange={setPendingAiCount}
-                  onConfirmed={(item) => {
-                    if (currentCourseRef.current === courseId)
-                      addConfirmed(item);
-                  }}
-                />
-              </div>
-            ) : (
-              <div className="border-border bg-muted/30 space-y-3 rounded-lg border p-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  <select
-                    className="h-10 rounded-lg border px-2"
-                    value={questionType}
-                    aria-label="题型筛选"
-                    onChange={(event) => {
-                      setQuestionType(event.target.value);
-                      void load({ questionType: event.target.value });
-                    }}
-                  >
-                    <option value="">
-                      {bankTypeCounts
-                        ? `全部题型（${Object.values(bankTypeCounts).reduce((sum, n) => sum + n, 0)} 题）`
-                        : "全部题型"}
-                    </option>
-                    {Object.entries(QUESTION_TYPE_LABELS).map(
-                      ([value, label]) => (
-                        <option key={value} value={value}>
-                          {label}
-                          {bankTypeCounts
-                            ? `（${bankTypeCounts[value] ?? 0} 题）`
-                            : ""}
-                        </option>
-                      ),
-                    )}
-                  </select>
-                  <select
-                    className="h-10 min-w-0 rounded-lg border px-2"
-                    value={conceptId}
-                    aria-label="章节与知识点筛选"
-                    onChange={(event) => {
-                      setConceptId(event.target.value);
-                      void load({ conceptId: event.target.value });
-                    }}
-                  >
-                    <option value="">全部章节 / 知识点</option>
-                    {filterChapters.map((chapter) => (
-                      <optgroup key={chapter.id} label={chapter.name}>
-                        {chapter.nodes.map((node) => (
-                          <option key={node.conceptId} value={node.conceptId}>
-                            {formatPointCode(node.code, node.name)}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ))}
-                  </select>
-                  <select
-                    className="h-10 rounded-lg border px-2"
-                    value={objectiveCode}
-                    onChange={(event) => {
-                      setObjectiveCode(event.target.value);
-                      void load({ objectiveCode: event.target.value });
-                    }}
-                    aria-label="课程目标筛选"
-                  >
-                    <option value="">全部课程目标</option>
-                    {courseObjectives
-                      .find((item) => item.courseId === courseId)
-                      ?.objectives.map((objective) => (
-                        <option key={objective.code} value={objective.code}>
-                          {objective.code} · {objective.title}
-                        </option>
-                      ))}
-                  </select>
-                  <span
-                    role="status"
-                    className="text-xs text-slate-600 tabular-nums"
-                  >
-                    {busy
-                      ? "正在查询…"
-                      : bankLoaded
-                        ? `共 ${questions.length} 道`
-                        : ""}
-                  </span>
-                  <input
-                    aria-label="一键选题数量"
-                    className="h-10 w-20 rounded-lg border px-2"
-                    type="number"
-                    min="1"
-                    max="200"
-                    value={count}
-                    onChange={(e) => setCount(Number(e.target.value))}
-                  />
-                  <button
-                    className="min-h-10 rounded-lg bg-slate-900 px-3 font-medium text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-                    onClick={randomPick}
-                  >
-                    一键选题
-                  </button>
-                </div>
-                {questions.length === 0 ? (
-                  <p className="rounded-lg bg-slate-50 p-4 text-sm text-slate-600">
-                    {busy
-                      ? "正在加载题库…"
-                      : bankLoaded
-                        ? "没有符合条件的题目。调整上方筛选会自动重新查询。"
-                        : "尚未加载题库，选择上方筛选条件即可查询。"}
-                  </p>
-                ) : null}
-                <ul className="max-h-64 overflow-auto">
-                  {questions.map((item) => {
-                    const added = selected.some(
-                      (row) => row.questionId === item.id,
-                    );
-                    return (
-                      <li
-                        key={item.id}
-                        className={`relative flex items-start justify-between gap-3 border-b py-2 text-sm focus-within:bg-sky-50/40 hover:bg-sky-50/40 ${
-                          added ? "bg-sky-50/50" : ""
-                        }`}
-                      >
-                        <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]">
-                          <Link
-                            href={`/teacher/questions/${item.id}?from=exam-create`}
-                            prefetch={false}
-                            className="underline decoration-slate-300 underline-offset-2 after:absolute after:inset-0 after:rounded-md hover:text-sky-800 hover:decoration-sky-500 focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-sky-700"
-                          >
-                            {item.title}
-                          </Link>
-                          {item.blocked ? " · 三年禁重" : ""}
-                        </span>
-                        <button
-                          type="button"
-                          aria-pressed={added}
-                          aria-label={
-                            added
-                              ? `从试卷移出：${item.title}`
-                              : `加入试卷：${item.title}`
-                          }
-                          className={`relative z-10 min-h-10 shrink-0 rounded-lg border px-3 text-sm font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 ${
-                            added
-                              ? "border-red-200 bg-white text-red-700 hover:bg-red-50 focus-visible:outline-red-600"
-                              : "border-transparent text-sky-700 hover:bg-sky-50 focus-visible:outline-slate-900"
-                          } disabled:text-slate-400 disabled:hover:bg-transparent`}
-                          disabled={item.blocked && !added}
-                          onClick={() => (added ? remove(item.id) : add(item))}
-                        >
-                          {added ? "移出" : "加入"}
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            )}
-          </section>
-          <section
-            id="exam-field-questions"
-            className={`bg-card scroll-mt-24 rounded-xl border p-5 ${
-              fieldErrors.questions ? "border-red-300" : "border-border"
-            }`}
-          >
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="flex min-w-0 items-start gap-3">
-                <span className="grid size-6 shrink-0 place-items-center rounded-full bg-sky-50 text-[11px] font-semibold text-sky-700 ring-1 ring-sky-200">
-                  3
-                </span>
-                <div className="min-w-0">
-                  <h2 className="font-semibold">题目顺序与分值</h2>
-                  <p className="mt-0.5 text-xs text-slate-600">
-                    共 {selected.length} 题 · 总分 {totalPoints} 分；
-                    {pendingAiCount > 0
-                      ? `另有 ${pendingAiCount} 道 AI 候选题或任务待审核；`
-                      : ""}
-                    点标题看详情，返回会恢复本次编辑。
-                  </p>
-                </div>
-              </div>
-            </div>
-            {capacity ? (
-              <p
-                className={`mt-2 text-xs ${
-                  capacityFull ? "font-medium text-red-700" : "text-slate-600"
+              </section>
+              <section
+                id="exam-field-questions"
+                className={`bg-card scroll-mt-24 rounded-xl border p-5 ${
+                  fieldErrors.questions ? "border-red-300" : "border-border"
                 }`}
               >
-                {classroomIds.length} 班 × {selected.length} 题 = {capacity}，
-                上限 400{capacityFull ? "，请减少班级或题目" : ""}
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex min-w-0 items-start gap-3">
+                    <span className="grid size-6 shrink-0 place-items-center rounded-full bg-sky-50 text-[11px] font-semibold text-sky-700 ring-1 ring-sky-200">
+                      2
+                    </span>
+                    <div className="min-w-0">
+                      <h2 className="font-semibold">题目顺序与分值</h2>
+                      <p className="mt-0.5 text-xs text-slate-600">
+                        共 {selected.length} 题 · 总分 {totalPoints} 分；
+                        {pendingAiCount > 0
+                          ? `另有 ${pendingAiCount} 道 AI 候选题或任务待审核；`
+                          : ""}
+                        点标题看详情，返回会恢复本次编辑。
+                      </p>
+                    </div>
+                  </div>
+                </div>
+                {capacity ? (
+                  <p
+                    className={`mt-2 text-xs ${
+                      capacityFull
+                        ? "font-medium text-red-700"
+                        : "text-slate-600"
+                    }`}
+                  >
+                    {classroomIds.length} 班 × {selected.length} 题 = {capacity}
+                    ， 上限 400{capacityFull ? "，请减少班级或题目" : ""}
+                  </p>
+                ) : null}
+                <ExamScoreToolbar
+                  questionCount={selected.length}
+                  busy={assembling}
+                  totalPoints={totalPoints}
+                  targetPoints={targetPoints}
+                  fixedTarget={autoMode}
+                  mode={scoreMode}
+                  message={scoreMessage}
+                  onTargetChange={(value) => {
+                    setManualTarget(Number.isFinite(value) ? value : 0);
+                    setScoreMessage(null);
+                  }}
+                  onOrganize={requestOrganize}
+                  onDistribute={requestScoreMode}
+                  onClear={() => setPendingClear(true)}
+                />
+                {fieldError("questions")}
+                {!fieldErrors.questions &&
+                  selected.some(
+                    (item) =>
+                      (item.objectiveCodes?.length ?? 0) > 1 &&
+                      !item.scoringObjectiveCode,
+                  ) && (
+                    <p className="mt-2 text-sm text-slate-600">
+                      有些题目关联多个课程目标，请为每道此类题选择本场考试的计分目标。
+                    </p>
+                  )}
+                {(autoMode || typeSubtotals) &&
+                selected.length > 0 &&
+                needsScoring ? (
+                  <p role="status" className="mt-2 text-sm text-amber-700">
+                    {totalPoints < targetPoints &&
+                      `待分配 ${formatPoints(targetPoints - totalPoints)} 分。`}
+                    {totalPoints > targetPoints &&
+                      `超出目标 ${formatPoints(totalPoints - targetPoints)} 分。`}
+                    {selected.some((item) => item.points <= 0) &&
+                      "有题目尚未配分。"}
+                    请核对配分后发布。
+                  </p>
+                ) : null}
+                {selected.length === 0 ? (
+                  <p className="mt-3 rounded-lg bg-slate-50 p-4 text-sm text-slate-600">
+                    还没有选题。可在上方按知识点自动组卷，或从题库列表逐题「加入」。
+                  </p>
+                ) : null}
+                <ol className="mt-3 max-h-[28rem] overflow-y-auto pr-1">
+                  {selected.map((item, index) => (
+                    <li
+                      key={item.questionId}
+                      className="relative flex flex-wrap items-center gap-2 border-b py-2 focus-within:bg-sky-50/40 hover:bg-sky-50/40"
+                    >
+                      <span className="min-w-0 flex-1 basis-48 [overflow-wrap:anywhere]">
+                        {index + 1}.{" "}
+                        <Link
+                          href={`/teacher/questions/${item.questionId}?from=exam-create`}
+                          prefetch={false}
+                          className="underline decoration-slate-300 underline-offset-2 after:absolute after:inset-0 after:rounded-md hover:text-sky-800 hover:decoration-sky-500 focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-sky-700"
+                        >
+                          {item.title}
+                        </Link>
+                      </span>
+                      {(item.objectiveCodes?.length ?? 0) > 1 && (
+                        <select
+                          id={`exam-scoring-objective-${item.questionId}`}
+                          aria-label={`第 ${index + 1} 题考试计分目标`}
+                          className="relative z-10 h-10 max-w-full rounded-lg border bg-white px-2 text-sm"
+                          value={item.scoringObjectiveCode ?? ""}
+                          onChange={(event) => {
+                            const scoringObjectiveCode =
+                              event.target.value || undefined;
+                            setSelected((old) =>
+                              old.map((row) =>
+                                row.questionId === item.questionId
+                                  ? { ...row, scoringObjectiveCode }
+                                  : row,
+                              ),
+                            );
+                            clearFieldError("questions");
+                          }}
+                        >
+                          <option value="">选择计分目标</option>
+                          {item.objectiveCodes?.map((code) => (
+                            <option key={code} value={code}>
+                              {code} ·{" "}
+                              {courseObjectives
+                                .find((item) => item.courseId === courseId)
+                                ?.objectives.find((item) => item.code === code)
+                                ?.title ?? code}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                      <input
+                        aria-label={`第 ${index + 1} 题分值`}
+                        className="relative z-10 h-10 w-20 rounded-lg border bg-white px-2 text-sm"
+                        type="number"
+                        min="0.01"
+                        step="0.01"
+                        value={item.points}
+                        onChange={(e) => {
+                          setScoresEdited(true);
+                          setTypeSubtotals(null);
+                          setScoreMode("custom");
+                          setScoreMessage(null);
+                          setSelected(
+                            selected.map((row, i) =>
+                              i === index
+                                ? { ...row, points: Number(e.target.value) }
+                                : row,
+                            ),
+                          );
+                        }}
+                      />
+                      <button
+                        type="button"
+                        aria-label={`上移第 ${index + 1} 题`}
+                        disabled={index === 0}
+                        onClick={() => move(index, -1)}
+                        className="relative z-10 inline-grid size-10 place-items-center rounded-lg border text-slate-600 hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:opacity-40 disabled:hover:bg-transparent"
+                      >
+                        <ChevronUp aria-hidden="true" className="size-4" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`下移第 ${index + 1} 题`}
+                        disabled={index === selected.length - 1}
+                        onClick={() => move(index, 1)}
+                        className="relative z-10 inline-grid size-10 place-items-center rounded-lg border text-slate-600 hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:opacity-40 disabled:hover:bg-transparent"
+                      >
+                        <ChevronDown aria-hidden="true" className="size-4" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`移除第 ${index + 1} 题`}
+                        onClick={() => remove(item.questionId)}
+                        className="relative z-10 inline-grid size-10 place-items-center rounded-lg border border-red-200 text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                      >
+                        <Trash2 aria-hidden="true" className="size-4" />
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            </>
+          )}
+          {activeStep === 2 && (
+            <section
+              className="bg-card space-y-5 rounded-xl border p-5"
+              aria-labelledby="exam-review-title"
+            >
+              <h2 id="exam-review-title" className="font-semibold">
+                3 核对并发布
+              </h2>
+              <p className="text-muted-foreground text-sm">
+                请核对考试安排、试卷和规则。发布后会冻结试卷和考试规则。
               </p>
-            ) : null}
-            <ExamScoreToolbar
-              questionCount={selected.length}
-              busy={assembling}
-              totalPoints={totalPoints}
-              targetPoints={targetPoints}
-              fixedTarget={autoMode}
-              mode={scoreMode}
-              message={scoreMessage}
-              onTargetChange={(value) => {
-                setManualTarget(Number.isFinite(value) ? value : 0);
-                setScoreMessage(null);
-              }}
-              onOrganize={requestOrganize}
-              onDistribute={requestScoreMode}
-              onClear={() => setPendingClear(true)}
-            />
-            {fieldError("questions")}
-            {!fieldErrors.questions &&
-              selected.some(
-                (item) =>
-                  (item.objectiveCodes?.length ?? 0) > 1 &&
-                  !item.scoringObjectiveCode,
-              ) && (
-                <p className="mt-2 text-sm text-slate-600">
-                  有些题目关联多个课程目标，请为每道此类题选择本场考试的计分目标。
+              <dl className="grid gap-4 text-sm sm:grid-cols-2">
+                {[
+                  ["考试名称", title || "未填写"],
+                  ["课程", courseLabel],
+                  ["考试类型", examTypeLabel(type)],
+                  ["考试时间", timeLabel],
+                  [
+                    "参加班级",
+                    availableClassrooms
+                      .filter((room) => classroomIds.includes(room.id))
+                      .map((room) => room.name)
+                      .join("、") || "未选择",
+                  ],
+                  ["试卷", `${selected.length} 题 · ${totalPoints} 分`],
+                  ["允许切屏", `${allowedSwitches} 次`],
+                  ["允许考试次数", `${allowedAttempts} 次`],
+                  [
+                    "考试期间退出",
+                    autoSubmitOnExit
+                      ? "自动交卷并计 1 次"
+                      : "保留作答，可继续考试",
+                  ],
+                ].map(([label, value]) => (
+                  <div key={label} className="min-w-0">
+                    <dt className="text-muted-foreground">{label}</dt>
+                    <dd className="mt-1 font-medium break-words">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  className="tt-btn-line"
+                  onClick={() => goToStep(0)}
+                >
+                  修改考试安排
+                </button>
+                <button
+                  type="button"
+                  className="tt-btn-line"
+                  onClick={() => goToStep(1)}
+                >
+                  修改试卷选题
+                </button>
+              </div>
+              {selected.length ? (
+                <ol className="divide-y text-sm">
+                  {selected.map((row, index) => (
+                    <li key={row.questionId} className="flex gap-3 py-3">
+                      <span className="min-w-0 flex-1 break-words">
+                        {index + 1}. {row.title}
+                      </span>
+                      <span>{row.points} 分</span>
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p className="text-muted-foreground text-sm">
+                  尚未选题，请返回试卷选题补充。
                 </p>
               )}
-            {(autoMode || typeSubtotals) &&
-            selected.length > 0 &&
-            needsScoring ? (
-              <p role="status" className="mt-2 text-sm text-amber-700">
-                {totalPoints < targetPoints &&
-                  `待分配 ${formatPoints(targetPoints - totalPoints)} 分。`}
-                {totalPoints > targetPoints &&
-                  `超出目标 ${formatPoints(totalPoints - targetPoints)} 分。`}
-                {selected.some((item) => item.points <= 0) &&
-                  "有题目尚未配分。"}
-                请核对配分后发布。
-              </p>
-            ) : null}
-            {selected.length === 0 ? (
-              <p className="mt-3 rounded-lg bg-slate-50 p-4 text-sm text-slate-600">
-                还没有选题。可在上方按知识点自动组卷，或从题库列表逐题「加入」。
-              </p>
-            ) : null}
-            <ol className="mt-3 max-h-[28rem] overflow-y-auto pr-1">
-              {selected.map((item, index) => (
-                <li
-                  key={item.questionId}
-                  className="relative flex flex-wrap items-center gap-2 border-b py-2 focus-within:bg-sky-50/40 hover:bg-sky-50/40"
-                >
-                  <span className="min-w-0 flex-1 basis-48 [overflow-wrap:anywhere]">
-                    {index + 1}.{" "}
-                    <Link
-                      href={`/teacher/questions/${item.questionId}?from=exam-create`}
-                      prefetch={false}
-                      className="underline decoration-slate-300 underline-offset-2 after:absolute after:inset-0 after:rounded-md hover:text-sky-800 hover:decoration-sky-500 focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-sky-700"
-                    >
-                      {item.title}
-                    </Link>
-                  </span>
-                  {(item.objectiveCodes?.length ?? 0) > 1 && (
-                    <select
-                      id={`exam-scoring-objective-${item.questionId}`}
-                      aria-label={`第 ${index + 1} 题考试计分目标`}
-                      className="relative z-10 h-10 max-w-full rounded-lg border bg-white px-2 text-sm"
-                      value={item.scoringObjectiveCode ?? ""}
-                      onChange={(event) => {
-                        const scoringObjectiveCode =
-                          event.target.value || undefined;
-                        setSelected((old) =>
-                          old.map((row) =>
-                            row.questionId === item.questionId
-                              ? { ...row, scoringObjectiveCode }
-                              : row,
-                          ),
-                        );
-                        clearFieldError("questions");
-                      }}
-                    >
-                      <option value="">选择计分目标</option>
-                      {item.objectiveCodes?.map((code) => (
-                        <option key={code} value={code}>
-                          {code} ·{" "}
-                          {courseObjectives
-                            .find((item) => item.courseId === courseId)
-                            ?.objectives.find((item) => item.code === code)
-                            ?.title ?? code}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                  <input
-                    aria-label={`第 ${index + 1} 题分值`}
-                    className="relative z-10 h-10 w-20 rounded-lg border bg-white px-2 text-sm"
-                    type="number"
-                    min="0.01"
-                    step="0.01"
-                    value={item.points}
-                    onChange={(e) => {
-                      setScoresEdited(true);
-                      setTypeSubtotals(null);
-                      setScoreMode("custom");
-                      setScoreMessage(null);
-                      setSelected(
-                        selected.map((row, i) =>
-                          i === index
-                            ? { ...row, points: Number(e.target.value) }
-                            : row,
-                        ),
-                      );
-                    }}
-                  />
-                  <button
-                    type="button"
-                    aria-label={`上移第 ${index + 1} 题`}
-                    disabled={index === 0}
-                    onClick={() => move(index, -1)}
-                    className="relative z-10 inline-grid size-10 place-items-center rounded-lg border text-slate-600 hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:opacity-40 disabled:hover:bg-transparent"
-                  >
-                    <ChevronUp aria-hidden="true" className="size-4" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`下移第 ${index + 1} 题`}
-                    disabled={index === selected.length - 1}
-                    onClick={() => move(index, 1)}
-                    className="relative z-10 inline-grid size-10 place-items-center rounded-lg border text-slate-600 hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:opacity-40 disabled:hover:bg-transparent"
-                  >
-                    <ChevronDown aria-hidden="true" className="size-4" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`移除第 ${index + 1} 题`}
-                    onClick={() => remove(item.questionId)}
-                    className="relative z-10 inline-grid size-10 place-items-center rounded-lg border border-red-200 text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-                  >
-                    <Trash2 aria-hidden="true" className="size-4" />
-                  </button>
-                </li>
-              ))}
-            </ol>
-          </section>
+            </section>
+          )}
+          <div className="flex items-center justify-between gap-3">
+            {activeStep > 0 ? (
+              <button
+                type="button"
+                className="tt-btn-line"
+                disabled={busy || assembling}
+                onClick={() => goToStep(activeStep - 1)}
+              >
+                上一步
+              </button>
+            ) : (
+              <span />
+            )}
+            {activeStep < 2 && (
+              <button
+                type="button"
+                className="tt-btn-cta"
+                disabled={!hydrated || busy || assembling}
+                onClick={() => goToStep(activeStep + 1)}
+              >
+                下一步：{activeStep === 0 ? "试卷选题" : "核对并发布"}
+              </button>
+            )}
+          </div>
         </div>
         <aside
           id="exam-publish"
@@ -1923,9 +2109,17 @@ export function ExamForm({
               type="button"
               className="tt-btn-cta inline-flex min-h-10 w-full items-center justify-center rounded-lg bg-slate-900 px-4 text-sm font-medium text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:opacity-50"
               disabled={busy || assembling}
-              onClick={previewPublication}
+              onClick={() =>
+                activeStep === 2
+                  ? void previewPublication()
+                  : goToStep(activeStep + 1)
+              }
             >
-              核对并发布
+              {activeStep === 2
+                ? "核对并发布"
+                : activeStep === 0
+                  ? "下一步：试卷选题"
+                  : "下一步：核对并发布"}
             </button>
           </div>
         </aside>

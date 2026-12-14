@@ -48,14 +48,14 @@ test("展示发布快照的五项占比和折合分数，与既有总评计算�
     null,
   );
   const items = presentCourseGradeComponents(grade.componentResults);
-  assert.equal(grade.calculatedScore?.toFixed(2), "50.93");
+  assert.equal(grade.calculatedScore?.toFixed(2), "51.50");
   assert.deepEqual(
     items.map((item) => item.actualWeight),
     ["10%", "5%", "5%", "20%", "60%"],
   );
   assert.deepEqual(
     items.map((item) => item.contribution),
-    ["9.91", "4.00", "3.50", "13.00", "20.52"],
+    ["10.00", "4.00", "3.50", "13.00", "21.00"],
   );
   const markup = renderToStaticMarkup(
     React.createElement(CourseGradeBreakdown, {
@@ -65,7 +65,7 @@ test("展示发布快照的五项占比和折合分数，与既有总评计算�
   );
   assert.match(markup, /成绩构成/u);
   assert.match(markup, /99\.09 分/u);
-  assert.match(markup, /9\.91 分/u);
+  assert.match(markup, /10\.00 分/u);
   assert.doesNotMatch(
     markup,
     /<pre|ASSESS-1|internal-|后台证据名称|componentId/u,

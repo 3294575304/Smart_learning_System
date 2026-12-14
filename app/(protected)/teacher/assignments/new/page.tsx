@@ -61,7 +61,7 @@ export default async function NewAssignmentPage({
             <TeacherBackLink href={backHref}>{backLabel}</TeacherBackLink>
           </div>
         }
-        description="选择教学班与题目组建作业，可保存草稿或直接发布给学生。"
+        description="按步骤填写基本信息、选择题目并预览作业，确认后发布给学生。"
         title="创建作业"
       />
       {options.classrooms.length === 0 ? (

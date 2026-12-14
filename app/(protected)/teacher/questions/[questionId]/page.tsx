@@ -122,7 +122,7 @@ export default async function QuestionDetailPage({
       ? courses.find((course) => course.id === initialCourseId)
       : undefined;
   const backHref = examPreview
-    ? "/teacher/exams/new"
+    ? "/teacher/exams/new/questions"
     : createPreview
       ? `/teacher/assignments/new${classroom.success ? `?classroomId=${classroom.data}` : ""}#assignment-editor`
       : editPreview

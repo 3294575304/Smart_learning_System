@@ -1,0 +1,135 @@
+import { Role } from "@prisma/client";
+import { Sparkles } from "lucide-react";
+import { notFound } from "next/navigation";
+
+import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
+import { AIQuestionWorkspace } from "@/components/questions/ai-question-workspace";
+import {
+  analyticsSearchParams,
+  isAnalyticsOrigin,
+} from "@/lib/analytics-origin";
+import { requirePageRole } from "@/services/auth/page-authorization";
+import {
+  listGenerationOptions,
+  listQuestionGenerationBatches,
+} from "@/services/ai-question-generation/service";
+
+export type AIQuestionSearchParams = {
+  courseId?: string;
+  batchId?: string;
+  objectiveCode?: string;
+  conceptIds?: string;
+  from?: string;
+  classroomId?: string;
+  section?: string;
+};
+
+export async function AIQuestionsPage({
+  searchParams,
+  stage = "requirements",
+}: {
+  searchParams: Promise<AIQuestionSearchParams>;
+  stage?: "requirements" | "review";
+}) {
+  const teacher = await requirePageRole(Role.TEACHER);
+  const [options, batches] = await Promise.all([
+    listGenerationOptions(teacher.id),
+    listQuestionGenerationBatches(teacher.id),
+  ]);
+  const params = await searchParams;
+  const { courseId, batchId, objectiveCode, conceptIds } = params;
+  const initialCourse = options.courses.find(
+    (course) => course.id === courseId,
+  );
+  const initialCourseId = initialCourse?.id;
+  if (courseId !== undefined && !initialCourseId) notFound();
+
+  const validConceptIds = new Set(
+    initialCourse?.currentPublishedKnowledgeGraphVersion?.nodes.map(
+      (node) => node.conceptId,
+    ) ?? [],
+  );
+  const initialConceptIds = conceptIds
+    ? [
+        ...new Set(
+          conceptIds
+            .split(",")
+            .map((item) => item.trim())
+            .filter((item) => validConceptIds.has(item)),
+        ),
+      ].slice(0, 8)
+    : [];
+  const validObjectiveCodes = new Set(
+    initialCourse?.objectives.map((item) => item.code) ?? [],
+  );
+  const initialObjectiveCodes =
+    objectiveCode && validObjectiveCodes.has(objectiveCode.trim())
+      ? [objectiveCode.trim()]
+      : [];
+  const backHref =
+    initialCourseId && isAnalyticsOrigin(params.from)
+      ? `/teacher/results?${analyticsSearchParams({
+          courseId: initialCourseId,
+          classroomId: params.classroomId ?? null,
+          section: params.section ?? null,
+        }).toString()}`
+      : "/teacher/questions";
+  const backLabel =
+    initialCourseId && isAnalyticsOrigin(params.from)
+      ? "返回学情分析"
+      : "返回题库";
+
+  return (
+    <section className="w-full min-w-0 space-y-5 pb-10">
+      <header className="tt-hero-card tt-hero-ai p-5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex min-w-0 items-start gap-3.5">
+            <span className="tt-hero-icon-ai" aria-hidden="true">
+              <Sparkles className="size-5" />
+            </span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="tt-h1">
+                  {stage === "review" ? "候选题审核与入库" : "AI 出题要求"}
+                </h1>
+                <span className="inline-flex items-center gap-1 rounded-full border border-violet-200 bg-violet-50 px-2.5 py-0.5 text-xs font-semibold text-violet-700">
+                  智能出题工作区
+                </span>
+              </div>
+              <p className="mt-1.5 max-w-3xl text-sm leading-6 text-slate-600">
+                根据正式课程内容、题库原题或上传文件生成候选题。逐题核对答案、依据与判题配置，确认后才会加入共享题库。
+              </p>
+            </div>
+          </div>
+          <TeacherBackLink href={backHref}>{backLabel}</TeacherBackLink>
+        </div>
+      </header>
+      <AIQuestionWorkspace
+        key={JSON.stringify([
+          stage,
+          initialCourseId,
+          batchId,
+          initialObjectiveCodes,
+          initialConceptIds,
+        ])}
+        options={options}
+        initialBatches={batches}
+        initialCourseId={initialCourseId}
+        initialBatchId={stage === "review" ? batchId : undefined}
+        initialConceptIds={initialConceptIds}
+        initialObjectiveCodes={initialObjectiveCodes}
+        analyticsContext={
+          initialCourseId && isAnalyticsOrigin(params.from)
+            ? {
+                courseId: initialCourseId,
+                from: params.from,
+                classroomId: params.classroomId,
+                section: params.section,
+              }
+            : undefined
+        }
+        stage={stage}
+      />
+    </section>
+  );
+}

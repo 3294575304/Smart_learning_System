@@ -24,7 +24,9 @@
   width: 3px;
   background: var(--tq-type-ink);
   opacity: 0.78;
-  transition: width 180ms ease, opacity 180ms ease;
+  transition:
+    width 180ms ease,
+    opacity 180ms ease;
 }
 [data-shell-role="TEACHER"] .tq-card:hover {
   transform: translateY(-2px);

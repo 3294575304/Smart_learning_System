@@ -1,4 +1,9 @@
-import { examCreateSchema, type ExamCreateInput } from "./schemas";
+import type { ZodIssue } from "zod";
+import {
+  examCreateSchema,
+  examScheduleSchema,
+  type ExamCreateInput,
+} from "./schemas";
 
 export interface ExamPublicationIssue {
   /** 与表单字段一一对应，前端用它把错误落到具体输入框。 */
@@ -6,6 +11,7 @@ export interface ExamPublicationIssue {
     | "courseId"
     | "classroomIds"
     | "title"
+    | "type"
     | "startsAt"
     | "endsAt"
     | "allowedSwitches"
@@ -18,6 +24,7 @@ export interface ExamPublicationIssue {
 
 const FIELD_MESSAGES: Record<string, string> = {
   courseId: "请选择课程。",
+  type: "请选择有效的考试类型。",
   classroomIds: "请选择 1 至 20 个不同的教学班。",
   title: "考试名称须为 2 至 120 个字符。",
   startsAt: "请填写有效的开考时间。",
@@ -27,6 +34,43 @@ const FIELD_MESSAGES: Record<string, string> = {
   allowedAttempts: "允许考试次数须为 1 至 20 的整数。",
   questions: "请选择 1 至 200 道不同的题目，每题分值须大于 0 且不超过 10000。",
 };
+
+function localizeExamIssues(
+  issues: readonly Pick<ZodIssue, "path">[],
+): ExamPublicationIssue[] {
+  const seen = new Set<string>();
+  return issues.flatMap((issue) => {
+    const key = String(issue.path[0] ?? "form");
+    const field = (
+      key in FIELD_MESSAGES ? key : "form"
+    ) as ExamPublicationIssue["field"];
+    if (seen.has(field)) return [];
+    seen.add(field);
+    return [
+      { field, message: FIELD_MESSAGES[key] ?? "考试信息有误，请检查后重试。" },
+    ];
+  });
+}
+
+export function collectExamScheduleIssues(
+  input: unknown,
+  availableClassroomIds: readonly string[],
+  now = new Date(),
+): ExamPublicationIssue[] {
+  const parsed = examScheduleSchema.safeParse(input);
+  if (!parsed.success) return localizeExamIssues(parsed.error.issues);
+  const issues: ExamPublicationIssue[] = [];
+  if (
+    parsed.data.classroomIds.some((id) => !availableClassroomIds.includes(id))
+  )
+    issues.push({
+      field: "classroomIds",
+      message: "所选班级已不可用，请重新选择。",
+    });
+  if (parsed.data.endsAt <= now)
+    issues.push({ field: "endsAt", message: "考试截止时间须晚于当前时间。" });
+  return issues;
+}
 
 /**
  * 收集**全部**发布前问题，而不是只返回第一条。
@@ -41,22 +85,7 @@ export function collectExamPublicationIssues(
   now = new Date(),
 ): ExamPublicationIssue[] {
   const parsed = examCreateSchema.safeParse(input);
-  if (!parsed.success) {
-    const seen = new Set<string>();
-    const issues: ExamPublicationIssue[] = [];
-    for (const issue of parsed.error.issues) {
-      const key = String(issue.path[0] ?? "form");
-      if (seen.has(key)) continue;
-      seen.add(key);
-      issues.push({
-        field: (key in FIELD_MESSAGES
-          ? key
-          : "form") as ExamPublicationIssue["field"],
-        message: FIELD_MESSAGES[key] ?? issue.message,
-      });
-    }
-    return issues;
-  }
+  if (!parsed.success) return localizeExamIssues(parsed.error.issues);
 
   const { classroomIds, questions, endsAt } = parsed.data;
   const issues: ExamPublicationIssue[] = [];

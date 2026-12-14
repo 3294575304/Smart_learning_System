@@ -12,10 +12,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import React, { useEffect, useId, useState } from "react";
 import { workspaceNavigationEvent } from "@/lib/workspace-navigation-feedback";
 
-import {
-  QUESTION_TYPE_GROUPS,
-  QUESTION_TYPE_LABELS,
-} from "@/services/questions/constants";
 import type { QuestionListQuery } from "@/services/questions/schemas";
 
 interface QuestionFiltersProps {
@@ -55,7 +51,7 @@ export function getQuestionFilterHref(
   currentParams: URLSearchParams,
   change?: { name: FilterName; value: string; keyword: string },
 ) {
-  const params = new URLSearchParams();
+  const params = new URLSearchParams({ view: "manage" });
   if (change) {
     const { name, value, keyword } = change;
     params.set("pageSize", String(query.pageSize));
@@ -89,7 +85,7 @@ export function getQuestionFilterHref(
     if (value) params.set(key, value);
   }
   const search = params.toString();
-  return search ? `/teacher/questions?${search}` : "/teacher/questions";
+  return `/teacher/questions?${search}`;
 }
 
 export function QuestionFilters({
@@ -104,7 +100,9 @@ export function QuestionFilters({
   const searchParams = useSearchParams();
   const searchKey = searchParams?.toString() ?? "";
   const [navigating, setNavigating] = useState(false);
-  const [optimistic, setOptimistic] = useState<Partial<Record<FilterName, string>>>({});
+  const [optimistic, setOptimistic] = useState<
+    Partial<Record<FilterName, string>>
+  >({});
   const totalTypeCount = typeCounts
     ? Object.values(typeCounts).reduce<number>(
         (sum, count) => sum + (count ?? 0),
@@ -143,12 +141,26 @@ export function QuestionFilters({
     query.knowledgePointId ||
     advancedFilterCount,
   );
-  const effectiveType = optimistic.type !== undefined ? optimistic.type : (query.type ?? "");
-  const effectiveCourseId = optimistic.courseId !== undefined ? optimistic.courseId : (query.courseId ?? "");
-  const effectiveStatus = optimistic.status !== undefined ? optimistic.status : (query.status ?? "");
-  const effectiveConceptId = optimistic.courseConceptId !== undefined ? optimistic.courseConceptId : (query.courseConceptId ?? "");
-  const effectiveObjectiveCode = optimistic.objectiveCode !== undefined ? optimistic.objectiveCode : (query.objectiveCode ?? "");
-  const effectiveObjectiveKind = optimistic.defaultObjectiveKind !== undefined ? optimistic.defaultObjectiveKind : (query.defaultObjectiveKind ?? "");
+  const effectiveType =
+    optimistic.type !== undefined ? optimistic.type : (query.type ?? "");
+  const effectiveCourseId =
+    optimistic.courseId !== undefined
+      ? optimistic.courseId
+      : (query.courseId ?? "");
+  const effectiveStatus =
+    optimistic.status !== undefined ? optimistic.status : (query.status ?? "");
+  const effectiveConceptId =
+    optimistic.courseConceptId !== undefined
+      ? optimistic.courseConceptId
+      : (query.courseConceptId ?? "");
+  const effectiveObjectiveCode =
+    optimistic.objectiveCode !== undefined
+      ? optimistic.objectiveCode
+      : (query.objectiveCode ?? "");
+  const effectiveObjectiveKind =
+    optimistic.defaultObjectiveKind !== undefined
+      ? optimistic.defaultObjectiveKind
+      : (query.defaultObjectiveKind ?? "");
 
   const selectedCourse = courses.find((course) =>
     course.courseIds.includes(effectiveCourseId),
@@ -221,11 +233,7 @@ export function QuestionFilters({
     <fieldset aria-label="题库搜索与筛选" className="min-w-0 space-y-2.5">
       <div className="tt-fbar-card">
         <div className="tt-fbar">
-          <div
-            aria-label="题型快捷筛选"
-            className="tt-tabs"
-            role="tablist"
-          >
+          <div aria-label="题型快捷筛选" className="tt-tabs" role="tablist">
             {(
               [
                 { value: "", label: "全部", count: totalTypeCount },
@@ -266,7 +274,7 @@ export function QuestionFilters({
               >
                 {tab.label}
                 {typeof tab.count === "number" ? (
-                  <span className="ml-1 text-[11px] opacity-70 tabular-nums">
+                  <span className="ml-1 text-[11px] tabular-nums opacity-70">
                     {tab.count}
                   </span>
                 ) : null}
@@ -275,99 +283,100 @@ export function QuestionFilters({
           </div>
 
           <div className="ms-auto flex flex-1 flex-wrap items-center justify-end gap-2">
-          <form
-            className="tt-search w-full sm:w-60 sm:flex-none"
-            onSubmit={submitSearch}
-            role="search"
-          >
-            <Search
-              aria-hidden="true"
-              className="size-3.5 shrink-0 text-slate-400"
-            />
-            <input
-              aria-label="搜索题目"
-              autoComplete="off"
-              maxLength={120}
-              onChange={(event) => setKeyword(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Escape" && keyword.length > 0) {
-                  event.preventDefault();
-                  clearKeyword();
-                }
-              }}
-              placeholder="搜索题干、知识点或标签..."
-              type="search"
-              value={keyword}
-            />
-            {keyword.length > 0 ? (
+            <form
+              className="tt-search w-full sm:w-60 sm:flex-none"
+              onSubmit={submitSearch}
+              role="search"
+            >
+              <Search
+                aria-hidden="true"
+                className="size-3.5 shrink-0 text-slate-400"
+              />
+              <input
+                aria-label="搜索题目"
+                autoComplete="off"
+                maxLength={120}
+                onChange={(event) => setKeyword(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape" && keyword.length > 0) {
+                    event.preventDefault();
+                    clearKeyword();
+                  }
+                }}
+                placeholder="搜索题干、知识点或标签..."
+                type="search"
+                value={keyword}
+              />
+              {keyword.length > 0 ? (
+                <button
+                  aria-label="清除搜索关键词"
+                  className="shrink-0 rounded p-0.5 text-slate-400 hover:text-slate-700 focus-visible:outline-2 focus-visible:outline-slate-900"
+                  onClick={clearKeyword}
+                  type="button"
+                >
+                  <X aria-hidden="true" className="size-3.5" />
+                </button>
+              ) : null}
               <button
-                aria-label="清除搜索关键词"
-                className="shrink-0 rounded p-0.5 text-slate-400 hover:text-slate-700 focus-visible:outline-2 focus-visible:outline-slate-900"
-                onClick={clearKeyword}
-                type="button"
+                className="shrink-0 rounded-md px-2 py-0.5 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-200/70 hover:text-slate-900"
+                type="submit"
               >
-                <X aria-hidden="true" className="size-3.5" />
+                搜索
+              </button>
+            </form>
+            <select
+              aria-label="课程"
+              className="max-w-full sm:max-w-52"
+              disabled={courseSelectEmpty}
+              value={selectedCourse?.id ?? ""}
+              onChange={(event) => update("courseId", event.target.value)}
+            >
+              <option value="">
+                {courseSelectEmpty ? "暂无可选课程" : "全部课程"}
+              </option>
+              {courses.map((course) => (
+                <option key={course.id} value={course.id}>
+                  {course.name}
+                  {courses.filter((item) => item.name === course.name).length >
+                  1
+                    ? ` · ${course.term} · ${course.courseNo}`
+                    : ""}
+                </option>
+              ))}
+            </select>
+            <button
+              aria-controls={advancedId}
+              aria-expanded={advancedOpen}
+              className="tt-btn-line shrink-0"
+              onClick={() => setAdvancedOpen((open) => !open)}
+              type="button"
+            >
+              <SlidersHorizontal aria-hidden="true" className="size-3.5" />
+              更多筛选{advancedFilterCount ? `（${advancedFilterCount}）` : ""}
+              <ChevronDown
+                aria-hidden="true"
+                className={`size-3.5 transition-transform ${advancedOpen ? "rotate-180" : ""}`}
+              />
+            </button>
+            {navigating || loading ? (
+              <span
+                aria-live="polite"
+                className="inline-flex shrink-0 items-center gap-1.5 text-xs text-slate-400"
+              >
+                <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
+                筛选中
+              </span>
+            ) : null}
+            {hasFilters ? (
+              <button
+                type="button"
+                className="tt-btn-ghost shrink-0"
+                onClick={resetAll}
+              >
+                <RotateCcw aria-hidden="true" className="size-3.5" />
+                重置
               </button>
             ) : null}
-            <button
-              className="shrink-0 rounded-md px-2 py-0.5 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-200/70 hover:text-slate-900"
-              type="submit"
-            >
-              搜索
-            </button>
-          </form>
-          <select
-            aria-label="课程"
-            className="max-w-full sm:max-w-52"
-            disabled={courseSelectEmpty}
-            value={selectedCourse?.id ?? ""}
-            onChange={(event) => update("courseId", event.target.value)}
-          >
-            <option value="">
-              {courseSelectEmpty ? "暂无可选课程" : "全部课程"}
-            </option>
-            {courses.map((course) => (
-              <option key={course.id} value={course.id}>
-                {course.name}
-                {courses.filter((item) => item.name === course.name).length > 1
-                  ? ` · ${course.term} · ${course.courseNo}`
-                  : ""}
-              </option>
-            ))}
-          </select>
-          <button
-            aria-controls={advancedId}
-            aria-expanded={advancedOpen}
-            className="tt-btn-line shrink-0"
-            onClick={() => setAdvancedOpen((open) => !open)}
-            type="button"
-          >
-            <SlidersHorizontal aria-hidden="true" className="size-3.5" />
-            更多筛选{advancedFilterCount ? `（${advancedFilterCount}）` : ""}
-            <ChevronDown
-              aria-hidden="true"
-              className={`size-3.5 transition-transform ${advancedOpen ? "rotate-180" : ""}`}
-            />
-          </button>
-          {navigating || loading ? (
-            <span
-              aria-live="polite"
-              className="inline-flex shrink-0 items-center gap-1.5 text-xs text-slate-400"
-            >
-              <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
-              筛选中
-            </span>
-          ) : null}
-          {hasFilters ? (
-            <button
-              type="button"
-              className="tt-btn-ghost shrink-0"
-              onClick={resetAll}
-            >
-              <RotateCcw aria-hidden="true" className="size-3.5" />
-              重置
-            </button>
-          ) : null}
           </div>
         </div>
         <div hidden={!advancedOpen} id={advancedId} className="tt-fbar-extra">

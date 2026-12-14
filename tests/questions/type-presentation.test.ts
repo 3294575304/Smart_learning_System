@@ -76,7 +76,11 @@ test("切换题库课程时清理课程专用条件，保留通用筛选和返�
     objectiveCode: "O1",
     defaultObjectiveKind: "ABILITY",
   });
-  const current = new URLSearchParams({ from: "course", fromCourseId: first });
+  const current = new URLSearchParams({
+    view: "manage",
+    from: "course",
+    fromCourseId: first,
+  });
   const paramsFor = (change?: Parameters<typeof getQuestionFilterHref>[2]) =>
     new URL(getQuestionFilterHref(query, current, change), "http://localhost")
       .searchParams;
@@ -86,6 +90,7 @@ test("切换题库课程时清理课程专用条件，保留通用筛选和返�
       paramsFor({ name: "courseId", value: second, keyword: "  判断 " }),
     ),
     {
+      view: "manage",
       pageSize: "20",
       keyword: "判断",
       type: "TRUE_FALSE",
@@ -130,7 +135,10 @@ test("题库保留旧分类链接的范围提示，筛选栏只提供课程选�
     }),
     new RegExp(`categoryId=${categoryId}`, "u"),
   );
-  assert.equal(getQuestionFilterHref(query, current), "/teacher/questions");
+  assert.equal(
+    getQuestionFilterHref(query, current),
+    "/teacher/questions?view=manage",
+  );
 });
 function question(type: QuestionType): QuestionDetail {
   return {
@@ -167,10 +175,8 @@ test("historical programming filters retain their value while displaying a cours
       courses: [],
     }),
   );
-  assert.match(html, /value="PYTHON_PROGRAMMING" selected="">编程题/u);
-  assert.match(html, /optgroup label="客观题"/u);
-  assert.match(html, /optgroup label="主观题"/u);
-  assert.match(html, /optgroup label="实践题"/u);
+  assert.match(html, /role="tab" aria-selected="true"[^>]*>编程<\/button>/u);
+  assert.match(html, /role="tablist"/u);
   assert.doesNotMatch(html, /Python 编程题|C 编程题|Java 编程题/u);
 });
 

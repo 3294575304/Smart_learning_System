@@ -353,7 +353,7 @@ test("第二、三期收口：学情筛选软刷新、一级页边界齐全、CS
   ] = await Promise.all([
     readFile("app/teacher-theme.css", "utf8"),
     readFile("app/teacher-appearance.css", "utf8"),
-    readFile("app/(protected)/teacher/questions/ai/page.tsx", "utf8"),
+    readFile("components/questions/ai-question-page.tsx", "utf8"),
     readFile("app/(protected)/teacher/questions/import/page.tsx", "utf8"),
     readFile("components/assignments/student-query-view.tsx", "utf8"),
     readFile("components/courses/course-roster-manager.tsx", "utf8"),
@@ -415,7 +415,7 @@ test("第四期收口：精致层次令牌、语义渐变头、暖感空态、�
     readFile("app/teacher-appearance.css", "utf8"),
     readFile("components/dashboard/empty-state.tsx", "utf8"),
     readFile("components/dashboard/teacher-back-link.tsx", "utf8"),
-    readFile("app/(protected)/teacher/questions/ai/page.tsx", "utf8"),
+    readFile("components/questions/ai-question-page.tsx", "utf8"),
     readFile("app/(protected)/teacher/questions/import/page.tsx", "utf8"),
     readFile("app/(protected)/teacher/assignments/new/page.tsx", "utf8"),
     readFile(
@@ -431,7 +431,7 @@ test("第四期收口：精致层次令牌、语义渐变头、暖感空态、�
       "utf8",
     ),
     readFile("components/courses/course-profiles-workspace.tsx", "utf8"),
-    readFile("app/(protected)/teacher/exams/new/page.tsx", "utf8"),
+    readFile("app/(protected)/teacher/exams/new/layout.tsx", "utf8"),
     readFile("app/(protected)/teacher/exams/import/page.tsx", "utf8"),
   ]);
 
@@ -632,8 +632,13 @@ test("作业与考试详情闭环统一：四 Tab 共用工作区头卡、分段
     questionActions,
     /window\.confirm|window\.alert|border-gray-200|ring-blue-500/u,
   );
-  assert.match(questionDetail, /tt-hero-card/u);
-  assert.match(questionDetail, /1 · 知识/u);
+  assert.match(questionDetail, /<QuestionDetailWorkbench/u);
+  const questionWorkbench = await readFile(
+    "components/questions/question-detail-workbench.tsx",
+    "utf8",
+  );
+  assert.match(questionWorkbench, /<header className="rounded-xl border/u);
+  assert.match(questionWorkbench, /课程目标/u);
   assert.doesNotMatch(questionDetail, /text-gray-500/u);
   assert.doesNotMatch(
     questionPage,

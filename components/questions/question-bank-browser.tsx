@@ -13,7 +13,9 @@ import {
 } from "@/services/questions/schemas";
 import type { QuestionListResult } from "@/services/questions/types";
 
-type CourseOption = React.ComponentProps<typeof QuestionFilters>["courses"][number];
+type CourseOption = React.ComponentProps<
+  typeof QuestionFilters
+>["courses"][number];
 
 function buildPageHref(
   query: QuestionListQuery,
@@ -21,6 +23,7 @@ function buildPageHref(
   returnOriginParams: Record<string, string>,
 ): string {
   const params = new URLSearchParams({
+    view: "manage",
     page: String(page),
     pageSize: String(query.pageSize),
   });
@@ -105,11 +108,7 @@ export function QuestionBankBrowser({
           success?: boolean;
           data?: QuestionListResult;
         };
-        if (
-          !controller.signal.aborted &&
-          payload.success &&
-          payload.data
-        ) {
+        if (!controller.signal.aborted && payload.success && payload.data) {
           setResult(payload.data);
         }
       } catch (error) {
@@ -138,12 +137,12 @@ export function QuestionBankBrowser({
 
   const hasFacetFilters = Boolean(
     query.keyword ||
-      query.type ||
-      query.status ||
-      query.knowledgePointId ||
-      query.courseConceptId ||
-      query.defaultObjectiveKind ||
-      query.objectiveCode,
+    query.type ||
+    query.status ||
+    query.knowledgePointId ||
+    query.courseConceptId ||
+    query.defaultObjectiveKind ||
+    query.objectiveCode,
   );
   const hasScopeFilters = Boolean(query.courseId || query.categoryId);
   const hasFilters = hasFacetFilters || hasScopeFilters;
@@ -315,7 +314,7 @@ export function QuestionBankBrowser({
               <Sparkles aria-hidden="true" className="size-3.5" />
               智能扩充题库
             </span>
-            <div className="text-[14.5px] font-bold leading-snug text-white">
+            <div className="text-[14.5px] leading-snug font-bold text-white">
               按章节与知识点批量 AI 出题
             </div>
             <p className="text-xs leading-relaxed text-slate-300">

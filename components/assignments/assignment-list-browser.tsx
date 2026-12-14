@@ -348,7 +348,9 @@ export function AssignmentListBrowser({
                       {query.pendingOnly ? "查看全部作业" : "只看待批改作业"}
                     </span>
                     <span className="font-semibold text-slate-900">
-                      {query.pendingOnly ? "恢复 →" : `${pendingAssignmentCount} 份 →`}
+                      {query.pendingOnly
+                        ? "恢复 →"
+                        : `${pendingAssignmentCount} 份 →`}
                     </span>
                   </button>
                   <Link
@@ -370,7 +372,7 @@ export function AssignmentListBrowser({
                   <Sparkles aria-hidden="true" className="size-3.5" />
                   高效组卷
                 </span>
-                <div className="text-[14.5px] font-bold leading-snug text-white">
+                <div className="text-[14.5px] leading-snug font-bold text-white">
                   智能组卷与整数自动配分
                 </div>
                 <p className="text-xs leading-relaxed text-slate-300">

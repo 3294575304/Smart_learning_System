@@ -15,7 +15,7 @@ import {
   listTeacherCourses,
 } from "@/services/courses/service";
 
-const COURSE_STATUS_VALUES = ["ACTIVE", "DRAFT"] as const;
+const COURSE_STATUS_VALUES = ["ACTIVE", "ARCHIVED"] as const;
 
 /** 副标题里的日期只要「月日」：课程列表看的是最近动作，不是长历史。 */
 function formatMonthDay(date: Date) {

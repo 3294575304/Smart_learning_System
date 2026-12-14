@@ -126,16 +126,20 @@ test("上传成绩工作簿使用正式版式，保留小数并按学号填入�
   source.outcomes = calculateUploadedOutcomeAttainment(
     source.components,
     source.students,
-    [{
-      code: "OBJ-1",
-      title: "目标一",
-      threshold: 0.68,
-      attainmentIndex: null,
-      participantCount: 0,
-      componentAllocations: [{ componentCode: "final", allocationRate: 1 }],
-    }],
+    [
+      {
+        code: "OBJ-1",
+        title: "目标一",
+        threshold: 0.68,
+        attainmentIndex: null,
+        participantCount: 0,
+        componentAllocations: [{ componentCode: "final", allocationRate: 1 }],
+      },
+    ],
   );
-  const workbook = buildQualityReportWorkbook(source, { includeAttainment: true });
+  const workbook = buildQualityReportWorkbook(source, {
+    includeAttainment: true,
+  });
   const sheet = xmlEntry(workbook, "xl/worksheets/sheet1.xml");
   assert.match(sheet, /<mergeCell ref="I1:J1"\/>/u);
   assert.doesNotMatch(sheet, /加权计算参考|总评说明/u);

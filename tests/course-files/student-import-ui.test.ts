@@ -165,7 +165,7 @@ test("导入向导覆盖四步、阻断理由与完整结果分类", () => {
   assert.equal(PREVIEW_STATUS_LABELS.EXISTING_USER, "已有账号，将加入班级");
   assert.equal(PREVIEW_STATUS_LABELS.ALREADY_ENROLLED, "已在班级");
   assert.equal(EXECUTION_ACTION_LABELS.SKIPPED, "已跳过");
-  assert.equal(EXECUTION_ACTION_LABELS.FAILED, "导入失败");
+  assert.equal(EXECUTION_ACTION_LABELS.FAILED, "未导入");
 
   assert.equal(
     previewBlockingReason({
@@ -199,12 +199,12 @@ test("导入向导覆盖四步、阻断理由与完整结果分类", () => {
       importedRows: 6,
     }),
     [
-      { label: "新建学生账号", value: 3 },
+      { label: "新建待认领账号", value: 3 },
       { label: "待认领身份", value: 0 },
       { label: "已有账号入班", value: 2 },
       { label: "原本已在班级", value: 1 },
       { label: "跳过", value: 3 },
-      { label: "失败", value: 1 },
+      { label: "未导入", value: 1 },
     ],
   );
 });

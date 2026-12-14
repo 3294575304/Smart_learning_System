@@ -794,9 +794,7 @@ export function TeacherCourseList({
                           <div className="tt-side-kpi-lbl">开课中班级</div>
                         </div>
                         <div className="tt-side-kpi">
-                          <div className="tt-side-kpi-num">
-                            {totalStudents}
-                          </div>
+                          <div className="tt-side-kpi-num">{totalStudents}</div>
                           <div className="tt-side-kpi-lbl">覆盖学生</div>
                         </div>
                       </div>
@@ -850,7 +848,7 @@ export function TeacherCourseList({
                         <Sparkles aria-hidden="true" className="size-3.5" />
                         AI 教学助手
                       </span>
-                      <div className="text-[14.5px] font-bold leading-snug text-white">
+                      <div className="text-[14.5px] leading-snug font-bold text-white">
                         一键生成课程质量报告
                       </div>
                       <p className="text-xs leading-relaxed text-slate-300">

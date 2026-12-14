@@ -251,7 +251,16 @@ export function getSegmentLabels(
 ): Readonly<Record<string, string>> {
   if (pathname === "/teacher/exams/import")
     return { ...labels, import: "上传试卷" };
-  if (pathname === "/teacher/exams/new") return { ...labels, new: "新建考试" };
+  if (
+    pathname === "/teacher/exams/new" ||
+    pathname.startsWith("/teacher/exams/new/")
+  )
+    return {
+      ...labels,
+      new: "新建考试",
+      questions: "试卷选题",
+      review: "核对并发布",
+    };
   if (pathname === "/teacher/assignments/new")
     return { ...labels, new: "创建作业" };
   if (pathname === "/teacher/questions/new")

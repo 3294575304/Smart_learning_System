@@ -27,13 +27,7 @@ export function TeacherAssistantMascot({
         </linearGradient>
       </defs>
       <circle cx="36" cy="36" r="34" fill={`url(#${gradId})`} />
-      <circle
-        cx="25"
-        cy="22"
-        r="14"
-        fill="#ffffff"
-        fillOpacity="0.16"
-      />
+      <circle cx="25" cy="22" r="14" fill="#ffffff" fillOpacity="0.16" />
       <g className={greeting ? styles.greeting : undefined}>
         <path
           d="M36 14L40.8 29.2L56 34L40.8 38.8L36 54L31.2 38.8L16 34L31.2 29.2L36 14Z"

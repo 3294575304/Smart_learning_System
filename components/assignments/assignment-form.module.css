@@ -1,0 +1,50 @@
+.basicStep
+  :is(
+    [data-guide-target="assignment-basic"],
+    [aria-labelledby="assignment-publish-heading"]
+  )
+  :is(label, legend) {
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
+.basicStep
+  :is(
+    [data-guide-target="assignment-basic"],
+    [aria-labelledby="assignment-publish-heading"]
+  )
+  h2 {
+  font-size: 1.25rem;
+  line-height: 1.5;
+}
+
+.basicStep
+  :is(
+    [data-guide-target="assignment-basic"],
+    [aria-labelledby="assignment-publish-heading"]
+  )
+  :is(
+    input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+    select
+  ) {
+  min-height: 3.25rem;
+  padding-inline: 1rem;
+  border-radius: 0.75rem;
+  font-size: 1rem;
+}
+
+.basicStep
+  :is(
+    [data-guide-target="assignment-basic"],
+    [aria-labelledby="assignment-publish-heading"]
+  )
+  :is(input[type="checkbox"], input[type="radio"]) {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex-shrink: 0;
+}
+
+.basicStep [data-guide-target="assignment-basic"] textarea {
+  min-height: 8rem;
+  font-size: 1rem;
+}

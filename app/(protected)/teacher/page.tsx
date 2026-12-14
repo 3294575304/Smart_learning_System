@@ -63,12 +63,16 @@ export default async function TeacherPage({ searchParams }: Props) {
             SMART LEARNING · TEACHER WORKSPACE
           </p>
           <span className={styles.heroLineMask}>
-            <h1 className={`${styles.heroLineInner} text-2xl font-bold tracking-tight text-white!`}>
+            <h1
+              className={`${styles.heroLineInner} text-2xl font-bold tracking-tight text-white!`}
+            >
               课程工作台
             </h1>
           </span>
           <span className={styles.heroLineMask}>
-            <p className={`${styles.heroLineInnerDelayed} mt-1 text-sm text-slate-300`}>
+            <p
+              className={`${styles.heroLineInnerDelayed} mt-1 text-sm text-slate-300`}
+            >
               {teacher.displayName}，查看学情与处理当前课程教学事项。
             </p>
           </span>

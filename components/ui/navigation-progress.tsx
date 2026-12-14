@@ -89,7 +89,8 @@ export function NavigationProgress() {
               pending === "refresh"
                 ? "linear-gradient(90deg, transparent 0%, #0f172a 35%, #38bdf8 70%, transparent 100%)"
                 : "linear-gradient(90deg, transparent 0%, #0f172a 25%, #0284c7 65%, #6366f1 88%, transparent 100%)",
-            animation: "slNavSweep 1.15s cubic-bezier(0.22, 1, 0.36, 1) infinite",
+            animation:
+              "slNavSweep 1.15s cubic-bezier(0.22, 1, 0.36, 1) infinite",
           }}
         />
       </div>

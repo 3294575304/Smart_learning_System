@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   parsePageMemory,
   rememberedReturnUrl,
+  shouldRestoreRememberedReturn,
 } from "../../components/dashboard/navigation-memory-state";
 const now = 100_000_000;
 const saved = {
@@ -56,5 +57,25 @@ test("班级管理允许恢复列表筛选，但历史视图不能替代班级�
   assert.equal(
     rememberedReturnUrl({ ...saved, url: `${path}?status=ACTIVE` }, path, now),
     `${path}?status=ACTIVE`,
+  );
+});
+
+test("同路径返回工作台时不恢复上次的列表筛选地址", () => {
+  const origin = "https://navigation.local";
+  assert.equal(
+    shouldRestoreRememberedReturn(
+      "/teacher/questions",
+      new URL("/teacher/questions", origin),
+      origin,
+    ),
+    false,
+  );
+  assert.equal(
+    shouldRestoreRememberedReturn(
+      "/teacher/questions/new",
+      new URL("/teacher/questions", origin),
+      origin,
+    ),
+    true,
   );
 });

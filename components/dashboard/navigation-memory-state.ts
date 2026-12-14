@@ -46,4 +46,17 @@ export function rememberedReturnUrl(
     ? `${target.pathname}${target.search}`
     : null;
 }
+
+export function shouldRestoreRememberedReturn(
+  currentPathname: string,
+  target: URL,
+  currentOrigin: string,
+) {
+  return (
+    target.origin === currentOrigin &&
+    target.pathname !== currentPathname &&
+    !target.search &&
+    !target.hash
+  );
+}
 import { isTeacherClassroomHistory } from "@/lib/teacher-classroom-list-route";

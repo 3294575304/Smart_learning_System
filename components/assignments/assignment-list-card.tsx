@@ -111,7 +111,7 @@ export function AssignmentListCard({
           <h2 className="flex min-w-0 flex-wrap items-center gap-2 font-semibold">
             <Link
               prefetch={false}
-              className="max-w-full min-w-0 [overflow-wrap:anywhere] text-[15px] font-bold text-slate-900 transition-colors hover:text-slate-700"
+              className="max-w-full min-w-0 text-[15px] font-bold [overflow-wrap:anywhere] text-slate-900 transition-colors hover:text-slate-700"
               href={`/teacher/assignments/${assignment.id}`}
             >
               {assignment.title}
@@ -202,37 +202,39 @@ export function AssignmentListCard({
         </div>
 
         <div className="ms-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-3">
-          {showProgressMetrics && metrics ? (
-            (() => {
-              const rate =
-                metrics.expectedCount > 0
-                  ? Math.min(
-                      100,
-                      Math.round(
-                        (metrics.submittedCount / metrics.expectedCount) * 100,
-                      ),
-                    )
-                  : 0;
-              return (
-                <div className="hidden w-40 shrink-0 sm:block">
-                  <div className="mb-1 flex items-center justify-between text-[11.5px] tabular-nums">
-                    <span className="text-slate-500">提交进度</span>
-                    <strong className="font-semibold text-slate-900">
-                      {metrics.submittedCount}/{metrics.expectedCount} ({rate}%)
-                    </strong>
+          {showProgressMetrics && metrics
+            ? (() => {
+                const rate =
+                  metrics.expectedCount > 0
+                    ? Math.min(
+                        100,
+                        Math.round(
+                          (metrics.submittedCount / metrics.expectedCount) *
+                            100,
+                        ),
+                      )
+                    : 0;
+                return (
+                  <div className="hidden w-40 shrink-0 sm:block">
+                    <div className="mb-1 flex items-center justify-between text-[11.5px] tabular-nums">
+                      <span className="text-slate-500">提交进度</span>
+                      <strong className="font-semibold text-slate-900">
+                        {metrics.submittedCount}/{metrics.expectedCount} ({rate}
+                        %)
+                      </strong>
+                    </div>
+                    <div className="h-1.5 overflow-hidden rounded-full bg-slate-200">
+                      <div
+                        className={`h-full rounded-full transition-all duration-300 ${
+                          rate >= 90 ? "bg-emerald-500" : "bg-slate-900"
+                        }`}
+                        style={{ width: `${rate}%` }}
+                      />
+                    </div>
                   </div>
-                  <div className="h-1.5 overflow-hidden rounded-full bg-slate-200">
-                    <div
-                      className={`h-full rounded-full transition-all duration-300 ${
-                        rate >= 90 ? "bg-emerald-500" : "bg-slate-900"
-                      }`}
-                      style={{ width: `${rate}%` }}
-                    />
-                  </div>
-                </div>
-              );
-            })()
-          ) : null}
+                );
+              })()
+            : null}
           <StatusBadge tone={displayTone}>
             {section === "HISTORY"
               ? STATUS_LABELS[assignment.status]

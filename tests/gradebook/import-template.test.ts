@@ -82,7 +82,10 @@ test("含分项的外部工作簿忽略总评并保留分项成绩", () => {
       studentNo,
       scoreText,
     ]),
-    [[3, "00123", ""], [4, "124", ""]],
+    [
+      [3, "00123", ""],
+      [4, "124", ""],
+    ],
   );
   assert.deepEqual(
     importRows.map((row) => row.components?.[0]?.scoreText),
@@ -130,12 +133,14 @@ test("忽略总评公式错误和越界值，只读取分项成绩", () => {
       ]),
     ],
   });
-  assert.deepEqual(importRows.map((row) => row.scoreText), ["", "", ""]);
-  assert.deepEqual(importRows.map((row) => row.sourceError), [
-    undefined,
-    undefined,
-    undefined,
-  ]);
+  assert.deepEqual(
+    importRows.map((row) => row.scoreText),
+    ["", "", ""],
+  );
+  assert.deepEqual(
+    importRows.map((row) => row.sourceError),
+    [undefined, undefined, undefined],
+  );
 });
 
 test("总评列旁的五项汇总按考核类型读取，保留零分与公式文本数值", () => {

@@ -58,7 +58,15 @@ test("筛选选择项立即生效且服务端页面不直接绑定事件", async
   ]);
 
   assert.match(control, /form\?\.requestSubmit\(\)/u);
-  assert.match(assignments, /<AssignmentListFilters/u);
+  assert.match(assignments, /<AssignmentListBrowser/u);
+  const assignmentBrowser = await readFile(
+    new URL(
+      "../../components/assignments/assignment-list-browser.tsx",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  assert.match(assignmentBrowser, /<AssignmentListFilters/u);
   assert.deepEqual(
     [...assignmentFilters.matchAll(/<select[\s\S]*?\bname="([^"]+)"/gu)].map(
       (match) => match[1],
@@ -78,7 +86,7 @@ test("筛选选择项立即生效且服务端页面不直接绑定事件", async
   assert.match(assignmentFilters, /type="submit"/u);
   assert.match(assignmentFilters, /className="tt-search"/u);
   assert.match(assignmentFilters, /RotateCcw/u);
-  assert.match(assignmentFilters, /router\.replace/u);
+  assert.match(assignmentBrowser, /window\.history\.replaceState/u);
   assert.doesNotMatch(assignments, /xl:col-start-5/u);
   assert.match(notifications, /applyFilter\("status"/u);
   assert.match(notifications, /applyFilter\("type"/u);

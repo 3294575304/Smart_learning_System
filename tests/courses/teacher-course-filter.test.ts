@@ -180,8 +180,8 @@ test("课程列表渲染搜索框、状态与学期筛选以及结果摘要", ()
   assert.doesNotMatch(markup, /aria-live="polite"/u);
   assert.match(markup, /全部<em>3<\/em>/u);
   assert.match(markup, /role="tab"[^>]*>启用/u);
-  assert.match(markup, /role="tab"[^>]*>草稿/u);
-  assert.doesNotMatch(markup, /<option value="ARCHIVED">/u);
+  assert.match(markup, /role="tab"[^>]*>归档/u);
+  assert.doesNotMatch(markup, /role="tab"[^>]*>草稿/u);
   // 学期选项来自真实数据
   assert.match(markup, /<option value="2026-2027-1">2026-2027-1<\/option>/u);
   assert.match(markup, /aria-label="排序方式"/u);
@@ -227,14 +227,14 @@ test("带筛选参数的链接直接渲染筛选后的结果，便于刷新与�
       initialCourses: all,
       initialFilters: {
         keyword: "",
-        status: CourseStatus.DRAFT,
+        status: CourseStatus.ARCHIVED,
         term: "",
       },
     }),
   );
 
-  assert.match(byStatus, /（进阶）/u);
-  assert.doesNotMatch(byStatus, /数据结构/u);
+  assert.match(byStatus, /数据结构/u);
+  assert.doesNotMatch(byStatus, /（进阶）/u);
 });
 
 test("链接里的失效学期与状态条件被忽略，不会出现空列表死局", () => {

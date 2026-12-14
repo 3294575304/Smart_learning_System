@@ -49,6 +49,7 @@ export function presentCourseGradeComponents(value: unknown) {
       contribution:
         score !== null && included
           ? score
+              .ceil()
               .mul(weight)
               .div(includedWeight)
               .toFixed(2, Prisma.Decimal.ROUND_HALF_UP)
