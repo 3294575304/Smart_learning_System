@@ -1889,9 +1889,9 @@ export function GradebookWorkspace({
                       returnOriginMeta,
                     )}
                     onClick={() => setMoreMenuOpen(false)}
-                    className="block w-full px-3 py-2 text-left font-medium text-sky-700 hover:bg-sky-50/60"
+                    className="block w-full px-3 py-2 text-left text-slate-800 hover:bg-slate-50"
                   >
-                    生成教学质量报告 →
+                    生成教学质量报告
                   </Link>
                 ) : null}
 
@@ -1900,7 +1900,7 @@ export function GradebookWorkspace({
                 <Link
                   href={assessmentSchemeHref}
                   onClick={() => setMoreMenuOpen(false)}
-                  className="block w-full px-3 py-2 text-left text-slate-600 hover:bg-slate-50"
+                  className="block w-full px-3 py-2 text-left text-slate-800 hover:bg-slate-50"
                 >
                   考核方案与目标映射
                 </Link>

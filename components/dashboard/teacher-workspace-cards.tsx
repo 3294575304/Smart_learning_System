@@ -17,6 +17,7 @@ import {
 import Link from "next/link";
 import { TeacherAssignmentProgress } from "@/components/dashboard/teacher-assignment-progress";
 import { TeacherCardClassroomFilter } from "@/components/dashboard/teacher-card-classroom-filter";
+import { AnimatedNumber } from "@/components/ui/animated-number";
 import { withTeacherReturnOrigin } from "@/lib/teacher-return-origin";
 import { filterDashboardClassroomItems } from "@/services/dashboard/teacher-dashboard-view";
 import type { TeacherDashboardData } from "@/services/dashboard/teacher-dashboard";
@@ -39,25 +40,65 @@ export function TeacherWorkspaceCards({
   const router = useRouter();
   const [refreshing, refresh] = useTransition();
   useEffect(() => {
+    let stream: EventSource | undefined;
+    let timer: number | undefined;
+    let pending: number | undefined;
+    const sync = () => {
+      if (document.hidden || pending !== undefined) return;
+      // Coalesce focus, visibility and bursts of submissions.
+      pending = window.setTimeout(() => {
+        pending = undefined;
+        if (!document.hidden) refresh(() => router.refresh());
+      }, 150);
+    };
+    const pause = () => {
+      stream?.close();
+      stream = undefined;
+      window.clearInterval(timer);
+      timer = undefined;
+      window.clearTimeout(pending);
+      pending = undefined;
+    };
+    const connect = () => {
+      if (document.hidden) return;
+      if (timer === undefined) {
+        timer = window.setInterval(sync, 15000);
+        if (typeof EventSource !== "undefined") {
+          stream = new EventSource("/api/teacher/workspace/events");
+          stream.onmessage = sync;
+        }
+      }
+    };
+    const resume = () => {
+      connect();
+      sync();
+    };
+    const visibility = () => (document.hidden ? pause() : resume());
     const check = () => {
       try {
         if (!localStorage.getItem(TEACHER_WORKSPACE_DIRTY)) return;
         localStorage.removeItem(TEACHER_WORKSPACE_DIRTY);
-        refresh(() => router.refresh());
+        sync();
       } catch {
         /* Optional cross-page refresh marker. */
       }
     };
+    connect();
     check();
-    window.addEventListener("focus", check);
-    window.addEventListener("pageshow", check);
+    window.addEventListener("focus", resume);
+    window.addEventListener("pageshow", resume);
+    window.addEventListener("pagehide", pause);
+    document.addEventListener("visibilitychange", visibility);
     const onStorage = (event: StorageEvent) => {
       if (event.key === TEACHER_WORKSPACE_DIRTY && event.newValue) check();
     };
     window.addEventListener("storage", onStorage);
     return () => {
-      window.removeEventListener("focus", check);
-      window.removeEventListener("pageshow", check);
+      pause();
+      window.removeEventListener("focus", resume);
+      window.removeEventListener("pageshow", resume);
+      window.removeEventListener("pagehide", pause);
+      document.removeEventListener("visibilitychange", visibility);
       window.removeEventListener("storage", onStorage);
     };
   }, [router]);
@@ -379,7 +420,10 @@ export function TeacherWorkspaceCards({
                 {label}
               </span>
               <strong className="text-2xl font-semibold tracking-tight text-slate-800 tabular-nums">
-                {value}
+                <AnimatedNumber
+                  key={`${label}-${overviewClass || "all"}`}
+                  value={value}
+                />
               </strong>
             </Link>
           ))}

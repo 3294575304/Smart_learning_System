@@ -3,20 +3,23 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 
-/** Uses Next.js Link for soft SPA navigation while keeping a standard href anchor. */
+/** Use a document navigation when leaving a view that rewrites browser history. */
 export function TeacherBackLink({
   href,
   children,
   closePreviewTab = false,
+  reloadDocument = false,
 }: {
   href: string;
   children: string;
   closePreviewTab?: boolean;
+  reloadDocument?: boolean;
 }) {
+  const NavigationLink = reloadDocument ? "a" : Link;
   return (
-    <Link
+    <NavigationLink
       href={href}
-      className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 transition-colors hover:border-sky-200 hover:bg-sky-50/70 hover:text-sky-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+      className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 transition-colors hover:border-sky-200 hover:bg-sky-50/70 hover:text-sky-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 sm:min-h-9"
       onClick={(event) => {
         if (
           !event.ctrlKey &&
@@ -38,6 +41,6 @@ export function TeacherBackLink({
     >
       <ArrowLeft aria-hidden="true" className="size-4" />
       <span>{children}</span>
-    </Link>
+    </NavigationLink>
   );
 }

@@ -11,6 +11,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
 
+import { AnimatedNumber } from "@/components/ui/animated-number";
 import { withAnalyticsOrigin } from "@/lib/analytics-origin";
 import {
   evaluateSurveyGap,
@@ -654,7 +655,7 @@ export function CourseObjectiveWorkbench({
                         </td>
                       </tr>
                     ) : (
-                      analytics.classrooms.map((cls) => (
+                      analytics.classrooms.map((cls, rowIndex) => (
                         <tr
                           key={cls.id}
                           className="transition hover:bg-slate-50/50"
@@ -665,7 +666,7 @@ export function CourseObjectiveWorkbench({
                               ({cls.studentCount}人)
                             </span>
                           </td>
-                          {analytics.objectives.map((obj) => {
+                          {analytics.objectives.map((obj, colIndex) => {
                             const active = selectedObj.code === obj.code;
                             const val =
                               obj.byMode[metricMode].byClassroom[cls.id] ?? null;
@@ -706,7 +707,10 @@ export function CourseObjectiveWorkbench({
                                       "暂无证据"
                                     ) : (
                                       <>
-                                        {val.toFixed(2)}{" "}
+                                        <AnimatedNumber
+                                          decimals={2}
+                                          value={val}
+                                        />{" "}
                                         {!ok ? (
                                           <span className="text-xs font-semibold">
                                             (未达标)
@@ -721,20 +725,24 @@ export function CourseObjectiveWorkbench({
                                   </span>
                                   {showSurvey && sVal !== null ? (
                                     <span className="text-slate-500">
-                                      自评 {sVal.toFixed(2)}
+                                      自评{" "}
+                                      <AnimatedNumber
+                                        decimals={2}
+                                        value={sVal}
+                                      />
                                     </span>
                                   ) : null}
                                 </div>
                                 <div className="relative h-2 w-full rounded-full bg-slate-100">
                                   {val !== null ? (
                                     <div
+                                      key={`${cls.id}-${obj.code}-${metricMode}`}
                                       data-chart-motion="true"
                                       className={`h-full rounded-full ${barColor}`}
                                       style={{
                                         width: `${Math.min(100, Math.round(val * 100))}%`,
                                         transformOrigin: "left",
-                                        animation:
-                                          "chartGrowX 650ms cubic-bezier(0.22, 1, 0.36, 1) both",
+                                        animation: `chartGrowX 650ms cubic-bezier(0.22, 1, 0.36, 1) ${rowIndex * 45 + colIndex * 55}ms both`,
                                       }}
                                     />
                                   ) : null}
@@ -775,7 +783,11 @@ export function CourseObjectiveWorkbench({
                                       : "text-rose-700"
                                 }`}
                               >
-                                {allVal === null ? "暂无证据" : allVal.toFixed(2)}
+                                {allVal === null ? (
+                                  "暂无证据"
+                                ) : (
+                                  <AnimatedNumber decimals={2} value={allVal} />
+                                )}
                               </span>
                               {spread !== null ? (
                                 <span
@@ -785,7 +797,8 @@ export function CourseObjectiveWorkbench({
                                       : "text-slate-500"
                                   }`}
                                 >
-                                  极差 {spread.toFixed(2)}
+                                  极差{" "}
+                                  <AnimatedNumber decimals={2} value={spread} />
                                 </span>
                               ) : null}
                             </td>
@@ -936,11 +949,111 @@ export function CourseObjectiveWorkbench({
                       })() : null}
                     </div>
                     <ObjectiveTrendSvg
+                      key={`${selectedObj.code}-${metricMode}`}
                       points={activeTrend}
                       showSurvey={showSurvey}
                       surveyIndex={surveyValueOf(selectedObj)}
                       thresholdIndex={selectedObj.thresholdIndex}
                     />
+                    {(() => {
+                      const directVal = scopeValueOf(selectedObj);
+                      const sVal = surveyValueOf(selectedObj);
+                      const directPct =
+                        directVal !== null
+                          ? Math.min(100, Math.max(0, Math.round(directVal * 100)))
+                          : 0;
+                      const surveyPct =
+                        sVal !== null
+                          ? Math.min(100, Math.max(0, Math.round(sVal * 100)))
+                          : 0;
+                      const trendDelta =
+                        activeTrend.length >= 2
+                          ? activeTrend[activeTrend.length - 1]!.value -
+                            activeTrend[0]!.value
+                          : null;
+                      return (
+                        <div className="space-y-2.5 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 text-xs">
+                          <div className="flex items-center justify-between gap-2 font-semibold">
+                            <span className="text-slate-800">主客观达成水位对比</span>
+                            <span
+                              className={`tabular-nums ${
+                                directVal !== null &&
+                                directVal >= selectedObj.thresholdIndex
+                                  ? "text-emerald-700"
+                                  : "text-amber-700"
+                              }`}
+                            >
+                              {directVal !== null
+                                ? `定量 ${directVal.toFixed(2)} vs 阈值 ${selectedObj.thresholdIndex.toFixed(2)}`
+                                : `阈值 ${selectedObj.thresholdIndex.toFixed(2)}`}
+                            </span>
+                          </div>
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between text-[11px]">
+                              <span className="text-slate-600">客观成绩达成度</span>
+                              <span className="font-bold text-slate-900 tabular-nums">
+                                {directVal !== null ? (
+                                  <AnimatedNumber suffix="%" value={directPct} />
+                                ) : (
+                                  "待评估"
+                                )}
+                              </span>
+                            </div>
+                            <div className="h-2 overflow-hidden rounded-full bg-white">
+                              {directVal !== null ? (
+                                <div
+                                  key={`direct-${selectedObj.code}-${metricMode}`}
+                                  className="h-full rounded-full bg-sky-600"
+                                  style={{
+                                    width: `${directPct}%`,
+                                    transformOrigin: "left",
+                                    animation:
+                                      "chartGrowX 650ms cubic-bezier(0.22, 1, 0.36, 1) both",
+                                  }}
+                                />
+                              ) : null}
+                            </div>
+                          </div>
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between text-[11px]">
+                              <span className="text-slate-600">学生问卷自评</span>
+                              <span className="text-slate-500 tabular-nums">
+                                {sVal !== null ? (
+                                  <AnimatedNumber suffix="%" value={surveyPct} />
+                                ) : (
+                                  "暂无关联问卷"
+                                )}
+                              </span>
+                            </div>
+                            <div className="h-2 overflow-hidden rounded-full bg-white">
+                              {sVal !== null ? (
+                                <div
+                                  className="h-full rounded-full bg-emerald-500"
+                                  style={{
+                                    width: `${surveyPct}%`,
+                                    transformOrigin: "left",
+                                    animation:
+                                      "chartGrowX 650ms cubic-bezier(0.22, 1, 0.36, 1) 80ms both",
+                                  }}
+                                />
+                              ) : null}
+                            </div>
+                          </div>
+                          <div className="border-t border-dashed border-slate-200 pt-2 text-[11px] leading-relaxed text-slate-600">
+                            诊断：
+                            {trendDelta !== null
+                              ? `较期初${trendDelta >= 0 ? "提升" : "波动"} ${trendDelta >= 0 ? "+" : ""}${trendDelta.toFixed(2)}`
+                              : "过程样本积累中"}
+                            {activeDistribution && activeDistribution.warn > 0
+                              ? `，临界区 ${activeDistribution.warn} 人接近达标线，可重点巩固薄弱项。`
+                              : directVal !== null &&
+                                  directVal >= selectedObj.thresholdIndex
+                                ? "，整体已达大纲阈值。"
+                                : "，建议结合右侧分流名单定向辅导。"}
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   {activeDistribution ? (
@@ -994,25 +1107,37 @@ export function CourseObjectiveWorkbench({
                         <div className="rounded-lg border border-slate-200/80 bg-slate-50/70 px-1.5 py-1.5">
                           <div className="text-slate-500">未达标</div>
                           <div className="font-bold text-rose-700 tabular-nums">
-                            {activeDistribution.fail}人
+                            <AnimatedNumber
+                              suffix="人"
+                              value={activeDistribution.fail}
+                            />
                           </div>
                         </div>
                         <div className="rounded-lg border border-slate-200/80 bg-slate-50/70 px-1.5 py-1.5">
                           <div className="text-slate-500">临界</div>
                           <div className="font-bold text-amber-700 tabular-nums">
-                            {activeDistribution.warn}人
+                            <AnimatedNumber
+                              suffix="人"
+                              value={activeDistribution.warn}
+                            />
                           </div>
                         </div>
                         <div className="rounded-lg border border-slate-200/80 bg-slate-50/70 px-1.5 py-1.5">
                           <div className="text-slate-500">达标</div>
                           <div className="font-bold text-slate-900 tabular-nums">
-                            {activeDistribution.pass}人
+                            <AnimatedNumber
+                              suffix="人"
+                              value={activeDistribution.pass}
+                            />
                           </div>
                         </div>
                         <div className="rounded-lg border border-slate-200/80 bg-slate-50/70 px-1.5 py-1.5">
                           <div className="text-slate-500">优秀</div>
                           <div className="font-bold text-emerald-700 tabular-nums">
-                            {activeDistribution.excellent}人
+                            <AnimatedNumber
+                              suffix="人"
+                              value={activeDistribution.excellent}
+                            />
                           </div>
                         </div>
                       </div>
@@ -1040,8 +1165,8 @@ export function CourseObjectiveWorkbench({
                           暂无考核方案分项支撑配置，请先在课程建设中完善考核方案映射。
                         </p>
                       ) : (
-                        <div className="space-y-2 text-xs">
-                          {selectedObj.assessments.map((item) => (
+                        <div className="max-h-[240px] space-y-2 overflow-y-auto pr-1 text-xs">
+                          {selectedObj.assessments.map((item, idx) => (
                             <div
                               key={item.id}
                               className="space-y-1.5 rounded-lg border border-slate-200/80 bg-slate-50/60 p-2.5"
@@ -1071,6 +1196,7 @@ export function CourseObjectiveWorkbench({
                               <div className="h-1.5 overflow-hidden rounded-full bg-white">
                                 {item.averageScore !== null ? (
                                   <div
+                                    data-chart-motion="true"
                                     className={`h-full ${
                                       item.belowThreshold
                                         ? "bg-rose-500"
@@ -1078,6 +1204,8 @@ export function CourseObjectiveWorkbench({
                                     }`}
                                     style={{
                                       width: `${Math.min(100, Math.max(0, item.averageScore))}%`,
+                                      transformOrigin: "left",
+                                      animation: `chartGrowX 650ms cubic-bezier(0.22, 1, 0.36, 1) ${idx * 60}ms both`,
                                     }}
                                   />
                                 ) : null}
@@ -1089,11 +1217,13 @@ export function CourseObjectiveWorkbench({
                     </div>
 
                     <div className="space-y-2 border-t border-slate-100 pt-3">
-                      <div className="flex items-center justify-between text-xs">
+                      <div className="flex items-center justify-between gap-2 text-xs">
                         <h4 className="text-sm font-bold text-slate-900">
-                          关联薄弱知识点与错题分布
+                          关联薄弱知识点
                         </h4>
-                        <span className="text-slate-500">按掌握度升序</span>
+                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                          共 {selectedObj.weakConcepts.length} 项 · 按掌握度升序
+                        </span>
                       </div>
                       {selectedObj.weakConcepts.length === 0 ? (
                         <p className="rounded-lg border border-dashed border-slate-200 bg-slate-50/70 px-3 py-3 text-xs text-slate-500">
@@ -1108,7 +1238,7 @@ export function CourseObjectiveWorkbench({
                           </Link>
                         </p>
                       ) : (
-                        <div className="space-y-2 text-xs">
+                        <div className="max-h-[168px] space-y-2 overflow-y-auto pr-1 text-xs">
                           {selectedObj.weakConcepts.map((kp) => (
                             <div
                               key={kp.conceptId}
@@ -1254,7 +1384,13 @@ export function CourseObjectiveWorkbench({
                     </div>
 
                     {/* 学生列表 */}
-                    <div className="max-h-[240px] space-y-2 overflow-y-auto pr-0.5 text-xs">
+                    <div
+                      className={`space-y-2 overflow-y-auto pr-0.5 text-xs ${
+                        causeFilter === "all"
+                          ? "max-h-[380px]"
+                          : "max-h-[320px]"
+                      }`}
+                    >
                       {filteredUnmetStudents.length === 0 ? (
                         <div className="rounded-lg border border-dashed border-slate-200 px-3 py-6 text-center text-slate-500">
                           {scopedUnmetStudents.length === 0
@@ -1315,44 +1451,29 @@ export function CourseObjectiveWorkbench({
                     </div>
                   </div>
 
-                  {/* 差异化闭环动作 */}
-                  <div className="border-t border-slate-100 pt-3">
-                    {causeFilter === "effort" ? (
-                      <Link
-                        className="inline-flex w-full items-center justify-center rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-950 transition hover:bg-amber-100"
-                        href={withOrigin(studentAssignmentsHref)}
-                      >
-                        按学生核对缺交与提交明细（{effortCount} 人）→
-                      </Link>
-                    ) : causeFilter === "cognitive" ? (
-                      <Link
-                        className="inline-flex w-full items-center justify-center rounded-lg border border-sky-300 bg-sky-50 px-3.5 py-2 text-xs font-semibold text-sky-900 transition hover:bg-sky-100"
-                        href={buildAiQuestionsHref(
-                          selectedObj.code,
-                          selectedObj.weakConcepts.map((kp) => kp.conceptId),
-                        )}
-                      >
-                        针对「理解困难型」({cognitiveCount} 人) 推送 AI 巩固题 →
-                      </Link>
-                    ) : (
-                      <div className="grid grid-cols-2 gap-2 text-xs">
-                        <button
-                          className="rounded-lg border border-sky-200 bg-sky-50/70 px-2.5 py-2 font-semibold text-sky-800 transition hover:bg-sky-100"
-                          onClick={() => setCauseFilter("cognitive")}
-                          type="button"
+                  {/* 差异化闭环动作（仅在选中具体归因维度时展示，避免与顶部筛选胶囊重复） */}
+                  {causeFilter !== "all" ? (
+                    <div className="border-t border-slate-100 pt-3">
+                      {causeFilter === "effort" ? (
+                        <Link
+                          className="inline-flex w-full items-center justify-center rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-950 transition hover:bg-amber-100"
+                          href={withOrigin(studentAssignmentsHref)}
                         >
-                          筛查理解困难 ({cognitiveCount}人)
-                        </button>
-                        <button
-                          className="rounded-lg border border-amber-200 bg-amber-50/70 px-2.5 py-2 font-semibold text-amber-900 transition hover:bg-amber-100"
-                          onClick={() => setCauseFilter("effort")}
-                          type="button"
+                          按学生核对缺交与提交明细（{effortCount} 人）→
+                        </Link>
+                      ) : (
+                        <Link
+                          className="inline-flex w-full items-center justify-center rounded-lg border border-sky-300 bg-sky-50 px-3.5 py-2 text-xs font-semibold text-sky-900 transition hover:bg-sky-100"
+                          href={buildAiQuestionsHref(
+                            selectedObj.code,
+                            selectedObj.weakConcepts.map((kp) => kp.conceptId),
+                          )}
                         >
-                          筛查投入不足 ({effortCount}人)
-                        </button>
-                      </div>
-                    )}
-                  </div>
+                          针对「理解困难型」({cognitiveCount} 人) 推送 AI 巩固题 →
+                        </Link>
+                      )}
+                    </div>
+                  ) : null}
                 </div>
               </div>
             </section>

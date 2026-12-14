@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { TeacherCardClassroomFilter } from "@/components/dashboard/teacher-card-classroom-filter";
+import { AnimatedNumber } from "@/components/ui/animated-number";
 import { filterDashboardClassroomItems } from "@/services/dashboard/teacher-dashboard-view";
 import Link from "next/link";
 import type { TeacherDashboardData } from "@/services/dashboard/teacher-dashboard";
@@ -143,11 +144,19 @@ export function TeacherClassMastery({ workspace }: { workspace: Workspace }) {
                           className={`min-w-28 rounded-xl px-3 py-2 ${tone(chapter.score)}`}
                         >
                           <span className="block font-semibold tabular-nums">
-                            {chapter.score === null
-                              ? chapter.evidenceCount
-                                ? "证据不足"
-                                : "未评估"
-                              : `${chapter.score}%`}
+                            {chapter.score === null ? (
+                              chapter.evidenceCount ? (
+                                "证据不足"
+                              ) : (
+                                "未评估"
+                              )
+                            ) : (
+                              <AnimatedNumber
+                                key={`${classroomId || "all"}-${classroom.classroomId}-${chapter.chapterId}`}
+                                suffix="%"
+                                value={chapter.score}
+                              />
+                            )}
                           </span>
                           <span className="mt-1 block text-[11px]">
                             稳定覆盖 {chapter.stableCount}/{chapter.totalCount}{" "}

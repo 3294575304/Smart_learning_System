@@ -59,6 +59,7 @@ import {
 } from "@/services/assignments/errors";
 import { gradeAnswer, savedAnswerInput } from "@/services/assignments/grading";
 import { runAssignmentSerializable } from "@/services/assignments/transactions";
+import { notifyWorkspace } from "@/services/dashboard/workspace-events";
 import {
   assertActiveMembership,
   assertAssignmentIsVisible,
@@ -2022,7 +2023,7 @@ export async function submitStudentAssignment(
   mode: "STUDENT" | "EXAM_AUTO" | "EXAM_EXIT" = "STUDENT",
   exitAnswers?: AutosaveAnswersData,
 ): Promise<SubmissionResultView> {
-  await runAssignmentSerializable(
+  const teacherId = await runAssignmentSerializable(
     async (transaction) => {
       const submission = await transaction.submission.findFirst({
         where: { id: submissionId, studentId, assignment: { deletedAt: null } },
@@ -2238,10 +2239,12 @@ export async function submitStudentAssignment(
         transaction,
         answerIds,
       );
+      return submission.assignment.teacherId;
     },
     "提交状态已发生变化，请刷新后重试",
     30_000,
   );
+  if (teacherId) notifyWorkspace(teacherId);
   return getStudentSubmissionResult(studentId, submissionId);
 }
 

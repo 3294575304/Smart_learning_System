@@ -116,8 +116,11 @@ export default async function QuestionsPage({
               <Plus className="h-4 w-4" />
               创建题目
             </Link>
-            <TeacherBackLink href={returnOrigin?.href ?? "/teacher"}>
-              {returnOrigin?.label ?? "返回工作台"}
+            <TeacherBackLink
+              href={returnOrigin?.href ?? "/teacher/questions?view=workbench"}
+              reloadDocument={!returnOrigin}
+            >
+              {returnOrigin?.label ?? "返回题库工作台"}
             </TeacherBackLink>
           </div>
         }

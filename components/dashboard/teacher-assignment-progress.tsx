@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { AnimatedNumber } from "@/components/ui/animated-number";
 import { TeacherCardClassroomFilter } from "./teacher-card-classroom-filter";
 import {
   summarizeAssignmentRates,
@@ -53,7 +54,11 @@ function ClassRateBars({
             className="text-lg font-semibold tabular-nums"
             style={{ color }}
           >
-            {percent(completion ? totals.completionRate : totals.accuracyRate)}
+            <AnimatedNumber
+              fallback="暂无数据"
+              suffix="%"
+              value={completion ? totals.completionRate : totals.accuracyRate}
+            />
           </strong>
         )}
       </figcaption>
@@ -291,8 +296,18 @@ export function TeacherAssignmentProgress({
         </div>
       ) : (
         <div className="mt-3 grid min-h-0 min-w-0 flex-1 gap-3 sm:grid-cols-2">
-          <ClassRateBars rows={rows} kind="completion" ring={ring} />
-          <ClassRateBars rows={rows} kind="accuracy" ring={ring} />
+          <ClassRateBars
+            key={`${classroomId || "all"}-completion`}
+            rows={rows}
+            kind="completion"
+            ring={ring}
+          />
+          <ClassRateBars
+            key={`${classroomId || "all"}-accuracy`}
+            rows={rows}
+            kind="accuracy"
+            ring={ring}
+          />
         </div>
       )}
       <p className="mt-2 text-[11px] leading-5 text-slate-500">

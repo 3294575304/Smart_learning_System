@@ -4,6 +4,7 @@ import Link from "next/link";
 import { CourseChapterMastery } from "@/components/courses/course-chapter-mastery";
 import { CourseAttentionConcepts } from "@/components/courses/course-attention-concepts";
 import { AnalyticsCourse } from "@/components/courses/analytics-data";
+import { AnimatedNumber } from "@/components/ui/animated-number";
 import type { TeacherResultOverviewItem } from "@/services/assignment-results/types";
 import type { TeacherCourseAnalytics } from "@/services/course-analytics/service";
 import { withAnalyticsOrigin } from "@/lib/analytics-origin";
@@ -78,13 +79,10 @@ function formatChartScore(value: number) {
   return Number.isInteger(value) ? String(value) : value.toFixed(1);
 }
 
-function wrapAssignmentTitle(value: string, lineLength = 10) {
+function truncateAssignmentTitle(value: string, maxLength = 6) {
   const characters = Array.from(value);
-  const lines: string[] = [];
-  for (let index = 0; index < characters.length; index += lineLength) {
-    lines.push(characters.slice(index, index + lineLength).join(""));
-  }
-  return lines;
+  if (characters.length <= maxLength) return value;
+  return `${characters.slice(0, maxLength).join("")}…`;
 }
 
 export function AssignmentScoreTrendChart({
@@ -96,18 +94,14 @@ export function AssignmentScoreTrendChart({
   const left = 88;
   const right = 88;
   const top = 26;
-  const bottom = 242;
+  const bottom = 230;
   const chartMaximum = 100;
   const plotWidth = width - left - right;
   const plotHeight = bottom - top;
-  const maxTitleLines = Math.max(
-    1,
-    ...points.map((point) => wrapAssignmentTitle(point.title).length),
-  );
-  const height = bottom + 43 + maxTitleLines * 12;
+  const height = bottom + 56;
   const chartPoints = points.map((point, index) => ({
     ...point,
-    titleLines: wrapAssignmentTitle(point.title),
+    shortTitle: truncateAssignmentTitle(point.title),
     description: `${point.title}：百分制平均分 ${formatChartScore(point.averageScore)} 分，最终评分 ${point.finalizedStudentCount}/${point.eligibleStudentCount} 名有效学生`,
     x:
       points.length === 1
@@ -162,24 +156,37 @@ export function AssignmentScoreTrendChart({
         })}
         {chartPoints.length > 1 ? (
           <path
+            data-chart-motion="true"
             d={linePath}
             fill="none"
+            pathLength={1}
             stroke="#0284c7"
+            strokeDasharray={1}
             strokeLinecap="round"
             strokeLinejoin="round"
             strokeWidth="3"
+            style={{
+              animation:
+                "chartLineDraw 900ms cubic-bezier(0.22, 1, 0.36, 1) both",
+            }}
           />
         ) : null}
-        {chartPoints.map((point) => (
+        {chartPoints.map((point, index) => (
           <g key={point.assignmentId}>
             <title>{point.description}</title>
             <circle
+              data-chart-motion="true"
               cx={point.x}
               cy={point.y}
               fill="white"
               r="4"
               stroke="#0284c7"
               strokeWidth="2"
+              style={{
+                transformOrigin: "center",
+                transformBox: "fill-box",
+                animation: `chartDotPop 350ms cubic-bezier(0.22, 1, 0.36, 1) ${180 + index * 90}ms both`,
+              }}
             />
             <text
               fill="#64748b"
@@ -195,17 +202,10 @@ export function AssignmentScoreTrendChart({
               fill="#475569"
               fontSize="11"
               textAnchor="middle"
+              x={point.x}
               y={bottom + 38}
             >
-              {point.titleLines.map((line, lineIndex) => (
-                <tspan
-                  dy={lineIndex === 0 ? 0 : 12}
-                  key={`${point.assignmentId}-${lineIndex}`}
-                  x={point.x}
-                >
-                  {line}
-                </tspan>
-              ))}
+              {point.shortTitle}
             </text>
           </g>
         ))}
@@ -222,16 +222,21 @@ function ScoreDistribution({
   return (
     <section
       aria-labelledby="student-score-distribution-heading"
-      className="mt-auto border-t border-slate-100 pt-4"
+      className="flex flex-1 flex-col"
     >
-      <h3
-        className="text-sm font-semibold text-slate-900"
-        id="student-score-distribution-heading"
-      >
-        学生分数段分布
-      </h3>
-      <p className="mt-2 text-xs leading-5 text-slate-500">
-        按每名学生已评分作业与考试的平均得分率归档；未评分学生单列，占比以全部有效学生为准。
+      <div className="flex items-center justify-between gap-2">
+        <h3
+          className="text-base font-semibold text-slate-900"
+          id="student-score-distribution-heading"
+        >
+          学生分数段分布
+        </h3>
+        <span className="text-xs text-slate-500 tabular-nums">
+          {statistics.studentCount} 名有效学生
+        </span>
+      </div>
+      <p className="mt-1 text-xs leading-5 text-slate-500">
+        按每名学生已评分作业与考试的平均得分率归档，未评分单列。
       </p>
       {statistics.studentCount === 0 ? (
         <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
@@ -244,7 +249,7 @@ function ScoreDistribution({
         </p>
       ) : (
         <div className="mt-4 space-y-3">
-          {statistics.scoreDistribution.map((band) => (
+          {statistics.scoreDistribution.map((band, index) => (
             <div
               aria-label={`${band.label}：${band.count} 人，占比 ${displayRate(band.ratio)}`}
               className="grid grid-cols-[4.5rem_minmax(0,1fr)_4.5rem_4.25rem] items-center gap-3 text-sm"
@@ -254,8 +259,13 @@ function ScoreDistribution({
               <span className="font-medium text-slate-700">{band.label}</span>
               <span className="h-2.5 overflow-hidden rounded-full bg-slate-100">
                 <span
+                  data-chart-motion="true"
                   className="block h-full rounded-full bg-sky-500 transition-[width]"
-                  style={{ width: `${band.ratio ?? 0}%` }}
+                  style={{
+                    width: `${band.ratio ?? 0}%`,
+                    transformOrigin: "left",
+                    animation: `chartGrowX 650ms cubic-bezier(0.22, 1, 0.36, 1) ${index * 60}ms both`,
+                  }}
                 />
               </span>
               <span className="text-right text-slate-700 tabular-nums">
@@ -281,13 +291,11 @@ function RecentAssignmentsPanel({
   assignments,
   gradebookExams,
   allAssignmentsHref,
-  statistics,
   withOrigin,
 }: {
   assignments: TeacherResultOverviewItem[];
   gradebookExams: TeacherCourseAnalytics["recentGradebookExams"];
   allAssignmentsHref: string;
-  statistics: TeacherCourseAnalytics["assignmentStatistics"];
   withOrigin: (href: string) => string;
 }) {
   return (
@@ -399,13 +407,27 @@ function RecentAssignmentsPanel({
             })}
             {gradebookExams.map((exam) => (
               <Link
-                className="block px-2 py-3 text-sm hover:bg-sky-50/50"
+                className="block px-2 py-2.5 hover:bg-sky-50/50"
                 href={withOrigin(
                   `/teacher/courses/${exam.courseId}/gradebook/${exam.gradebookId}`,
                 )}
                 key={exam.id}
               >
-                {examTypeLabel(exam.type)} · {exam.title} · 台账已发布
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className="min-w-0 flex-1 truncate text-[13px] leading-5 font-medium text-slate-900">
+                    {examTypeLabel(exam.type)} · {exam.title}
+                  </span>
+                  <span className="shrink-0 rounded-full bg-sky-50 px-1.5 py-0.5 text-[10px] leading-4 font-medium text-sky-700">
+                    外部导入 · 台账已发布
+                  </span>
+                  <ArrowRight
+                    aria-hidden="true"
+                    className="size-3.5 shrink-0 text-slate-400"
+                  />
+                </span>
+                <span className="mt-0.5 block truncate text-xs leading-4 text-slate-500">
+                  已计入课程统计 · 点击核对成绩台账
+                </span>
               </Link>
             ))}
           </>
@@ -415,7 +437,6 @@ function RecentAssignmentsPanel({
           </p>
         )}
       </div>
-      <ScoreDistribution statistics={statistics} />
     </section>
   );
 }
@@ -521,8 +542,11 @@ export function TeacherCourseAnalyticsView({
           />
         </section>
 
-        <div className="flex min-w-0 flex-col justify-between gap-6">
+        <div className="flex min-w-0 flex-col gap-6">
           <CourseAttentionConcepts concepts={data.attentionConcepts} />
+          <div className="flex flex-1 flex-col rounded-2xl border border-sky-100 bg-white p-5 shadow-sm shadow-slate-100 sm:p-6">
+            <ScoreDistribution statistics={statistics} />
+          </div>
         </div>
       </div>
 
@@ -564,7 +588,11 @@ export function TeacherCourseAnalyticsView({
                   <article className="rounded-xl bg-sky-50/70 p-4 sm:p-5">
                     <p className="text-sm text-slate-500">在线任务提交率</p>
                     <p className="mt-2 text-3xl font-semibold tracking-tight text-slate-900">
-                      {displayRate(statistics.completionRate)}
+                      <AnimatedNumber
+                        decimals={1}
+                        suffix="%"
+                        value={statistics.completionRate}
+                      />
                     </p>
                     <p className="mt-2 text-sm text-slate-600">
                       已完成 {statistics.completedSubmissionCount} /{" "}
@@ -580,7 +608,11 @@ export function TeacherCourseAnalyticsView({
                   <article className="rounded-xl bg-emerald-50/70 p-4 sm:p-5">
                     <p className="text-sm text-slate-500">作业与考试得分率</p>
                     <p className="mt-2 text-3xl font-semibold tracking-tight text-slate-900">
-                      {displayRate(statistics.scoreRate)}
+                      <AnimatedNumber
+                        decimals={1}
+                        suffix="%"
+                        value={statistics.scoreRate}
+                      />
                     </p>
                     <p className="mt-2 text-sm text-slate-600">
                       最终评分 {statistics.finalizedSubmissionCount} 项 ·{" "}
@@ -644,7 +676,6 @@ export function TeacherCourseAnalyticsView({
             allAssignmentsHref={`/teacher/assignments?${assignmentParams.toString()}`}
             assignments={recentAssignments}
             gradebookExams={data.recentGradebookExams}
-            statistics={statistics}
             withOrigin={withOrigin}
           />
         </div>
