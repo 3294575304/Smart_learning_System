@@ -69,9 +69,12 @@ export function TrendChart({
             <span className="mb-2 text-xs font-medium">{point.value}%</span>
             <div className="bg-muted flex h-32 w-10 items-end rounded-md px-1 sm:w-12">
               <div
+                data-chart-motion="true"
                 className="bg-brand w-full rounded-sm transition-[height]"
                 style={{
                   height: `${Math.max(0, Math.min(100, point.value))}%`,
+                  transformOrigin: "bottom",
+                  animation: `chartGrowY 650ms cubic-bezier(0.22, 1, 0.36, 1) ${index * 60}ms both`,
                 }}
                 title={point.detail ?? `${point.label}：${point.value}%`}
               />

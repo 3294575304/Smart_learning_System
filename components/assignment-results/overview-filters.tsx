@@ -92,6 +92,12 @@ export function TeacherResultsFilters({
 
   const courseSelectEmpty = courses.length === 0 && !query.courseId;
   const classroomSelectEmpty = options.length === 0 && !query.classroomId;
+  const hasHistoryClassrooms = classrooms.some(
+    (classroom) =>
+      (!query.courseId || classroom.courseId === query.courseId) &&
+      reportingClassroomMatches(classroom, "HISTORY"),
+  );
+  const showSectionFilter = hasHistoryClassrooms || query.section === "HISTORY";
   const control = "max-w-full sm:max-w-64";
 
   return (
@@ -129,27 +135,29 @@ export function TeacherResultsFilters({
             ))}
           </select>
         </label>
-        <label className="max-w-full min-w-0">
-          <span className="sr-only">教学范围</span>
-          <select
-            className={control}
-            disabled={pending}
-            name="section"
-            onChange={(event) => {
-              const value = event.target.value;
-              const nextSection =
-                value === "CURRENT" || value === "HISTORY" ? value : "ALL";
-              navigate({ ...query, section: nextSection });
-            }}
-            value={query.section}
-          >
-            {(["ALL", "CURRENT", "HISTORY"] as const).map((section) => (
-              <option key={section} value={section}>
-                {REPORTING_SECTION_LABELS[section]}
-              </option>
-            ))}
-          </select>
-        </label>
+        {showSectionFilter ? (
+          <label className="max-w-full min-w-0">
+            <span className="sr-only">教学范围</span>
+            <select
+              className={control}
+              disabled={pending}
+              name="section"
+              onChange={(event) => {
+                const value = event.target.value;
+                const nextSection =
+                  value === "CURRENT" || value === "HISTORY" ? value : "ALL";
+                navigate({ ...query, section: nextSection });
+              }}
+              value={query.section}
+            >
+              {(["ALL", "CURRENT", "HISTORY"] as const).map((section) => (
+                <option key={section} value={section}>
+                  {REPORTING_SECTION_LABELS[section]}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
         <label className="max-w-full min-w-0">
           <span className="sr-only">班级</span>
           <select

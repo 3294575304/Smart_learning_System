@@ -174,6 +174,7 @@ function ObjectiveTrendSvg({
       </text>
       {plotted.length > 1 ? (
         <path
+          data-chart-motion="true"
           d={plotted
             .map(
               (p, i) =>
@@ -181,22 +182,33 @@ function ObjectiveTrendSvg({
             )
             .join(" ")}
           fill="none"
+          pathLength={1}
           stroke="#0284c7"
+          strokeDasharray={1}
           strokeLinecap="round"
           strokeLinejoin="round"
           strokeWidth="2.4"
+          style={{
+            animation: "chartLineDraw 900ms cubic-bezier(0.22, 1, 0.36, 1) both",
+          }}
         />
       ) : null}
-      {plotted.map((p) => (
+      {plotted.map((p, index) => (
         <g key={p.assignmentId}>
           <title>
             {`${p.title}：平均得分率 ${p.value.toFixed(2)}（参评 ${p.participantCount} 人）`}
           </title>
           <circle
+            data-chart-motion="true"
             cx={p.x}
             cy={p.y}
             fill={p.value < thresholdIndex ? "#e11d48" : "#0284c7"}
             r="4"
+            style={{
+              transformOrigin: "center",
+              transformBox: "fill-box",
+              animation: `chartDotPop 350ms cubic-bezier(0.22, 1, 0.36, 1) ${180 + index * 90}ms both`,
+            }}
           />
           <text
             fill="#0f172a"
@@ -716,9 +728,13 @@ export function CourseObjectiveWorkbench({
                                 <div className="relative h-2 w-full rounded-full bg-slate-100">
                                   {val !== null ? (
                                     <div
+                                      data-chart-motion="true"
                                       className={`h-full rounded-full ${barColor}`}
                                       style={{
                                         width: `${Math.min(100, Math.round(val * 100))}%`,
+                                        transformOrigin: "left",
+                                        animation:
+                                          "chartGrowX 650ms cubic-bezier(0.22, 1, 0.36, 1) both",
                                       }}
                                     />
                                   ) : null}

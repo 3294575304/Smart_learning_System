@@ -80,6 +80,7 @@ function ClassRateBars({
             />
             {rate !== null && rate > 0 ? (
               <circle
+                data-chart-motion="true"
                 cx="90"
                 cy="90"
                 r="66"
@@ -89,6 +90,10 @@ function ClassRateBars({
                 pathLength="100"
                 strokeDasharray={`${Math.min(100, Math.max(0, rate))} 100`}
                 transform="rotate(-90 90 90)"
+                style={{
+                  animation:
+                    "chartRingDraw 720ms cubic-bezier(0.22, 1, 0.36, 1) both",
+                }}
               />
             ) : null}
             <text
@@ -180,6 +185,7 @@ function ClassRateBars({
                   <title>{`${row.classroomName}，${row.assignmentCount}份作业，${title}：${percent(value)}`}</title>
                   {value !== null && (
                     <rect
+                      data-chart-motion="true"
                       x={center - barWidth / 2}
                       y={y(value)}
                       width={barWidth}
@@ -187,6 +193,11 @@ function ClassRateBars({
                       rx="4"
                       fill={color}
                       opacity="0.88"
+                      style={{
+                        transformOrigin: "bottom",
+                        transformBox: "fill-box",
+                        animation: `chartGrowY 650ms cubic-bezier(0.22, 1, 0.36, 1) ${index * 65}ms both`,
+                      }}
                     />
                   )}
                   <text

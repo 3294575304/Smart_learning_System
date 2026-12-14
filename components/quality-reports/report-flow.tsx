@@ -96,7 +96,7 @@ export function ReportSteps({
 export function GradeBars({ scores }: { scores: number[] }) {
   return (
     <div className="space-y-3">
-      {gradeDistribution(scores).map(({ label, count, ratio }) => (
+      {gradeDistribution(scores).map(({ label, count, ratio }, index) => (
         <div
           key={label}
           className="flex items-center gap-2 text-xs tabular-nums"
@@ -104,11 +104,16 @@ export function GradeBars({ scores }: { scores: number[] }) {
           <span className="w-20">{label} 分</span>
           <span className="h-2 flex-1 overflow-hidden rounded bg-slate-100">
             <span
+              data-chart-motion="true"
               className={
                 "block h-full rounded transition-all " +
                 (label === "<60" ? "bg-amber-500" : "bg-sky-600")
               }
-              style={{ width: ratio * 100 + "%" }}
+              style={{
+                width: ratio * 100 + "%",
+                transformOrigin: "left",
+                animation: `chartGrowX 650ms cubic-bezier(0.22, 1, 0.36, 1) ${index * 65}ms both`,
+              }}
             />
           </span>
           <strong className="w-12 text-right">{count} 人</strong>
