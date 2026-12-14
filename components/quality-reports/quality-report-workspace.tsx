@@ -1120,11 +1120,15 @@ export function QualityReportWorkspace({
                     boundGradebook &&
                     activeBookHasGrades
                   ) {
-                    setGradeReviewed(true);
-                    setReviewedPublicationId(
-                      boundGradebook.currentPublication?.id ?? null,
-                    );
-                    setStep(2);
+                    if (gradeReviewed) {
+                      setReviewedPublicationId(
+                        boundGradebook.currentPublication?.id ?? null,
+                      );
+                      setStep(2);
+                    } else {
+                      setModalShowAnomalies(false);
+                      setStep1ConfirmOpen(true);
+                    }
                   } else if (nextStep === 3 && pendingGenerationId) {
                     setStep(3);
                   }
@@ -1451,9 +1455,7 @@ export function QualityReportWorkspace({
 
                         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3.5">
                           <span className="text-xs text-slate-500">
-                            {gradeReviewed
-                              ? "本班数据已核对确认，可直接进入第 2 步配置模板与问卷。"
-                              : "点击右侧按钮后将弹窗确认本班成绩与目标达成度快照。"}
+                            点击右侧按钮后将弹窗核对本班成绩与目标达成度快照（已发布与草稿台账均需核对确认）。
                           </span>
 
                           <button
@@ -1461,15 +1463,8 @@ export function QualityReportWorkspace({
                             disabled={busy}
                             onClick={() => {
                               setError(null);
-                              if (gradeReviewed) {
-                                setReviewedPublicationId(
-                                  boundGradebook.currentPublication?.id ?? null,
-                                );
-                                setStep(2);
-                              } else {
-                                setModalShowAnomalies(false);
-                                setStep1ConfirmOpen(true);
-                              }
+                              setModalShowAnomalies(false);
+                              setStep1ConfirmOpen(true);
                             }}
                             className="rounded-lg bg-[#0369a1] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#075985] disabled:opacity-45"
                           >

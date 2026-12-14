@@ -1,5 +1,5 @@
 import { Role } from "@prisma/client";
-import { ArrowLeft, FileUp, Plus, Sparkles } from "lucide-react";
+import { FileUp, Plus, Sparkles } from "lucide-react";
 import Link from "next/link";
 
 import { PageHeader } from "@/components/dashboard/page-header";
@@ -116,25 +116,14 @@ export default async function QuestionsPage({
               <Plus className="h-4 w-4" />
               创建题目
             </Link>
-            {returnOrigin ? (
-              <TeacherBackLink href={returnOrigin.href}>
-                {returnOrigin.label}
-              </TeacherBackLink>
-            ) : null}
+            <TeacherBackLink href={returnOrigin?.href ?? "/teacher"}>
+              {returnOrigin?.label ?? "返回工作台"}
+            </TeacherBackLink>
           </div>
         }
         description="教师共同维护的课程题库。可按课程、题型、课程目标、知识点和状态筛选，也可搜索标签。"
         title="创建 / 编辑题目"
       />
-      <div>
-        <Link
-          className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-          href="/teacher/questions"
-        >
-          <ArrowLeft aria-hidden="true" className="size-4" />
-          返回题库工作台
-        </Link>
-      </div>
       <QuestionBankBrowser
         initialResult={questions}
         initialQuery={query}
