@@ -18,6 +18,7 @@ import { AssignmentCategoryBadge } from "@/components/assignments/category-badge
 import { DraftManagementMenu } from "@/components/assignments/draft-management-menu";
 import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
 import { ClickableCard } from "@/components/ui/clickable-card";
+import { AnimatedNumber } from "@/components/ui/animated-number";
 import { assignmentDraftAction } from "@/services/assignments/draft-action";
 import {
   ASSIGNMENT_FILTER_LABELS,
@@ -219,16 +220,23 @@ export function AssignmentListCard({
                     <div className="mb-1 flex items-center justify-between text-[11.5px] tabular-nums">
                       <span className="text-slate-500">提交进度</span>
                       <strong className="font-semibold text-slate-900">
-                        {metrics.submittedCount}/{metrics.expectedCount} ({rate}
-                        %)
+                        <AnimatedNumber value={metrics.submittedCount} />/
+                        {metrics.expectedCount} (
+                        <AnimatedNumber suffix="%" value={rate} />)
                       </strong>
                     </div>
                     <div className="h-1.5 overflow-hidden rounded-full bg-slate-200">
                       <div
+                        data-chart-motion="true"
                         className={`h-full rounded-full transition-all duration-300 ${
-                          rate >= 90 ? "bg-emerald-500" : "bg-slate-900"
+                          rate >= 90 ? "bg-emerald-500" : "bg-[#0369a1]"
                         }`}
-                        style={{ width: `${rate}%` }}
+                        style={{
+                          width: `${rate}%`,
+                          transformOrigin: "left",
+                          animation:
+                            "chartGrowX 650ms cubic-bezier(0.22, 1, 0.36, 1) both",
+                        }}
                       />
                     </div>
                   </div>
