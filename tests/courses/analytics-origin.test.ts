@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { resolveTeacherReturnOrigin } from "@/lib/teacher-return-origin";
 import test from "node:test";
 
 import {
@@ -92,7 +93,7 @@ test("课程画像页按来源切换左上角返回入口", async () => {
     ),
   ]);
   assert.match(page, /isAnalyticsOrigin\(fromQuery\)/u);
-  assert.match(page, /analyticsBackHref \?\?\s*returnOrigin\?\.href/u);
+  assert.match(page, /returnOrigin\?\.href \?\?\s*analyticsBackHref/u);
   assert.match(page, /返回学情分析/u);
   assert.match(page, /返回课程/u);
   // 翻页与班级筛选均保留来源标记，不丢失返回入口。
@@ -126,4 +127,22 @@ test("学情分析里的课程子页面按钮都打上来源标记", async () =>
     );
   }
   assert.match(view, /withOrigin\(data\.evaluationNextStep\.action\.href\)/u);
+});
+
+test("student profile and task links restore the analytics selection", () => {
+  const courseId = "c123456789012345678901234";
+  const classroomId = "c123456789012345678901235";
+  for (const tab of ["obj", "task"] as const) {
+    const href = withAnalyticsOrigin("/teacher", {
+      courseId, classroomId, section: "CURRENT", tab,
+      objective: tab === "obj" ? "OBJ 1" : undefined,
+    });
+    const query = new URL(href, "http://localhost").searchParams;
+    const origin = resolveTeacherReturnOrigin(Object.fromEntries(query));
+    assert.equal(
+      origin?.href,
+      "/teacher/results?courseId=" + courseId + "&classroomId=" + classroomId +
+        "&section=CURRENT&" + (tab === "obj" ? "obj=OBJ+1" : "tab=task"),
+    );
+  }
 });

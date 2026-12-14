@@ -1,5 +1,6 @@
 import { Role } from "@prisma/client";
 
+import { parseConfirmedPlatformRequest } from "@/services/quality-reports/schemas";
 import { apiError, apiSuccess } from "@/lib/api-response";
 import { qualityReportApiError } from "@/lib/quality-report-api";
 import { auditRequestContext } from "@/services/audit/request-context";
@@ -69,7 +70,7 @@ export async function POST(request: Request, context: Context) {
           queued = await queuePlatformQualityReport(
             teacher.id,
             courseId.data,
-            input,
+            parseConfirmedPlatformRequest(input),
             requestContext,
             survey instanceof File ? survey : null,
           );
@@ -129,7 +130,7 @@ export async function POST(request: Request, context: Context) {
       queued = await queuePlatformQualityReport(
         teacher.id,
         courseId.data,
-        body,
+        parseConfirmedPlatformRequest(body),
         requestContext,
       );
     }

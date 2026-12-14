@@ -144,3 +144,43 @@ with tempfile.TemporaryDirectory(dir=root) as temp:
         assert rels.count("qr-figure") == 4, rels
 
 print("custom template figure checks passed")
+
+# A changed dash, extra bucket, and a blanked mapping cannot retain old counts.
+with tempfile.TemporaryDirectory(dir=root) as temp:
+    template, output = Path(temp) / "template.docx", Path(temp) / "output.docx"
+    doc = Document()
+    table = doc.add_table(rows=3, cols=7)
+    for row, values in zip(table.rows, [
+        ["成绩分段", "90–100", "80－89", "70-79", "60-69", "＜60", "旧分段"],
+        ["人数", "10", "11", "12", "13", "14", "15"],
+        ["比例", "10%", "11%", "12%", "13%", "14%", "15%"],
+    ]):
+        for cell, value in zip(row.cells, values):
+            cell.text = value
+    doc.add_paragraph("图1 总评成绩分布图")
+    doc.save(template)
+    labels = ["90-100", "80-89", "70-79", "60-69", "<60"]
+    counts = [9, 28, 28, 28, 3]
+    ratios = ["9.38%", "29.17%", "29.17%", "29.17%", "3.13%"]
+    _, roots = custom.load(template)
+    slots, _ = custom.discover(roots)
+    payload = Path(temp) / "payload.json"
+    payload.write_text(json.dumps({
+        "mappings": [{"slotId": slots[0]["id"], "field": "BLANK"}],
+        "tables": {"gradeDistribution": {"labels": labels, "counts": counts, "ratios": ratios}},
+        "charts": {
+            "distribution": [{"label": label, "count": count} for label, count in zip(labels, counts)],
+            "outcomes": [{"code": "1", "attainment": 0.8}],
+        },
+    }), encoding="utf-8")
+    call = sys.argv
+    try:
+        sys.argv = ["custom-template.py", "render", str(template), str(output), str(payload)]
+        custom.run()
+    finally:
+        sys.argv = call
+    report = Document(output)
+    assert [[c.text for c in row.cells] for row in report.tables[0].rows] == [
+        ["分段", *labels], ["人数", *map(str, counts)], ["比例", *ratios],
+    ]
+    assert len(report.inline_shapes) == 1

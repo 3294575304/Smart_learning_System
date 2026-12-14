@@ -1,3 +1,5 @@
+import { reviewStats } from "./review-stats";
+import { weightedTotal } from "./grade-summary";
 import { reportSurveyMappingSchema } from "./schemas";
 import "server-only";
 
@@ -63,6 +65,7 @@ export const standaloneInputSchema = z
     syllabusReference: standaloneSyllabusReferenceSchema.optional(),
     grade: z
       .object({
+        totalBasis: z.enum(["weighted", "original"]).optional().transform(() => "weighted" as const),
         studentNoColumn: column.optional(),
         nameColumn: column.optional(),
         statusColumn: column.optional(),
@@ -259,8 +262,8 @@ export async function previewStandaloneWorkbook(file: ReportUploadFile | null) {
     sheetName: sheet.name,
     headers: cells(sheet.rows[0]!),
     rowCount: dataRows.length,
-    sampleRows: dataRows.slice(0, 3).map((row, index) => ({
-      rowNumber: index + 2,
+    sampleRows: dataRows.slice(0, 3).map((row) => ({
+      rowNumber: row.rowNumber,
       values: cells(row),
     })),
   };
@@ -459,6 +462,14 @@ export async function prepareStandaloneQualityReport(
   );
   if (new Set(componentIndexes).size !== componentIndexes.length)
     throw new QualityReportOperationError("多个成绩项目不能映射同一列。", 400);
+  const totalColumn = gradeHeader.findIndex((header) =>
+    /^(?:总评成绩|总评|课程总成绩|总成绩)(?:\(.*\))?$/u.test(
+      header.normalize("NFKC").replace(/\s+/gu, ""),
+    ),
+  );
+  const overrides = new Map(
+    input.grade.rowOverrides?.map((override) => [override.rowNumber, override]),
+  );
   const seen = new Set<string>();
   const students = gradeRows.map((row) => {
     const values = cells(row),
@@ -496,9 +507,7 @@ export async function prepareStandaloneQualityReport(
         `第 ${row.rowNumber} 行特殊状态无效。`,
         400,
       );
-    const override = input.grade.rowOverrides?.find(
-      (item) => item.rowNumber === row.rowNumber,
-    );
+    const override = overrides.get(row.rowNumber);
     const effectiveStatus = override?.status ?? status;
     const componentScores = Object.fromEntries(
       input.grade.components.map((item, index) => {
@@ -523,18 +532,9 @@ export async function prepareStandaloneQualityReport(
     const complete = Object.values(componentScores).every(
       (value) => value !== null,
     );
-    const totalScore =
-      effectiveStatus === GradeValueStatus.SCORED && complete
-        ? Number(
-            input.grade.components
-              .reduce(
-                (sum, item) =>
-                  sum + Number(componentScores[item.code]) * item.weight,
-                0,
-              )
-              .toFixed(2),
-          )
-        : null;
+    const weighted = effectiveStatus === GradeValueStatus.SCORED && complete
+      ? weightedTotal(input.grade.components, componentScores) : null;
+    const totalScore = weighted;
     return {
       studentId: null,
       studentNo,
@@ -636,6 +636,7 @@ export async function prepareStandaloneQualityReport(
       syllabusSource: syllabusReference
         ? { mode: "AI_REVIEWED", ...syllabusReference }
         : { mode: "MANUAL" },
+      totalBasis: input.grade.totalBasis,
       gradeFileName: grade.name,
       gradeChecksumSha256: createHash("sha256")
         .update(grade.data)
@@ -650,6 +651,11 @@ export async function prepareStandaloneQualityReport(
   });
   return {
     source,
+    gradeRows: gradeRows.map((row) => ({
+      rowNumber: row.rowNumber,
+      originalTotal: cells(row)[totalColumn] ?? "",
+    })),
+    originalTotalColumn: gradeHeader[totalColumn] ?? null,
     upload: {
       data: grade.data,
       extension: grade.name.split(".").pop()!.toLowerCase() as
@@ -667,12 +673,13 @@ export async function previewStandaloneQualityReport(
   gradeFile: ReportUploadFile | null,
   surveyFile: ReportUploadFile | null,
 ) {
-  const { source } = await prepareStandaloneQualityReport(
-    teacherId,
-    input,
-    gradeFile,
-    surveyFile,
-  );
+  const { source, gradeRows, originalTotalColumn } =
+    await prepareStandaloneQualityReport(
+      teacherId,
+      input,
+      gradeFile,
+      surveyFile,
+    );
   const statistics = calculateQualityReportStatistics(source);
   const statusLabels: Record<string, string> = {
     SCORED: "正常",
@@ -697,6 +704,20 @@ export async function previewStandaloneQualityReport(
   const collator = new Intl.Collator("zh-CN", { numeric: true });
   const ledgerRows = source.students
     .map((st, index) => {
+      const { rowNumber, originalTotal } = gradeRows[index]!;
+      const originalValue = originalTotal ? Number(originalTotal) : NaN;
+      const validOriginal =
+        Number.isFinite(originalValue) &&
+        originalValue >= 0 &&
+        originalValue <= 100;
+      const weighted = st.totalScore === null ? null : weightedTotal(source.components, st.componentScores);
+      const totalDelta =
+        validOriginal && weighted !== null
+          ? weighted - originalValue
+          : null;
+      // Ignore differences due to rounding the recalculated total to cents.
+      const totalMismatch =
+        totalDelta !== null && Math.abs(totalDelta) > 0.005 + 1e-12;
       const missingComponents = source.components
         .filter((c) => st.componentScores[c.code] == null)
         .map((c) => componentNameMap.get(c.code) ?? c.code);
@@ -731,7 +752,14 @@ export async function previewStandaloneQualityReport(
         issueNote = "正常计入统计 · 总评低于 60 分";
       }
       return {
-        rowNumber: index + 2,
+        rowNumber,
+        originalTotal,
+        totalDelta:
+          totalDelta === null
+            ? null
+            : totalMismatch
+              ? Number(totalDelta.toFixed(2))
+              : 0,
         studentNo: st.studentNo,
         displayName: st.displayName,
         status: st.status,
@@ -748,7 +776,10 @@ export async function previewStandaloneQualityReport(
     scoredCount: statistics.participantCount,
     specialCount: ledgerRows.filter((r) => r.issueKind === "special").length,
     issueCount: ledgerRows.filter((r) => r.issueKind === "issue").length,
-    failCount: ledgerRows.filter((r) => r.issueKind === "fail").length,
+    failCount: ledgerRows.filter(
+      (r) => r.totalScore !== null && r.totalScore < 60,
+    ).length,
+    originalTotalColumn,
     duplicateStudentNos,
     components: source.components.map((c) => ({
       code: c.code,
@@ -819,6 +850,7 @@ export async function listStandaloneQualityReports(teacherId: string) {
       status: true,
       reviewStatus: true,
       aiStatus: true,
+      statisticsSnapshotJson: true,
       narrativeSnapshotJson: true,
       reviewedNarrativeJson: true,
       reviewedAt: true,
@@ -828,11 +860,12 @@ export async function listStandaloneQualityReports(teacherId: string) {
       sourceSnapshotJson: true,
     },
   });
-  return reports.map(({ sourceSnapshotJson, ...report }) => {
+  return reports.map(({ sourceSnapshotJson, statisticsSnapshotJson, ...report }) => {
     const source =
       qualityReportSourceSnapshotSchema.safeParse(sourceSnapshotJson);
     return {
       ...report,
+      reviewStats: reviewStats(statisticsSnapshotJson),
       classroom: null,
       courseName: source.success ? source.data.course.name : "独立报告",
       templateName: source.success

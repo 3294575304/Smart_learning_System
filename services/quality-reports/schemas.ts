@@ -1,5 +1,6 @@
 import { GradeValueStatus, QualityReportSourceType } from "@prisma/client";
 import { z } from "zod";
+import { QualityReportOperationError } from "./errors";
 import {
   templateSelectionShape,
   templateSnapshotSchema,
@@ -40,7 +41,8 @@ export const qualityReportPlatformInputSchema = z
     ...templateSelectionShape,
     surveySelection,
     gradebookId: z.string().cuid(),
-    expectedPublicationId: z.string().cuid().optional(),
+    expectedPublicationId: z.string().cuid().nullable().optional(),
+    useDraftSnapshot: z.boolean().optional(),
     outcomeAttainmentRunId: z.string().cuid().optional(),
     courseNature: z.string().trim().max(50).default(""),
     credits: z.coerce.number().min(0).max(20).default(0),
@@ -53,6 +55,39 @@ export const qualityReportPlatformInputSchema = z
     regenerate: z.boolean().default(false),
   })
   .strict();
+
+const confirmedPlatformRequest = qualityReportPlatformInputSchema
+  .extend({
+    confirmed: z.literal(true),
+  })
+  .superRefine((value, context) => {
+    if (!value.expectedPublicationId && !value.useDraftSnapshot) {
+      context.addIssue({
+        code: "custom",
+        path: ["expectedPublicationId"],
+        message: "请核对台账发布版本或确认按草稿台账生成。",
+      });
+    }
+  });
+
+export function parseConfirmedPlatformRequest(input: unknown) {
+  const result = confirmedPlatformRequest.safeParse(input);
+  if (!result.success) {
+    const fields = result.error.flatten().fieldErrors;
+    if (fields.confirmed)
+      throw new QualityReportOperationError("请先勾选确认已核对本班成绩台账。");
+    if (fields.expectedPublicationId)
+      throw new QualityReportOperationError(
+        "请返回上一步重新核对台账发布版本。",
+      );
+    throw new QualityReportOperationError(
+      "报告设置无效，请检查课程信息、问卷和模板设置。",
+    );
+  }
+  // Confirmation belongs to the request, not the grade snapshot.
+  const { confirmed: _confirmed, ...settings } = result.data;
+  return settings;
+}
 
 export const qualityReportUploadMetadataSchema = z
   .object({

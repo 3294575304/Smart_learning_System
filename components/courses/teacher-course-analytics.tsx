@@ -1,9 +1,9 @@
-import { ArrowRight, FileChartColumn } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 
 import { CourseChapterMastery } from "@/components/courses/course-chapter-mastery";
 import { CourseAttentionConcepts } from "@/components/courses/course-attention-concepts";
-import { StudentAnalysisPopup } from "@/components/courses/student-analysis-popup";
+import { AnalyticsCourse } from "@/components/courses/analytics-data";
 import type { TeacherResultOverviewItem } from "@/services/assignment-results/types";
 import type { TeacherCourseAnalytics } from "@/services/course-analytics/service";
 import { withAnalyticsOrigin } from "@/lib/analytics-origin";
@@ -306,7 +306,7 @@ function RecentAssignmentsPanel({
         </div>
         <Link
           className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-sky-200/90 bg-sky-50/75 px-3 py-1.5 text-xs font-medium text-sky-700 transition-colors hover:border-sky-300 hover:bg-sky-100/80 hover:text-sky-900"
-          href={allAssignmentsHref}
+          href={withOrigin(allAssignmentsHref)}
         >
           全部作业 →
         </Link>
@@ -423,16 +423,20 @@ function RecentAssignmentsPanel({
 export function TeacherCourseAnalyticsView({
   data,
   classroomId,
+  initialFocusCode,
   recentAssignments,
 }: {
   data: TeacherCourseAnalytics;
   classroomId?: string;
+  initialFocusCode?: string;
   recentAssignments: TeacherResultOverviewItem[];
 }) {
   const courseBase = "/teacher/courses/" + data.course.id;
   // 学情分析里跳去课程子页面时带上来源，子页面左上角才能返回学情分析而不是课程。
   const withOrigin = (href: string) =>
     withAnalyticsOrigin(href, {
+      courseId: data.course.id,
+      tab: "task",
       classroomId,
       section: data.reportingSection,
     });
@@ -445,8 +449,37 @@ export function TeacherCourseAnalyticsView({
   if (data.reportingSection !== "ALL")
     assignmentParams.set("section", data.reportingSection);
 
-  return (
+  const studentAssignmentParams = new URLSearchParams({
+    view: "STUDENTS",
+    courseId: data.course.id,
+  });
+  if (classroomId) studentAssignmentParams.set("classroomId", classroomId);
+
+  const secondaryPanel = (
     <div className="space-y-6">
+      {data.evaluationNextStep ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-violet-200 bg-violet-50/60 px-4 py-3 text-sm">
+          <div className="min-w-0">
+            <span className="font-semibold text-slate-900">评价推进提示：</span>
+            <span className="text-slate-700">
+              {data.evaluationNextStep.detail}（已发布台账{" "}
+              {data.overview.publishedGradebookCount}/
+              {data.overview.gradebookCount} · 已结束问卷{" "}
+              {data.overview.completedSurveyCount} · 问卷答卷{" "}
+              {data.overview.surveyResponseCount}）
+            </span>
+          </div>
+          {data.evaluationNextStep.action ? (
+            <Link
+              className="inline-flex shrink-0 rounded-md bg-violet-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-violet-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-700"
+              href={withOrigin(data.evaluationNextStep.action.href)}
+            >
+              {data.evaluationNextStep.action.label}
+            </Link>
+          ) : null}
+        </div>
+      ) : null}
+
       <div className="grid items-stretch gap-6 xl:grid-cols-[1.35fr_0.65fr]">
         <section className="flex flex-col rounded-2xl border border-sky-100 bg-white p-5 shadow-sm shadow-slate-100 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -456,22 +489,12 @@ export function TeacherCourseAnalyticsView({
                 章节掌握度
               </h2>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <StudentAnalysisPopup
-                attentionConcepts={data.attentionConcepts}
-                courseId={data.course.id}
-                courseName={data.course.name}
-                overview={data.overview}
-                profiles={data.profiles}
-                profilesHref={courseSectionHref("/profiles")}
-              />
-              <Link
-                href={courseSectionHref("/profiles")}
-                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-sky-200/90 bg-sky-50/75 px-3 py-1.5 text-xs font-medium text-sky-700 transition-colors hover:border-sky-300 hover:bg-sky-100/80 hover:text-sky-900"
-              >
-                查看课程画像 →
-              </Link>
-            </div>
+            <Link
+              href={courseSectionHref("/profiles")}
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-sky-200/90 bg-sky-50/75 px-3 py-1.5 text-xs font-medium text-sky-700 transition-colors hover:border-sky-300 hover:bg-sky-100/80 hover:text-sky-900"
+            >
+              查看课程画像 →
+            </Link>
           </div>
           <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <DataCell
@@ -499,94 +522,10 @@ export function TeacherCourseAnalyticsView({
         </section>
 
         <div className="flex min-w-0 flex-col justify-between gap-6">
-          <section className="rounded-2xl border border-sky-100 bg-white p-5 shadow-sm shadow-slate-100 sm:p-6">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <p className="text-sm font-medium text-violet-700">课程评价</p>
-                <h2 className="mt-1 text-lg font-semibold text-slate-900">
-                  成绩、问卷与质量报告
-                </h2>
-              </div>
-              <FileChartColumn
-                aria-hidden="true"
-                className="size-6 text-violet-500"
-              />
-            </div>
-            {data.evaluationNextStep ? (
-              <div className="mt-4 rounded-xl border border-violet-200 bg-violet-50/60 px-4 py-3">
-                <h3 className="text-sm font-semibold text-slate-900">下一步</h3>
-                <p className="mt-1 text-sm leading-6 text-slate-700">
-                  {data.evaluationNextStep.detail}
-                </p>
-                {data.evaluationNextStep.action ? (
-                  <Link
-                    className="mt-2 inline-flex rounded-md bg-violet-700 px-3 py-2 text-sm font-medium text-white hover:bg-violet-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-700"
-                    href={withOrigin(data.evaluationNextStep.action.href)}
-                  >
-                    {data.evaluationNextStep.action.label}
-                  </Link>
-                ) : null}
-              </div>
-            ) : null}
-            <div className="mt-4 grid grid-cols-3 gap-2">
-              <DataCell
-                compact
-                label="已发布台账"
-                value={
-                  data.overview.publishedGradebookCount +
-                  "/" +
-                  data.overview.gradebookCount
-                }
-              />
-              <DataCell
-                compact
-                label="已结束问卷"
-                value={String(data.overview.completedSurveyCount)}
-              />
-              <DataCell
-                compact
-                label="问卷答卷"
-                value={String(data.overview.surveyResponseCount)}
-              />
-            </div>
-            <div className="mt-4 grid gap-2">
-              <Link
-                href={courseSectionHref("/gradebook")}
-                className="flex items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50/70 px-4 py-3 text-sm transition-colors hover:border-sky-300 hover:bg-sky-100"
-              >
-                <span className="font-medium text-sky-800">成绩台账</span>
-                <ArrowRight
-                  aria-hidden="true"
-                  className="size-4 text-sky-700"
-                />
-              </Link>
-              <Link
-                href={courseSectionHref("/surveys")}
-                className="flex items-center justify-between gap-3 rounded-xl border border-teal-200 bg-teal-50/70 px-4 py-3 text-sm transition-colors hover:border-teal-300 hover:bg-teal-100"
-              >
-                <span className="font-medium text-teal-800">结课问卷</span>
-                <ArrowRight
-                  aria-hidden="true"
-                  className="size-4 text-teal-700"
-                />
-              </Link>
-              <Link
-                href={courseSectionHref("/quality-report")}
-                className="flex items-center justify-between gap-3 rounded-xl border border-violet-200 bg-violet-50/70 px-4 py-3 text-sm transition-colors hover:border-violet-300 hover:bg-violet-100"
-              >
-                <span className="font-medium text-violet-800">
-                  课程质量报告
-                </span>
-                <ArrowRight
-                  aria-hidden="true"
-                  className="size-4 text-violet-700"
-                />
-              </Link>
-            </div>
-          </section>
           <CourseAttentionConcepts concepts={data.attentionConcepts} />
         </div>
       </div>
+
       <section className="rounded-2xl border border-sky-100 bg-white p-5 shadow-sm shadow-slate-100 sm:p-6">
         <div className="grid items-stretch gap-6 xl:grid-cols-[minmax(0,1.35fr)_minmax(360px,1fr)]">
           <section
@@ -711,5 +650,21 @@ export function TeacherCourseAnalyticsView({
         </div>
       </section>
     </div>
+  );
+
+  return (
+    <AnalyticsCourse
+      key={JSON.stringify([data.course.id, classroomId, data.reportingSection])}
+      classroomId={classroomId}
+      courseId={data.course.id}
+      gradebookHref={courseSectionHref("/gradebook")}
+      initialFocusCode={initialFocusCode}
+      profilesHref={courseSectionHref("/profiles")}
+      qualityReportHref={courseSectionHref("/quality-report")}
+      reportingSection={data.reportingSection}
+      secondaryPanel={secondaryPanel}
+      studentAssignmentsHref={`/teacher/assignments?${studentAssignmentParams.toString()}`}
+      surveysHref={courseSectionHref("/surveys")}
+    />
   );
 }

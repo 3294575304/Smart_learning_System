@@ -301,9 +301,9 @@
 }
 [data-workspace-theme="staff"] .tt-fbar .tt-tab[aria-selected="true"],
 [data-workspace-theme="staff"] .tt-fbar .tt-tab[aria-pressed="true"] {
-  background: #ffffff;
-  color: #0f172a;
-  box-shadow: 0 1px 2px rgb(15 23 42 / 0.08);
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+  box-shadow: none;
 }
 #dashboard-main[data-workspace-theme="staff"]
   .tt-fbar
@@ -677,9 +677,9 @@
 }
 [data-workspace-theme="staff"] .tt-seg-tab[aria-current="page"],
 [data-workspace-theme="staff"] .tt-seg-tab[aria-pressed="true"] {
-  background: #ffffff;
-  color: #0f172a;
-  box-shadow: 0 1px 2px rgb(15 23 42 / 0.08);
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+  box-shadow: none;
 }
 
 @media (hover: hover) {
@@ -690,15 +690,14 @@
   }
 }
 
-/* 方案 A 页面级通栏底线主导航（作业分区 / 班级视图 / 作业与考试详情 Tab）。 */
 [data-workspace-theme="staff"] .tt-underline-nav-row {
   border-bottom: 1px solid var(--border);
 }
 [data-workspace-theme="staff"] .tt-seg-tabs.tt-underline-tabs {
   display: flex;
   width: 100%;
-  gap: 24px;
-  padding: 0;
+  gap: 4px;
+  padding: 0 0 4px;
   border: 0;
   border-bottom: 1px solid var(--border);
   border-radius: 0;
@@ -711,36 +710,10 @@
   border-bottom: 0;
 }
 [data-workspace-theme="staff"] .tt-seg-tabs.tt-underline-tabs .tt-seg-tab {
-  position: relative;
   min-height: 40px;
-  margin-bottom: -1px;
-  padding: 8px 2px;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
+  padding: 8px 12px;
   font-size: 13.5px;
-  font-weight: 500;
 }
-[data-workspace-theme="staff"]
-  .tt-seg-tabs.tt-underline-tabs
-  .tt-seg-tab:hover {
-  background: transparent;
-  color: var(--foreground);
-}
-[data-workspace-theme="staff"]
-  .tt-seg-tabs.tt-underline-tabs
-  .tt-seg-tab[aria-current="page"],
-[data-workspace-theme="staff"]
-  .tt-seg-tabs.tt-underline-tabs
-  .tt-seg-tab[aria-pressed="true"] {
-  border-bottom-color: #0f172a;
-  background: transparent;
-  color: #0f172a;
-  font-weight: 600;
-  box-shadow: none;
-}
-
 /* ==========================================================================
    教师端动效与 10% 曜石黑锚点体系（BiA / TFTL / Merci-Michel 融合）
    ========================================================================== */
@@ -891,7 +864,7 @@
 }
 
 /* ==========================================================================
-   方案 B · 全站曜石黑主行动按钮统一 + 双栏工作台（右侧 Sticky 概览锚定栏）
+   全站天蓝主行动按钮统一（#0369a1）+ 双栏工作台（右侧 Sticky 概览锚定栏）
    ========================================================================== */
 [data-workspace-theme="staff"]
   :is(button, a):is(
@@ -910,8 +883,8 @@
     .bg-sky-700
   ) {
   background-image: none;
-  background-color: #0f172a;
-  border-color: #0f172a;
+  background-color: #0369a1;
+  border-color: #0369a1;
   color: #ffffff;
 }
 [data-workspace-theme="staff"]
@@ -930,8 +903,8 @@
     .bg-sky-600,
     .bg-sky-700
   ):hover:not(:disabled) {
-  background-color: #1e293b;
-  border-color: #1e293b;
+  background-color: #075985;
+  border-color: #075985;
   color: #ffffff;
 }
 [data-workspace-theme="staff"]
@@ -950,8 +923,8 @@
     .bg-sky-600,
     .bg-sky-700
   ):active:not(:disabled) {
-  background-color: #020617;
-  border-color: #020617;
+  background-color: #0c4a6e;
+  border-color: #0c4a6e;
   color: #ffffff;
 }
 

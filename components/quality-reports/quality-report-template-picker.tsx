@@ -27,17 +27,30 @@ type Template = TemplateManifest & { id: string; name: string };
 export function QualityReportTemplatePicker({
   courseId,
   disabled,
+  initialSelectedId = "",
   onChange,
   onBusyChange,
+  onTemplateMetaChange,
+  onConfirmClose,
 }: {
   courseId?: string;
   disabled: boolean;
+  initialSelectedId?: string;
   onChange: (value: TemplateSelection) => void;
   onBusyChange: (value: boolean) => void;
+  onTemplateMetaChange?: (
+    meta: {
+      id: string;
+      name: string;
+      matchedCount: number;
+      confirmed: boolean;
+    } | null,
+  ) => void;
+  onConfirmClose?: () => void;
 }) {
   const templateSelectId = useId();
   const [templates, setTemplates] = useState<Template[]>([]);
-  const [selected, setSelected] = useState("");
+  const [selected, setSelected] = useState(initialSelectedId);
   const [mappings, setMappings] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -45,6 +58,12 @@ export function QualityReportTemplatePicker({
   const [expanded, setExpanded] = useState(false);
   const [onlyPending, setOnlyPending] = useState(false);
   const [query, setQuery] = useState("");
+  const [switchFeedback, setSwitchFeedback] = useState<{
+    name: string;
+    matchedCount: number;
+    source: "upload" | "select" | "default";
+    confirmed: boolean;
+  } | null>(null);
   const endpoint = courseId
     ? `/api/teacher/courses/${courseId}/quality-report-templates`
     : "/api/teacher/quality-reports/standalone/templates";
@@ -63,11 +82,27 @@ export function QualityReportTemplatePicker({
     }
   }, [endpoint]);
   useEffect(() => {
-    void load().catch((reason: unknown) =>
-      setError(reason instanceof Error ? reason.message : "模板加载失败"),
-    );
-  }, [load]);
-  const choose = (id: string, values = templates) => {
+    void load()
+      .then((values) => {
+        if (!initialSelectedId) return;
+        const item = values.find((value) => value.id === initialSelectedId);
+        if (!item) return;
+        const proposed = suggestTemplateMappings(item);
+        const selection = getTemplateSelection(initialSelectedId, item, proposed);
+        setSelected(initialSelectedId);
+        setMappings(proposed);
+        setExpanded(!selection.templateMappingConfirmed);
+        setOnlyPending(!selection.templateMappingConfirmed);
+      })
+      .catch((reason: unknown) =>
+        setError(reason instanceof Error ? reason.message : "模板加载失败"),
+      );
+  }, [load, initialSelectedId]);
+  const choose = (
+    id: string,
+    values = templates,
+    source: "upload" | "select" = "select",
+  ) => {
     const item = values.find((value) => value.id === id);
     setSelected(id);
     setQuery("");
@@ -75,14 +110,35 @@ export function QualityReportTemplatePicker({
       setMappings({});
       setExpanded(false);
       onChange({});
+      onTemplateMetaChange?.(null);
+      setSwitchFeedback({
+        name: "系统默认 · 2024 版 Word 模板",
+        matchedCount: 0,
+        source: "default",
+        confirmed: true,
+      });
       return;
     }
     const proposed = suggestTemplateMappings(item),
       selection = getTemplateSelection(id, item, proposed);
+    const matchedCount = Object.values(proposed).filter(Boolean).length;
+    const confirmed = Boolean(selection.templateMappingConfirmed);
     setMappings(proposed);
-    setExpanded(!selection.templateMappingConfirmed);
-    setOnlyPending(!selection.templateMappingConfirmed);
+    setExpanded(!confirmed);
+    setOnlyPending(!confirmed);
     onChange(selection);
+    onTemplateMetaChange?.({
+      id,
+      name: item.name,
+      matchedCount,
+      confirmed,
+    });
+    setSwitchFeedback({
+      name: item.name,
+      matchedCount,
+      source,
+      confirmed,
+    });
   };
   async function upload(file: File) {
     if (
@@ -106,7 +162,7 @@ export function QualityReportTemplatePicker({
       const values = await load();
       if (!values.some((item) => item.id === payload.data.id))
         throw new Error("模板已上传，请刷新列表后选择。");
-      choose(payload.data.id, values);
+      choose(payload.data.id, values, "upload");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "模板上传失败");
     } finally {
@@ -137,6 +193,40 @@ export function QualityReportTemplatePicker({
     ) ?? [];
   return (
     <section className="space-y-4" aria-label="报告模板设置">
+      {switchFeedback && (
+        <div
+          role="status"
+          className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs ${
+            switchFeedback.confirmed
+              ? "border-emerald-300 bg-emerald-50 text-emerald-900"
+              : "border-amber-200 bg-amber-50 text-amber-900"
+          }`}
+        >
+          <div className="flex items-center gap-2 font-medium">
+            <CheckCircle2
+              className={`size-4 shrink-0 ${
+                switchFeedback.confirmed ? "text-emerald-600" : "text-amber-600"
+              }`}
+            />
+            <span>
+              {switchFeedback.source === "upload"
+                ? `已上传并匹配「${switchFeedback.name}」（共匹配 ${switchFeedback.matchedCount} 个填写位置）`
+                : switchFeedback.source === "default"
+                  ? `已切换为「${switchFeedback.name}」`
+                  : `已切换为「${switchFeedback.name}」（共匹配 ${switchFeedback.matchedCount} 个填写位置）`}
+            </span>
+          </div>
+          <span
+            className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+              switchFeedback.confirmed
+                ? "bg-emerald-100 text-emerald-800"
+                : "bg-amber-100 text-amber-800"
+            }`}
+          >
+            {switchFeedback.confirmed ? "可直接生成" : "请确认待匹配字段"}
+          </span>
+        </div>
+      )}
       <div className="grid gap-2">
         <label
           className="text-sm font-medium text-slate-700"
@@ -373,6 +463,23 @@ export function QualityReportTemplatePicker({
           这类占位符，命中同名内容时会自动对应；认不出的位置再由你选择。
         </p>
       </details>
+      {onConfirmClose && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-3">
+          <span className="text-xs text-slate-500">
+            {switchFeedback
+              ? "模板已更新，点击右侧按钮收起弹窗并继续生成"
+              : "选择或上传模板后，点击右侧按钮确认使用"}
+          </span>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onConfirmClose}
+            className="rounded-lg bg-[#0369a1] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#075985] disabled:opacity-50"
+          >
+            {selected ? "确认使用该模板" : "确认使用系统模板"}
+          </button>
+        </div>
+      )}
     </section>
   );
 }

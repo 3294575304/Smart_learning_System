@@ -35,22 +35,52 @@ test("报告接口强制教师身份、课程归属和私有无缓存下载", as
   assert.match(service, /QUALITY_REPORT_DOWNLOADED/u);
 });
 
-test("教师界面提供双来源、任务进度、失败恢复和人工审核下载", async () => {
-  const source = await readFile(
-    "components/quality-reports/quality-report-workspace.tsx",
-    "utf8",
+test("两个入口分别说明成绩来源和导入影响，共用报告审核与下载流程", async () => {
+  const [course, standalone, editor] = await Promise.all(
+    ["quality-report-workspace", "standalone-workspace", "review-editor"].map(
+      (name) => readFile("components/quality-reports/" + name + ".tsx", "utf8"),
+    ),
   );
+  assert.match(course, /按已发布台账统计|按台账当前核对草稿统计/u);
+  assert.match(course, /关联问卷|学生评价|问卷/u);
+  assert.ok(standalone.includes("上传成绩文件"));
+  assert.match(standalone, /上传数据仅用于本次报告，不影响平台既有成绩/u);
+  for (const source of [course, standalone]) {
+    for (const token of [
+      "progress",
+      "生成失败",
+      "<ReviewEditor",
+      "进入审核",
+      "下载正式 DOCX",
+      "下载成绩工作簿",
+    ]) {
+      assert.ok(source.includes(token), token);
+    }
+  }
   for (const token of [
-    "平台正式数据",
-    "上传成绩文件",
-    "上传成绩不会写入正式成绩台账",
-    "progress",
-    "生成失败",
     "AI 分析初稿",
-    "确认审核并生成正式 DOCX",
-    "下载正式 DOCX",
-    "下载成绩工作簿",
-    "关联教学班（核对名单并关联问卷）",
-  ])
-    assert.ok(source.includes(token), token);
+    "全文预览",
+    "确认全文并生成正式 DOCX",
+    "全文审核已完成",
+    "完成并查看生成记录",
+    "download?artifact=docx",
+  ]) {
+    assert.ok(editor.includes(token), token);
+  }
+});
+
+test("审核统计只返回班级汇总数值", async () => {
+  const { reviewStats } =
+    await import("../../services/quality-reports/review-stats");
+  assert.equal(reviewStats(null), null);
+  assert.deepEqual(
+    reviewStats({
+      mean: 0,
+      passRate: 0,
+      excellentRate: null,
+      participantCount: 10,
+      students: [{ name: "示例" }],
+    }),
+    { mean: 0, passRate: 0, excellentRate: null, participantCount: 10 },
+  );
 });

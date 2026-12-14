@@ -109,11 +109,12 @@ export async function TeacherResultsContent({
           courseId: analyticsCourseId,
           classroomId: analyticsClassroomId,
           section: analyticsSection,
-        }).toString()}`
+        }).toString()}&tab=task`
       : null;
   const keepOriginParams = (params: URLSearchParams) => {
     if (!analyticsBackHref || !analyticsCourseId) return params;
     params.set("from", "analytics");
+    params.set("analyticsTab", "task");
     params.set("courseId", analyticsCourseId);
     if (analyticsClassroomId) params.set("classroomId", analyticsClassroomId);
     if (analyticsSection && analyticsSection !== "ALL")
@@ -516,6 +517,7 @@ export async function TeacherResultsContent({
             </div>
           )}
           <ResultsPagination
+            originParams={keepOriginParams(new URLSearchParams()).toString()}
             examId={examSessionId}
             listContext={listContext}
             assignmentId={results.assignment.id}

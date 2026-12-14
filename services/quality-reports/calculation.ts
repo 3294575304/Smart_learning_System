@@ -1,3 +1,4 @@
+import { gradeDistribution } from "./grade-summary";
 import { GradeValueStatus } from "@prisma/client";
 
 import type { QualityReportSourceSnapshot } from "@/services/quality-reports/schemas";
@@ -67,13 +68,6 @@ export function calculateQualityReportStatistics(
   );
   const scores = included.map((student) => student.totalScore!);
   const count = scores.length;
-  const ranges = [
-    { label: "90-100", test: (score: number) => score >= 90 },
-    { label: "80-89", test: (score: number) => score >= 80 && score < 90 },
-    { label: "70-79", test: (score: number) => score >= 70 && score < 80 },
-    { label: "60-69", test: (score: number) => score >= 60 && score < 70 },
-    { label: "<60", test: (score: number) => score < 60 },
-  ];
   const componentMeans = source.components.map((component) => {
     const values = included
       .map((student) => student.componentScores[component.code])
@@ -191,14 +185,7 @@ export function calculateQualityReportStatistics(
     excellentRate: count
       ? round(scores.filter((score) => score >= 90).length / count, 4)
       : null,
-    distribution: ranges.map((range) => {
-      const rangeCount = scores.filter(range.test).length;
-      return {
-        label: range.label,
-        count: rangeCount,
-        ratio: count ? round(rangeCount / count, 4) : 0,
-      };
-    }),
+    distribution: gradeDistribution(scores),
     componentMeans,
     outcomes,
     attendance: source.attendance,

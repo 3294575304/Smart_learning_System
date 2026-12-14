@@ -1,5 +1,5 @@
 import { assignmentSyncIssue } from "@/services/assignments/category";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   AttendanceStatus,
   AuditAction,
@@ -24,14 +24,23 @@ import {
   importedComponentSourceKey,
   externalComponentSourceKey,
 } from "@/services/gradebook/constants";
+import {
+  computeLiveGradebookOutcomes,
+  type LiveComponentScoreSnapshot,
+} from "@/services/gradebook/live-table-calculation";
+import { groupCourseGradebooks } from "@/services/gradebook/overview";
 import { calculateAttendanceRate } from "@/services/attendance/calculation";
 import { GradebookOperationError } from "@/services/gradebook/errors";
+import { tryAutoGenerateOutcomeAttainmentInTransaction } from "@/services/outcome-attainment/service";
 import type { AuditRequestContext } from "@/services/audit/types";
 import { writeGovernanceAuditLog } from "@/services/audit/repository";
 import { ResourceNotFoundError } from "@/services/auth/policy";
 import { getTeacherCourseClassroom } from "@/services/courses/classroom-context";
 import type { z } from "zod";
-import type { classroomParticipationBonusSchema } from "@/services/gradebook/schemas";
+import type {
+  classroomParticipationBonusSchema,
+  createManualGradeItemSchema,
+} from "@/services/gradebook/schemas";
 
 const examComponentTypes = {
   MIDTERM: "MIDTERM_EXAM",
@@ -128,6 +137,7 @@ async function ownedGradebookOrThrow(
         include: {
           components: { orderBy: { sortOrder: "asc" } },
           outcomes: { orderBy: { sortOrder: "asc" } },
+          publishedAssessmentOutcomeMappings: true,
         },
       },
     },
@@ -514,7 +524,84 @@ export async function correctTeacherGradeEntry(
         context,
       });
     }
-    return result;
+    const calculated = await calculateStudentGradeInTransaction(
+      transaction,
+      gradebookId,
+      studentId,
+      teacherId,
+    );
+    return { ...result, gradeRevision: calculated.revision };
+  });
+}
+
+export async function createTeacherManualGradeItem(
+  teacherId: string,
+  gradebookId: string,
+  input: z.infer<typeof createManualGradeItemSchema>,
+  context: AuditRequestContext,
+) {
+  return prisma.$transaction(async (transaction) => {
+    await transaction.$queryRaw<Array<{ id: string }>>`
+      SELECT "id" FROM "CourseGradebook"
+      WHERE "id" = ${gradebookId}
+      FOR UPDATE
+    `;
+    const gradebook = await ownedGradebookOrThrow(
+      teacherId,
+      gradebookId,
+      transaction,
+    );
+    const component = gradebook.scheme.components.find(
+      (item) => item.id === input.componentId && item.enabled,
+    );
+    if (!component) {
+      throw new GradebookOperationError(
+        "所选考核项目不存在或未启用。",
+        409,
+        "COMPONENT_NOT_ENABLED",
+      );
+    }
+    const [totalCount, componentItemCount] = await Promise.all([
+      transaction.gradeItem.count({ where: { gradebookId } }),
+      transaction.gradeItem.count({
+        where: { gradebookId, componentId: component.id, enabled: true },
+      }),
+    ]);
+    const itemName =
+      input.name?.trim() ||
+      (componentItemCount === 0
+        ? component.name
+        : `${component.name} ${componentItemCount + 1}`);
+    const created = await transaction.gradeItem.create({
+      data: {
+        gradebookId,
+        componentId: component.id,
+        sourceKey: `manual:${randomUUID()}`,
+        name: itemName,
+        maxScore: new Prisma.Decimal(input.maxScore),
+        itemWeight: new Prisma.Decimal(1),
+        sourceType: GradeSourceType.MANUAL,
+        sortOrder: totalCount + 1,
+        enabled: true,
+      },
+    });
+    await writeGovernanceAuditLog(transaction, {
+      actorId: teacherId,
+      action: AuditAction.GRADE_ENTRY_CORRECTED,
+      targetType: AuditTargetType.GRADEBOOK,
+      targetId: gradebookId,
+      summary: `手动新增成绩项：${itemName}`,
+      beforeData: null,
+      afterData: {
+        gradebookId,
+        componentId: component.id,
+        gradeItemId: created.id,
+        name: created.name,
+        maxScore: created.maxScore.toFixed(4),
+      },
+      context,
+    });
+    return { ...created, entries: [] };
   });
 }
 
@@ -820,6 +907,14 @@ export async function syncTeacherPlatformAssignmentGrades(
         if (result.reused) reused += 1;
         else synced += 1;
       }
+      for (const membership of memberships) {
+        await calculateStudentGradeInTransaction(
+          transaction,
+          gradebookId,
+          membership.studentId,
+          teacherId,
+        );
+      }
       await writeGovernanceAuditLog(transaction, {
         actorId: teacherId,
         action: AuditAction.PLATFORM_GRADES_SYNCED,
@@ -1077,6 +1172,15 @@ export async function syncTeacherAttendanceGrades(
         else syncedCount += 1;
         if (status === GradeValueStatus.EXEMPT) exemptCount += 1;
         if (status === GradeValueStatus.NOT_ENTERED) notEnteredCount += 1;
+      }
+
+      for (const studentId of studentIds) {
+        await calculateStudentGradeInTransaction(
+          transaction,
+          gradebookId,
+          studentId,
+          teacherId,
+        );
       }
 
       await writeGovernanceAuditLog(transaction, {
@@ -1538,7 +1642,14 @@ export async function publishTeacherGradebook(
           where: { id: gradebookId },
           data: { currentPublicationId: replay.id },
         });
-        return { ...replay, reused: true };
+        const outcomeAttainment =
+          await tryAutoGenerateOutcomeAttainmentInTransaction(
+            transaction,
+            teacherId,
+            gradebookId,
+            context,
+          );
+        return { ...replay, reused: true, outcomeAttainment };
       }
       const latest = await transaction.gradebookPublication.findFirst({
         where: { gradebookId },
@@ -1564,6 +1675,13 @@ export async function publishTeacherGradebook(
         where: { id: gradebookId },
         data: { currentPublicationId: publication.id },
       });
+      const outcomeAttainment =
+        await tryAutoGenerateOutcomeAttainmentInTransaction(
+          transaction,
+          teacherId,
+          gradebookId,
+          context,
+        );
       await writeGovernanceAuditLog(transaction, {
         actorId: teacherId,
         action: AuditAction.GRADEBOOK_PUBLISHED,
@@ -1579,10 +1697,11 @@ export async function publishTeacherGradebook(
           studentCount: revisions.length,
           inputFingerprint,
           calculationRuleVersion: COURSE_GRADE_RULE_VERSION,
+          outcomeAttainmentGenerated: outcomeAttainment.generated,
         },
         context,
       });
-      return { ...publication, reused: false };
+      return { ...publication, reused: false, outcomeAttainment };
     },
     { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
   );
@@ -1601,6 +1720,8 @@ export async function getTeacherGradebookWorkspace(
     assignments,
     overrides,
     attainment,
+    courseOverview,
+    teacherCourses,
   ] = await Promise.all([
     prisma.gradeItem.findMany({
       where: { gradebookId },
@@ -1686,6 +1807,26 @@ export async function getTeacherGradebookWorkspace(
           },
         })
       : null,
+    getTeacherGradebookOverview(teacherId, gradebook.course.id),
+    prisma.course.findMany({
+      where: {
+        teacherId,
+        OR: [{ status: { not: "ARCHIVED" } }, { id: gradebook.course.id }],
+      },
+      orderBy: [{ updatedAt: "desc" }],
+      select: {
+        id: true,
+        name: true,
+        courseNo: true,
+        term: true,
+        currentPublishedAssessmentSchemeId: true,
+        gradebooks: {
+          where: { classroom: { teacherId } },
+          orderBy: [{ updatedAt: "desc" }],
+          select: { id: true, schemeId: true },
+        },
+      },
+    }),
   ]);
   const activeStudentIds = new Set(
     memberships.map(({ studentId }) => studentId),
@@ -1711,9 +1852,23 @@ export async function getTeacherGradebookWorkspace(
       .filter((state) => state.revisions[0])
       .map((state) => [state.studentId, state.revisions[0]!] as const),
   );
+  const publishedRows = gradebook.currentPublicationId
+    ? await prisma.gradebookPublicationStudent.findMany({
+        where: { publicationId: gradebook.currentPublicationId },
+        select: { studentId: true, gradeRevisionId: true },
+      })
+    : [];
+  const publicationMatchesDraft =
+    publishedRows.length > 0 &&
+    publishedRows.length === activeStudentIds.size &&
+    publishedRows.every(({ studentId, gradeRevisionId }) =>
+      activeStudentIds.has(studentId) &&
+      latestByStudent.get(studentId)?.id === gradeRevisionId,
+    );
   return {
     gradebook,
     items,
+    publicationMatchesDraft,
     currentGradeSources: [...currentGradeSources],
     students: memberships.map((membership) => ({
       id: membership.studentId,
@@ -1748,6 +1903,374 @@ export async function getTeacherGradebookWorkspace(
       null,
     publicationHistory: publications,
     hasOutcomeAttainment: Boolean(attainment?.results.length),
+    navigationContext: {
+      courses: teacherCourses.map((courseItem) => {
+        const preferred =
+          courseItem.gradebooks.find(
+            (book) =>
+              courseItem.currentPublishedAssessmentSchemeId &&
+              book.schemeId === courseItem.currentPublishedAssessmentSchemeId,
+          ) ?? courseItem.gradebooks[0];
+        return {
+          id: courseItem.id,
+          name: courseItem.name,
+          courseNo: courseItem.courseNo,
+          term: courseItem.term,
+          primaryGradebookId: preferred?.id ?? null,
+        };
+      }),
+      siblingClassrooms: groupCourseGradebooks(
+        courseOverview.classrooms,
+        courseOverview.gradebooks.map((book) => ({
+          ...book,
+          currentPublication: book.currentPublication
+            ? {
+                id: book.currentPublication.id,
+                versionNumber: book.currentPublication.versionNumber,
+                publishedAt: new Date(
+                  book.currentPublication.publishedAt,
+                ).toISOString(),
+              }
+            : null,
+        })),
+        courseOverview.currentScheme?.id ?? null,
+      ).map((row) => ({
+        classroomId: row.classroom.id,
+        classroomName: row.classroom.name,
+        studentCount: row.classroom.studentCount,
+        gradebookId: row.primary?.id ?? null,
+        publishedVersion:
+          row.primary?.currentPublication?.versionNumber ?? null,
+        canCreate: row.canCreate,
+        expectedSchemeId: courseOverview.currentScheme?.id ?? null,
+      })),
+    },
+  };
+}
+
+const directorySchemeSelect = {
+  id: true,
+  versionNumber: true,
+  sourcePublishedSyllabusStructureId: true,
+  components: {
+    where: { enabled: true },
+    orderBy: { sortOrder: "asc" },
+    select: {
+      id: true,
+      code: true,
+      name: true,
+      weight: true,
+      enabled: true,
+    },
+  },
+  outcomes: {
+    orderBy: { sortOrder: "asc" },
+    select: {
+      id: true,
+      code: true,
+      title: true,
+      attainmentThreshold: true,
+    },
+  },
+  publishedAssessmentOutcomeMappings: {
+    select: {
+      componentId: true,
+      outcomeId: true,
+      allocationRate: true,
+    },
+  },
+} satisfies Prisma.PublishedAssessmentSchemeSelect;
+
+export interface TeacherGradebookDirectoryRow {
+  classroomId: string;
+  classroomName: string;
+  linked: boolean;
+  studentCount: number;
+  gradebookId: string | null;
+  schemeVersion: number | null;
+  historical: boolean;
+  canCreate: boolean;
+  publishedVersion: number | null;
+  publicationId: string | null;
+  avgScore: string | null;
+  failCount: number;
+  mappingReady: boolean;
+  outcomeSummaryText: string;
+}
+
+export async function getTeacherCourseGradebookDirectory(
+  teacherId: string,
+  courseId: string,
+) {
+  const course = await prisma.course.findFirst({
+    where: { id: courseId, teacherId },
+    select: {
+      name: true,
+      term: true,
+      currentPublishedAssessmentScheme: { select: directorySchemeSelect },
+      classrooms: {
+        where: { teacherId },
+        orderBy: { name: "asc" },
+        select: {
+          id: true,
+          name: true,
+          status: true,
+          memberships: {
+            where: { status: MembershipStatus.ACTIVE },
+            select: { studentId: true },
+          },
+        },
+      },
+      gradebooks: {
+        where: { classroom: { teacherId } },
+        select: {
+          id: true,
+          classroom: {
+            select: {
+              id: true,
+              name: true,
+              status: true,
+              _count: {
+                select: {
+                  memberships: { where: { status: MembershipStatus.ACTIVE } },
+                },
+              },
+            },
+          },
+          scheme: { select: directorySchemeSelect },
+          currentPublication: {
+            select: { id: true, versionNumber: true, publishedAt: true },
+          },
+        },
+      },
+    },
+  });
+  if (!course) throw new ResourceNotFoundError("课程不存在。");
+
+  const currentScheme = course.currentPublishedAssessmentScheme;
+  const activeStudentsByClassroomId = new Map(
+    course.classrooms.map((classroom) => [
+      classroom.id,
+      new Set(classroom.memberships.map(({ studentId }) => studentId)),
+    ]),
+  );
+  const grouped = groupCourseGradebooks(
+    course.classrooms.map(({ memberships, ...classroom }) => ({
+      ...classroom,
+      studentCount: memberships.length,
+    })),
+    course.gradebooks.map(
+      ({ classroom: { _count, ...classroom }, ...book }) => ({
+        ...book,
+        classroom: { ...classroom, studentCount: _count.memberships },
+        currentPublication: book.currentPublication
+          ? {
+              ...book.currentPublication,
+              publishedAt: book.currentPublication.publishedAt.toISOString(),
+            }
+          : null,
+      }),
+    ),
+    currentScheme?.id ?? null,
+  );
+  const booksById = new Map(course.gradebooks.map((book) => [book.id, book]));
+  const states = booksById.size
+    ? await prisma.studentCourseGradeState.findMany({
+        where: { gradebookId: { in: [...booksById.keys()] } },
+        select: {
+          gradebookId: true,
+          studentId: true,
+          revisions: {
+            orderBy: { revisionNumber: "desc" },
+            take: 1,
+            select: {
+              effectiveStatus: true,
+              effectiveScore: true,
+              componentResultsJson: true,
+            },
+          },
+        },
+      })
+    : [];
+  const statesByGradebookId = new Map<string, typeof states>();
+  for (const state of states) {
+    const bucket = statesByGradebookId.get(state.gradebookId) ?? [];
+    bucket.push(state);
+    statesByGradebookId.set(state.gradebookId, bucket);
+  }
+
+  const rows: TeacherGradebookDirectoryRow[] = grouped.flatMap((row) =>
+    [row.primary, ...row.history].map((summary, index) => {
+      const book = summary ? booksById.get(summary.id) : undefined;
+      const scheme = book?.scheme ?? currentScheme;
+      const activeStudentIds = activeStudentsByClassroomId.get(
+        row.classroom.id,
+      );
+      const bookStates = book
+        ? (statesByGradebookId.get(book.id) ?? []).filter(
+            ({ studentId }) =>
+              !activeStudentIds || activeStudentIds.has(studentId),
+          )
+        : [];
+
+      const scoredValues: number[] = [];
+      let failCount = 0;
+      const studentComponentInputs: Array<{
+        studentId: string;
+        components: Record<string, LiveComponentScoreSnapshot>;
+      }> = [];
+
+      for (const st of bookStates) {
+        const rev = st.revisions[0];
+        if (!rev) continue;
+        if (
+          rev.effectiveStatus === GradeValueStatus.SCORED &&
+          rev.effectiveScore !== null
+        ) {
+          const val = Number(rev.effectiveScore);
+          if (Number.isFinite(val)) {
+            scoredValues.push(val);
+            if (val < 60) failCount += 1;
+          }
+        } else if (rev.effectiveStatus === GradeValueStatus.ABSENT) {
+          failCount += 1;
+        }
+
+        const rawComponents = Array.isArray(rev.componentResultsJson)
+          ? (rev.componentResultsJson as Array<{
+              componentId?: string;
+              status?: string;
+              score?: string | null;
+            }>)
+          : [];
+        const compRecord: Record<string, LiveComponentScoreSnapshot> = {};
+        for (const item of rawComponents) {
+          if (typeof item.componentId !== "string") continue;
+          const num =
+            item.score !== null && item.score !== undefined
+              ? Number(item.score)
+              : Number.NaN;
+          compRecord[item.componentId] = {
+            componentId: item.componentId,
+            status:
+              item.status === "COMPLETE" || item.status === "EXEMPT"
+                ? item.status
+                : "INCOMPLETE",
+            score: Number.isFinite(num) ? num : null,
+            displayScore: Number.isFinite(num) ? Math.ceil(num) : null,
+          };
+        }
+        studentComponentInputs.push({
+          studentId: st.studentId,
+          components: compRecord,
+        });
+      }
+
+      const avgScore =
+        scoredValues.length > 0
+          ? (
+              scoredValues.reduce((sum, v) => sum + v, 0) / scoredValues.length
+            ).toFixed(1)
+          : null;
+
+      let mappingReady = false;
+      let outcomeSummaryText = "待发布考核方案";
+      if (scheme) {
+        const outcomeResult = computeLiveGradebookOutcomes({
+          sourcePublishedSyllabusStructureId:
+            scheme.sourcePublishedSyllabusStructureId,
+          components: scheme.components.map((c) => ({
+            id: c.id,
+            code: c.code,
+            name: c.name,
+            weight: c.weight.toFixed(4),
+            enabled: c.enabled,
+          })),
+          outcomes: scheme.outcomes.map((o) => ({
+            id: o.id,
+            code: o.code,
+            title: o.title,
+            attainmentThreshold: o.attainmentThreshold.toFixed(4),
+          })),
+          mappings: scheme.publishedAssessmentOutcomeMappings.map((m) => ({
+            componentId: m.componentId,
+            outcomeId: m.outcomeId,
+            allocationRate: m.allocationRate.toFixed(4),
+          })),
+          students: studentComponentInputs,
+        });
+        mappingReady = outcomeResult.readiness.ready;
+        if (!mappingReady) {
+          outcomeSummaryText =
+            outcomeResult.readiness.reasonCode === "SYLLABUS_OUTCOMES_REQUIRED"
+              ? "未配置大纲课程目标"
+              : "未配目标映射";
+        } else if (!book || studentComponentInputs.length === 0) {
+          outcomeSummaryText = "待录入成绩自动核算";
+        } else {
+          const withScores = outcomeResult.outcomes.filter(
+            (o) => o.attainmentIndex !== null,
+          );
+          if (withScores.length === 0) {
+            outcomeSummaryText = "成绩录入中";
+          } else {
+            const attainedCount = withScores.filter(
+              (o) => o.attained === true,
+            ).length;
+            const avgIndex =
+              withScores.reduce((sum, o) => sum + (o.attainmentIndex ?? 0), 0) /
+              withScores.length;
+            outcomeSummaryText = `${attainedCount}/${outcomeResult.outcomes.length} 达标 (${avgIndex.toFixed(2)})`;
+          }
+        }
+      }
+
+      return {
+        classroomId: row.classroom.id,
+        classroomName: row.classroom.name,
+        linked: row.linked,
+        studentCount: row.classroom.studentCount,
+        gradebookId: book?.id ?? null,
+        schemeVersion: scheme?.versionNumber ?? null,
+        historical: index > 0,
+        canCreate: index === 0 && row.canCreate,
+        publishedVersion: book?.currentPublication?.versionNumber ?? null,
+        publicationId: book?.currentPublication?.id ?? null,
+        avgScore,
+        failCount,
+        mappingReady,
+        outcomeSummaryText,
+      };
+    }),
+  );
+
+  return {
+    courseName: course.name,
+    term: course.term,
+    currentSchemeId: currentScheme?.id ?? null,
+    rows,
+  };
+}
+
+export async function getTeacherGradebookPageContext(
+  teacherId: string,
+  courseId: string,
+  gradebookId: string,
+) {
+  const book = await prisma.courseGradebook.findFirst({
+    where: {
+      id: gradebookId,
+      courseId,
+      course: { teacherId },
+      classroom: { teacherId },
+    },
+    select: { classroomId: true, classroom: { select: { courseId: true } } },
+  });
+  if (!book) throw new ResourceNotFoundError("成绩台账不存在。");
+  return {
+    classroomId: book.classroomId,
+    linkedClassroomId:
+      book.classroom.courseId === courseId ? book.classroomId : null,
   };
 }
 

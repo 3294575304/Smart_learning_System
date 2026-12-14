@@ -289,6 +289,9 @@ def logical_position(table, keyword):
     return -1
 
 
+DISTRIBUTION_HEADERS = ("分段", "分数段", "成绩分段")
+
+
 def classify_table(table):
     """按内容判断表类型；含嵌套表的容器表交给子表处理。"""
     if table.find(".//" + W + "tbl") is not None:
@@ -296,7 +299,7 @@ def classify_table(table):
     labels = [norm(cell_text) for cell_text in (text(cell).strip() for cell in table.iter(W + "tc"))]
     if any(value.startswith("达成度") for value in labels) and any("课程目标" in value for value in labels):
         return "attainment"
-    if any(value in ("分段", "分数段", "成绩分段") for value in labels):
+    if any(value in DISTRIBUTION_HEADERS for value in labels):
         return "distribution"
     return None
 
@@ -524,49 +527,52 @@ def fill_outcome(paragraph, fields_value):
 
 
 def fill_distribution(table, payload):
-    """成绩分布表：竖排（分段/人数/比例 各一行、分段右格写多行）与横排（分段作表头）。"""
-    labels = [str(item) for item in payload.get("labels", [])]
-    counts = [str(item) for item in payload.get("counts", [])]
-    ratios = [str(item) for item in payload.get("ratios", [])]
-    if not labels:
-        return
+    """Replace the whole distribution so example labels and counts cannot survive."""
+    labels = [str(item) for item in payload["labels"]]
+    counts = [str(item) for item in payload["counts"]]
+    ratios = [str(item) for item in payload["ratios"]]
+    if not labels or len(labels) != len(counts) or len(labels) != len(ratios):
+        raise ValueError("Invalid grade distribution payload")
+
     rows = table_rows(table)
     by_label = {}
     for row in rows:
         cells = row_cells(row)
-        if len(cells) >= 2:
-            by_label.setdefault(norm(text(cells[0])), row)
-    label_row = by_label.get(norm("分段"))
-    if label_row is None:
-        label_row = by_label.get(norm("分数段"))
-    label_cells = row_cells(label_row) if label_row is not None else []
-    if len(label_cells) >= 3:
-        # 横排：首行「分段 | 90-100 | 80-89 …」，下面按列写人数与比例。
-        positions = {}
-        for position, cell in enumerate(label_cells):
-            if position and text(cell).strip():
-                positions[norm(text(cell))] = position
-        for key, values in (("人数", counts), ("比例", ratios)):
-            row = by_label.get(norm(key))
-            if row is None:
-                continue
-            for label, value in zip(labels, values):
-                position = positions.get(norm(label))
-                if position is None:
-                    continue
-                cell = cell_at(row, position)
-                if writable(cell):
-                    write_cell_text(cell, value)
-        return
-    if len([key for key in ("分段", "人数", "比例") if norm(key) in by_label]) < 2:
-        return
-    for key, values in (("分段", labels), ("人数", counts), ("比例", ratios)):
-        row = by_label.get(norm(key))
-        if row is None or not values:
-            continue
-        cell = row_cells(row)[1]
-        if writable(cell):
-            write_cell_text(cell, "\n".join(values))
+        if cells:
+            label = norm(text(cells[0]))
+            by_label.setdefault("分段" if label in DISTRIBUTION_HEADERS else label, row)
+
+    matched = [by_label.get(key) for key in ("分段", "人数", "比例")]
+    compact = all(
+        row is not None and len(row_cells(row)) == 2 and writable(row_cells(row)[1])
+        for row in matched
+    )
+    data = [("分段", labels), ("人数", counts), ("比例", ratios)]
+    values = [[key, "\n".join(items)] if compact else [key, *items] for key, items in data]
+    preserve_layout = all(
+        row is not None
+        and len(row_cells(row)) == len(items)
+        and all(writable(cell) for cell in row_cells(row))
+        for row, items in zip(matched, values)
+    )
+    for row in rows:
+        table.remove(row)
+    if not preserve_layout:
+        grid = table.find(W + "tblGrid")
+        if grid is not None:
+            table.remove(grid)
+        grid = etree.SubElement(table, W + "tblGrid")
+        for _ in values[0]:
+            etree.SubElement(grid, W + "gridCol")
+
+    for original, items in zip(matched, values):
+        row = original if preserve_layout else etree.Element(W + "tr")
+        if not preserve_layout:
+            for _ in items:
+                etree.SubElement(row, W + "tc")
+        for cell, value in zip(row_cells(row), items):
+            write_cell_text(cell, value)
+        table.append(row)
 
 
 def attainment_pairs(table):
@@ -676,13 +682,6 @@ def fill_single(table, slots, outcomes, averages, totals, ratios):
                 write_cell_text(cell, str(item.get(key) or ""))
 
 
-def rebuild_table(table, kind, payload):
-    if kind == "distribution":
-        fill_distribution(table, payload)
-    else:
-        fill_attainment(table, payload)
-
-
 # --------------------------------------------------------------- 图表重绘
 # 模板多半是上一届的成品报告，里面的图是当初的数据。这里按本次统计重画，
 # 尺寸沿用模板原图的宽度，保证版式不变但数据是这一届的。
@@ -714,7 +713,7 @@ def chart_plan(payload):
         )
     plan = []
     distribution = charts.get("distribution") or []
-    if any(int(item.get("count") or 0) for item in distribution):
+    if distribution:
         plan.append({"kind": "distribution", "items": distribution})
     if outcomes:
         plan.append(
@@ -1154,7 +1153,13 @@ def place_figures(parts, roots, payload):
                 continue
             chart = None
             code = re.search(r"课程目标\s*([0-9]+(?:\.[0-9]+)?)", plain)
-            if code:
+            is_distribution = any(word in plain for word in ("成绩分布", "分数段", "成绩分段"))
+            if is_distribution:
+                chart = take(lambda item: item["kind"] == "distribution")
+                if chart is None:
+                    anchor["orphan"] = True
+                    continue
+            elif code:
                 target = code.group(1)
                 chart = take(
                     lambda item, t=target: item["kind"] == "outcome"
@@ -1348,9 +1353,9 @@ def run():
             replace_span(paragraph, start, end, "" if mapping["field"] == "BLANK" else value_text(fields, mapping["field"]))
         elif kind == "table":
             table, table_kind = target
-            if mapping["field"] == "BLANK":
+            if mapping["field"] == "BLANK" or table_kind == "distribution":
                 continue
-            rebuild_table(table, table_kind, tables.get(mapping["field"], {}))
+            fill_attainment(table, tables.get(mapping["field"], {}))
         elif kind == "label":
             if mapping["field"] == "BLANK":
                 continue
@@ -1380,6 +1385,12 @@ def run():
             if mapping["field"] == "BLANK":
                 continue
             write_cell_text(cell, value_text(fields, mapping["field"]))
+
+    distribution = tables.get("gradeDistribution")
+    if distribution:
+        for kind, target in targets.values():
+            if kind == "table" and target[1] == "distribution":
+                fill_distribution(target[0], distribution)
 
     # 图表放在最后：先把文字与表格填好，再按本次数据重绘模板里的图位。
     place_figures(parts, roots, payload)

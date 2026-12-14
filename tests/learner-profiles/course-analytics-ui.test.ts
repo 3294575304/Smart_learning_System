@@ -9,6 +9,7 @@ test("学情分析保留课程权限、班级筛选和最近作业入口", async
     service,
     assignmentService,
     view,
+    workbench,
     navigation,
     filters,
     reporting,
@@ -38,6 +39,13 @@ test("学情分析保留课程权限、班级筛选和最近作业入口", async
     readFile(
       new URL(
         "../../components/courses/teacher-course-analytics.tsx",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+    readFile(
+      new URL(
+        "../../components/courses/course-objective-workbench.tsx",
         import.meta.url,
       ),
       "utf8",
@@ -115,7 +123,7 @@ test("学情分析保留课程权限、班级筛选和最近作业入口", async
   assert.match(resultsPage, /page: 1,[\s\S]*?pageSize: 5/u);
   assert.match(
     resultsPage,
-    /selectedCourse\s*\? listTeacherResultsOverview\(teacher\.id, query, now, true\)/u,
+    /listTeacherResultsOverview\(teacherId, query, now, true\)/u,
   );
   assert.match(
     resultsPage,
@@ -161,7 +169,11 @@ test("学情分析保留课程权限、班级筛选和最近作业入口", async
   );
   assert.match(view, /data\.overview\.completedSurveyCount/u);
   assert.match(view, /data\.overview\.surveyResponseCount/u);
-  assert.match(view, /课程质量报告/u);
+  assert.match(workbench, /课程质量报告/u);
+  assert.match(workbench, /OBJ 达成矩阵与成因分流诊断/u);
+  assert.match(workbench, /问卷自评间接达成/u);
+  assert.match(workbench, /理解困难型/u);
+  assert.match(workbench, /投入不足型/u);
   assert.match(navigation, /title: "学情分析"/u);
   assert.match(navigation, /path: "analytics"/u);
   assert.match(navigation, /title: "结课问卷"[\s\S]*?path: "surveys"/u);

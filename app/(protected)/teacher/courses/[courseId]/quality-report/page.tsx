@@ -83,8 +83,8 @@ export default async function QualityReportPage({
       }).toString()}`
     : null;
   const backHref =
-    analyticsBackHref ??
     returnOrigin?.href ??
+    analyticsBackHref ??
     withClassroomQuery(`/teacher/courses/${courseId.data}`, classroom?.id);
   const backLabel = analyticsBackHref
     ? "返回学情分析"
@@ -103,6 +103,7 @@ export default async function QualityReportPage({
         initialGradebookId={gradebookId.data}
         initialPublicationId={publicationId.data}
         focusedReportId={reportId.data}
+        autoReviewed={query.reviewed === "1"}
       />
     </PageContainer>
   );

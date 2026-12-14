@@ -1,16 +1,43 @@
 "use client";
+import type { GradeSummary } from "@/services/quality-reports/grade-summary";
+
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { CourseFeatureGuide } from "@/components/courses/course-feature-guide";
 import {
   GradeImportPreviewTable,
   type GradeImportPreviewRow,
 } from "@/components/courses/grade-import-preview-table";
-import { FieldRequirement } from "@/components/ui/field-requirement";
+import { FileDropzone } from "@/components/ui/file-dropzone";
+import { TemplateFormatHint } from "@/components/ui/template-format-hint";
+import { withTeacherReturnOrigin } from "@/lib/teacher-return-origin";
 import {
   ASSIGNMENT_CATEGORY_LABELS,
   type AssignmentCategoryValue,
 } from "@/services/assignments/category";
-
+import {
+  CLASSROOM_PARTICIPATION_BONUS_SOURCE_KEY,
+  importedComponentSourceKey,
+} from "@/services/gradebook/constants";
+import {
+  computeLiveGradebookOutcomes,
+  computeLiveStudentGrade,
+  roundHalfUp,
+  type LiveItemEntryInput,
+  type LiveStudentGradePreview,
+} from "@/services/gradebook/live-table-calculation";
+import { correctGradeEntrySchema } from "@/services/gradebook/schemas";
+import {
+  CheckSquare,
+  ChevronDown,
+  Download,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Search,
+  X,
+} from "lucide-react";
+import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   useCallback,
   useEffect,
@@ -19,27 +46,25 @@ import {
   useRef,
   useState,
 } from "react";
-import Link from "next/link";
-import { FileDropzone } from "@/components/ui/file-dropzone";
-import { TemplateFormatHint } from "@/components/ui/template-format-hint";
-import { ChevronDown, Download, RefreshCw, Send, Target } from "lucide-react";
-import { correctGradeEntrySchema } from "@/services/gradebook/schemas";
-import { COURSE_GRADE_RULE_VERSION } from "@/services/gradebook/constants";
 
 type Revision = {
   revisionNumber: number;
   status: string;
   score: string | null;
 };
+
 type Item = {
   enabled: boolean;
   id: string;
   name: string;
   maxScore: string;
+  itemWeight?: string;
+  sourceKey?: string;
   sourceType: string;
   componentId: string;
   entries: Array<{ studentId: string; revisions: Revision[] }>;
 };
+
 type Student = {
   id: string;
   studentNo: string | null;
@@ -57,20 +82,38 @@ type Student = {
     effectiveScore: string | null;
   } | null;
 };
+
 type Workspace = {
+  publicationMatchesDraft: boolean;
   gradebook: {
     id: string;
-    course: { name: string };
-    classroom: { name: string };
+    course: { id?: string; name: string; courseNo?: string; term?: string };
+    classroom: { id: string; name: string; courseId: string | null };
     scheme: {
+      id?: string;
+      versionNumber?: number;
+      sourcePublishedSyllabusStructureId?: string | null;
       components: Array<{
         id: string;
+        code?: string;
         name: string;
         enabled: boolean;
         sourceType: string;
         platformDataMode: string | null;
         type: string;
         weight: string;
+        fullScore?: string;
+      }>;
+      outcomes?: Array<{
+        id: string;
+        code: string;
+        title: string;
+        attainmentThreshold: string;
+      }>;
+      publishedAssessmentOutcomeMappings?: Array<{
+        componentId: string;
+        outcomeId: string;
+        allocationRate: string;
       }>;
     };
   };
@@ -87,27 +130,61 @@ type Workspace = {
     syncBlockedReasons: Record<string, string | null>;
     legacyBindingWarning: boolean;
   }>;
-  currentPublication: { versionNumber: number; publishedAt: string } | null;
+  currentPublication: {
+    id?: string;
+    versionNumber: number;
+    publishedAt: string;
+  } | null;
   hasOutcomeAttainment: boolean;
+  navigationContext?: {
+    courses: Array<{
+      id: string;
+      name: string;
+      courseNo: string;
+      term: string;
+      primaryGradebookId: string | null;
+    }>;
+    siblingClassrooms: Array<{
+      classroomId: string;
+      classroomName: string;
+      studentCount: number;
+      gradebookId: string | null;
+      publishedVersion: number | null;
+      canCreate: boolean;
+      expectedSchemeId: string | null;
+    }>;
+  };
 };
+
 type SourceGroupId =
   "regular" | "courseAssignment" | "courseExperiment" | "midterm" | "final";
 type MultiSourceGroupId = "courseAssignment" | "courseExperiment";
 type SingleSourceGroupId = Exclude<SourceGroupId, MultiSourceGroupId>;
 type SourceSelections = Record<SingleSourceGroupId, string> &
   Record<MultiSourceGroupId, string[]>;
+
 type PlatformSyncSource = {
   assignmentId: string;
   componentId: string;
   title: string;
   typeLabel: string;
 };
+
 type PlatformSyncSourceGroup = {
   id: SourceGroupId;
   label: string;
   items: PlatformSyncSource[];
 };
+
 type SyncableComponent = Workspace["gradebook"]["scheme"]["components"][number];
+
+type DraftCellEdit = {
+  targetType: "item" | "new-component";
+  targetId: string; // gradeItemId or componentId
+  studentId: string;
+  status: string;
+  score: string;
+};
 
 function isMultiSourceGroup(id: SourceGroupId): id is MultiSourceGroupId {
   return id === "courseAssignment" || id === "courseExperiment";
@@ -127,9 +204,17 @@ const statusOptions = [
   ["ABSENT", "缺考"],
   ["DEFERRED", "缓考"],
   ["LEAVE", "请假"],
-  ["EXEMPT", "免修/不参与"],
+  ["EXEMPT", "免修"],
   ["CHEATING", "作弊"],
   ["OTHER", "其他"],
+] as const;
+
+const QUICK_PILL_STATUSES = [
+  ["SCORED", "计分"],
+  ["ABSENT", "缺考"],
+  ["DEFERRED", "缓考"],
+  ["EXEMPT", "免修"],
+  ["LEAVE", "请假"],
 ] as const;
 
 async function requestJson(url: string, init?: RequestInit) {
@@ -147,48 +232,81 @@ async function requestJson(url: string, init?: RequestInit) {
 export function GradebookWorkspace({
   gradebookId,
   courseId,
+  backHref,
+  backLabel,
+  onReportReadiness,
+  startWithImport = false,
+  fromQualityReport = false,
+  initialKeyword = "",
+  initialAbnormalOnly = false,
 }: {
   gradebookId: string;
   courseId: string;
+  backHref: string;
+  backLabel: string;
+  startWithImport?: boolean;
+  fromQualityReport?: boolean;
+  initialKeyword?: string;
+  initialAbnormalOnly?: boolean;
+  onReportReadiness?: (state: {
+    locate: (kind: "missing" | "differences") => void;
+    summary: GradeSummary | null;
+    publicationId: string | null;
+    message: string;
+    pending: boolean;
+    hasGrades: boolean;
+  }) => void;
 }) {
+  const router = useRouter();
   const [data, setData] = useState<Workspace | null>(null);
   const [error, setError] = useState<string | null>(null);
   const errorRef = useRef<HTMLDivElement>(null);
   const [retryPlatformSync, setRetryPlatformSync] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [switchingClassId, setSwitchingClassId] = useState<string | null>(null);
   const [platformConfirmOpen, setPlatformConfirmOpen] = useState(false);
   const [importConfirmOpen, setImportConfirmOpen] = useState(false);
   const [publishConfirmOpen, setPublishConfirmOpen] = useState(false);
+  const [exportWithoutAttainmentOpen, setExportWithoutAttainmentOpen] =
+    useState(false);
   const [message, setMessage] = useState<string | null>(null);
+
   const sourcesDialogRef = useRef<HTMLDialogElement>(null);
   const [sourcesDialogOpen, setSourcesDialogOpen] = useState(false);
-  const [sourceMode, setSourceMode] = useState<"platform" | "external" | null>(
-    null,
+  const [sourceMode, setSourceMode] = useState<"platform" | "external">(
+    "platform",
   );
-  const [needsCalculation, setNeedsCalculation] = useState(false);
-  const [keyword, setKeyword] = useState("");
+
+  // 顶栏更多菜单
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+
+  // 表格视图与筛选状态
+  const [keyword, setKeyword] = useState(initialKeyword);
   const [itemFilter, setItemFilter] = useState("");
+  const [showOutcomeCols, setShowOutcomeCols] = useState(true);
+  const [abnormalOnly, setAbnormalOnly] = useState(initialAbnormalOnly);
   const [page, setPage] = useState(1);
-  const editDialogRef = useRef<HTMLDialogElement>(null);
-  const [editing, setEditing] = useState<{
-    item: Item;
-    student: Student;
-    status: string;
-    score: string;
-    reason: string;
-    expectedRevisionNumber: number;
-    idempotencyKey: string;
+
+  // 无按钮丝滑原地编辑 & 批量编辑状态
+  const [batchEdit, setBatchEdit] = useState(false);
+  const [activeInlineCell, setActiveInlineCell] = useState<{
+    studentId: string;
+    colKey: string;
   } | null>(null);
-  const editDialogOpen = editing !== null;
-  useEffect(() => {
-    const dialog = editDialogRef.current;
-    if (!editDialogOpen || !dialog) return;
-    dialog.showModal();
-    dialog
-      .querySelector<HTMLInputElement>('input[type="number"]:enabled')
-      ?.focus();
-    return () => dialog.close();
-  }, [editDialogOpen]);
+  const [openBatchStatusMenuKey, setOpenBatchStatusMenuKey] = useState<
+    string | null
+  >(null);
+  const [draftEdits, setDraftEdits] = useState<Record<string, DraftCellEdit>>(
+    {},
+  );
+  const [auditReason, setAuditReason] = useState("");
+  const pendingFocusInputIdRef = useRef<string | null>(null);
+
+  // 新增手动成绩项轻量浮层
+  const [addingItemOpen, setAddingItemOpen] = useState(false);
+  const [newItemName, setNewItemName] = useState("");
+  const [newItemMaxScore, setNewItemMaxScore] = useState("100");
+
   const [sourceSelections, setSourceSelections] = useState<SourceSelections>({
     regular: "",
     courseAssignment: [],
@@ -201,8 +319,6 @@ export function GradebookWorkspace({
   const multiSourceTrigger = useRef<HTMLButtonElement>(null);
   const multiSourcePopover = useRef<HTMLDivElement>(null);
   const [fileInputVersion, setFileInputVersion] = useState(0);
-  const [exportWithoutAttainmentOpen, setExportWithoutAttainmentOpen] =
-    useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<{
     id: string;
@@ -233,9 +349,46 @@ export function GradebookWorkspace({
       return false;
     }
   }, [gradebookId]);
+
   useEffect(() => {
     void load();
   }, [load]);
+
+  // 点击外部自动收起单格输入框、状态胶囊与顶栏下拉菜单
+  useEffect(() => {
+    const handlePointerDown = (event: PointerEvent) => {
+      if (!(event.target instanceof Element)) return;
+      if (!event.target.closest("[data-more-dropdown]")) {
+        setMoreMenuOpen(false);
+      }
+      if (
+        !event.target.closest("[data-inline-editor]") &&
+        !event.target.closest("[data-cell-trigger]")
+      ) {
+        setActiveInlineCell(null);
+      }
+      if (!event.target.closest("[data-batch-status-wrap]")) {
+        setOpenBatchStatusMenuKey(null);
+      }
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => document.removeEventListener("pointerdown", handlePointerDown);
+  }, []);
+
+  useEffect(() => {
+    if (!pendingFocusInputIdRef.current) return;
+    const targetId = pendingFocusInputIdRef.current;
+    pendingFocusInputIdRef.current = null;
+    const frame = window.requestAnimationFrame(() => {
+      const el = document.getElementById(targetId) as HTMLInputElement | null;
+      if (el) {
+        el.focus();
+        el.select();
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  });
+
   useEffect(() => {
     const element = errorRef.current;
     if (!error || !element) return;
@@ -245,6 +398,7 @@ export function GradebookWorkspace({
     });
     return () => window.cancelAnimationFrame(frame);
   }, [error]);
+
   useLayoutEffect(() => {
     if (!openMultiSourceGroup) return;
     const trigger = multiSourceTrigger.current;
@@ -297,17 +451,22 @@ export function GradebookWorkspace({
     };
   }, [openMultiSourceGroup]);
 
-  const platformComponents = useMemo(
+  const enabledComponents = useMemo(
     () =>
-      data?.gradebook.scheme.components.filter(
-        (item) =>
-          item.enabled &&
-          ["PLATFORM_DATA", "PLATFORM_ASSIGNMENT", "ATTENDANCE"].includes(
-            item.sourceType,
-          ),
-      ) ?? [],
+      data?.gradebook.scheme.components.filter((item) => item.enabled) ?? [],
     [data],
   );
+
+  const platformComponents = useMemo(
+    () =>
+      enabledComponents.filter((item) =>
+        ["PLATFORM_DATA", "PLATFORM_ASSIGNMENT", "ATTENDANCE"].includes(
+          item.sourceType,
+        ),
+      ),
+    [enabledComponents],
+  );
+
   const platformAttendanceTarget = platformComponents.find(
     (item) =>
       item.type === "REGULAR_PERFORMANCE" &&
@@ -315,6 +474,7 @@ export function GradebookWorkspace({
         (item.sourceType === "PLATFORM_DATA" &&
           ["ATTENDANCE", "BOTH"].includes(item.platformDataMode ?? ""))),
   );
+
   const sourceGroups = useMemo(() => {
     const groups: PlatformSyncSourceGroup[] = [
       { id: "regular", label: "平时成绩来源", items: [] },
@@ -373,6 +533,7 @@ export function GradebookWorkspace({
     }
     return groups;
   }, [data, platformComponents]);
+
   const selectedPlatformSources = sourceGroups.flatMap((group) => {
     const selection = sourceSelections[group.id];
     if (Array.isArray(selection))
@@ -388,12 +549,534 @@ export function GradebookWorkspace({
       return group.items;
     return group.items.filter((item) => item.assignmentId === selection);
   });
+
   const shouldSyncAttendance = Boolean(
     ["__REGULAR_BOTH__", "__ATTENDANCE__"].includes(sourceSelections.regular) &&
     platformAttendanceTarget,
   );
+
+  // 计算每个考核分项对应的有效成绩项（与后端 calculateStudentGradeInTransaction 口径一致）
+  const effectiveItemsByComponentId = useMemo(() => {
+    const map: Record<string, Item[]> = {};
+    if (!data) return map;
+    for (const component of enabledComponents) {
+      const compItems = data.items.filter(
+        (item) => item.componentId === component.id && item.enabled,
+      );
+      const importKey = importedComponentSourceKey(component.id);
+      const imported = compItems.find((item) => item.sourceKey === importKey);
+      const hasImportedEntry = imported?.entries.some(
+        (entry) =>
+          entry.revisions[0] && entry.revisions[0].status !== "NOT_ENTERED",
+      );
+      map[component.id] =
+        imported && hasImportedEntry
+          ? [imported]
+          : compItems.filter((item) => item.sourceKey !== importKey);
+    }
+    return map;
+  }, [data, enabledComponents]);
+
+  // 合并服务器分项与行内草稿（draftEdits），实时计算每位学生的总评与分项汇总
+  const dirtyEntriesList = useMemo(
+    () => Object.values(draftEdits),
+    [draftEdits],
+  );
+  const openedImport = useRef(false);
+  useEffect(() => {
+    if (!data || !startWithImport || openedImport.current) return;
+    openedImport.current = true;
+    setSourceMode("external");
+    sourcesDialogRef.current?.showModal();
+    setSourcesDialogOpen(true);
+  }, [data, startWithImport]);
+
+  const dirtyStudentIds = useMemo(
+    () => new Set(dirtyEntriesList.map((edit) => edit.studentId)),
+    [dirtyEntriesList],
+  );
+
+  const liveGradesByStudentId = useMemo(() => {
+    const map: Record<string, LiveStudentGradePreview> = {};
+    if (!data) return map;
+
+    const componentTypeById: Record<string, string> = {};
+    for (const comp of enabledComponents) {
+      componentTypeById[comp.id] = comp.type;
+    }
+
+    const bonusItemByCompId: Record<string, Item | undefined> = {};
+    for (const item of data.items) {
+      if (item.sourceKey === CLASSROOM_PARTICIPATION_BONUS_SOURCE_KEY) {
+        bonusItemByCompId[item.componentId] = item;
+      }
+    }
+
+    for (const student of data.students) {
+      const entriesByComponentId: Record<string, LiveItemEntryInput[]> = {};
+      const bonusByComponentId: Record<string, number> = {};
+
+      for (const comp of enabledComponents) {
+        const bonusRev = bonusItemByCompId[comp.id]?.entries.find(
+          (entry) => entry.studentId === student.id,
+        )?.revisions[0];
+        if (bonusRev?.status === "SCORED" && bonusRev.score !== null) {
+          const pts = Number(bonusRev.score);
+          if (Number.isFinite(pts) && pts > 0) {
+            bonusByComponentId[comp.id] = pts;
+          }
+        }
+
+        const items = effectiveItemsByComponentId[comp.id] ?? [];
+        if (items.length === 0) {
+          const newCompDraft =
+            draftEdits[`new-component:${comp.id}:${student.id}`];
+          if (newCompDraft) {
+            entriesByComponentId[comp.id] = [
+              {
+                gradeItemId: `new:${comp.id}`,
+                maxScore: comp.fullScore ?? "100",
+                itemWeight: 1,
+                status: newCompDraft.status,
+                score:
+                  newCompDraft.status === "SCORED" ? newCompDraft.score : null,
+              },
+            ];
+          } else {
+            entriesByComponentId[comp.id] = [];
+          }
+        } else {
+          entriesByComponentId[comp.id] = items.map((item) => {
+            const draft = draftEdits[`item:${item.id}:${student.id}`];
+            const rev = item.entries.find((e) => e.studentId === student.id)
+              ?.revisions[0];
+            const status = draft
+              ? draft.status
+              : (rev?.status ?? "NOT_ENTERED");
+            const score = draft
+              ? draft.status === "SCORED"
+                ? draft.score
+                : null
+              : (rev?.score ?? null);
+            return {
+              gradeItemId: item.id,
+              maxScore: item.maxScore,
+              itemWeight: item.itemWeight ?? "1",
+              status,
+              score,
+            };
+          });
+        }
+      }
+
+      map[student.id] = computeLiveStudentGrade({
+        components: enabledComponents.map((c) => ({
+          id: c.id,
+          code: c.code,
+          name: c.name,
+          weight: c.weight,
+          enabled: c.enabled,
+        })),
+        entriesByComponentId,
+        bonusByComponentId,
+        fallbackComponentResults: student.latestGrade?.componentResultsJson,
+        fallbackImportedScoresByType: student.importedComponentScores,
+        componentTypeById,
+      });
+    }
+    return map;
+  }, [data, draftEdits, effectiveItemsByComponentId, enabledComponents]);
+
+  useEffect(() => {
+    if (!onReportReadiness) return;
+    const pending =
+      busy || dirtyEntriesList.length > 0 || Boolean(file || preview);
+    let message = "";
+    if (!data) message = "正在读取本班台账…";
+    else if (busy) message = "正在处理成绩，请稍候。";
+    else if (file || preview) message = "请确认导入或清除待导入的文件。";
+    else if (dirtyEntriesList.length) message = "请保存修改并更新发布成绩。";
+    else if (!data.students.length)
+      message = "本班暂无在读学生，请先核对名单。";
+    else if (!data.currentPublication)
+      message = "请审查成绩后点击「发布成绩」。";
+    else if (!data.publicationMatchesDraft)
+      message = "台账或名单已有变化，请核对并更新发布。";
+    else if (
+      !data.students.some(
+        (student) =>
+          student.latestGrade?.effectiveStatus === "SCORED" &&
+          student.latestGrade.effectiveScore != null,
+      )
+    )
+      message = "本班暂无可统计的总评成绩，请核对分项和状态。";
+    const summary: GradeSummary | null = data
+      ? {
+          scores: [],
+          total: data.students.length,
+          missing: 0,
+          differences: 0,
+          weights: enabledComponents
+            .map((c) => c.name + " " + Number(c.weight) + "%")
+            .join(" · "),
+        }
+      : null;
+    const first = { missing: "", differences: "" };
+    if (data && summary)
+      for (const student of data.students) {
+        const live = liveGradesByStudentId[student.id];
+        const saved = student.latestGrade;
+        const grade = dirtyStudentIds.has(student.id) ? live : (saved ?? live);
+        if (grade?.effectiveStatus === "SCORED" && grade.effectiveScore != null)
+          summary.scores.push(Number(grade.effectiveScore));
+        else if (!grade || grade.effectiveStatus === "NOT_ENTERED") {
+          summary.missing++;
+          first.missing ||= student.id;
+        }
+        if (
+          saved?.effectiveScore != null &&
+          live?.effectiveScore != null &&
+          Math.abs(Number(saved.effectiveScore) - live.effectiveScore) > 0.005
+        ) {
+          summary.differences++;
+          first.differences ||= student.id;
+        }
+      }
+    onReportReadiness({
+      summary,
+      locate(kind) {
+        const index =
+          data?.students.findIndex((student) => student.id === first[kind]) ??
+          -1;
+        if (index < 0) return;
+        setAbnormalOnly(false);
+        setKeyword("");
+        setPage(Math.floor(index / PAGE_SIZE) + 1);
+        requestAnimationFrame(() =>
+          document
+            .getElementById("report-student-" + first[kind])
+            ?.scrollIntoView({ block: "center" }),
+        );
+      },
+      message,
+      pending,
+      hasGrades: Boolean(
+        data?.currentGradeSources.length || data?.currentPublication,
+      ),
+      publicationId: message ? null : (data?.currentPublication?.id ?? null),
+    });
+  }, [
+    onReportReadiness,
+    data,
+    busy,
+    file,
+    preview,
+    dirtyEntriesList.length,
+    dirtyStudentIds,
+    liveGradesByStudentId,
+    enabledComponents,
+  ]);
+
+  // 实时计算全表每位学生的课程目标「加权得分」「达成度」与底部班级汇总行
+  const outcomeTable = useMemo(() => {
+    if (!data) {
+      return computeLiveGradebookOutcomes({
+        sourcePublishedSyllabusStructureId: null,
+        components: [],
+        outcomes: [],
+        mappings: [],
+        students: [],
+      });
+    }
+    return computeLiveGradebookOutcomes({
+      sourcePublishedSyllabusStructureId:
+        data.gradebook.scheme.sourcePublishedSyllabusStructureId ?? null,
+      components: enabledComponents.map((c) => ({
+        id: c.id,
+        code: c.code,
+        name: c.name,
+        weight: c.weight,
+        enabled: c.enabled,
+      })),
+      outcomes: data.gradebook.scheme.outcomes ?? [],
+      mappings: data.gradebook.scheme.publishedAssessmentOutcomeMappings ?? [],
+      students: data.students.map((student) => ({
+        studentId: student.id,
+        components: liveGradesByStudentId[student.id]?.components ?? {},
+      })),
+    });
+  }, [data, enabledComponents, liveGradesByStudentId]);
+
+  const isStudentAbnormal = useCallback(
+    (student: Student) => {
+      const live = liveGradesByStudentId[student.id];
+      if (!live) return false;
+      if (
+        live.effectiveStatus !== "SCORED" &&
+        live.effectiveStatus !== "NOT_ENTERED"
+      )
+        return true;
+      if (live.effectiveScore !== null && live.effectiveScore < 60) return true;
+      for (const comp of enabledComponents) {
+        const compSnap = live.components[comp.id];
+        if (
+          compSnap?.status === "COMPLETE" &&
+          compSnap.displayScore !== null &&
+          compSnap.displayScore < 60
+        ) {
+          return true;
+        }
+      }
+      return Boolean(live.specialLabel && live.specialLabel !== "部分免修");
+    },
+    [enabledComponents, liveGradesByStudentId],
+  );
+
+  const abnormalStudentCount = useMemo(
+    () => (data?.students ?? []).filter(isStudentAbnormal).length,
+    [data, isStudentAbnormal],
+  );
+
+  const classStats = useMemo(() => {
+    const students = data?.students ?? [];
+    const scoredScores: number[] = [];
+    for (const student of students) {
+      const live = liveGradesByStudentId[student.id];
+      if (live?.effectiveStatus === "SCORED" && live.effectiveScore !== null) {
+        scoredScores.push(live.effectiveScore);
+      }
+    }
+    const avg =
+      scoredScores.length > 0
+        ? roundHalfUp(
+            scoredScores.reduce((sum, s) => sum + s, 0) / scoredScores.length,
+            2,
+          )
+        : null;
+    const passCount = scoredScores.filter((s) => s >= 60).length;
+    const passRate =
+      scoredScores.length > 0
+        ? ((passCount / scoredScores.length) * 100).toFixed(1)
+        : null;
+    return { avg, passRate, scoredCount: scoredScores.length };
+  }, [data, liveGradesByStudentId]);
+
+  function stageDraftEdit(
+    targetType: "item" | "new-component",
+    targetId: string,
+    studentId: string,
+    status: string,
+    score: string,
+  ) {
+    const key = `${targetType}:${targetId}:${studentId}`;
+    setDraftEdits((prev) => ({
+      ...prev,
+      [key]: { targetType, targetId, studentId, status, score },
+    }));
+  }
+
+  function discardDraftEdits() {
+    setDraftEdits({});
+    setAuditReason("");
+    setActiveInlineCell(null);
+    setOpenBatchStatusMenuKey(null);
+  }
+
+  async function commitDraftEdits(silent = false): Promise<boolean> {
+    if (!data || dirtyEntriesList.length === 0) return true;
+    // 先校验所有草稿分值合法性
+    for (const edit of dirtyEntriesList) {
+      const maxScore =
+        edit.targetType === "item"
+          ? Number(
+              data.items.find((i) => i.id === edit.targetId)?.maxScore ?? 100,
+            )
+          : Number(
+              enabledComponents.find((c) => c.id === edit.targetId)
+                ?.fullScore ?? 100,
+            );
+      const parsedNum =
+        edit.status === "SCORED" && edit.score.trim() !== ""
+          ? Number(edit.score)
+          : null;
+      const validated = correctGradeEntrySchema.safeParse({
+        status: edit.status,
+        score: parsedNum,
+        reason: auditReason,
+        expectedRevisionNumber: 0,
+        idempotencyKey: "validation-placeholder",
+      });
+      if (!validated.success) {
+        setError("存在未填写或格式有误的数值成绩，请核对后再保存。");
+        return false;
+      }
+      if (parsedNum !== null && parsedNum > maxScore) {
+        setError(`分数不能超过该项满分 ${maxScore}。`);
+        return false;
+      }
+    }
+
+    setBusy(true);
+    setError(null);
+    if (!silent) setMessage(null);
+    try {
+      // 1. 为尚未建立成绩项的空分项自动创建手动成绩项
+      const createdItemIdByCompId = new Map<string, string>();
+      const neededNewCompIds = [
+        ...new Set(
+          dirtyEntriesList
+            .filter((e) => e.targetType === "new-component")
+            .map((e) => e.targetId),
+        ),
+      ];
+      for (const compId of neededNewCompIds) {
+        const comp = enabledComponents.find((c) => c.id === compId);
+        const created = (await requestJson(
+          `/api/teacher/gradebooks/${gradebookId}/items`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              componentId: compId,
+              name: comp?.name,
+              maxScore: Number(comp?.fullScore ?? 100),
+            }),
+          },
+        )) as { id: string };
+        createdItemIdByCompId.set(compId, created.id);
+      }
+
+      // 2. 逐条提交变更（后端在同一事务内自动重算学生总评）
+      const reasonText = auditReason.trim();
+      for (const edit of dirtyEntriesList) {
+        const gradeItemId =
+          edit.targetType === "item"
+            ? edit.targetId
+            : createdItemIdByCompId.get(edit.targetId);
+        if (!gradeItemId) continue;
+        const existingItem = data.items.find((i) => i.id === gradeItemId);
+        const expectedRevisionNumber =
+          existingItem?.entries.find((e) => e.studentId === edit.studentId)
+            ?.revisions[0]?.revisionNumber ?? 0;
+        const scoreValue = edit.status === "SCORED" ? Number(edit.score) : null;
+        await requestJson(
+          `/api/teacher/gradebooks/${gradebookId}/items/${gradeItemId}/students/${edit.studentId}`,
+          {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              status: edit.status,
+              score: scoreValue,
+              reason: reasonText,
+              expectedRevisionNumber,
+              idempotencyKey: crypto.randomUUID(),
+            }),
+          },
+        );
+      }
+
+      const savedCount = dirtyEntriesList.length;
+      setDraftEdits({});
+      setAuditReason("");
+      setActiveInlineCell(null);
+      setBatchEdit(false);
+      setOpenBatchStatusMenuKey(null);
+      await load();
+      if (!silent) {
+        setMessage(
+          `已保存 ${savedCount} 处成绩修改，总评与课程目标达成度已实时更新。`,
+        );
+      }
+      return true;
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "保存修改失败。");
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleCreateManualItem(event: React.FormEvent) {
+    event.preventDefault();
+    if (!selectedComponent || busy) return;
+    const maxNum = Number(newItemMaxScore);
+    if (!Number.isFinite(maxNum) || maxNum <= 0 || maxNum > 1000) {
+      setError("满分需在 1 到 1000 之间。");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await requestJson(`/api/teacher/gradebooks/${gradebookId}/items`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          componentId: selectedComponent.id,
+          name: newItemName.trim() || undefined,
+          maxScore: maxNum,
+        }),
+      });
+      setAddingItemOpen(false);
+      setNewItemName("");
+      setNewItemMaxScore("100");
+      await load();
+      setBatchEdit(true);
+      setMessage("已新增成绩项并开启批量录入，可直接填写学生分数。");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "新增成绩项失败。");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function switchSiblingClassroom(
+    sibling: NonNullable<
+      Workspace["navigationContext"]
+    >["siblingClassrooms"][number],
+  ) {
+    if (busy || switchingClassId) return;
+    if (sibling.gradebookId === gradebookId) return;
+    if (sibling.gradebookId) {
+      router.push(
+        `/teacher/courses/${courseId}/gradebook/${sibling.gradebookId}?classroomId=${encodeURIComponent(sibling.classroomId)}`,
+      );
+      return;
+    }
+    if (!sibling.canCreate || !sibling.expectedSchemeId) {
+      router.push(
+        `/teacher/courses/${courseId}/gradebook?classroomId=${encodeURIComponent(sibling.classroomId)}`,
+      );
+      return;
+    }
+    setSwitchingClassId(sibling.classroomId);
+    setError(null);
+    try {
+      const created = (await requestJson(
+        `/api/teacher/courses/${courseId}/gradebooks`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            classroomId: sibling.classroomId,
+            expectedSchemeId: sibling.expectedSchemeId,
+          }),
+        },
+      )) as { id: string };
+      router.push(
+        `/teacher/courses/${courseId}/gradebook/${created.id}?classroomId=${encodeURIComponent(sibling.classroomId)}`,
+      );
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "切换班级台账失败。");
+      setSwitchingClassId(null);
+    }
+  }
+
   async function action(url: string, body?: unknown) {
     if (busy) return;
+    if (url.endsWith("/publish") && dirtyEntriesList.length > 0) {
+      const ok = await commitDraftEdits(true);
+      if (!ok) return;
+    }
     setRetryPlatformSync(false);
     setBusy(true);
     setError(null);
@@ -408,32 +1091,49 @@ export function GradebookWorkspace({
         studentCount?: number;
         syncedCount?: number;
         reusedCount?: number;
+        outcomeAttainment?: {
+          generated: boolean;
+          code?: string;
+          message?: string;
+        };
       };
       const refreshed = await load();
-      const isCalculated =
-        url.endsWith("/recalculate") || url.endsWith("/publish");
-      setNeedsCalculation(!isCalculated);
       if (url.endsWith("/execute")) {
         setPreview(null);
         setFile(null);
         setFileInputVersion((value) => value + 1);
+        sourcesDialogRef.current?.close();
       }
-      if (refreshed)
-        setMessage(
-          url.endsWith("/attendance-sync")
-            ? `考勤已汇总 ${result.closedSessionCount ?? 0} 个已结束场次，更新 ${result.syncedCount ?? 0} 人、复用 ${result.reusedCount ?? 0} 人。请重新计算总评。`
-            : url.endsWith("/publish")
-              ? "已重新汇总并发布正式成绩，可导出完整成绩单。"
-              : url.endsWith("/recalculate")
-                ? "总评已更新，核对后可发布正式成绩。"
-                : "成绩已更新，请计算总评后核对。",
-        );
+      if (refreshed) {
+        if (url.endsWith("/publish")) {
+          const attainmentGenerated =
+            result.outcomeAttainment?.generated ?? true;
+          setMessage(
+            attainmentGenerated
+              ? "已发布正式成绩并同步固化课程目标达成度快照，可直接导出完整成绩单。"
+              : `已发布正式成绩（提示：${result.outcomeAttainment?.message ?? "当前尚未配置课程目标映射，达成度暂未生成"}）。`,
+          );
+        } else if (url.endsWith("/execute")) {
+          setMessage(
+            outcomeTable.readiness.ready
+              ? "外部成绩已导入，表中已实时自动算出每位学生的总评与课程目标达成度。"
+              : "外部成绩已导入并自动算出总评；当前课程尚未配置课程目标权重映射，请按上方提示补齐。",
+          );
+        } else if (url.endsWith("/attendance-sync")) {
+          setMessage(
+            `考勤已汇总 ${result.closedSessionCount ?? 0} 个已结束场次，更新 ${result.syncedCount ?? 0} 人，总评与达成度已自动重算。`,
+          );
+        } else {
+          setMessage("成绩与课程目标达成度已自动更新。");
+        }
+      }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "操作失败。");
     } finally {
       setBusy(false);
     }
   }
+
   async function syncPlatformData(confirmed = false) {
     if (busy) return;
     if (!selectedPlatformSources.length && !shouldSyncAttendance) {
@@ -462,7 +1162,7 @@ export function GradebookWorkspace({
     setBusy(true);
     setRetryPlatformSync(false);
     setError(null);
-    setMessage("正在按考核方案同步平台成绩…");
+    setMessage("正在同步平台成绩并自动核算总评与达成度…");
     let syncedCount = 0;
     let reusedCount = 0;
     let publishedSubmissionCount = 0;
@@ -521,24 +1221,16 @@ export function GradebookWorkspace({
         }
       }
       const refreshed = await load();
-      setNeedsCalculation(true);
-      if (refreshed) {
-        const selectedGroups = sourceGroups
-          .filter((group) => {
-            const selection = sourceSelections[group.id];
-            return Array.isArray(selection)
-              ? selection.length > 0
-              : Boolean(selection);
-          })
-          .map((group) => group.label.replace("来源", ""))
-          .join("、");
-        setMessage(
-          `平台数据同步完成：已选${selectedGroups || "考勤来源"}，导入 ${selectedPlatformSources.length} 个作业/考试来源（含 ${publishedSubmissionCount} 份已发布成绩）${shouldSyncAttendance ? `，汇总 ${closedSessionCount} 个已结束考勤场次` : ""}；更新 ${syncedCount} 条成绩，复用 ${reusedCount} 条。请重新计算总评。`,
-        );
-      }
       if (failures.length) {
         setRetryPlatformSync(true);
         setError(`部分平台数据未同步：${failures.join("；")}`);
+      } else {
+        sourcesDialogRef.current?.close();
+        if (refreshed) {
+          setMessage(
+            `已同步 ${selectedPlatformSources.length} 个作业/考试来源（${publishedSubmissionCount} 份成绩）${shouldSyncAttendance ? `及 ${closedSessionCount} 个考勤场次` : ""}（更新 ${syncedCount} 条，复用 ${reusedCount} 条），总评与课程目标达成度已在表内实时更新。`,
+          );
+        }
       }
     } catch (caught) {
       setRetryPlatformSync(false);
@@ -548,74 +1240,7 @@ export function GradebookWorkspace({
       setBusy(false);
     }
   }
-  function edit(item: Item, student: Student) {
-    const current = item.entries.find((entry) => entry.studentId === student.id)
-      ?.revisions[0];
-    setEditing({
-      item,
-      student,
-      status: current?.status ?? "SCORED",
-      score: current?.score ?? "",
-      reason: "",
-      expectedRevisionNumber: current?.revisionNumber ?? 0,
-      idempotencyKey: crypto.randomUUID(),
-    });
-    setError(null);
-    setMessage(null);
-  }
-  function cancelEdit() {
-    setEditing(null);
-    setError(null);
-  }
-  async function saveEdit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!editing || busy) return;
-    const {
-      item,
-      student,
-      status,
-      score,
-      reason,
-      expectedRevisionNumber,
-      idempotencyKey,
-    } = editing;
-    const input = correctGradeEntrySchema.safeParse({
-      status,
-      score: status === "SCORED" && score.trim() ? Number(score) : null,
-      reason,
-      expectedRevisionNumber,
-      idempotencyKey,
-    });
-    if (!input.success) {
-      setError("请检查成绩状态和分数。");
-      return;
-    }
-    if (input.data.score !== null && input.data.score > Number(item.maxScore)) {
-      setError(`分数不能超过满分 ${item.maxScore}。`);
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      await requestJson(
-        `/api/teacher/gradebooks/${gradebookId}/items/${item.id}/students/${student.id}`,
-        {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(input.data),
-        },
-      );
-      const refreshed = await load();
-      setNeedsCalculation(true);
-      setEditing(null);
-      if (refreshed)
-        setMessage("成绩已保存。请重新计算总评，确认后发布正式版本。");
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "录入失败。");
-    } finally {
-      setBusy(false);
-    }
-  }
+
   async function upload() {
     if (!file || busy) return;
     setPreview(null);
@@ -639,18 +1264,36 @@ export function GradebookWorkspace({
     }
   }
 
-  const filteredStudents = (data?.students ?? []).filter((student) =>
-    `${student.studentNo ?? ""} ${student.displayName}`
-      .toLowerCase()
-      .includes(keyword.trim().toLowerCase()),
+  const filteredStudents = useMemo(() => {
+    const kw = keyword.trim().toLowerCase();
+    return (data?.students ?? []).filter((student) => {
+      if (
+        kw &&
+        !`${student.studentNo ?? ""} ${student.displayName}`
+          .toLowerCase()
+          .includes(kw)
+      ) {
+        return false;
+      }
+      if (abnormalOnly && !isStudentAbnormal(student)) {
+        return false;
+      }
+      return true;
+    });
+  }, [abnormalOnly, data?.students, isStudentAbnormal, keyword]);
+
+  const PAGE_SIZE = 30;
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredStudents.length / PAGE_SIZE),
   );
-  const totalPages = Math.max(1, Math.ceil(filteredStudents.length / 20));
   const currentPage = Math.min(page, totalPages);
   const visibleStudents = filteredStudents.slice(
-    (currentPage - 1) * 20,
-    currentPage * 20,
+    (currentPage - 1) * PAGE_SIZE,
+    currentPage * PAGE_SIZE,
   );
-  const selectedComponent = data?.gradebook.scheme.components.find(
+
+  const selectedComponent = enabledComponents.find(
     ({ id }) => id === itemFilter,
   );
   const visibleItems = (data?.items ?? []).filter(
@@ -658,24 +1301,38 @@ export function GradebookWorkspace({
   );
   const statusLabel = (value: string) =>
     statusOptions.find(([status]) => status === value)?.[1] ?? "其他";
-  const attainmentHref = `/teacher/courses/${courseId}/gradebook/${gradebookId}/outcome-attainment#generate-outcome-attainment`;
+
+  const returnOriginMeta = {
+    type: "gradebook-detail" as const,
+    courseId,
+    gradebookId,
+    classroomId: data?.gradebook.classroom.id ?? null,
+  };
+
+  const assessmentSchemeHref = withTeacherReturnOrigin(
+    `/teacher/courses/${courseId}/assessment-scheme`,
+    returnOriginMeta,
+  );
   const exportHref = `/api/teacher/gradebooks/${gradebookId}/export`;
-  if (!data)
+  if (!data) {
     return (
-      <div className="rounded-xl border bg-white p-6">
+      <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">
         {error ?? "正在加载成绩台账…"}
-        {error && (
+        {error ? (
           <button
-            className="ml-3 underline"
+            type="button"
+            className="ml-3 font-medium text-sky-700 underline"
             onClick={() =>
               retryPlatformSync ? void syncPlatformData() : void load()
             }
           >
             {retryPlatformSync ? "重试所选来源" : "刷新台账"}
           </button>
-        )}
+        ) : null}
       </div>
     );
+  }
+
   const gradeSources = data.currentGradeSources ?? [];
   const gradeSourceLabels = [
     gradeSources.some((source) =>
@@ -684,601 +1341,1503 @@ export function GradebookWorkspace({
     gradeSources.includes("TEMPLATE_IMPORT") && "外部导入",
     gradeSources.includes("MANUAL") && "手动录入",
   ].filter(Boolean);
+
+  const showOutcomeInOverview =
+    !itemFilter && outcomeTable.readiness.ready && showOutcomeCols;
+
+  function renderScoreBadge(
+    val: number | string | null,
+    specialStatus: string | undefined,
+    isDirty: boolean,
+  ) {
+    const dot = isDirty ? (
+      <span
+        className="ml-1.5 inline-block size-1.5 rounded-full bg-sky-600 align-middle"
+        title="待保存修改"
+      />
+    ) : null;
+    if (
+      specialStatus &&
+      specialStatus !== "SCORED" &&
+      specialStatus !== "COMPLETE"
+    ) {
+      if (specialStatus === "NOT_ENTERED" || specialStatus === "INCOMPLETE") {
+        return <span className="text-slate-400">—{dot}</span>;
+      }
+      if (specialStatus === "EXEMPT") {
+        return <span className="text-slate-500">免修{dot}</span>;
+      }
+      const isDanger =
+        specialStatus === "ABSENT" || specialStatus === "CHEATING";
+      return (
+        <>
+          <span
+            className={`rounded px-1.5 py-0.5 font-medium ${
+              isDanger
+                ? "bg-rose-50 text-rose-700"
+                : "bg-amber-50 text-amber-700"
+            }`}
+          >
+            {statusLabel(specialStatus)}
+          </span>
+          {dot}
+        </>
+      );
+    }
+    if (val === null || val === "") {
+      return <span className="text-slate-400">—{dot}</span>;
+    }
+    const num = typeof val === "number" ? val : Number(val);
+    if (Number.isFinite(num) && num < 60) {
+      return (
+        <>
+          <span className="rounded bg-rose-50 px-1.5 py-0.5 font-bold text-rose-700 tabular-nums">
+            {val}
+          </span>
+          {dot}
+        </>
+      );
+    }
+    return (
+      <span className="text-slate-900 tabular-nums">
+        {val}
+        {dot}
+      </span>
+    );
+  }
+
+  function renderLiveFinal(live: LiveStudentGradePreview | undefined) {
+    if (!live) return <span className="text-slate-400">—</span>;
+    if (live.effectiveStatus !== "SCORED") {
+      if (live.effectiveStatus === "NOT_ENTERED") {
+        return <span className="text-slate-400">待录齐</span>;
+      }
+      return (
+        <span className="font-semibold text-amber-700">
+          {statusLabel(live.effectiveStatus)}
+        </span>
+      );
+    }
+    if (live.effectiveScore === null) {
+      return <span className="text-slate-400">—</span>;
+    }
+    return (
+      <span
+        className={`font-bold tabular-nums ${
+          live.effectiveScore < 60 ? "text-rose-700" : "text-sky-700"
+        }`}
+      >
+        {live.effectiveScore.toFixed(2)}
+      </span>
+    );
+  }
+
+  function renderSavedOrLiveFinal(
+    saved: NonNullable<Student["latestGrade"]>,
+    live: LiveStudentGradePreview | undefined,
+  ) {
+    if (saved.effectiveStatus === "SCORED" && saved.effectiveScore != null) {
+      const scoreNum = Number(saved.effectiveScore);
+      return (
+        <span
+          className={`font-bold tabular-nums ${
+            scoreNum < 60 ? "text-rose-700" : "text-sky-700"
+          }`}
+        >
+          {scoreNum.toFixed(2)}
+        </span>
+      );
+    }
+    if (saved.effectiveStatus !== "NOT_ENTERED") {
+      return (
+        <span className="font-semibold text-amber-700">
+          {statusLabel(saved.effectiveStatus)}
+        </span>
+      );
+    }
+    return renderLiveFinal(live);
+  }
+
+  function startInlineCell(studentId: string, colKey: string) {
+    setActiveInlineCell({ studentId, colKey });
+    pendingFocusInputIdRef.current = `grade-inp-${studentId}-${colKey}`;
+  }
+
+  function renderEditableScoreCell(params: {
+    student: Student;
+    nextStudentId: string | null;
+    targetType: "item" | "new-component";
+    targetId: string;
+    maxScore: number;
+    persistedStatus: string;
+    persistedScore: string | null;
+    displayValue: number | string | null;
+  }) {
+    const {
+      student,
+      nextStudentId,
+      targetType,
+      targetId,
+      maxScore,
+      persistedStatus,
+      persistedScore,
+      displayValue,
+    } = params;
+    const colKey = `${targetType}-${targetId}`;
+    const draftKey = `${targetType}:${targetId}:${student.id}`;
+    const draft = draftEdits[draftKey];
+    const isDirty = Boolean(draft);
+    const curStatus = draft ? draft.status : persistedStatus;
+    const curScore = draft ? draft.score : (persistedScore ?? "");
+
+    const isSingleEditing =
+      !batchEdit &&
+      activeInlineCell?.studentId === student.id &&
+      activeInlineCell.colKey === colKey;
+
+    if (!batchEdit && !isSingleEditing) {
+      return (
+        <button
+          type="button"
+          data-cell-trigger
+          disabled={busy}
+          aria-label={`修改${student.displayName}成绩`}
+          onClick={() => startInlineCell(student.id, colKey)}
+          className="-mx-2 w-16 cursor-text rounded-md border border-transparent px-2 py-1 text-left transition hover:border-slate-200 hover:bg-slate-50"
+        >
+          {renderScoreBadge(
+            draft ? (curStatus === "SCORED" ? curScore : null) : displayValue,
+            curStatus,
+            isDirty,
+          )}
+        </button>
+      );
+    }
+
+    const inputId = `grade-inp-${student.id}-${colKey}`;
+
+    const handleScoreInput = (raw: string) => {
+      if (raw === "") {
+        stageDraftEdit(targetType, targetId, student.id, "SCORED", "");
+        return;
+      }
+      const parsed = Number(raw);
+      if (!Number.isFinite(parsed)) return;
+      const clamped = Math.max(0, Math.min(maxScore, parsed));
+      stageDraftEdit(
+        targetType,
+        targetId,
+        student.id,
+        "SCORED",
+        String(clamped),
+      );
+    };
+
+    const handleStatusPick = (nextStatus: string) => {
+      const nextScore =
+        nextStatus === "SCORED"
+          ? curScore !== ""
+            ? curScore
+            : (persistedScore ?? "60")
+          : "";
+      stageDraftEdit(targetType, targetId, student.id, nextStatus, nextScore);
+      setOpenBatchStatusMenuKey(null);
+      if (!batchEdit) {
+        if (nextStatus !== "SCORED") {
+          setActiveInlineCell(null);
+        } else {
+          pendingFocusInputIdRef.current = inputId;
+        }
+      }
+    };
+
+    const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setActiveInlineCell(null);
+        return;
+      }
+      if (event.key === "Enter") {
+        event.preventDefault();
+        if (nextStudentId) {
+          if (batchEdit) {
+            const nextEl = document.getElementById(
+              `grade-inp-${nextStudentId}-${colKey}`,
+            ) as HTMLInputElement | null;
+            if (nextEl) {
+              nextEl.focus();
+              nextEl.select();
+            }
+          } else {
+            startInlineCell(nextStudentId, colKey);
+          }
+        } else {
+          setActiveInlineCell(null);
+        }
+      }
+    };
+
+    const statusPillBar = (
+      <div className="absolute top-full left-0 z-30 mt-1 inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-white p-0.5 whitespace-nowrap shadow-md">
+        {QUICK_PILL_STATUSES.map(([val, label]) => (
+          <button
+            key={val}
+            type="button"
+            onClick={() => handleStatusPick(val)}
+            className={`rounded-md px-2 py-0.5 text-xs transition ${
+              curStatus === val
+                ? "bg-[#0369a1] font-medium text-white"
+                : "text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    );
+
+    if (isSingleEditing) {
+      return (
+        <div data-inline-editor className="relative -mx-2 inline-block">
+          {curStatus === "SCORED" ? (
+            <input
+              id={inputId}
+              type="number"
+              min="0"
+              max={maxScore}
+              step="any"
+              value={curScore}
+              placeholder={`0-${maxScore}`}
+              onChange={(e) => handleScoreInput(e.target.value)}
+              onKeyDown={handleKeyDown}
+              className="h-7 w-16 rounded-md border border-sky-600 bg-white px-2 text-xs font-semibold text-slate-900 tabular-nums shadow-sm ring-2 ring-sky-600/15 focus:outline-none"
+            />
+          ) : (
+            <div className="inline-flex h-7 w-16 items-center rounded-md border border-sky-600 bg-white px-2 text-xs font-semibold text-amber-700 ring-2 ring-sky-600/15">
+              {statusLabel(curStatus)}
+            </div>
+          )}
+          {statusPillBar}
+        </div>
+      );
+    }
+
+    const batchMenuOpen = openBatchStatusMenuKey === draftKey;
+    return (
+      <div
+        data-batch-status-wrap
+        className={`relative -mx-2 inline-flex h-7 w-20 items-center rounded-md border transition focus-within:border-sky-600 focus-within:bg-white focus-within:ring-2 focus-within:ring-sky-600/15 ${
+          isDirty
+            ? "border-sky-500 bg-sky-50/40"
+            : "border-slate-200 bg-slate-50/70"
+        }`}
+      >
+        {curStatus === "SCORED" ? (
+          <input
+            id={inputId}
+            type="number"
+            min="0"
+            max={maxScore}
+            step="any"
+            value={curScore}
+            placeholder="—"
+            onChange={(e) => handleScoreInput(e.target.value)}
+            onKeyDown={handleKeyDown}
+            className="w-full min-w-0 bg-transparent pr-0.5 pl-2 text-xs font-medium text-slate-900 tabular-nums focus:outline-none"
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={() =>
+              setOpenBatchStatusMenuKey(batchMenuOpen ? null : draftKey)
+            }
+            className="w-full pr-0.5 pl-2 text-left text-xs font-medium text-amber-700"
+          >
+            {statusLabel(curStatus)}
+          </button>
+        )}
+        <button
+          type="button"
+          aria-label="切换特殊状态"
+          onClick={() =>
+            setOpenBatchStatusMenuKey(batchMenuOpen ? null : draftKey)
+          }
+          className="flex h-full shrink-0 items-center border-l border-slate-200/80 px-1 text-slate-400 hover:text-slate-700"
+        >
+          <ChevronDown className="size-3" />
+        </button>
+        {batchMenuOpen ? statusPillBar : null}
+      </div>
+    );
+  }
+
+  const navCourses = onReportReadiness
+    ? []
+    : (data.navigationContext?.courses ?? []);
+  const siblingClassrooms = onReportReadiness
+    ? []
+    : (data.navigationContext?.siblingClassrooms ?? []);
+
   return (
-    <div className="space-y-6">
-      {message && !sourcesDialogOpen && (
+    <div className="space-y-3">
+      {/* 1. 极简一体化顶栏：课程切换 + 同课平行班秒切 + 核心动作 */}
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+
+          {navCourses.length > 1 && !fromQualityReport ? (
+            <select
+              aria-label="切换课程台账"
+              value={courseId}
+              onChange={(event) => {
+                const nextCourseId = event.target.value;
+                const target = navCourses.find((c) => c.id === nextCourseId);
+                if (!target) return;
+                if (target.primaryGradebookId) {
+                  router.push(
+                    `/teacher/courses/${target.id}/gradebook/${target.primaryGradebookId}`,
+                  );
+                } else {
+                  router.push(`/teacher/courses/${target.id}/gradebook`);
+                }
+              }}
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-sky-600 focus:outline-none"
+            >
+              {navCourses.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <span className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-900">
+              {data.gradebook.course.name}
+            </span>
+          )}
+
+          {fromQualityReport ? (
+            <span
+              title="当前从教学质量报告进入核对，已锁定本教学班以防误切"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-xs font-semibold text-[#0369a1]"
+            >
+              {data.gradebook.classroom.name}
+              <span className="text-[11px] font-medium text-sky-700/80">
+                · 核对中
+              </span>
+            </span>
+          ) : siblingClassrooms.length > 0 ? (
+            <div
+              role="group"
+              aria-label="同课程教学班切换"
+              className="flex flex-wrap items-center gap-1 rounded-lg border border-slate-200 bg-white p-0.5"
+            >
+              {siblingClassrooms.map((sibling) => {
+                const isCurrent = sibling.gradebookId === gradebookId;
+                const isSwitching = switchingClassId === sibling.classroomId;
+                return (
+                  <button
+                    key={sibling.classroomId}
+                    type="button"
+                    disabled={busy || Boolean(switchingClassId)}
+                    aria-pressed={isCurrent}
+                    onClick={() => void switchSiblingClassroom(sibling)}
+                    className={`rounded-md px-2.5 py-1 text-xs transition ${
+                      isCurrent
+                        ? "bg-sky-700 font-semibold text-white"
+                        : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                    }`}
+                  >
+                    {isSwitching ? "切换中…" : sibling.classroomName}
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <span className="text-xs font-semibold text-slate-800">
+              {data.gradebook.classroom.name}
+            </span>
+          )}
+
+          <span
+            className={`rounded px-2 py-0.5 text-xs font-medium ${
+              data.currentPublication
+                ? "bg-emerald-50 text-emerald-700"
+                : "border border-slate-200 bg-white text-slate-600"
+            }`}
+          >
+            {data.currentPublication
+              ? `已发布 v${data.currentPublication.versionNumber}`
+              : "草稿"}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={busy}
+            aria-haspopup="dialog"
+            onClick={() => {
+              sourcesDialogRef.current?.showModal();
+              setSourcesDialogOpen(true);
+              setError(null);
+              setMessage(null);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 transition hover:border-sky-400 disabled:opacity-50"
+          >
+            <RefreshCw
+              className={`size-3.5 text-slate-500 ${busy ? "animate-spin" : ""}`}
+            />
+            同步与导入
+          </button>
+
+          <button
+            type="button"
+            disabled={busy || !data.students.length}
+            onClick={() => setPublishConfirmOpen(true)}
+            className="rounded-lg bg-[#0369a1] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#075985] disabled:opacity-50"
+          >
+            {busy
+              ? "处理中…"
+              : data.currentPublication
+                ? "更新发布"
+                : "发布成绩"}
+          </button>
+
+          {fromQualityReport && !onReportReadiness ? (
+            dirtyEntriesList.length > 0 ? (
+              <span
+                title="当前有未保存的成绩修改，请先保存后再返回继续生成报告"
+                className="inline-flex cursor-not-allowed items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800"
+              >
+                请先保存修改再返回报告
+              </span>
+            ) : (
+              <Link
+                href={withTeacherReturnOrigin(
+                  `/teacher/courses/${courseId}/quality-report?` +
+                    new URLSearchParams({
+                      ...(data.gradebook.classroom.id
+                        ? { classroomId: data.gradebook.classroom.id }
+                        : {}),
+                      gradebookId,
+                      ...(data.currentPublication?.id
+                        ? { publicationId: data.currentPublication.id }
+                        : {}),
+                      reviewed: "1",
+                    }).toString(),
+                  returnOriginMeta,
+                )}
+                className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-700"
+              >
+                完成核对，继续生成报告 →
+              </Link>
+            )
+          ) : null}
+
+          <div className="relative" data-more-dropdown>
+            <button
+              type="button"
+              onClick={() => setMoreMenuOpen((open) => !open)}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:border-sky-400"
+            >
+              导出与更多
+              <ChevronDown className="size-3.5 text-slate-400" />
+            </button>
+
+            {moreMenuOpen ? (
+              <div className="absolute right-0 z-30 mt-1.5 w-52 rounded-lg border border-slate-200 bg-white py-1 text-xs shadow-lg">
+                {data.students.length > 0 ? (
+                  <a
+                    href={exportHref}
+                    onClick={(event) => {
+                      setMoreMenuOpen(false);
+                      if (
+                        data.hasOutcomeAttainment ||
+                        outcomeTable.readiness.ready
+                      )
+                        return;
+                      event.preventDefault();
+                      setExportWithoutAttainmentOpen(true);
+                    }}
+                    className="block w-full px-3 py-2 text-left text-slate-800 hover:bg-slate-50"
+                  >
+                    {data.currentPublication
+                      ? "导出完整成绩单 (.xlsx)"
+                      : "导出核对成绩单 · 草稿 (.xlsx)"}
+                  </a>
+                ) : (
+                  <span className="block px-3 py-2 text-slate-400">
+                    暂无学生成绩可导出
+                  </span>
+                )}
+
+                {!fromQualityReport ? (
+                  <Link
+                    href={withTeacherReturnOrigin(
+                      `/teacher/courses/${courseId}/quality-report?` +
+                        new URLSearchParams({
+                          ...(data.gradebook.classroom.id
+                            ? { classroomId: data.gradebook.classroom.id }
+                            : {}),
+                          gradebookId,
+                          ...(data.currentPublication?.id
+                            ? { publicationId: data.currentPublication.id }
+                            : {}),
+                          ...(dirtyEntriesList.length === 0
+                            ? { reviewed: "1" }
+                            : {}),
+                        }).toString(),
+                      returnOriginMeta,
+                    )}
+                    onClick={() => setMoreMenuOpen(false)}
+                    className="block w-full px-3 py-2 text-left font-medium text-sky-700 hover:bg-sky-50/60"
+                  >
+                    生成教学质量报告 →
+                  </Link>
+                ) : null}
+
+                <div className="my-1 border-t border-slate-100" />
+
+                <Link
+                  href={assessmentSchemeHref}
+                  onClick={() => setMoreMenuOpen(false)}
+                  className="block w-full px-3 py-2 text-left text-slate-600 hover:bg-slate-50"
+                >
+                  考核方案与目标映射
+                </Link>
+              </div>
+            ) : null}
+          </div>
+
+          {!onReportReadiness && (
+            <TeacherBackLink href={backHref}>{backLabel}</TeacherBackLink>
+          )}
+        </div>
+      </header>
+
+      {/* 反馈提示与错误横幅 */}
+      {message && !sourcesDialogOpen ? (
         <div
           role="status"
-          className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700"
+          className="flex items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs text-emerald-800"
         >
-          {message}
+          <span>{message}</span>
+          <button
+            type="button"
+            onClick={() => setMessage(null)}
+            className="p-0.5 text-emerald-700 hover:text-emerald-950"
+          >
+            <X className="size-3.5" />
+          </button>
         </div>
-      )}
-      <dialog
-        ref={editDialogRef}
-        aria-labelledby="gradebook-edit-title"
-        onCancel={(event) => {
-          event.preventDefault();
-          if (!busy) cancelEdit();
-        }}
-        className="fixed inset-0 m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto rounded-xl border border-sky-200 bg-white p-5 shadow-xl backdrop:bg-slate-900/35"
-      >
-        {editing && (
-          <form onSubmit={saveEdit} className="space-y-3">
-            <h2 id="gradebook-edit-title" className="font-semibold">
-              修改成绩 · {editing.student.displayName} · {editing.item.name}
-            </h2>
-            <p className="text-xs text-slate-500">
-              满分 {editing.item.maxScore}
-              ，修改保留历史修订；不会自动覆盖已发布的正式成绩。
-            </p>
-            <div className="grid gap-3 sm:grid-cols-3">
-              <label className="space-y-1 text-sm">
-                <span>
-                  成绩状态
-                  <FieldRequirement />
-                </span>
-                <select
-                  disabled={busy}
-                  value={editing.status}
-                  onChange={(e) =>
-                    setEditing({ ...editing, status: e.target.value })
-                  }
-                  className="block w-full rounded-md border p-2"
-                >
-                  {statusOptions.map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="space-y-1 text-sm">
-                分数
-                {editing.status === "SCORED" ? <FieldRequirement /> : null}
-                <input
-                  type="number"
-                  step="any"
-                  min="0"
-                  max={editing.item.maxScore}
-                  required={editing.status === "SCORED"}
-                  disabled={busy || editing.status !== "SCORED"}
-                  value={editing.status === "SCORED" ? editing.score : ""}
-                  onChange={(e) =>
-                    setEditing({ ...editing, score: e.target.value })
-                  }
-                  className="block w-full rounded-md border p-2"
-                />
-              </label>
-              <label className="space-y-1 text-sm">
-                <span>修正原因</span>
-                <input
-                  maxLength={500}
-                  disabled={busy}
-                  value={editing.reason}
-                  onChange={(e) =>
-                    setEditing({ ...editing, reason: e.target.value })
-                  }
-                  className="block w-full rounded-md border p-2"
-                  placeholder="选填"
-                />
-              </label>
-            </div>
-            {error ? (
-              <p role="alert" className="text-sm text-red-700">
-                {error}
-              </p>
-            ) : null}
-            <div className="flex justify-end gap-2">
-              <button
-                disabled={busy}
-                className="rounded-md bg-slate-900 px-4 py-2 text-sm text-white"
-              >
-                {busy ? "保存中…" : "保存修订"}
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={cancelEdit}
-                className="rounded-md border px-4 py-2 text-sm"
-              >
-                取消
-              </button>
-            </div>
-          </form>
-        )}
-      </dialog>
-      {error && !sourcesDialogOpen && !editDialogOpen ? (
+      ) : null}
+
+      {error && !sourcesDialogOpen ? (
         <div
           ref={errorRef}
           role="alert"
           tabIndex={-1}
-          className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+          className="flex items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800"
         >
-          {error}
-          <button className="ml-3 underline" onClick={() => void load()}>
+          <span>{error}</span>
+          <button
+            type="button"
+            className="shrink-0 font-semibold underline"
+            onClick={() => void load()}
+          >
             重试
           </button>
         </div>
       ) : null}
-      <CourseFeatureGuide
-        courseId={courseId}
-        featureKey="gradebook"
-        title="班级成绩台账"
-        autoShow={data.students.length === 0 || data.items.length === 0}
-        steps={[
-          {
-            title: "同步作业/考试或导入外部成绩",
-            description:
-              "切换到「同步与导入」页签，可将平台已批改的作业/考试成绩一键同步，或上传 Excel 导入线下成绩。",
-            targetSelector: '[data-guide-target="gradebook-sources"]',
-          },
-          {
-            title: "核对成绩明细与修正异常项",
-            description:
-              "在「成绩明细」中点击任意学生分项分数即可修订分数或标记缺考、缓考、免修等特殊状态。",
-            targetSelector: '[data-guide-target="gradebook-grades"]',
-          },
-          {
-            title: "计算总评并发布正式成绩",
-            description:
-              "核对无误后点击「计算总评」更新总分，再点击「发布正式成绩」，导出成绩单与教学质量报告将引用该版本。",
-            targetSelector: '[data-guide-target="gradebook-publish"]',
-          },
-        ]}
-        prerequisites={[
-          {
-            label:
-              data.students.length > 0
-                ? `本班已有 ${data.students.length} 名在读学生`
-                : "本班暂无在读学生，请先导入学生名单",
-            ready: data.students.length > 0,
-            actionLabel: "去导入学生名单",
-            actionHref: `/teacher/courses/${courseId}/students`,
-          },
-          {
-            label: `已绑定 ${data.gradebook.scheme.components.length} 项正式考核组成`,
-            ready: data.gradebook.scheme.components.length > 0,
-          },
-        ]}
-      />
 
-      {/* 顶部 4 格 KPI 摘要带 */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
-          <p className="text-xs text-slate-500">当前台账状态</p>
-          <p className="mt-1">
-            <span
-              className={`inline-flex rounded-[3px] border px-2 py-0.5 text-xs font-semibold ${
-                data.currentPublication
-                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                  : "border-amber-200 bg-amber-50 text-amber-700"
-              }`}
-            >
-              {data.currentPublication
-                ? `已发布 · v${data.currentPublication.versionNumber}`
-                : "草稿 · 待发布"}
+      {/* 2. 未配置课程目标/映射时的主动提醒条（已配置时完全隐藏，零空间浪费） */}
+      {!outcomeTable.readiness.ready ? (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300/70 bg-amber-50/80 px-4 py-2.5 text-xs"
+        >
+          <div className="space-y-0.5">
+            <span className="font-semibold text-amber-900">
+              提醒：
+              {outcomeTable.readiness.reasonCode ===
+              "SYLLABUS_OUTCOMES_REQUIRED"
+                ? "当前考核方案尚未关联正式教学大纲的课程目标"
+                : `课程目标 ${outcomeTable.readiness.missingOutcomeCodes.join("、")} 尚未配置考核项目权重映射`}
             </span>
-          </p>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
-          <p className="text-xs text-slate-500">在读学生 / 考核组成</p>
-          <p className="mt-1 text-base font-bold text-slate-900 tabular-nums">
-            {data.students.length} 人{" "}
-            <span className="text-xs font-normal text-slate-400">
-              · {data.gradebook.scheme.components.length} 项考核
-            </span>
-          </p>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
-          <p className="text-xs text-slate-500">已计算总评均分</p>
-          <p className="mt-1 text-base font-bold text-[#0369a1] tabular-nums">
-            {(() => {
-              const scored = data.students
-                .map((s) =>
-                  s.latestGrade?.effectiveStatus === "SCORED" &&
-                  s.latestGrade.effectiveScore != null
-                    ? Number(s.latestGrade.effectiveScore)
-                    : null,
-                )
-                .filter((v): v is number => v !== null && Number.isFinite(v));
-              return scored.length
-                ? (scored.reduce((a, b) => a + b, 0) / scored.length).toFixed(1)
-                : "—";
-            })()}
-          </p>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
-          <p className="text-xs text-slate-500">待计算 / 特殊状态</p>
-          <p className="mt-1 text-base font-bold text-slate-900 tabular-nums">
-            {
-              data.students.filter(
-                (s) =>
-                  !s.latestGrade || s.latestGrade.effectiveStatus !== "SCORED",
-              ).length
-            }{" "}
-            <span className="text-xs font-normal text-slate-400">人</span>
-          </p>
-        </div>
-      </div>
-
-      {/* 吸顶主操作与工作区切换条 */}
-      <section className="rounded-xl border border-slate-200 bg-white p-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-base font-semibold text-slate-900">
-              {data.gradebook.classroom.name}
-            </h2>
-            <p className="mt-0.5 text-xs text-slate-500">
-              {needsCalculation
-                ? "分项已修改，总评待更新；发布时会自动重新计算。"
-                : "先核对分项与总评再发布；导出与教学质量报告均采用最近一次正式发布版本。"}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-sky-50 px-3 py-1 text-sm text-sky-700">
-              {data.currentPublication
-                ? `已发布 v${data.currentPublication.versionNumber}`
-                : "待发布"}
+            <span className="ml-2 text-amber-800/90">
+              分项与总评已自动计算完成；补齐目标映射并发布方案后，下方表格将直接生成各课程目标的「加权得分」与「达成度」列。
             </span>
           </div>
-        </div>
-        <div className="mt-5 flex flex-wrap items-center gap-2 border-t pt-4">
-          <button
-            disabled={busy || !data.students.length}
-            className="inline-flex items-center gap-2 rounded-lg border px-4 py-2.5 text-sm disabled:opacity-50"
-            onClick={() =>
-              void action(`/api/teacher/gradebooks/${gradebookId}/recalculate`)
-            }
-          >
-            <RefreshCw size={16} />
-            计算总评
-          </button>
-          <button
-            disabled={busy || !data.students.length}
-            className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm text-white disabled:opacity-50"
-            onClick={() => setPublishConfirmOpen(true)}
-            type="button"
-          >
-            <Send size={16} />
-            {busy ? "正在处理…" : "发布正式成绩"}
-          </button>
           <Link
-            className="inline-flex items-center gap-2 rounded-lg border border-sky-200 bg-white px-4 py-2.5 text-sm font-medium text-sky-700 hover:bg-sky-50"
-            href={attainmentHref}
+            href={assessmentSchemeHref}
+            className="shrink-0 rounded-lg bg-sky-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-800"
           >
-            <Target size={16} aria-hidden="true" />
-            课程目标达成度
+            立即配置目标映射 →
           </Link>
-          {data.currentPublication ? (
-            <a
-              className="inline-flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-4 py-2.5 text-sm font-medium text-sky-700"
-              href={exportHref}
-              onClick={(event) => {
-                if (data.hasOutcomeAttainment) return;
-                event.preventDefault();
-                setExportWithoutAttainmentOpen(true);
-              }}
-            >
-              <Download size={16} />
-              导出完整成绩单
-            </a>
-          ) : (
-            <span className="text-sm text-slate-500">发布后可导出成绩单</span>
-          )}
         </div>
-        <p className="mt-3 text-xs text-slate-500">
-          {data.students.some(
-            ({ latestGrade }) =>
-              latestGrade &&
-              latestGrade.calculationRuleVersion !== COURSE_GRADE_RULE_VERSION,
-          )
-            ? "当前台账中有旧规则的总评。点击「计算总评」，按向上取整后的分项和权重重新计算。"
-            : needsCalculation
-              ? "分项已修改，总评待更新。发布时会按台账分项重新汇总总评。"
-              : "先核对分项与总评，再发布。导出采用最近一次正式发布的成绩。"}
-        </p>
-      </section>
-      <section className="rounded-2xl border bg-white p-5 sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 className="font-semibold">班级成绩明细</h2>
-            <p className="mt-1 text-xs text-slate-500">
-              总览按考核项目汇总；选择项目后查看和编辑每次成绩。汇总与总评来自最近一次计算。
-            </p>
+      ) : null}
+
+      {/* 3. 一体化成绩与目标达成度实时主表 */}
+      <section className="overflow-visible rounded-xl border border-slate-200 bg-white">
+        {/* 单行工具栏 */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-2.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div
+              role="tablist"
+              aria-label="筛选成绩考核项目"
+              className="flex items-center gap-1 overflow-x-auto rounded-lg bg-slate-100 p-0.5 text-xs"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={itemFilter === ""}
+                onClick={() => {
+                  setItemFilter("");
+                  setAddingItemOpen(false);
+                  setActiveInlineCell(null);
+                  setPage(1);
+                }}
+                className={`shrink-0 rounded-md px-2.5 py-1 transition ${
+                  itemFilter === ""
+                    ? "bg-white font-semibold text-sky-700 shadow-xs"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                考核总览
+              </button>
+              {enabledComponents.map((component) => {
+                const active = itemFilter === component.id;
+                return (
+                  <button
+                    key={component.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => {
+                      setItemFilter(component.id);
+                      setAddingItemOpen(false);
+                      setActiveInlineCell(null);
+                      setPage(1);
+                    }}
+                    className={`shrink-0 rounded-md px-2.5 py-1 transition ${
+                      active
+                        ? "bg-white font-semibold text-sky-700 shadow-xs"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    {component.name} {Number(component.weight)}%
+                  </button>
+                );
+              })}
+            </div>
+
+            {selectedComponent ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setNewItemName(
+                    `${selectedComponent.name} ${visibleItems.length + 1}`,
+                  );
+                  setNewItemMaxScore("100");
+                  setAddingItemOpen((v) => !v);
+                }}
+                className="inline-flex items-center gap-1 rounded-md border border-dashed border-slate-300 px-2 py-1 text-xs font-medium text-sky-700 transition hover:border-sky-500 hover:bg-sky-50/50"
+              >
+                <Plus className="size-3.5" />
+                新增成绩项
+              </button>
+            ) : null}
           </div>
-          <div className="flex flex-col items-end gap-1.5">
+
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="mr-1 hidden text-slate-500 tabular-nums lg:inline">
+              {data.students.length} 人 · 均分{" "}
+              <strong className="font-semibold text-slate-800">
+                {classStats.avg !== null ? classStats.avg.toFixed(1) : "—"}
+              </strong>{" "}
+              · 及格率{" "}
+              <strong className="font-semibold text-slate-800">
+                {classStats.passRate !== null ? `${classStats.passRate}%` : "—"}
+              </strong>
+            </span>
+
+            {!itemFilter && outcomeTable.readiness.ready ? (
+              <button
+                type="button"
+                onClick={() => setShowOutcomeCols((v) => !v)}
+                className={`rounded-lg border px-2.5 py-1 transition ${
+                  showOutcomeCols
+                    ? "border-sky-300 bg-sky-50 font-medium text-sky-800"
+                    : "border-slate-200 bg-white text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                {showOutcomeCols ? "收起目标列" : "展开目标列"}
+              </button>
+            ) : null}
+
             <button
               type="button"
-              disabled={busy}
-              aria-haspopup="dialog"
               onClick={() => {
-                sourcesDialogRef.current?.showModal();
-                setSourcesDialogOpen(true);
-                setError(null);
-                setMessage(null);
+                setBatchEdit((v) => !v);
+                setActiveInlineCell(null);
+                setOpenBatchStatusMenuKey(null);
               }}
-              className="inline-flex items-center gap-2 rounded-lg border border-slate-900 bg-slate-900 px-3 py-2 text-sm font-medium text-white enabled:hover:bg-slate-800 disabled:opacity-50"
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-medium transition ${
+                batchEdit
+                  ? "border-sky-600 bg-sky-50 font-semibold text-sky-800"
+                  : "border-slate-200 bg-white text-slate-700 hover:border-sky-400"
+              }`}
             >
-              <RefreshCw size={16} className={busy ? "animate-spin" : ""} />
-              同步与导入
+              {batchEdit ? (
+                <>
+                  <CheckSquare className="size-3.5" />
+                  <span>结束批量录入</span>
+                </>
+              ) : (
+                <>
+                  <Pencil className="size-3.5" />
+                  <span>批量编辑</span>
+                </>
+              )}
             </button>
-            <p className="text-right text-xs text-slate-600">
-              当前成绩来源：{gradeSourceLabels.join("、") || "暂无成绩"}
-            </p>
+
+            <button
+              type="button"
+              onClick={() => {
+                setAbnormalOnly((v) => !v);
+                setPage(1);
+              }}
+              className={`rounded-lg border px-2.5 py-1 tabular-nums transition ${
+                abnormalOnly
+                  ? "border-rose-300 bg-rose-50 font-semibold text-rose-700"
+                  : "border-slate-200 bg-white text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              仅看异常 ({abnormalStudentCount})
+            </button>
+
+            <div className="relative flex items-center">
+              <Search className="pointer-events-none absolute left-2.5 size-3.5 text-slate-400" />
+              <input
+                aria-label="搜索学生姓名或学号"
+                placeholder="搜索姓名或学号"
+                type="search"
+                value={keyword}
+                onChange={(e) => {
+                  setKeyword(e.target.value);
+                  setPage(1);
+                }}
+                className="w-36 rounded-lg border border-slate-200 bg-slate-50/60 py-1 pr-2.5 pl-7 text-xs text-slate-900 focus:border-sky-600 focus:bg-white focus:outline-none sm:w-44"
+              />
+            </div>
           </div>
         </div>
-        <div className="mt-3 flex flex-wrap gap-3">
-          <input
-            aria-label="搜索学生姓名或学号"
-            placeholder="搜索姓名或学号"
-            value={keyword}
-            onChange={(e) => {
-              setKeyword(e.target.value);
-              setPage(1);
-            }}
-            className="rounded-md border px-3 py-2 text-sm"
-          />
-          <select
-            aria-label="筛选成绩考核项目"
-            value={itemFilter}
-            onChange={(e) => {
-              setItemFilter(e.target.value);
-              setPage(1);
-            }}
-            className="rounded-md border px-3 py-2 text-sm"
+
+        {/* 新增手动成绩项内联条 */}
+        {addingItemOpen && selectedComponent ? (
+          <form
+            onSubmit={handleCreateManualItem}
+            className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2 text-xs"
           >
-            <option value="">考核总览</option>
-            {data.gradebook.scheme.components.map((component) => (
-              <option key={component.id} value={component.id}>
-                {component.name}
-              </option>
-            ))}
-          </select>
-          <span className="self-center text-xs text-slate-500">
-            {filteredStudents.length} 位学生 ·{" "}
-            {itemFilter ? `${visibleItems.length} 个成绩项` : "考核项目汇总"}
-          </span>
-        </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold text-slate-700">
+                在「{selectedComponent.name}」新增成绩项：
+              </span>
+              <input
+                type="text"
+                required
+                maxLength={120}
+                value={newItemName}
+                onChange={(e) => setNewItemName(e.target.value)}
+                placeholder="成绩项名称"
+                className="w-44 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs focus:border-sky-600 focus:outline-none"
+              />
+              <label className="inline-flex items-center gap-1 text-slate-600">
+                <span>满分</span>
+                <input
+                  type="number"
+                  required
+                  min="1"
+                  max="1000"
+                  step="any"
+                  value={newItemMaxScore}
+                  onChange={(e) => setNewItemMaxScore(e.target.value)}
+                  className="w-20 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs tabular-nums focus:border-sky-600 focus:outline-none"
+                />
+              </label>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setAddingItemOpen(false)}
+                className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-slate-600 hover:bg-slate-100"
+              >
+                取消
+              </button>
+              <button
+                type="submit"
+                disabled={busy}
+                className="rounded-md bg-sky-700 px-3 py-1 font-semibold text-white hover:bg-sky-800 disabled:opacity-50"
+              >
+                创建并录分
+              </button>
+            </div>
+          </form>
+        ) : null}
+
+        {/* 未保存修改提示条（平时完全隐藏） */}
+        {dirtyEntriesList.length > 0 ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sky-200 bg-sky-50/70 px-4 py-2 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold text-sky-900">
+                已修改 {dirtyEntriesList.length}{" "}
+                处成绩（表中总评、课程目标加权得分/达成度及表底平均分已实时更新）
+              </span>
+              <input
+                type="text"
+                maxLength={500}
+                value={auditReason}
+                onChange={(e) => setAuditReason(e.target.value)}
+                placeholder="选填修改备注（如：卷面复核 / 平时表现调整）…"
+                className="w-64 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-900 focus:border-sky-600 focus:outline-none"
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={discardDraftEdits}
+                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                撤销
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void commitDraftEdits()}
+                className="rounded-lg bg-sky-700 px-3 py-1 font-semibold text-white hover:bg-sky-800 disabled:opacity-50"
+              >
+                {busy ? "保存中…" : "保存修改"}
+              </button>
+            </div>
+          </div>
+        ) : null}
+
         {selectedComponent && visibleItems.length === 0 ? (
-          <p role="status" className="mt-2 text-xs text-slate-600">
-            「{selectedComponent.name}」暂无成绩项，可同步或导入成绩。
+          <p
+            role="status"
+            className="border-b border-slate-100 bg-slate-50/50 px-4 py-2 text-xs text-slate-600"
+          >
+            「{selectedComponent.name}」暂无独立成绩项，可点击上方「+
+            新增成绩项」在线录分，或通过「同步与导入」批量导入。
           </p>
         ) : null}
-        <div className="isolate mt-3 max-h-[600px] overflow-auto rounded-lg border">
+
+        {/* 主表格区域 */}
+        <div className="isolate max-h-[640px] overflow-auto">
           {data.students.length ? (
-            <table className="min-w-full text-sm">
-              <thead>
-                <tr className="border-b text-left">
-                  <th className="sticky top-0 left-0 z-20 min-w-40 bg-sky-50 p-3">
+            <table className="min-w-full border-collapse text-left text-xs">
+              <thead className="sticky top-0 z-20 bg-slate-50 text-slate-600">
+                <tr className="border-b border-slate-200">
+                  <th
+                    rowSpan={showOutcomeInOverview ? 2 : 1}
+                    className="sticky left-0 z-30 min-w-36 border-r border-slate-200 bg-slate-50 px-3.5 py-2.5 align-middle font-semibold text-slate-800"
+                  >
                     学号 / 姓名
                   </th>
+
                   {!itemFilter &&
-                    data.gradebook.scheme.components.map((component) => (
+                    enabledComponents.map((component) => (
                       <th
                         key={component.id}
-                        className="sticky top-0 z-10 min-w-32 bg-sky-50 p-3"
+                        rowSpan={showOutcomeInOverview ? 2 : 1}
+                        className="border-b border-slate-200 bg-slate-50 px-3 py-2 align-middle font-medium whitespace-nowrap"
                       >
                         <button
-                          className="text-left text-sky-700 hover:underline"
-                          onClick={() => setItemFilter(component.id)}
+                          type="button"
+                          onClick={() => {
+                            setItemFilter(component.id);
+                            setPage(1);
+                          }}
+                          className="text-left transition hover:text-sky-700"
                         >
-                          {component.name}
-                          <span className="block text-xs font-normal text-slate-500">
-                            权重 {Number(component.weight)}% · 查看明细
-                          </span>
+                          <div className="font-semibold text-slate-800">
+                            {component.name}
+                          </div>
+                          <div className="font-normal text-slate-500">
+                            {Number(component.weight)}%
+                          </div>
                         </button>
                       </th>
                     ))}
-                  {selectedComponent ? (
-                    <th scope="col" className="sticky top-0 bg-sky-50 p-3">
-                      {selectedComponent.name}汇总
-                    </th>
-                  ) : null}
+
                   {itemFilter &&
                     visibleItems.map((item) => (
                       <th
-                        className="sticky top-0 z-10 min-w-36 border-b border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-semibold text-slate-700"
                         key={item.id}
+                        className="min-w-28 border-b border-slate-200 bg-slate-50 px-3 py-2.5 font-semibold whitespace-nowrap text-slate-700"
                       >
-                        {item.name}
-                        <span className="block text-[11px] font-normal text-slate-500">
-                          满分 {item.maxScore}
+                        <div>{item.name}</div>
+                        <div className="text-[11px] font-normal text-slate-500">
+                          满分 {Number(item.maxScore)}
+                        </div>
+                      </th>
+                    ))}
+
+                  {selectedComponent ? (
+                    <th
+                      scope="col"
+                      className="border-b border-l border-slate-200 bg-slate-50 px-3.5 py-2.5 font-semibold whitespace-nowrap text-sky-700"
+                    >
+                      {selectedComponent.name}汇总 (
+                      {Number(selectedComponent.weight)}%)
+                    </th>
+                  ) : null}
+
+                  {!itemFilter && (
+                    <th
+                      rowSpan={showOutcomeInOverview ? 2 : 1}
+                      className="border-b border-l border-slate-200 bg-slate-50 px-3.5 py-2.5 align-middle font-semibold whitespace-nowrap text-sky-700"
+                    >
+                      总评成绩
+                    </th>
+                  )}
+
+                  {showOutcomeInOverview &&
+                    outcomeTable.outcomes.map((outcome) => (
+                      <th
+                        key={outcome.outcomeId}
+                        colSpan={2}
+                        title={outcome.title}
+                        className="border-b border-l border-slate-200 bg-slate-50 px-2.5 py-1.5 text-center font-semibold whitespace-nowrap text-slate-800"
+                      >
+                        {outcome.displayLabel}
+                        <span className="ml-1 font-normal text-slate-500">
+                          （满分{outcome.maximum}）
                         </span>
                       </th>
                     ))}
+
                   {!itemFilter && (
-                    <th className="sticky top-0 right-0 z-20 min-w-24 border-b border-l border-slate-200 bg-[#f0f9ff] px-3 py-2.5 text-xs font-semibold text-[#0369a1]">
-                      总评
+                    <th
+                      rowSpan={showOutcomeInOverview ? 2 : 1}
+                      className="border-b border-l border-slate-200 bg-slate-50 px-3 py-2.5 align-middle font-medium whitespace-nowrap text-slate-600"
+                    >
+                      特殊状态
                     </th>
                   )}
                 </tr>
+
+                {showOutcomeInOverview ? (
+                  <tr className="border-b border-slate-200 bg-slate-50 text-slate-500">
+                    {outcomeTable.outcomes.flatMap((outcome) => [
+                      <th
+                        key={`${outcome.outcomeId}-w`}
+                        className="border-l border-slate-200 bg-slate-50 px-2.5 py-1.5 font-normal whitespace-nowrap"
+                      >
+                        加权得分
+                      </th>,
+                      <th
+                        key={`${outcome.outcomeId}-i`}
+                        className="bg-slate-50 px-2.5 py-1.5 font-normal whitespace-nowrap"
+                      >
+                        达成度
+                      </th>,
+                    ])}
+                  </tr>
+                ) : null}
               </thead>
-              <tbody>
-                {visibleStudents.map((student) => (
-                  <tr
-                    className="border-b border-slate-100 even:bg-slate-50/60 hover:bg-slate-50/70"
-                    key={student.id}
-                  >
-                    <td className="sticky left-0 z-10 border-r border-slate-200 bg-inherit px-3 py-2.5 text-xs">
-                      <span className="font-semibold text-slate-900">
-                        {student.studentNo ?? "—"}
-                      </span>
-                      <span className="block text-slate-600">
-                        {student.displayName}
-                      </span>
+
+              <tbody className="divide-y divide-slate-100">
+                {visibleStudents.map((student, rowIdx) => {
+                  const nextStudentId = visibleStudents[rowIdx + 1]?.id ?? null;
+                  const liveGrade = liveGradesByStudentId[student.id];
+                  const studentOutcomeMap =
+                    outcomeTable.studentOutcomes[student.id] ?? {};
+
+                  return (
+                    <tr
+                      id={"report-student-" + student.id}
+                      key={student.id}
+                      className="bg-white transition-colors hover:bg-slate-50/70"
+                    >
+                      <td className="sticky left-0 z-10 border-r border-slate-200 bg-inherit px-3.5 py-2 whitespace-nowrap">
+                        <div className="font-semibold text-slate-900 tabular-nums">
+                          {student.studentNo ?? "—"}
+                        </div>
+                        <div className="text-slate-500">
+                          {student.displayName}
+                        </div>
+                      </td>
+
+                      {/* 总览视图下的各分项列（单子项或空分项支持直接原地改分；多子项点击自动展开子项编辑） */}
+                      {!itemFilter &&
+                        enabledComponents.map((component) => {
+                          const compItems =
+                            effectiveItemsByComponentId[component.id] ?? [];
+                          const compSnap = liveGrade?.components[component.id];
+                          const displayScore =
+                            compSnap?.status === "COMPLETE" &&
+                            compSnap.displayScore !== null
+                              ? compSnap.displayScore
+                              : null;
+
+                          if (compItems.length === 1) {
+                            const item = compItems[0];
+                            if (item) {
+                              const rev = item.entries.find(
+                                (e) => e.studentId === student.id,
+                              )?.revisions[0];
+                              return (
+                                <td
+                                  key={component.id}
+                                  className="px-3 py-2 whitespace-nowrap"
+                                >
+                                  {renderEditableScoreCell({
+                                    student,
+                                    nextStudentId,
+                                    targetType: "item",
+                                    targetId: item.id,
+                                    maxScore: Number(item.maxScore),
+                                    persistedStatus:
+                                      rev?.status ?? "NOT_ENTERED",
+                                    persistedScore:
+                                      rev?.score != null
+                                        ? String(Number(rev.score))
+                                        : null,
+                                    displayValue: displayScore,
+                                  })}
+                                </td>
+                              );
+                            }
+                          }
+
+                          if (compItems.length === 0) {
+                            return (
+                              <td
+                                key={component.id}
+                                className="px-3 py-2 whitespace-nowrap"
+                              >
+                                {renderEditableScoreCell({
+                                  student,
+                                  nextStudentId,
+                                  targetType: "new-component",
+                                  targetId: component.id,
+                                  maxScore: Number(component.fullScore ?? 100),
+                                  persistedStatus:
+                                    compSnap?.status === "EXEMPT"
+                                      ? "EXEMPT"
+                                      : compSnap?.status === "COMPLETE"
+                                        ? "SCORED"
+                                        : "NOT_ENTERED",
+                                  persistedScore:
+                                    displayScore !== null
+                                      ? String(displayScore)
+                                      : null,
+                                  displayValue: displayScore,
+                                })}
+                              </td>
+                            );
+                          }
+
+                          // 多子项聚合列：单击直接切入该分项明细并定位到该生的第一个子成绩项
+                          const firstSubItem = compItems[0];
+                          return (
+                            <td
+                              key={component.id}
+                              className="px-3 py-2 whitespace-nowrap"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setItemFilter(component.id);
+                                  if (firstSubItem) {
+                                    startInlineCell(
+                                      student.id,
+                                      `item-${firstSubItem.id}`,
+                                    );
+                                  }
+                                }}
+                                title={`由 ${compItems.length} 个子成绩项汇总，点击进入子项修改`}
+                                className="-mx-2 rounded-md border border-transparent px-2 py-1 text-left transition hover:border-slate-200 hover:bg-slate-50"
+                              >
+                                {renderScoreBadge(
+                                  displayScore,
+                                  compSnap?.status,
+                                  false,
+                                )}
+                              </button>
+                            </td>
+                          );
+                        })}
+
+                      {/* 分项明细视图下的各子成绩项列 */}
+                      {itemFilter &&
+                        visibleItems.map((item) => {
+                          const rev = item.entries.find(
+                            (entry) => entry.studentId === student.id,
+                          )?.revisions[0];
+                          const numScore =
+                            rev?.score != null ? Number(rev.score) : null;
+                          return (
+                            <td
+                              key={item.id}
+                              className="px-3 py-2 whitespace-nowrap"
+                            >
+                              {renderEditableScoreCell({
+                                student,
+                                nextStudentId,
+                                targetType: "item",
+                                targetId: item.id,
+                                maxScore: Number(item.maxScore),
+                                persistedStatus: rev?.status ?? "NOT_ENTERED",
+                                persistedScore:
+                                  numScore !== null ? String(numScore) : null,
+                                displayValue: numScore,
+                              })}
+                            </td>
+                          );
+                        })}
+
+                      {/* 分项明细视图下的右侧该分项汇总列 */}
+                      {selectedComponent ? (
+                        <td className="border-l border-slate-200 px-3.5 py-2 font-semibold whitespace-nowrap tabular-nums">
+                          {renderScoreBadge(
+                            liveGrade?.components[selectedComponent.id]
+                              ?.displayScore ?? null,
+                            liveGrade?.components[selectedComponent.id]?.status,
+                            false,
+                          )}
+                        </td>
+                      ) : null}
+
+                      {/* 总评成绩列（保留测试断言结构） */}
+                      {!itemFilter && (
+                        <td className="border-l border-slate-200 px-3.5 py-2 whitespace-nowrap tabular-nums">
+                          {student.latestGrade &&
+                          !dirtyStudentIds.has(student.id)
+                            ? renderSavedOrLiveFinal(
+                                student.latestGrade,
+                                liveGrade,
+                              )
+                            : renderLiveFinal(liveGrade)}
+                        </td>
+                      )}
+
+                      {/* 课程目标达成度双子列（加权得分 + 达成度，实时联动计算） */}
+                      {showOutcomeInOverview &&
+                        outcomeTable.outcomes.flatMap((outcome) => {
+                          const cell = studentOutcomeMap[outcome.outcomeId];
+                          return [
+                            <td
+                              key={`${outcome.outcomeId}-w`}
+                              className="border-l border-slate-200 bg-slate-50/35 px-2.5 py-2 whitespace-nowrap text-slate-700 tabular-nums"
+                            >
+                              {cell?.status === "INCLUDED" &&
+                              cell.weightedScore !== null
+                                ? cell.weightedScore.toFixed(2)
+                                : "—"}
+                            </td>,
+                            <td
+                              key={`${outcome.outcomeId}-i`}
+                              className="bg-slate-50/35 px-2.5 py-2 whitespace-nowrap tabular-nums"
+                            >
+                              {cell?.status === "INCLUDED" &&
+                              cell.attainmentIndex !== null ? (
+                                <span
+                                  className={
+                                    cell.attained === false
+                                      ? "rounded bg-rose-50 px-1.5 py-0.5 font-bold text-rose-700"
+                                      : "font-medium text-slate-800"
+                                  }
+                                >
+                                  {cell.attainmentIndex.toFixed(4)}
+                                </span>
+                              ) : (
+                                <span className="text-slate-400">—</span>
+                              )}
+                            </td>,
+                          ];
+                        })}
+
+                      {!itemFilter && (
+                        <td className="border-l border-slate-200 px-3 py-2 whitespace-nowrap text-slate-500">
+                          {liveGrade?.specialLabel || "—"}
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+
+              {/* 表底全班平均分与整体课程目标达成度汇总行（对齐《完整成绩单.xlsx》） */}
+              <tfoot className="sticky bottom-0 z-20 border-t-2 border-slate-200 bg-slate-50 font-semibold text-slate-800">
+                {!selectedComponent ? (
+                  <tr>
+                    <td className="sticky left-0 z-30 border-r border-slate-200 bg-slate-50 px-3.5 py-2.5 whitespace-nowrap">
+                      平均分 / 整体达成
                     </td>
-                    {(selectedComponent
-                      ? [selectedComponent]
-                      : data.gradebook.scheme.components
-                    ).map((component) => {
-                      const result =
-                        student.latestGrade?.componentResultsJson?.find(
-                          (row) => row.componentId === component.id,
-                        );
-                      const imported =
-                        student.importedComponentScores?.[component.type];
+                    {enabledComponents.map((component) => {
+                      const scores = data.students
+                        .map(
+                          (s) =>
+                            liveGradesByStudentId[s.id]?.components[
+                              component.id
+                            ]?.displayScore ?? null,
+                        )
+                        .filter((v): v is number => v !== null);
+                      const compAvg =
+                        scores.length > 0
+                          ? (
+                              scores.reduce((sum, v) => sum + v, 0) /
+                              scores.length
+                            ).toFixed(2)
+                          : "—";
                       return (
-                        <td className="p-3 tabular-nums" key={component.id}>
-                          {result?.score != null
-                            ? Math.ceil(Number(result.score))
-                            : result?.status === "EXEMPT"
-                              ? "免修"
-                              : imported != null
-                                ? Math.ceil(Number(imported))
-                                : "待完善"}
+                        <td
+                          key={component.id}
+                          className="px-3 py-2.5 whitespace-nowrap tabular-nums"
+                        >
+                          {compAvg}
                         </td>
                       );
                     })}
-                    {itemFilter &&
-                      visibleItems.map((item) => {
-                        const current = item.entries.find(
-                          (entry) => entry.studentId === student.id,
-                        )?.revisions[0];
-                        return (
-                          <td className="p-2" key={item.id}>
-                            <button
-                              className={`rounded-[3px] border px-2 py-1 text-left text-xs transition ${
-                                !current || current.status === "NOT_ENTERED"
-                                  ? "border-rose-200 bg-rose-50/70 text-rose-700 hover:bg-rose-100"
-                                  : "border-slate-200 bg-white text-slate-800 hover:border-[#0369a1] hover:bg-[#f0f9ff]"
-                              }`}
-                              disabled={busy}
-                              aria-label={`编辑${student.displayName}的${item.name}成绩`}
-                              aria-haspopup="dialog"
-                              onClick={() => edit(item, student)}
-                              type="button"
-                            >
-                              {current
-                                ? current.status === "SCORED"
-                                  ? current.score
-                                  : statusLabel(current.status)
-                                : "未录入"}
-                            </button>
-                          </td>
-                        );
-                      })}
-                    {!itemFilter && (
-                      <td className="sticky right-0 z-10 border-l border-slate-200 bg-[#f8fbff] px-3 py-2.5 text-xs font-semibold text-[#0369a1] tabular-nums">
-                        {student.latestGrade
-                          ? student.latestGrade.effectiveStatus === "SCORED"
-                            ? student.latestGrade.effectiveScore == null
-                              ? "—"
-                              : Number(
-                                  student.latestGrade.effectiveScore,
-                                ).toFixed(2)
-                            : statusLabel(student.latestGrade.effectiveStatus)
-                          : "待计算"}
-                      </td>
-                    )}
+                    <td className="border-l border-slate-200 px-3.5 py-2.5 font-bold whitespace-nowrap text-sky-700 tabular-nums">
+                      {classStats.avg !== null
+                        ? classStats.avg.toFixed(2)
+                        : "—"}
+                    </td>
+                    {showOutcomeInOverview &&
+                      outcomeTable.outcomes.flatMap((outcome) => [
+                        <td
+                          key={`${outcome.outcomeId}-foot-w`}
+                          className="border-l border-slate-200 px-2.5 py-2.5 whitespace-nowrap tabular-nums"
+                        >
+                          {outcome.meanWeightedScore !== null
+                            ? outcome.meanWeightedScore.toFixed(2)
+                            : "—"}
+                        </td>,
+                        <td
+                          key={`${outcome.outcomeId}-foot-i`}
+                          className={`px-2.5 py-2.5 font-bold whitespace-nowrap tabular-nums ${
+                            outcome.attained === null
+                              ? "text-slate-400"
+                              : outcome.attained
+                                ? "text-emerald-700"
+                                : "text-rose-700"
+                          }`}
+                        >
+                          {outcome.attainmentIndex !== null
+                            ? outcome.attainmentIndex.toFixed(4)
+                            : "—"}
+                        </td>,
+                      ])}
+                    <td className="border-l border-slate-200 px-3 py-2.5 font-normal whitespace-nowrap text-slate-500">
+                      全班汇总
+                    </td>
                   </tr>
-                ))}
-              </tbody>
+                ) : (
+                  <tr>
+                    <td className="sticky left-0 z-30 border-r border-slate-200 bg-slate-50 px-3.5 py-2.5 whitespace-nowrap">
+                      班级平均分
+                    </td>
+                    {visibleItems.map((item) => {
+                      const vals = data.students
+                        .map((s) => {
+                          const draft = draftEdits[`item:${item.id}:${s.id}`];
+                          if (draft) {
+                            return draft.status === "SCORED" &&
+                              draft.score !== ""
+                              ? Number(draft.score)
+                              : null;
+                          }
+                          const rev = item.entries.find(
+                            (e) => e.studentId === s.id,
+                          )?.revisions[0];
+                          return rev?.status === "SCORED" && rev.score !== null
+                            ? Number(rev.score)
+                            : null;
+                        })
+                        .filter(
+                          (v): v is number => v !== null && Number.isFinite(v),
+                        );
+                      const iAvg =
+                        vals.length > 0
+                          ? (
+                              vals.reduce((sum, v) => sum + v, 0) / vals.length
+                            ).toFixed(2)
+                          : "—";
+                      return (
+                        <td
+                          key={item.id}
+                          className="px-3 py-2.5 whitespace-nowrap tabular-nums"
+                        >
+                          {iAvg}
+                        </td>
+                      );
+                    })}
+                    <td className="border-l border-slate-200 px-3.5 py-2.5 font-bold whitespace-nowrap text-sky-700 tabular-nums">
+                      {(() => {
+                        const vals = data.students
+                          .map(
+                            (s) =>
+                              liveGradesByStudentId[s.id]?.components[
+                                selectedComponent.id
+                              ]?.displayScore ?? null,
+                          )
+                          .filter((v): v is number => v !== null);
+                        return vals.length > 0
+                          ? (
+                              vals.reduce((sum, v) => sum + v, 0) / vals.length
+                            ).toFixed(2)
+                          : "—";
+                      })()}
+                    </td>
+                  </tr>
+                )}
+              </tfoot>
             </table>
           ) : (
-            <p className="mt-3 text-sm text-gray-500">班级暂无在读学生。</p>
+            <p className="p-6 text-xs text-slate-500">
+              当前班级暂无在读学生，请先导入学生名单。
+            </p>
           )}
         </div>
-        {data.students.length > 0 && filteredStudents.length === 0 && (
-          <p className="mt-3 text-sm text-slate-500">
-            没有匹配的学生，请调整搜索条件。
+
+        {data.students.length > 0 && filteredStudents.length === 0 ? (
+          <p className="border-t border-slate-100 px-4 py-4 text-center text-xs text-slate-500">
+            当前筛选条件下没有匹配的学生记录。
           </p>
-        )}
-        <div className="mt-3 flex items-center justify-between text-sm">
+        ) : null}
+
+        {/* 底栏：操作轻提示 + 来源 + 分页 */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-4 py-2.5 text-xs text-slate-500">
           <span>
-            第 {currentPage} / {totalPages} 页
+            来源：{gradeSourceLabels.join("、") || "暂无成绩"} ·
+            单击任意分数直接输入（按 Enter 自动跳下一行，点击空白处完成）。
           </span>
-          <div className="flex gap-2">
-            <button
-              disabled={currentPage <= 1}
-              onClick={() => setPage(currentPage - 1)}
-              className="rounded-md border px-3 py-1 disabled:opacity-40"
-            >
-              上一页
-            </button>
-            <button
-              disabled={currentPage >= totalPages}
-              onClick={() => setPage(currentPage + 1)}
-              className="rounded-md border px-3 py-1 disabled:opacity-40"
-            >
-              下一页
-            </button>
-          </div>
+
+          {totalPages > 1 ? (
+            <div className="flex items-center gap-2">
+              <span className="tabular-nums">
+                第 {currentPage} / {totalPages} 页
+              </span>
+              <button
+                type="button"
+                disabled={currentPage <= 1}
+                onClick={() => setPage(currentPage - 1)}
+                className="rounded border border-slate-200 px-2.5 py-1 hover:bg-slate-50 disabled:opacity-40"
+              >
+                上一页
+              </button>
+              <button
+                type="button"
+                disabled={currentPage >= totalPages}
+                onClick={() => setPage(currentPage + 1)}
+                className="rounded border border-slate-200 px-2.5 py-1 hover:bg-slate-50 disabled:opacity-40"
+              >
+                下一页
+              </button>
+            </div>
+          ) : (
+            <span className="tabular-nums">
+              共 {filteredStudents.length} 位学生
+            </span>
+          )}
         </div>
       </section>
+
+      {/* 同步与导入弹窗 */}
       <dialog
         ref={sourcesDialogRef}
         aria-labelledby="gradebook-sources-title"
-        className="fixed inset-0 m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-3xl overflow-y-auto rounded-xl border border-slate-200 bg-white p-5 shadow-xl backdrop:bg-slate-900/35 sm:p-6"
+        className="fixed inset-0 m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-3xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white p-0 shadow-xl backdrop:bg-slate-900/35 open:flex"
         onCancel={(event) => {
           if (busy) event.preventDefault();
         }}
         onClose={() => {
           setSourcesDialogOpen(false);
-          setSourceMode(null);
           setOpenMultiSourceGroup(null);
         }}
       >
-        <div className="flex items-center justify-between gap-3">
-          <h2 id="gradebook-sources-title" className="text-base font-semibold">
-            同步与导入
-          </h2>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => sourcesDialogRef.current?.close()}
-            className="rounded-md border px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-          >
-            关闭
-          </button>
-        </div>
-        <div
-          role="group"
-          aria-label="选择成绩来源方式"
-          className="mt-4 grid grid-cols-2 gap-2 border-b border-slate-200 pb-4"
-        >
-          {(
-            [
-              ["platform", "同步平台数据"],
-              ["external", "导入外部成绩"],
-            ] as const
-          ).map(([mode, label]) => (
+        <div className="shrink-0 border-b border-slate-200 px-5 pt-5 pb-4 sm:px-6">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2
+                id="gradebook-sources-title"
+                className="text-base font-semibold text-slate-900"
+              >
+                同步与导入
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                同步或导入完成后，系统自动在主表实时算出每位学生的总评与课程目标达成度。
+              </p>
+            </div>
             <button
-              key={mode}
               type="button"
               disabled={busy}
-              aria-pressed={sourceMode === mode}
-              onClick={() => {
-                setSourceMode(mode);
-                setOpenMultiSourceGroup(null);
-                setError(null);
-                setMessage(null);
-              }}
-              className={`rounded-lg border px-4 py-2 text-sm font-medium disabled:opacity-50 ${sourceMode === mode ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 text-slate-700 hover:bg-sky-50"}`}
+              onClick={() => sourcesDialogRef.current?.close()}
+              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
             >
-              {label}
+              关闭
             </button>
-          ))}
+          </div>
+
+          <div
+            role="group"
+            aria-label="选择成绩来源方式"
+            className="mt-4 grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1"
+          >
+            {(
+              [
+                ["platform", "同步平台数据"],
+                ["external", "导入外部成绩 (.xlsx)"],
+              ] as const
+            ).map(([mode, label]) => (
+              <button
+                key={mode}
+                type="button"
+                disabled={busy}
+                aria-pressed={sourceMode === mode}
+                onClick={() => {
+                  setSourceMode(mode);
+                  setOpenMultiSourceGroup(null);
+                  setError(null);
+                  setMessage(null);
+                }}
+                className={`rounded-lg px-4 py-2 text-xs font-semibold transition disabled:opacity-50 ${
+                  sourceMode === mode
+                    ? "bg-white text-[#0369a1] shadow-xs"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
-        {error ? (
-          <p
-            role="alert"
-            className="mt-3 rounded-md bg-red-50 p-3 text-sm text-red-700"
-          >
-            {error}
-          </p>
-        ) : null}
-        {message ? (
-          <p
-            role="status"
-            className="mt-3 rounded-md bg-sky-50 p-3 text-sm text-sky-800"
-          >
-            {message}
-          </p>
-        ) : null}
-        {sourceMode === "platform" ? (
-          <section aria-label="同步平台数据">
-            <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 sm:px-6">
+          {error ? (
+            <p
+              role="alert"
+              className="mb-3 rounded-lg bg-rose-50 p-3 text-xs text-rose-700"
+            >
+              {error}
+            </p>
+          ) : null}
+          {message ? (
+            <p
+              role="status"
+              className="mb-3 rounded-lg bg-sky-50 p-3 text-xs text-sky-800"
+            >
+              {message}
+            </p>
+          ) : null}
+
+          {sourceMode === "platform" ? (
+            <section aria-label="同步平台数据">
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {sourceGroups.map((group) => {
                 const isRegular = group.id === "regular";
                 const hasAttendanceSource =
@@ -1292,7 +2851,7 @@ export function GradebookWorkspace({
                     group.items.length > 0 &&
                     selection.length === group.items.length;
                   return (
-                    <div className="space-y-1 text-sm" key={group.id}>
+                    <div className="space-y-1 text-xs" key={group.id}>
                       <span className="block font-medium text-slate-700">
                         {group.label}
                       </span>
@@ -1307,7 +2866,7 @@ export function GradebookWorkspace({
                             openMultiSourceGroup === multiSourceGroupId
                           }
                           disabled={busy || group.items.length === 0}
-                          className="flex w-full items-center justify-between rounded-md border px-3 py-2 text-left text-sm disabled:opacity-50"
+                          className="flex w-full items-center justify-between rounded-md border border-slate-200 px-3 py-2 text-left text-xs disabled:opacity-50"
                           onClick={(event) => {
                             multiSourceTrigger.current = event.currentTarget;
                             setOpenMultiSourceGroup((current) =>
@@ -1324,7 +2883,7 @@ export function GradebookWorkspace({
                                 ? `请选择${group.label}`
                                 : "暂无可用来源"}
                           </span>
-                          <ChevronDown size={16} aria-hidden="true" />
+                          <ChevronDown size={14} aria-hidden="true" />
                         </button>
                         {openMultiSourceGroup === multiSourceGroupId &&
                         group.items.length > 0 ? (
@@ -1333,7 +2892,7 @@ export function GradebookWorkspace({
                             popover="manual"
                             role="group"
                             aria-label={group.label}
-                            className="fixed inset-auto z-30 m-0 overflow-auto rounded-md border border-slate-200 bg-white p-2 shadow-lg"
+                            className="fixed inset-auto z-30 m-0 overflow-auto rounded-md border border-slate-200 bg-white p-2 text-xs shadow-lg"
                           >
                             <label className="flex cursor-pointer items-center gap-2 rounded px-2 py-2 font-medium text-slate-700 hover:bg-sky-50">
                               <input
@@ -1398,13 +2957,13 @@ export function GradebookWorkspace({
                   );
                 }
                 return (
-                  <label className="space-y-1 text-sm" key={group.id}>
+                  <label className="space-y-1 text-xs" key={group.id}>
                     <span className="block font-medium text-slate-700">
                       {group.label}
                     </span>
                     <select
                       aria-label={group.label}
-                      className="w-full rounded-md border px-3 py-2 text-sm"
+                      className="w-full rounded-md border border-slate-200 px-3 py-2 text-xs"
                       disabled={busy || !hasSources}
                       value={sourceSelections[group.id]}
                       onChange={(event) => {
@@ -1449,101 +3008,171 @@ export function GradebookWorkspace({
                 );
               })}
             </div>
-            <div className="mt-3 flex flex-wrap items-center gap-3">
-              <button
-                disabled={
-                  busy ||
-                  (!selectedPlatformSources.length && !shouldSyncAttendance)
-                }
-                className="rounded-md bg-slate-900 px-4 py-2 text-sm text-white disabled:opacity-50"
-                onClick={() => void syncPlatformData()}
-              >
-                {busy ? "正在同步…" : "一键导入所选来源"}
-              </button>
-              <span className="text-xs text-slate-500">
-                已选择 {selectedPlatformSources.length}
-                个作业/考试来源{shouldSyncAttendance ? "，含考勤" : ""}
-              </span>
-            </div>
             {data.assignments.some((item) => item.legacyBindingWarning) ? (
-              <p className="mt-2 text-xs text-amber-800">
+              <p className="mt-3 text-xs text-amber-800">
                 存在旧作业分类与原台账规则不一致的记录，原关联和历史成绩保留，不会自动迁移。
               </p>
             ) : null}
           </section>
         ) : null}
+
         {sourceMode === "external" ? (
           <section aria-label="导入外部成绩">
-            <div className="mt-3 space-y-3">
-              <FileDropzone
-                requirement="required"
-                key={fileInputVersion}
-                accept=".xls,.xlsx"
-                ariaLabel="选择外部成绩文件"
-                buttonLabel="选择成绩表"
-                className="data-[file-selected]:border-solid data-[file-selected]:border-sky-500 data-[file-selected]:bg-sky-50 [&_[data-file-selection-summary]]:mt-2 [&_[data-file-selection-summary]]:inline-block [&_[data-file-selection-summary]]:max-w-full [&_[data-file-selection-summary]]:rounded-md [&_[data-file-selection-summary]]:bg-sky-100 [&_[data-file-selection-summary]]:px-2.5 [&_[data-file-selection-summary]]:py-1 [&_[data-file-selection-summary]]:text-sm [&_[data-file-selection-summary]]:font-semibold"
-                compact
-                description="支持系统模板及常见外部成绩表。按学号、姓名匹配学生，只导入分项成绩；Excel 总评列不读取，由平台按考核权重计算。"
-                disabled={busy}
-                onFilesSelected={(files) => {
-                  setFile(files[0] ?? null);
-                  setPreview(null);
-                }}
-                selectedSummary={file?.name ?? null}
-                title="将外部成绩 Excel 文件拖拽到此处，或点击选择"
-              />
+            {!preview ? (
+              <div className="space-y-3">
+                <FileDropzone
+                  requirement="required"
+                  key={fileInputVersion}
+                  accept=".xls,.xlsx"
+                  ariaLabel="选择外部成绩文件"
+                  buttonLabel="选择成绩表"
+                  className="data-[file-selected]:border-solid data-[file-selected]:border-sky-500 data-[file-selected]:bg-sky-50 [&_[data-file-selection-summary]]:mt-2 [&_[data-file-selection-summary]]:inline-block [&_[data-file-selection-summary]]:max-w-full [&_[data-file-selection-summary]]:rounded-md [&_[data-file-selection-summary]]:bg-sky-100 [&_[data-file-selection-summary]]:px-2.5 [&_[data-file-selection-summary]]:py-1 [&_[data-file-selection-summary]]:text-sm [&_[data-file-selection-summary]]:font-semibold"
+                  compact
+                  description="支持系统模板及常见外部成绩表。按学号、姓名匹配学生，导入后由平台自动按权重算出总评及课程目标达成度。"
+                  disabled={busy}
+                  onFilesSelected={(files) => {
+                    setFile(files[0] ?? null);
+                    setPreview(null);
+                  }}
+                  selectedSummary={file?.name ?? null}
+                  title="将外部成绩 Excel 文件拖拽到此处，或点击选择"
+                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-[#0369a1] hover:border-sky-300 hover:bg-sky-50"
+                    download
+                    href="/api/teacher/gradebooks/system-template"
+                  >
+                    <Download size={14} />
+                    下载系统通用模板
+                  </Link>
+                </div>
+                <TemplateFormatHint>
+                  如果因文件格式或表头原因预览失败，请下载系统通用模板，填写后重新上传。
+                </TemplateFormatHint>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sky-200 bg-[#f0f9ff] px-3.5 py-2.5 text-xs">
+                  <span className="text-slate-700">
+                    已上传解析：
+                    <strong className="ml-1 text-slate-900">
+                      {file?.name ?? preview.sourceSheetName}
+                    </strong>
+                  </span>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      setPreview(null);
+                      setFile(null);
+                      setFileInputVersion((v) => v + 1);
+                    }}
+                    className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 transition hover:border-sky-300 hover:text-[#0369a1]"
+                  >
+                    更换文件 / 重新上传
+                  </button>
+                </div>
+                <div className="rounded-lg border border-sky-200 bg-sky-50/70 p-4 text-xs">
+                  <p className="mb-1 font-semibold text-sky-900" role="status">
+                    成绩预览已生成
+                  </p>
+                  <p>
+                    已读取「{preview.sourceSheetName}
+                    」中的分项成绩，确认导入后自动计算总评与课程目标达成度。有效{" "}
+                    {preview.validRows} 行，错误 {preview.invalidRows} 行。
+                  </p>
+                  <p className="mt-1">
+                    特殊状态 {preview.finalCount} 条
+                    {preview.componentSummary.map(
+                      ({ name, count }) => " · " + name + " " + count + " 条",
+                    )}
+                  </p>
+                  {preview.rosterIssues.map(({ name, missing }) => (
+                    <p role="alert" key={name} className="mt-1 text-rose-700">
+                      「{name}」缺 {missing.length}{" "}
+                      名在读学生的成绩，请补齐后重新上传。
+                      {missing
+                        .map(
+                          ({ studentNo, studentName }) =>
+                            studentNo + " " + studentName,
+                        )
+                        .join("、")}
+                    </p>
+                  ))}
+                  <GradeImportPreviewTable
+                    rows={preview.rows}
+                    statusLabel={statusLabel}
+                  />
+                </div>
+              </div>
+            )}
+          </section>
+        ) : null}
+        </div>
+
+        {/* 固定底栏：始终可见，无需下滑找确认按钮 */}
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-5 py-3 sm:px-6">
+          {sourceMode === "platform" ? (
+            <>
+              <span className="text-xs text-slate-500">
+                已选择 {selectedPlatformSources.length} 个作业/考试来源
+                {shouldSyncAttendance ? "，含考勤" : ""}
+              </span>
+              <button
+                type="button"
+                disabled={
+                  busy ||
+                  (!selectedPlatformSources.length && !shouldSyncAttendance)
+                }
+                className="rounded-lg bg-[#0369a1] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#075985] disabled:opacity-50"
+                onClick={() => void syncPlatformData()}
+              >
+                {busy ? "正在同步并自动计算…" : "一键同步并计算达成度"}
+              </button>
+            </>
+          ) : !preview ? (
+            <>
+              <span className="text-xs text-slate-500">
+                支持 .xls / .xlsx 模板，点击右侧按钮上传并核对预览
+              </span>
+              <button
+                disabled={busy || !file}
+                className="rounded-lg bg-[#0369a1] px-4 py-2 text-xs font-semibold text-white transition enabled:hover:bg-[#075985] disabled:opacity-50"
+                onClick={() => void upload()}
+                type="button"
+              >
+                {busy ? "正在解析…" : "上传并预览"}
+              </button>
+            </>
+          ) : (
+            <>
+              <span className="text-xs text-slate-600">
+                共 <strong>{preview.validRows}</strong> 行有效数据，错误{" "}
+                <strong
+                  className={
+                    preview.invalidRows > 0
+                      ? "text-rose-700"
+                      : "text-emerald-700"
+                  }
+                >
+                  {preview.invalidRows}
+                </strong>{" "}
+                行
+              </span>
               <div className="flex flex-wrap items-center gap-2">
                 <button
-                  disabled={busy || !file}
-                  className="rounded-[8px] border border-slate-900 bg-slate-900 px-3.5 py-2 text-sm font-medium text-white enabled:hover:bg-slate-800 disabled:opacity-50"
-                  onClick={() => void upload()}
                   type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setPreview(null);
+                    setFile(null);
+                    setFileInputVersion((v) => v + 1);
+                  }}
+                  className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:border-sky-300 hover:text-[#0369a1]"
                 >
-                  上传并预览
+                  重新选择文件
                 </button>
-                <Link
-                  className="inline-flex items-center gap-2 rounded-[8px] px-2.5 py-2 text-sm text-sky-700 hover:bg-sky-50"
-                  download
-                  href="/api/teacher/gradebooks/system-template"
-                >
-                  <Download size={16} />
-                  下载系统通用模板
-                </Link>
-              </div>
-              <TemplateFormatHint>
-                如果因文件格式或表头原因预览失败，请下载系统通用模板，填写后重新上传。
-              </TemplateFormatHint>
-            </div>
-            {preview ? (
-              <div className="mt-4 rounded-lg border border-sky-300 bg-sky-50 p-4 text-sm">
-                <p className="mb-1 font-semibold text-sky-900" role="status">
-                  成绩预览已生成
-                </p>
-                <p>
-                  已读取「{preview.sourceSheetName}」中的分项成绩，总评由平台按考核权重计算。有效 {preview.validRows} 行，错误 {preview.invalidRows} 行。
-                </p>
-                <p className="mt-1">
-                  特殊状态 {preview.finalCount} 条
-                  {preview.componentSummary.map(
-                    ({ name, count }) => " · " + name + " " + count + " 条",
-                  )}
-                </p>
-                {preview.rosterIssues.map(({ name, missing }) => (
-                  <p role="alert" key={name} className="mt-1 text-red-700">
-                    「{name}」缺 {missing.length}{" "}
-                    名在读学生的成绩，请补齐后重新上传。
-                    {missing
-                      .map(
-                        ({ studentNo, studentName }) =>
-                          studentNo + " " + studentName,
-                      )
-                      .join("、")}
-                  </p>
-                ))}
-                <GradeImportPreviewTable
-                  rows={preview.rows}
-                  statusLabel={statusLabel}
-                />
                 <button
                   disabled={
                     busy ||
@@ -1551,23 +3180,25 @@ export function GradebookWorkspace({
                     preview.validRows === 0 ||
                     preview.rosterIssues.length > 0
                   }
-                  className="mt-3 rounded-md bg-slate-900 px-3 py-2 text-sm text-white disabled:opacity-50"
+                  className="rounded-lg bg-[#0369a1] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#075985] disabled:opacity-50"
                   onClick={() => setImportConfirmOpen(true)}
                   type="button"
                 >
-                  确认导入
+                  确认导入并自动计算（{preview.validRows} 行）
                 </button>
               </div>
-            ) : null}
-          </section>
-        ) : null}
+            </>
+          )}
+        </div>
       </dialog>
+
+      {/* 二次确认对话框组 */}
       <ConfirmDialog
         open={exportWithoutAttainmentOpen}
-        title="当前正式成绩暂无课程目标达成度"
+        title="当前课程尚未完成课程目标映射配置"
         tone="warning"
         busy={false}
-        confirmLabel="继续导出"
+        confirmLabel="继续导出基础成绩单"
         cancelLabel="取消"
         onCancel={() => setExportWithoutAttainmentOpen(false)}
         onConfirm={() => {
@@ -1575,14 +3206,15 @@ export function GradebookWorkspace({
           window.location.assign(exportHref);
         }}
       >
-        <p>可以继续导出成绩单。目标加权得分和达成度将留空。</p>
+        <p>可以继续导出成绩单，但目标加权得分和达成度列将留空。</p>
         <Link
           className="mt-2 inline-block font-medium text-sky-700 underline"
-          href={attainmentHref}
+          href={assessmentSchemeHref}
         >
-          前往生成课程目标达成度
+          前往配置课程目标权重映射
         </Link>
       </ConfirmDialog>
+
       <ConfirmDialog
         open={platformConfirmOpen}
         title="确认切换至平台数据"
@@ -1597,6 +3229,7 @@ export function GradebookWorkspace({
       >
         <p>所选分项将改用平台数据，原导入成绩保留在历史记录中。</p>
       </ConfirmDialog>
+
       <ConfirmDialog
         open={publishConfirmOpen}
         title="确认发布正式成绩"
@@ -1611,10 +3244,14 @@ export function GradebookWorkspace({
         }}
       >
         <p>
-          系统将根据台账中已有的分项成绩重新汇总总评，并向学生公布正式结果。
+          {dirtyEntriesList.length > 0
+            ? `将先自动保存当前表格中修改的 ${dirtyEntriesList.length} 处成绩，`
+            : "系统将"}
+          汇总发布正式成绩版本，并同步自动固化课程目标达成度正式快照（无需再单独前往达成度页面生成）。
         </p>
-        <p>请确认已核对分项成绩和特殊状态。</p>
+        <p>请确认已核对分项成绩、目标达成度与特殊状态。</p>
       </ConfirmDialog>
+
       <ConfirmDialog
         open={importConfirmOpen && Boolean(preview)}
         title="确认导入外部成绩"
@@ -1635,7 +3272,10 @@ export function GradebookWorkspace({
           setImportConfirmOpen(false);
         }}
       >
-        <p>即将导入预览中的 {preview?.validRows} 行有效成绩。</p>
+        <p>
+          即将导入预览中的 {preview?.validRows}{" "}
+          行有效成绩，导入后自动计算总评与课程目标达成度。
+        </p>
         <p>文件包含的分项将改用本次导入的来源计分，原成绩保留在历史记录中。</p>
       </ConfirmDialog>
     </div>

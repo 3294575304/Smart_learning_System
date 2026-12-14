@@ -76,6 +76,7 @@ interface EditorQuestion {
   questionCategory?: { name: string } | null;
   programmingTotalPoints?: number | null;
   graphBindings?: Array<{ courseId: string; conceptId: string }>;
+  objectiveCodesByCourse?: Record<string, string[]>;
 }
 
 interface SelectedQuestion extends EditorQuestion {
@@ -85,6 +86,10 @@ interface SelectedQuestion extends EditorQuestion {
 interface AssignmentFormProps {
   mode: "create" | "edit";
   assemblyChapters?: Record<string, AssemblyChapter[]>;
+  courseObjectivesByCourse?: Record<
+    string,
+    Array<{ code: string; title: string }>
+  >;
   publicationCourses?: Array<{ id: string; name: string; term: string }>;
   classrooms: Array<{
     id: string;
@@ -157,6 +162,7 @@ export function AssignmentForm({
   courses = [],
   publicationCourses = [],
   assemblyChapters = {},
+  courseObjectivesByCourse = {},
   assignment,
   batch,
   defaultDueDays = 7,
@@ -226,6 +232,9 @@ export function AssignmentForm({
   const [allowAttachments, setAllowAttachments] = useState(
     assignment?.allowAttachments ?? true,
   );
+  const [selectedObjectiveCodes, setSelectedObjectiveCodes] = useState<
+    string[]
+  >(() => assignment?.objectiveCodes ?? []);
   function courseForClassroom(classroomId: string) {
     const courseId = classrooms.find(
       (item) => item.id === classroomId,
@@ -630,6 +639,7 @@ export function AssignmentForm({
     );
     setSelected(impact.retained);
     if (impact.removedAttachments) setResourceFiles([]);
+    if (oldCourse !== target.courseId) setSelectedObjectiveCodes([]);
     setPublishCourseId(target.courseId);
     setSelectedClassroomIds(target.classroomId ? [target.classroomId] : []);
     form.setValue("classroomId", target.classroomId, { shouldValidate: true });
@@ -676,6 +686,7 @@ export function AssignmentForm({
               ? typedScore?.target
               : undefined,
           allowAttachments: assignmentType === "task" && allowAttachments,
+          objectiveCodes: selectedObjectiveCodes,
           submissionTask:
             assignmentType === "task"
               ? {
@@ -921,6 +932,18 @@ export function AssignmentForm({
   const assemblyCourseId =
     classrooms.find((item) => item.id === effectiveClassroomIds[0])?.courseId ??
     "";
+  const currentCourseObjectives =
+    courseObjectivesByCourse[assemblyCourseId] ?? [];
+  const inferredObjectiveCodes = Array.from(
+    new Set(
+      assignmentType === "bank" && assemblyCourseId
+        ? selected.flatMap(
+            (question) =>
+              question.objectiveCodesByCourse?.[assemblyCourseId] ?? [],
+          )
+        : [],
+    ),
+  );
   const currentAssemblyChapters = assemblyChapters[assemblyCourseId] ?? [];
   const switchImpact = switchTarget
     ? courseSwitchImpact(
@@ -1094,6 +1117,65 @@ export function AssignmentForm({
                   允许截止前重复提交（独立保留每次记录）
                 </label>
               </div>
+              {currentCourseObjectives.length > 0 ? (
+                <div className="space-y-2 border-t border-slate-100 pt-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-medium text-slate-700">
+                      关联大纲课程目标（选填 · 支持多选，汇入学情过程性掌握度）
+                    </span>
+                    {inferredObjectiveCodes.length > 0 ? (
+                      <span className="text-emerald-700">
+                        已选题目自动覆盖：{inferredObjectiveCodes.join("、")}
+                      </span>
+                    ) : (
+                      <span className="text-slate-500">
+                        {assignmentType === "task"
+                          ? "直接布置任务无小题，建议勾选本次考查的 OBJ"
+                          : "可为未单独绑标的题目补充整体目标归属"}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {currentCourseObjectives.map((objective) => {
+                      const checked = selectedObjectiveCodes.includes(
+                        objective.code,
+                      );
+                      const autoCovered = inferredObjectiveCodes.includes(
+                        objective.code,
+                      );
+                      return (
+                        <button
+                          key={objective.code}
+                          type="button"
+                          aria-pressed={checked}
+                          onClick={() =>
+                            setSelectedObjectiveCodes((prev) =>
+                              prev.includes(objective.code)
+                                ? prev.filter((item) => item !== objective.code)
+                                : [...prev, objective.code],
+                            )
+                          }
+                          className={`inline-flex max-w-full items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs transition ${
+                            checked
+                              ? "border-sky-500 bg-sky-50 font-semibold text-sky-900"
+                              : autoCovered
+                                ? "border-emerald-200 bg-emerald-50/50 text-emerald-800 hover:border-emerald-300"
+                                : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900"
+                          }`}
+                          title={`${objective.code}：${objective.title}`}
+                        >
+                          <span className="shrink-0 font-semibold">
+                            {objective.code}
+                          </span>
+                          <span className="max-w-48 truncate">
+                            {objective.title}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
             </section>
             <div
               className="space-y-4 border-t border-slate-200/80 pt-4"

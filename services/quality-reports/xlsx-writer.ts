@@ -30,6 +30,13 @@ function columnName(index: number): string {
   return result;
 }
 
+function columnIndex(name: string): number {
+  let value = 0;
+  for (const char of name)
+    value = value * 26 + (char.charCodeAt(0) - "A".charCodeAt(0) + 1);
+  return value - 1;
+}
+
 interface Cell {
   value: string | number | null;
   formula?: string;
@@ -61,6 +68,15 @@ function displayWidth(value: string): number {
   );
 }
 
+/** 行高估宽时按单元格实际显示文本计算，避免长小数把整行撑成两行。 */
+function cellDisplayText(cell: Cell): string {
+  if (typeof cell.value !== "number") return String(cell.value ?? "");
+  const value = cell.value;
+  return Number.isInteger(value)
+    ? String(value)
+    : value.toFixed(Math.abs(value) < 1 ? 4 : 2);
+}
+
 function worksheetXml(
   rows: Cell[][],
   widths: number[],
@@ -69,38 +85,59 @@ function worksheetXml(
   merges: string[] = [],
   uniformDataRows = false,
 ): string {
+  // 与常规成绩表（默认行高 15、宋体 11）一致：单行内容不写行高，交给默认值；
+  // 只有内容确实需要换行时才写显式行高，避免整表被"均匀撑高"。
+  const lineHeight = 15;
+  const baseHeight = 15;
+  const estimateHeight = (lines: number) =>
+    lines <= 1 ? baseHeight : lines * lineHeight + 2;
+  // 合并表头（如「课程目标 1」跨两列）按合并后的总宽度估行高，否则会被误判成换行。
+  const mergedWidths = new Map<string, number>();
+  for (const ref of merges) {
+    const match = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/u.exec(ref);
+    if (!match) continue;
+    const startColumn = columnIndex(match[1]!);
+    const endColumn = columnIndex(match[3]!);
+    const total = Array.from(
+      { length: endColumn - startColumn + 1 },
+      (_, offset) => widths[startColumn + offset] ?? 12,
+    ).reduce((sum, width) => sum + width, 0);
+    mergedWidths.set(`${Number(match[2])}-${startColumn}`, total);
+  }
   const rowHeights = rows.map((values, index) =>
-    index < headerRows
-      ? 36
-      : Math.max(
-          26,
-          ...values.map((cell, column) => {
-            const lines = String(cell.value ?? "")
-              .split("\n")
-              .reduce(
-                (count, line) =>
-                  count +
-                  Math.max(
-                    1,
-                    Math.ceil(
-                      displayWidth(line) /
-                        Math.max(1, (widths[column] ?? 20) - 2),
-                    ),
-                  ),
-                0,
-              );
-            return lines * 16 + 8;
-          }),
-        ),
+    Math.max(
+      baseHeight,
+      ...values.map((cell, column) => {
+        const effectiveWidth =
+          mergedWidths.get(`${index + 1}-${column}`) ?? widths[column] ?? 12;
+        const lines = cellDisplayText(cell)
+          .split("\n")
+          .reduce(
+            (count, line) =>
+              count +
+              Math.max(
+                1,
+                Math.ceil(displayWidth(line) / Math.max(1, effectiveWidth - 1)),
+              ),
+            0,
+          );
+        return estimateHeight(lines);
+      }),
+    ),
   );
   const dataHeight = rowHeights
     .slice(headerRows)
-    .reduce((max, height) => Math.max(max, height), 26);
+    .reduce((max, height) => Math.max(max, height), baseHeight);
   const body = rows
     .map((values, index) => {
       const height =
         uniformDataRows && index >= headerRows ? dataHeight : rowHeights[index];
-      return `<row r="${index + 1}" ht="${height}" customHeight="1">${values
+      // 默认行高即 15，无需写出；仅在需要更高时显式声明。
+      const heightAttribute =
+        height > baseHeight
+          ? ` ht="${Number(height.toFixed(2))}" customHeight="1"`
+          : "";
+      return `<row r="${index + 1}"${heightAttribute}>${values
         .map((cell, column) => {
           const style = cell.style ?? (index < headerRows ? 1 : 2);
           const stripeStyle =
@@ -121,7 +158,7 @@ function worksheetXml(
   const pane = identityColumns
     ? `xSplit="2" ySplit="${headerRows}" topLeftCell="C${headerRows + 1}" activePane="bottomRight"`
     : `ySplit="${headerRows}" topLeftCell="A${headerRows + 1}" activePane="bottomLeft"`;
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:${maxColumn}${lastRow}"/><sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane ${pane} state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="26"/><cols>${widths.map((width, index) => `<col min="${index + 1}" max="${index + 1}" width="${width}" customWidth="1"/>`).join("")}</cols><sheetData>${body}</sheetData>${identityColumns && headerRows === 1 ? `<autoFilter ref="A1:${maxColumn}${lastRow}"/>` : ""}${merges.length ? `<mergeCells count="${merges.length}">${merges.map((ref) => `<mergeCell ref="${ref}"/>`).join("")}</mergeCells>` : ""}<printOptions horizontalCentered="1"/><pageMargins left="0.25" right="0.25" top="0.5" bottom="0.5" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>&amp;L&amp;A&amp;R第 &amp;P 页 / 共 &amp;N 页</oddFooter></headerFooter></worksheet>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr/><dimension ref="A1:${maxColumn}${lastRow}"/><sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane ${pane} state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultColWidth="9" defaultRowHeight="15"/><cols>${widths.map((width, index) => `<col min="${index + 1}" max="${index + 1}" width="${width}" customWidth="1"/>`).join("")}</cols><sheetData>${body}</sheetData>${identityColumns && headerRows === 1 ? `<autoFilter ref="A1:${maxColumn}${lastRow}"/>` : ""}${merges.length ? `<mergeCells count="${merges.length}">${merges.map((ref) => `<mergeCell ref="${ref}"/>`).join("")}</mergeCells>` : ""}<printOptions horizontalCentered="1"/><pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="portrait"/><headerFooter><oddFooter>&amp;L&amp;A&amp;R第 &amp;P 页 / 共 &amp;N 页</oddFooter></headerFooter></worksheet>`;
 }
 
 interface ZipEntry {
@@ -298,13 +335,14 @@ export function buildQualityReportWorkbook(
       },
     ];
   };
+  const componentHeaders = source.components.map(
+    (item) => `${item.name}（${Number((item.weight * 100).toFixed(4))}%）`,
+  );
   const totalRows: Cell[][] = [
     [
       "学号",
       "姓名",
-      ...source.components.map(
-        (item) => `${item.name}（${Number((item.weight * 100).toFixed(4))}%）`,
-      ),
+      ...componentHeaders,
       "总评成绩",
       ...outcomes.flatMap(({ code }) => [
         `课程目标 ${code.replace(/^OBJ-/iu, "")}`,
@@ -387,11 +425,11 @@ export function buildQualityReportWorkbook(
     ]);
   }
   const nameWidth = Math.min(
-    32,
+    20,
     Math.max(
-      16,
+      12,
       ...source.students.map(
-        (student) => displayWidth(student.displayName) + 2,
+        (student) => displayWidth(student.displayName) + 3,
       ),
     ),
   );
@@ -405,15 +443,15 @@ export function buildQualityReportWorkbook(
         return `${columnName(column)}1:${columnName(column + 1)}1`;
       }),
       widths: [
-        22,
+        15,
         nameWidth,
-        ...source.components.map((item) =>
-          Math.min(32, Math.max(18, displayWidth(item.name) + 10)),
+        ...componentHeaders.map((label) =>
+          Math.min(22, Math.max(15, displayWidth(label) + 3)),
         ),
-        16,
-        ...outcomes.flatMap(() => [15, 15]),
-        16,
-        ...(includeAttainment ? [] : [20, 28]),
+        12,
+        ...outcomes.flatMap(() => [10, 9]),
+        includeAttainment ? 11 : 18,
+        ...(includeAttainment ? [] : [15, 22]),
       ],
     },
     ...componentSheets.map(({ component, name }) => ({
@@ -440,10 +478,10 @@ export function buildQualityReportWorkbook(
         ]),
       ],
       widths: [
-        22,
+        15,
         nameWidth,
-        Math.min(36, Math.max(24, displayWidth(component.name) + 10)),
-        18,
+        Math.min(22, Math.max(16, displayWidth(component.name) + 10)),
+        12,
       ],
     })),
     {
@@ -494,7 +532,7 @@ export function buildQualityReportWorkbook(
           `${Number((component.weight * 100).toFixed(4))}%`,
         ]),
       ].map((row) => row.map((value) => ({ value }))),
-      widths: [24, 94],
+      widths: [16, 64],
     },
   ];
   const files: ZipEntry[] = [
@@ -525,7 +563,7 @@ export function buildQualityReportWorkbook(
     {
       name: "xl/styles.xml",
       data: Buffer.from(
-        `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="3"><font><sz val="11"/><name val="Microsoft YaHei"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Microsoft YaHei"/></font><font><b/><color rgb="FF1F4E78"/><sz val="11"/><name val="Microsoft YaHei"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1F4E78"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF2F7FC"/></patternFill></fill></fills><borders count="2"><border/><border><left style="thin"><color rgb="FFD9E2F3"/></left><right style="thin"><color rgb="FFD9E2F3"/></right><top style="thin"><color rgb="FFD9E2F3"/></top><bottom style="thin"><color rgb="FFD9E2F3"/></bottom></border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="12"><xf/><xf fontId="1" fillId="2" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="49" borderId="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="2" borderId="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="2" fontId="2" borderId="1" applyFont="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="49" fillId="3" borderId="1" applyFill="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="2" fillId="3" borderId="1" applyFill="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="2" fontId="2" fillId="3" borderId="1" applyFont="1" applyFill="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" borderId="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fillId="3" borderId="1" applyFill="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="2" borderId="1" applyFont="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="2" fillId="3" borderId="1" applyFont="1" applyFill="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`,
+        `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="3"><font><sz val="11"/><name val="宋体"/><charset val="134"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="宋体"/><charset val="134"/></font><font><b/><color rgb="FF1F4E78"/><sz val="11"/><name val="宋体"/><charset val="134"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1F4E78"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF2F7FC"/></patternFill></fill></fills><borders count="2"><border/><border><left style="thin"><color rgb="FFD9E2F3"/></left><right style="thin"><color rgb="FFD9E2F3"/></right><top style="thin"><color rgb="FFD9E2F3"/></top><bottom style="thin"><color rgb="FFD9E2F3"/></bottom></border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="12"><xf/><xf fontId="1" fillId="2" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="49" borderId="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="2" borderId="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="2" fontId="2" borderId="1" applyFont="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="49" fillId="3" borderId="1" applyFill="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="2" fillId="3" borderId="1" applyFill="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="2" fontId="2" fillId="3" borderId="1" applyFont="1" applyFill="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" borderId="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fillId="3" borderId="1" applyFill="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="2" borderId="1" applyFont="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="2" fillId="3" borderId="1" applyFont="1" applyFill="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`,
       ),
     },
     ...sheets.map((sheet, index) => ({

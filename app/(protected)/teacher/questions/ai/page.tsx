@@ -4,6 +4,10 @@ import { notFound } from "next/navigation";
 
 import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
 import { AIQuestionWorkspace } from "@/components/questions/ai-question-workspace";
+import {
+  analyticsSearchParams,
+  isAnalyticsOrigin,
+} from "@/lib/analytics-origin";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import {
   listGenerationOptions,
@@ -13,18 +17,63 @@ import {
 export default async function AIQuestionsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ courseId?: string }>;
+  searchParams: Promise<{
+    courseId?: string;
+    objectiveCode?: string;
+    conceptIds?: string;
+    from?: string;
+    classroomId?: string;
+    section?: string;
+  }>;
 }) {
   const teacher = await requirePageRole(Role.TEACHER);
   const [options, batches] = await Promise.all([
     listGenerationOptions(teacher.id),
     listQuestionGenerationBatches(teacher.id),
   ]);
-  const { courseId } = await searchParams;
-  const initialCourseId = options.courses.find(
+  const params = await searchParams;
+  const { courseId, objectiveCode, conceptIds } = params;
+  const initialCourse = options.courses.find(
     (course) => course.id === courseId,
-  )?.id;
+  );
+  const initialCourseId = initialCourse?.id;
   if (courseId !== undefined && !initialCourseId) notFound();
+
+  const validConceptIds = new Set(
+    initialCourse?.currentPublishedKnowledgeGraphVersion?.nodes.map(
+      (node) => node.conceptId,
+    ) ?? [],
+  );
+  const initialConceptIds = conceptIds
+    ? [
+        ...new Set(
+          conceptIds
+            .split(",")
+            .map((item) => item.trim())
+            .filter((item) => validConceptIds.has(item)),
+        ),
+      ].slice(0, 8)
+    : [];
+  const validObjectiveCodes = new Set(
+    initialCourse?.objectives.map((item) => item.code) ?? [],
+  );
+  const initialObjectiveCodes =
+    objectiveCode && validObjectiveCodes.has(objectiveCode.trim())
+      ? [objectiveCode.trim()]
+      : [];
+  const backHref =
+    initialCourseId && isAnalyticsOrigin(params.from)
+      ? `/teacher/results?${analyticsSearchParams({
+          courseId: initialCourseId,
+          classroomId: params.classroomId ?? null,
+          section: params.section ?? null,
+        }).toString()}`
+      : "/teacher/questions";
+  const backLabel =
+    initialCourseId && isAnalyticsOrigin(params.from)
+      ? "返回学情分析"
+      : "返回题库";
+
   return (
     <section className="w-full min-w-0 space-y-5 pb-10">
       <header className="tt-hero-card tt-hero-ai p-5">
@@ -45,14 +94,16 @@ export default async function AIQuestionsPage({
               </p>
             </div>
           </div>
-          <TeacherBackLink href="/teacher/questions">返回题库</TeacherBackLink>
+          <TeacherBackLink href={backHref}>{backLabel}</TeacherBackLink>
         </div>
       </header>
       <AIQuestionWorkspace
-        key={initialCourseId ?? "default"}
+        key={`${initialCourseId ?? "default"}:${initialObjectiveCodes.join(",")}:${initialConceptIds.join(",")}`}
         options={options}
         initialBatches={batches}
         initialCourseId={initialCourseId}
+        initialConceptIds={initialConceptIds}
+        initialObjectiveCodes={initialObjectiveCodes}
       />
     </section>
   );

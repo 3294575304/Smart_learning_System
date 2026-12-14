@@ -37,6 +37,10 @@ export const assignmentUpsertSchema = z
     submissionTask: assignmentTaskSchema.optional(),
     questions: z.array(assignmentQuestionSchema).max(200),
     scoreTarget: z.number().positive().max(10000).optional(),
+    objectiveCodes: z
+      .array(z.string().trim().min(1).max(100))
+      .max(30, "单次作业最多关联 30 个课程目标")
+      .optional(),
   })
   .superRefine((value, context) => {
     if (value.submissionTask && value.questions.length)
@@ -263,4 +267,15 @@ export const assignmentBatchSchema = z
     (value) => value.classroomIds.includes(value.assignment.classroomId),
     "主班级须包含在发布班级中",
   );
+export const assignmentObjectivesUpdateSchema = z
+  .object({
+    objectiveCodes: z
+      .array(z.string().trim().min(1).max(100))
+      .max(30, "单次作业最多关联 30 个课程目标"),
+  })
+  .strict();
+
+export type AssignmentObjectivesUpdateData = z.output<
+  typeof assignmentObjectivesUpdateSchema
+>;
 export type AssignmentBatchData = z.output<typeof assignmentBatchSchema>;

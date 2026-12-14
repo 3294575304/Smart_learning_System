@@ -59,3 +59,17 @@ export const classroomParticipationBonusSchema = z
 export const gradeImportBatchIdSchema = z.string().cuid("导入批次 ID 格式无效");
 
 export const gradeExportFormatSchema = z.enum(["workbook"]);
+
+export const createManualGradeItemSchema = z
+  .object({
+    componentId: z.string().cuid("考核项目 ID 格式无效"),
+    name: z.string().trim().min(1, "成绩项名称不能为空").max(120).optional(),
+    maxScore: z
+      .number()
+      .finite()
+      .positive("满分必须大于 0")
+      .max(1000, "满分不能超过 1000")
+      .optional()
+      .default(100),
+  })
+  .strict();

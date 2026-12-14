@@ -30,21 +30,27 @@ export function ClassroomScopeBar({
     <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-white p-2 shadow-[0_1px_2px_rgb(15_23_42/0.03)]">
       {overviews.map((item) => {
         const active = activeClassroomId === item.classroomId;
+        const hasApprovedReport =
+          item.latestReport?.status === "SUCCEEDED" &&
+          item.latestReport.reviewStatus === "APPROVED";
         const dotClass =
-          item.gradebookState === "PUBLISHED"
+          hasApprovedReport || item.gradebookState === "PUBLISHED"
             ? "bg-emerald-500"
-            : "bg-amber-500";
+            : item.gradebookState === "DRAFT"
+              ? "bg-sky-500"
+              : "bg-slate-400";
         const badgeClass =
-          item.gradebookState === "PUBLISHED"
+          hasApprovedReport || item.gradebookState === "PUBLISHED"
             ? "border-emerald-200 bg-emerald-50 text-emerald-700"
             : item.gradebookState === "DRAFT"
-              ? "border-amber-200 bg-amber-50 text-amber-700"
+              ? "border-sky-200 bg-sky-50 text-sky-700"
               : "border-slate-200 bg-slate-100 text-slate-600";
-        const badgeLabel =
-          item.gradebookState === "PUBLISHED"
-            ? `台账 v${item.publishedVersion ?? 1}`
+        const badgeLabel = hasApprovedReport
+          ? `已审报告 v${item.latestReport!.classroomVersionNumber ?? item.latestReport!.versionNumber}`
+          : item.gradebookState === "PUBLISHED"
+            ? `台账已发布 v${item.publishedVersion ?? 1}`
             : item.gradebookState === "DRAFT"
-              ? "草稿未发布"
+              ? "台账未发布 · 可出报告"
               : "待建台账";
 
         return (
@@ -100,7 +106,7 @@ export function ClassroomOverviewTable({
   onEnterClassroom: (classroomId: string) => void;
 }) {
   return (
-    <div className="rounded-[6px] border border-slate-200 bg-white p-4">
+    <div className="rounded-xl border border-slate-200 bg-white p-4">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
         <div>
           <h2 className="text-sm font-semibold text-slate-900">
@@ -146,16 +152,16 @@ export function ClassroomOverviewTable({
                     </td>
                     <td className="px-3 py-2.5">
                       {row.gradebookState === "PUBLISHED" ? (
-                        <span className="inline-flex items-center gap-1 rounded-[3px] border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-medium text-emerald-700">
+                        <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-medium text-emerald-700">
                           <CheckCircle2 className="h-3 w-3" />
                           已发布 · v{row.publishedVersion ?? 1}
                         </span>
                       ) : row.gradebookState === "DRAFT" ? (
-                        <span className="inline-flex items-center gap-1 rounded-[3px] border border-amber-200 bg-amber-50 px-2 py-0.5 font-medium text-amber-700">
-                          草稿未发布
+                        <span className="inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 font-medium text-sky-700">
+                          草稿 · 核对可出报告
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 rounded-[3px] border border-rose-200 bg-rose-50 px-2 py-0.5 font-medium text-rose-700">
+                        <span className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 font-medium text-rose-700">
                           未创建成绩台账
                         </span>
                       )}
@@ -168,7 +174,10 @@ export function ClassroomOverviewTable({
                     <td className="px-3 py-2.5">
                       {row.latestReport ? (
                         <span className="rounded-md border border-sky-200 bg-[#f0f9ff] px-2 py-0.5 font-medium text-[#0369a1]">
-                          v{row.latestReport.versionNumber} ·{" "}
+                          v
+                          {row.latestReport.classroomVersionNumber ??
+                            row.latestReport.versionNumber}{" "}
+                          ·{" "}
                           {row.latestReport.status === "FAILED"
                             ? "失败"
                             : row.latestReport.status === "QUEUED" ||
@@ -184,14 +193,12 @@ export function ClassroomOverviewTable({
                     </td>
                     <td className="px-3 py-2.5 text-right">
                       <div className="inline-flex items-center gap-1.5">
-                        {row.gradebookState !== "PUBLISHED" ? (
+                        {row.gradebookState === "NONE" ? (
                           <Link
                             href={gradebookHref}
-                            className="inline-flex items-center gap-1 rounded-[4px] border border-slate-300 bg-white px-2.5 py-1 font-medium text-slate-700 hover:bg-slate-50"
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-medium text-slate-700 transition hover:border-sky-300 hover:bg-sky-50/50 hover:text-[#0369a1]"
                           >
-                            {row.gradebookState === "DRAFT"
-                              ? "去发布台账"
-                              : "去创建台账"}
+                            去创建台账
                             <ArrowRight className="h-3 w-3" />
                           </Link>
                         ) : null}
@@ -243,15 +250,30 @@ export function ClassroomReadinessStrip({
           className={`rounded-md border px-2 py-0.5 font-medium ${
             overview.gradebookState === "PUBLISHED"
               ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-              : "border-amber-200 bg-amber-50 text-amber-700"
+              : overview.gradebookState === "DRAFT"
+                ? "border-sky-200 bg-sky-50 text-sky-700"
+                : "border-amber-200 bg-amber-50 text-amber-700"
           }`}
         >
           {overview.gradebookState === "PUBLISHED"
-            ? `本班成绩台账 v${overview.publishedVersion ?? 1} 已就绪`
+            ? `台账已发布 v${overview.publishedVersion ?? 1}`
             : overview.gradebookState === "DRAFT"
-              ? "本班台账草稿未发布"
+              ? "台账未发布（核对即可出报告）"
               : "本班成绩台账待创建"}
         </span>
+        {overview.latestReport?.status === "SUCCEEDED" ? (
+          <span
+            className={`rounded-md border px-2 py-0.5 font-medium ${
+              overview.latestReport.reviewStatus === "APPROVED"
+                ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                : "border-sky-200 bg-sky-50 text-sky-700"
+            }`}
+          >
+            {overview.latestReport.reviewStatus === "APPROVED"
+              ? `最新报告 v${overview.latestReport.classroomVersionNumber ?? overview.latestReport.versionNumber} · 已审核`
+              : `最新报告 v${overview.latestReport.classroomVersionNumber ?? overview.latestReport.versionNumber} · 待审核`}
+          </span>
+        ) : null}
         <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-medium text-slate-600">
           {overview.surveyCount > 0
             ? `本班问卷 ${overview.surveyCount} 份可用`
@@ -371,7 +393,7 @@ export function MissingGradebookGuideDialog({
             ? `检测到「${overview.classroomName}」已有成绩台账草稿，但尚未正式发布。为避免跨班误用其他班级成绩，系统已锁定本班并暂停平台数据生成。`
             : `「${overview.classroomName}」目前还没有成绩台账，无法自动汇总成绩与课程目标达成度。`}
         </p>
-        <div className="space-y-1.5 rounded-[4px] border border-slate-200 bg-slate-50 p-3 text-xs">
+        <div className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
           <p className="font-semibold text-slate-800">推荐处理路径：</p>
           <p>
             1. <strong>推荐</strong>：点击下方链接直达「{overview.classroomName}

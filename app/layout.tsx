@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { Inter, JetBrains_Mono, Noto_Sans_SC } from "next/font/google";
+import { Inter, Noto_Sans_SC } from "next/font/google";
+import localFont from "next/font/local";
 import { Suspense, type ReactNode } from "react";
 import { CRYPTO_UUID_INIT } from "@/lib/crypto-uuid";
 import { TEACHER_THEME_INIT } from "@/lib/teacher-route-theme";
@@ -34,9 +35,9 @@ const teacherNotoSansSc = Noto_Sans_SC({
   display: "swap",
 });
 
-const teacherJetBrainsMono = JetBrains_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
+const teacherJetBrainsMono = localFont({
+  src: "./fonts/jetbrains-mono-latin-wght-normal.woff2",
+  weight: "100 800",
   variable: "--font-teacher-mono",
   display: "swap",
 });

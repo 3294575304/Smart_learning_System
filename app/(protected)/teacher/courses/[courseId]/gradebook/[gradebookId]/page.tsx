@@ -1,18 +1,16 @@
-import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
 import { Role } from "@prisma/client";
 import { notFound } from "next/navigation";
 
 import { GradebookWorkspace } from "@/components/courses/gradebook-workspace";
-import { PageHeader } from "@/components/dashboard/page-header";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import { courseIdSchema } from "@/services/courses/schemas";
 import { gradebookIdSchema } from "@/services/gradebook/schemas";
-import { getTeacherCourseClassroomForPage } from "@/services/courses/page-context";
+import { ResourceNotFoundError } from "@/services/auth/policy";
+import { getTeacherGradebookPageContext } from "@/services/gradebook/service";
 import {
   analyticsSearchParams,
   isAnalyticsOrigin,
 } from "@/lib/analytics-origin";
-import { withClassroomQuery } from "@/lib/course-classroom";
 import { resolveTeacherReturnOrigin } from "@/lib/teacher-return-origin";
 
 export default async function GradebookPage({
@@ -33,41 +31,59 @@ export default async function GradebookPage({
   const fromQuery = typeof query.from === "string" ? query.from : undefined;
   const sectionQuery =
     typeof query.section === "string" ? query.section : undefined;
-  const classroom = await getTeacherCourseClassroomForPage(
-    teacher.id,
-    courseId.data,
-    classroomIdQuery,
-  );
+  let context;
+  try {
+    context = await getTeacherGradebookPageContext(
+      teacher.id,
+      courseId.data,
+      gradebookId.data,
+    );
+  } catch (error) {
+    if (error instanceof ResourceNotFoundError) notFound();
+    throw error;
+  }
+  if (classroomIdQuery && classroomIdQuery !== context.classroomId) notFound();
   const returnOrigin = resolveTeacherReturnOrigin(query);
-  // 学情分析的「最近作业与考试」会直接跳到台账详情，返回入口要回到学情分析。
   const analyticsBackHref = isAnalyticsOrigin(fromQuery)
     ? `/teacher/results?${analyticsSearchParams({
         courseId: courseId.data,
-        classroomId: classroom?.id,
+        classroomId: classroomIdQuery,
         section: sectionQuery,
       }).toString()}`
     : null;
   const backHref =
-    analyticsBackHref ??
+    (returnOrigin?.type === "analytics"
+      ? returnOrigin.href
+      : analyticsBackHref) ??
     returnOrigin?.href ??
-    withClassroomQuery(
-      `/teacher/courses/${courseId.data}/gradebook`,
-      classroom?.id,
-    );
+    `/teacher/courses/${courseId.data}/gradebook`;
   const backLabel = analyticsBackHref
     ? "返回学情分析"
-    : (returnOrigin?.label ?? "返回台账列表");
+    : returnOrigin
+      ? returnOrigin.label.replace(/^返回/u, "")
+      : "课程台账";
+  const fromQualityReport =
+    returnOrigin?.type === "course-subpage" &&
+    query.fromSubpage === "quality-report";
+  const initialKeyword =
+    typeof query.studentNo === "string" && query.studentNo.trim()
+      ? query.studentNo.trim()
+      : typeof query.keyword === "string" && query.keyword.trim()
+        ? query.keyword.trim()
+        : "";
+  const initialAbnormalOnly = query.abnormalOnly === "1";
+
   return (
-    <section className="space-y-6">
-      <PageHeader
-        title="班级成绩台账"
-        description="查看班级成绩，按考核项目录入、核对并发布。"
-        actions={<TeacherBackLink href={backHref}>{backLabel}</TeacherBackLink>}
-      />
+    <section className="w-full min-w-0 space-y-4">
       <GradebookWorkspace
         key={gradebookId.data}
         gradebookId={gradebookId.data}
         courseId={courseId.data}
+        backHref={backHref}
+        backLabel={backLabel}
+        fromQualityReport={fromQualityReport}
+        initialKeyword={initialKeyword}
+        initialAbnormalOnly={initialAbnormalOnly}
       />
     </section>
   );

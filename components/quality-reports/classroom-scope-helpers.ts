@@ -24,6 +24,7 @@ export interface MinimalSurvey {
 export interface MinimalReport {
   id: string;
   versionNumber: number;
+  classroomVersionNumber?: number;
   status: "QUEUED" | "PROCESSING" | "SUCCEEDED" | "FAILED";
   reviewStatus: "PENDING_REVIEW" | "APPROVED";
   classroom: { id: string | null; name: string } | null;
@@ -137,4 +138,23 @@ export function resolveClassroomPublishedGradebookId(
       Boolean(item.currentPublication),
   );
   return matched?.id ?? "";
+}
+
+/**
+ * 按指定班级解析可用成绩台账（优先已发布版本，若尚未发布则返回当前草稿台账）。
+ */
+export function resolveClassroomActiveGradebookId(
+  activeClassroomId: string,
+  gradebooks: MinimalGradebook[],
+): string {
+  if (!activeClassroomId || activeClassroomId === "ALL") return "";
+  const published = gradebooks.find(
+    (item) =>
+      item.classroom.id === activeClassroomId &&
+      Boolean(item.currentPublication),
+  );
+  if (published) return published.id;
+  return (
+    gradebooks.find((item) => item.classroom.id === activeClassroomId)?.id ?? ""
+  );
 }

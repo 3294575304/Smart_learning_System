@@ -113,11 +113,15 @@ export function TeacherResultsFilters({
             }
             value={query.courseId ?? ""}
           >
-            {!query.courseId ? (
+            {courseSelectEmpty ? (
               <option value="" disabled>
-                {courseSelectEmpty ? "暂无可选课程" : "选择课程"}
+                暂无可选课程
               </option>
-            ) : null}
+            ) : (
+              <option value="">
+                全部授课课程（{courses.length} 门 · 跨课排检）
+              </option>
+            )}
             {courses.map((course) => (
               <option key={course.id} value={course.id}>
                 {course.name} · {course.term}

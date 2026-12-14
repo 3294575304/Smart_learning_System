@@ -373,11 +373,13 @@ test("成绩工作簿正文居中，冻结身份列，打印重复表头且保�
   assert.match(styles, /numFmtId="49"/u);
   const sheet = xmlEntry(workbook, "xl/worksheets/sheet1.xml");
   assert.match(sheet, /xSplit="2" ySplit="1" topLeftCell="C2"/u);
-  assert.match(
-    sheet,
-    /orientation="landscape" fitToWidth="1" fitToHeight="0"/u,
-  );
-  assert.match(sheet, /<row r="2" ht="26" customHeight="1">/u);
+  // 与常规成绩表一致的紧凑版式：竖版 A4、不缩放、行高随内容自适应。
+  assert.match(sheet, /orientation="portrait"/u);
+  assert.doesNotMatch(sheet, /fitToPage|fitToWidth/u);
+  assert.match(sheet, /<row r="2" ht="[\d.]+" customHeight="1">/u);
+  // 列宽收窄到常规成绩表尺寸（学号 15、总评 12）。
+  assert.match(sheet, /<col min="1" max="1" width="15" customWidth="1"\/>/u);
+  assert.match(sheet, /<col min="8" max="8" width="12" customWidth="1"\/>/u);
   assert.match(sheet, /<c r="H2" s="4"><v>68.5<\/v>/u);
   assert.match(sheet, /<c r="H3" s="7"><v>68.5<\/v>/u);
   assert.match(xmlEntry(workbook, "xl/workbook.xml"), /_xlnm.Print_Titles/u);
@@ -399,11 +401,12 @@ test("正式成绩册的长姓名行与其他数据行使用相同行高", () =>
   });
   for (const file of ["sheet1.xml", "sheet2.xml"]) {
     const sheet = xmlEntry(workbook, `xl/worksheets/${file}`);
-    const heights = [...sheet.matchAll(/<row r="[23]" ht="(\d+)"/gu)].map(
+    const heights = [...sheet.matchAll(/<row r="[23]" ht="([\d.]+)"/gu)].map(
       (match) => Number(match[1]),
     );
     assert.equal(heights.length, 2);
     assert.equal(heights[0], heights[1]);
-    assert.ok(heights[0]! > 26);
+    // 行高按紧凑排版自适应，但仍需容纳长姓名换行后的内容。
+    assert.ok(heights[0]! > 17);
   }
 });

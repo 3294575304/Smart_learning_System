@@ -146,6 +146,8 @@ export function AIQuestionWorkspace({
   options,
   initialBatches,
   initialCourseId,
+  initialConceptIds = [],
+  initialObjectiveCodes = [],
 }: {
   options: {
     courses: CourseOption[];
@@ -158,17 +160,23 @@ export function AIQuestionWorkspace({
   };
   initialBatches: BatchSummary[];
   initialCourseId?: string;
+  initialConceptIds?: string[];
+  initialObjectiveCodes?: string[];
 }) {
   const [courseId, setCourseId] = useState(
     initialCourseId ?? options.courses[0]?.id ?? "",
   );
   const [mode, setMode] = useState<"RANGE" | "ANALOGY" | "FILE">("RANGE");
   const [chapterCode, setChapterCode] = useState("");
-  const [conceptIds, setConceptIds] = useState<string[]>([]);
+  const [conceptIds, setConceptIds] = useState<string[]>(
+    () => initialConceptIds,
+  );
   const [sourceQuestionId, setSourceQuestionId] = useState("");
   const [sourceSearch, setSourceSearch] = useState("");
   const [file, setFile] = useState<File | null>(null);
-  const [objectiveCodes, setObjectiveCodes] = useState<string[]>([]);
+  const [objectiveCodes, setObjectiveCodes] = useState<string[]>(
+    () => initialObjectiveCodes,
+  );
   const [conceptSearch, setConceptSearch] = useState("");
   const [counts, setCounts] = useState(initialCounts);
   const [activeTypes, setActiveTypes] = useState<QuestionType[]>([

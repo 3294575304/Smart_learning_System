@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  previewStandaloneQualityReport,
   previewStandaloneWorkbook,
   standaloneInputSchema,
 } from "@/services/quality-reports/standalone";
@@ -128,7 +129,7 @@ test("独立报告允许教师手写大纲信息，并校验 AI 来源引用", (
   assert.equal(source?.publishedStructureId, null);
 });
 
-test("文件预览仅返回表头和行数，拒绝重复表头", async () => {
+test("文件预览返回表头、行数及前三行样例，拒绝重复表头", async () => {
   const file = (value: string) => {
     const data = Buffer.from(value);
     return {
@@ -143,9 +144,79 @@ test("文件预览仅返回表头和行数，拒绝重复表头", async () => {
   );
   assert.deepEqual(preview.headers, ["学号", "考试成绩"]);
   assert.equal(preview.rowCount, 2);
-  assert.equal(JSON.stringify(preview).includes("001"), false);
+  assert.deepEqual(preview.sampleRows[0], {
+    rowNumber: 2,
+    values: ["001", "90"],
+  });
   await assert.rejects(
     () => previewStandaloneWorkbook(file("学号,学号\n001,90\n")),
     /表头不能留空或重复/u,
   );
+});
+
+test("逐人对照原表总评，按空行后的物理行号修正", async () => {
+  const grade = new File(
+    ["学号,考试成绩,总评成绩\n001,70,70.001\n,,\n002,80,81.1375\n003,90,90\n"],
+    "grades.csv",
+    { type: "text/csv" },
+  );
+  const input = {
+    ...valid,
+    survey: undefined,
+    grade: { ...valid.grade, studentNoColumn: "学号" },
+  };
+  const preview = await previewStandaloneQualityReport(
+    "test",
+    input,
+    grade,
+    null,
+  );
+  assert.deepEqual(
+    preview.ledger.rows.map((row) => [
+      row.rowNumber,
+      row.originalTotal,
+      row.totalDelta,
+    ]),
+    [
+      [2, "70.001", 0],
+      [4, "81.1375", -1.14],
+      [5, "90", 0],
+    ],
+  );
+  assert.equal(preview.ledger.issueCount, 0);
+  const corrected = await previewStandaloneQualityReport(
+    "test",
+    {
+      ...input,
+      grade: {
+        ...input.grade,
+        rowOverrides: [{ rowNumber: 4, componentScores: { C1: 50 } }],
+      },
+    },
+    grade,
+    null,
+  );
+  assert.deepEqual(
+    corrected.ledger.rows.map((row) => row.totalScore),
+    [70, 50, 90],
+  );
+  assert.deepEqual(
+    corrected.distribution.map((bucket) => bucket.count),
+    [1, 0, 1, 0, 1],
+  );
+});
+
+test("原表总评仅供参考，旧客户端选用原表也始终按加权结果生成", async () => {
+  const input = {
+    ...valid, survey: undefined,
+    grade: { ...valid.grade, totalBasis: "original", studentNoColumn: "学号" },
+  };
+  for (const total of ["90", "", "无效"]) {
+    const file = new File(["学号,考试成绩,总评成绩\n001,59," + total + "\n"], "sample.csv", { type: "text/csv" });
+    const result = await previewStandaloneQualityReport("test", input, file, null);
+    assert.deepEqual(result.distribution.map(b => b.count), [0, 0, 0, 0, 1]);
+    assert.equal(result.ledger.rows[0]?.totalDelta, total === "90" ? -31 : null);
+    assert.equal(result.ledger.issueCount, 0);
+    assert.equal(result.ledger.rows[0]?.totalScore, 59);
+  }
 });

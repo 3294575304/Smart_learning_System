@@ -1,3 +1,5 @@
+import { analyticsSearchParams } from "./analytics-origin";
+
 const SAFE_CUID_PATTERN = /^c[a-z0-9]{8,40}$/i;
 
 export const COURSE_SUBPAGE_LABELS = {
@@ -28,6 +30,12 @@ function isCourseSubpageKey(value?: string | null): value is CourseSubpageKey {
 export type TeacherReturnOriginInput =
   | { type: "workbench"; courseId?: string | null }
   | { type: "courses" }
+  | {
+      type: "gradebook-detail";
+      courseId: string;
+      gradebookId: string;
+      classroomId?: string | null;
+    }
   | { type: "course"; courseId: string; classroomId?: string | null }
   | {
       type: "course-subpage";
@@ -40,8 +48,10 @@ export type TeacherReturnOriginInput =
 
 export interface ResolvedTeacherReturnOrigin {
   type:
+    | "analytics"
     | "workbench"
     | "courses"
+    | "gradebook-detail"
     | "course"
     | "course-subpage"
     | "classroom"
@@ -96,6 +106,19 @@ export function withTeacherReturnOrigin(
     if (classroomId) {
       url.searchParams.set("fromClassroomId", classroomId);
     }
+  } else if (origin.type === "gradebook-detail") {
+    const courseId = safeCuid(origin.courseId);
+    const gradebookId = safeCuid(origin.gradebookId);
+    if (courseId) {
+      url.searchParams.set("fromCourseId", courseId);
+    }
+    if (gradebookId) {
+      url.searchParams.set("fromGradebookId", gradebookId);
+    }
+    const classroomId = safeCuid(origin.classroomId);
+    if (classroomId) {
+      url.searchParams.set("fromClassroomId", classroomId);
+    }
   } else if (origin.type === "classroom") {
     const classroomId = safeCuid(origin.classroomId);
     if (classroomId) {
@@ -109,6 +132,25 @@ export function resolveTeacherReturnOrigin(
   searchParams: Record<string, string | string[] | undefined>,
 ): ResolvedTeacherReturnOrigin | null {
   const from = firstParam(searchParams.from);
+  if (from === "analytics") {
+    const courseId = safeCuid(firstParam(searchParams.courseId));
+    if (!courseId) return null;
+    const section = firstParam(searchParams.section);
+    const params = analyticsSearchParams({
+      courseId,
+      classroomId: safeCuid(firstParam(searchParams.classroomId)),
+      section: section === "CURRENT" || section === "HISTORY" ? section : null,
+    });
+    if (firstParam(searchParams.analyticsTab) === "task")
+      params.set("tab", "task");
+    const objective = firstParam(searchParams.obj);
+    if (objective && objective.length <= 100) params.set("obj", objective);
+    return {
+      type: "analytics",
+      href: `/teacher/results?${params}`,
+      label: "返回学情分析",
+    };
+  }
   if (from === "workbench") {
     const courseId = safeCuid(firstParam(searchParams.fromCourseId));
     return {
@@ -124,6 +166,26 @@ export function resolveTeacherReturnOrigin(
       type: "courses",
       href: "/teacher/courses",
       label: "返回我的课程",
+    };
+  }
+  if (from === "gradebook-detail") {
+    const courseId = safeCuid(firstParam(searchParams.fromCourseId));
+    const gradebookId = safeCuid(firstParam(searchParams.fromGradebookId));
+    if (!courseId || !gradebookId) {
+      return {
+        type: "courses",
+        href: "/teacher/courses",
+        label: "返回课程列表",
+      };
+    }
+    const classroomId = safeCuid(firstParam(searchParams.fromClassroomId));
+    const baseHref = `/teacher/courses/${encodeURIComponent(courseId)}/gradebook/${encodeURIComponent(gradebookId)}`;
+    return {
+      type: "gradebook-detail",
+      href: classroomId
+        ? `${baseHref}?classroomId=${encodeURIComponent(classroomId)}`
+        : baseHref,
+      label: "返回成绩台账",
     };
   }
   if (from === "course") {

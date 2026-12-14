@@ -12,6 +12,7 @@ interface ResultsPaginationProps {
   pageSize: number;
   total: number;
   totalPages: number;
+  originParams?: string;
 }
 
 function pageHref(base: string, page: number, pageSize: number): string {
@@ -30,6 +31,7 @@ export function ResultsPagination({
   pageSize,
   total,
   totalPages,
+  originParams,
 }: ResultsPaginationProps) {
   if (totalPages <= 1) return null;
 
@@ -43,7 +45,7 @@ export function ResultsPagination({
               teacherAssessmentHref(assignmentId, examId),
               targetPage,
               pageSize,
-            ),
+            ) + (originParams ? "&" + originParams : ""),
             listContext,
           )
         }

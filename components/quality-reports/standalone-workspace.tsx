@@ -1,12 +1,13 @@
 "use client";
 
+import { ReportFlow, ReportSteps } from "./report-flow";
+import { weightedTotal } from "@/services/quality-reports/grade-summary";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
   CheckCircle2,
   ChevronDown,
-  ChevronRight,
   Download,
   FileSpreadsheet,
   FileText,
@@ -17,13 +18,15 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react";
+import { EditorDialog } from "@/components/assignments/editor-dialog";
 import { AutoResizeTextarea } from "@/components/ui/auto-resize-textarea";
 import { AiTaskProgressCard } from "@/components/ui/ai-task-progress-card";
 import { FileDropzone } from "@/components/ui/file-dropzone";
 import { TemplateFormatHint } from "@/components/ui/template-format-hint";
 import type { TemplateSelection } from "@/services/quality-reports/template-schema";
 import { QualityReportTemplatePicker } from "./quality-report-template-picker";
-import { ReviewEditor, type ReportItem } from "./quality-report-workspace";
+import { ReviewEditor } from "./review-editor";
+import { type ReportItem } from "./quality-report-workspace";
 
 type Preview = {
   headers: string[];
@@ -38,6 +41,8 @@ type LedgerRow = {
   status: string;
   componentScores: Record<string, number | null>;
   totalScore: number | null;
+  originalTotal: string;
+  totalDelta: number | null;
   issueKind: "normal" | "fail" | "special" | "issue";
   issueLabel: string;
   issueNote: string;
@@ -48,6 +53,7 @@ type GradebookLedger = {
   specialCount: number;
   issueCount: number;
   failCount: number;
+  originalTotalColumn: string | null;
   duplicateStudentNos: string[];
   components: Array<{ code: string; name: string; weight: number }>;
   rows: LedgerRow[];
@@ -217,10 +223,17 @@ export function StandaloneQualityReportWorkspace({
 }) {
   const [activeTab, setActiveTab] = useState<"create" | "history">("create");
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
-  const [step4Tab, setStep4Tab] = useState<"ledger" | "preview">("ledger");
+  const [pendingGenerationId, setPendingGenerationId] = useState<string | null>(
+    null,
+  );
+  const [confirmed,setConfirmed]=useState(false);
+  const [showStep2Errors, setShowStep2Errors] = useState(false);
+  const [step3ConfirmOpen, setStep3ConfirmOpen] = useState(false);
+  const [reviewTab, setReviewTab] = useState<"ledger" | "preview">("ledger");
   const [ledgerFilter, setLedgerFilter] = useState<
-    "all" | "normal" | "special" | "issue" | "fail"
+    "all" | "difference" | "normal" | "special" | "issue" | "fail"
   >("all");
+  const [editingRow, setEditingRow] = useState<number | null>(null);
   const [ledgerQuery, setLedgerQuery] = useState("");
   const [rowOverrides, setRowOverrides] = useState<
     Record<
@@ -458,7 +471,7 @@ export function StandaloneQualityReportWorkspace({
       setCalculationPreview(null);
       setPreviewKey("");
       setSuccess(
-        "已自动按教学大纲填入课程信息、考核分项与课程目标，核对右侧预览无误即可生成。",
+        "已自动按教学大纲填入课程信息、考核分项与课程目标，请继续核对课程信息与成绩。",
       );
     },
     [gradePreview],
@@ -481,7 +494,7 @@ export function StandaloneQualityReportWorkspace({
     if (!response.ok || !payload.success || !payload.data)
       throw new Error(payload.error ?? "文件预览失败");
     if (type === "grade") {
-      setGradeFile(file);
+      setGradeFile(file);setRowOverrides({});setCalculationPreview(null);setPreviewKey("");
       setGradePreview(payload.data);
       setIdColumn(
         payload.data.headers.find((item) => /学号|编号/u.test(item)) ?? "",
@@ -637,7 +650,7 @@ export function StandaloneQualityReportWorkspace({
     !template.templateFileVersionId ||
     Boolean(template.templateMappingConfirmed);
 
-  const buildPayloadAndKey = useCallback(() => {
+  const buildPayloadAndKey = useCallback((reset=false) => {
     const input = {
       courseName: courseInfo.courseName.trim(),
       courseNo: courseInfo.courseNo.trim(),
@@ -667,7 +680,7 @@ export function StandaloneQualityReportWorkspace({
           ...item,
           weight: (Number(item.weight) || 0) / 100,
         })),
-        rowOverrides: Object.entries(rowOverrides).length
+        rowOverrides: !reset&&Object.entries(rowOverrides).length
           ? Object.entries(rowOverrides).map(([rowNo, patch]) => ({
               rowNumber: Number(rowNo),
               ...(patch.status ? { status: patch.status } : {}),
@@ -740,7 +753,35 @@ export function StandaloneQualityReportWorkspace({
     calculationPreview && previewKey && previewKey === currentSignature,
   );
 
-  async function handlePreviewOrGenerate(forceGenerate = false) {
+  useEffect(()=>setConfirmed(false),[currentSignature]);
+  const ledgerSource=calculationPreview?.ledger;
+  const liveRows=(ledgerSource?.rows??[]).map(row=>{
+    const patch=rowOverrides[row.rowNumber];
+    const status=patch?.status??row.status;
+    const regular=status==="SCORED"||status==="NOT_ENTERED";
+    const weighted=status==="SCORED"?weightedTotal(ledgerSource!.components,{...row.componentScores,...patch?.componentScores}):null;
+    const raw=Number(row.originalTotal);
+    const original=row.originalTotal.trim()&&Number.isFinite(raw)&&raw>=0&&raw<=100?raw:null;
+    const delta=weighted!==null&&original!==null?weighted-original:null;
+    const totalDelta=delta!==null&&Math.abs(delta)<=0.005+1e-12?0:delta;
+    const missing = regular && weighted === null;
+    const differences = totalDelta !== null && totalDelta !== 0;
+    const issueKind = row.issueLabel === "学号重复" || missing || weighted === 0
+      ? "issue" : !regular ? "special" : weighted !== null && weighted < 60 ? "fail" : "normal";
+    return {...row,issueKind,totalScore:weighted,weighted,totalDelta,missing,differences};
+  });
+  const issueRows = liveRows.filter(row => row.issueKind === "issue");
+  const summary={
+    scores:liveRows.flatMap(r=>r.totalScore===null?[]:[r.totalScore]),
+    total:liveRows.length,missing:liveRows.filter(r=>r.missing).length,differences:liveRows.filter(r=>r.differences).length,
+    weights:components.map(c=>c.name+" "+c.weight+"%").join(" · ")
+  };
+
+  async function handlePreviewOrGenerate(
+    forceGenerate = false,
+    reset = false,
+    confirmedOverride = false,
+  ) {
     setBusy(true);
     setError("");
     setSuccess("");
@@ -760,24 +801,24 @@ export function StandaloneQualityReportWorkspace({
         throw new Error("请先在第 2 步补齐课程名称、学期、授课教师与班级。");
       }
       if (!weightValid) {
-        setStep(3);
+        setStep(2);
         throw new Error(
-          "请先在第 3 步确认成绩分项列已匹配，且所有分项权重合计为 100%。",
+          "请先在第 2 步确认成绩分项列已匹配，且所有分项权重合计为 100%。",
         );
       }
       if (!allocationsValid) {
-        setStep(3);
+        setStep(2);
         throw new Error(
-          "请先在第 3 步确认每项成绩在各课程目标中的分配合计为 100%（可点「一键按目标均分」）。",
+          "请先在第 2 步确认每项成绩在各课程目标中的分配合计为 100%（可点「一键按目标均分」）。",
         );
       }
-      const { input, key } = buildPayloadAndKey();
+      const { input, key } = buildPayloadAndKey(reset);
       const body = new FormData();
       body.set("input", JSON.stringify(input));
       body.set("grade", gradeFile);
       if (surveyFile) body.set("survey", surveyFile);
 
-      if (!forceGenerate && previewKey !== key) {
+      if (!forceGenerate) {
         const response = await fetch(`${base}/preview`, {
           method: "POST",
           body,
@@ -785,36 +826,45 @@ export function StandaloneQualityReportWorkspace({
         const payload = (await response.json()) as Envelope<CalculationPreview>;
         if (!response.ok || !payload.success || !payload.data)
           throw new Error(payload.error ?? "报告数据试算失败");
+        if(reset)setRowOverrides({});
         setCalculationPreview(payload.data);
         setPreviewKey(key);
-        setStep(4);
+        setStep(3);setConfirmed(false);
         const issueCount = payload.data.ledger?.issueCount ?? 0;
-        setLedgerFilter(issueCount > 0 ? "issue" : "all");
+        setLedgerFilter("all");
         setLedgerQuery("");
-        setStep4Tab(issueCount > 0 ? "ledger" : "preview");
+        setReviewTab("ledger");
         setSuccess(
           issueCount > 0
             ? `试算完成，台账检出 ${issueCount} 条待核对异常，已优先为你打开「成绩台账检查」。`
-            : "试算完成且成绩台账 0 异常！请核对下方报告预览，确认无误即可一键生成。",
+            : "试算完成。请核对系统加权总评和报告预览，确认后即可生成。",
         );
         return;
       }
 
+      if (summary.missing || !(confirmed || confirmedOverride) || !isPreviewSynced || !summary.scores.length) throw new Error("请重新核对并确认成绩。");
       const submitBody = new FormData();
       submitBody.set("input", JSON.stringify(input));
       submitBody.set("grade", gradeFile);
       if (surveyFile) submitBody.set("survey", surveyFile);
       submitBody.set("regenerate", "true");
       const response = await fetch(base, { method: "POST", body: submitBody });
-      const payload = (await response.json()) as Envelope<unknown>;
+      const payload = (await response.json()) as Envelope<{report?:{id:string}}>;
       if (!response.ok || !payload.success)
         throw new Error(payload.error ?? "报告生成请求失败");
+      const nextReportId = payload.data?.report?.id ?? null;
       setSuccess(
-        "AI 报告生成任务已提交！已为你切换到「历史生成记录」，可实时查看进度并在线审核下载。",
+        "AI 报告生成任务已提交！正在第 4 步等待初稿就绪，完成后将自动进入全文审核。",
       );
       setPreviewKey("");
+      setExpandedReviewId(nextReportId);
+      setPendingGenerationId(nextReportId);
       await loadReports();
-      setActiveTab("history");
+      if (nextReportId) {
+        setStep(4);
+      } else {
+        setActiveTab("history");
+      }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "操作失败，请重试");
     } finally {
@@ -836,17 +886,53 @@ export function StandaloneQualityReportWorkspace({
     [calculationPreview],
   );
 
+  const step2MissingItems: Array<{ key: string; label: string }> = [];
+  if (!courseInfo.courseName.trim())
+    step2MissingItems.push({ key: "courseName", label: "课程名称" });
+  if (!courseInfo.term.trim())
+    step2MissingItems.push({ key: "term", label: "学期" });
+  if (!courseInfo.teacherName.trim())
+    step2MissingItems.push({ key: "teacherName", label: "授课教师" });
+  if (!courseInfo.classroomName.trim())
+    step2MissingItems.push({ key: "classroomName", label: "班级" });
+  if (gradePreview && !weightValid)
+    step2MissingItems.push({ key: "weights", label: "成绩权重凑满 100%" });
+  if (gradePreview && !allocationsValid)
+    step2MissingItems.push({
+      key: "allocations",
+      label: "目标矩阵每列凑满 100%",
+    });
+
+  function focusStandaloneField(key: string) {
+    requestAnimationFrame(() => {
+      const target = document.querySelector<HTMLElement>(
+        `[data-standalone-field="${key}"]`,
+      );
+      if (!target) return;
+      target.scrollIntoView({ behavior: "smooth", block: "center" });
+      const focusable =
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement
+          ? target
+          : target.querySelector<HTMLElement>("input, select, button");
+      focusable?.focus({ preventScroll: true });
+    });
+  }
+
   const pendingChecklist: string[] = [];
   if (!gradeFile || !gradePreview) pendingChecklist.push("上传成绩文件");
   if (!templateReady) pendingChecklist.push("补齐模板槽位");
-  if (!courseBasicValid) pendingChecklist.push("补齐 4 项课程信息");
-  if (gradePreview && !weightValid) pendingChecklist.push("成绩权重凑满 100%");
-  if (gradePreview && !allocationsValid)
-    pendingChecklist.push("目标矩阵每列凑满 100%");
+  for (const item of step2MissingItems) pendingChecklist.push(item.label);
 
+  const editing = activeTab === "history" && reports.find(r => r.id === expandedReviewId && r.status === "SUCCEEDED" && r.reviewStatus === "PENDING_REVIEW");
+  if(editing)return <ReviewEditor key={editing.id} report={editing} courseId={null} onExit={async approved=>{
+    if(approved){await loadReports();setSuccess("报告已审核，可下载正式 DOCX。")}
+    setExpandedReviewId(null);
+  }}/>;
   return (
     <div className="space-y-4">
-      {/* 顶部双 Tab：新建质量报告 / 历史生成记录 */}
+      {/* 顶部双 Tab：新建质量报告 / 生成记录与审核 */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div
           role="tablist"
@@ -879,7 +965,7 @@ export function StandaloneQualityReportWorkspace({
             }`}
           >
             <History aria-hidden="true" className="size-4" />
-            历史生成记录
+            生成记录与审核
             <span className="rounded-full bg-sky-50 px-1.5 py-0.5 text-xs font-semibold text-sky-700 tabular-nums">
               {reports.length}
             </span>
@@ -918,168 +1004,41 @@ export function StandaloneQualityReportWorkspace({
 
       {activeTab === "create" ? (
         <div className="space-y-4">
-          {/* 顶部 01-04 四步状态卡（报告预览放在第 4 步） */}
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <button
-              type="button"
-              onClick={() => setStep(1)}
-              className={`flex flex-col gap-1.5 rounded-xl border p-3.5 text-left transition ${
-                step === 1
-                  ? "border-sky-600 bg-sky-50/40 ring-2 ring-sky-500/15"
-                  : "border-slate-200 bg-white hover:border-sky-300"
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-xs font-bold text-sky-700">
-                  01
-                </span>
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                    gradePreview && templateReady
-                      ? "bg-emerald-50 text-emerald-700"
-                      : syllabusParsing
-                        ? "bg-sky-50 text-sky-700"
-                        : "bg-amber-50 text-amber-800"
-                  }`}
-                >
-                  {syllabusParsing
-                    ? `大纲解析中 ${syllabusJob?.progress ?? 0}%`
-                    : gradePreview && templateReady
-                      ? "✓ 资料已就绪"
-                      : "待传成绩表"}
-                </span>
-              </div>
-              <div className="text-sm font-semibold text-slate-900">
-                上传资料与报告模板
-              </div>
-              <div className="truncate text-xs text-slate-500">
-                {gradePreview
-                  ? `成绩 ${gradePreview.rowCount} 行${syllabusApplied ? " · 大纲已自动填表" : ""}`
-                  : "默认 2024 模板 · 选大纲即自动 AI 填表"}
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setStep(2)}
-              className={`flex flex-col gap-1.5 rounded-xl border p-3.5 text-left transition ${
-                step === 2
-                  ? "border-sky-600 bg-sky-50/40 ring-2 ring-sky-500/15"
-                  : "border-slate-200 bg-white hover:border-sky-300"
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-xs font-bold text-sky-700">
-                  02
-                </span>
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                    courseBasicValid
-                      ? "bg-emerald-50 text-emerald-700"
-                      : syllabusApplied
-                        ? "bg-sky-50 text-sky-700"
-                        : "bg-slate-100 text-slate-600"
-                  }`}
-                >
-                  {courseBasicValid
-                    ? "✓ 4/4 必填已齐"
-                    : `已填 ${requiredCourseFilledCount}/4 项`}
-                </span>
-              </div>
-              <div className="text-sm font-semibold text-slate-900">
-                核对课程核心信息
-              </div>
-              <div className="truncate text-xs text-slate-500">
-                仅 4 项必填 · 其余 8 项非必填默认收起
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setStep(3)}
-              className={`flex flex-col gap-1.5 rounded-xl border p-3.5 text-left transition ${
-                step === 3
-                  ? "border-sky-600 bg-sky-50/40 ring-2 ring-sky-500/15"
-                  : "border-slate-200 bg-white hover:border-sky-300"
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-xs font-bold text-sky-700">
-                  03
-                </span>
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                    weightValid && allocationsValid
-                      ? "bg-emerald-50 text-emerald-700"
-                      : gradePreview
-                        ? "bg-amber-50 text-amber-800"
-                        : "bg-slate-100 text-slate-600"
-                  }`}
-                >
-                  {weightValid && allocationsValid
-                    ? "✓ 配比已凑满"
-                    : gradePreview
-                      ? "待核对配比"
-                      : "等待成绩表"}
-                </span>
-              </div>
-              <div className="text-sm font-semibold text-slate-900">
-                成绩权重与目标矩阵
-              </div>
-              <div className="truncate text-xs text-slate-500">
-                {components.length
-                  ? `${components.length} 项成绩（权重 ${weightSum}%）· ${outcomes.length} 个目标`
-                  : "上传成绩表后自动匹配分项与目标矩阵"}
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setStep(4);
-                if (pendingChecklist.length === 0 && !isPreviewSynced && !busy) {
-                  void handlePreviewOrGenerate(false);
-                }
-              }}
-              className={`flex flex-col gap-1.5 rounded-xl border p-3.5 text-left transition ${
-                step === 4
-                  ? "border-sky-600 bg-sky-50/40 ring-2 ring-sky-500/15"
-                  : "border-slate-200 bg-white hover:border-sky-300"
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-xs font-bold text-sky-700">
-                  04
-                </span>
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                    isPreviewSynced
-                      ? "bg-emerald-50 text-emerald-700"
-                      : pendingChecklist.length === 0
-                        ? "bg-sky-50 text-sky-700"
-                        : "bg-slate-100 text-slate-600"
-                  }`}
-                >
-                  {isPreviewSynced
-                    ? "✓ 可一键生成"
-                    : pendingChecklist.length === 0
-                      ? "点击预览"
-                      : `待完成 ${pendingChecklist.length} 项`}
-                </span>
-              </div>
-              <div className="text-sm font-semibold text-slate-900">
-                台账检查与报告预览
-              </div>
-              <div className="truncate text-xs text-slate-500">
-                {calculationPreview?.ledger
-                  ? calculationPreview.ledger.issueCount > 0
-                    ? `检出 ${calculationPreview.ledger.issueCount} 项台账异常待核对`
-                    : `台账 ${calculationPreview.ledger.totalCount} 人全通过 · 可预览生成`
-                  : "核对学生成绩台账与 A4 报告预览"}
-              </div>
-            </button>
-          </div>
-
+          <ReportFlow
+            course={false}
+            step={step}
+            canAdvanceStep2={Boolean(gradePreview && templateReady)}
+            canAdvanceStep3={Boolean(isPreviewSynced)}
+            onStepClick={(nextStep) => {
+              if (nextStep === 1) {
+                setStep(1);
+              } else if (nextStep === 2 && gradePreview && templateReady) {
+                setStep(2);
+              } else if (nextStep === 3 && isPreviewSynced) {
+                setStep(3);
+              }
+            }}
+            summary={step >= 3 ? summary : null}
+            basis="按系统加权总评统计，原表总评仅供参考"
+            template={Boolean(template.templateFileVersionId)}
+            survey={Boolean(surveyFile)}
+            notice={
+              step === 4
+                ? "报告初稿生成完成后将自动打开审核工作区。"
+                : step === 3
+                  ? summary.missing
+                    ? "请补齐分项成绩或核实特殊状态后重新试算。"
+                    : isPreviewSynced
+                      ? "原表总评差异仅作提醒，不影响继续生成。"
+                      : "成绩已修改，请重新试算后确认。"
+                  : pendingChecklist.join(" · ") || "配置就绪，下一步逐人核对成绩。"
+            }
+            onLocate={kind=>{
+              const row=liveRows.find(r=>r[kind]);
+              if(!row)return;
+              setLedgerFilter("all");setLedgerQuery("");setReviewTab("ledger");
+              requestAnimationFrame(()=>document.getElementById("ledger-"+row.rowNumber)?.scrollIntoView({block:"center"}));
+            }}>
           {/* 全宽单栏主内容区 */}
           <div className="min-w-0 space-y-4">
               {/* STEP 1: 上传资料与模板 */}
@@ -1491,24 +1450,44 @@ export function StandaloneQualityReportWorkspace({
                         课程名称 <span className="text-red-600">*</span>
                       </span>
                       <input
-                        className={inputClass}
+                        data-standalone-field="courseName"
+                        className={`${inputClass} ${
+                          showStep2Errors && !courseInfo.courseName.trim()
+                            ? "border-rose-400 ring-2 ring-rose-100"
+                            : ""
+                        }`}
                         placeholder="例如：Python 程序设计"
                         value={courseInfo.courseName}
                         onChange={(e) =>
                           setCourseField("courseName", e.target.value)
                         }
                       />
+                      {showStep2Errors && !courseInfo.courseName.trim() ? (
+                        <span className="block text-xs text-rose-600">
+                          请填写课程名称
+                        </span>
+                      ) : null}
                     </label>
                     <label className="block space-y-1 text-sm">
                       <span className="font-medium text-slate-800">
                         学期 <span className="text-red-600">*</span>
                       </span>
                       <input
-                        className={inputClass}
+                        data-standalone-field="term"
+                        className={`${inputClass} ${
+                          showStep2Errors && !courseInfo.term.trim()
+                            ? "border-rose-400 ring-2 ring-rose-100"
+                            : ""
+                        }`}
                         placeholder="例如：2026-2027-2"
                         value={courseInfo.term}
                         onChange={(e) => setCourseField("term", e.target.value)}
                       />
+                      {showStep2Errors && !courseInfo.term.trim() ? (
+                        <span className="block text-xs text-rose-600">
+                          请填写学期
+                        </span>
+                      ) : null}
                     </label>
                     <label className="block space-y-1 text-sm">
                       <span className="font-medium text-slate-800">
@@ -1518,25 +1497,45 @@ export function StandaloneQualityReportWorkspace({
                         </span>
                       </span>
                       <input
-                        className={inputClass}
+                        data-standalone-field="teacherName"
+                        className={`${inputClass} ${
+                          showStep2Errors && !courseInfo.teacherName.trim()
+                            ? "border-rose-400 ring-2 ring-rose-100"
+                            : ""
+                        }`}
                         value={courseInfo.teacherName}
                         onChange={(e) =>
                           setCourseField("teacherName", e.target.value)
                         }
                       />
+                      {showStep2Errors && !courseInfo.teacherName.trim() ? (
+                        <span className="block text-xs text-rose-600">
+                          请填写授课教师
+                        </span>
+                      ) : null}
                     </label>
                     <label className="block space-y-1 text-sm">
                       <span className="font-medium text-slate-800">
                         班级 <span className="text-red-600">*</span>
                       </span>
                       <input
-                        className={inputClass}
+                        data-standalone-field="className"
+                        className={`${inputClass} ${
+                          showStep2Errors && !courseInfo.classroomName.trim()
+                            ? "border-rose-400 ring-2 ring-rose-100"
+                            : ""
+                        }`}
                         placeholder="例如：计算机2401班"
                         value={courseInfo.classroomName}
                         onChange={(e) =>
                           setCourseField("classroomName", e.target.value)
                         }
                       />
+                      {showStep2Errors && !courseInfo.classroomName.trim() ? (
+                        <span className="block text-xs text-rose-600">
+                          请填写班级
+                        </span>
+                      ) : null}
                     </label>
                   </div>
 
@@ -1672,12 +1671,12 @@ export function StandaloneQualityReportWorkspace({
               ) : null}
 
               {/* STEP 3: 成绩权重与课程目标二维矩阵 */}
-              {step === 3 ? (
+              {step === 2 ? (
                 <section className="workspace-panel space-y-5">
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
                     <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
                       <span className="inline-flex size-6 items-center justify-center rounded-full bg-sky-700 text-xs font-bold text-white">
-                        3
+                        2
                       </span>
                       成绩分项权重 &amp; 课程目标分配矩阵
                     </h2>
@@ -1712,7 +1711,7 @@ export function StandaloneQualityReportWorkspace({
                   ) : (
                     <>
                       {/* 成绩分项权重 */}
-                      <div className="space-y-2.5">
+                      <div data-standalone-field="weights" className="space-y-2.5">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <h3 className="text-sm font-semibold text-slate-800">
                             一、成绩分项与权重（合计 100%）
@@ -1844,7 +1843,7 @@ export function StandaloneQualityReportWorkspace({
                       </div>
 
                       {/* 二、课程目标 × 成绩分项 二维矩阵 */}
-                      <div className="space-y-2.5 border-t border-slate-100 pt-4">
+                      <div data-standalone-field="allocations" className="space-y-2.5 border-t border-slate-100 pt-4">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div>
                             <h3 className="text-sm font-semibold text-slate-800">
@@ -2053,12 +2052,12 @@ export function StandaloneQualityReportWorkspace({
               ) : null}
 
               {/* STEP 4: 成绩台账检查 + A4 质感报告预览 */}
-              {step === 4 ? (
+              {step === 3 ? (
                 <section className="workspace-panel space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
                     <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
                       <span className="inline-flex size-6 items-center justify-center rounded-full bg-sky-700 text-xs font-bold text-white">
-                        4
+                        3
                       </span>
                       成绩台账检查 &amp; 报告预览
                     </h2>
@@ -2071,10 +2070,10 @@ export function StandaloneQualityReportWorkspace({
                         <button
                           role="tab"
                           type="button"
-                          aria-selected={step4Tab === "ledger"}
-                          onClick={() => setStep4Tab("ledger")}
+                          aria-selected={reviewTab === "ledger"}
+                          onClick={() => setReviewTab("ledger")}
                           className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium transition ${
-                            step4Tab === "ledger"
+                            reviewTab === "ledger"
                               ? "bg-white text-sky-800 shadow-xs"
                               : "text-slate-600 hover:text-slate-900"
                           }`}
@@ -2083,13 +2082,13 @@ export function StandaloneQualityReportWorkspace({
                           {calculationPreview?.ledger ? (
                             <span
                               className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
-                                calculationPreview.ledger.issueCount > 0
+                                issueRows.length > 0
                                   ? "bg-amber-100 text-amber-800"
                                   : "bg-emerald-100 text-emerald-800"
                               }`}
                             >
-                              {calculationPreview.ledger.issueCount > 0
-                                ? `${calculationPreview.ledger.issueCount} 项待核对`
+                              {issueRows.length > 0
+                                ? `${issueRows.length} 项待核对`
                                 : `✓ ${calculationPreview.ledger.totalCount}人通过`}
                             </span>
                           ) : null}
@@ -2097,10 +2096,10 @@ export function StandaloneQualityReportWorkspace({
                         <button
                           role="tab"
                           type="button"
-                          aria-selected={step4Tab === "preview"}
-                          onClick={() => setStep4Tab("preview")}
+                          aria-selected={reviewTab === "preview"}
+                          disabled={!isPreviewSynced} onClick={() => setReviewTab("preview")}
                           className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium transition ${
-                            step4Tab === "preview"
+                            reviewTab === "preview"
                               ? "bg-white text-sky-800 shadow-xs"
                               : "text-slate-600 hover:text-slate-900"
                           }`}
@@ -2128,7 +2127,11 @@ export function StandaloneQualityReportWorkspace({
                   </div>
 
                   {/* 子视图 1：成绩台账检查 */}
-                  {step4Tab === "ledger" ? (
+                  <p className="rounded-lg bg-sky-50 px-4 py-3 text-sm text-sky-900" role="status">
+                    统计和报告统一采用系统加权总评。原表总评仅供参考。
+                    {summary.differences > 0 && `有 ${summary.differences} 人与原表不同，无需修正差值，可继续下一步。`}
+                  </p>
+                  {reviewTab === "ledger" ? (
                     !calculationPreview?.ledger ? (
                       <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-8 text-center">
                         <p className="text-sm text-slate-600">
@@ -2149,7 +2152,9 @@ export function StandaloneQualityReportWorkspace({
                     ) : (() => {
                       const ledger = calculationPreview.ledger;
                       const q = ledgerQuery.trim().toLowerCase();
-                      const filteredRows = ledger.rows.filter((row) => {
+                      const filteredRows = liveRows.filter((row) => {
+                        if (row.rowNumber === editingRow) return true;
+                        if (ledgerFilter === "difference" && !row.differences) return false;
                         if (ledgerFilter === "issue" && row.issueKind !== "issue")
                           return false;
                         if (
@@ -2157,7 +2162,10 @@ export function StandaloneQualityReportWorkspace({
                           row.issueKind !== "special"
                         )
                           return false;
-                        if (ledgerFilter === "fail" && row.issueKind !== "fail")
+                        if (
+                          ledgerFilter === "fail" &&
+                          (row.totalScore === null || row.totalScore >= 60)
+                        )
                           return false;
                         if (
                           ledgerFilter === "normal" &&
@@ -2173,121 +2181,9 @@ export function StandaloneQualityReportWorkspace({
                           return false;
                         return true;
                       });
-                      const issueRows = ledger.rows.filter(
-                        (r) => r.issueKind === "issue",
-                      );
+
                       return (
                         <div className="space-y-3.5">
-                          {/* 4 张台账体检卡（点击联动筛选） */}
-                          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                            <button
-                              type="button"
-                              onClick={() => setLedgerFilter("all")}
-                              className={`rounded-xl border p-3 text-left transition ${
-                                ledgerFilter === "all"
-                                  ? "border-sky-500 bg-sky-50/40"
-                                  : "border-slate-200 bg-slate-50/60 hover:border-sky-300"
-                              }`}
-                            >
-                              <div className="text-xs text-slate-500">
-                                台账总人数
-                              </div>
-                              <div className="mt-0.5 text-xl font-bold tabular-nums text-slate-900">
-                                {ledger.totalCount} 人
-                              </div>
-                              <div className="mt-0.5 text-[11px] text-slate-500">
-                                {ledger.duplicateStudentNos.length > 0
-                                  ? `发现 ${ledger.duplicateStudentNos.length} 个重复学号`
-                                  : "按学号升序 · 无重复学号"}
-                              </div>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => setLedgerFilter("normal")}
-                              className={`rounded-xl border p-3 text-left transition ${
-                                ledgerFilter === "normal"
-                                  ? "border-emerald-500 bg-emerald-50/60"
-                                  : "border-emerald-200/80 bg-emerald-50/40 hover:border-emerald-400"
-                              }`}
-                            >
-                              <div className="text-xs text-emerald-800">
-                                正常计入均分
-                              </div>
-                              <div className="mt-0.5 text-xl font-bold tabular-nums text-emerald-700">
-                                {ledger.scoredCount} 人
-                              </div>
-                              <div className="mt-0.5 text-[11px] text-emerald-700/80">
-                                均分{" "}
-                                {calculationPreview.mean?.toFixed(2) ?? "—"} ·
-                                不及格 {ledger.failCount} 人
-                              </div>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => setLedgerFilter("special")}
-                              className={`rounded-xl border p-3 text-left transition ${
-                                ledgerFilter === "special"
-                                  ? "border-amber-500 bg-amber-50/80"
-                                  : "border-amber-200/80 bg-amber-50/40 hover:border-amber-400"
-                              }`}
-                            >
-                              <div className="text-xs text-amber-800">
-                                特殊状态（不计均分）
-                              </div>
-                              <div className="mt-0.5 text-xl font-bold tabular-nums text-amber-700">
-                                {ledger.specialCount} 人
-                              </div>
-                              <div className="mt-0.5 text-[11px] text-amber-700/80">
-                                缺考 / 缓考 / 免修等已自动排除
-                              </div>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => setLedgerFilter("issue")}
-                              className={`rounded-xl border p-3 text-left transition ${
-                                ledger.issueCount > 0
-                                  ? ledgerFilter === "issue"
-                                    ? "border-red-500 bg-red-50"
-                                    : "border-red-200 bg-red-50/60 hover:border-red-400"
-                                  : "border-emerald-200/80 bg-emerald-50/40"
-                              }`}
-                            >
-                              <div
-                                className={`text-xs ${
-                                  ledger.issueCount > 0
-                                    ? "text-red-700"
-                                    : "text-emerald-800"
-                                }`}
-                              >
-                                缺分 / 异常待核对
-                              </div>
-                              <div
-                                className={`mt-0.5 text-xl font-bold tabular-nums ${
-                                  ledger.issueCount > 0
-                                    ? "text-red-700"
-                                    : "text-emerald-700"
-                                }`}
-                              >
-                                {ledger.issueCount} 人
-                              </div>
-                              <div
-                                className={`mt-0.5 text-[11px] ${
-                                  ledger.issueCount > 0
-                                    ? "text-red-600"
-                                    : "text-emerald-700/80"
-                                }`}
-                              >
-                                {ledger.issueCount > 0
-                                  ? "建议核实后决定是否重传"
-                                  : "台账体检全部通过 ✓"}
-                              </div>
-                            </button>
-                          </div>
-
-                          {/* 异常提醒横幅 */}
                           {issueRows.length > 0 ? (
                             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50/80 px-3.5 py-2.5 text-xs text-red-800">
                               <span>
@@ -2315,12 +2211,13 @@ export function StandaloneQualityReportWorkspace({
                               {(
                                 [
                                   ["all", `全部 (${ledger.totalCount})`],
-                                  ["issue", `缺分/异常 (${ledger.issueCount})`],
+                                  ["difference", `原表差异提醒 (${summary.differences})`],
+                                  ["issue", `缺分/异常 (${issueRows.length})`],
                                   [
                                     "special",
-                                    `特殊状态 (${ledger.specialCount})`,
+                                    `特殊状态 (${liveRows.filter(r=>r.issueKind==="special").length})`,
                                   ],
-                                  ["fail", `不及格 <60 (${ledger.failCount})`],
+                                  ["fail", `不及格 <60 (${summary.scores.filter(score=>score<60).length})`],
                                 ] as const
                               ).map(([key, label]) => (
                                 <button
@@ -2351,7 +2248,7 @@ export function StandaloneQualityReportWorkspace({
                           {Object.keys(rowOverrides).length > 0 ? (
                             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-xs text-sky-900">
                               <span>
-                                已临时修正{" "}
+                                {isPreviewSynced ? "已应用修正" : "已临时修正"}{" "}
                                 <strong>
                                   {Object.keys(rowOverrides).length}
                                 </strong>{" "}
@@ -2361,7 +2258,7 @@ export function StandaloneQualityReportWorkspace({
                               <div className="flex items-center gap-2">
                                 <button
                                   type="button"
-                                  onClick={() => setRowOverrides({})}
+                                  disabled={busy} onClick={() => void handlePreviewOrGenerate(false,true)}
                                   className="rounded-lg border border-sky-200 bg-white px-2.5 py-1 font-medium text-slate-600 hover:bg-slate-50"
                                 >
                                   重置修正
@@ -2384,6 +2281,11 @@ export function StandaloneQualityReportWorkspace({
                           {/* 成绩台账明细表 */}
                           <div className="max-h-96 overflow-auto rounded-xl border border-slate-200">
                             <table className="w-full min-w-[760px] border-collapse text-left text-xs">
+                              <caption className="bg-white px-3 py-2 text-left text-slate-600">
+                                {ledger.originalTotalColumn
+                                  ? `原表总评取自「${ledger.originalTotalColumn}」列。差值 = 加权总评 − 原表总评，原表总评仅供参考。`
+                                  : "未识别到原表总评列，分段按加权总评统计。"}
+                              </caption>
                               <thead className="sticky top-0 z-10 bg-slate-100 text-slate-700">
                                 <tr>
                                   <th className="border-b border-slate-200 px-3 py-2 font-semibold whitespace-nowrap">
@@ -2404,7 +2306,13 @@ export function StandaloneQualityReportWorkspace({
                                     </th>
                                   ))}
                                   <th className="border-b border-slate-200 px-3 py-2 font-semibold whitespace-nowrap">
+                                    原表总评（参考）
+                                  </th>
+                                  <th className="border-b border-slate-200 px-3 py-2 font-semibold whitespace-nowrap">
                                     加权总评
+                                  </th>
+                                  <th className="border-b border-slate-200 px-3 py-2 font-semibold whitespace-nowrap">
+                                    差值
                                   </th>
                                   <th className="border-b border-slate-200 px-3 py-2 font-semibold whitespace-nowrap">
                                     状态修正 / 核查说明
@@ -2415,7 +2323,7 @@ export function StandaloneQualityReportWorkspace({
                                 {filteredRows.length === 0 ? (
                                   <tr>
                                     <td
-                                      colSpan={ledger.components.length + 5}
+                                      colSpan={ledger.components.length + 7}
                                       className="px-4 py-8 text-center text-slate-400"
                                     >
                                       没有匹配的成绩台账记录
@@ -2426,12 +2334,14 @@ export function StandaloneQualityReportWorkspace({
                                     const ov = rowOverrides[row.rowNumber];
                                     const currentStatus =
                                       ov?.status ??
-                                      (row.status === "NOT_ENTERED"
-                                        ? "SCORED"
-                                        : row.status);
+                                      row.status;
                                     return (
                                       <tr
-                                        key={`${row.rowNumber}-${row.studentNo}`}
+                                        onFocus={() => setEditingRow(row.rowNumber)}
+                                        onBlur={event => {
+                                          if (!event.currentTarget.contains(event.relatedTarget)) setEditingRow(null);
+                                        }}
+                                        id={"ledger-"+row.rowNumber} key={`${row.rowNumber}-${row.studentNo}`}
                                         className={
                                           ov
                                             ? "bg-sky-50/50"
@@ -2471,7 +2381,7 @@ export function StandaloneQualityReportWorkspace({
                                                 min="0"
                                                 max="100"
                                                 step="0.5"
-                                                aria-label={`${row.displayName}-${c.name}分数`}
+                                                disabled={busy} aria-label={`${row.displayName}-${c.name}分数`}
                                                 placeholder="空"
                                                 value={val == null ? "" : val}
                                                 onChange={(e) => {
@@ -2490,6 +2400,7 @@ export function StandaloneQualityReportWorkspace({
                                                     ...prev,
                                                     [row.rowNumber]: {
                                                       ...prev[row.rowNumber],
+                                                      status:prev[row.rowNumber]?.status??(row.status==="NOT_ENTERED"?"SCORED":undefined),
                                                       componentScores: {
                                                         ...prev[row.rowNumber]
                                                           ?.componentScores,
@@ -2510,6 +2421,9 @@ export function StandaloneQualityReportWorkspace({
                                             </td>
                                           );
                                         })}
+                                        <td className="px-3 py-2 font-mono whitespace-nowrap">
+                                          {row.originalTotal || "—"}
+                                        </td>
                                         <td
                                           className={`px-3 py-2 font-mono font-semibold whitespace-nowrap ${
                                             row.issueKind === "fail"
@@ -2517,16 +2431,18 @@ export function StandaloneQualityReportWorkspace({
                                               : "text-slate-900"
                                           }`}
                                         >
-                                          {ov
-                                            ? "待重算"
-                                            : row.totalScore == null
-                                              ? "—"
-                                              : row.totalScore.toFixed(1)}
+                                          {row.weighted?.toFixed(2)??"—"}</td>
+                                        <td
+                                          className={`px-3 py-2 font-mono whitespace-nowrap ${row.totalDelta ? "font-semibold text-amber-700" : ""}`}
+                                        >
+                                          {row.totalDelta === null
+                                            ? "—"
+                                            : `${row.totalDelta > 0 ? "+" : ""}${row.totalDelta.toFixed(2)}`}
                                         </td>
                                         <td className="px-3 py-1.5 whitespace-nowrap">
                                           <div className="flex items-center gap-2">
                                             <select
-                                              aria-label={`${row.displayName}台账状态`}
+                                              disabled={busy} aria-label={`${row.displayName}台账状态`}
                                               value={currentStatus}
                                               onChange={(e) => {
                                                 const nextStatus = e.target
@@ -2546,6 +2462,7 @@ export function StandaloneQualityReportWorkspace({
                                               }}
                                               className="h-7 rounded border border-slate-200 bg-white px-1.5 text-[11px] text-slate-700 focus:border-sky-600 focus:outline-none"
                                             >
+                                              {row.status==="NOT_ENTERED"&&<option disabled value="NOT_ENTERED">未录入</option>}
                                               <option value="SCORED">
                                                 正常计分
                                               </option>
@@ -2576,11 +2493,11 @@ export function StandaloneQualityReportWorkspace({
                                                         : "bg-emerald-100 text-emerald-800"
                                               }`}
                                             >
-                                              {ov ? "已临时修改" : row.issueLabel}
+                                              {ov && !isPreviewSynced ? "已临时修改" : row.issueLabel}
                                             </span>
                                             <span className="text-slate-500">
-                                              {ov
-                                                ? "点上方「应用修正并重新试算」生效"
+                                              {ov && !isPreviewSynced
+                                                ? "已实时重算，请更新报告预览"
                                                 : row.issueNote}
                                             </span>
                                           </div>
@@ -2766,93 +2683,197 @@ export function StandaloneQualityReportWorkspace({
                 </section>
               ) : null}
 
-              {/* 底部纯白毛玻璃悬浮确认条 */}
-              <div className="workspace-panel sl-dock-obsidian sticky bottom-2 z-20 flex flex-wrap items-center justify-between gap-3 px-5 py-3">
-                <button
-                  type="button"
-                  disabled={step === 1}
-                  onClick={() =>
-                    setStep((s) => (s > 1 ? ((s - 1) as 1 | 2 | 3 | 4) : s))
+              {step === 4 &&
+                (() => {
+                  const pendingReport = reports.find(
+                    (r) => r.id === pendingGenerationId,
+                  );
+                  if (pendingReport?.status === "SUCCEEDED") {
+                    return (
+                      <ReviewEditor
+                        key={pendingReport.id}
+                        report={pendingReport}
+                        courseId={null}
+                        onExit={async (approved) => {
+                          if (approved) {
+                            await loadReports();
+                            setSuccess("报告已审核，可下载正式 DOCX。");
+                          }
+                          setPendingGenerationId(null);
+                          setExpandedReviewId(null);
+                          setStep(1);
+                          setActiveTab("history");
+                        }}
+                      />
+                    );
                   }
-                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-medium text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 disabled:opacity-40"
-                >
-                  ← 上一步
-                </button>
-                <div className="text-xs text-slate-600">
-                  第 <strong className="font-mono text-slate-900">{step} / 4</strong> 步
-                  {pendingChecklist.length > 0
-                    ? ` · 还需完成：${pendingChecklist.join("、")}`
-                    : " · 全部必填已就绪"}
-                </div>
-                {step < 3 ? (
+                  if (pendingReport?.status === "FAILED") {
+                    return (
+                      <section className="workspace-panel space-y-4 border-rose-200 bg-rose-50/50">
+                        <div className="space-y-1">
+                          <h2 className="text-base font-semibold text-rose-900">
+                            本次报告生成失败
+                          </h2>
+                          <p className="text-xs text-rose-800">
+                            {pendingReport.backgroundJob?.errorCode
+                              ? `生成过程中出现异常（${pendingReport.backgroundJob.errorCode}），请检查模板或成绩后重试。`
+                              : "生成过程中出现异常，请检查模板或成绩后重试。"}
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPendingGenerationId(null);
+                              setStep(3);
+                            }}
+                            className="rounded-lg bg-[#0369a1] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#075985]"
+                          >
+                            ← 返回成绩核对
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPendingGenerationId(null);
+                              setActiveTab("history");
+                            }}
+                            className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:border-sky-300 hover:text-[#0369a1]"
+                          >
+                            前往生成记录查看
+                          </button>
+                        </div>
+                      </section>
+                    );
+                  }
+                  return (
+                    <section className="workspace-panel space-y-4">
+                      <AiTaskProgressCard
+                        title={`AI 正在生成《${courseInfo.courseName || "教学质量报告"}》${pendingReport ? ` v${pendingReport.versionNumber}` : ""}`}
+                        progress={Math.max(
+                          8,
+                          pendingReport?.backgroundJob?.progress ?? 8,
+                        )}
+                        stages={[
+                          "读取成绩台账",
+                          "计算目标达成度",
+                          "AI 撰写分析",
+                          "重绘分布图表",
+                          "打包 DOCX",
+                        ]}
+                        subtitle="初稿生成完成后将自动进入全文审核工作区，无需去记录列表手动查找。"
+                      />
+                      <div className="flex flex-wrap justify-end">
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab("history")}
+                          className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:border-sky-300 hover:text-[#0369a1]"
+                        >
+                          后台等待，先看生成记录 →
+                        </button>
+                      </div>
+                    </section>
+                  );
+                })()}
+
+              {step !== 4 ? (
+                <div className="workspace-panel sticky bottom-2 z-20 flex flex-wrap items-center gap-3 bg-white p-4 text-sm">
+                {step > 1 && (
                   <button
                     type="button"
-                    onClick={() => setStep((s) => ((s + 1) as 1 | 2 | 3 | 4))}
-                    className="tt-btn inline-flex h-9 items-center gap-1 rounded-lg px-4 text-xs font-semibold text-white transition"
-                  >
-                    下一步：{step === 1 ? "核对课程信息" : "权重与目标矩阵"}
-                    <ChevronRight className="size-3.5" />
-                  </button>
-                ) : step === 3 ? (
-                  <button
-                    type="button"
-                    disabled={busy || templateBusy || Boolean(readingGradeName)}
+                    className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    disabled={busy}
                     onClick={() => {
-                      if (pendingChecklist.length === 0 && !isPreviewSynced) {
-                        void handlePreviewOrGenerate(false);
-                      } else {
-                        setStep(4);
-                      }
+                      setConfirmed(false);
+                      setShowStep2Errors(false);
+                      setStep(step === 3 ? 2 : 1);
                     }}
-                    className="tt-btn inline-flex h-9 items-center gap-1.5 rounded-lg px-4 text-xs font-semibold text-white disabled:opacity-50"
                   >
-                    {busy ? (
-                      <>
-                        <Loader2 className="size-3.5 animate-spin" />
-                        正在试算…
-                      </>
-                    ) : (
-                      <>
-                        下一步：台账检查与预览
-                        <ChevronRight className="size-3.5" />
-                      </>
-                    )}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={busy || templateBusy || Boolean(readingGradeName)}
-                    onClick={() => void handlePreviewOrGenerate(isPreviewSynced)}
-                    className="sl-btn-ai inline-flex items-center gap-1.5 rounded-lg px-5 py-2 text-sm font-semibold text-white disabled:opacity-50"
-                  >
-                    {busy ? (
-                      <>
-                        <Loader2 className="size-4 animate-spin" />
-                        正在处理…
-                      </>
-                    ) : isPreviewSynced ? (
-                      <>
-                        <Sparkles className="size-4" />
-                        确认预览并一键生成报告
-                      </>
-                    ) : (
-                      <>
-                        <Sparkles className="size-4" />
-                        试算精确指标并预览
-                      </>
-                    )}
+                    上一步
                   </button>
                 )}
-              </div>
+                {step === 2 && step2MissingItems.length > 0 ? (
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                    <span className="font-medium text-amber-800">
+                      待补齐（点击定位）：
+                    </span>
+                    {step2MissingItems.map((item) => (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => {
+                          setShowStep2Errors(true);
+                          focusStandaloneField(item.key);
+                        }}
+                        className="rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-900 transition hover:border-amber-300 hover:bg-amber-100"
+                      >
+                        {item.label} ↗
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+                {step === 3 && isPreviewSynced ? (
+                  <span className="text-xs text-slate-500">
+                    点击右侧按钮将弹窗核对数据并正式生成报告。
+                  </span>
+                ) : null}
+                <button
+                  type="button"
+                  className="ml-auto rounded-lg bg-[#0369a1] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#075985] disabled:opacity-50"
+                  disabled={
+                    busy ||
+                    templateBusy ||
+                    Boolean(readingGradeName) ||
+                    (step === 1 && (!gradePreview || !templateReady))
+                  }
+                  onClick={() => {
+                    if (step === 1) {
+                      setShowStep2Errors(false);
+                      setStep(2);
+                      return;
+                    }
+                    if (step === 2) {
+                      if (step2MissingItems.length > 0) {
+                        setShowStep2Errors(true);
+                        setError(
+                          `请先补齐：${step2MissingItems.map((i) => i.label).join("、")}`,
+                        );
+                        focusStandaloneField(step2MissingItems[0].key);
+                        return;
+                      }
+                      setShowStep2Errors(false);
+                      void handlePreviewOrGenerate(false);
+                      return;
+                    }
+                    if (isPreviewSynced) {
+                      setStep3ConfirmOpen(true);
+                    } else {
+                      void handlePreviewOrGenerate(false);
+                    }
+                  }}
+                >
+                  {busy
+                    ? "处理中…"
+                    : step === 1
+                      ? "下一步：信息与考核配置"
+                      : step === 2
+                        ? "下一步：成绩核对与预览"
+                        : isPreviewSynced
+                          ? "生成报告并进入审核"
+                          : "重新试算并更新预览"}
+                </button>
+                </div>
+              ) : null}
           </div>
+          </ReportFlow>
         </div>
       ) : (
-        /* 历史生成记录 Tab */
+        /* 生成记录与审核 Tab */
         <section className="workspace-panel space-y-4">
+          <ReportSteps course={false} step={4}/>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-base font-semibold text-slate-900">
-                历史生成记录（{reports.length} 份）
+                生成记录与审核（{reports.length} 份）
               </h2>
               <p className="text-xs text-slate-500">
                 生成完成后可先下载审核稿或在线审核定稿，定稿后可导出正式 DOCX。
@@ -2900,7 +2921,7 @@ export function StandaloneQualityReportWorkspace({
                 const isPendingReview =
                   report.status === "SUCCEEDED" &&
                   report.reviewStatus === "PENDING_REVIEW";
-                const reviewOpen = expandedReviewId === report.id;
+
                 return (
                   <article
                     key={report.id}
@@ -2949,14 +2970,10 @@ export function StandaloneQualityReportWorkspace({
                           {isPendingReview ? (
                             <button
                               type="button"
-                              onClick={() =>
-                                setExpandedReviewId(
-                                  reviewOpen ? null : report.id,
-                                )
-                              }
+                              onClick={() => setExpandedReviewId(report.id)}
                               className="inline-flex items-center gap-1 rounded-lg bg-sky-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-800"
                             >
-                              {reviewOpen ? "收起审稿区" : "在线审核并定稿"}
+                              进入审核
                             </button>
                           ) : null}
                           {report.reviewStatus === "APPROVED" ? (
@@ -2998,18 +3015,6 @@ export function StandaloneQualityReportWorkspace({
                       />
                     ) : null}
 
-                    {isPendingReview && reviewOpen ? (
-                      <div className="border-t border-slate-100 pt-3">
-                        <ReviewEditor
-                          courseId={null}
-                          report={report}
-                          onApproved={async () => {
-                            setExpandedReviewId(null);
-                            await loadReports();
-                          }}
-                        />
-                      </div>
-                    ) : null}
                   </article>
                 );
               })}
@@ -3017,6 +3022,100 @@ export function StandaloneQualityReportWorkspace({
           )}
         </section>
       )}
+
+      <EditorDialog
+        open={step3ConfirmOpen}
+        title={`生成前核对确认（${courseInfo.classroomName || courseInfo.courseName || "独立报告"}）`}
+        closeLabel="取消核对确认"
+        showCloseButton
+        panelClassName="max-w-lg"
+        onClose={() => setStep3ConfirmOpen(false)}
+      >
+        <div className="mt-3 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-slate-600">
+              确认无误后将按以下试算快照生成 AI 分析初稿并进入审核：
+            </p>
+            <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#0369a1]">
+              独立上传成绩 · 本次报告专用
+            </span>
+          </div>
+
+          {(() => {
+            const scores = summary.scores;
+            const avg = scores.length
+              ? (
+                  scores.reduce((sum, v) => sum + v, 0) / scores.length
+                ).toFixed(2)
+              : "—";
+            const rate = scores.length
+              ? `${((scores.filter((v) => v >= 60).length / scores.length) * 100).toFixed(1)}%`
+              : "—";
+            return (
+              <div className="space-y-2 text-xs">
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2.5">
+                  <span className="text-slate-600">有效成绩与总评</span>
+                  <strong className="text-slate-900 tabular-nums">
+                    {scores.length} / {summary.total} 人 · 均分 {avg} · 及格率{" "}
+                    {rate}
+                  </strong>
+                </div>
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2.5">
+                  <span className="text-slate-600">课程目标达成度</span>
+                  <strong className="text-emerald-700">
+                    ✓ {outcomes.length} 项均已实时核算
+                  </strong>
+                </div>
+                {summary.missing > 0 ? (
+                  <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2.5 text-amber-900">
+                    <span>待补分 / 异常人数</span>
+                    <strong>{summary.missing} 人需先在表格中补齐</strong>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2.5 text-emerald-800">
+                    <span>待补分 / 异常人数</span>
+                    <strong>✓ 0 人（全员已计入）</strong>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3">
+            <button
+              type="button"
+              onClick={() => {
+                setStep3ConfirmOpen(false);
+                setReviewTab("ledger");
+              }}
+              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-sky-300 hover:text-[#0369a1]"
+            >
+              先去核对表格
+            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setStep3ConfirmOpen(false)}
+                className="rounded-lg border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                disabled={busy || summary.missing > 0 || !summary.scores.length}
+                onClick={() => {
+                  setConfirmed(true);
+                  setStep3ConfirmOpen(false);
+                  void handlePreviewOrGenerate(true, false, true);
+                }}
+                className="rounded-lg bg-[#0369a1] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[#075985] disabled:opacity-50"
+              >
+                确认无误，生成报告 →
+              </button>
+            </div>
+          </div>
+        </div>
+      </EditorDialog>
     </div>
   );
 }

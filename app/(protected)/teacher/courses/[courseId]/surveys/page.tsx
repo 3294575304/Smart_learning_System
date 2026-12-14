@@ -48,8 +48,8 @@ export default async function TeacherCourseSurveysPage({
       }).toString()}`
     : null;
   const backHref =
-    analyticsBackHref ??
     returnOrigin?.href ??
+    analyticsBackHref ??
     withClassroomQuery(`/teacher/courses/${courseId.data}`, classroom?.id);
   const backLabel = analyticsBackHref
     ? "返回学情分析"

@@ -33,10 +33,22 @@ export function withAnalyticsOrigin(
   {
     classroomId = null,
     section = null,
-  }: { classroomId?: string | null; section?: string | null } = {},
+    courseId,
+    tab,
+    objective,
+  }: {
+    classroomId?: string | null;
+    section?: string | null;
+    courseId?: string;
+    tab?: "task" | "obj";
+    objective?: string;
+  } = {},
 ) {
   const url = new URL(href, "http://localhost");
   url.searchParams.set("from", ANALYTICS_ORIGIN);
+  if (courseId) url.searchParams.set("courseId", courseId);
+  if (tab) url.searchParams.set("analyticsTab", tab);
+  if (objective) url.searchParams.set("obj", objective);
   if (classroomId) url.searchParams.set("classroomId", classroomId);
   if (section && section !== "ALL") url.searchParams.set("section", section);
   return `${url.pathname}${url.search}${url.hash}`;

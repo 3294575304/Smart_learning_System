@@ -1274,6 +1274,7 @@ model Course {
   selfReflections                       StudentSelfReflection[]
   qualityReports                        CourseQualityReport[]
   courseSurveys                         CourseSurvey[]
+  assignmentObjectiveMappings           AssignmentCourseObjective[]
 
   @@index([teacherId, courseNo, term])
   @@index([templateId, status, createdAt])
@@ -1440,6 +1441,7 @@ model PublishedSyllabusStructure {
   publishedAssessmentSchemes    PublishedAssessmentScheme[]
   sourceCourseSurveys           CourseSurvey[]
   questionObjectiveMappings     QuestionCourseObjective[]
+  assignmentObjectiveMappings   AssignmentCourseObjective[]
   conceptObjectiveLinks         ConceptObjectiveLink[]
 
   @@unique([courseId, versionNumber])
@@ -3010,6 +3012,7 @@ model Assignment {
   conceptAnswerEvidences StudentAnswerConceptEvidence[]
   gradeItems             GradeItem[]
   sourceGradeRevisions   StudentGradeEntryRevision[]         @relation("GradeRevisionSourceAssignment")
+  courseObjectives       AssignmentCourseObjective[]
 
   @@index([classroomId, status, dueAt])
   @@index([teacherId, status, createdAt])
@@ -3227,6 +3230,26 @@ model QuestionCourseObjective {
 
   @@unique([questionId, courseId, syllabusStructureId, objectiveCode], map: "QuestionCourseObjective_scope_code_key")
   @@index([courseId, syllabusStructureId, objectiveCode])
+}
+
+model AssignmentCourseObjective {
+  id                  String   @id @default(cuid())
+  assignmentId        String
+  courseId            String
+  syllabusStructureId String?
+  objectiveCode       String   @db.VarChar(100)
+  weight              Decimal  @default(1) @db.Decimal(6, 3)
+  source              String   @default("MANUAL") @db.VarChar(20)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  assignment Assignment                  @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  course     Course                      @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  syllabus   PublishedSyllabusStructure? @relation(fields: [syllabusStructureId], references: [id], onDelete: SetNull)
+
+  @@unique([assignmentId, objectiveCode], map: "AssignmentCourseObjective_assignment_code_key")
+  @@index([courseId, objectiveCode])
+  @@index([syllabusStructureId])
 }
 
 enum ExamObservationKind {

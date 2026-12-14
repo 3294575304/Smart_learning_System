@@ -38,6 +38,7 @@ export interface TeacherAssignmentView {
   allowResubmission: boolean;
   publishedAt: Date | null;
   dueAt: Date | null;
+  objectiveCodes?: string[];
   questions: AssignmentQuestionInputView[];
   createdAt: Date;
   updatedAt: Date;

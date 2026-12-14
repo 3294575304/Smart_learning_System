@@ -1,3 +1,4 @@
+import { reviewStats } from "./review-stats";
 import type { z } from "zod";
 import "server-only";
 
@@ -66,6 +67,16 @@ import { buildQualityReportWorkbook } from "@/services/quality-reports/xlsx-writ
 import { enhanceQualityReportNarrative } from "@/services/quality-reports/ai";
 import { auditQualityReportDraft } from "@/services/quality-reports/quality-audit";
 import { getStorageService } from "@/services/storage";
+import {
+  computeLiveGradebookOutcomes,
+  computeLiveStudentGrade,
+  type LiveItemEntryInput,
+  type LiveStudentGradePreview,
+} from "@/services/gradebook/live-table-calculation";
+import {
+  CLASSROOM_PARTICIPATION_BONUS_SOURCE_KEY,
+  importedComponentSourceKey,
+} from "@/services/gradebook/constants";
 import {
   storedSyllabusParseOutputSchema,
   type SyllabusParseOutput,
@@ -315,7 +326,6 @@ export async function getTeacherQualityReportPlatformSource(
       courseId,
       course: { teacherId },
       classroom: { teacherId },
-      currentPublicationId: { not: null },
     },
     include: {
       course: {
@@ -345,6 +355,7 @@ export async function getTeacherQualityReportPlatformSource(
               },
             },
           },
+          publishedAssessmentOutcomeMappings: true,
         },
       },
       currentPublication: {
@@ -364,124 +375,94 @@ export async function getTeacherQualityReportPlatformSource(
       },
     },
   });
-  if (!gradebook?.currentPublication)
-    throw new ResourceNotFoundError("已发布成绩台账不存在。");
+  if (!gradebook) throw new ResourceNotFoundError("成绩台账不存在。");
   if (
     input.expectedPublicationId &&
-    gradebook.currentPublication.id !== input.expectedPublicationId
+    gradebook.currentPublication?.id !== input.expectedPublicationId
   )
     throw new QualityReportOperationError(
       "正式成绩版本已更新，请刷新后重新选择。",
       409,
       "GRADEBOOK_PUBLICATION_CHANGED",
     );
-  const publicationStudents = [...gradebook.currentPublication.students];
-  if (includeStudentAttainment) {
-    const rosterOrder = await prisma.classMembership.findMany({
-      where: {
-        classroomId: gradebook.classroomId,
-        status: MembershipStatus.ACTIVE,
-      },
-      orderBy: { joinedAt: "asc" },
-      select: { studentId: true },
-    });
-    const positionByStudentId = new Map(
-      rosterOrder.map(({ studentId }, index) => [studentId, index]),
-    );
-    publicationStudents.sort(
-      (first, second) =>
-        (positionByStudentId.get(first.studentId) ?? Number.MAX_SAFE_INTEGER) -
-        (positionByStudentId.get(second.studentId) ?? Number.MAX_SAFE_INTEGER),
-    );
-  }
-  const attainment = input.outcomeAttainmentRunId
-    ? await prisma.courseOutcomeAttainmentRun.findFirst({
-        where: {
-          id: input.outcomeAttainmentRunId,
-          gradebookId: gradebook.id,
-          gradebookPublicationId: gradebook.currentPublication.id,
-          course: { teacherId },
-        },
-        include: {
-          results: {
-            orderBy: { outcomeCode: "asc" },
-            include: {
-              students: {
-                where: { status: OutcomeStudentStatus.INCLUDED },
-                orderBy: { studentId: "asc" },
-                select: { score: true, studentId: true },
-              },
-            },
-          },
-        },
-      })
-    : await prisma.courseOutcomeAttainmentRun.findFirst({
-        where: {
-          gradebookId: gradebook.id,
-          gradebookPublicationId: gradebook.currentPublication.id,
-        },
-        orderBy: { versionNumber: "desc" },
-        include: {
-          results: {
-            orderBy: { outcomeCode: "asc" },
-            include: {
-              students: {
-                where: { status: OutcomeStudentStatus.INCLUDED },
-                orderBy: { studentId: "asc" },
-                select: { score: true, studentId: true },
-              },
-            },
-          },
-        },
-      });
-  if (input.outcomeAttainmentRunId && !attainment)
-    throw new ResourceNotFoundError("课程目标达成度版本不存在。");
-  const attendance = await prisma.attendanceRecord.findMany({
-    where: {
-      session: {
-        courseId,
-        classroomId: gradebook.classroomId,
-        status: "CLOSED",
-      },
-    },
-    select: { currentStatus: true, sessionId: true },
-  });
-  const attended = attendance.filter((item) =>
-    ["PRESENT", "LATE", "EARLY_LEAVE"].includes(item.currentStatus),
-  ).length;
-  const survey = input.surveySelection
-    ? null
-    : await latestSurveySnapshot(courseId, gradebook.classroomId);
+
+  const usePublishedSnapshot =
+    Boolean(gradebook.currentPublication) && !input.useDraftSnapshot;
+
+  let snapshotStudents: QualityReportSourceSnapshot["students"] = [];
+  let snapshotOutcomes: QualityReportSourceSnapshot["outcomes"] = [];
+  let outcomeAttainmentRunId: string | null = null;
   const syllabusStructure = parsedSyllabus(
     gradebook.scheme.sourcePublishedSyllabusStructure,
   );
-  const metadata = resolvedMetadata(
-    input,
-    syllabusStructure,
-    gradebook.classroom.name,
-  );
-  const attainmentByOutcomeId = new Map(
-    attainment?.results.map((result) => [result.outcomeId, result]) ?? [],
-  );
-  return qualityReportSourceSnapshotSchema.parse({
-    course: {
-      id: gradebook.course.id,
-      name: gradebook.course.name,
-      courseNo: gradebook.course.courseNo,
-      term: gradebook.course.term,
-      teacherName:
-        gradebook.course.teacher.profile?.displayName ?? "未命名教师",
-      ...metadata,
-    },
-    classroom: gradebook.classroom,
-    sourceType: QualityReportSourceType.PLATFORM,
-    components: gradebook.scheme.components.map((component) => ({
-      id: component.id,
-      code: component.code,
-      name: component.name,
-      weight: Number(component.weight) / 100,
-    })),
-    students: publicationStudents.map((row) => ({
+
+  if (usePublishedSnapshot && gradebook.currentPublication) {
+    const publicationStudents = [...gradebook.currentPublication.students];
+    if (includeStudentAttainment) {
+      const rosterOrder = await prisma.classMembership.findMany({
+        where: {
+          classroomId: gradebook.classroomId,
+          status: MembershipStatus.ACTIVE,
+        },
+        orderBy: { joinedAt: "asc" },
+        select: { studentId: true },
+      });
+      const positionByStudentId = new Map(
+        rosterOrder.map(({ studentId }, index) => [studentId, index]),
+      );
+      publicationStudents.sort(
+        (first, second) =>
+          (positionByStudentId.get(first.studentId) ??
+            Number.MAX_SAFE_INTEGER) -
+          (positionByStudentId.get(second.studentId) ??
+            Number.MAX_SAFE_INTEGER),
+      );
+    }
+    const attainment = input.outcomeAttainmentRunId
+      ? await prisma.courseOutcomeAttainmentRun.findFirst({
+          where: {
+            id: input.outcomeAttainmentRunId,
+            gradebookId: gradebook.id,
+            gradebookPublicationId: gradebook.currentPublication.id,
+            course: { teacherId },
+          },
+          include: {
+            results: {
+              orderBy: { outcomeCode: "asc" },
+              include: {
+                students: {
+                  where: { status: OutcomeStudentStatus.INCLUDED },
+                  orderBy: { studentId: "asc" },
+                  select: { score: true, studentId: true },
+                },
+              },
+            },
+          },
+        })
+      : await prisma.courseOutcomeAttainmentRun.findFirst({
+          where: {
+            gradebookId: gradebook.id,
+            gradebookPublicationId: gradebook.currentPublication.id,
+          },
+          orderBy: { versionNumber: "desc" },
+          include: {
+            results: {
+              orderBy: { outcomeCode: "asc" },
+              include: {
+                students: {
+                  where: { status: OutcomeStudentStatus.INCLUDED },
+                  orderBy: { studentId: "asc" },
+                  select: { score: true, studentId: true },
+                },
+              },
+            },
+          },
+        });
+    if (input.outcomeAttainmentRunId && !attainment)
+      throw new ResourceNotFoundError("课程目标达成度版本不存在。");
+    outcomeAttainmentRunId = attainment?.id ?? null;
+
+    snapshotStudents = publicationStudents.map((row) => ({
       studentId: row.studentId,
       studentNo: row.student.profile?.studentNo ?? row.studentId,
       displayName: row.student.profile?.displayName ?? "未命名学生",
@@ -511,8 +492,12 @@ export async function getTeacherQualityReportPlatformSource(
         row.gradeRevision.effectiveStatus === GradeValueStatus.SCORED
           ? Number(row.gradeRevision.effectiveScore)
           : null,
-    })),
-    outcomes: gradebook.scheme.outcomes.length
+    }));
+
+    const attainmentByOutcomeId = new Map(
+      attainment?.results.map((result) => [result.outcomeId, result]) ?? [],
+    );
+    snapshotOutcomes = gradebook.scheme.outcomes.length
       ? gradebook.scheme.outcomes.map((outcome) => {
           const result = attainmentByOutcomeId.get(outcome.id);
           return {
@@ -544,7 +529,316 @@ export async function getTeacherQualityReportPlatformSource(
               : {}),
           };
         })
-      : syllabusOnlyOutcomes(syllabusStructure),
+      : syllabusOnlyOutcomes(syllabusStructure);
+  } else {
+    // 草稿核对态取数：直接读取当前班级在读学生、分项最新修订与实时达成度，无需先向学生发布成绩。
+    const [memberships, items, states, overrides] = await Promise.all([
+      prisma.classMembership.findMany({
+        where: {
+          classroomId: gradebook.classroomId,
+          status: MembershipStatus.ACTIVE,
+        },
+        orderBy: { joinedAt: "asc" },
+        select: {
+          studentId: true,
+          student: {
+            select: {
+              profile: { select: { studentNo: true, displayName: true } },
+            },
+          },
+        },
+      }),
+      prisma.gradeItem.findMany({
+        where: { gradebookId: gradebook.id },
+        orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+        include: {
+          entries: {
+            include: {
+              revisions: { orderBy: { revisionNumber: "desc" }, take: 1 },
+            },
+          },
+        },
+      }),
+      prisma.studentCourseGradeState.findMany({
+        where: { gradebookId: gradebook.id },
+        include: {
+          revisions: { orderBy: { revisionNumber: "desc" }, take: 1 },
+        },
+      }),
+      prisma.studentFinalGradeOverride.findMany({
+        where: { gradebookId: gradebook.id },
+        include: {
+          revisions: { orderBy: { revisionNumber: "desc" }, take: 1 },
+        },
+      }),
+    ]);
+
+    if (memberships.length === 0) {
+      throw new QualityReportOperationError(
+        "当前班级暂无在读学生，无法生成报告。",
+        409,
+        "GRADEBOOK_GRADES_REQUIRED",
+      );
+    }
+
+    const effectiveItemsByCompId = new Map<string, typeof items>();
+    const bonusItemByCompId = new Map<string, (typeof items)[number]>();
+    for (const item of items) {
+      if (item.sourceKey === CLASSROOM_PARTICIPATION_BONUS_SOURCE_KEY) {
+        bonusItemByCompId.set(item.componentId, item);
+      }
+    }
+    for (const comp of gradebook.scheme.components) {
+      const compItems = items.filter(
+        (item) => item.componentId === comp.id && item.enabled,
+      );
+      const importKey = importedComponentSourceKey(comp.id);
+      const imported = compItems.find((item) => item.sourceKey === importKey);
+      const hasImportedEntry = imported?.entries.some(
+        (entry) =>
+          entry.revisions[0] && entry.revisions[0].status !== "NOT_ENTERED",
+      );
+      effectiveItemsByCompId.set(
+        comp.id,
+        imported && hasImportedEntry
+          ? [imported]
+          : compItems.filter((item) => item.sourceKey !== importKey),
+      );
+    }
+
+    const latestStateByStudent = new Map(
+      states
+        .filter((s) => s.revisions[0])
+        .map((s) => [s.studentId, s.revisions[0]!] as const),
+    );
+    const overrideByStudent = new Map(
+      overrides
+        .filter((o) => o.revisions[0])
+        .map((o) => [o.studentId, o.revisions[0]!] as const),
+    );
+
+    const liveByStudentId = new Map<string, LiveStudentGradePreview>();
+    const liveInputs: Array<{
+      studentId: string;
+      components: LiveStudentGradePreview["components"];
+    }> = [];
+
+    for (const membership of memberships) {
+      const entriesByComponentId: Record<string, LiveItemEntryInput[]> = {};
+      const bonusByComponentId: Record<string, number> = {};
+
+      for (const comp of gradebook.scheme.components) {
+        const bonusRev = bonusItemByCompId
+          .get(comp.id)
+          ?.entries.find((e) => e.studentId === membership.studentId)
+          ?.revisions[0];
+        if (bonusRev?.status === "SCORED" && bonusRev.score !== null) {
+          const pts = Number(bonusRev.score);
+          if (Number.isFinite(pts) && pts > 0) {
+            bonusByComponentId[comp.id] = pts;
+          }
+        }
+        const compItems = effectiveItemsByCompId.get(comp.id) ?? [];
+        entriesByComponentId[comp.id] = compItems.map((item) => {
+          const rev = item.entries.find(
+            (e) => e.studentId === membership.studentId,
+          )?.revisions[0];
+          return {
+            gradeItemId: item.id,
+            maxScore: item.maxScore.toString(),
+            itemWeight: item.itemWeight.toString(),
+            status: rev?.status ?? "NOT_ENTERED",
+            score: rev?.score ? rev.score.toString() : null,
+          };
+        });
+      }
+
+      const savedState = latestStateByStudent.get(membership.studentId);
+      const overrideRev = overrideByStudent.get(membership.studentId);
+      const effectiveOverride =
+        overrideRev &&
+        !(
+          overrideRev.sourceType === "TEMPLATE_IMPORT" &&
+          overrideRev.status === GradeValueStatus.SCORED
+        )
+          ? {
+              status: overrideRev.status,
+              score: overrideRev.score ? Number(overrideRev.score) : null,
+            }
+          : null;
+
+      const fallbackResults = Array.isArray(savedState?.componentResultsJson)
+        ? (savedState.componentResultsJson as Array<{
+            componentId: string;
+            score: string | null;
+            status: string;
+          }>)
+        : undefined;
+
+      const live = computeLiveStudentGrade({
+        components: gradebook.scheme.components.map((c) => ({
+          id: c.id,
+          code: c.code,
+          name: c.name,
+          weight: c.weight.toString(),
+          enabled: c.enabled,
+        })),
+        entriesByComponentId,
+        bonusByComponentId,
+        fallbackComponentResults: fallbackResults,
+        finalOverride: effectiveOverride,
+      });
+
+      liveByStudentId.set(membership.studentId, live);
+      liveInputs.push({
+        studentId: membership.studentId,
+        components: live.components,
+      });
+
+      snapshotStudents.push({
+        studentId: membership.studentId,
+        studentNo:
+          membership.student.profile?.studentNo ?? membership.studentId,
+        displayName: membership.student.profile?.displayName ?? "未命名学生",
+        status: live.effectiveStatus as GradeValueStatus,
+        componentScores: Object.fromEntries(
+          gradebook.scheme.components.map((c) => {
+            const snap = live.components[c.id];
+            return [
+              c.code,
+              snap?.status === "COMPLETE" && snap.score !== null
+                ? snap.score
+                : null,
+            ];
+          }),
+        ),
+        componentStatuses: Object.fromEntries(
+          gradebook.scheme.components.map((c) => [
+            c.code,
+            live.components[c.id]?.status ?? "INCOMPLETE",
+          ]),
+        ),
+        totalScoreOverridden: Boolean(effectiveOverride),
+        totalScore:
+          live.effectiveStatus === "SCORED" ? live.effectiveScore : null,
+      });
+    }
+
+    const hasAnyGradeEvidence = snapshotStudents.some(
+      (student) =>
+        student.totalScore !== null ||
+        Object.values(student.componentScores).some((score) => score !== null),
+    );
+    if (!hasAnyGradeEvidence) {
+      throw new QualityReportOperationError(
+        "当前台账尚无可用成绩，请先在成绩台账录入、同步或导入成绩后再生成。",
+        409,
+        "GRADEBOOK_GRADES_REQUIRED",
+      );
+    }
+
+    const liveOutcomes = computeLiveGradebookOutcomes({
+      sourcePublishedSyllabusStructureId:
+        gradebook.scheme.sourcePublishedSyllabusStructureId,
+      components: gradebook.scheme.components.map((c) => ({
+        id: c.id,
+        code: c.code,
+        name: c.name,
+        weight: c.weight.toString(),
+        enabled: c.enabled,
+      })),
+      outcomes: gradebook.scheme.outcomes.map((o) => ({
+        id: o.id,
+        code: o.code,
+        title: o.title,
+        attainmentThreshold: o.attainmentThreshold.toString(),
+      })),
+      mappings: gradebook.scheme.publishedAssessmentOutcomeMappings.map(
+        (m) => ({
+          componentId: m.componentId,
+          outcomeId: m.outcomeId,
+          allocationRate: m.allocationRate.toString(),
+        }),
+      ),
+      students: liveInputs,
+    });
+
+    const liveSummaryById = new Map(
+      liveOutcomes.outcomes.map((o) => [o.outcomeId, o]),
+    );
+
+    snapshotOutcomes = gradebook.scheme.outcomes.length
+      ? gradebook.scheme.outcomes.map((outcome) => {
+          const summary = liveSummaryById.get(outcome.id);
+          const studentScoresById: Record<string, number> = {};
+          const studentScores: number[] = [];
+          for (const membership of memberships) {
+            const cell =
+              liveOutcomes.studentOutcomes[membership.studentId]?.[outcome.id];
+            if (cell?.status === "INCLUDED" && cell.score !== null) {
+              studentScores.push(cell.score);
+              studentScoresById[membership.studentId] = cell.score;
+            }
+          }
+          return {
+            code: outcome.code,
+            title: outcome.title,
+            description: outcome.description,
+            threshold: Number(outcome.attainmentThreshold) / 100,
+            attainmentIndex: summary?.attainmentIndex ?? null,
+            participantCount: summary?.participantCount ?? 0,
+            componentAllocations: outcome.mappings.map((mapping) => ({
+              componentCode: mapping.component.code,
+              allocationRate: Number(mapping.allocationRate) / 100,
+            })),
+            studentScores,
+            ...(includeStudentAttainment ? { studentScoresById } : {}),
+          };
+        })
+      : syllabusOnlyOutcomes(syllabusStructure);
+  }
+
+  const attendance = await prisma.attendanceRecord.findMany({
+    where: {
+      session: {
+        courseId,
+        classroomId: gradebook.classroomId,
+        status: "CLOSED",
+      },
+    },
+    select: { currentStatus: true, sessionId: true },
+  });
+  const attended = attendance.filter((item) =>
+    ["PRESENT", "LATE", "EARLY_LEAVE"].includes(item.currentStatus),
+  ).length;
+  const survey = input.surveySelection
+    ? null
+    : await latestSurveySnapshot(courseId, gradebook.classroomId);
+  const metadata = resolvedMetadata(
+    input,
+    syllabusStructure,
+    gradebook.classroom.name,
+  );
+  return qualityReportSourceSnapshotSchema.parse({
+    course: {
+      id: gradebook.course.id,
+      name: gradebook.course.name,
+      courseNo: gradebook.course.courseNo,
+      term: gradebook.course.term,
+      teacherName:
+        gradebook.course.teacher.profile?.displayName ?? "未命名教师",
+      ...metadata,
+    },
+    classroom: gradebook.classroom,
+    sourceType: QualityReportSourceType.PLATFORM,
+    components: gradebook.scheme.components.map((component) => ({
+      id: component.id,
+      code: component.code,
+      name: component.name,
+      weight: Number(component.weight) / 100,
+    })),
+    students: snapshotStudents,
+    outcomes: snapshotOutcomes,
     attendance: {
       sessionCount: new Set(attendance.map((item) => item.sessionId)).size,
       presentRate: attendance.length ? attended / attendance.length : null,
@@ -555,10 +849,17 @@ export async function getTeacherQualityReportPlatformSource(
     ),
     sourceReference: {
       gradebookId: gradebook.id,
-      gradebookPublicationId: gradebook.currentPublication.id,
-      publicationVersion: gradebook.currentPublication.versionNumber,
-      publishedAt: gradebook.currentPublication.publishedAt.toISOString(),
-      outcomeAttainmentRunId: attainment?.id ?? null,
+      gradebookPublicationId: usePublishedSnapshot
+        ? (gradebook.currentPublication?.id ?? null)
+        : null,
+      publicationVersion: usePublishedSnapshot
+        ? (gradebook.currentPublication?.versionNumber ?? null)
+        : "草稿核对版",
+      publishedAt: usePublishedSnapshot
+        ? (gradebook.currentPublication?.publishedAt.toISOString() ?? null)
+        : new Date().toISOString(),
+      isDraftSnapshot: !usePublishedSnapshot,
+      outcomeAttainmentRunId,
       schemeId: gradebook.schemeId,
       publishedSyllabusStructureId:
         gradebook.scheme.sourcePublishedSyllabusStructure?.id ?? null,
@@ -1052,12 +1353,10 @@ export async function queuePlatformQualityReport(
       courseId,
       course: { teacherId },
       classroom: { teacherId },
-      currentPublicationId: { not: null },
     },
     select: { id: true, currentPublicationId: true },
   });
-  if (!ownedGradebook)
-    throw new ResourceNotFoundError("已发布成绩台账不存在。");
+  if (!ownedGradebook) throw new ResourceNotFoundError("成绩台账不存在。");
   if (
     parsedInput.expectedPublicationId &&
     ownedGradebook.currentPublicationId !== parsedInput.expectedPublicationId
@@ -1072,7 +1371,9 @@ export async function queuePlatformQualityReport(
     courseId,
     {
       ...parsedInput,
-      expectedPublicationId: ownedGradebook.currentPublicationId ?? undefined,
+      expectedPublicationId: parsedInput.useDraftSnapshot
+        ? undefined
+        : (ownedGradebook.currentPublicationId ?? undefined),
     },
     true,
   );
@@ -1484,15 +1785,60 @@ export async function getTeacherQualityReports(
         course: { teacherId },
         classroom: { teacherId },
         schemeId: { in: currentScheme ? [currentScheme.id] : [] },
-        currentPublicationId: { not: null },
       },
       include: {
-        classroom: { select: { id: true, name: true } },
+        classroom: {
+          select: {
+            id: true,
+            name: true,
+            memberships: {
+              where: { status: MembershipStatus.ACTIVE },
+              select: {
+                studentId: true,
+                student: {
+                  select: {
+                    profile: {
+                      select: { displayName: true, studentNo: true },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
         scheme: {
           select: {
             versionNumber: true,
+            sourcePublishedSyllabusStructureId: true,
             sourcePublishedSyllabusStructure: {
               select: { id: true, versionNumber: true, structureJson: true },
+            },
+            components: {
+              where: { enabled: true },
+              orderBy: { sortOrder: "asc" },
+              select: {
+                id: true,
+                code: true,
+                name: true,
+                weight: true,
+                enabled: true,
+              },
+            },
+            outcomes: {
+              orderBy: { sortOrder: "asc" },
+              select: {
+                id: true,
+                code: true,
+                title: true,
+                attainmentThreshold: true,
+              },
+            },
+            publishedAssessmentOutcomeMappings: {
+              select: {
+                componentId: true,
+                outcomeId: true,
+                allocationRate: true,
+              },
             },
           },
         },
@@ -1522,6 +1868,7 @@ export async function getTeacherQualityReports(
         status: true,
         reviewStatus: true,
         aiStatus: true,
+        statisticsSnapshotJson: true,
         narrativeSnapshotJson: true,
         sourceSnapshotJson: true,
         reviewedNarrativeJson: true,
@@ -1553,16 +1900,204 @@ export async function getTeacherQualityReports(
       orderBy: [{ closedAt: "desc" }, { id: "asc" }],
     }),
   ]);
+  const gradebookIds = gradebooks.map((book) => book.id);
+  const gradeStates = gradebookIds.length
+    ? await prisma.studentCourseGradeState.findMany({
+        where: { gradebookId: { in: gradebookIds } },
+        select: {
+          gradebookId: true,
+          studentId: true,
+          revisions: {
+            orderBy: { revisionNumber: "desc" },
+            take: 1,
+            select: {
+              effectiveStatus: true,
+              effectiveScore: true,
+              componentResultsJson: true,
+            },
+          },
+        },
+      })
+    : [];
+  const statesByBookId = new Map<string, typeof gradeStates>();
+  for (const state of gradeStates) {
+    const bucket = statesByBookId.get(state.gradebookId) ?? [];
+    bucket.push(state);
+    statesByBookId.set(state.gradebookId, bucket);
+  }
   const structure = parsedSyllabus(course.currentPublishedSyllabusStructure);
   return {
-    gradebooks: gradebooks.map(({ scheme, ...book }) => {
+    currentSchemeId: currentScheme?.id ?? null,
+    gradebooks: gradebooks.map(({ scheme, classroom, ...book }) => {
       const syllabus = scheme.sourcePublishedSyllabusStructure;
       const structure = parsedSyllabus(syllabus);
+      const activeStudentIds = new Set(
+        classroom.memberships.map((m) => m.studentId),
+      );
+      const bookStates = (statesByBookId.get(book.id) ?? []).filter((s) =>
+        activeStudentIds.has(s.studentId),
+      );
+      const scores: number[] = [];
+      let specialOrMissingCount = 0;
+      const liveInputs: Array<{
+        studentId: string;
+        components: LiveStudentGradePreview["components"];
+      }> = [];
+      const componentNameById = new Map(
+        scheme.components.map((c) => [c.id, c.name]),
+      );
+      const statusLabelMap: Record<string, string> = {
+        NOT_ENTERED: "待补分",
+        ABSENT: "缺考",
+        DEFERRED: "缓考",
+        LEAVE: "请假",
+        EXEMPT: "免修",
+        CHEATING: "违纪/作弊",
+        OTHER: "异常",
+      };
+      const memberById = new Map(
+        classroom.memberships.map((m) => [
+          m.studentId,
+          {
+            studentId: m.studentId,
+            studentNo: m.student.profile?.studentNo ?? "",
+            studentName: m.student.profile?.displayName ?? "未命名学生",
+          },
+        ]),
+      );
+      const stateByStudentId = new Map(bookStates.map((s) => [s.studentId, s]));
+      const anomalyStudents: Array<{
+        studentId: string;
+        studentNo: string;
+        studentName: string;
+        reasons: string[];
+      }> = [];
+      for (const st of bookStates) {
+        const rev = st.revisions[0];
+        if (!rev) continue;
+        const memberInfo = memberById.get(st.studentId);
+        const reasons: string[] = [];
+        if (
+          rev.effectiveStatus === GradeValueStatus.SCORED &&
+          rev.effectiveScore !== null
+        ) {
+          const num = Number(rev.effectiveScore);
+          if (Number.isFinite(num)) scores.push(num);
+        } else {
+          specialOrMissingCount += 1;
+          reasons.push(
+            `总评: ${statusLabelMap[rev.effectiveStatus] ?? "待补分"}`,
+          );
+        }
+        const rawComps = Array.isArray(rev.componentResultsJson)
+          ? (rev.componentResultsJson as Array<{
+              componentId?: string;
+              status?: string;
+              score?: string | null;
+            }>)
+          : [];
+        const compMap: LiveStudentGradePreview["components"] = {};
+        for (const item of rawComps) {
+          if (typeof item.componentId !== "string") continue;
+          const num =
+            item.score !== null && item.score !== undefined
+              ? Number(item.score)
+              : Number.NaN;
+          const status =
+            item.status === "COMPLETE" || item.status === "EXEMPT"
+              ? item.status
+              : "INCOMPLETE";
+          compMap[item.componentId] = {
+            componentId: item.componentId,
+            status,
+            score: Number.isFinite(num) ? num : null,
+            displayScore: Number.isFinite(num) ? Math.ceil(num) : null,
+          };
+          if (status !== "COMPLETE") {
+            const compName =
+              componentNameById.get(item.componentId) ?? "考核项";
+            reasons.push(
+              `${compName}: ${status === "EXEMPT" ? "免修" : "待补分/缺项"}`,
+            );
+          }
+        }
+        if (reasons.length > 0 && memberInfo) {
+          anomalyStudents.push({
+            ...memberInfo,
+            reasons: Array.from(new Set(reasons)),
+          });
+        }
+        liveInputs.push({ studentId: st.studentId, components: compMap });
+      }
+      for (const [studentId, memberInfo] of memberById) {
+        if (!stateByStudentId.has(studentId)) {
+          anomalyStudents.push({
+            ...memberInfo,
+            reasons: ["尚未录入分项成绩"],
+          });
+        }
+      }
+      anomalyStudents.sort((a, b) =>
+        (a.studentNo || a.studentName).localeCompare(
+          b.studentNo || b.studentName,
+          "zh-CN",
+        ),
+      );
+      const unenteredCount = Math.max(
+        0,
+        activeStudentIds.size - bookStates.length,
+      );
+      const missingCount = specialOrMissingCount + unenteredCount;
+      const outcomeResult = computeLiveGradebookOutcomes({
+        sourcePublishedSyllabusStructureId:
+          scheme.sourcePublishedSyllabusStructureId,
+        components: scheme.components.map((c) => ({
+          id: c.id,
+          code: c.code,
+          name: c.name,
+          weight: c.weight.toString(),
+          enabled: c.enabled,
+        })),
+        outcomes: scheme.outcomes.map((o) => ({
+          id: o.id,
+          code: o.code,
+          title: o.title,
+          attainmentThreshold: o.attainmentThreshold.toString(),
+        })),
+        mappings: scheme.publishedAssessmentOutcomeMappings.map((m) => ({
+          componentId: m.componentId,
+          outcomeId: m.outcomeId,
+          allocationRate: m.allocationRate.toString(),
+        })),
+        students: liveInputs,
+      });
       return {
         ...book,
+        classroom: { id: classroom.id, name: classroom.name },
         scheme: {
           versionNumber: scheme.versionNumber,
           publishedSyllabusVersion: syllabus?.versionNumber ?? null,
+        },
+        gradeSummary: {
+          total: activeStudentIds.size,
+          scores,
+          missing: missingCount,
+          differences: 0,
+          anomalyStudents,
+          hasGrades:
+            scores.length > 0 ||
+            liveInputs.some((i) =>
+              Object.values(i.components).some((c) => c.score !== null),
+            ),
+          weights: scheme.components
+            .map((c) => `${c.name}${Number(c.weight)}%`)
+            .join(" · "),
+          outcomes: outcomeResult.outcomes.map((o) => ({
+            code: o.displayLabel,
+            title: o.title,
+            attainmentIndex: o.attainmentIndex,
+            attained: o.attained,
+          })),
         },
         syllabusDefaults: {
           gradeComposition: structure
@@ -1586,24 +2121,55 @@ export async function getTeacherQualityReports(
               scoringCriteria: "",
             },
             structure,
-            book.classroom.name,
+            classroom.name,
           ),
         },
       };
     }),
     classrooms,
     surveys,
-    reports: reports.map(({ sourceSnapshotJson, ...report }) => {
-      const source =
-        qualityReportSourceSnapshotSchema.safeParse(sourceSnapshotJson);
-      return {
-        ...report,
-        classroom: source.success ? source.data.classroom : report.classroom,
-        templateName: source.success
-          ? (source.data.reportTemplate?.name ?? DEFAULT_REPORT_TEMPLATE_NAME)
-          : DEFAULT_REPORT_TEMPLATE_NAME,
-      };
-    }),
+    reports: (() => {
+      const mapped = reports.map(
+        ({ sourceSnapshotJson, statisticsSnapshotJson, ...report }) => {
+          const source =
+            qualityReportSourceSnapshotSchema.safeParse(sourceSnapshotJson);
+          const resolvedClassroom = source.success
+            ? source.data.classroom
+            : report.classroom;
+          return {
+            ...report,
+            reviewStats: reviewStats(statisticsSnapshotJson),
+            courseName: source.success ? source.data.course.name : "课程报告",
+            classroom: resolvedClassroom,
+            templateName: source.success
+              ? (source.data.reportTemplate?.name ??
+                DEFAULT_REPORT_TEMPLATE_NAME)
+              : DEFAULT_REPORT_TEMPLATE_NAME,
+          };
+        },
+      );
+      const bucket = new Map<string, typeof mapped>();
+      for (const item of mapped) {
+        const key = item.classroom?.id ?? "__NONE__";
+        const list = bucket.get(key) ?? [];
+        list.push(item);
+        bucket.set(key, list);
+      }
+      const classroomVersionById = new Map<string, number>();
+      for (const list of bucket.values()) {
+        const sorted = [...list].sort(
+          (a, b) => a.versionNumber - b.versionNumber,
+        );
+        sorted.forEach((item, idx) => {
+          classroomVersionById.set(item.id, idx + 1);
+        });
+      }
+      return mapped.map((item) => ({
+        ...item,
+        classroomVersionNumber:
+          classroomVersionById.get(item.id) ?? item.versionNumber,
+      }));
+    })(),
     metadataDefaults: {
       gradeComposition: structure
         ? buildGradeComposition(

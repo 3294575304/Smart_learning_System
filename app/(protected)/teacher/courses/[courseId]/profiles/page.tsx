@@ -50,8 +50,8 @@ export default async function TeacherCourseProfilesPage({
       }).toString()}`
     : null;
   const backHref =
-    analyticsBackHref ??
     returnOrigin?.href ??
+    analyticsBackHref ??
     withClassroomQuery(
       `/teacher/courses/${path.data.courseId}`,
       classroomIdQuery,

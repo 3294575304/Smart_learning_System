@@ -1,4 +1,9 @@
 "use client";
+import { ReportFlow } from "./report-flow";
+import type {
+  GradeAnomalyStudent,
+  GradeSummary,
+} from "@/services/quality-reports/grade-summary";
 
 import {
   useCallback,
@@ -8,41 +13,27 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  CheckCircle2,
-  CircleAlert,
-  CircleCheck,
-  FileSpreadsheet,
-} from "lucide-react";
+import { ReviewEditor } from "./review-editor";
 import { QualityReportTemplatePicker } from "./quality-report-template-picker";
-import { courseSummaryCoverage } from "@/services/quality-reports/summary-coverage";
 import type { TemplateSelection } from "@/services/quality-reports/template-schema";
 import { EditorDialog } from "@/components/assignments/editor-dialog";
 import { CourseFeatureGuide } from "@/components/courses/course-feature-guide";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import {
-  SECTION_TABS_LIST,
-  sectionTabClass,
-} from "@/components/ui/section-tabs";
-import { AutoResizeTextarea } from "@/components/ui/auto-resize-textarea";
+import { AiTaskProgressCard } from "@/components/ui/ai-task-progress-card";
 import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
 import { FileDropzone } from "@/components/ui/file-dropzone";
 import Link from "next/link";
-import { ReportStatusField } from "./report-status-field";
-import { TemplateFormatHint } from "@/components/ui/template-format-hint";
 import { withTeacherReturnOrigin } from "@/lib/teacher-return-origin";
+import { ReportStatusField } from "./report-status-field";
 import {
   buildClassroomReportOverviews,
-  resolveClassroomPublishedGradebookId,
+  resolveClassroomActiveGradebookId,
   resolveInitialActiveClassroom,
 } from "./classroom-scope-helpers";
 import {
   ClassroomOverviewTable,
   ClassroomReadinessStrip,
   ClassroomScopeBar,
-  MissingGradebookBanner,
-  MissingGradebookGuideDialog,
 } from "./classroom-scope-bar";
 
 interface GradebookOption {
@@ -63,12 +54,26 @@ interface GradebookOption {
     versionNumber: number;
     gradebookPublicationId: string;
   }>;
+  gradeSummary?: GradeSummary & {
+    hasGrades: boolean;
+    anomalyStudents?: GradeAnomalyStudent[];
+    outcomes: Array<{
+      code: string;
+      title: string;
+      attainmentIndex: number | null;
+      attained: boolean | null;
+    }>;
+  };
 }
 export interface ReportItem {
+  courseName?: string;
+  reviewStats?:
+    import("@/services/quality-reports/review-stats").ReviewStats | null;
   classroom: { id: string | null; name: string } | null;
   templateName: string;
   id: string;
   versionNumber: number;
+  classroomVersionNumber?: number;
   sourceType: "PLATFORM" | "UPLOAD";
   status: "QUEUED" | "PROCESSING" | "SUCCEEDED" | "FAILED";
   reviewStatus: "PENDING_REVIEW" | "APPROVED";
@@ -81,32 +86,8 @@ export interface ReportItem {
   backgroundJob: { progress: number; errorCode: string | null } | null;
 }
 
-function ReviewCompletionIndicator({
-  label,
-  value,
-}: {
-  label: string;
-  value: string;
-}) {
-  const complete = value.trim().length > 0;
-  const Icon = complete ? CircleCheck : CircleAlert;
-  return (
-    <span
-      aria-label={`${label}${complete ? "已填写" : "待填写"}`}
-      className="shrink-0"
-      role="img"
-      title={`${label}${complete ? "已填写" : "待填写"}`}
-    >
-      <Icon
-        aria-hidden="true"
-        className={`size-5 ${complete ? "fill-emerald-700 text-white" : "fill-red-700 text-white"}`}
-        strokeWidth={2.5}
-      />
-    </span>
-  );
-}
-
 interface Workspace {
+  currentSchemeId: string | null;
   surveys: Array<{ id: string; title: string; classroomId: string }>;
   classrooms: Array<{ id: string; name: string }>;
   gradebooks: GradebookOption[];
@@ -129,36 +110,6 @@ interface ApiEnvelope<T> {
   error?: string;
 }
 
-interface Narrative {
-  gradeAnalysis: string;
-  outcomeAnalysis: string;
-  outcomeDetails: Array<{ code: string; analysis: string }>;
-  studentEvaluation: string;
-  courseSummary: string;
-  improvementMeasures: string;
-}
-
-interface QualityAuditIssue {
-  code: string;
-  severity: "ERROR" | "WARNING" | "INFO";
-  category: string;
-  title: string;
-  message: string;
-  action: string;
-}
-
-interface QualityAudit {
-  status: "READY" | "NEEDS_REVIEW" | "INCOMPLETE";
-  counts: { errors: number; warnings: number; info: number };
-  issues: QualityAuditIssue[];
-}
-
-const qualityAuditSeverity = {
-  ERROR: { order: 0, label: "严重", color: "bg-red-50 text-red-700" },
-  WARNING: { order: 1, label: "待完善", color: "bg-amber-50 text-amber-800" },
-  INFO: { order: 2, label: "提示", color: "bg-sky-50 text-sky-800" },
-} as const;
-
 interface ReportMetadata {
   courseNature: string;
   credits: string;
@@ -169,349 +120,19 @@ interface ReportMetadata {
   scoringCriteria: string;
 }
 
-function narrativeValue(value: unknown): Narrative | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const item = value as Record<string, unknown>;
-  const outcomeDetails = Array.isArray(item.outcomeDetails)
-    ? item.outcomeDetails.flatMap((detail) => {
-        if (!detail || typeof detail !== "object" || Array.isArray(detail))
-          return [];
-        const record = detail as Record<string, unknown>;
-        return typeof record.code === "string" &&
-          typeof record.analysis === "string"
-          ? [{ code: record.code, analysis: record.analysis }]
-          : [];
-      })
-    : [];
-  for (const key of [
-    "gradeAnalysis",
-    "outcomeAnalysis",
-    "studentEvaluation",
-    "courseSummary",
-    "improvementMeasures",
-  ])
-    if (typeof item[key] !== "string") return null;
-  return {
-    gradeAnalysis: item.gradeAnalysis as string,
-    outcomeAnalysis: item.outcomeAnalysis as string,
-    outcomeDetails,
-    studentEvaluation: item.studentEvaluation as string,
-    courseSummary: item.courseSummary as string,
-    improvementMeasures: item.improvementMeasures as string,
-  };
-}
-
-function qualityAuditValue(value: unknown): QualityAudit | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const audit = (value as Record<string, unknown>).qualityAudit;
-  if (!audit || typeof audit !== "object" || Array.isArray(audit)) return null;
-  const record = audit as Record<string, unknown>;
-  if (
-    !["READY", "NEEDS_REVIEW", "INCOMPLETE"].includes(String(record.status)) ||
-    !Array.isArray(record.issues) ||
-    !record.counts ||
-    typeof record.counts !== "object"
-  )
-    return null;
-  const counts = record.counts as Record<string, unknown>;
-  const issues = record.issues.flatMap((item) => {
-    if (!item || typeof item !== "object" || Array.isArray(item)) return [];
-    const current = item as Record<string, unknown>;
-    if (
-      typeof current.code !== "string" ||
-      !["ERROR", "WARNING", "INFO"].includes(String(current.severity)) ||
-      typeof current.category !== "string" ||
-      typeof current.title !== "string" ||
-      typeof current.message !== "string" ||
-      typeof current.action !== "string"
-    )
-      return [];
-    return [current as unknown as QualityAuditIssue];
-  });
-  return {
-    status: record.status as QualityAudit["status"],
-    counts: {
-      errors: Number(counts.errors) || 0,
-      warnings: Number(counts.warnings) || 0,
-      info: Number(counts.info) || 0,
-    },
-    issues,
-  };
-}
-
-export function ReviewEditor({
-  courseId,
-  report,
-  onApproved,
-  columns = false,
-}: {
-  courseId: string | null;
-  report: ReportItem;
-  onApproved: () => Promise<void>;
-  columns?: boolean;
-}) {
-  const initial = narrativeValue(report.narrativeSnapshotJson);
-  const qualityAudit = qualityAuditValue(report.narrativeSnapshotJson);
-  const auditIssues = qualityAudit
-    ? [...qualityAudit.issues].sort(
-        (left, right) =>
-          qualityAuditSeverity[left.severity].order -
-          qualityAuditSeverity[right.severity].order,
-      )
-    : [];
-  const [draft, setDraft] = useState<Narrative | null>(initial);
-  const [reviewComment, setReviewComment] = useState("");
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  if (!draft)
-    return (
-      <p className="mt-3 rounded-md bg-amber-50 p-3 text-sm text-amber-800">
-        AI 初稿结构无效，不能进入审核；请重新生成报告。
-      </p>
-    );
-  const setField = (
-    field: Exclude<keyof Narrative, "outcomeDetails">,
-    value: string,
-  ) =>
-    setDraft((current) => (current ? { ...current, [field]: value } : current));
-  async function approve() {
-    setBusy(true);
-    setError(null);
-    try {
-      const response = await fetch(
-        courseId
-          ? `/api/teacher/courses/${courseId}/quality-reports/${report.id}/review`
-          : `/api/teacher/quality-reports/standalone/${report.id}/review`,
-        {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ...draft, reviewComment }),
-        },
-      );
-      const payload = (await response.json()) as ApiEnvelope<unknown>;
-      if (!response.ok || !payload.success)
-        throw new Error(payload.error ?? "报告审核失败");
-      setConfirmOpen(false);
-      await onApproved();
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "报告审核失败");
-    } finally {
-      setBusy(false);
-    }
-  }
-  const fields: Array<{
-    key: Exclude<keyof Narrative, "outcomeDetails">;
-    label: string;
-  }> = [
-    { key: "gradeAnalysis", label: "成绩分析" },
-    { key: "outcomeAnalysis", label: "课程目标总体分析" },
-    { key: "studentEvaluation", label: "学生评价概括" },
-    { key: "courseSummary", label: "课程总结" },
-    { key: "improvementMeasures", label: "持续改进措施" },
-  ];
-  return (
-    <div className="mt-5 min-w-0 space-y-6 border-t border-slate-200 pt-5">
-      <h3 className="text-base font-semibold text-slate-900">AI 分析初稿</h3>
-      {auditIssues?.length ? (
-        <section aria-label="初稿完整性审查">
-          <ul className="divide-y divide-slate-200 border-y border-slate-200">
-            {auditIssues.map((issue) => {
-              const { label, color } = qualityAuditSeverity[issue.severity];
-              return (
-                <li
-                  className="grid grid-cols-[4rem_minmax(0,1fr)] items-center gap-3 py-3 text-sm"
-                  key={issue.code}
-                >
-                  <span
-                    className={`justify-self-center rounded-full px-2.5 py-1 text-center text-xs font-semibold whitespace-nowrap ${color}`}
-                  >
-                    {label}
-                  </span>
-                  <div className="min-w-0 space-y-1">
-                    <p className="font-medium text-slate-900">{issue.title}</p>
-                    <p className="text-slate-700">{issue.message}</p>
-                    <p className="text-xs leading-5 text-slate-600">
-                      建议操作 {issue.action}
-                    </p>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ) : null}
-      <div
-        className={`grid min-w-0 items-start gap-4 ${columns ? "@min-[40rem]:grid-cols-2" : ""}`}
-      >
-        {fields.slice(0, 2).map((field) => (
-          <label
-            className="block min-w-0 text-sm font-medium text-slate-800"
-            key={field.key}
-          >
-            {field.label}
-            <div className="mt-2 flex min-w-0 items-center gap-2">
-              <AutoResizeTextarea
-                className="min-w-0 flex-1 rounded-md border bg-white px-4! py-3! leading-relaxed"
-                maxLength={3000}
-                onChange={(event) => setField(field.key, event.target.value)}
-                required
-                value={draft[field.key]}
-              />
-              <ReviewCompletionIndicator
-                label={field.label}
-                value={draft[field.key]}
-              />
-            </div>
-          </label>
-        ))}
-        {draft.outcomeDetails.map((detail, index) => (
-          <label
-            className="block min-w-0 text-sm font-medium break-words text-slate-800"
-            key={detail.code}
-          >
-            课程目标 {detail.code} 分析
-            <div className="mt-2 flex min-w-0 items-center gap-2">
-              <AutoResizeTextarea
-                className="min-w-0 flex-1 rounded-md border bg-white px-4! py-3! leading-relaxed"
-                maxLength={3000}
-                onChange={(event) =>
-                  setDraft((current) =>
-                    current
-                      ? {
-                          ...current,
-                          outcomeDetails: current.outcomeDetails.map(
-                            (item, itemIndex) =>
-                              itemIndex === index
-                                ? { ...item, analysis: event.target.value }
-                                : item,
-                          ),
-                        }
-                      : current,
-                  )
-                }
-                required
-                value={detail.analysis}
-              />
-              <ReviewCompletionIndicator
-                label={`课程目标 ${detail.code} 分析`}
-                value={detail.analysis}
-              />
-            </div>
-          </label>
-        ))}
-        {fields.slice(2).map((field) => (
-          <label
-            className="block min-w-0 text-sm font-medium text-slate-800"
-            key={field.key}
-          >
-            {field.label}
-            <div className="mt-2 flex min-w-0 items-center gap-2">
-              <AutoResizeTextarea
-                className="min-w-0 flex-1 rounded-md border bg-white px-4! py-3! leading-relaxed"
-                maxLength={3000}
-                onChange={(event) => setField(field.key, event.target.value)}
-                required
-                value={draft[field.key]}
-              />
-              <ReviewCompletionIndicator
-                label={field.label}
-                value={draft[field.key]}
-              />
-            </div>
-          </label>
-        ))}
-      </div>
-      <label className="block text-base font-medium text-slate-800">
-        本次审核备注（选填，仅平台留痕）
-        <AutoResizeTextarea
-          className="mt-2 block w-full rounded-md border bg-white px-4! py-3! leading-relaxed"
-          minRows={2}
-          maxLength={1000}
-          onChange={(event) => setReviewComment(event.target.value)}
-          value={reviewComment}
-        />
-      </label>
-      <div className="rounded-lg border bg-white p-3 text-sm">
-        <p className="font-medium">课程总结 · 四项内容核对</p>
-        <ul className="mt-2 grid gap-2 sm:grid-cols-2">
-          {courseSummaryCoverage(draft.courseSummary).map((topic) => (
-            <li
-              key={topic.label}
-              className={topic.covered ? "text-emerald-800" : "text-amber-800"}
-            >
-              {topic.covered ? "已提及" : "待补充"} · {topic.label}
-            </li>
-          ))}
-        </ul>
-        <p className="mt-2 text-xs text-slate-600">
-          按主题词辅助检查，不能替代教师核实事实、数值和论证。资料不足可写明待补充；模板格式保持不变。
-        </p>
-      </div>
-      {error ? <p className="text-sm text-red-700">{error}</p> : null}
-      <div className="flex flex-wrap gap-2">
-        <a
-          className="rounded-md border bg-white px-3 py-2 text-sm"
-          href={
-            courseId
-              ? `/api/teacher/courses/${courseId}/quality-reports/${report.id}/download?artifact=draft-docx`
-              : `/api/teacher/quality-reports/standalone/${report.id}/download?artifact=draft-docx`
-          }
-        >
-          下载 AI 审核稿
-        </a>
-        <button
-          className="rounded-md bg-sky-700 px-3 py-2 text-sm text-white disabled:opacity-50"
-          disabled={busy}
-          onClick={() => {
-            setError(null);
-            setConfirmOpen(true);
-          }}
-          type="button"
-        >
-          {busy ? "正在生成正式版…" : "确认审核并生成正式 DOCX"}
-        </button>
-      </div>
-      <ConfirmDialog
-        open={confirmOpen}
-        title={`核对并确认报告 v${report.versionNumber}`}
-        confirmLabel="确认并生成正式 DOCX"
-        busy={busy}
-        onCancel={() => setConfirmOpen(false)}
-        onConfirm={() => void approve()}
-      >
-        <p>
-          请确认已核对所有统计、分析文字和改进措施。确认后将生成不可变的正式
-          DOCX，审核意见、签字和日期仍留给平台外审查。
-        </p>
-        {qualityAudit?.counts.errors ? (
-          <p className="text-warning">
-            自动审查仍有 {qualityAudit.counts.errors}{" "}
-            项严重数据缺口。确认不会补造缺失数据，正式报告仍会保留对应说明。
-          </p>
-        ) : null}
-        {error ? (
-          <p role="alert" className="text-destructive">
-            {error}
-          </p>
-        ) : null}
-      </ConfirmDialog>
-    </div>
-  );
-}
-
 export function QualityReportWorkspace({
   courseId,
   classroomId,
   initialGradebookId,
-  initialPublicationId,
   focusedReportId,
+  autoReviewed = false,
 }: {
   courseId: string;
   classroomId?: string;
   initialGradebookId?: string;
   initialPublicationId?: string;
   focusedReportId?: string;
+  autoReviewed?: boolean;
 }) {
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [activeTab, setActiveTab] = useState<"create" | "records">(
@@ -526,19 +147,31 @@ export function QualityReportWorkspace({
     classroomId ?? "ALL",
   );
   const initializedScope = useRef(false);
-  const [missingModalOpen, setMissingModalOpen] = useState(false);
-  const promptedClassroomsRef = useRef<Set<string>>(new Set());
-  const [templateOpen, setTemplateOpen] = useState(false);
-
-  const [sourceType, setSourceType] = useState<"PLATFORM" | "UPLOAD">(
-    "PLATFORM",
+  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [pendingGenerationId, setPendingGenerationId] = useState<string | null>(
+    null,
   );
+  const [gradeReviewed, setGradeReviewed] = useState(false);
+  const [reviewedPublicationId, setReviewedPublicationId] = useState<
+    string | null
+  >(null);
+  const [templateOpen, setTemplateOpen] = useState(false);
+  const [showAnomalies, setShowAnomalies] = useState(false);
+  const [step1ConfirmOpen, setStep1ConfirmOpen] = useState(false);
+  const [modalShowAnomalies, setModalShowAnomalies] = useState(false);
+
   const [metadata, setMetadata] = useState<ReportMetadata | null>(null);
   const [templateBusy, setTemplateBusy] = useState(false);
   const [templateSelection, setTemplateSelection] = useState<TemplateSelection>(
     {},
   );
-  const [file, setFile] = useState<File | null>(null);
+  const [templateMeta, setTemplateMeta] = useState<{
+    id: string;
+    name: string;
+    matchedCount: number;
+    confirmed: boolean;
+  } | null>(null);
+  const [templateJustUpdated, setTemplateJustUpdated] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -566,7 +199,7 @@ export function QualityReportWorkspace({
     const data = payload.data;
     setWorkspace(data);
     setRefreshError(null);
-    if (initializedScope.current) return;
+    if (initializedScope.current) return data;
     initializedScope.current = true;
 
     const overviews = buildClassroomReportOverviews(
@@ -595,10 +228,14 @@ export function QualityReportWorkspace({
     );
     const selectedId =
       initialGradebookId ??
-      resolveClassroomPublishedGradebookId(resolvedScope, data.gradebooks);
-    const defaults =
-      data.gradebooks.find(({ id }) => id === selectedId)?.syllabusDefaults ??
-      data.metadataDefaults;
+      resolveClassroomActiveGradebookId(resolvedScope, data.gradebooks);
+    const matchedBook = data.gradebooks.find(({ id }) => id === selectedId);
+    const defaults = matchedBook?.syllabusDefaults ?? data.metadataDefaults;
+    if (autoReviewed && matchedBook?.gradeSummary?.hasGrades) {
+      setGradeReviewed(true);
+      setReviewedPublicationId(matchedBook.currentPublication?.id ?? null);
+      setStep(2);
+    }
     setMetadata(
       (current) =>
         current ?? {
@@ -612,7 +249,14 @@ export function QualityReportWorkspace({
           scoringCriteria: defaults.scoringCriteria,
         },
     );
-  }, [courseId, classroomId, initialGradebookId, focusedReportId]);
+    return data;
+  }, [
+    autoReviewed,
+    courseId,
+    classroomId,
+    initialGradebookId,
+    focusedReportId,
+  ]);
 
   useEffect(() => {
     void load().catch((reason: unknown) =>
@@ -669,52 +313,93 @@ export function QualityReportWorkspace({
   }, [overviews, activeClassroomId, historicalGradebook]);
   const gradebookId =
     historicalGradebook?.id ??
-    resolveClassroomPublishedGradebookId(
+    resolveClassroomActiveGradebookId(
       activeClassroomId,
       workspace?.gradebooks ?? [],
     );
   const boundGradebook = workspace?.gradebooks.find(
     (item) => item.id === gradebookId,
   );
-  const reportSyllabusVersion =
-    sourceType === "PLATFORM" && boundGradebook
-      ? boundGradebook.scheme.publishedSyllabusVersion
-      : (workspace?.metadataDefaults.publishedSyllabusVersion ?? null);
-  const reportGradeComposition =
-    sourceType === "PLATFORM" && boundGradebook
-      ? boundGradebook.syllabusDefaults.gradeComposition
-      : workspace?.metadataDefaults.gradeComposition;
-  const publicationChanged = Boolean(
-    historicalGradebook &&
-    initialPublicationId &&
-    historicalGradebook.currentPublication?.id !== initialPublicationId,
+  const reportSyllabusVersion = boundGradebook
+    ? boundGradebook.scheme.publishedSyllabusVersion
+    : (workspace?.metadataDefaults.publishedSyllabusVersion ?? null);
+  const reportGradeComposition = boundGradebook
+    ? boundGradebook.syllabusDefaults.gradeComposition
+    : workspace?.metadataDefaults.gradeComposition;
+  const activeBookHasGrades = Boolean(boundGradebook?.gradeSummary?.hasGrades);
+  const isDraftMode = Boolean(
+    boundGradebook && !boundGradebook.currentPublication,
   );
+  const canSubmit =
+    step === 2 &&
+    gradeReviewed &&
+    Boolean(boundGradebook) &&
+    activeBookHasGrades &&
+    (isDraftMode ||
+      boundGradebook?.currentPublication?.id === reviewedPublicationId);
 
-  useEffect(() => {
-    if (
-      activeTab === "create" &&
-      activeOverview &&
-      activeOverview.gradebookState !== "PUBLISHED" &&
-      !promptedClassroomsRef.current.has(activeOverview.classroomId)
-    ) {
-      promptedClassroomsRef.current.add(activeOverview.classroomId);
-      setMissingModalOpen(true);
+  function resetReview() {
+    setStep(1);
+    setGradeReviewed(false);
+    setReviewedPublicationId(null);
+    setDuplicate(null);
+  }
+
+  async function createDraftGradebookAndEnter() {
+    if (!activeOverview || busy || !workspace?.currentSchemeId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const response = await fetch(
+        "/api/teacher/courses/" + courseId + "/gradebooks",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            classroomId: activeOverview.classroomId,
+            expectedSchemeId: workspace.currentSchemeId,
+          }),
+        },
+      );
+      const result = (await response.json()) as ApiEnvelope<{ id: string }>;
+      if (!response.ok || !result.success || !result.data)
+        throw new Error(result.error ?? "创建台账失败。");
+      window.location.assign(
+        withTeacherReturnOrigin(
+          `/teacher/courses/${courseId}/gradebook/${result.data.id}?classroomId=${encodeURIComponent(activeOverview.classroomId)}`,
+          {
+            type: "course-subpage",
+            courseId,
+            subpage: "quality-report",
+            classroomId: activeOverview.classroomId,
+          },
+        ),
+      );
+    } catch (reason) {
+      setError(
+        reason instanceof Error ? reason.message : "创建台账失败，请重试。",
+      );
+    } finally {
+      setBusy(false);
     }
-  }, [activeTab, activeOverview]);
+  }
 
   function handleSelectClassroom(nextId: string) {
     if (busy || surveyBusy || templateBusy || nextId === activeClassroomId)
       return;
     setActiveClassroomId(nextId);
     setShowHistory(false);
+    setShowAnomalies(false);
+    setStep1ConfirmOpen(false);
+    setModalShowAnomalies(false);
+    setPendingGenerationId(null);
+    setStep(1);
     setReportFilter("ALL");
     setReviewingReportId(null);
-    setMissingModalOpen(false);
     setError(null);
     setMessage(null);
     setDuplicate(null);
-    setSourceType("PLATFORM");
-    setFile(null);
+    resetReview();
     setSurveyMode("NONE");
     setSurveyFile(null);
     setSurveyHeaders([]);
@@ -730,9 +415,7 @@ export function QualityReportWorkspace({
           (book) => book.classroom.id === nextId && book.currentPublication,
         );
       const defaults =
-        sourceType === "PLATFORM"
-          ? nextBook?.syllabusDefaults
-          : workspace?.metadataDefaults;
+        nextBook?.syllabusDefaults ?? workspace?.metadataDefaults;
       setMetadata(
         (current) =>
           current && {
@@ -810,15 +493,14 @@ export function QualityReportWorkspace({
         throw new Error("请上传问卷汇总文件。");
       if (surveyMode === "PLATFORM" && !values.get("surveyId"))
         throw new Error("请选择平台问卷。");
-      if (sourceType === "UPLOAD" && !file) throw new Error("请选择成绩文件");
-      if (sourceType === "PLATFORM" && publicationChanged)
-        throw new Error("正式成绩版本已更新，请重新从历史台账进入。");
+      if (!canSubmit) throw new Error("请审查并确认当前发布版本后生成。");
       const selected = workspace?.gradebooks.find(
         (item) => item.id === gradebookId,
       );
       const outcome = selected?.outcomeAttainmentRuns.find(
         (item) =>
-          item.gradebookPublicationId === selected.currentPublication?.id,
+          selected.currentPublication &&
+          item.gradebookPublicationId === selected.currentPublication.id,
       );
       const surveySelection =
         surveyMode === "UPLOAD"
@@ -839,17 +521,13 @@ export function QualityReportWorkspace({
             : { mode: surveyMode };
       const input = {
         ...templateSelection,
-        sourceType,
-        ...(sourceType === "PLATFORM"
-          ? {
-              gradebookId,
-              expectedPublicationId:
-                historicalGradebook && initialPublicationId
-                  ? initialPublicationId
-                  : selected?.currentPublication?.id,
-              outcomeAttainmentRunId: outcome?.id,
-            }
-          : { classroomId: activeOverview.classroomId }),
+        sourceType: "PLATFORM",
+        gradebookId,
+        ...(selected?.currentPublication
+          ? { expectedPublicationId: selected.currentPublication.id }
+          : { expectedPublicationId: null, useDraftSnapshot: true }),
+        confirmed: true,
+        outcomeAttainmentRunId: outcome?.id,
         ...Object.fromEntries(
           [
             "courseNature",
@@ -866,7 +544,6 @@ export function QualityReportWorkspace({
       };
       const body = new FormData();
       body.set("input", JSON.stringify(input));
-      if (sourceType === "UPLOAD" && file) body.set("file", file);
       if (surveyMode === "UPLOAD" && surveyFile) body.set("survey", surveyFile);
       const response = await fetch(
         `/api/teacher/courses/${courseId}/quality-reports`,
@@ -875,7 +552,7 @@ export function QualityReportWorkspace({
       const payload = (await response.json()) as ApiEnvelope<{
         reused?: boolean;
         shouldExecute?: boolean;
-        report?: { versionNumber?: number; status?: string };
+        report?: { id: string; versionNumber?: number; status?: string };
       }>;
       if (!response.ok || !payload.success)
         throw new Error(payload.error ?? "报告生成请求失败");
@@ -884,25 +561,36 @@ export function QualityReportWorkspace({
       // 以前这里照样提示「任务已提交」，点按钮看起来像没反应。
       if (queued?.reused && !queued.shouldExecute) {
         const status = queued.report?.status ?? "SUCCEEDED";
+        const existingReport = workspace?.reports.find(
+          (item) => item.id === queued.report?.id,
+        );
         setDuplicate({
-          versionNumber: queued.report?.versionNumber ?? 0,
+          versionNumber:
+            existingReport?.classroomVersionNumber ??
+            queued.report?.versionNumber ??
+            0,
           status,
           running: status === "QUEUED" || status === "PROCESSING",
         });
         return;
       } else {
+        const nextReportId = queued?.report?.id ?? null;
         setMessage(
           queued?.reused
-            ? "已重新唤起该任务的生成流程；完成后刷新即可看到结果。"
-            : sourceType === "PLATFORM"
-              ? "报告生成任务已提交。如当前正式成绩尚无达成度，报告中的达成度会留空。"
-              : "报告生成任务已提交；系统将按正式目标—考核方式占比在报告快照内计算达成度，上传成绩不会写入正式成绩台账。",
+            ? "已重新唤起该任务的生成流程，完成后将自动打开审核。"
+            : "已提交生成任务，正在生成初稿，完成后将自动打开审核。",
         );
         setReportFilter("ALL");
         setShowHistory(false);
-        setReviewingReportId(null);
-        setActiveTab("records");
-        recordsTabRef.current?.focus();
+        setReviewingReportId(nextReportId);
+        setPendingGenerationId(nextReportId);
+        resetReview();
+        if (nextReportId) {
+          setStep(3);
+        } else {
+          setActiveTab("records");
+          recordsTabRef.current?.focus();
+        }
       }
       await load().catch((reason: unknown) =>
         setRefreshError(
@@ -954,25 +642,12 @@ export function QualityReportWorkspace({
     createTabRef.current?.focus();
   }
 
-  const activeGradebook = useMemo(
-    () =>
-      workspace?.gradebooks.find(
-        (item) => item.id === gradebookId && Boolean(item.currentPublication),
-      ) ?? null,
-    [workspace?.gradebooks, gradebookId],
-  );
-  const canSubmitPlatform =
-    sourceType === "PLATFORM" &&
-    Boolean(activeGradebook) &&
-    !publicationChanged;
-  const canSubmit = sourceType === "UPLOAD" || canSubmitPlatform;
-
   if (!workspace && !error)
     return (
       <div
         role="status"
         aria-busy="true"
-        className="rounded-[6px] border border-slate-200 bg-white p-6 text-sm text-slate-600"
+        className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600"
       >
         正在加载报告工作区…
       </div>
@@ -981,12 +656,12 @@ export function QualityReportWorkspace({
     return (
       <div
         role="alert"
-        className="rounded-[6px] border border-slate-200 bg-white p-6"
+        className="rounded-xl border border-slate-200 bg-white p-6"
       >
         <p className="text-sm text-rose-700">{error}</p>
         <button
           type="button"
-          className="mt-3 rounded-[4px] bg-[#0369a1] px-4 py-2 text-sm font-medium text-white hover:bg-[#075985]"
+          className="mt-3 rounded-lg bg-[#0369a1] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#075985]"
           onClick={() => {
             setError(null);
             void load().catch((reason: unknown) =>
@@ -1002,7 +677,7 @@ export function QualityReportWorkspace({
   const reportRecordsSection = (
     <section
       id="quality-report-review"
-      className="scroll-mt-20 space-y-3 rounded-[6px] border border-slate-200 bg-white p-4"
+      className="scroll-mt-20 space-y-3 rounded-xl border border-slate-200 bg-white p-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
         <div>
@@ -1015,7 +690,7 @@ export function QualityReportWorkspace({
             查看生成进度、逐项核对 AI 分析文字并下载正式文件。
           </p>
         </div>
-        <div className="flex flex-wrap gap-1 rounded-[4px] bg-slate-100 p-0.5">
+        <div className="flex flex-wrap gap-1 rounded-lg bg-slate-100 p-0.5">
           {[
             ["ALL", `全部 ${classReports.length}`],
             ["REVIEW", `待审核 ${reviewCount}`],
@@ -1037,7 +712,7 @@ export function QualityReportWorkspace({
                 setShowHistory(false);
                 setReviewingReportId(null);
               }}
-              className={`rounded-[3px] px-2.5 py-1 text-xs transition ${
+              className={`rounded-md px-2.5 py-1 text-xs transition ${
                 reportFilter === value
                   ? "bg-white font-semibold text-[#0369a1] shadow-xs"
                   : "text-slate-600 hover:text-slate-900"
@@ -1118,7 +793,9 @@ export function QualityReportWorkspace({
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <p className="text-sm font-semibold text-slate-900">
-                        报告 v{report.versionNumber} ·{" "}
+                        报告 v
+                        {report.classroomVersionNumber ?? report.versionNumber}{" "}
+                        ·{" "}
                         {report.sourceType === "PLATFORM"
                           ? "平台数据"
                           : "上传数据"}
@@ -1176,14 +853,14 @@ export function QualityReportWorkspace({
                     <div className="flex flex-wrap items-center gap-1.5">
                       {report.reviewStatus === "APPROVED" ? (
                         <a
-                          className="rounded-[4px] border border-[#0369a1]/30 bg-[#f0f9ff] px-2.5 py-1 text-xs font-medium text-[#0369a1] hover:bg-[#e0f2fe]"
+                          className="rounded-lg border border-sky-200 bg-[#f0f9ff] px-2.5 py-1.5 text-xs font-semibold text-[#0369a1] transition hover:bg-[#e0f2fe]"
                           href={`/api/teacher/courses/${courseId}/quality-reports/${report.id}/download?artifact=docx`}
                         >
                           下载正式 DOCX
                         </a>
                       ) : null}
                       <a
-                        className="rounded-[4px] border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-sky-300 hover:text-[#0369a1]"
                         href={`/api/teacher/courses/${courseId}/quality-reports/${report.id}/download?artifact=xlsx`}
                       >
                         下载成绩工作簿
@@ -1191,20 +868,10 @@ export function QualityReportWorkspace({
                       {report.reviewStatus === "PENDING_REVIEW" ? (
                         <button
                           type="button"
-                          aria-controls={`quality-report-review-${report.id}`}
-                          aria-expanded={reviewingReportId === report.id}
-                          onClick={() =>
-                            setReviewingReportId(
-                              reviewingReportId === report.id
-                                ? null
-                                : report.id,
-                            )
-                          }
-                          className="rounded-[4px] bg-[#0369a1] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[#075985] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
+                          onClick={() => setReviewingReportId(report.id)}
+                          className="rounded-lg bg-[#0369a1] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#075985] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
                         >
-                          {reviewingReportId === report.id
-                            ? "收起审核内容"
-                            : "查看并审核分析内容"}
+                          进入审核
                         </button>
                       ) : null}
                     </div>
@@ -1216,7 +883,7 @@ export function QualityReportWorkspace({
                   <div className="mt-3">
                     <div
                       role="progressbar"
-                      aria-label={`报告 v${report.versionNumber} 生成进度`}
+                      aria-label={`报告 v${report.classroomVersionNumber ?? report.versionNumber} 生成进度`}
                       aria-valuemin={0}
                       aria-valuemax={100}
                       aria-valuenow={report.backgroundJob?.progress ?? 0}
@@ -1234,38 +901,6 @@ export function QualityReportWorkspace({
                     </p>
                   </div>
                 )}
-
-                {report.status === "SUCCEEDED" &&
-                report.reviewStatus === "PENDING_REVIEW" ? (
-                  <div
-                    hidden={reviewingReportId !== report.id}
-                    id={`quality-report-review-${report.id}`}
-                    className="mt-3"
-                  >
-                    {reviewingReportId === report.id ? (
-                      <ReviewEditor
-                        key={report.id}
-                        columns
-                        courseId={courseId}
-                        report={report}
-                        onApproved={async () => {
-                          setReviewingReportId(null);
-                          setReportFilter("ALL");
-                          setMessage(
-                            `报告 v${report.versionNumber} 已审核，可下载正式 DOCX。`,
-                          );
-                          await load().catch((reason: unknown) =>
-                            setRefreshError(
-                              reason instanceof Error
-                                ? reason.message
-                                : "更新失败",
-                            ),
-                          );
-                        }}
-                      />
-                    ) : null}
-                  </div>
-                ) : null}
 
                 {report.status === "SUCCEEDED" &&
                 report.reviewStatus === "APPROVED" ? (
@@ -1296,794 +931,1412 @@ export function QualityReportWorkspace({
     </section>
   );
 
-  const publishedGradebookCount = overviews.filter(
-    (item) => item.gradebookState === "PUBLISHED",
+  const readyGradebookCount = overviews.filter(
+    (item) => item.gradebookState !== "NONE",
   ).length;
   const activeClassGradebookReady = activeOverview
-    ? activeOverview.gradebookState === "PUBLISHED"
-    : publishedGradebookCount > 0;
+    ? activeOverview.gradebookState !== "NONE"
+    : readyGradebookCount > 0;
 
+  const editing =
+    activeTab === "records" &&
+    classReports.find((r) => r.id === reviewingReportId && awaitingReview(r));
   return (
-    <div className="space-y-4">
-      <CourseFeatureGuide
-        courseId={courseId}
-        featureKey="quality-report"
-        classroomId={
-          activeClassroomId !== "ALL" ? activeClassroomId : undefined
-        }
-        title="教学质量报告"
-        autoShow={workspace.reports.length === 0}
-        steps={[
-          {
-            title: "选择目标教学班（按班隔离数据）",
-            description:
-              "顶部切换栏展示各教学班的成绩台账状态，点击单个教学班即可进入该班专属生成区，避免跨班误选。",
-            targetSelector: '[data-guide-target="qr-classroom-bar"]',
-          },
-          {
-            title: "确认成绩来源、结课问卷与报告模板",
-            description:
-              "先选报告样式并核对课程信息，再引用本班已发布的成绩台账或上传成绩文件。结课问卷可按需加入。",
-            targetSelector: '[data-guide-target="qr-source-section"]',
-          },
-          {
-            title: "查看生成进度、核对初稿并下载正式 DOCX",
-            description:
-              "提交生成后可在「生成记录与审核」页签查看进度、逐项核对 AI 分析文字，确认后下载正式 DOCX（审核意见与签字栏留白）。",
-            targetSelector: '[data-guide-target="qr-records-tab"]',
-          },
-        ]}
-        prerequisites={[
-          {
-            label: reportSyllabusVersion
-              ? `已发布正式教学大纲 v${reportSyllabusVersion}`
-              : "尚未发布正式教学大纲（建议先发布以自动带出课程目标）",
-            ready: Boolean(reportSyllabusVersion),
-            actionLabel: "去配置教学大纲",
-            actionHref: `/teacher/courses/${courseId}/syllabus`,
-          },
-          {
-            label: activeOverview
-              ? activeClassGradebookReady
-                ? `${activeOverview.classroomName} 已发布正式成绩台账 v${activeOverview.publishedVersion ?? 1}`
-                : `${activeOverview.classroomName} 尚未发布正式成绩台账`
-              : publishedGradebookCount > 0
-                ? `已有 ${publishedGradebookCount} / ${overviews.length} 个教学班发布成绩台账`
-                : "暂无教学班发布正式成绩台账",
-            ready: activeClassGradebookReady,
-            actionLabel: activeOverview ? "去发布本班台账" : "去配置成绩台账",
-            actionHref: activeOverview
-              ? `/teacher/courses/${courseId}/gradebook?classroomId=${encodeURIComponent(activeOverview.classroomId)}`
-              : `/teacher/courses/${courseId}/gradebook`,
-          },
-        ]}
-      />
-
-      {/* 顶部全局教学班分班切换栏 */}
-      <div data-guide-target="qr-classroom-bar">
-        <ClassroomScopeBar
-          overviews={overviews}
-          activeClassroomId={activeClassroomId}
-          onSelectClassroom={handleSelectClassroom}
-          disabled={busy || surveyBusy || templateBusy}
+    <>
+      {editing && (
+        <ReviewEditor
+          key={editing.id}
+          report={editing}
+          courseId={courseId}
+          onExit={async (approved) => {
+            if (approved) {
+              await load();
+              setReportFilter("ALL");
+              setMessage(
+                `报告 v${editing.classroomVersionNumber ?? editing.versionNumber} 已审核，可下载正式 DOCX。`,
+              );
+            }
+            setReviewingReportId(null);
+          }}
         />
-      </div>
+      )}
+      <div hidden={Boolean(editing)} className="space-y-4">
+        <CourseFeatureGuide
+          courseId={courseId}
+          featureKey="quality-report"
+          classroomId={
+            activeClassroomId !== "ALL" ? activeClassroomId : undefined
+          }
+          title="教学质量报告"
+          autoShow={workspace.reports.length === 0}
+          steps={[
+            {
+              title: "选择目标教学班（按班隔离数据）",
+              description:
+                "顶部切换栏展示各教学班的成绩台账状态，点击单个教学班即可进入该班专属生成区，避免跨班误选。",
+              targetSelector: '[data-guide-target="qr-classroom-bar"]',
+            },
+            {
+              title: "核对本班成绩与目标达成度（草稿即可生成）",
+              description:
+                "无需先向学生发布成绩，核对本班总评与目标达成度无误后勾选确认即可。",
+              targetSelector: '[data-guide-target="qr-source-section"]',
+            },
+            {
+              title: "查看生成进度、核对初稿并下载正式 DOCX",
+              description:
+                "提交生成后可在「生成记录与审核」页签查看进度、逐项核对 AI 分析文字，确认后下载正式 DOCX（审核意见与签字栏留白）。",
+              targetSelector: '[data-guide-target="qr-records-tab"]',
+            },
+          ]}
+          prerequisites={[
+            {
+              label: reportSyllabusVersion
+                ? `已发布正式教学大纲 v${reportSyllabusVersion}`
+                : "尚未发布正式教学大纲（建议先发布以自动带出课程目标）",
+              ready: Boolean(reportSyllabusVersion),
+              actionLabel: "去配置教学大纲",
+              actionHref: `/teacher/courses/${courseId}/syllabus`,
+            },
+            {
+              label: activeOverview
+                ? activeClassGradebookReady
+                  ? activeOverview.publishedVersion
+                    ? `${activeOverview.classroomName} 已发布正式成绩 v${activeOverview.publishedVersion}`
+                    : `${activeOverview.classroomName} 已有台账草稿，核对后可直接生成`
+                  : `${activeOverview.classroomName} 尚未建立成绩台账`
+                : readyGradebookCount > 0
+                  ? `已有 ${readyGradebookCount} / ${overviews.length} 个教学班具备台账数据`
+                  : "暂无教学班成绩台账",
+              ready: activeClassGradebookReady,
+              actionLabel: activeOverview ? "前往本班台账" : "去配置成绩台账",
+              actionHref: activeOverview
+                ? `/teacher/courses/${courseId}/gradebook?classroomId=${encodeURIComponent(activeOverview.classroomId)}`
+                : `/teacher/courses/${courseId}/gradebook`,
+            },
+          ]}
+        />
 
-      {/* 全部教学班（总览模式）：不跨班混选台账，展示各班就绪一览表 + 全课程历史记录 */}
-      {activeClassroomId === "ALL" ? (
-        <div className="space-y-4">
-          <ClassroomOverviewTable
-            courseId={courseId}
+        {/* 顶部全局教学班分班切换栏 */}
+        <div data-guide-target="qr-classroom-bar">
+          <ClassroomScopeBar
             overviews={overviews}
-            onEnterClassroom={handleSelectClassroom}
+            activeClassroomId={activeClassroomId}
+            onSelectClassroom={handleSelectClassroom}
+            disabled={busy || surveyBusy || templateBusy}
           />
-          {reportRecordsSection}
         </div>
-      ) : (
-        <div className="space-y-4">
-          {/* 单班就绪条 */}
-          {activeOverview ? (
-            <ClassroomReadinessStrip
-              overview={activeOverview}
-              publishedSyllabusVersion={reportSyllabusVersion}
-            />
-          ) : null}
 
-          {/* 缺失台账页内引导横幅 */}
-          {activeTab === "create" &&
-          activeOverview &&
-          activeOverview.gradebookState !== "PUBLISHED" ? (
-            <MissingGradebookBanner
+        {/* 全部教学班（总览模式）：不跨班混选台账，展示各班就绪一览表 + 全课程历史记录 */}
+        {activeClassroomId === "ALL" ? (
+          <div className="space-y-4">
+            <ClassroomOverviewTable
               courseId={courseId}
-              overview={activeOverview}
-              onSwitchToUpload={() => setSourceType("UPLOAD")}
+              overviews={overviews}
+              onEnterClassroom={handleSelectClassroom}
             />
-          ) : null}
-
-          <div
-            className={SECTION_TABS_LIST}
-            role="tablist"
-            aria-label="本班教学质量报告"
-          >
-            {(["create", "records"] as const).map((tab) => (
-              <button
-                key={tab}
-                data-guide-target={
-                  tab === "records" ? "qr-records-tab" : undefined
-                }
-                ref={tab === "create" ? createTabRef : recordsTabRef}
-                type="button"
-                role="tab"
-                id={`${tabsId}-${tab}`}
-                aria-controls={`${tabsId}-${tab}-panel`}
-                aria-selected={activeTab === tab}
-                tabIndex={activeTab === tab ? 0 : -1}
-                className={sectionTabClass(activeTab === tab)}
-                onClick={() => setActiveTab(tab)}
-                onKeyDown={(event) => {
-                  const target =
-                    event.key === "Home"
-                      ? "create"
-                      : event.key === "End"
-                        ? "records"
-                        : event.key === "ArrowLeft" ||
-                            event.key === "ArrowRight"
-                          ? tab === "create"
-                            ? "records"
-                            : "create"
-                          : null;
-                  if (!target) return;
-                  event.preventDefault();
-                  setActiveTab(target);
-                  (target === "create"
-                    ? createTabRef
-                    : recordsTabRef
-                  ).current?.focus();
-                }}
-              >
-                {tab === "create"
-                  ? "新建本班报告"
-                  : `生成记录与审核（${classReports.length}${reviewCount ? ` · ${reviewCount} 待审核` : ""}）`}
-              </button>
-            ))}
+            {reportRecordsSection}
           </div>
-          <div
-            role="tabpanel"
-            id={`${tabsId}-create-panel`}
-            aria-labelledby={`${tabsId}-create`}
-            hidden={activeTab !== "create"}
-            className={activeTab === "create" ? "ui-panel-enter" : undefined}
-          >
-            <form
-              id="quality-report-create"
-              ref={formRef}
-              key={activeClassroomId}
-              className="@container scroll-mt-20 space-y-3"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void submit(event.currentTarget);
-              }}
-            >
-              <section
-                data-guide-target="qr-source-section"
-                className="min-w-0 space-y-5 rounded-[14px] border border-slate-200 bg-white p-5 sm:p-6"
-              >
-                <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-4">
-                  <h2 className="text-base font-semibold text-slate-900">
-                    新建分析报告
-                  </h2>
-                  <p className="text-xs text-slate-600">
-                    生成初稿 → 核对内容 → 下载正式报告
-                  </p>
-                </header>
-                <section className="space-y-3">
-                  <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-                    <span className="inline-flex h-5.5 items-center justify-center rounded-md border border-sky-200 bg-[#f0f9ff] px-2 font-mono text-[11px] font-bold text-[#0369a1]">
-                      01
-                    </span>
-                    报告样式与课程信息
-                  </h3>
-                  <p className="text-xs leading-5 text-slate-600">
-                    可直接使用系统模板。上传自定义 Word
-                    模板后，请确认文件中的填写位置，再核对课程信息。
-                  </p>
-                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-[4px] border border-slate-200 bg-slate-50 px-3 py-2">
-                    <div className="min-w-0 space-y-0.5">
-                      <p className="text-sm font-medium text-slate-900">
-                        {templateSelection.templateFileVersionId
-                          ? "自定义 Word 模板"
-                          : "系统默认 · 2024 版 Word 模板"}
-                      </p>
-                      <p className="text-xs text-slate-600">
-                        {templateSelection.templateFileVersionId &&
-                        !templateSelection.templateMappingConfirmed
-                          ? "待确认模板字段"
-                          : "模板已就绪"}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      aria-haspopup="dialog"
-                      onClick={() => setTemplateOpen(true)}
-                      className="tt-btn-line shrink-0"
-                    >
-                      更换 / 上传模板
-                    </button>
-                  </div>
-                  <details className="rounded-[4px] border border-slate-200 bg-slate-50/60 p-3.5">
-                    <summary className="cursor-pointer text-sm font-medium text-slate-700">
-                      核对课程信息与考核方案{" "}
-                      <span className="ml-2 text-xs font-normal text-slate-500">
-                        {reportSyllabusVersion
-                          ? `已读取正式大纲 v${reportSyllabusVersion} · 点击查看或修改`
-                          : "部分信息需要补充"}
-                      </span>
-                    </summary>
-                    <div className="mt-4 space-y-4">
-                      {reportGradeComposition && (
-                        <p className="rounded-lg bg-sky-50 p-3 text-sm text-sky-900">
-                          <strong>大纲总评成绩构成：</strong>
-                          {reportGradeComposition}
-                          <span className="mt-1 block text-xs text-sky-700">
-                            总评权重与各考核方式中的课程目标占比分别计算；生成后固定保存本次大纲版本。
-                          </span>
-                        </p>
-                      )}
-                      <div className="grid gap-4 md:grid-cols-2">
-                        <ReportStatusField label={<> 课程性质 </>}>
-                          <input
-                            className="mt-1 w-full rounded-md border px-3 py-2"
-                            name="courseNature"
-                            onChange={(event) =>
-                              setMetadata((current) =>
-                                current
-                                  ? {
-                                      ...current,
-                                      courseNature: event.target.value,
-                                    }
-                                  : current,
-                              )
-                            }
-                            value={metadata?.courseNature ?? ""}
-                          />
-                        </ReportStatusField>
-                        <ReportStatusField label={<> 学分 </>}>
-                          <input
-                            className="mt-1 w-full rounded-md border px-3 py-2"
-                            min="0"
-                            name="credits"
-                            onChange={(event) =>
-                              setMetadata((current) =>
-                                current
-                                  ? { ...current, credits: event.target.value }
-                                  : current,
-                              )
-                            }
-                            step="0.5"
-                            type="number"
-                            value={metadata?.credits ?? ""}
-                          />
-                        </ReportStatusField>
-                        <ReportStatusField label={<> 专业、年级、班级 </>}>
-                          <input
-                            className="mt-1 w-full rounded-md border px-3 py-2"
-                            name="majorClass"
-                            onChange={(event) =>
-                              setMetadata((current) =>
-                                current
-                                  ? {
-                                      ...current,
-                                      majorClass: event.target.value,
-                                    }
-                                  : current,
-                              )
-                            }
-                            value={metadata?.majorClass ?? ""}
-                          />
-                        </ReportStatusField>
-                        <ReportStatusField label={<> 学院 </>}>
-                          <input
-                            className="mt-1 w-full rounded-md border px-3 py-2"
-                            name="college"
-                            onChange={(event) =>
-                              setMetadata((current) =>
-                                current
-                                  ? { ...current, college: event.target.value }
-                                  : current,
-                              )
-                            }
-                            value={metadata?.college ?? ""}
-                          />
-                        </ReportStatusField>
-                        <ReportStatusField label={<> 专业 </>}>
-                          <input
-                            className="mt-1 w-full rounded-md border px-3 py-2"
-                            name="major"
-                            onChange={(event) =>
-                              setMetadata((current) =>
-                                current
-                                  ? { ...current, major: event.target.value }
-                                  : current,
-                              )
-                            }
-                            value={metadata?.major ?? ""}
-                          />
-                        </ReportStatusField>
-                        <div className="rounded-xl border border-sky-100 bg-white p-4 md:col-span-2">
-                          <h4 className="text-sm font-semibold text-slate-800">
-                            教学实施事实（独立输入）
-                          </h4>
-                          <p className="mt-1 text-xs leading-5 text-slate-500">
-                            请按本学期真实情况填写。留空时报告会提示教师核实；AI
-                            不会仅凭成绩推测授课方式或评分细则。
-                          </p>
-                          <div className="mt-3 grid gap-3 md:grid-cols-2">
-                            <ReportStatusField
-                              label="实际授课方式与实施说明"
-                              optional
-                            >
-                              <textarea
-                                className="mt-1 min-h-24 w-full rounded-md border px-3 py-2"
-                                maxLength={2000}
-                                name="teachingMethodDetails"
-                                onChange={(event) =>
-                                  setMetadata((current) =>
-                                    current
-                                      ? {
-                                          ...current,
-                                          teachingMethodDetails:
-                                            event.target.value,
-                                        }
-                                      : current,
-                                  )
-                                }
-                                onKeyDown={(event) =>
-                                  completePlaceholderExampleOnTab(
-                                    event,
-                                    (example) =>
-                                      setMetadata((current) =>
-                                        current
-                                          ? {
-                                              ...current,
-                                              teachingMethodDetails: example,
-                                            }
-                                          : current,
-                                      ),
-                                  )
-                                }
-                                placeholder="例如：讲授、课堂演示、分组实践；说明实际开展及其与课程目标的关系。"
-                                value={metadata?.teachingMethodDetails ?? ""}
-                              />
-                            </ReportStatusField>
-                            <ReportStatusField
-                              label="实际评分细则与执行情况"
-                              optional
-                            >
-                              <textarea
-                                className="mt-1 min-h-24 w-full rounded-md border px-3 py-2"
-                                maxLength={2000}
-                                name="scoringCriteria"
-                                onChange={(event) =>
-                                  setMetadata((current) =>
-                                    current
-                                      ? {
-                                          ...current,
-                                          scoringCriteria: event.target.value,
-                                        }
-                                      : current,
-                                  )
-                                }
-                                placeholder="说明评分标准、评分点及执行情况；不要只重复考核权重。"
-                                value={metadata?.scoringCriteria ?? ""}
-                              />
-                            </ReportStatusField>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </details>
-                </section>
-                <section className="space-y-3 border-t border-slate-200 pt-5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-                      <span className="inline-flex h-5.5 items-center justify-center rounded-md border border-sky-200 bg-[#f0f9ff] px-2 font-mono text-[11px] font-bold text-[#0369a1]">
-                        02
-                      </span>
-                      成绩来源
-                    </h3>
-                    <div className="inline-flex gap-1 rounded-[4px] bg-slate-100 p-0.5">
-                      {(["PLATFORM", "UPLOAD"] as const).map((value) => (
-                        <button
-                          className={`rounded-[3px] px-3 py-1 text-xs font-medium transition ${
-                            sourceType === value
-                              ? "bg-white text-[#0369a1] shadow-xs"
-                              : "text-slate-600 hover:text-slate-900"
-                          }`}
-                          key={value}
-                          disabled={busy || templateBusy}
-                          aria-pressed={sourceType === value}
-                          onClick={() => setSourceType(value)}
-                          type="button"
-                        >
-                          {value === "PLATFORM"
-                            ? "平台正式数据"
-                            : "上传成绩文件"}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+        ) : (
+          <div className="space-y-4">
+            {/* 单班就绪条 */}
+            {activeOverview ? (
+              <ClassroomReadinessStrip
+                overview={activeOverview}
+                publishedSyllabusVersion={reportSyllabusVersion}
+              />
+            ) : null}
 
-                  {sourceType === "PLATFORM" ? (
-                    publicationChanged ? (
-                      <p
-                        className="rounded-[4px] border border-amber-200 bg-amber-50 px-3.5 py-3 text-sm text-amber-900"
-                        role="alert"
-                      >
-                        台账发布版本已更新。请返回成绩台账，重新选择需要生成报告的发布版本。
-                      </p>
-                    ) : activeGradebook ? (
-                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[4px] border border-emerald-200 bg-emerald-50/60 px-3.5 py-3">
-                        <div className="space-y-0.5">
-                          <div className="flex items-center gap-1.5 text-sm font-semibold text-emerald-800">
-                            <CheckCircle2 className="h-4 w-4 shrink-0" />
-                            {activeGradebook.classroom.name} · 正式成绩台账 v
-                            {activeGradebook.currentPublication!.versionNumber}
-                          </div>
-                          <p className="text-xs text-emerald-900/75">
-                            {reportSyllabusVersion
-                              ? `教学大纲 v${reportSyllabusVersion} · `
-                              : ""}
-                            考核方案 v{activeGradebook.scheme.versionNumber}
-                            {activeGradebook.currentPublication?.publishedAt
-                              ? ` · 发布于 ${new Date(activeGradebook.currentPublication.publishedAt).toLocaleDateString("zh-CN")}`
-                              : ""}
-                          </p>
+            <div
+              className="inline-flex w-fit max-w-full flex-wrap gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1"
+              role="tablist"
+              aria-label="本班教学质量报告"
+            >
+              {(["create", "records"] as const).map((tab) => (
+                <button
+                  key={tab}
+                  data-guide-target={
+                    tab === "records" ? "qr-records-tab" : undefined
+                  }
+                  ref={tab === "create" ? createTabRef : recordsTabRef}
+                  type="button"
+                  role="tab"
+                  id={`${tabsId}-${tab}`}
+                  aria-controls={`${tabsId}-${tab}-panel`}
+                  aria-selected={activeTab === tab}
+                  tabIndex={activeTab === tab ? 0 : -1}
+                  className={`flex min-w-0 items-center justify-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 ${
+                    activeTab === tab
+                      ? "bg-white text-[#0369a1] shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                  onClick={() => setActiveTab(tab)}
+                  onKeyDown={(event) => {
+                    const target =
+                      event.key === "Home"
+                        ? "create"
+                        : event.key === "End"
+                          ? "records"
+                          : event.key === "ArrowLeft" ||
+                              event.key === "ArrowRight"
+                            ? tab === "create"
+                              ? "records"
+                              : "create"
+                            : null;
+                    if (!target) return;
+                    event.preventDefault();
+                    setActiveTab(target);
+                    (target === "create"
+                      ? createTabRef
+                      : recordsTabRef
+                    ).current?.focus();
+                  }}
+                >
+                  {tab === "create"
+                    ? "新建本班报告"
+                    : `生成记录与审核（${classReports.length}${reviewCount ? ` · ${reviewCount} 待审核` : ""}）`}
+                </button>
+              ))}
+            </div>
+            <div
+              role="tabpanel"
+              id={`${tabsId}-create-panel`}
+              aria-labelledby={`${tabsId}-create`}
+              hidden={activeTab !== "create"}
+              className={activeTab === "create" ? "ui-panel-enter" : undefined}
+            >
+              <ReportFlow
+                course
+                step={step}
+                canAdvanceStep2={Boolean(boundGradebook && activeBookHasGrades)}
+                canAdvanceStep3={Boolean(pendingGenerationId)}
+                onStepClick={(nextStep) => {
+                  if (nextStep === 1) {
+                    setStep(1);
+                    setError(null);
+                    setDuplicate(null);
+                  } else if (
+                    nextStep === 2 &&
+                    boundGradebook &&
+                    activeBookHasGrades
+                  ) {
+                    setGradeReviewed(true);
+                    setReviewedPublicationId(
+                      boundGradebook.currentPublication?.id ?? null,
+                    );
+                    setStep(2);
+                  } else if (nextStep === 3 && pendingGenerationId) {
+                    setStep(3);
+                  }
+                }}
+                summary={boundGradebook?.gradeSummary ?? null}
+                basis={
+                  boundGradebook?.currentPublication
+                    ? `按已发布台账统计（v${boundGradebook.currentPublication.versionNumber}）`
+                    : "按台账当前核对草稿统计（无需发布即可出报告）"
+                }
+                template={Boolean(templateSelection.templateFileVersionId)}
+                survey={surveyMode !== "NONE"}
+                notice={
+                  !boundGradebook || !activeBookHasGrades
+                    ? "请先在成绩台账导入或录入学生成绩。"
+                    : step === 1
+                      ? "核对本班总评与课程目标达成度后，即可进入下一步。"
+                      : step === 2
+                        ? "已锁定当前核对数据，确认模板与问卷后即可生成报告。"
+                        : "报告生成完成后将自动打开审核，确认正文即可下载正式 Word。"
+                }
+              >
+                {step === 1 && activeOverview && (
+                  <section
+                    data-guide-target="qr-source-section"
+                    className="space-y-4 rounded-xl border border-slate-200 bg-white p-5"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3.5">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h2 className="text-base font-semibold text-slate-900">
+                            {activeOverview.classroomName} · 核对成绩与达成度
+                          </h2>
+                          {boundGradebook?.currentPublication ? (
+                            <StatusBadge tone="success">
+                              已发布 v
+                              {boundGradebook.currentPublication.versionNumber}
+                            </StatusBadge>
+                          ) : boundGradebook ? (
+                            <StatusBadge tone="info">
+                              草稿态（免发布可直接出报告）
+                            </StatusBadge>
+                          ) : (
+                            <StatusBadge tone="neutral">未建台账</StatusBadge>
+                          )}
                         </div>
+                        <p className="mt-1 text-xs text-slate-500">
+                          {!boundGradebook
+                            ? "当前班级尚未创建成绩台账，请先创建并导入或录入成绩。"
+                            : !activeBookHasGrades
+                              ? "当前台账尚未录入学生成绩，请先前往成绩台账导入 Excel 或同步平台作业。"
+                              : isDraftMode
+                                ? "已直接读取台账中实时算好的总评与课程目标达成度，核对无误即可直接生成报告，无需先向学生发布。"
+                                : "已读取本班正式发布成绩与课程目标达成度，核对无误后进入下一步。"}
+                        </p>
+                      </div>
+
+                      {boundGradebook ? (
                         <Link
                           href={withTeacherReturnOrigin(
-                            `/teacher/courses/${courseId}/gradebook?classroomId=${encodeURIComponent(activeGradebook.classroom.id)}`,
+                            `/teacher/courses/${courseId}/gradebook/${boundGradebook.id}?classroomId=${encodeURIComponent(activeOverview.classroomId)}`,
                             {
                               type: "course-subpage",
                               courseId,
                               subpage: "quality-report",
-                              classroomId: activeGradebook.classroom.id,
+                              classroomId: activeOverview.classroomId,
                             },
                           )}
-                          className="inline-flex items-center gap-1 rounded-[4px] border border-emerald-300 bg-white px-2.5 py-1 text-xs font-medium text-emerald-800 hover:bg-emerald-50"
+                          className="shrink-0 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:border-sky-400 hover:text-sky-700"
                         >
-                          <FileSpreadsheet className="h-3.5 w-3.5" />
-                          查看台账
+                          核对成绩台账 ↗
                         </Link>
+                      ) : null}
+                    </div>
+
+                    {!boundGradebook || !activeBookHasGrades ? (
+                      <div className="space-y-3 rounded-lg border border-dashed border-slate-200 bg-slate-50/70 p-4 text-xs text-slate-600">
+                        <p>
+                          {!workspace?.currentSchemeId
+                            ? "课程尚未发布正式考核方案，请先发布考核方案再建立成绩台账。"
+                            : "请先完成学生分项成绩录入或导入，系统将自动计算总评与课程目标达成度。"}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {boundGradebook ? (
+                            <Link
+                              href={withTeacherReturnOrigin(
+                                `/teacher/courses/${courseId}/gradebook/${boundGradebook.id}?classroomId=${encodeURIComponent(activeOverview.classroomId)}`,
+                                {
+                                  type: "course-subpage",
+                                  courseId,
+                                  subpage: "quality-report",
+                                  classroomId: activeOverview.classroomId,
+                                },
+                              )}
+                              className="rounded-lg bg-[#0369a1] px-3.5 py-2 font-semibold text-white hover:bg-[#075985]"
+                            >
+                              前往本班台账导入/录分 →
+                            </Link>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={busy || !workspace?.currentSchemeId}
+                              onClick={() =>
+                                void createDraftGradebookAndEnter()
+                              }
+                              className="rounded-lg bg-[#0369a1] px-3.5 py-2 font-semibold text-white hover:bg-[#075985] disabled:opacity-50"
+                            >
+                              {busy ? "创建中…" : "创建本班台账并录分 →"}
+                            </button>
+                          )}
+                        </div>
                       </div>
                     ) : (
-                      <div className="space-y-2.5 rounded-xl border border-dashed border-sky-200 bg-[#f8fbff] px-5 py-6 text-center">
-                        <span className="inline-flex rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700">
-                          待准备成绩数据
-                        </span>
-                        <p className="text-sm font-semibold text-slate-900">
-                          {activeOverview?.classroomName ?? "当前班级"}
-                          暂无可引用的已发布成绩台账
-                        </p>
-                        <p className="mx-auto max-w-md text-xs leading-relaxed text-slate-500">
-                          系统已拦截跨班混选，防止误用其他班级的成绩台账。你可以前往创建本班台账，或直接上传外部成绩文件。
-                        </p>
-                        <div className="flex flex-wrap justify-center gap-2 pt-1.5">
-                          <button
-                            type="button"
-                            onClick={() => setMissingModalOpen(true)}
-                            className="inline-flex h-8 items-center rounded-lg bg-[#0369a1] px-3.5 text-xs font-medium text-white transition hover:bg-[#075985]"
-                          >
-                            查看处理引导
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setSourceType("UPLOAD")}
-                            className="inline-flex h-8 items-center rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-medium text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
-                          >
-                            改用上传成绩文件
-                          </button>
-                        </div>
-                      </div>
-                    )
-                  ) : (
-                    <div className="space-y-3 text-sm">
-                      <p className="text-xs text-slate-700">
-                        关联教学班（核对名单并关联问卷）
-                        <strong className="mt-1 block">
-                          {activeOverview?.classroomName}
-                        </strong>
-                      </p>
-                      <div className="space-y-1.5">
-                        <span className="text-xs font-medium text-slate-700">
-                          成绩文件（XLS/XLSX/CSV，最大 10 MB）
-                        </span>
-                        <FileDropzone
-                          accept=".xls,.xlsx,.csv"
-                          ariaLabel="上传成绩文件"
-                          buttonLabel="选择成绩文件"
-                          className="flex min-h-28 flex-col justify-center"
-                          description="按正式考核方案识别成绩列与权重；关联教学班后逐行核对名单，外班记录将阻止生成。课程目标达成度按有效分项逐人计算。"
-                          disabled={busy || templateBusy}
-                          onFilesSelected={(files) => {
-                            setError(null);
-                            setFile(files[0] ?? null);
-                          }}
-                          selectedSummary={file?.name ?? null}
-                          title="将成绩文件拖拽到此处，或点击选择"
-                        />
-                        <TemplateFormatHint>
-                          如果因文件格式或表头原因识别失败，请
-                          <Link
-                            className="mx-1 font-medium text-[#0369a1] underline underline-offset-2"
-                            download
-                            href="/api/teacher/gradebooks/system-template"
-                          >
-                            下载系统通用模板
-                          </Link>
-                          ，填写后重新上传。
-                        </TemplateFormatHint>
-                      </div>
-                    </div>
-                  )}
-                  <p className="text-xs leading-5 text-slate-600">
-                    有可用的结课问卷结果时可纳入报告。跳过问卷也可以生成报告。
-                  </p>
-                </section>
-
-                <section className="space-y-3 border-t border-slate-200 pt-5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-                      <span className="inline-flex h-5.5 items-center justify-center rounded-md border border-sky-200 bg-[#f0f9ff] px-2 font-mono text-[11px] font-bold text-[#0369a1]">
-                        03
-                      </span>
-                      问卷来源（选填）
-                    </h3>
-                    <div className="inline-flex flex-wrap gap-1 rounded-[4px] bg-slate-100 p-0.5">
-                      {(
-                        [
-                          ["NONE", "跳过问卷"],
-                          ["PLATFORM", "平台问卷"],
-                          ["UPLOAD", "上传问卷结果"],
-                        ] as const
-                      ).map(([mode, label]) => (
-                        <button
-                          key={mode}
-                          type="button"
-                          aria-pressed={surveyMode === mode}
-                          className={`rounded-[3px] px-2.5 py-1 text-xs font-medium transition ${
-                            surveyMode === mode
-                              ? "bg-white text-[#0369a1] shadow-xs"
-                              : "text-slate-600 hover:text-slate-900"
-                          }`}
-                          onClick={() => setSurveyMode(mode)}
-                        >
-                          {label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  {surveyMode === "PLATFORM" && (
-                    <label className="block space-y-1 text-sm">
-                      已结束且有汇总的平台问卷
-                      <select
-                        key={surveyClassroomId}
-                        name="surveyId"
-                        required
-                        defaultValue=""
-                        className="w-full rounded-md border bg-white px-3 py-2"
-                      >
-                        <option value="">
-                          {surveyOptions.length
-                            ? "请选择问卷"
-                            : surveyClassroomId
-                              ? "当前教学班暂无可用问卷"
-                              : "请先选择成绩台账或关联教学班"}
-                        </option>
-                        {surveyOptions.map((survey) => (
-                          <option key={survey.id} value={survey.id}>
-                            {survey.title}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                  {surveyMode === "UPLOAD" && (
-                    <>
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-xs text-slate-500">
-                          请替换或删除模板中的示例行，再上传问卷汇总。
-                        </p>
-                        <Link
-                          className="rounded-md border bg-white px-3 py-2 text-sm text-sky-700 hover:bg-sky-50"
-                          href="/api/teacher/quality-reports/survey-template"
-                          download
-                        >
-                          下载问卷汇总模板
-                        </Link>
-                      </div>
-                      <FileDropzone
-                        accept=".xlsx,.csv"
-                        ariaLabel="上传问卷汇总文件"
-                        buttonLabel="选择问卷汇总"
-                        compact
-                        disabled={surveyBusy || busy}
-                        description="每行填写一个汇总指标，可用总体、目标、维度或主题。均值为 1–5，目标编码须与课程目标一致。请勿上传逐份答卷。"
-                        onFilesSelected={(files) => {
-                          if (files[0]) void previewSurvey(files[0]);
-                        }}
-                        selectedSummary={surveyFile?.name ?? null}
-                        title="将问卷汇总文件拖拽到此处，或点击选择"
-                      />
-                      {surveyBusy && (
-                        <p role="status" className="text-sm text-sky-700">
-                          正在读取问卷汇总…
-                        </p>
-                      )}
-                      {surveyError && (
-                        <p role="alert" className="text-sm text-red-700">
-                          {surveyError}
-                        </p>
-                      )}
-                      {surveyFile && (
-                        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                          {(
-                            [
-                              ["responseCount", "有效回答数", 0],
-                              ["eligibleCount", "应答人数", 1],
-                            ] as const
-                          ).map(([name, label, min]) => (
-                            <label key={name} className="space-y-1 text-sm">
-                              {label}
-                              <input
-                                name={name}
-                                required
-                                type="number"
-                                min={min}
-                                className="w-full rounded-md border px-3 py-2"
-                              />
-                            </label>
-                          ))}
-                          {(
-                            [
-                              ["kindColumn", "指标类型", /类型|类别/u],
-                              ["codeColumn", "指标编码（选填）", /编码|代码/u],
-                              ["titleColumn", "指标名称", /名称|^指标$|题目/u],
-                              ["countColumn", "样本数", /人数|样本|数量/u],
-                              ["meanColumn", "量表均值", /均值|平均/u],
-                            ] as const
-                          ).map(([name, label, pattern]) => (
-                            <label key={name} className="space-y-1 text-sm">
-                              {label}
-                              <select
-                                name={name}
-                                required={name !== "codeColumn"}
-                                defaultValue={
-                                  surveyHeaders.find((header) =>
-                                    pattern.test(header),
-                                  ) ?? ""
+                      <>
+                        <div className="grid grid-cols-2 gap-2.5 text-xs tabular-nums sm:grid-cols-4">
+                          <div className="rounded-lg border border-slate-200 bg-slate-50/60 p-3">
+                            <div className="text-slate-500">有效成绩人数</div>
+                            <div className="mt-1 text-base font-bold text-slate-900">
+                              {boundGradebook.gradeSummary?.scores.length ?? 0}{" "}
+                              / {boundGradebook.gradeSummary?.total ?? 0} 人
+                            </div>
+                          </div>
+                          <div className="rounded-lg border border-slate-200 bg-slate-50/60 p-3">
+                            <div className="text-slate-500">总评平均分</div>
+                            <div className="mt-1 text-base font-bold text-[#0369a1]">
+                              {(() => {
+                                const s =
+                                  boundGradebook.gradeSummary?.scores ?? [];
+                                return s.length
+                                  ? (
+                                      s.reduce((sum, v) => sum + v, 0) /
+                                      s.length
+                                    ).toFixed(2)
+                                  : "—";
+                              })()}
+                            </div>
+                          </div>
+                          <div className="rounded-lg border border-slate-200 bg-slate-50/60 p-3">
+                            <div className="text-slate-500">及格率</div>
+                            <div className="mt-1 text-base font-bold text-emerald-700">
+                              {(() => {
+                                const s =
+                                  boundGradebook.gradeSummary?.scores ?? [];
+                                return s.length
+                                  ? `${((s.filter((v) => v >= 60).length / s.length) * 100).toFixed(1)}%`
+                                  : "—";
+                              })()}
+                            </div>
+                          </div>
+                          {(() => {
+                            const anomalies =
+                              boundGradebook.gradeSummary?.anomalyStudents ??
+                              [];
+                            const missingTotal =
+                              boundGradebook.gradeSummary?.missing ?? 0;
+                            const clickable =
+                              anomalies.length > 0 || missingTotal > 0;
+                            if (!clickable) {
+                              return (
+                                <div className="rounded-lg border border-slate-200 bg-slate-50/60 p-3">
+                                  <div className="text-slate-500">
+                                    待补分 / 缺缓考
+                                  </div>
+                                  <div className="mt-1 text-base font-bold text-slate-900">
+                                    0 人
+                                  </div>
+                                </div>
+                              );
+                            }
+                            return (
+                              <button
+                                type="button"
+                                aria-expanded={showAnomalies}
+                                onClick={() =>
+                                  setShowAnomalies((open) => !open)
                                 }
-                                className="w-full rounded-md border bg-white px-3 py-2"
+                                className={`rounded-lg border p-3 text-left transition ${
+                                  showAnomalies
+                                    ? "border-amber-400 bg-amber-50/80 ring-2 ring-amber-400/20"
+                                    : "border-amber-200 bg-amber-50/50 hover:border-amber-300"
+                                }`}
                               >
-                                <option value="">请选择源文件列</option>
-                                {surveyHeaders
-                                  .filter(Boolean)
-                                  .map((header, index) => (
-                                    <option key={index} value={header}>
-                                      {header}
-                                    </option>
-                                  ))}
-                              </select>
-                            </label>
-                          ))}
+                                <div className="flex items-center justify-between gap-1 text-amber-800">
+                                  <span>待补分 / 缺缓考</span>
+                                  <span className="text-[11px] font-medium">
+                                    {showAnomalies ? "收起 ▴" : "查看名单 ▾"}
+                                  </span>
+                                </div>
+                                <div className="mt-1 text-base font-bold text-amber-900">
+                                  {missingTotal || anomalies.length} 人
+                                </div>
+                              </button>
+                            );
+                          })()}
                         </div>
-                      )}
-                    </>
-                  )}
-                </section>
-              </section>
-              <div className="min-w-0 space-y-3 rounded-[6px] border border-slate-200 bg-white p-4">
-                {error ? (
-                  <p
-                    role="alert"
-                    className="bg-danger-soft text-destructive rounded-md p-3 text-sm"
+
+                        {showAnomalies &&
+                        (boundGradebook.gradeSummary?.anomalyStudents
+                          ?.length ?? 0) > 0 ? (
+                          <div className="space-y-2.5 rounded-lg border border-amber-200 bg-amber-50/40 p-3.5 text-xs">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-semibold text-amber-950">
+                                待补分 / 特殊状态学生名单（
+                                {
+                                  boundGradebook.gradeSummary!.anomalyStudents!
+                                    .length
+                                }{" "}
+                                人）
+                              </span>
+                              <Link
+                                href={withTeacherReturnOrigin(
+                                  `/teacher/courses/${courseId}/gradebook/${boundGradebook.id}?classroomId=${encodeURIComponent(activeOverview.classroomId)}&abnormalOnly=1`,
+                                  {
+                                    type: "course-subpage",
+                                    courseId,
+                                    subpage: "quality-report",
+                                    classroomId: activeOverview.classroomId,
+                                  },
+                                )}
+                                className="font-medium text-[#0369a1] hover:underline"
+                              >
+                                在台账中仅看异常 →
+                              </Link>
+                            </div>
+                            <div className="max-h-56 space-y-1.5 overflow-y-auto pr-1">
+                              {boundGradebook.gradeSummary!.anomalyStudents!.map(
+                                (student) => {
+                                  const locator =
+                                    student.studentNo || student.studentName;
+                                  return (
+                                    <div
+                                      key={student.studentId}
+                                      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-100 bg-white px-3 py-2"
+                                    >
+                                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                                        {student.studentNo ? (
+                                          <span className="font-mono text-[11px] text-slate-500">
+                                            {student.studentNo}
+                                          </span>
+                                        ) : null}
+                                        <span className="font-medium text-slate-900">
+                                          {student.studentName}
+                                        </span>
+                                        <div className="flex flex-wrap gap-1">
+                                          {student.reasons.map((reason) => (
+                                            <span
+                                              key={reason}
+                                              className="rounded bg-amber-100/80 px-1.5 py-0.5 text-[11px] text-amber-900"
+                                            >
+                                              {reason}
+                                            </span>
+                                          ))}
+                                        </div>
+                                      </div>
+                                      <Link
+                                        href={withTeacherReturnOrigin(
+                                          `/teacher/courses/${courseId}/gradebook/${boundGradebook.id}?classroomId=${encodeURIComponent(activeOverview.classroomId)}&studentNo=${encodeURIComponent(locator)}`,
+                                          {
+                                            type: "course-subpage",
+                                            courseId,
+                                            subpage: "quality-report",
+                                            classroomId:
+                                              activeOverview.classroomId,
+                                          },
+                                        )}
+                                        className="shrink-0 rounded border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-700 transition hover:border-sky-400 hover:bg-sky-50 hover:text-sky-700"
+                                      >
+                                        去台账定位 →
+                                      </Link>
+                                    </div>
+                                  );
+                                },
+                              )}
+                            </div>
+                          </div>
+                        ) : null}
+
+                        {boundGradebook.gradeSummary?.outcomes?.length ? (
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="font-semibold text-slate-800">
+                                课程目标达成度（台账实时核算）
+                              </span>
+                              <span className="text-slate-500">
+                                考核方案 v{boundGradebook.scheme.versionNumber}
+                              </span>
+                            </div>
+                            <div className="grid gap-2.5 text-xs tabular-nums sm:grid-cols-3">
+                              {boundGradebook.gradeSummary.outcomes.map((o) => (
+                                <div
+                                  key={o.code}
+                                  className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50/50 px-3 py-2.5"
+                                >
+                                  <span
+                                    className="truncate font-medium text-slate-700"
+                                    title={o.title}
+                                  >
+                                    {o.code}
+                                  </span>
+                                  <span
+                                    className={`font-bold ${
+                                      o.attainmentIndex === null
+                                        ? "text-slate-400"
+                                        : o.attained
+                                          ? "text-emerald-700"
+                                          : "text-rose-700"
+                                    }`}
+                                  >
+                                    {o.attainmentIndex !== null
+                                      ? o.attainmentIndex.toFixed(4)
+                                      : "—"}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        ) : null}
+
+                        {error ? (
+                          <p role="alert" className="text-xs text-rose-700">
+                            {error}
+                          </p>
+                        ) : null}
+
+                        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3.5">
+                          <span className="text-xs text-slate-500">
+                            {gradeReviewed
+                              ? "本班数据已核对确认，可直接进入第 2 步配置模板与问卷。"
+                              : "点击右侧按钮后将弹窗确认本班成绩与目标达成度快照。"}
+                          </span>
+
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => {
+                              setError(null);
+                              if (gradeReviewed) {
+                                setReviewedPublicationId(
+                                  boundGradebook.currentPublication?.id ?? null,
+                                );
+                                setStep(2);
+                              } else {
+                                setModalShowAnomalies(false);
+                                setStep1ConfirmOpen(true);
+                              }
+                            }}
+                            className="rounded-lg bg-[#0369a1] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#075985] disabled:opacity-45"
+                          >
+                            下一步：确认报告配置 →
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </section>
+                )}
+                {step === 2 && (
+                  <form
+                    id="quality-report-create"
+                    ref={formRef}
+                    key={activeClassroomId}
+                    className="@container scroll-mt-20 space-y-3"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void submit(event.currentTarget);
+                    }}
                   >
-                    {error}
-                  </p>
-                ) : null}
-                {duplicate ? (
-                  <div
-                    role="status"
-                    className="rounded-md bg-amber-50 p-3 text-sm text-amber-900"
-                  >
-                    <p>
-                      {duplicate.running
-                        ? `该成绩与模板已有一份报告 v${duplicate.versionNumber} 正在生成，本次没有重复提交。`
-                        : `成绩和模板都没有变化，已生成过报告 v${duplicate.versionNumber}，本次没有重复生成。`}
-                      如需按当前代码或模板重新出一版，请点下面按钮。
-                    </p>
-                    <button
-                      className="mt-2 rounded-lg border border-amber-400 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
-                      disabled={busy}
-                      onClick={() => {
-                        if (formRef.current) void submit(formRef.current, true);
-                      }}
-                      type="button"
+                    <section
+                      data-guide-target="qr-source-section"
+                      className="min-w-0 space-y-5 rounded-xl border border-slate-200 bg-white p-5 sm:p-6"
                     >
-                      重新生成一版
-                    </button>
-                  </div>
-                ) : null}
-                {templateSelection.templateFileVersionId &&
-                !templateSelection.templateMappingConfirmed ? (
-                  <p className="text-xs text-amber-700" role="alert">
-                    所选模板还有填写位置没有确认对应字段，按钮暂时不可点。请在上方「报告样式」里完成确认。
-                  </p>
-                ) : null}
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
-                  <p className="text-xs text-slate-500">
-                    提交后进入「生成记录与审核」查看进度，审核后可下载正式
-                    DOCX。
-                  </p>
-                  <button
-                    className="rounded-[4px] bg-[#0369a1] px-5 py-2 text-sm font-medium text-white transition hover:bg-[#075985] disabled:cursor-not-allowed disabled:opacity-50"
-                    disabled={
-                      busy ||
-                      templateBusy ||
-                      surveyBusy ||
-                      !canSubmit ||
-                      Boolean(
-                        templateSelection.templateFileVersionId &&
-                        !templateSelection.templateMappingConfirmed,
-                      )
+                      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-4">
+                        <h2 className="text-base font-semibold text-slate-900">
+                          新建分析报告
+                        </h2>
+                        <p className="text-xs text-slate-600">
+                          确认成绩版本后生成初稿，完成审核后下载正式报告
+                        </p>
+                      </header>
+                      <section className="space-y-3">
+                        <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                          <span className="inline-flex h-5.5 items-center justify-center rounded-md border border-sky-200 bg-[#f0f9ff] px-2 font-mono text-[11px] font-bold text-[#0369a1]">
+                            01
+                          </span>
+                          报告样式与课程信息
+                        </h3>
+                        <p className="text-xs leading-5 text-slate-600">
+                          可直接使用系统模板。上传自定义 Word
+                          模板后，请确认文件中的填写位置，再核对课程信息。
+                        </p>
+                        <div
+                          className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border px-3 py-2.5 transition-all ${
+                            templateJustUpdated
+                              ? "border-emerald-300 bg-emerald-50/70 ring-2 ring-emerald-500/15"
+                              : "border-slate-200 bg-slate-50"
+                          }`}
+                        >
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="truncate text-sm font-medium text-slate-900">
+                                {templateSelection.templateFileVersionId
+                                  ? (templateMeta?.name ?? "自定义 Word 模板")
+                                  : "系统默认 · 2024 版 Word 模板"}
+                              </p>
+                              {templateJustUpdated ? (
+                                <span className="inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
+                                  {templateSelection.templateFileVersionId &&
+                                  templateMeta
+                                    ? `✓ 已更换 · 已匹配 ${templateMeta.matchedCount} 处`
+                                    : "✓ 已切换为系统默认模板"}
+                                </span>
+                              ) : null}
+                            </div>
+                            <p className="text-xs text-slate-600">
+                              {templateSelection.templateFileVersionId &&
+                              !templateSelection.templateMappingConfirmed
+                                ? "待确认模板字段"
+                                : templateJustUpdated
+                                  ? "已生效，生成正式报告时将按此模板排版并重绘图表。"
+                                  : "模板已就绪"}
+                            </p>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2">
+                            {templateSelection.templateFileVersionId ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setTemplateSelection({});
+                                  setTemplateMeta(null);
+                                  setTemplateJustUpdated(true);
+                                }}
+                                className="rounded-md px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-200/70 hover:text-slate-900"
+                              >
+                                恢复系统默认
+                              </button>
+                            ) : null}
+                            <button
+                              type="button"
+                              aria-haspopup="dialog"
+                              onClick={() => setTemplateOpen(true)}
+                              className="shrink-0 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-sky-300 hover:text-[#0369a1]"
+                            >
+                              更换 / 上传模板
+                            </button>
+                          </div>
+                        </div>
+                        <details className="rounded-lg border border-slate-200 bg-slate-50/60 p-3.5">
+                          <summary className="cursor-pointer text-sm font-medium text-slate-700">
+                            核对课程信息与考核方案{" "}
+                            <span className="ml-2 text-xs font-normal text-slate-500">
+                              {reportSyllabusVersion
+                                ? `已读取正式大纲 v${reportSyllabusVersion} · 点击查看或修改`
+                                : "部分信息需要补充"}
+                            </span>
+                          </summary>
+                          <div className="mt-4 space-y-4">
+                            {reportGradeComposition && (
+                              <p className="rounded-lg bg-sky-50 p-3 text-sm text-sky-900">
+                                <strong>大纲总评成绩构成：</strong>
+                                {reportGradeComposition}
+                                <span className="mt-1 block text-xs text-sky-700">
+                                  总评权重与各考核方式中的课程目标占比分别计算；生成后固定保存本次大纲版本。
+                                </span>
+                              </p>
+                            )}
+                            <div className="grid gap-4 md:grid-cols-2">
+                              <ReportStatusField label={<> 课程性质 </>}>
+                                <input
+                                  className="mt-1 w-full rounded-md border px-3 py-2"
+                                  name="courseNature"
+                                  onChange={(event) =>
+                                    setMetadata((current) =>
+                                      current
+                                        ? {
+                                            ...current,
+                                            courseNature: event.target.value,
+                                          }
+                                        : current,
+                                    )
+                                  }
+                                  value={metadata?.courseNature ?? ""}
+                                />
+                              </ReportStatusField>
+                              <ReportStatusField label={<> 学分 </>}>
+                                <input
+                                  className="mt-1 w-full rounded-md border px-3 py-2"
+                                  min="0"
+                                  name="credits"
+                                  onChange={(event) =>
+                                    setMetadata((current) =>
+                                      current
+                                        ? {
+                                            ...current,
+                                            credits: event.target.value,
+                                          }
+                                        : current,
+                                    )
+                                  }
+                                  step="0.5"
+                                  type="number"
+                                  value={metadata?.credits ?? ""}
+                                />
+                              </ReportStatusField>
+                              <ReportStatusField
+                                label={<> 专业、年级、班级 </>}
+                              >
+                                <input
+                                  className="mt-1 w-full rounded-md border px-3 py-2"
+                                  name="majorClass"
+                                  onChange={(event) =>
+                                    setMetadata((current) =>
+                                      current
+                                        ? {
+                                            ...current,
+                                            majorClass: event.target.value,
+                                          }
+                                        : current,
+                                    )
+                                  }
+                                  value={metadata?.majorClass ?? ""}
+                                />
+                              </ReportStatusField>
+                              <ReportStatusField label={<> 学院 </>}>
+                                <input
+                                  className="mt-1 w-full rounded-md border px-3 py-2"
+                                  name="college"
+                                  onChange={(event) =>
+                                    setMetadata((current) =>
+                                      current
+                                        ? {
+                                            ...current,
+                                            college: event.target.value,
+                                          }
+                                        : current,
+                                    )
+                                  }
+                                  value={metadata?.college ?? ""}
+                                />
+                              </ReportStatusField>
+                              <ReportStatusField label={<> 专业 </>}>
+                                <input
+                                  className="mt-1 w-full rounded-md border px-3 py-2"
+                                  name="major"
+                                  onChange={(event) =>
+                                    setMetadata((current) =>
+                                      current
+                                        ? {
+                                            ...current,
+                                            major: event.target.value,
+                                          }
+                                        : current,
+                                    )
+                                  }
+                                  value={metadata?.major ?? ""}
+                                />
+                              </ReportStatusField>
+                              <div className="rounded-xl border border-sky-100 bg-white p-4 md:col-span-2">
+                                <h4 className="text-sm font-semibold text-slate-800">
+                                  教学实施事实（独立输入）
+                                </h4>
+                                <p className="mt-1 text-xs leading-5 text-slate-500">
+                                  请按本学期真实情况填写。留空时报告会提示教师核实；AI
+                                  不会仅凭成绩推测授课方式或评分细则。
+                                </p>
+                                <div className="mt-3 grid gap-3 md:grid-cols-2">
+                                  <ReportStatusField
+                                    label="实际授课方式与实施说明"
+                                    optional
+                                  >
+                                    <textarea
+                                      className="mt-1 min-h-24 w-full rounded-md border px-3 py-2"
+                                      maxLength={2000}
+                                      name="teachingMethodDetails"
+                                      onChange={(event) =>
+                                        setMetadata((current) =>
+                                          current
+                                            ? {
+                                                ...current,
+                                                teachingMethodDetails:
+                                                  event.target.value,
+                                              }
+                                            : current,
+                                        )
+                                      }
+                                      onKeyDown={(event) =>
+                                        completePlaceholderExampleOnTab(
+                                          event,
+                                          (example) =>
+                                            setMetadata((current) =>
+                                              current
+                                                ? {
+                                                    ...current,
+                                                    teachingMethodDetails:
+                                                      example,
+                                                  }
+                                                : current,
+                                            ),
+                                        )
+                                      }
+                                      placeholder="例如：讲授、课堂演示、分组实践；说明实际开展及其与课程目标的关系。"
+                                      value={
+                                        metadata?.teachingMethodDetails ?? ""
+                                      }
+                                    />
+                                  </ReportStatusField>
+                                  <ReportStatusField
+                                    label="实际评分细则与执行情况"
+                                    optional
+                                  >
+                                    <textarea
+                                      className="mt-1 min-h-24 w-full rounded-md border px-3 py-2"
+                                      maxLength={2000}
+                                      name="scoringCriteria"
+                                      onChange={(event) =>
+                                        setMetadata((current) =>
+                                          current
+                                            ? {
+                                                ...current,
+                                                scoringCriteria:
+                                                  event.target.value,
+                                              }
+                                            : current,
+                                        )
+                                      }
+                                      placeholder="说明评分标准、评分点及执行情况；不要只重复考核权重。"
+                                      value={metadata?.scoringCriteria ?? ""}
+                                    />
+                                  </ReportStatusField>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        </details>
+                      </section>
+                      <section className="space-y-3 border-t border-slate-200 pt-5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                            <span className="inline-flex h-5.5 items-center justify-center rounded-md border border-sky-200 bg-[#f0f9ff] px-2 font-mono text-[11px] font-bold text-[#0369a1]">
+                              02
+                            </span>
+                            成绩来源
+                          </h3>
+                        </div>
+                        <p className="text-sm text-slate-700">
+                          使用已核对的{activeOverview?.classroomName ?? ""}
+                          成绩台账
+                          {boundGradebook?.currentPublication
+                            ? `（正式发布版本 v${boundGradebook.currentPublication.versionNumber}）`
+                            : "（台账核对草稿快照，未向学生公布）"}
+                        </p>
+                      </section>
+
+                      <section className="space-y-3 border-t border-slate-200 pt-5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                            <span className="inline-flex h-5.5 items-center justify-center rounded-md border border-sky-200 bg-[#f0f9ff] px-2 font-mono text-[11px] font-bold text-[#0369a1]">
+                              03
+                            </span>
+                            问卷来源（选填）
+                          </h3>
+                          <div className="inline-flex flex-wrap gap-1 rounded-[4px] bg-slate-100 p-0.5">
+                            {(
+                              [
+                                ["NONE", "跳过问卷"],
+                                ["PLATFORM", "平台问卷"],
+                                ["UPLOAD", "上传问卷结果"],
+                              ] as const
+                            ).map(([mode, label]) => (
+                              <button
+                                key={mode}
+                                type="button"
+                                aria-pressed={surveyMode === mode}
+                                className={`rounded-[3px] px-2.5 py-1 text-xs font-medium transition ${
+                                  surveyMode === mode
+                                    ? "bg-white text-[#0369a1] shadow-xs"
+                                    : "text-slate-600 hover:text-slate-900"
+                                }`}
+                                onClick={() => setSurveyMode(mode)}
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        {surveyMode === "PLATFORM" && (
+                          <label className="block space-y-1 text-sm">
+                            已结束且有汇总的平台问卷
+                            <select
+                              key={surveyClassroomId}
+                              name="surveyId"
+                              required
+                              defaultValue=""
+                              className="w-full rounded-md border bg-white px-3 py-2"
+                            >
+                              <option value="">
+                                {surveyOptions.length
+                                  ? "请选择问卷"
+                                  : surveyClassroomId
+                                    ? "当前教学班暂无可用问卷"
+                                    : "请先选择成绩台账或关联教学班"}
+                              </option>
+                              {surveyOptions.map((survey) => (
+                                <option key={survey.id} value={survey.id}>
+                                  {survey.title}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        )}
+                        {surveyMode === "UPLOAD" && (
+                          <>
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <p className="text-xs text-slate-500">
+                                请替换或删除模板中的示例行，再上传问卷汇总。
+                              </p>
+                              <Link
+                                className="rounded-md border bg-white px-3 py-2 text-sm text-sky-700 hover:bg-sky-50"
+                                href="/api/teacher/quality-reports/survey-template"
+                                download
+                              >
+                                下载问卷汇总模板
+                              </Link>
+                            </div>
+                            <FileDropzone
+                              accept=".xlsx,.csv"
+                              ariaLabel="上传问卷汇总文件"
+                              buttonLabel="选择问卷汇总"
+                              compact
+                              disabled={surveyBusy || busy}
+                              description="每行填写一个汇总指标，可用总体、目标、维度或主题。均值为 1–5，目标编码须与课程目标一致。请勿上传逐份答卷。"
+                              onFilesSelected={(files) => {
+                                if (files[0]) void previewSurvey(files[0]);
+                              }}
+                              selectedSummary={surveyFile?.name ?? null}
+                              title="将问卷汇总文件拖拽到此处，或点击选择"
+                            />
+                            {surveyBusy && (
+                              <p role="status" className="text-sm text-sky-700">
+                                正在读取问卷汇总…
+                              </p>
+                            )}
+                            {surveyError && (
+                              <p role="alert" className="text-sm text-red-700">
+                                {surveyError}
+                              </p>
+                            )}
+                            {surveyFile && (
+                              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                                {(
+                                  [
+                                    ["responseCount", "有效回答数", 0],
+                                    ["eligibleCount", "应答人数", 1],
+                                  ] as const
+                                ).map(([name, label, min]) => (
+                                  <label
+                                    key={name}
+                                    className="space-y-1 text-sm"
+                                  >
+                                    {label}
+                                    <input
+                                      name={name}
+                                      required
+                                      type="number"
+                                      min={min}
+                                      className="w-full rounded-md border px-3 py-2"
+                                    />
+                                  </label>
+                                ))}
+                                {(
+                                  [
+                                    ["kindColumn", "指标类型", /类型|类别/u],
+                                    [
+                                      "codeColumn",
+                                      "指标编码（选填）",
+                                      /编码|代码/u,
+                                    ],
+                                    [
+                                      "titleColumn",
+                                      "指标名称",
+                                      /名称|^指标$|题目/u,
+                                    ],
+                                    [
+                                      "countColumn",
+                                      "样本数",
+                                      /人数|样本|数量/u,
+                                    ],
+                                    ["meanColumn", "量表均值", /均值|平均/u],
+                                  ] as const
+                                ).map(([name, label, pattern]) => (
+                                  <label
+                                    key={name}
+                                    className="space-y-1 text-sm"
+                                  >
+                                    {label}
+                                    <select
+                                      name={name}
+                                      required={name !== "codeColumn"}
+                                      defaultValue={
+                                        surveyHeaders.find((header) =>
+                                          pattern.test(header),
+                                        ) ?? ""
+                                      }
+                                      className="w-full rounded-md border bg-white px-3 py-2"
+                                    >
+                                      <option value="">请选择源文件列</option>
+                                      {surveyHeaders
+                                        .filter(Boolean)
+                                        .map((header, index) => (
+                                          <option key={index} value={header}>
+                                            {header}
+                                          </option>
+                                        ))}
+                                    </select>
+                                  </label>
+                                ))}
+                              </div>
+                            )}
+                          </>
+                        )}
+                      </section>
+                    </section>
+                    <div className="min-w-0 space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                        <span>
+                          {boundGradebook?.currentPublication
+                            ? `已核对 ${activeOverview?.classroomName} 正式发布成绩 v${boundGradebook.currentPublication.versionNumber}`
+                            : `已核对 ${activeOverview?.classroomName} 台账草稿快照（免发布直接生成）`}
+                        </span>
+                      </div>
+
+                      {error ? (
+                        <p
+                          role="alert"
+                          className="bg-danger-soft text-destructive rounded-lg p-3 text-sm"
+                        >
+                          {error}
+                        </p>
+                      ) : null}
+                      {duplicate ? (
+                        <div
+                          role="status"
+                          className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900"
+                        >
+                          <p>
+                            {duplicate.running
+                              ? `该成绩与模板已有一份报告 v${duplicate.versionNumber} 正在生成，本次没有重复提交。`
+                              : `成绩和模板都没有变化，已生成过报告 v${duplicate.versionNumber}，本次没有重复生成。`}
+                            如需按当前代码或模板重新出一版，请点下面按钮。
+                          </p>
+                          <button
+                            className="mt-2 rounded-lg border border-amber-400 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+                            disabled={busy || !canSubmit}
+                            onClick={() => {
+                              if (formRef.current)
+                                void submit(formRef.current, true);
+                            }}
+                            type="button"
+                          >
+                            重新生成一版
+                          </button>
+                        </div>
+                      ) : null}
+                      {templateSelection.templateFileVersionId &&
+                      !templateSelection.templateMappingConfirmed ? (
+                        <p className="text-xs text-amber-700" role="alert">
+                          所选模板还有填写位置没有确认对应字段，按钮暂时不可点。请在上方「报告样式」里完成确认。
+                        </p>
+                      ) : null}
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+                        <p className="text-xs text-slate-500">
+                          提交后进入「生成记录与审核」查看进度，审核后可下载正式
+                          DOCX。
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={busy || surveyBusy || templateBusy}
+                            className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:border-sky-300 hover:text-[#0369a1] disabled:opacity-50"
+                            onClick={() => {
+                              setStep(1);
+                              setError(null);
+                              setDuplicate(null);
+                            }}
+                          >
+                            ← 上一步：核对成绩
+                          </button>
+                          <button
+                            className="rounded-lg bg-[#0369a1] px-5 py-2 text-xs font-semibold text-white transition hover:bg-[#075985] disabled:cursor-not-allowed disabled:opacity-50"
+                            disabled={
+                              busy ||
+                              templateBusy ||
+                              surveyBusy ||
+                              !canSubmit ||
+                              Boolean(
+                                templateSelection.templateFileVersionId &&
+                                !templateSelection.templateMappingConfirmed,
+                              )
+                            }
+                            type="submit"
+                          >
+                            {busy ? "正在提交…" : "生成本班分析报告"}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </form>
+                )}
+                {step === 3 &&
+                  (() => {
+                    const pendingReport = workspace?.reports.find(
+                      (item) => item.id === pendingGenerationId,
+                    );
+                    if (pendingReport?.status === "SUCCEEDED") {
+                      return (
+                        <ReviewEditor
+                          courseId={courseId}
+                          report={pendingReport}
+                          onExit={async () => {
+                            setPendingGenerationId(null);
+                            setReviewingReportId(null);
+                            setStep(1);
+                            setActiveTab("records");
+                            await load();
+                          }}
+                        />
+                      );
                     }
-                    type="submit"
+                    if (pendingReport?.status === "FAILED") {
+                      return (
+                        <section className="space-y-4 rounded-xl border border-rose-200 bg-rose-50/60 p-6">
+                          <div className="space-y-1">
+                            <h2 className="text-base font-semibold text-rose-900">
+                              本次报告生成失败
+                            </h2>
+                            <p className="text-sm text-rose-800">
+                              {pendingReport.backgroundJob?.errorCode
+                                ? `生成过程中出现异常（${pendingReport.backgroundJob.errorCode}），请检查模板或补充信息后重试。`
+                                : "生成过程中出现异常，请检查模板或补充信息后重试。"}
+                            </p>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPendingGenerationId(null);
+                                setStep(2);
+                              }}
+                              className="rounded-lg bg-[#0369a1] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#075985]"
+                            >
+                              ← 返回修改配置
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPendingGenerationId(null);
+                                setActiveTab("records");
+                              }}
+                              className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:border-sky-300 hover:text-[#0369a1]"
+                            >
+                              前往生成记录查看
+                            </button>
+                          </div>
+                        </section>
+                      );
+                    }
+                    return (
+                      <section
+                        aria-live="polite"
+                        className="space-y-4"
+                      >
+                        <AiTaskProgressCard
+                          title={`${activeOverview?.classroomName ?? "教学质量报告"} · 完成后将自动进入全文审核`}
+                          progress={Math.max(
+                            12,
+                            pendingReport?.backgroundJob?.progress ?? 12,
+                          )}
+                          stages={[
+                            "读取台账成绩",
+                            "核算目标达成度",
+                            "AI 撰写分析",
+                            "重绘分布图表",
+                            "准备全文审核",
+                          ]}
+                          subtitle="系统正在汇总成绩与课程目标达成度并生成初稿，完成后将自动打开全文审核工作区。"
+                        />
+                        <div className="flex flex-wrap items-center justify-end">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveTab("records");
+                              recordsTabRef.current?.focus();
+                            }}
+                            className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:border-sky-300 hover:text-[#0369a1]"
+                          >
+                            后台等待，先看生成记录 →
+                          </button>
+                        </div>
+                      </section>
+                    );
+                  })()}
+              </ReportFlow>
+            </div>
+            <div
+              key={`${activeClassroomId}-records-${activeTab}`}
+              role="tabpanel"
+              id={`${tabsId}-records-panel`}
+              aria-labelledby={`${tabsId}-records`}
+              hidden={activeTab !== "records"}
+              className={activeTab === "records" ? "ui-panel-enter" : undefined}
+            >
+              {reportRecordsSection}
+            </div>
+          </div>
+        )}
+
+        <EditorDialog
+          open={step1ConfirmOpen && Boolean(boundGradebook && activeOverview)}
+          title={`生成前核对确认（${activeOverview?.classroomName ?? ""}）`}
+          closeLabel="取消核对确认"
+          showCloseButton
+          panelClassName="max-w-lg"
+          onClose={() => setStep1ConfirmOpen(false)}
+        >
+          {boundGradebook && activeOverview ? (
+            <div className="mt-3 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-slate-600">
+                  确认无误后将锁定以下台账数据快照，进入第 2 步配置与生成：
+                </p>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                    boundGradebook.currentPublication
+                      ? "bg-emerald-50 text-emerald-700"
+                      : "bg-sky-50 text-[#0369a1]"
+                  }`}
+                >
+                  {boundGradebook.currentPublication
+                    ? `正式发布 v${boundGradebook.currentPublication.versionNumber}`
+                    : "台账草稿核对版"}
+                </span>
+              </div>
+
+              {(() => {
+                const summary = boundGradebook.gradeSummary;
+                const scores = summary?.scores ?? [];
+                const avg = scores.length
+                  ? (
+                      scores.reduce((sum, v) => sum + v, 0) / scores.length
+                    ).toFixed(2)
+                  : "—";
+                const rate = scores.length
+                  ? `${((scores.filter((v) => v >= 60).length / scores.length) * 100).toFixed(1)}%`
+                  : "—";
+                const anomalies = summary?.anomalyStudents ?? [];
+                const missingTotal = summary?.missing ?? 0;
+                const hasAnomaly = anomalies.length > 0 || missingTotal > 0;
+                const outcomes = summary?.outcomes ?? [];
+
+                return (
+                  <div className="space-y-2 text-xs">
+                    <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2.5">
+                      <span className="text-slate-600">有效成绩与总评</span>
+                      <strong className="text-slate-900 tabular-nums">
+                        {scores.length} / {summary?.total ?? 0} 人 · 均分 {avg}{" "}
+                        · 及格率 {rate}
+                      </strong>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2.5">
+                      <span className="text-slate-600">课程目标达成度</span>
+                      <strong
+                        className={
+                          outcomes.length
+                            ? "text-emerald-700"
+                            : "text-slate-600"
+                        }
+                      >
+                        {outcomes.length
+                          ? `✓ ${outcomes.length} 项均已实时核算`
+                          : "暂未配置课程目标（仍可生成）"}
+                      </strong>
+                    </div>
+                    {hasAnomaly ? (
+                      <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2.5 text-amber-900">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span>待补分 / 缺缓考名单</span>
+                          <div className="flex items-center gap-2">
+                            <strong>
+                              {missingTotal || anomalies.length} 人未计入均值
+                            </strong>
+                            {anomalies.length > 0 ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setModalShowAnomalies((open) => !open)
+                                }
+                                className="rounded border border-amber-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100/60"
+                              >
+                                {modalShowAnomalies
+                                  ? "收起名单 ▴"
+                                  : "查看名单 ▾"}
+                              </button>
+                            ) : null}
+                          </div>
+                        </div>
+                        {modalShowAnomalies && anomalies.length > 0 ? (
+                          <div className="max-h-36 space-y-1 overflow-y-auto rounded-md border border-amber-200 bg-white p-2 text-[11px] text-amber-950">
+                            {anomalies.slice(0, 8).map((student) => (
+                              <div key={student.studentId}>
+                                •{" "}
+                                {student.studentNo
+                                  ? `${student.studentNo} `
+                                  : ""}
+                                {student.studentName}（
+                                {student.reasons.join("、")}）
+                              </div>
+                            ))}
+                            {anomalies.length > 8 ? (
+                              <div className="text-amber-700">
+                                另有 {anomalies.length - 8}{" "}
+                                人，可点击左下角前往台账查看全部。
+                              </div>
+                            ) : null}
+                          </div>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <div className="flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2.5 text-emerald-800">
+                        <span>待补分 / 缺缓考名单</span>
+                        <strong>✓ 0 人（全员已计入）</strong>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3">
+                <Link
+                  href={withTeacherReturnOrigin(
+                    `/teacher/courses/${courseId}/gradebook/${boundGradebook.id}?classroomId=${encodeURIComponent(activeOverview.classroomId)}${
+                      (boundGradebook.gradeSummary?.anomalyStudents?.length ??
+                        0) > 0 || (boundGradebook.gradeSummary?.missing ?? 0) > 0
+                        ? "&abnormalOnly=1"
+                        : ""
+                    }`,
+                    {
+                      type: "course-subpage",
+                      courseId,
+                      subpage: "quality-report",
+                      classroomId: activeOverview.classroomId,
+                    },
+                  )}
+                  onClick={() => setStep1ConfirmOpen(false)}
+                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-sky-300 hover:text-[#0369a1]"
+                >
+                  先去台账处理 ↗
+                </Link>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setStep1ConfirmOpen(false)}
+                    className="rounded-lg border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
                   >
-                    {busy ? "正在提交…" : "生成本班分析报告"}
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError(null);
+                      setGradeReviewed(true);
+                      setReviewedPublicationId(
+                        boundGradebook.currentPublication?.id ?? null,
+                      );
+                      setStep1ConfirmOpen(false);
+                      setStep(2);
+                    }}
+                    className="rounded-lg bg-[#0369a1] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[#075985]"
+                  >
+                    确认无误，进入第 2 步 →
                   </button>
                 </div>
               </div>
-            </form>
-          </div>
-          <div
-            key={`${activeClassroomId}-records-${activeTab}`}
-            role="tabpanel"
-            id={`${tabsId}-records-panel`}
-            aria-labelledby={`${tabsId}-records`}
-            hidden={activeTab !== "records"}
-            className={activeTab === "records" ? "ui-panel-enter" : undefined}
-          >
-            {reportRecordsSection}
-          </div>
-        </div>
-      )}
+            </div>
+          ) : null}
+        </EditorDialog>
 
-      <EditorDialog
-        open={templateOpen}
-        title="更换 / 上传自定义 Word 模板"
-        busy={templateBusy}
-        closeLabel="关闭模板设置"
-        showCloseButton
-        panelClassName="max-w-2xl"
-        onClose={() => setTemplateOpen(false)}
-      >
-        <div className="mt-4">
-          <QualityReportTemplatePicker
-            courseId={courseId}
-            disabled={busy}
-            onChange={setTemplateSelection}
-            onBusyChange={setTemplateBusy}
-          />
-        </div>
-      </EditorDialog>
-
-      {/* 缺失台账 / 草稿未发布 引导弹窗 */}
-      <MissingGradebookGuideDialog
-        open={missingModalOpen}
-        courseId={courseId}
-        overview={activeOverview}
-        onClose={() => setMissingModalOpen(false)}
-        onSwitchToUpload={() => setSourceType("UPLOAD")}
-      />
-    </div>
+        <EditorDialog
+          open={templateOpen}
+          title="更换 / 上传自定义 Word 模板"
+          busy={templateBusy}
+          closeLabel="关闭模板设置"
+          showCloseButton
+          panelClassName="max-w-2xl"
+          onClose={() => setTemplateOpen(false)}
+        >
+          <div className="mt-4">
+            <QualityReportTemplatePicker
+              courseId={courseId}
+              disabled={busy}
+              initialSelectedId={templateSelection.templateFileVersionId ?? ""}
+              onChange={(next) => {
+                setTemplateSelection(next);
+                setTemplateJustUpdated(true);
+              }}
+              onBusyChange={setTemplateBusy}
+              onTemplateMetaChange={setTemplateMeta}
+              onConfirmClose={() => {
+                setTemplateOpen(false);
+                setTemplateJustUpdated(true);
+              }}
+            />
+          </div>
+        </EditorDialog>
+      </div>
+    </>
   );
 }

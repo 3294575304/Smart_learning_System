@@ -228,8 +228,7 @@
   min-height: 40px;
   padding: 8px 12px;
   border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
+  border-radius: 8px;
   background: transparent;
   color: var(--muted-foreground);
 }
@@ -237,9 +236,8 @@
   .tc-course-navigation
   [role="tablist"]
   > button[aria-selected="true"] {
-  border-bottom-color: var(--brand);
-  background: transparent;
-  color: var(--brand);
+  background: var(--brand-soft);
+  color: var(--brand-strong);
 }
 [data-shell-role="TEACHER"] .tc-course-navigation [role="tabpanel"] a {
   min-height: 88px;

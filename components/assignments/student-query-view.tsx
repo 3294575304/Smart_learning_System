@@ -9,6 +9,7 @@ import {
 } from "@/services/assignments/student-query";
 import { ResourceNotFoundError } from "@/services/auth/policy";
 import { EmptyState } from "@/components/dashboard/empty-state";
+import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { PageIndex } from "@/components/dashboard/page-index";
 import { StudentAssignmentFilters } from "./student-filters";
@@ -18,7 +19,9 @@ export async function TeacherStudentAssignmentsView({
   teacherId,
   query,
   notice,
+  analyticsBackHref,
 }: {
+  analyticsBackHref?: string;
   teacherId: string;
   query: TeacherStudentQuery;
   notice: boolean;
@@ -72,13 +75,20 @@ export async function TeacherStudentAssignmentsView({
     <section className="w-full min-w-0 space-y-5">
       <PageHeader
         actions={
-          <Link
-            className="tt-btn-cta flex items-center gap-2 rounded-md bg-sky-700 px-4 py-2 text-sm font-medium text-white transition hover:bg-sky-800"
-            href="/teacher/assignments/new"
-          >
-            <Plus className="h-4 w-4" />
-            创建作业
-          </Link>
+          <>
+            {analyticsBackHref && (
+              <TeacherBackLink href={analyticsBackHref}>
+                返回学情分析
+              </TeacherBackLink>
+            )}
+            <Link
+              className="tt-btn-cta flex items-center gap-2 rounded-md bg-sky-700 px-4 py-2 text-sm font-medium text-white transition hover:bg-sky-800"
+              href="/teacher/assignments/new"
+            >
+              <Plus className="h-4 w-4" />
+              创建作业
+            </Link>
+          </>
         }
         description="按姓名或学号查询学生作业。"
         title="作业管理"

@@ -75,7 +75,7 @@ function WizardSteps({ currentStep }: { currentStep: number }) {
             aria-current={active ? "step" : undefined}
             className={`rounded-lg border p-3 ${
               active
-                ? "border-slate-900 bg-slate-900 text-white"
+                ? "border-[#0369a1] bg-[#0369a1] text-white"
                 : complete
                   ? "border-emerald-200 bg-emerald-50 text-emerald-900"
                   : "bg-white text-gray-600"
@@ -1025,7 +1025,7 @@ export function CourseRosterImportWizard({
 
           <div className="flex justify-end">
             <button
-              className="inline-flex items-center justify-center gap-2 rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60"
+              className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#0369a1] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#075985] disabled:opacity-60"
               disabled={
                 isPreviewing ||
                 isUploading ||
@@ -1084,7 +1084,7 @@ export function CourseRosterImportWizard({
               </button>
               {preview.batch.status !== "SUCCEEDED" && !staleSourceFile ? (
                 <button
-                  className="inline-flex items-center justify-center gap-1.5 rounded-md bg-slate-900 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0369a1] px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-[#075985] disabled:cursor-not-allowed disabled:opacity-50"
                   disabled={
                     isExecuting ||
                     isPreviewing ||
@@ -1207,7 +1207,7 @@ export function CourseRosterImportWizard({
             </button>
             {preview.batch.status === "SUCCEEDED" ? (
               <button
-                className="inline-flex items-center justify-center gap-2 rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#0369a1] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#075985] disabled:opacity-50"
                 disabled={isPreviewing || isExecuting}
                 onClick={() => void executeImport()}
                 type="button"
@@ -1216,7 +1216,7 @@ export function CourseRosterImportWizard({
               </button>
             ) : staleSourceFile ? (
               <button
-                className="inline-flex items-center justify-center gap-2 rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+                className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#0369a1] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#075985]"
                 onClick={() => void returnToLatestFileVersion()}
                 type="button"
               >
@@ -1224,7 +1224,7 @@ export function CourseRosterImportWizard({
               </button>
             ) : (
               <button
-                className="inline-flex items-center justify-center gap-2 rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#0369a1] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#075985] disabled:cursor-not-allowed disabled:opacity-50"
                 disabled={
                   isExecuting ||
                   isPreviewing ||

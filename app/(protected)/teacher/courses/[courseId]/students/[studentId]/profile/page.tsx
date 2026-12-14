@@ -9,6 +9,7 @@ import { requirePageRole } from "@/services/auth/page-authorization";
 import { teacherProfilePathSchema } from "@/services/learner-profiles/schemas";
 import { getTeacherStudentLearnerProfile } from "@/services/learner-profiles/service";
 import { getTeacherCourseClassroomForPage } from "@/services/courses/page-context";
+import { resolveTeacherReturnOrigin } from "@/lib/teacher-return-origin";
 import { keepAnalyticsOrigin } from "@/lib/analytics-origin";
 import { withClassroomQuery } from "@/lib/course-classroom";
 
@@ -18,6 +19,8 @@ type Props = {
     classroomId?: string;
     section?: string;
     from?: string;
+    analyticsTab?: string;
+    obj?: string;
   }>;
 };
 
@@ -29,6 +32,10 @@ export default async function TeacherStudentProfilePage({
   const path = teacherProfilePathSchema.safeParse(await params);
   if (!path.success) notFound();
   const query = await searchParams;
+  const origin =
+    query.analyticsTab === "obj"
+      ? resolveTeacherReturnOrigin({ ...query, courseId: path.data.courseId })
+      : null;
   const classroom = await getTeacherCourseClassroomForPage(
     teacher.id,
     path.data.courseId,
@@ -45,15 +52,18 @@ export default async function TeacherStudentProfilePage({
         <PageHeader
           actions={
             <TeacherBackLink
-              href={keepAnalyticsOrigin(
-                withClassroomQuery(
-                  `/teacher/courses/${path.data.courseId}/profiles`,
-                  classroom?.id,
-                ),
-                { from: query.from, section: query.section },
-              )}
+              href={
+                origin?.href ??
+                keepAnalyticsOrigin(
+                  withClassroomQuery(
+                    `/teacher/courses/${path.data.courseId}/profiles`,
+                    classroom?.id,
+                  ),
+                  { from: query.from, section: query.section },
+                )
+              }
             >
-              返回班级画像
+              {origin?.label ?? "返回班级画像"}
             </TeacherBackLink>
           }
           description={`${profile.course.name} · ${profile.student.studentNo ?? "无学号"} · ${profile.student.email}`}

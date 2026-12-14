@@ -199,14 +199,19 @@ export function buildAssessmentWorkspaceHeaderProps({
       ? "/teacher/assignments"
       : "/teacher/assignments?section=HISTORY";
 
-  const backHref = summary.examSessionId
-    ? examWorkspaceHref(`/teacher/exams/${summary.examSessionId}`, listContext)
-    : (analyticsBackHref ?? defaultAssignmentBackHref);
+  const backHref =
+    analyticsBackHref ??
+    (summary.examSessionId
+      ? examWorkspaceHref(
+          `/teacher/exams/${summary.examSessionId}`,
+          listContext,
+        )
+      : defaultAssignmentBackHref);
 
-  const backLabel = summary.examSessionId
-    ? "返回考试场次"
-    : analyticsBackHref
-      ? "返回学情分析"
+  const backLabel = analyticsBackHref
+    ? "返回学情分析"
+    : summary.examSessionId
+      ? "返回考试场次"
       : "返回作业管理";
 
   return {

@@ -384,9 +384,9 @@
 
 [data-workspace-theme="staff"] .tt-tab[aria-selected="true"],
 [data-workspace-theme="staff"] .tt-tab[aria-current="page"] {
-  background-color: #fff;
-  color: var(--tt-brand-ink);
-  box-shadow: 0 1px 2px rgb(15 23 42 / 0.08);
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+  box-shadow: none;
 }
 
 [data-workspace-theme="staff"] .tt-tab:focus-visible {

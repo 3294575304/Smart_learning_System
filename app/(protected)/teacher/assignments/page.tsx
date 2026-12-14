@@ -59,8 +59,12 @@ export default async function TeacherAssignmentsPage({ searchParams }: Props) {
     rawQuery.view !== "STUDENTS"
   )
     notFound();
+  const analyticsOrigin =
+    rawQuery.from === "analytics" ? resolveTeacherReturnOrigin(rawQuery) : null;
   if (rawQuery.view === "STUDENTS") {
-    const studentQuery = teacherStudentQuerySchema.safeParse(rawQuery);
+    const studentQuery = teacherStudentQuerySchema.safeParse(
+      analyticsOrigin ? { ...rawQuery, section: "ALL" } : rawQuery,
+    );
     if (!studentQuery.success) notFound();
     if (
       studentQuery.data.section !== "ALL" ||
@@ -70,6 +74,7 @@ export default async function TeacherAssignmentsPage({ searchParams }: Props) {
     }
     return (
       <TeacherStudentAssignmentsView
+        analyticsBackHref={analyticsOrigin?.href}
         teacherId={teacher.id}
         query={studentQuery.data}
         notice={rawQuery.scopeChanged === "1"}
@@ -81,31 +86,34 @@ export default async function TeacherAssignmentsPage({ searchParams }: Props) {
   const query = parsed.data;
   const returnOrigin = resolveTeacherReturnOrigin(rawQuery);
   const otherSection = query.section === "CURRENT" ? "HISTORY" : "CURRENT";
-  const [assignments, otherAssignments, { classrooms: allClassrooms, courses }] =
-    await Promise.all([
-      listTeacherAssignments(teacher.id, query, "CATALOG").catch(
-        (error: unknown) => {
-          if (error instanceof ResourceNotFoundError) notFound();
-          throw error;
-        },
-      ),
-      listTeacherAssignments(
-        teacher.id,
-        {
-          section: otherSection,
-          page: 1,
-          pageSize: query.pageSize,
-          sort: "CREATED_DESC",
-          pendingOnly: false,
-        },
-        "CATALOG",
-      ).catch(() => ({
-        items: [],
-        availableClassroomIds: [] as string[],
-        availableHistoryStatuses: [] as AssignmentStatus[],
-      })),
-      listTeacherAssignmentFilterOptions(teacher.id),
-    ]);
+  const [
+    assignments,
+    otherAssignments,
+    { classrooms: allClassrooms, courses },
+  ] = await Promise.all([
+    listTeacherAssignments(teacher.id, query, "CATALOG").catch(
+      (error: unknown) => {
+        if (error instanceof ResourceNotFoundError) notFound();
+        throw error;
+      },
+    ),
+    listTeacherAssignments(
+      teacher.id,
+      {
+        section: otherSection,
+        page: 1,
+        pageSize: query.pageSize,
+        sort: "CREATED_DESC",
+        pendingOnly: false,
+      },
+      "CATALOG",
+    ).catch(() => ({
+      items: [],
+      availableClassroomIds: [] as string[],
+      availableHistoryStatuses: [] as AssignmentStatus[],
+    })),
+    listTeacherAssignmentFilterOptions(teacher.id),
+  ]);
   const currentCatalog =
     query.section === "CURRENT" ? assignments : otherAssignments;
   const historyCatalog =
@@ -181,10 +189,7 @@ export default async function TeacherAssignmentsPage({ searchParams }: Props) {
       dueAt: assignment.dueAt?.getTime() ?? null,
       hasPendingSubmission: assignment.hasPendingSubmission,
       card: (
-        <AssignmentListCard
-          assignment={assignment}
-          section={targetSection}
-        />
+        <AssignmentListCard assignment={assignment} section={targetSection} />
       ),
     }));
 

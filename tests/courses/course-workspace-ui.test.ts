@@ -828,9 +828,9 @@ test("15 个子模块三波次落地回归：统一返回闭环、4 处真实 Bu
   assert.match(checkIn, /切换课堂签到班级/u);
 
   // 4. P1/P2 统一打磨特性
-  assert.match(gradebooksWs, /当前方案台账/u);
+  assert.match(gradebooksWs, /当前台账/u);
   assert.match(gradebooksWs, /历史归档台账/u);
-  assert.match(gradebooksWs, /gradebook-history-tab/u);
+  assert.match(gradebooksWs, /筛选台账版本/u);
   assert.doesNotMatch(gradebooksWs, /<details/u);
   assert.match(profilesPage, /<PageIndex/u);
   assert.match(assignmentForm, /xl:sticky xl:top-20/u);
@@ -913,7 +913,7 @@ test("A-D 组全量推进回归：宽幅弹窗审核、SSR 预载、跨页后端
   // A 组：质量报告宽幅弹窗审核、成绩台账 SSR 预载 + 班级下拉、发布作业 Tab 化选题
   assert.match(qualityReport, /<EditorDialog/u);
   assert.match(qualityReport, /reviewingReport/u);
-  assert.match(gradebookPage, /getTeacherGradebookOverview/u);
+  assert.match(gradebookPage, /getTeacherCourseGradebookDirectory/u);
   assert.match(gradebookPage, /initialData=/u);
   assert.match(gradebooksWs, /aria-label="按班级筛选台账"/u);
   assert.match(assignmentForm, /role="tablist"/u);

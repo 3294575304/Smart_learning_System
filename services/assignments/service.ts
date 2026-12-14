@@ -92,6 +92,10 @@ const teacherAssignmentInclude = {
     },
   },
   classroom: { select: { id: true, name: true, status: true } },
+  courseObjectives: {
+    orderBy: { objectiveCode: "asc" as const },
+    select: { objectiveCode: true },
+  },
   questions: {
     orderBy: { sortOrder: "asc" as const },
     select: {
@@ -167,6 +171,9 @@ function teacherView(
       assignment.submissionTask as TeacherAssignmentView["submissionTask"],
     publishedAt: assignment.publishedAt,
     dueAt: assignment.dueAt,
+    objectiveCodes: assignment.courseObjectives.map(
+      (item) => item.objectiveCode,
+    ),
     questions: assignment.questions.map((question) => ({
       id: question.id,
       questionId: question.questionId,
@@ -362,6 +369,95 @@ async function replaceQuestionSnapshots(
   return totalPoints;
 }
 
+function extractSyllabusObjectives(
+  structureJson: Prisma.JsonValue | null | undefined,
+): Array<{ code: string; title: string }> {
+  if (
+    !structureJson ||
+    typeof structureJson !== "object" ||
+    Array.isArray(structureJson)
+  ) {
+    return [];
+  }
+  const raw = (structureJson as Record<string, unknown>).objectives;
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const rec = item as Record<string, unknown>;
+    const code =
+      typeof rec.code === "string" && rec.code.trim() ? rec.code.trim() : null;
+    if (!code) return [];
+    const title =
+      typeof rec.title === "string" && rec.title.trim()
+        ? rec.title.trim()
+        : code;
+    return [{ code, title }];
+  });
+}
+
+async function replaceAssignmentCourseObjectives(
+  transaction: Prisma.TransactionClient,
+  assignmentId: string,
+  classroomId: string,
+  objectiveCodes: readonly string[] | undefined,
+) {
+  if (objectiveCodes === undefined) return;
+  await transaction.assignmentCourseObjective.deleteMany({
+    where: { assignmentId },
+  });
+  const normalized = [...new Set(objectiveCodes.map((code) => code.trim()).filter(Boolean))];
+  if (!normalized.length) return;
+
+  const classroom = await transaction.classroom.findUnique({
+    where: { id: classroomId },
+    select: {
+      courseId: true,
+      course: {
+        select: {
+          id: true,
+          currentPublishedSyllabusStructureId: true,
+          currentPublishedSyllabusStructure: {
+            select: { structureJson: true },
+          },
+          currentPublishedAssessmentScheme: {
+            select: {
+              outcomes: {
+                orderBy: { sortOrder: "asc" },
+                select: { code: true },
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+  const course = classroom?.course;
+  if (!course) return;
+
+  const allowedCodes = new Set<string>([
+    ...(course.currentPublishedAssessmentScheme?.outcomes.map((o) => o.code) ?? []),
+    ...extractSyllabusObjectives(
+      course.currentPublishedSyllabusStructure?.structureJson,
+    ).map((o) => o.code),
+  ]);
+  const validCodes = allowedCodes.size
+    ? normalized.filter((code) => allowedCodes.has(code))
+    : [];
+  if (!validCodes.length) return;
+
+  await transaction.assignmentCourseObjective.createMany({
+    data: validCodes.map((objectiveCode) => ({
+      assignmentId,
+      courseId: course.id,
+      syllabusStructureId: course.currentPublishedSyllabusStructureId ?? null,
+      objectiveCode,
+      weight: new Prisma.Decimal(1),
+      source: "MANUAL",
+    })),
+    skipDuplicates: true,
+  });
+}
+
 export async function getTeacherAssignmentEditorOptions(teacherId: string) {
   const [classrooms, questions, courses] = await Promise.all([
     prisma.classroom.findMany({
@@ -394,6 +490,10 @@ export async function getTeacherAssignmentEditorOptions(teacherId: string) {
           where: { course: { teacherId } },
           select: { courseId: true, conceptId: true },
         },
+        courseObjectiveMappings: {
+          where: { course: { teacherId } },
+          select: { courseId: true, objectiveCode: true },
+        },
         programmingConfigRevisions: {
           orderBy: [{ revisionNumber: "desc" }, { id: "desc" }],
           take: 1,
@@ -410,6 +510,20 @@ export async function getTeacherAssignmentEditorOptions(teacherId: string) {
         name: true,
         term: true,
         courseNo: true,
+        currentPublishedSyllabusStructure: {
+          select: { structureJson: true },
+        },
+        currentPublishedAssessmentScheme: {
+          select: {
+            outcomes: {
+              orderBy: { sortOrder: "asc" },
+              select: { code: true, title: true },
+            },
+          },
+        },
+        conceptObjectiveLinks: {
+          select: { conceptId: true, objectiveCode: true },
+        },
         currentPublishedKnowledgeGraphVersion: {
           select: {
             nodes: {
@@ -432,11 +546,43 @@ export async function getTeacherAssignmentEditorOptions(teacherId: string) {
       },
     }),
   ]);
+  const courseObjectivesByCourse: Record<
+    string,
+    Array<{ code: string; title: string }>
+  > = {};
+  const conceptObjectivesByCourse = new Map<string, Map<string, string[]>>();
+  for (const course of courses) {
+    const schemeOutcomes =
+      course.currentPublishedAssessmentScheme?.outcomes ?? [];
+    const syllabusOutcomes = extractSyllabusObjectives(
+      course.currentPublishedSyllabusStructure?.structureJson,
+    );
+    const merged = new Map<string, { code: string; title: string }>();
+    for (const item of schemeOutcomes) {
+      merged.set(item.code, { code: item.code, title: item.title });
+    }
+    for (const item of syllabusOutcomes) {
+      if (!merged.has(item.code)) {
+        merged.set(item.code, item);
+      }
+    }
+    courseObjectivesByCourse[course.id] = [...merged.values()];
+
+    const byConcept = new Map<string, string[]>();
+    for (const link of course.conceptObjectiveLinks) {
+      const list = byConcept.get(link.conceptId) ?? [];
+      if (!list.includes(link.objectiveCode)) list.push(link.objectiveCode);
+      byConcept.set(link.conceptId, list);
+    }
+    conceptObjectivesByCourse.set(course.id, byConcept);
+  }
+
   return {
     classrooms: classrooms.map(({ course, ...classroom }) => ({
       ...classroom,
       questionCategoryId: course?.questionCategoryId ?? null,
     })),
+    courseObjectivesByCourse,
     assemblyChapters: Object.fromEntries(
       courses.flatMap((course) => {
         const graph = course.currentPublishedKnowledgeGraphVersion;
@@ -463,11 +609,40 @@ export async function getTeacherAssignmentEditorOptions(teacherId: string) {
         ),
       ),
     ),
-    questions: questions.map(({ programmingConfigRevisions, ...question }) => ({
-      ...question,
-      programmingTotalPoints:
-        programmingConfigRevisions[0]?.totalPoints.toNumber() ?? null,
-    })),
+    questions: questions.map(
+      ({
+        programmingConfigRevisions,
+        courseObjectiveMappings,
+        ...question
+      }) => {
+        const objectiveCodesByCourse: Record<string, string[]> = {};
+        for (const mapping of courseObjectiveMappings) {
+          const list = objectiveCodesByCourse[mapping.courseId] ?? [];
+          if (!list.includes(mapping.objectiveCode)) {
+            list.push(mapping.objectiveCode);
+          }
+          objectiveCodesByCourse[mapping.courseId] = list;
+        }
+        for (const binding of question.graphBindings) {
+          const mapped =
+            conceptObjectivesByCourse
+              .get(binding.courseId)
+              ?.get(binding.conceptId) ?? [];
+          if (!mapped.length) continue;
+          const list = objectiveCodesByCourse[binding.courseId] ?? [];
+          for (const code of mapped) {
+            if (!list.includes(code)) list.push(code);
+          }
+          objectiveCodesByCourse[binding.courseId] = list;
+        }
+        return {
+          ...question,
+          objectiveCodesByCourse,
+          programmingTotalPoints:
+            programmingConfigRevisions[0]?.totalPoints.toNumber() ?? null,
+        };
+      },
+    ),
   };
 }
 
@@ -831,6 +1006,12 @@ export async function createDraftInTransaction(
     where: { id: assignment.id },
     data: { totalPoints },
   });
+  await replaceAssignmentCourseObjectives(
+    transaction,
+    assignment.id,
+    input.classroomId,
+    input.objectiveCodes,
+  );
   return assignment.id;
 }
 
@@ -894,6 +1075,9 @@ export async function copyHistoricalAssignment(
         allowResubmission: source.allowResubmission,
         allowAttachments: source.allowAttachments,
         submissionTask: task,
+        objectiveCodes: source.courseObjectives.map(
+          (item) => item.objectiveCode,
+        ),
         questions: task
           ? []
           : source.questions.map((question) => ({
@@ -962,6 +1146,12 @@ export async function updateDraftAssignment(
         totalPoints,
       },
     });
+    await replaceAssignmentCourseObjectives(
+      transaction,
+      assignmentId,
+      input.classroomId,
+      input.objectiveCodes,
+    );
   }, "作业已被其他操作更新，请刷新后重试");
   return getTeacherAssignment(teacherId, assignmentId);
 }
@@ -1022,6 +1212,12 @@ export async function updateDraftAssignmentBatch(
           totalPoints,
         },
       });
+      await replaceAssignmentCourseObjectives(
+        transaction,
+        target.id,
+        target.classroomId,
+        input.objectiveCodes,
+      );
     }
     return targets.map((target) => target.id);
   }, "同批作业正在保存，请使用原请求重试");
@@ -2409,4 +2605,40 @@ export async function createAssignmentBatch(
     "多班作业正在保存，请使用原请求重试",
     30000,
   );
+}
+
+export async function updateTeacherAssignmentObjectives(
+  teacherId: string,
+  assignmentId: string,
+  objectiveCodes: readonly string[],
+): Promise<{ assignmentId: string; objectiveCodes: string[] }> {
+  return runAssignmentSerializable(async (transaction) => {
+    const assignment = await transaction.assignment.findFirst({
+      where: {
+        id: assignmentId,
+        teacherId,
+        examSessionId: null,
+        deletedAt: null,
+      },
+      select: { id: true, classroomId: true },
+    });
+    if (!assignment) {
+      throw new ResourceNotFoundError("作业不存在");
+    }
+    await replaceAssignmentCourseObjectives(
+      transaction,
+      assignment.id,
+      assignment.classroomId,
+      objectiveCodes,
+    );
+    const saved = await transaction.assignmentCourseObjective.findMany({
+      where: { assignmentId: assignment.id },
+      orderBy: { objectiveCode: "asc" },
+      select: { objectiveCode: true },
+    });
+    return {
+      assignmentId: assignment.id,
+      objectiveCodes: saved.map((row) => row.objectiveCode),
+    };
+  }, "作业目标关联正在更新，请稍后重试");
 }

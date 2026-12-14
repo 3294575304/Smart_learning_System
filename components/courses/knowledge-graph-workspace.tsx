@@ -841,7 +841,7 @@ export function KnowledgeGraphWorkspace({
           </div>
           {!state?.sourceSyllabusStructureId && !loading ? (
             <Link
-              className="inline-flex items-center gap-1.5 rounded-[8px] bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-800"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0369a1] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#075985]"
               href={`/teacher/courses/${courseId}/syllabus`}
             >
               前往发布教学大纲
@@ -852,7 +852,7 @@ export function KnowledgeGraphWorkspace({
               className={
                 hasReadyGraphDraft
                   ? "tt-btn-line inline-flex items-center gap-1.5 disabled:opacity-50"
-                  : "inline-flex items-center gap-1.5 rounded-[8px] bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-800 disabled:opacity-50"
+                  : "inline-flex items-center gap-1.5 rounded-lg bg-[#0369a1] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#075985] disabled:opacity-50"
               }
               disabled={
                 busy || !state?.sourceSyllabusStructureId || hasReadyGraphDraft
@@ -1228,10 +1228,10 @@ export function KnowledgeGraphWorkspace({
                   <div className="flex items-center gap-5">
                     <button
                       aria-selected={drawerTab === "props"}
-                      className={`relative -mb-px inline-flex items-center gap-1.5 border-b-2 py-2.5 text-xs transition-colors ${
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-2.5 text-xs transition-colors ${
                         drawerTab === "props"
-                          ? "border-sky-700 font-semibold text-sky-700"
-                          : "border-transparent font-medium text-slate-500 hover:text-slate-900"
+                          ? "bg-brand-soft font-semibold text-brand-strong"
+                          : "font-medium text-slate-500 hover:text-slate-900"
                       }`}
                       onClick={() => setDrawerTab("props")}
                       role="tab"
@@ -1242,10 +1242,10 @@ export function KnowledgeGraphWorkspace({
                     {selectedNode.type === "KNOWLEDGE_POINT" ? (
                       <button
                         aria-selected={drawerTab === "questions"}
-                        className={`relative -mb-px inline-flex items-center gap-1.5 border-b-2 py-2.5 text-xs transition-colors ${
+                        className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-2.5 text-xs transition-colors ${
                           drawerTab === "questions"
-                            ? "border-sky-700 font-semibold text-sky-700"
-                            : "border-transparent font-medium text-slate-500 hover:text-slate-900"
+                            ? "bg-brand-soft font-semibold text-brand-strong"
+                            : "font-medium text-slate-500 hover:text-slate-900"
                         }`}
                         onClick={() => setDrawerTab("questions")}
                         role="tab"
@@ -1797,7 +1797,7 @@ export function KnowledgeGraphWorkspace({
                           ))}
                       </select>
                       <button
-                        className="inline-flex min-h-9 items-center justify-center gap-1 rounded-[8px] bg-slate-900 px-3.5 py-1.5 text-sm font-medium text-white transition-colors hover:bg-slate-800"
+                        className="inline-flex min-h-9 items-center justify-center gap-1 rounded-lg bg-[#0369a1] px-3.5 py-1.5 text-sm font-medium text-white transition-colors hover:bg-[#075985]"
                         onClick={addRelationship}
                         type="button"
                       >
@@ -2098,7 +2098,7 @@ export function KnowledgeGraphWorkspace({
                 保存审核稿
               </button>
               <button
-                className="inline-flex items-center gap-1.5 rounded-[8px] bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-800 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#0369a1] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#075985] disabled:opacity-50"
                 disabled={busy}
                 onClick={() => setPublishDialogOpen(true)}
                 type="button"

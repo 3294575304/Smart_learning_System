@@ -1078,7 +1078,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
             </p>
           </div>
           <button
-            className="inline-flex items-center gap-1.5 rounded-[8px] bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-800 disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0369a1] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#075985] disabled:opacity-60"
             disabled={parsing}
             onClick={() => void parse()}
             type="button"
@@ -1282,7 +1282,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                       aria-label={
                         syllabusNavOpen ? "收起大纲目录" : "打开大纲审核导航"
                       }
-                      className="flex h-8 w-9 items-center justify-center rounded-[8px] bg-slate-900 text-[11px] font-semibold text-white transition-colors hover:bg-slate-800"
+                      className="flex h-8 w-9 items-center justify-center rounded-lg bg-[#0369a1] text-[11px] font-semibold text-white transition-colors hover:bg-[#075985]"
                       onClick={() => setSyllabusNavOpen((open) => !open)}
                       title={
                         syllabusNavOpen
@@ -2829,7 +2829,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                 {saving ? "保存中..." : "保存审核稿"}
               </button>
               <button
-                className="inline-flex items-center gap-1.5 rounded-[8px] bg-slate-900 px-4 py-2.5 text-[15px] font-medium text-white transition-colors hover:bg-slate-800 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#0369a1] px-4 py-2.5 text-[15px] font-medium text-white transition-colors hover:bg-[#075985] disabled:opacity-50"
                 disabled={publishing || saving}
                 onClick={() => setPublishDialogOpen(true)}
                 type="button"
