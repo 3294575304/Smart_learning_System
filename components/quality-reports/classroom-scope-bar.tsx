@@ -89,7 +89,7 @@ export function ClassroomScopeBar({
               : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50"
           }`}
         >
-          全部教学班（总览）
+          ← 返回全部教学班（总览）
         </button>
       ) : null}
     </div>
@@ -113,7 +113,7 @@ export function ClassroomOverviewTable({
             各教学班台账与报告就绪总览
           </h2>
           <p className="mt-0.5 text-xs text-slate-500">
-            按教学班独立关联成绩台账与问卷，避免跨班误选；请选择对应班级进入专属生成工作区。
+            按教学班独立关联成绩台账与问卷；已有已审报告的可直接下载最新 DOCX，或点击「进入本班」生成新版本与查看历史记录。
           </p>
         </div>
       </div>
@@ -193,6 +193,15 @@ export function ClassroomOverviewTable({
                     </td>
                     <td className="px-3 py-2.5 text-right">
                       <div className="inline-flex items-center gap-1.5">
+                        {row.latestReport?.status === "SUCCEEDED" &&
+                        row.latestReport.reviewStatus === "APPROVED" ? (
+                          <a
+                            href={`/api/teacher/courses/${courseId}/quality-reports/${row.latestReport.id}/download?artifact=docx`}
+                            className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-[#f0f9ff] px-2.5 py-1 font-medium text-[#0369a1] transition hover:bg-[#e0f2fe]"
+                          >
+                            下载最新 DOCX
+                          </a>
+                        ) : null}
                         {row.gradebookState === "NONE" ? (
                           <Link
                             href={gradebookHref}

@@ -1017,28 +1017,25 @@ export function QualityReportWorkspace({
           ]}
         />
 
-        {/* 顶部全局教学班分班切换栏 */}
-        <div data-guide-target="qr-classroom-bar">
-          <ClassroomScopeBar
-            overviews={overviews}
-            activeClassroomId={activeClassroomId}
-            onSelectClassroom={handleSelectClassroom}
-            disabled={busy || surveyBusy || templateBusy}
-          />
-        </div>
-
-        {/* 全部教学班（总览模式）：不跨班混选台账，展示各班就绪一览表 + 全课程历史记录 */}
+        {/* 全部教学班（总览模式）：只展示各班就绪一览表（不重复展示顶部切换条与底部全量记录） */}
         {activeClassroomId === "ALL" ? (
-          <div className="space-y-4">
-            <ClassroomOverviewTable
-              courseId={courseId}
-              overviews={overviews}
-              onEnterClassroom={handleSelectClassroom}
-            />
-            {reportRecordsSection}
-          </div>
+          <ClassroomOverviewTable
+            courseId={courseId}
+            overviews={overviews}
+            onEnterClassroom={handleSelectClassroom}
+          />
         ) : (
           <div className="space-y-4">
+            {/* 进入单班后才展示顶部班级切换条 */}
+            <div data-guide-target="qr-classroom-bar">
+              <ClassroomScopeBar
+                overviews={overviews}
+                activeClassroomId={activeClassroomId}
+                onSelectClassroom={handleSelectClassroom}
+                disabled={busy || surveyBusy || templateBusy}
+              />
+            </div>
+
             {/* 单班就绪条 */}
             {activeOverview ? (
               <ClassroomReadinessStrip

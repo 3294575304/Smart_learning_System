@@ -20,6 +20,7 @@ import Link from "next/link";
 import React, { useMemo, useState } from "react";
 
 import { EditorDialog } from "@/components/assignments/editor-dialog";
+import { AnimatedNumber } from "@/components/ui/animated-number";
 import { requestApi } from "@/components/courses/request-api";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { useListFilterUrlSync } from "@/components/dashboard/use-list-filter-url-sync";
@@ -633,7 +634,7 @@ export function TeacherCourseList({
                                 </Link>
                                 <Link
                                   className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-white hover:text-slate-900"
-                                  href={`/teacher/courses/${course.id}/quality-reports`}
+                                  href={`/teacher/courses/${course.id}/quality-report`}
                                 >
                                   质量报告
                                 </Link>
@@ -777,24 +778,26 @@ export function TeacherCourseList({
                       <div className="tt-side-kpi-grid">
                         <div className="tt-side-kpi">
                           <div className="tt-side-kpi-num">
-                            {courses.length}
+                            <AnimatedNumber value={courses.length} />
                           </div>
                           <div className="tt-side-kpi-lbl">在授课程</div>
                         </div>
                         <div className="tt-side-kpi">
                           <div className="tt-side-kpi-num">
-                            {totalClassrooms}
+                            <AnimatedNumber value={totalClassrooms} />
                           </div>
                           <div className="tt-side-kpi-lbl">教学班级</div>
                         </div>
                         <div className="tt-side-kpi">
                           <div className="tt-side-kpi-num">
-                            {totalActiveClassrooms}
+                            <AnimatedNumber value={totalActiveClassrooms} />
                           </div>
                           <div className="tt-side-kpi-lbl">开课中班级</div>
                         </div>
                         <div className="tt-side-kpi">
-                          <div className="tt-side-kpi-num">{totalStudents}</div>
+                          <div className="tt-side-kpi-num">
+                            <AnimatedNumber value={totalStudents} />
+                          </div>
                           <div className="tt-side-kpi-lbl">覆盖学生</div>
                         </div>
                       </div>

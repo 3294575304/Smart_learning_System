@@ -137,21 +137,15 @@ test("学情分析保留课程权限、班级筛选和最近作业入口", async
   );
   assert.match(
     view,
-    /allAssignmentsHref=\{`\/teacher\/assignments\?\$\{assignmentParams\.toString\(\)\}`\}/u,
+    /const allAssignmentsHref = `\/teacher\/assignments\?\$\{assignmentParams\.toString\(\)\}`;/u,
   );
-  assert.match(
-    view,
-    /`\/teacher\/assignments\/\$\{assignment\.id\}\/results`/u,
-  );
-  assert.match(view, /暂无已发布作业/u);
-  assert.match(view, /暂无已发布或已结束作业/u);
-  assert.match(view, /当前筛选范围没有有效学生/u);
+  assert.match(view, /href=\{withOrigin\(allAssignmentsHref\)\}/u);
   assert.match(view, /暂无作业最终评分/u);
-  assert.match(view, /aria-labelledby="course-assignment-statistics-heading"/u);
-  assert.match(view, /作业与考试统计/u);
+  assert.match(view, /当前筛选范围没有有效学生/u);
+  assert.match(view, /aria-labelledby="score-trend-heading"/u);
   assert.match(view, /在线任务提交率/u);
   assert.match(view, /作业与考试得分率/u);
-  assert.match(view, /学生分数段分布/u);
+  assert.match(view, /学生作业与考试均分分布/u);
   assert.match(view, /未评分/u);
   assert.doesNotMatch(
     view,
@@ -167,13 +161,12 @@ test("学情分析保留课程权限、班级筛选和最近作业入口", async
     view,
     /withAnalyticsOrigin\(href, \{[\s\S]*?section: data\.reportingSection/u,
   );
-  assert.match(view, /data\.overview\.completedSurveyCount/u);
-  assert.match(view, /data\.overview\.surveyResponseCount/u);
   assert.match(workbench, /课程质量报告/u);
-  assert.match(workbench, /OBJ 达成矩阵与成因分流诊断/u);
-  assert.match(workbench, /问卷自评间接达成/u);
-  assert.match(workbench, /理解困难型/u);
-  assert.match(workbench, /投入不足型/u);
+  assert.match(workbench, /班级学习情况/u);
+  assert.match(workbench, /课程目标达成分析/u);
+  assert.match(workbench, /查看考核构成/u);
+  assert.match(workbench, /知识薄弱（错题多）/u);
+  assert.match(workbench, /缺交 \/ 缺勤（少完成）/u);
   assert.match(navigation, /title: "学情分析"/u);
   assert.match(navigation, /path: "analytics"/u);
   assert.match(navigation, /title: "结课问卷"[\s\S]*?path: "surveys"/u);

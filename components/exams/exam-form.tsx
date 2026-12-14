@@ -300,6 +300,16 @@ export function ExamForm({
   useEffect(() => {
     const raw = window.sessionStorage.getItem("exam-auto-draft");
     if (!raw) {
+      const params = new URLSearchParams(window.location.search);
+      const requestedCourse = params.get("courseId");
+      const requestedClass = params.get("classroomId");
+      if (requestedCourse && courses.some((item) => item.id === requestedCourse)) {
+        setCourseId(requestedCourse);
+        const classroom = classrooms.find(
+          (item) => item.courseId === requestedCourse && item.id === requestedClass,
+        );
+        setClassroomIds(classroom ? [classroom.id] : []);
+      }
       setHydrated(true);
       return;
     }

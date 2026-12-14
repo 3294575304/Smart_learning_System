@@ -56,9 +56,55 @@ export default async function TeacherPage({ searchParams }: Props) {
   return (
     <section className="teacher-dashboard w-full min-w-0 space-y-5">
       <header
-        className={`${styles.toolbar} grid items-end gap-4 border p-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_auto]`}
+        className={`${styles.toolbar} relative grid items-end gap-4 overflow-hidden border p-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_auto]`}
       >
-        <div className="min-w-0">
+        <svg
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full"
+          preserveAspectRatio="xMidYMid slice"
+          viewBox="0 0 1120 140"
+        >
+          <defs>
+            <pattern
+              height="22"
+              id="teacher-hero-dots"
+              patternUnits="userSpaceOnUse"
+              width="22"
+              x="0"
+              y="0"
+            >
+              <circle cx="2" cy="2" fill="rgba(186,230,253,0.16)" r="1" />
+            </pattern>
+            <radialGradient cx="62%" cy="45%" id="teacher-hero-glow" r="42%">
+              <stop offset="0%" stopColor="rgba(56,189,248,0.28)" />
+              <stop offset="100%" stopColor="rgba(56,189,248,0)" />
+            </radialGradient>
+          </defs>
+          <rect
+            fill="url(#teacher-hero-dots)"
+            height="140"
+            width="780"
+            x="340"
+            y="0"
+          />
+          <rect fill="url(#teacher-hero-glow)" height="140" width="1120" x="0" y="0" />
+          <g fill="none" stroke="rgba(125,211,252,0.28)" strokeWidth="1.2">
+            <path d="M460,105 L535,55 L620,82 L710,38 L795,78 L865,45" />
+            <path
+              d="M535,55 L580,118 L665,112 L710,38"
+              strokeDasharray="3 3"
+            />
+          </g>
+          <g fill="#7dd3fc">
+            <circle cx="460" cy="105" opacity="0.55" r="3.5" />
+            <circle cx="535" cy="55" opacity="0.7" r="5" />
+            <circle cx="620" cy="82" opacity="0.6" r="4" />
+            <circle cx="710" cy="38" opacity="0.75" r="5.5" />
+            <circle cx="795" cy="78" opacity="0.55" r="4" />
+            <circle cx="865" cy="45" opacity="0.45" r="3.5" />
+          </g>
+        </svg>
+        <div className="relative z-10 min-w-0">
           <p className="mb-1 font-mono text-[11px] tracking-[0.14em] text-sky-300 uppercase">
             SMART LEARNING · TEACHER WORKSPACE
           </p>
@@ -79,7 +125,7 @@ export default async function TeacherPage({ searchParams }: Props) {
         </div>
         <section
           aria-label="课程范围"
-          className="grid min-w-0 items-end gap-2.5 sm:grid-cols-[minmax(0,18rem)_auto] [&_label]:text-slate-300!"
+          className="relative z-10 grid min-w-0 items-end gap-2.5 sm:grid-cols-[minmax(0,18rem)_auto] [&_label]:text-slate-300!"
         >
           <TeacherWorkspaceScope
             courses={dashboard.courses}

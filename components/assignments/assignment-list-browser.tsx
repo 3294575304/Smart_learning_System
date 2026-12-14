@@ -16,6 +16,7 @@ import { AssignmentListFilters } from "./assignment-list-filters";
 import { AssignmentManagementTabs } from "./management-tabs";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { PageIndex } from "@/components/dashboard/page-index";
+import { AnimatedNumber } from "@/components/ui/animated-number";
 import {
   assignmentListQuerySchema,
   type AssignmentListQuery,
@@ -310,24 +311,26 @@ export function AssignmentListBrowser({
                 </div>
                 <div className="tt-side-kpi-grid">
                   <div className="tt-side-kpi">
-                    <div className="tt-side-kpi-num">{filtered.length}</div>
+                    <div className="tt-side-kpi-num">
+                      <AnimatedNumber value={filtered.length} />
+                    </div>
                     <div className="tt-side-kpi-lbl">作业总数</div>
                   </div>
                   <div className="tt-side-kpi">
                     <div className="tt-side-kpi-num text-amber-700">
-                      {pendingAssignmentCount}
+                      <AnimatedNumber value={pendingAssignmentCount} />
                     </div>
                     <div className="tt-side-kpi-lbl">含待批改作业</div>
                   </div>
                   <div className="tt-side-kpi">
                     <div className="tt-side-kpi-num">
-                      {activeAssignmentCount}
+                      <AnimatedNumber value={activeAssignmentCount} />
                     </div>
                     <div className="tt-side-kpi-lbl">进行中作业</div>
                   </div>
                   <div className="tt-side-kpi">
                     <div className="tt-side-kpi-num">
-                      {options.classrooms.length}
+                      <AnimatedNumber value={options.classrooms.length} />
                     </div>
                     <div className="tt-side-kpi-lbl">关联教学班</div>
                   </div>

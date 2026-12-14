@@ -171,9 +171,9 @@ const TEACHING_ACTIONS_GROUP: WorkspaceGroup = {
       icon: Megaphone,
     },
     {
-      title: "考试管理",
-      description: "组卷排考与监考分析",
-      path: "/teacher/exams",
+      title: "发布考试",
+      description: "新建考试并安排班级考试时间",
+      path: "/teacher/exams/new",
       icon: FilePenLine,
     },
   ],
@@ -337,7 +337,7 @@ export function CourseWorkspaceNavigation({
       if (classrooms.length === 0) {
         return `/teacher/courses/${courseId}/classrooms`;
       }
-      if (path === "/teacher/exams") {
+      if (path === "/teacher/exams/new") {
         return withTeacherReturnOrigin(
           withClassroomQuery(
             `${path}?courseId=${encodeURIComponent(courseId)}&fromCourseId=${encodeURIComponent(courseId)}`,

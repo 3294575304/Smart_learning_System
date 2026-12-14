@@ -14,6 +14,7 @@ import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
 import { ExamTypeBadge } from "@/components/exams/exam-type-badge";
 import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
 import { ClickableCard } from "@/components/ui/clickable-card";
+import { AnimatedNumber } from "@/components/ui/animated-number";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -575,23 +576,27 @@ export function ExamListBrowser({
                 </div>
                 <div className="tt-side-kpi-grid">
                   <div className="tt-side-kpi">
-                    <div className="tt-side-kpi-num">{exams.length}</div>
+                    <div className="tt-side-kpi-num">
+                      <AnimatedNumber value={exams.length} />
+                    </div>
                     <div className="tt-side-kpi-lbl">考试总场次</div>
                   </div>
                   <div className="tt-side-kpi">
                     <div className="tt-side-kpi-num text-amber-700">
-                      {upcomingCount}
+                      <AnimatedNumber value={upcomingCount} />
                     </div>
                     <div className="tt-side-kpi-lbl">即将开考</div>
                   </div>
                   <div className="tt-side-kpi">
                     <div className="tt-side-kpi-num text-emerald-700">
-                      {ongoingCount}
+                      <AnimatedNumber value={ongoingCount} />
                     </div>
                     <div className="tt-side-kpi-lbl">进行中</div>
                   </div>
                   <div className="tt-side-kpi">
-                    <div className="tt-side-kpi-num">{endedCount}</div>
+                    <div className="tt-side-kpi-num">
+                      <AnimatedNumber value={endedCount} />
+                    </div>
                     <div className="tt-side-kpi-lbl">已结束</div>
                   </div>
                 </div>

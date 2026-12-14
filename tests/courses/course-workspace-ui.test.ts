@@ -143,7 +143,7 @@ test("方案 H3 + A：多班默认「全部班级」汇总视图 + 右侧课堂�
   const allLinks = [...allHtml.matchAll(/href="([^"]+)"/g)].map(
     (match) => new URL(match[1].replaceAll("&amp;", "&"), "http://localhost"),
   );
-  // 评价分析（学情/问卷/质量报告）、教学管理（名单/成绩/出勤/画像）与考试管理在「全部班级」下均不锁死 classroomId
+  // 评价分析、教学管理与发布考试在「全部班级」下均不锁死 classroomId
   for (const pathname of [
     "/teacher/results",
     "/teacher/courses/course-a/surveys",
@@ -152,7 +152,7 @@ test("方案 H3 + A：多班默认「全部班级」汇总视图 + 右侧课堂�
     "/teacher/courses/course-a/gradebook",
     "/teacher/courses/course-a/attendance",
     "/teacher/courses/course-a/profiles",
-    "/teacher/exams",
+    "/teacher/exams/new",
   ]) {
     const match = allLinks.find((url) => url.pathname === pathname);
     assert.ok(match, `应包含入口 ${pathname}`);
@@ -256,15 +256,16 @@ test("方案 H3 + A：多班默认「全部班级」汇总视图 + 右侧课堂�
     links.some((url) => url.pathname === "/teacher/courses/course-a/check-in"),
   );
   assert.ok(links.some((url) => url.pathname === "/teacher/assignments/new"));
+  assert.match(html, /发布考试/u);
   assert.equal(
     links
-      .find((url) => url.pathname === "/teacher/exams")
+      .find((url) => url.pathname === "/teacher/exams/new")
       ?.searchParams.get("courseId"),
     "course-a",
   );
   assert.equal(
     links
-      .find((url) => url.pathname === "/teacher/exams")
+      .find((url) => url.pathname === "/teacher/exams/new")
       ?.searchParams.get("fromCourseId"),
     "course-a",
   );
@@ -686,6 +687,12 @@ test("课程设置与管理弹窗升级：双 Tab 结构（基础信息/删除�
   assert.match(catalogSelect, /min-h-10/u);
   assert.match(catalogSelect, /rounded-\[8px\]/u);
   assert.match(catalogSelect, /border-slate-200/u);
+});
+
+test("课程卡片的质量报告入口指向现有报告页面", async () => {
+  const source = await readFile("components/courses/teacher-course-list.tsx", "utf8");
+  assert.ok(source.includes(`/teacher/courses/\${course.id}/quality-report\``));
+  await access("app/(protected)/teacher/courses/[courseId]/quality-report/page.tsx");
 });
 
 test("课程归档联动结课、归档前班级管理核对引导与全链路已归档课程防线校验", async () => {
