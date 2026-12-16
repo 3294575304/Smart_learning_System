@@ -1,3 +1,4 @@
+import { withClassroomVersions } from "./classroom-versions";
 import { reviewStats } from "./review-stats";
 import type { z } from "zod";
 import "server-only";
@@ -2148,27 +2149,7 @@ export async function getTeacherQualityReports(
           };
         },
       );
-      const bucket = new Map<string, typeof mapped>();
-      for (const item of mapped) {
-        const key = item.classroom?.id ?? "__NONE__";
-        const list = bucket.get(key) ?? [];
-        list.push(item);
-        bucket.set(key, list);
-      }
-      const classroomVersionById = new Map<string, number>();
-      for (const list of bucket.values()) {
-        const sorted = [...list].sort(
-          (a, b) => a.versionNumber - b.versionNumber,
-        );
-        sorted.forEach((item, idx) => {
-          classroomVersionById.set(item.id, idx + 1);
-        });
-      }
-      return mapped.map((item) => ({
-        ...item,
-        classroomVersionNumber:
-          classroomVersionById.get(item.id) ?? item.versionNumber,
-      }));
+      return withClassroomVersions(mapped);
     })(),
     metadataDefaults: {
       gradeComposition: structure

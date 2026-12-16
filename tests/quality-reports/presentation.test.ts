@@ -1,3 +1,4 @@
+import { withClassroomVersions } from "@/services/quality-reports/classroom-versions";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -29,5 +30,24 @@ test("正文目标编号按冻结顺序展示，保留关联 code 和数值且�
   assert.deepEqual(
     normalizeQualityReportNarrative(result, [{ code: "OBJ-10" }]),
     result,
+  );
+});
+
+test("待办与审核按班级独立编号，课程第九份可为本班第七份", () => {
+  const reports = [9, 8, 7, 6, 5, 4, 3, 2, 1].map((versionNumber) => ({
+    id: String(versionNumber),
+    versionNumber,
+    classroom: { id: [3, 8].includes(versionNumber) ? "B" : "A" },
+  }));
+  const result = withClassroomVersions(reports);
+  assert.deepEqual(
+    result.map((item) => item.classroomVersionNumber),
+    [7, 2, 6, 5, 4, 3, 1, 2, 1],
+  );
+  assert.equal(result[0].versionNumber, 9);
+  assert.equal(
+    withClassroomVersions(reports.filter((r) => r.classroom.id === "A"))[0]
+      .classroomVersionNumber,
+    7,
   );
 });

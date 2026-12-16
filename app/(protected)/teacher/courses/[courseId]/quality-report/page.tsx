@@ -3,7 +3,6 @@ import { Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { notFound } from "next/navigation";
 
-import { PageHeader } from "@/components/dashboard/page-header";
 import { QualityReportWorkspace } from "@/components/quality-reports/quality-report-workspace";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import { courseIdSchema } from "@/services/courses/schemas";
@@ -91,12 +90,8 @@ export default async function QualityReportPage({
     : (returnOrigin?.label ?? "返回课程");
   return (
     <PageContainer width="wide" density="compact">
-      <PageHeader
-        actions={<TeacherBackLink href={backHref}>{backLabel}</TeacherBackLink>}
-        description="汇总课程成绩、目标达成与教学反馈，支持自定义 Word 模板。"
-        title="教学质量报告"
-      />
       <QualityReportWorkspace
+        backLink={<TeacherBackLink href={backHref}>{backLabel}</TeacherBackLink>}
         key={`${courseId.data}:${classroom?.id ?? "all"}:${gradebookId.data ?? ""}:${publicationId.data ?? ""}:${reportId.data ?? ""}`}
         courseId={courseId.data}
         classroomId={classroom?.id}

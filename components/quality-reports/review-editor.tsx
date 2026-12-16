@@ -1,4 +1,5 @@
 "use client";
+import { createPortal } from "react-dom";
 import { useState, useRef, useEffect } from "react";
 import { EditorDialog } from "@/components/assignments/editor-dialog";
 import { courseSummaryCoverage } from "@/services/quality-reports/summary-coverage";
@@ -119,7 +120,9 @@ export function ReviewEditor({
   courseId,
   report,
   onExit,
+  reviewActions,
 }: {
+  reviewActions?: HTMLDivElement | null;
   courseId: string | null;
   report: ReportItem;
   onExit: (approved: boolean) => Promise<void>;
@@ -489,7 +492,7 @@ export function ReviewEditor({
         </div>
       ) : (
         <>
-          {back}
+          {reviewActions ? createPortal(back, reviewActions) : back}
           <header className={row}>
             <h2 className={heading + " mr-auto"}>{title}</h2>
             {alerts}

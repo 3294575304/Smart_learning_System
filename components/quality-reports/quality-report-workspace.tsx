@@ -1,4 +1,5 @@
 "use client";
+import { PageHeader } from "@/components/dashboard/page-header";
 import { ReportFlow } from "./report-flow";
 import type {
   GradeAnomalyStudent,
@@ -120,20 +121,46 @@ interface ReportMetadata {
   scoringCriteria: string;
 }
 
-export function QualityReportWorkspace({
-  courseId,
-  classroomId,
-  initialGradebookId,
-  focusedReportId,
-  autoReviewed = false,
-}: {
+interface ReportContentProps {
   courseId: string;
   classroomId?: string;
   initialGradebookId?: string;
   initialPublicationId?: string;
   focusedReportId?: string;
   autoReviewed?: boolean;
-}) {
+  reviewActions: HTMLDivElement | null;
+}
+
+export function QualityReportWorkspace({
+  backLink,
+  ...props
+}: Omit<ReportContentProps, "reviewActions"> & { backLink: React.ReactNode }) {
+  const [reviewActions, setReviewActions] = useState<HTMLDivElement | null>(null);
+  return (
+    <>
+      <PageHeader
+        title="教学质量报告"
+        description="汇总课程成绩、目标达成与教学反馈，支持自定义 Word 模板。"
+        actions={
+          <>
+            <div ref={setReviewActions} className="peer empty:hidden" />
+            <div className="hidden peer-empty:block">{backLink}</div>
+          </>
+        }
+      />
+      <ReportContent {...props} reviewActions={reviewActions} />
+    </>
+  );
+}
+
+function ReportContent({
+  reviewActions,
+  courseId,
+  classroomId,
+  initialGradebookId,
+  focusedReportId,
+  autoReviewed = false,
+}: ReportContentProps) {
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [activeTab, setActiveTab] = useState<"create" | "records">(
     focusedReportId ? "records" : "create",
@@ -946,6 +973,7 @@ export function QualityReportWorkspace({
       {editing && (
         <ReviewEditor
           key={editing.id}
+          reviewActions={reviewActions}
           report={editing}
           courseId={courseId}
           onExit={async (approved) => {
@@ -2033,6 +2061,7 @@ export function QualityReportWorkspace({
                         <ReviewEditor
                           courseId={courseId}
                           report={pendingReport}
+                          reviewActions={activeTab === "create" ? reviewActions : null}
                           onExit={async () => {
                             setPendingGenerationId(null);
                             setReviewingReportId(null);

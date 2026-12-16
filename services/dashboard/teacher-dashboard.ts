@@ -1,3 +1,4 @@
+import { withClassroomVersions } from "@/services/quality-reports/classroom-versions";
 import { schoolQuestionAccessWhere } from "@/services/questions/access";
 import "server-only";
 import { latestEffectiveSubmissions } from "@/services/assignments/latest-submissions";
@@ -244,7 +245,6 @@ export async function getTeacherDashboard(
           ...(selectedClassroom ? { classroomId: selectedClassroom.id } : {}),
         },
         orderBy: { versionNumber: "desc" },
-        distinct: ["classroomId"],
         select: {
           id: true,
           versionNumber: true,
@@ -427,7 +427,11 @@ export async function getTeacherDashboard(
       href: `${courseBase}/question-mapping`,
       kind: mapping.status === "FAILED" ? "recover" : "review",
     });
-  for (const report of reports) {
+  const seenClassrooms = new Set<string | null>();
+  for (const report of withClassroomVersions(reports)) {
+    const key = report.classroom?.id ?? null;
+    if (seenClassrooms.has(key)) continue;
+    seenClassrooms.add(key);
     if (
       report.status === "FAILED" ||
       (report.status === "SUCCEEDED" &&
@@ -435,7 +439,7 @@ export async function getTeacherDashboard(
     )
       todo.push({
         key: `report:${report.id}`,
-        title: `教学质量报告 V${report.versionNumber}`,
+        title: `教学质量报告 V${report.classroomVersionNumber}`,
         detail:
           report.status === "FAILED"
             ? "报告生成失败，请检查并重试"
