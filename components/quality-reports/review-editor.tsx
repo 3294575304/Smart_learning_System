@@ -226,8 +226,10 @@ export function ReviewEditor({
     field("improvementMeasures", "持续改进措施"),
   ];
   const current = sections[section]!;
+  const sectionLimit = (index: number) =>
+    index === sections.length - 1 ? 18000 : 3000;
   const invalid = sections.findIndex(
-    (s) => !s.value.trim() || s.value.trim().length > 3000,
+    (s, i) => !s.value.trim() || s.value.trim().length > sectionLimit(i),
   );
   const targets = (issue: QualityAuditIssue) => {
     if (issue.category === "OUTCOME_ATTAINMENT") return [1];
@@ -466,7 +468,8 @@ export function ReviewEditor({
                   className="text-red-700 underline"
                   onClick={() => edit(invalid)}
                 >
-                  请补齐「{sections[invalid]?.label}」并控制在 3000 字以内 →
+                  请补齐「{sections[invalid]?.label}」并控制在{" "}
+                  {sectionLimit(invalid)} 字以内 →
                 </button>
               )}
               <label className={row}>
@@ -595,14 +598,14 @@ export function ReviewEditor({
                   {current.value === current.original
                     ? "AI 分析初稿"
                     : "本页暂存"}{" "}
-                  · {current.value.length} / 3000
+                  · {current.value.length} / {sectionLimit(section)}
                 </span>
               </div>
               <textarea
                 key={section}
                 aria-label={current.label}
-                rows={8}
-                maxLength={3000}
+                rows={section === sections.length - 1 ? 16 : 8}
+                maxLength={sectionLimit(section)}
                 className="w-full rounded-lg border border-slate-300 p-4 leading-8"
                 value={current.value}
                 onChange={(e) => change(e.target.value)}

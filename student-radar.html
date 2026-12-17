@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>课程画像 · 六维预览</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f7fa;color:#152743;font:15px/1.6 "Microsoft YaHei",sans-serif}main{width:min(94%,1380px);margin:28px auto}h1,h2,p{margin:0}h1{font-size:28px}h2{font-size:19px}small,p,footer{color:#637691;font-size:14px}header,nav,.legend,.row,aside{display:flex;align-items:center;justify-content:space-between;gap:12px}section{background:white;border:1px solid #dfe6ef;border-radius:15px;margin:22px 0;box-shadow:0 3px 10px #203c6006}nav{padding:18px 26px;border-bottom:1px solid #ebeff5}.grid{display:grid;grid-template-columns:49% 51%;padding:22px 0}article{padding:0 5%;border-left:1px solid #e4ebf3}figure{margin:auto;width:100%}svg{display:block;width:100%;max-height:410px}text{fill:#304663;font:16px "Microsoft YaHei",sans-serif}.legend{justify-content:center;font-size:13px;color:#62728a}.legend i{background:#0369a1;width:10px;height:10px;border-radius:50%;margin-right:6px;display:inline-block}button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}header button{border:1px solid #d7e1ef;background:white;border-radius:8px;font-size:14px;padding:8px 14px}.row{width:100%;padding:9px 12px;text-align:left;border-radius:9px;margin:2px 0}.row:hover,.row[aria-pressed=true]{background:#eff5ff;color:#1957c5}.row span{flex:1;font-weight:600}.row small{display:block;font-weight:400;font-size:13px}.row strong{font:600 20px Arial}.row em{color:#8293aa;font-style:normal}.row i{display:inline-block;width:8px;height:8px;background:#3977ed;border-radius:50%}.row:nth-child(n+5) i{background:#0c9b8b}#detail{background:#f6f9fe;padding:12px 16px;border-radius:9px;margin-top:10px;font-size:14px;min-height:92px}#detail b{color:#2458ac}aside{border-top:1px solid #e6ebf3;padding:16px 26px;justify-content:flex-start;gap:32px;flex-wrap:wrap}aside b{margin-left:10px;color:#213653}footer{padding:0 26px 16px;font-size:13px}summary{cursor:pointer}.tag{color:#2462b7;background:#eaf2ff;padding:4px 9px;font-size:12px;border-radius:6px;vertical-align:middle;margin-left:10px}#chart g{cursor:pointer}.chapter{padding:20px 26px}
+@media(max-width:850px){.grid{display:block}article{border:0;margin-top:24px}header,nav,aside{flex-wrap:wrap;gap:8px}aside{display:grid}h1{font-size:22px}nav,.chapter,aside{padding:15px}footer{padding:0 15px 14px}.row{gap:7px;padding:9px 6px}.row small{font-size:12px}.row strong{font-size:17px}}
+</style>
+<main>
+<header><div><h1>示例学生 · 课程画像</h1><p>Python 程序设计　/　课程累计</p></div><button id="toggle">查看证据不足示例</button></header>
+<section><nav><h2>学习者画像<span class="tag">六维预览</span></h2><small>数据更新于 2026/12/17 08:08</small></nav>
+<div class="grid"><figure><svg id="chart" viewBox="0 0 540 430" aria-label="六维学习画像，详细数值见指标列表"></svg>
+<div class="legend"><span><i></i>个人表现</span><span>各维度独立统计，不合成总分</span></div></figure>
+<article><div id="rows"></div><div id="detail" aria-live="polite"></div></article></div>
+<aside><strong>近期记录</strong><p>近 14 天有评分的天数<b>0 天</b></p><p>学生自述<b>尚未确认</b></p><small>两项均不参与掌握度计算</small></aside>
+<footer>OBJ 达成度、作业得分率和作业按时提交率使用模拟数据，其余数值来自截图。</footer></section>
+<section class="chapter"><h2>章节掌握度</h2><p>此处沿用原页面的章节列表与评分依据，独立预览仅展示位置。</p></section>
+</main>
+<script>
+const data=[
+['知识掌握度',95.01,'83 / 97 个知识点证据充足','对达到证据门槛的知识点取稳定掌握度均值。其余 14 个知识点不按零分计。'],
+['OBJ 达成度',82,'3 个课程目标有评分依据','OBJ1　92%　　OBJ2　84%　　OBJ3　70%<br>预览取已评估目标的个人达成度均值。可优先查看 OBJ3 对应的失分题。'],
+['编程通过率',100,'最近 6 次正式判题均满分通过','按最近正式判题中满分通过的次数占比计算。仅有 6 次记录，排队和系统错误不计入。'],
+['作业得分率',78,'已公布作业 390 / 500 分','已公布课程作业累计得分除以累计满分，不含考试。'],
+['作业按时提交率',90,'10 份到期作业中有 9 份按时提交','按个人有效截止时间统计，在截止前有有效提交即计入。未到期和免交作业不计入。'],
+['出勤率',95,'24 次已关闭考勤 · 按规则折算','沿用课程考勤折算规则。出勤反映课堂参与情况，不参与知识掌握度计算。']];
+let selected=1,missing=false;
+const el=id=>document.getElementById(id),pt=(i,r)=>[270+Math.sin(i*Math.PI/3)*r,215-Math.cos(i*Math.PI/3)*r],ring=r=>data.map((_,i)=>pt(i,r)).join(' ');
+function draw(){
+const absent=i=>missing&&i===1, value=i=>absent(i)?'证据不足':data[i][1]+'%';
+let s=[5,4,3,2,1].map(n=>'<polygon points="'+ring(30*n)+'" fill="'+(n%2?'#f5f8ff':'white')+'" stroke="#d4dfed"/>').join('');
+const points=data.map((d,i)=>pt(i,d[1]*1.5));
+data.forEach((d,i)=>{let [x,y]=pt(i,150);s+='<path d="M270 215 L'+x+' '+y+'" stroke="#ccd8ea"/>'});
+s+=missing?'<polyline points="'+points.slice(2).concat([points[0]]).join(' ')+'" fill="none" stroke="#0369a1" stroke-width="3"/>':'<polygon points="'+points.join(' ')+'" fill="#397aff" fill-opacity=".19" stroke="#0369a1" stroke-width="3"/>';
+for(let n=1;n<=5;n++)s+='<text x="262" y="'+(219-n*30)+'" text-anchor="end" style="font:12px Arial;fill:#647997">'+n*20+'</text>';
+data.forEach(([name],i)=>{let [x,y]=pt(i,i%3?228:184);if(i%3)y=215+(y-215)*.76;let [a,b]=points[i],color=i===selected?'#1559d4':'#263d5e';
+s+='<g data-i="'+i+'">'+(absent(i)?'':'<circle cx="'+a+'" cy="'+b+'" r="'+(i===selected?8:5)+'" stroke="white" stroke-width="2.5" fill="#0369a1"/>')+'<text text-anchor="middle" x="'+x+'" y="'+(y-4)+'" style="fill:'+color+'">'+name+'</text><text text-anchor="middle" x="'+x+'" y="'+(y+19)+'" style="font-weight:bold;fill:'+color+'">'+value(i)+'</text></g>'});
+el('chart').innerHTML=s;
+el('rows').innerHTML=data.map(([name,v,h],i)=>'<button class="row" data-i="'+i+'" aria-pressed="'+(selected===i)+'"><i></i><span>'+name+'<small>'+(absent(i)?'暂无关联目标的有效评分':h)+'</small></span><strong>'+value(i)+'</strong><em>›</em></button>').join('');
+el('detail').innerHTML='<b>'+data[selected][0]+' · 统计依据</b><p>'+(absent(selected)?'待关联课程目标的作业或考试完成评分后再计算。雷达图保留缺口，不按零分计。':data[selected][3])+'</p>';
+}
+document.addEventListener('click',e=>{let t=e.target.closest('[data-i]');if(t){selected=+t.dataset.i;draw();if(t.tagName==='BUTTON')el('rows').children[selected].focus({preventScroll:true})}});
+el('toggle').onclick=()=>{missing=!missing;selected=1;el('toggle').textContent=missing?'返回完整示例':'查看证据不足示例';draw()};draw()
+</script></html>

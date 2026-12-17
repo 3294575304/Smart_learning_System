@@ -36,3 +36,21 @@ test("暂无可列入的知识点时保留证据门槛说明并显示空状态",
   assert.match(html, /稳定证据门槛/u);
   assert.doesNotMatch(html, /role="progressbar"/u);
 });
+
+test("班级薄弱知识点展示完整列表", () => {
+  const html = renderToStaticMarkup(
+    React.createElement(CourseAttentionConcepts, {
+      expanded: true,
+      concepts: [0, 25, 45, 55].map((score, index) => ({
+        conceptId: `point-${index}`,
+        code: `KP-${index}`,
+        name: `知识点${index}`,
+        averageMastery: score,
+        studentCount: 3,
+        attentionStudentCount: 2,
+      })),
+    }),
+  );
+  assert.match(html, /薄弱知识点/u);
+  assert.match(html, /知识点3/u);
+});

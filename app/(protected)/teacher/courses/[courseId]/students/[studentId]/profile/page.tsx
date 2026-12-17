@@ -66,10 +66,10 @@ export default async function TeacherStudentProfilePage({
               {origin?.label ?? "返回班级画像"}
             </TeacherBackLink>
           }
-          description={`${profile.course.name} · ${profile.student.studentNo ?? "无学号"} · ${profile.student.email}`}
+          description={`${profile.course.name} · ${profile.student.studentNo ?? "无学号"}${profile.student.email ? " · " + profile.student.email : ""}`}
           title={`${profile.student.displayName} · 课程画像`}
         />
-        <LearnerProfileDetail profile={profile} />
+        <LearnerProfileDetail profile={profile} radar={profile.radar} />
       </section>
     );
   } catch (error) {

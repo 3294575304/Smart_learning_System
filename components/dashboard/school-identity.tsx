@@ -75,6 +75,7 @@ export function SchoolIdentity({
       )}
       {displayNameImageUrl && failedNameImageUrl !== displayNameImageUrl ? (
         <Image
+          data-school-name=""
           alt={`${name}校名`}
           className="shrink-0 object-contain object-center mix-blend-multiply"
           style={{ width: layout.nameWidth, height: layout.nameHeight }}
@@ -95,6 +96,7 @@ export function SchoolIdentity({
         />
       ) : (
         <span
+          data-school-name=""
           className="shrink-0 text-left leading-tight font-semibold whitespace-nowrap text-blue-950"
           style={{
             width: layout.nameWidth,

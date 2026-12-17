@@ -22,6 +22,42 @@
 [data-sidebar-collapsed="true"] aside nav a {
   padding-inline: 0;
 }
+/* 折叠时校名保持展开尺寸，避免 ResizeObserver 逐帧缩放。 */
+@media (min-width: 64rem) {
+  [data-shell-role="TEACHER"] .workspace-brand-row > div > div {
+    display: grid;
+    grid-template-columns: 56px 1fr;
+    justify-items: center;
+    column-gap: 0 !important;
+    margin-left: -14px;
+  }
+  [data-shell-role="TEACHER"] #desktop-sidebar-nav nav a {
+    padding-inline: 10px;
+  }
+  [data-shell-role="TEACHER"] #desktop-sidebar-nav .workspace-nav-group {
+    white-space: nowrap;
+  }
+  [data-shell-role="TEACHER"]
+    :is(
+      .workspace-brand-row [data-school-name],
+      #desktop-sidebar-nav .workspace-nav-group,
+      #desktop-sidebar-nav .workspace-item-label,
+      .teacher-clock
+    ) {
+    transition: opacity 100ms ease 90ms;
+  }
+  [data-shell-role="TEACHER"][data-sidebar-collapsed="true"]
+    :is(
+      .workspace-brand-row [data-school-name],
+      #desktop-sidebar-nav .workspace-nav-group,
+      #desktop-sidebar-nav .workspace-item-label,
+      .teacher-clock
+    ) {
+    opacity: 0;
+    pointer-events: none;
+    transition-delay: 0ms;
+  }
+}
 [data-workspace-theme="staff"] aside nav a {
   min-height: 36px;
   padding-block: 8px;

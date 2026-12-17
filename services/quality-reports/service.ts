@@ -1,3 +1,11 @@
+import { scrubSensitiveText } from "@/services/ai/privacy";
+import {
+  matchHistoryValues,
+  comparisonText,
+  previousValues,
+  teachingNotes,
+} from "./history";
+import type { HistorySelection } from "./schemas";
 import { withClassroomVersions } from "./classroom-versions";
 import { reviewStats } from "./review-stats";
 import type { z } from "zod";
@@ -1054,6 +1062,7 @@ export async function queueReport(
   const inputFingerprint = backgroundJobFingerprint({
     source,
     templateVersion: QUALITY_REPORT_TEMPLATE_VERSION,
+    ...(source.history ? { promptVersion: QUALITY_REPORT_PROMPT_VERSION } : {}),
     ruleVersion: QUALITY_REPORT_RULE_VERSION,
     // 重新生成时给指纹掺一个随机值：表上有 (courseId, inputFingerprint) 唯一约束，
     // 不加盐会直接撞唯一键，最终又回到「复用旧版本」。
@@ -1335,6 +1344,186 @@ async function applyReportSurveySelection(
   return { ...source, survey };
 }
 
+function historyScope(
+  teacherId: string,
+  course: { id: string; courseNo: string; name: string },
+) {
+  return {
+    requestedById: teacherId,
+    status: QualityReportStatus.SUCCEEDED,
+    course: {
+      teacherId,
+      ...(course.courseNo.trim()
+        ? { courseNo: course.courseNo }
+        : { id: course.id }),
+    },
+    classroom: { teacherId },
+  };
+}
+function standaloneHistoryScope(teacherId: string) {
+  return {
+    requestedById: teacherId,
+    status: QualityReportStatus.SUCCEEDED,
+    OR: [
+      { courseId: null, standaloneKey: { not: null } },
+      { course: { teacherId }, classroom: { teacherId } },
+    ],
+  };
+}
+export async function courseHistoryOptions(teacherId: string) {
+  const rows = await prisma.courseQualityReport.findMany({
+    where: { ...standaloneHistoryScope(teacherId), courseId: { not: null } },
+    select: {
+      id: true,
+      course: { select: { name: true, term: true } },
+      classroom: { select: { name: true } },
+      versionNumber: true,
+    },
+    orderBy: { createdAt: "desc" },
+    take: 100,
+  });
+  return rows.map((r) => ({
+    id: r.id,
+    label: [
+      r.course?.term,
+      r.course?.name,
+      r.classroom?.name,
+      "v" + r.versionNumber,
+    ].join(" · "),
+  }));
+}
+export async function previewTeacherHistory(
+  teacherId: string,
+  courseId: string | null,
+  reportId: string,
+) {
+  const course = courseId ? await ownedCourse(teacherId, courseId) : null;
+  return readTeacherHistory(teacherId, course, reportId);
+}
+async function readTeacherHistory(
+  teacherId: string,
+  course: Pick<
+    QualityReportSourceSnapshot["course"],
+    "id" | "courseNo" | "name"
+  > | null,
+  reportId: string,
+) {
+  const prior = await prisma.courseQualityReport.findFirst({
+    where: {
+      id: reportId,
+      ...(course
+        ? historyScope(teacherId, { ...course, id: course.id ?? "" })
+        : standaloneHistoryScope(teacherId)),
+    },
+    select: {
+      sourceSnapshotJson: true,
+      reviewedNarrativeJson: true,
+      narrativeSnapshotJson: true,
+    },
+  });
+  if (!prior) throw new ResourceNotFoundError("历史报告不可用。");
+  const parsed = qualityReportSourceSnapshotSchema.safeParse(
+    prior.sourceSnapshotJson,
+  );
+  if (!parsed.success)
+    throw new QualityReportOperationError("历史报告数据不完整，请更换报告。");
+  const values = previousValues(parsed.data);
+  const narrative = prior.reviewedNarrativeJson ?? prior.narrativeSnapshotJson;
+  const measures =
+    narrative &&
+    typeof narrative === "object" &&
+    !Array.isArray(narrative) &&
+    typeof narrative.improvementMeasures === "string"
+      ? narrative.improvementMeasures
+      : "";
+  const summary =
+    narrative &&
+    typeof narrative === "object" &&
+    !Array.isArray(narrative) &&
+    typeof narrative.courseSummary === "string"
+      ? narrative.courseSummary
+      : "";
+  const notes = teachingNotes(
+    "课程总结：\n" + summary + "\n持续改进措施：\n" + measures,
+  );
+  let problem = notes.problem;
+  if (!problem) {
+    const low = [...values].sort((a, b) => a.average - b.average)[0];
+    const goal = parsed.data.outcomes.find((o) => o.code === low?.code);
+    if (low && goal)
+      problem =
+        "上一轮“" +
+        goal.title.slice(0, 55) +
+        "”的平均达成度为" +
+        low.average.toFixed(4) +
+        (goal.threshold != null && low.average < goal.threshold
+          ? "，未达到当轮阈值" + goal.threshold.toFixed(4) + "。"
+          : "，需结合当轮评分记录分析。");
+  }
+  const identifiers = [
+    parsed.data.course.teacherName,
+    ...parsed.data.students.flatMap((s) => [s.displayName, s.studentNo]),
+  ];
+  const redact = (text: string) =>
+    text
+      .split("\n")
+      .map((line) => scrubSensitiveText(line, identifiers))
+      .join("\n")
+      .slice(0, 3000);
+  return {
+    term: parsed.data.course.term,
+    values,
+    context: redact(notes.context),
+    problem: redact(problem),
+    action: redact(notes.action),
+  };
+}
+export async function freezeHistory(
+  teacherId: string,
+  source: QualityReportSourceSnapshot,
+  input?: HistorySelection,
+  standalone = false,
+) {
+  if (!input) return source;
+  let values, term, reportId;
+  let problem = input.problem;
+  if (input.mode === "PLATFORM") {
+    const prior = await readTeacherHistory(
+      teacherId,
+      standalone ? null : source.course,
+      input.reportId,
+    );
+    reportId = input.reportId;
+    term = prior.term;
+    values = prior.values;
+    problem ||= prior.problem;
+  } else {
+    term = input.term;
+    values = input.values;
+  }
+  const matched = matchHistoryValues(source.outcomes, values);
+  if (input.mode === "UPLOAD" && matched.length !== values.length)
+    throw new QualityReportOperationError(
+      "历史目标与当前课程不一致，请重新核对。",
+    );
+  if (!matched.length && !problem && !input.plan)
+    throw new QualityReportOperationError(
+      "没有可对比的目标，请补充上一轮问题或跳过历史报告。",
+    );
+  return {
+    ...source,
+    history: {
+      ...(reportId ? { reportId } : {}),
+      term,
+      values: matched,
+      problem,
+      action: input.action,
+      ...(input.plan ? { plan: input.plan } : {}),
+      ...(input.result ? { result: input.result } : {}),
+    },
+  };
+}
+
 export async function queuePlatformQualityReport(
   teacherId: string,
   courseId: string,
@@ -1383,7 +1572,14 @@ export async function queuePlatformQualityReport(
     courseId,
     await applyReportSurveySelection(
       courseId,
-      { ...source, ...(reportTemplate ? { reportTemplate } : {}) },
+      {
+        ...(await freezeHistory(
+          teacherId,
+          source,
+          parsedInput.historySelection,
+        )),
+        ...(reportTemplate ? { reportTemplate } : {}),
+      },
       parsedInput.surveySelection,
       surveyFile,
     ),
@@ -1415,7 +1611,14 @@ export async function queueUploadedQualityReport(
     courseId,
     await applyReportSurveySelection(
       courseId,
-      { ...upload.snapshot, ...(reportTemplate ? { reportTemplate } : {}) },
+      {
+        ...(await freezeHistory(
+          teacherId,
+          upload.snapshot,
+          parsedMetadata.historySelection,
+        )),
+        ...(reportTemplate ? { reportTemplate } : {}),
+      },
       parsedMetadata.surveySelection,
       surveyFile,
     ),
@@ -1488,7 +1691,13 @@ export async function executeClaimedQualityReportJob(
       backgroundJobId,
       report.requestedById,
     );
-    const narrative = narrativeExecution.output;
+    const narrative = {
+      ...narrativeExecution.output,
+      improvementMeasures: comparisonText(
+        source,
+        narrativeExecution.output.improvementMeasures,
+      ),
+    };
     const qualityAudit = auditQualityReportDraft(
       source,
       statistics,
@@ -1927,7 +2136,29 @@ export async function getTeacherQualityReports(
     statesByBookId.set(state.gradebookId, bucket);
   }
   const structure = parsedSyllabus(course.currentPublishedSyllabusStructure);
+  const historyOptions = await prisma.courseQualityReport.findMany({
+    where: historyScope(teacherId, course),
+    select: {
+      id: true,
+      versionNumber: true,
+      course: { select: { term: true, name: true } },
+      classroom: { select: { name: true } },
+      createdAt: true,
+    },
+    orderBy: { createdAt: "desc" },
+    take: 100,
+  });
   return {
+    historyOptions: historyOptions.map((r) => ({
+      id: r.id,
+      label: [
+        r.course?.term,
+        r.course?.name,
+        r.classroom?.name,
+        "v" + r.versionNumber,
+        r.createdAt.toISOString().slice(0, 10),
+      ].join(" · "),
+    })),
     currentSchemeId: currentScheme?.id ?? null,
     gradebooks: gradebooks.map(({ scheme, classroom, ...book }) => {
       const syllabus = scheme.sourcePublishedSyllabusStructure;
@@ -2095,6 +2326,7 @@ export async function getTeacherQualityReports(
             .join(" · "),
           outcomes: outcomeResult.outcomes.map((o) => ({
             code: o.displayLabel,
+            sourceCode: o.code,
             title: o.title,
             attainmentIndex: o.attainmentIndex,
             attained: o.attained,

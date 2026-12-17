@@ -249,6 +249,8 @@ export async function buildQualityReportDocx(
             outcome.computedAttainmentIndex ?? outcome.attainmentIndex,
           survey: outcome.surveyNormalized,
           scores: outcome.studentScores ?? [],
+          previous: source.history?.values.find((v) => v.code === outcome.code)
+            ?.average,
           threshold: outcome.threshold,
         })),
         figures: Object.entries(figureTypes).map(([index, type]) => ({

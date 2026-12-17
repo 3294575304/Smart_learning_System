@@ -25,6 +25,7 @@ import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeh
 import { FileDropzone } from "@/components/ui/file-dropzone";
 import Link from "next/link";
 import { withTeacherReturnOrigin } from "@/lib/teacher-return-origin";
+import { ReportHistoryStep } from "./report-history-step";
 import { ReportStatusField } from "./report-status-field";
 import {
   buildClassroomReportOverviews,
@@ -33,7 +34,6 @@ import {
 } from "./classroom-scope-helpers";
 import {
   ClassroomOverviewTable,
-  ClassroomReadinessStrip,
   ClassroomScopeBar,
 } from "./classroom-scope-bar";
 
@@ -88,6 +88,7 @@ export interface ReportItem {
 }
 
 interface Workspace {
+  historyOptions?: Array<{ id: string; label: string }>;
   currentSchemeId: string | null;
   surveys: Array<{ id: string; title: string; classroomId: string }>;
   classrooms: Array<{ id: string; name: string }>;
@@ -135,7 +136,9 @@ export function QualityReportWorkspace({
   backLink,
   ...props
 }: Omit<ReportContentProps, "reviewActions"> & { backLink: React.ReactNode }) {
-  const [reviewActions, setReviewActions] = useState<HTMLDivElement | null>(null);
+  const [reviewActions, setReviewActions] = useState<HTMLDivElement | null>(
+    null,
+  );
   return (
     <>
       <PageHeader
@@ -516,6 +519,9 @@ function ReportContent({
       )
         throw new Error("请先确认模板字段对应关系");
       const values = new FormData(form);
+      const history = values.get("historySelection");
+      if (history === "pending")
+        throw new Error("请等历史报告读取成功，或选择跳过对比。");
       if (surveyMode === "UPLOAD" && !surveyFile)
         throw new Error("请上传问卷汇总文件。");
       if (surveyMode === "PLATFORM" && !values.get("surveyId"))
@@ -567,6 +573,7 @@ function ReportContent({
           ].map((name) => [name, values.get(name)]),
         ),
         surveySelection,
+        ...(history ? { historySelection: JSON.parse(String(history)) } : {}),
         regenerate: forceRegenerate,
       };
       const body = new FormData();
@@ -1064,14 +1071,6 @@ function ReportContent({
               />
             </div>
 
-            {/* 单班就绪条 */}
-            {activeOverview ? (
-              <ClassroomReadinessStrip
-                overview={activeOverview}
-                publishedSyllabusVersion={reportSyllabusVersion}
-              />
-            ) : null}
-
             <div
               className="inline-flex w-fit max-w-full flex-wrap gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1"
               role="tablist"
@@ -1351,8 +1350,8 @@ function ReportContent({
                         </div>
 
                         {showAnomalies &&
-                        (boundGradebook.gradeSummary?.anomalyStudents
-                          ?.length ?? 0) > 0 ? (
+                        (boundGradebook.gradeSummary?.anomalyStudents?.length ??
+                          0) > 0 ? (
                           <div className="space-y-2.5 rounded-lg border border-amber-200 bg-amber-50/40 p-3.5 text-xs">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <span className="font-semibold text-amber-950">
@@ -1964,6 +1963,12 @@ function ReportContent({
                           </>
                         )}
                       </section>
+                      <ReportHistoryStep
+                        courseId={courseId}
+                        key={gradebookId}
+                        options={workspace.historyOptions ?? []}
+                        outcomes={boundGradebook?.gradeSummary?.outcomes ?? []}
+                      />
                     </section>
                     <div className="min-w-0 space-y-3 rounded-xl border border-slate-200 bg-white p-4">
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
@@ -2061,7 +2066,9 @@ function ReportContent({
                         <ReviewEditor
                           courseId={courseId}
                           report={pendingReport}
-                          reviewActions={activeTab === "create" ? reviewActions : null}
+                          reviewActions={
+                            activeTab === "create" ? reviewActions : null
+                          }
                           onExit={async () => {
                             setPendingGenerationId(null);
                             setReviewingReportId(null);
@@ -2111,10 +2118,7 @@ function ReportContent({
                       );
                     }
                     return (
-                      <section
-                        aria-live="polite"
-                        className="space-y-4"
-                      >
+                      <section aria-live="polite" className="space-y-4">
                         <AiTaskProgressCard
                           title={`${activeOverview?.classroomName ?? "教学质量报告"} · 完成后将自动进入全文审核`}
                           progress={Math.max(
@@ -2285,7 +2289,8 @@ function ReportContent({
                   href={withTeacherReturnOrigin(
                     `/teacher/courses/${courseId}/gradebook/${boundGradebook.id}?classroomId=${encodeURIComponent(activeOverview.classroomId)}${
                       (boundGradebook.gradeSummary?.anomalyStudents?.length ??
-                        0) > 0 || (boundGradebook.gradeSummary?.missing ?? 0) > 0
+                        0) > 0 ||
+                      (boundGradebook.gradeSummary?.missing ?? 0) > 0
                         ? "&abnormalOnly=1"
                         : ""
                     }`,

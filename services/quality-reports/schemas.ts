@@ -23,6 +23,42 @@ export const reportSurveyMappingSchema = z
     message: "问卷有效回答数不能超过应答人数。",
   });
 
+const historicalValues = z
+  .array(
+    z
+      .object({
+        code: z.string().trim().min(1).max(100),
+        average: z.number().min(0).max(1),
+      })
+      .strict(),
+  )
+  .max(100)
+  .refine((rows) => new Set(rows.map((r) => r.code)).size === rows.length);
+const historyNotes = {
+  problem: z.string().trim().max(3000),
+  plan: z.string().trim().max(3000).optional(),
+  result: z.string().trim().max(1000).optional(),
+  action: z.string().trim().max(3000),
+};
+export const historyReportIdSchema = z.string().cuid();
+export const historySelectionSchema = z.discriminatedUnion("mode", [
+  z
+    .object({
+      mode: z.literal("PLATFORM"),
+      reportId: historyReportIdSchema,
+      ...historyNotes,
+    })
+    .strict(),
+  z
+    .object({
+      mode: z.literal("UPLOAD"),
+      term: z.string().trim().min(1).max(50),
+      values: historicalValues,
+      ...historyNotes,
+    })
+    .strict(),
+]);
+export type HistorySelection = z.infer<typeof historySelectionSchema>;
 const surveySelection = z
   .discriminatedUnion("mode", [
     z.object({ mode: z.literal("NONE") }).strict(),
@@ -40,6 +76,7 @@ export const qualityReportPlatformInputSchema = z
     sourceType: z.literal(QualityReportSourceType.PLATFORM),
     ...templateSelectionShape,
     surveySelection,
+    historySelection: historySelectionSchema.optional(),
     gradebookId: z.string().cuid(),
     expectedPublicationId: z.string().cuid().nullable().optional(),
     useDraftSnapshot: z.boolean().optional(),
@@ -81,7 +118,7 @@ export function parseConfirmedPlatformRequest(input: unknown) {
         "请返回上一步重新核对台账发布版本。",
       );
     throw new QualityReportOperationError(
-      "报告设置无效，请检查课程信息、问卷和模板设置。",
+      "报告设置无效，请检查课程信息、历史报告、问卷和模板设置。",
     );
   }
   // Confirmation belongs to the request, not the grade snapshot.
@@ -94,6 +131,7 @@ export const qualityReportUploadMetadataSchema = z
     sourceType: z.literal(QualityReportSourceType.UPLOAD),
     ...templateSelectionShape,
     surveySelection,
+    historySelection: historySelectionSchema.optional(),
     classroomId: z.string().cuid().optional(),
     courseNature: z.string().trim().max(50).default(""),
     credits: z.coerce.number().min(0).max(20).default(0),
@@ -167,6 +205,14 @@ export const qualityReportSurveySnapshotSchema = z
   .nullable();
 
 export const qualityReportSourceSnapshotSchema = z.object({
+  history: z
+    .object({
+      reportId: z.string().cuid().optional(),
+      term: z.string(),
+      values: historicalValues,
+      ...historyNotes,
+    })
+    .optional(),
   course: z.object({
     id: z.string().cuid().nullable(),
     name: z.string(),
@@ -251,7 +297,7 @@ export const qualityReportNarrativeSchema = z
       .max(30),
     studentEvaluation: z.string().trim().min(1).max(3000),
     courseSummary: z.string().trim().min(1).max(3000),
-    improvementMeasures: z.string().trim().min(1).max(3000),
+    improvementMeasures: z.string().trim().min(1).max(18000),
   })
   .strict();
 
@@ -297,6 +343,18 @@ export const qualityReportAuditSchema = z
 export type QualityReportAudit = z.infer<typeof qualityReportAuditSchema>;
 
 export interface QualityReportAIInput {
+  comparison?: {
+    previousIssues: string;
+    previousPlan: string;
+    implementation: string;
+    observations: string;
+    outcomes: Array<{
+      displayName: string;
+      previous: number;
+      current: number;
+      change: number;
+    }>;
+  };
   course: { name: string; courseNo: string; term: string };
   statistics: {
     participantCount: number;

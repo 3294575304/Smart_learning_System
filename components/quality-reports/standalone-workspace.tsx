@@ -22,9 +22,11 @@ import { EditorDialog } from "@/components/assignments/editor-dialog";
 import { AutoResizeTextarea } from "@/components/ui/auto-resize-textarea";
 import { AiTaskProgressCard } from "@/components/ui/ai-task-progress-card";
 import { FileDropzone } from "@/components/ui/file-dropzone";
+import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
 import { TemplateFormatHint } from "@/components/ui/template-format-hint";
 import type { TemplateSelection } from "@/services/quality-reports/template-schema";
 import { QualityReportTemplatePicker } from "./quality-report-template-picker";
+import { ReportHistoryStep } from "./report-history-step";
 import { ReviewEditor } from "./review-editor";
 import { type ReportItem } from "./quality-report-workspace";
 
@@ -66,7 +68,7 @@ type Outcome = {
   threshold: number;
   allocations: Record<string, number>;
 };
-type Report = ReportItem & { courseName: string };
+type Report = ReportItem & { courseName: string; historyTerm?: string };
 type SourceRef = { page: number; quote?: string; verified?: boolean };
 type SyllabusResult = {
   fileVersionId: string;
@@ -294,6 +296,7 @@ export function StandaloneQualityReportWorkspace({
     },
   ]);
 
+  const historySelectionRef = useRef<HTMLInputElement>(null);
   const [reports, setReports] = useState<Report[]>([]);
   const [loading, setLoading] = useState(true);
   const [expandedReviewId, setExpandedReviewId] = useState<string | null>(null);
@@ -844,7 +847,9 @@ export function StandaloneQualityReportWorkspace({
 
       if (summary.missing || !(confirmed || confirmedOverride) || !isPreviewSynced || !summary.scores.length) throw new Error("请重新核对并确认成绩。");
       const submitBody = new FormData();
-      submitBody.set("input", JSON.stringify(input));
+      const history = historySelectionRef.current?.value;
+      if (history === "pending") throw new Error("请等待上一轮报告读取完成，或移除文件后继续。");
+      submitBody.set("input", JSON.stringify(history ? { ...input, historySelection: JSON.parse(history) } : input));
       submitBody.set("grade", gradeFile);
       if (surveyFile) submitBody.set("survey", surveyFile);
       submitBody.set("regenerate", "true");
@@ -1042,8 +1047,8 @@ export function StandaloneQualityReportWorkspace({
           {/* 全宽单栏主内容区 */}
           <div className="min-w-0 space-y-4">
               {/* STEP 1: 上传资料与模板 */}
-              {step === 1 ? (
-                <section className="workspace-panel space-y-5">
+              <section className={step === 1 ? "workspace-panel space-y-5" : "hidden"}>
+                {step === 1 && <>
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
                     <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
                       <span className="inline-flex size-6 items-center justify-center rounded-full bg-sky-700 text-xs font-bold text-white">
@@ -1421,8 +1426,14 @@ export function StandaloneQualityReportWorkspace({
                       ) : null}
                     </div>
                   </details>
-                </section>
-              ) : null}
+                </>}
+                {/* 保持挂载，切换步骤时保留上传结果。 */}
+                <ReportHistoryStep
+                  selectionRef={historySelectionRef}
+                  options={[]}
+                  outcomes={outcomes.map((o) => ({ ...o, code: o.code.trim() }))}
+                />
+              </section>
 
               {/* STEP 2: 核对课程核心信息（仅 4 项必填，8 项选填默认折叠） */}
               {step === 2 ? (
@@ -1527,6 +1538,11 @@ export function StandaloneQualityReportWorkspace({
                         }`}
                         placeholder="例如：计算机2401班"
                         value={courseInfo.classroomName}
+                        onKeyDown={(event) =>
+                          completePlaceholderExampleOnTab(event, (example) =>
+                            setCourseField("classroomName", example),
+                          )
+                        }
                         onChange={(e) =>
                           setCourseField("classroomName", e.target.value)
                         }
@@ -2827,6 +2843,10 @@ export function StandaloneQualityReportWorkspace({
                   }
                   onClick={() => {
                     if (step === 1) {
+                      if (historySelectionRef.current?.value === "pending") {
+                        setError("请等待上一轮报告读取完成，或移除文件后继续。");
+                        return;
+                      }
                       setShowStep2Errors(false);
                       setStep(2);
                       return;

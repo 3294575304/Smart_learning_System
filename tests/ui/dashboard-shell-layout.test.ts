@@ -1,3 +1,4 @@
+import { teacherTerm } from "../../components/dashboard/teacher-term-clock";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -36,9 +37,32 @@ test("DashboardShell 采用全宽通栏顶栏解耦校名并提供桌面端可�
   assert.match(shellSrc, /transition-\[padding-left\]/);
   assert.match(shellSrc, /max-w-\[1440px\]/);
 
+  assert.match(shellSrc, /stableLayout=\{teacher\}/u);
+  assert.match(shellSrc, /teacher-clock w-\[203px\]/u);
+  assert.match(workspaceCss, /grid-template-columns: 56px 1fr/u);
+  assert.doesNotMatch(
+    shellSrc,
+    /teacher && !sidebarCollapsed && <TeacherTermClock/u,
+  );
+
   // 4. 学生考试专注模式与折叠态样式兼容
   assert.match(shellSrc, /data-exam-navigation=""/);
   assert.match(shellSrc, /data-exam-content=""/);
   assert.match(workspaceCss, /\[data-sidebar-collapsed="true"\] aside nav a/);
   assert.match(globalsCss, /padding-left:\s*0\s*!important/);
+});
+
+test("教师侧栏学期按北京时间跨月切换", () => {
+  assert.equal(
+    teacherTerm(new Date("2026-08-31T16:00:00Z")),
+    "2026–2027 学年 · 第一学期",
+  );
+  assert.equal(
+    teacherTerm(new Date("2027-01-31T15:59:59Z")),
+    "2026–2027 学年 · 第一学期",
+  );
+  assert.equal(
+    teacherTerm(new Date("2027-01-31T16:00:00Z")),
+    "2026–2027 学年 · 第二学期",
+  );
 });

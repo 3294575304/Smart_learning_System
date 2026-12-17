@@ -4,7 +4,7 @@ export const DEFAULT_REPORT_TEMPLATE_NAME = "系统默认 · 2024 版";
 export const QUALITY_REPORT_TEMPLATE_CHECKSUM =
   "8f2ea85760498007433a79383b9197ab2217a3b9efb77945de2d90af0c7b8541";
 export const QUALITY_REPORT_RULE_VERSION = "quality-report-v12";
-export const QUALITY_REPORT_PROMPT_VERSION = "quality-report-analysis-v11";
+export const QUALITY_REPORT_PROMPT_VERSION = "quality-report-analysis-v15";
 export const QUALITY_REPORT_JOB_TYPE = "QUALITY_REPORT_GENERATION";
 export const QUALITY_REPORT_MAX_SOURCE_BYTES = 10 * 1024 * 1024;
 export const QUALITY_REPORT_MAX_ROWS = 2000;

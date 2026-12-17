@@ -1,6 +1,6 @@
 import { reviewStats } from "./review-stats";
 import { weightedTotal } from "./grade-summary";
-import { reportSurveyMappingSchema } from "./schemas";
+import { historySelectionSchema, reportSurveyMappingSchema } from "./schemas";
 import "server-only";
 
 import { createHash } from "node:crypto";
@@ -22,7 +22,7 @@ import {
 } from "./constants";
 import { calculateUploadedOutcomeAttainment } from "./outcome-calculation";
 import { calculateQualityReportStatistics } from "./calculation";
-import { queueReport, type ReportUploadFile } from "./service";
+import { freezeHistory, queueReport, type ReportUploadFile } from "./service";
 import { resolveReportTemplate } from "./template-service";
 import { qualityReportSourceSnapshotSchema } from "./schemas";
 import { templateSelectionShape } from "./template-schema";
@@ -42,6 +42,7 @@ const component = z
   .strict();
 export const standaloneInputSchema = z
   .object({
+    historySelection: historySelectionSchema.optional(),
     courseName: z
       .string()
       .trim()
@@ -832,7 +833,9 @@ export async function queueStandaloneQualityReport(
     gradeFile,
     surveyFile,
   );
-  return queueReport(teacherId, null, source, context, upload, 0, regenerate);
+  const history = standaloneInputSchema.parse(input).historySelection;
+  const frozen = await freezeHistory(teacherId, source, history, true);
+  return queueReport(teacherId, null, frozen, context, upload, 0, regenerate);
 }
 
 export async function listStandaloneQualityReports(teacherId: string) {
@@ -866,6 +869,7 @@ export async function listStandaloneQualityReports(teacherId: string) {
     return {
       ...report,
       reviewStats: reviewStats(statisticsSnapshotJson),
+      historyTerm: source.success ? source.data.course.term : "",
       classroom: null,
       courseName: source.success ? source.data.course.name : "独立报告",
       templateName: source.success
