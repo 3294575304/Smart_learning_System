@@ -11,6 +11,7 @@ export interface AuditRequestContext {
 }
 
 export interface AuditUserSnapshot {
+  schoolId?: string;
   displayName: string | null;
   email: string | null;
   studentNo?: string | null;

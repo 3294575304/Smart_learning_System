@@ -37,6 +37,7 @@ export function RegisterForm({ schools }: { schools: SchoolOption[] }) {
   const [serverError, setServerError] = useState<string | null>(null);
   const {
     register,
+    setValue,
     handleSubmit,
     setError,
     formState: { errors },
@@ -89,6 +90,9 @@ export function RegisterForm({ schools }: { schools: SchoolOption[] }) {
         label="学校"
         options={schools}
         registration={register("schoolId")}
+        onSelectSchool={(value) =>
+          setValue("schoolId", value, { shouldValidate: !!errors.schoolId })
+        }
       />
       <AuthField
         className={styles.field}
@@ -146,14 +150,6 @@ export function RegisterForm({ schools }: { schools: SchoolOption[] }) {
       <p className={`${styles.registerHint} ${styles.fullWidth}`}>
         密码至少 8 位，需包含大写字母、小写字母和数字。
       </p>
-      {schools.length === 0 ? (
-        <p
-          className={`${styles.registerHint} ${styles.fullWidth}`}
-          role="status"
-        >
-          当前没有可选学校，请联系管理员完成学校绑定。
-        </p>
-      ) : null}
       {serverError ? (
         <p
           className={`${styles.fullWidth} bg-destructive/10 text-destructive rounded-md p-3 text-sm`}
@@ -164,7 +160,7 @@ export function RegisterForm({ schools }: { schools: SchoolOption[] }) {
       ) : null}
       <button
         className={`${styles.submit} ${styles.fullWidth}`}
-        disabled={isPending || schools.length === 0}
+        disabled={isPending}
         type="submit"
       >
         {isPending ? "正在注册…" : "注册学生账号"}

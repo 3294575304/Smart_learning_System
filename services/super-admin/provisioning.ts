@@ -1,6 +1,6 @@
 import "server-only";
 
-import { createHash } from "node:crypto";
+import { schoolKey } from "@/services/schools/key";
 import { AuditAction, Prisma, Role, UserStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import {
@@ -163,7 +163,7 @@ export async function createPartnerSchool(
       });
       if (existing)
         throw new ProvisioningError("该学校已存在，请直接为其创建管理员");
-      const key = `school_${createHash("sha256").update(data.name.toLocaleLowerCase("zh-CN")).digest("hex")}`;
+      const key = schoolKey(data.name);
       const school = await tx.school.create({
         data: { key, name: data.name, provinceCode: data.provinceCode },
         select: { id: true, name: true, provinceCode: true },
