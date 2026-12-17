@@ -106,8 +106,18 @@ if (-not $SkipBuild) {
     # NativeCommandError. Relax the preference and check $LASTEXITCODE.
     $ErrorActionPreference = "Continue"
     if (-not $Dev) {
-      & $npmExecutable run build 2>&1 | ForEach-Object { Write-Output ([string]$_) }
-      $nextBuildExitCode = $LASTEXITCODE
+      # Next's webpack child process inherits NODE_OPTIONS from npm.
+      $previousNodeOptions = $env:NODE_OPTIONS
+      try {
+        if ($previousNodeOptions -notmatch '--max[-_]old[-_]space[-_]size(?:[-_]percentage)?(?:=|\s)') {
+          $env:NODE_OPTIONS = "$previousNodeOptions --max-old-space-size=8192".Trim()
+          Write-Output "Next.js build heap limit: 8192 MiB"
+        }
+        & $npmExecutable run build 2>&1 | ForEach-Object { Write-Output ([string]$_) }
+        $nextBuildExitCode = $LASTEXITCODE
+      } finally {
+        $env:NODE_OPTIONS = $previousNodeOptions
+      }
       if ($nextBuildExitCode -ne 0) {
         throw "Next.js production build failed (exit code $nextBuildExitCode)"
       }

@@ -36,3 +36,35 @@ for (const file of ["deploy/windows-local/install-local-deployment.ps1"]) {
     },
   );
 }
+test(
+  "Windows production build scopes heap defaults and preserves overrides",
+  { skip: process.platform !== "win32" },
+  () => {
+    const path = fileURLToPath(
+      new URL(
+        "../../deploy/windows-local/install-local-deployment.ps1",
+        import.meta.url,
+      ),
+    ).replace(/'/gu, "''");
+    const command = `
+      $ErrorActionPreference='Stop'
+      $source=Get-Content -Raw -LiteralPath '${path}'
+      $start=$source.IndexOf('$previousNodeOptions =')
+      $build=[scriptblock]::Create($source.Substring($start,$source.IndexOf('if ($nextBuildExitCode')-$start))
+      $npmExecutable={ Write-Output $env:NODE_OPTIONS; $global:LASTEXITCODE=1 }
+      foreach ($original in @('--trace-warnings','--max-old-space-size=6144','--max_old_space_size=4096')) {
+        $env:NODE_OPTIONS=$original
+        $output=& $build
+        $expected=$original
+        if($original -eq '--trace-warnings'){ $expected+=' --max-old-space-size=8192' }
+        if(@($output)[-1] -ne $expected -or $env:NODE_OPTIONS -ne $original){throw 'Heap options mismatch'}
+      }
+    `;
+    const result = spawnSync(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-Command", command],
+      { encoding: "utf8", timeout: 15000 },
+    );
+    assert.equal(result.status, 0, result.stderr);
+  },
+);
