@@ -49,6 +49,7 @@ interface WriteUserAuditInput {
 
 function jsonSnapshot(snapshot: AuditUserSnapshot): Prisma.InputJsonObject {
   return {
+    ...(snapshot.schoolId ? { schoolId: snapshot.schoolId } : {}),
     displayName: snapshot.displayName,
     email: snapshot.email,
     role: snapshot.role,

@@ -45,7 +45,7 @@ export interface AdminSchoolBindingView {
 export async function getAvailableSchools(): Promise<SchoolOption[]> {
   return prisma.school.findMany({
     orderBy: [{ name: "asc" }, { createdAt: "asc" }],
-    select: { id: true, name: true },
+    select: { id: true, name: true, provinceCode: true },
   });
 }
 
