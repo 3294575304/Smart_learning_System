@@ -59,7 +59,11 @@ export default async function QuestionsPage({
         key !== "view" &&
         key !== "archived",
     );
-  const questions = await listTeacherQuestions(teacher.id, query);
+  const questions = await listTeacherQuestions(
+    teacher.id,
+    query,
+    !showQuestionList,
+  );
   if (!showQuestionList) {
     return (
       <section className="w-full min-w-0 space-y-5">

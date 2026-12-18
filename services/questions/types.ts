@@ -74,6 +74,11 @@ export interface QuestionListResult {
   items: QuestionListItem[];
   pagination: QuestionPagination;
   typeCounts?: Partial<Record<QuestionType, number>>;
+  objectiveCourses?: Array<{
+    id: string;
+    label: string;
+    objectives: Array<{ code: string; title: string; count: number }>;
+  }>;
   originCounts?: Partial<Record<QuestionOrigin, number>>;
 }
 

@@ -34,8 +34,30 @@
   [data-shell-role="TEACHER"] #desktop-sidebar-nav nav a {
     padding-inline: 10px;
   }
+  /* 仅调整桌面主目录，折叠时保留图标位置，底部设置区不参与分组。 */
+  [data-shell-role="TEACHER"] #desktop-sidebar-nav > div > nav {
+    --group-space: clamp(8px, 1.65vh, 18px);
+    padding-top: clamp(18px, 3vh, 32px);
+  }
+  [data-shell-role="TEACHER"] #desktop-sidebar-nav > div > nav > div {
+    margin-block: 0;
+  }
+  [data-shell-role="TEACHER"] #desktop-sidebar-nav > div > nav > div + div {
+    margin-top: var(--group-space);
+    padding-top: var(--group-space);
+    border-top: 1px solid #e2e8f0;
+  }
   [data-shell-role="TEACHER"] #desktop-sidebar-nav .workspace-nav-group {
+    margin-bottom: clamp(9px, 1.6vh, 16px);
     white-space: nowrap;
+  }
+  [data-shell-role="TEACHER"]
+    #desktop-sidebar-nav
+    > div
+    > nav
+    > div:first-child
+    .workspace-nav-group {
+    margin-bottom: clamp(12px, 2.4vh, 24px);
   }
   [data-shell-role="TEACHER"]
     :is(

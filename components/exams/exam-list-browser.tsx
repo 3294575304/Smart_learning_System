@@ -1,4 +1,9 @@
 "use client";
+import {
+  CategoryBack,
+  TeachingCategoryCards,
+} from "@/components/dashboard/teaching-category-cards";
+import { examTypeLabel } from "@/services/exams/exam-types";
 
 import { useEffect, useState, type ReactNode } from "react";
 import {
@@ -18,14 +23,15 @@ import { AnimatedNumber } from "@/components/ui/animated-number";
 import Link from "next/link";
 import {
   ArrowRight,
-  BookOpenCheck,
-  CalendarClock,
   CheckCircle2,
+  CalendarDays,
+  Timer,
+  GraduationCap,
+  FolderOpen,
   ClipboardList,
   Plus,
   SearchX,
   Upload,
-  Users,
 } from "lucide-react";
 import { CancelExamButton } from "@/components/exams/cancel-button";
 import {
@@ -61,16 +67,6 @@ const EXAM_STATUS_TONES: Record<
   IN_PROGRESS: "success",
   ENDED: "neutral",
   CANCELLED: "danger",
-};
-
-const EXAM_STATUS_ACCENTS: Record<
-  "UPCOMING" | "IN_PROGRESS" | "ENDED" | "CANCELLED",
-  string
-> = {
-  UPCOMING: "bg-sky-600/80",
-  IN_PROGRESS: "bg-emerald-500/80",
-  ENDED: "bg-slate-300",
-  CANCELLED: "bg-rose-500/80",
 };
 
 export function ExamListBrowser({
@@ -118,7 +114,8 @@ export function ExamListBrowser({
     setScope(parsed.data);
     setPageValue(url.searchParams.get("page") ?? "");
     setNow(Date.now());
-    window.history.replaceState(null, "", url.pathname + url.search);
+    if (overview) window.history.pushState(null, "", url.pathname + url.search);
+    else window.history.replaceState(null, "", url.pathname + url.search);
   }
 
   const exams = filterExamItems(allExams, scope, now);
@@ -169,6 +166,7 @@ export function ExamListBrowser({
   const selectedCourseHasClassrooms = selectedCourse
     ? selectedCourse.classrooms.length > 0
     : true;
+  const overview = !hasFilters && !pageValue;
   const showFilters =
     courses.length > 0 || hasFilters || exams.length > 0 || drafts.length > 0;
 
@@ -256,7 +254,13 @@ export function ExamListBrowser({
           ) : null}
         </div>
       </header>
-      {showFilters ? (
+      {!overview && (
+        <CategoryBack
+          href={resetHref}
+          label={scope.type ? examTypeLabel(scope.type) : "全部考试"}
+        />
+      )}
+      {!overview && showFilters ? (
         <ExamListFilters
           courses={courses.map(({ id, name, term, courseNo }) => ({
             id,
@@ -335,6 +339,80 @@ export function ExamListBrowser({
           (exam) => examListStatus(exam, now) === "ENDED",
         ).length;
 
+        if (overview)
+          return (
+            <TeachingCategoryCards
+              kind="考试"
+              period="实时统计"
+              stats={[
+                ["考试总场次", exams.length],
+                ["即将开考", upcomingCount],
+                ["进行中", ongoingCount],
+                ["已结束", endedCount],
+              ]}
+              links={[
+                {
+                  href: newExamHref,
+                  label: "从题库组卷新建考试",
+                  Icon: ClipboardList,
+                },
+                {
+                  href: importPaperHref,
+                  label: "上传已有试卷自动解析",
+                  Icon: Upload,
+                },
+                {
+                  href: "/teacher/exams/drafts",
+                  label: "试卷草稿箱（" + drafts.length + " 份）",
+                  Icon: FolderOpen,
+                },
+              ]}
+              empty="暂无考试场次，可新建考试或上传试卷。"
+              banner={{
+                title: "发布前核对考试时段与班级名单",
+                description: "请确认试卷满分与及格线，检查开考时间和考试时长。",
+                href: newExamHref,
+                action: "新建考试",
+              }}
+              allHref={
+                resetHref + (returnOriginParams.size ? "&" : "?") + "page=1"
+              }
+              cards={(["REGULAR", "MIDTERM", "FINAL"] as const).map((type) => {
+                const group = exams.filter((item) => item.type === type);
+                const params = new URLSearchParams(returnOriginParams);
+                params.set("type", type);
+                const Icon = {
+                  REGULAR: Timer,
+                  MIDTERM: CalendarDays,
+                  FINAL: GraduationCap,
+                }[type];
+                return {
+                  illustration: (
+                    <g transform="rotate(10 80 65)">
+                      <Icon
+                        x={32}
+                        y={18}
+                        width={100}
+                        height={100}
+                        strokeWidth={1.1}
+                        fill="white"
+                        opacity={0.8}
+                      />
+                    </g>
+                  ),
+                  label: examTypeLabel(type),
+                  href: "/teacher/exams?" + params,
+                  count: group.length,
+                  active: group.filter(
+                    (item) => examListStatus(item, now) === "IN_PROGRESS",
+                  ).length,
+                  secondary: group.filter(
+                    (item) => examListStatus(item, now) === "UPCOMING",
+                  ).length,
+                };
+              })}
+            />
+          );
         return (
           <div className="tt-split-b">
             <section className="tt-split-b-main" aria-labelledby="exam-results">
@@ -396,7 +474,8 @@ export function ExamListBrowser({
                                 </StatusBadge>
                               </div>
                               <p className="text-xs text-slate-500">
-                                {exam.course.name} · {classroomNames}
+                                {exam.course.name} ·{" "}
+                                <span>{classroomNames}</span>
                               </p>
                             </div>
                             <div className="flex flex-wrap items-center gap-2">

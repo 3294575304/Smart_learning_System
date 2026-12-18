@@ -41,6 +41,7 @@ type FilterName =
   | "keyword"
   | "courseId"
   | "type"
+  | "origin"
   | "status"
   | "courseConceptId"
   | "objectiveCode"
@@ -57,6 +58,7 @@ export function getQuestionFilterHref(
     params.set("pageSize", String(query.pageSize));
     if (keyword.trim()) params.set("keyword", keyword.trim());
     if (query.type) params.set("type", query.type);
+    if (query.origin) params.set("origin", query.origin);
     if (query.status) params.set("status", query.status);
     if (query.defaultObjectiveKind)
       params.set("defaultObjectiveKind", query.defaultObjectiveKind);
@@ -116,6 +118,7 @@ export function QuestionFilters({
     setNavigating(false);
   }, [
     searchKey,
+    query.origin,
     query.keyword,
     query.type,
     query.courseId,
@@ -125,6 +128,7 @@ export function QuestionFilters({
     query.defaultObjectiveKind,
   ]);
   const advancedFilterCount = [
+    query.origin,
     query.status,
     query.courseConceptId,
     query.defaultObjectiveKind,
@@ -380,7 +384,22 @@ export function QuestionFilters({
           </div>
         </div>
         <div hidden={!advancedOpen} id={advancedId} className="tt-fbar-extra">
-          <div className="grid max-w-4xl gap-3 sm:grid-cols-3">
+          <div className="grid max-w-5xl gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <label className="space-y-1">
+              <span className="text-xs font-medium text-slate-600">
+                题目来源
+              </span>
+              <select
+                aria-label="题目来源"
+                className="w-full rounded-md border px-3 py-2"
+                value={optimistic.origin ?? query.origin ?? ""}
+                onChange={(event) => update("origin", event.target.value)}
+              >
+                <option value="">全部来源</option>
+                <option value="AI">AI 生成与辅助</option>
+                <option value="MANUAL">非 AI 生成</option>
+              </select>
+            </label>
             <label className="space-y-1">
               <span className="text-xs font-medium text-slate-600">
                 题目状态
