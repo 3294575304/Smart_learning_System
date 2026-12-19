@@ -161,7 +161,11 @@ export async function buildQualityReportDocx(
           : "本班暂无已关闭问卷，本次未纳入问卷数据"
         : source.survey.isSuppressed
           ? "样本不足，问卷细分结果受保护"
-          : `参与 ${source.survey.responseCount} 人；响应率 ${percent(source.survey.responseRate)}；${source.survey.themeNarrative}`,
+          : source.survey.responseRate === null
+            ? source.survey.outcomes
+                .map((item) => item.code + " 问卷达成度 " + item.attainment)
+                .join("；")
+            : `参与 ${source.survey.responseCount} 人；响应率 ${percent(source.survey.responseRate)}；${source.survey.themeNarrative}`,
     };
     // 结构化表格与逐目标分析单独传：模板版式差异（竖排/横排、单行/成对行）
     // 由 custom-template.py 按表头与合并结构自行判断。

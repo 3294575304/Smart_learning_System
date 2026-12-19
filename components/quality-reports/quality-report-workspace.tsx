@@ -1,4 +1,10 @@
 "use client";
+import { SurveyAttainmentFields } from "./survey-attainment-fields";
+import {
+  manualSurveySchema,
+  type SurveyTarget,
+} from "@/services/quality-reports/manual-survey";
+
 import { PageHeader } from "@/components/dashboard/page-header";
 import { ReportFlow } from "./report-flow";
 import type {
@@ -38,6 +44,7 @@ import {
 } from "./classroom-scope-bar";
 
 interface GradebookOption {
+  surveyTargets: SurveyTarget[];
   id: string;
   classroom: { id: string; name: string };
   scheme: { versionNumber: number; publishedSyllabusVersion: number | null };
@@ -465,13 +472,14 @@ function ReportContent({
       );
     }
   }
-  const [surveyMode, setSurveyMode] = useState<"NONE" | "PLATFORM" | "UPLOAD">(
-    "NONE",
-  );
+  const [surveyMode, setSurveyMode] = useState<
+    "NONE" | "PLATFORM" | "UPLOAD" | "MANUAL"
+  >("NONE");
   const [surveyFile, setSurveyFile] = useState<File | null>(null);
   const [surveyHeaders, setSurveyHeaders] = useState<string[]>([]);
   const [surveyBusy, setSurveyBusy] = useState(false);
   const [surveyError, setSurveyError] = useState("");
+  const surveyTargets = boundGradebook?.surveyTargets ?? [];
   const surveyClassroomId = activeOverview?.classroomId;
   const surveyOptions =
     workspace?.surveys.filter(
@@ -535,8 +543,28 @@ function ReportContent({
           selected.currentPublication &&
           item.gradebookPublicationId === selected.currentPublication.id,
       );
-      const surveySelection =
-        surveyMode === "UPLOAD"
+      const manual =
+        surveyMode === "MANUAL"
+          ? manualSurveySchema.safeParse({
+              outcomes: surveyTargets.map(({ code }, index) => ({
+                code,
+                attainment: Number(
+                  values.get("surveyAttainment" + index) || NaN,
+                ),
+              })),
+            })
+          : null;
+      if (manual && !manual.success)
+        throw new Error(
+          !surveyTargets.length
+            ? "未找到课程目标，请先检查台账绑定的大纲。"
+            : manual.error.issues[0]?.code === "custom"
+              ? manual.error.issues[0].message
+              : "请为每个课程目标填写 0 到 1 之间的问卷达成度。",
+        );
+      const surveySelection = manual?.success
+        ? { mode: "MANUAL", data: manual.data }
+        : surveyMode === "UPLOAD"
           ? {
               mode: surveyMode,
               mapping: {
@@ -1808,6 +1836,7 @@ function ReportContent({
                               [
                                 ["NONE", "跳过问卷"],
                                 ["PLATFORM", "平台问卷"],
+                                ["MANUAL", "按课程目标填写"],
                                 ["UPLOAD", "上传问卷结果"],
                               ] as const
                             ).map(([mode, label]) => (
@@ -1827,6 +1856,12 @@ function ReportContent({
                             ))}
                           </div>
                         </div>
+                        {surveyMode === "MANUAL" && (
+                          <SurveyAttainmentFields
+                            key={gradebookId}
+                            surveyTargets={surveyTargets}
+                          />
+                        )}
                         {surveyMode === "PLATFORM" && (
                           <label className="block space-y-1 text-sm">
                             已结束且有汇总的平台问卷

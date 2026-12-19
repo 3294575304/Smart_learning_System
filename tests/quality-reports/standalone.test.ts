@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  prepareStandaloneQualityReport,
   previewStandaloneQualityReport,
   previewStandaloneWorkbook,
   standaloneInputSchema,
@@ -32,6 +33,49 @@ const valid = {
     meanColumn: "均值",
   },
 };
+
+test("一键生成按目标直接采用问卷达成度，试算和生成快照一致", async () => {
+  const grade = new File(["学号,考试成绩\n001,80\n"], "grades.csv", {
+    type: "text/csv",
+  });
+  const input = {
+    ...valid,
+    grade: { ...valid.grade, studentNoColumn: "学号" },
+    survey: undefined,
+    manualSurvey: { outcomes: [{ code: "1", attainment: 0.85 }] },
+  };
+  const preview = await previewStandaloneQualityReport("test", input, grade, null);
+  assert.equal(preview.outcomes[0]?.surveyNormalized, 0.85);
+  assert.equal(preview.survey?.responseCount, null);
+  const { source } = await prepareStandaloneQualityReport("test", input, grade, null);
+  assert.deepEqual(source.survey?.outcomes[0], {
+    code: "1",
+    title: "目标 1",
+    attainment: 0.85,
+    count: null,
+    mean: null,
+  });
+  const skipped = await previewStandaloneQualityReport(
+    "test",
+    { ...input, manualSurvey: undefined },
+    grade,
+    null,
+  );
+  assert.equal(skipped.survey, null);
+  assert.equal(skipped.outcomes[0]?.attainmentIndex, preview.outcomes[0]?.attainmentIndex);
+  assert.equal(standaloneInputSchema.safeParse({ ...input, survey: valid.survey }).success, false);
+  await assert.rejects(
+    () => prepareStandaloneQualityReport("test", input, grade, grade),
+    /问卷汇总文件/u,
+  );
+  await assert.rejects(
+    () => previewStandaloneQualityReport("test", {
+      ...input,
+      manualSurvey: { outcomes: [{ code: "2", attainment: 0.85 }] },
+    }, grade, null),
+    /目标编码/u,
+  );
+});
 
 test("独立报告要求总评权重和目标分配各为 100%", () => {
   assert.equal(standaloneInputSchema.safeParse(valid).success, true);

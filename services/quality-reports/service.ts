@@ -6,6 +6,7 @@ import {
   teachingNotes,
 } from "./history";
 import type { HistorySelection } from "./schemas";
+import { manualSurveySnapshot } from "./manual-survey";
 import { withClassroomVersions } from "./classroom-versions";
 import { reviewStats } from "./review-stats";
 import type { z } from "zod";
@@ -1319,6 +1320,11 @@ async function applyReportSurveySelection(
   if (selection?.mode !== "UPLOAD" && file)
     throw new QualityReportOperationError("请选择上传问卷结果。", 400);
   if (!selection) return source;
+  if (selection.mode === "MANUAL")
+    return {
+      ...source,
+      survey: manualSurveySnapshot(selection.data, source.outcomes),
+    };
   if (selection.mode === "NONE") return { ...source, survey: null };
   if (selection.mode === "UPLOAD") {
     const { readUploadedReportSurvey } = await import("./standalone");
@@ -2310,6 +2316,10 @@ export async function getTeacherQualityReports(
           versionNumber: scheme.versionNumber,
           publishedSyllabusVersion: syllabus?.versionNumber ?? null,
         },
+        surveyTargets: (scheme.outcomes.length
+          ? scheme.outcomes
+          : syllabusOnlyOutcomes(structure)
+        ).map(({ code, title }) => ({ code, title })),
         gradeSummary: {
           total: activeStudentIds.size,
           scores,

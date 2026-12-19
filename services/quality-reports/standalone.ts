@@ -1,3 +1,4 @@
+import { manualSurveySchema, manualSurveySnapshot } from "./manual-survey";
 import { reviewStats } from "./review-stats";
 import { weightedTotal } from "./grade-summary";
 import { historySelectionSchema, reportSurveyMappingSchema } from "./schemas";
@@ -110,6 +111,7 @@ export const standaloneInputSchema = z
       )
       .min(1)
       .max(30),
+    manualSurvey: manualSurveySchema.optional(),
     survey: z
       .object({
         responseCount: z.number().int().nonnegative(),
@@ -173,6 +175,8 @@ export const standaloneInputSchema = z
           message: `成绩项目 ${code} 对各目标的分配比例必须合计 100%。`,
         });
     }
+    if (value.manualSurvey && value.survey)
+      ctx.addIssue({ code: "custom", message: "手填达成度和上传问卷只能选择一种。" });
     if (value.survey && value.survey.responseCount > value.survey.eligibleCount)
       ctx.addIssue({
         code: "custom",
@@ -551,10 +555,11 @@ export async function prepareStandaloneQualityReport(
       totalScore,
     };
   });
-  const reportSurvey =
-    survey && input.survey
-      ? parseStandaloneSurvey(workbook(survey), input.survey, input.outcomes)
-      : null;
+  const reportSurvey = input.manualSurvey
+    ? manualSurveySnapshot(input.manualSurvey, input.outcomes)
+    : survey && input.survey
+        ? parseStandaloneSurvey(workbook(survey), input.survey, input.outcomes)
+        : null;
   const components = input.grade.components.map(
     ({ code: itemCode, name, weight }) => ({ code: itemCode, name, weight }),
   );
@@ -801,6 +806,7 @@ export async function previewStandaloneQualityReport(
       code: item.code,
       title: item.title,
       attainmentIndex: item.attainmentIndex,
+      surveyNormalized: item.surveyNormalized,
       threshold: item.threshold,
       participantCount: item.participantCount,
     })),

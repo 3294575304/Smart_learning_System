@@ -6,6 +6,8 @@ import {
   templateSnapshotSchema,
 } from "./template-schema";
 
+import { manualSurveySchema, surveyAttainmentSchema } from "./manual-survey";
+
 const surveyColumn = z.string().trim().min(1).max(300);
 
 export const reportSurveyMappingSchema = z
@@ -62,6 +64,7 @@ export type HistorySelection = z.infer<typeof historySelectionSchema>;
 const surveySelection = z
   .discriminatedUnion("mode", [
     z.object({ mode: z.literal("NONE") }).strict(),
+    z.object({ mode: z.literal("MANUAL"), data: manualSurveySchema }).strict(),
     z
       .object({ mode: z.literal("PLATFORM"), surveyId: z.string().cuid() })
       .strict(),
@@ -163,45 +166,65 @@ export const reportStudentSchema = z.object({
   totalScore: z.number().min(0).max(100).nullable(),
 });
 
+const scoredSurveySnapshot = z.object({
+  surveyId: z.string().cuid().nullable(),
+  title: z.string(),
+  mode: z.enum(["IDENTIFIED", "ANONYMOUS"]),
+  summaryRevisionId: z.string().cuid().nullable(),
+  summaryRevisionNumber: z.number().int().positive(),
+  responseCount: z.number().int().nonnegative(),
+  eligibleCount: z.number().int().nonnegative(),
+  responseRate: z.number().min(0).max(1),
+  minSampleSize: z.number().int().positive(),
+  isSuppressed: z.boolean(),
+  overallMean: z.number().min(1).max(5).nullable(),
+  outcomes: z.array(
+    z.object({
+      code: z.string(),
+      title: z.string().nullable(),
+      count: z.number().int().nonnegative(),
+      mean: z.number().min(1).max(5),
+    }),
+  ),
+  dimensions: z.array(
+    z.object({
+      code: z.string(),
+      title: z.string().nullable(),
+      count: z.number().int().nonnegative(),
+      mean: z.number().min(1).max(5),
+    }),
+  ),
+  themes: z.array(
+    z.object({
+      key: z.string(),
+      label: z.string(),
+      count: z.number().int().positive(),
+    }),
+  ),
+  themeNarrative: z.string(),
+  ruleVersion: z.string(),
+});
+const attainmentSurveySnapshot = scoredSurveySnapshot.extend({
+  ruleVersion: z.literal("manual-attainment-v1"),
+  responseCount: z.null(),
+  eligibleCount: z.null(),
+  responseRate: z.null(),
+  overallMean: z.null(),
+  isSuppressed: z.literal(false),
+  outcomes: z
+    .array(
+      z.object({
+        code: z.string(),
+        title: z.string(),
+        attainment: surveyAttainmentSchema,
+        mean: z.null(),
+        count: z.null(),
+      }),
+    )
+    .min(1),
+});
 export const qualityReportSurveySnapshotSchema = z
-  .object({
-    surveyId: z.string().cuid().nullable(),
-    title: z.string(),
-    mode: z.enum(["IDENTIFIED", "ANONYMOUS"]),
-    summaryRevisionId: z.string().cuid().nullable(),
-    summaryRevisionNumber: z.number().int().positive(),
-    responseCount: z.number().int().nonnegative(),
-    eligibleCount: z.number().int().nonnegative(),
-    responseRate: z.number().min(0).max(1),
-    minSampleSize: z.number().int().positive(),
-    isSuppressed: z.boolean(),
-    overallMean: z.number().min(1).max(5).nullable(),
-    outcomes: z.array(
-      z.object({
-        code: z.string(),
-        title: z.string().nullable(),
-        count: z.number().int().nonnegative(),
-        mean: z.number().min(1).max(5),
-      }),
-    ),
-    dimensions: z.array(
-      z.object({
-        code: z.string(),
-        title: z.string().nullable(),
-        count: z.number().int().nonnegative(),
-        mean: z.number().min(1).max(5),
-      }),
-    ),
-    themes: z.array(
-      z.object({
-        key: z.string(),
-        label: z.string(),
-        count: z.number().int().positive(),
-      }),
-    ),
-    themeNarrative: z.string(),
-    ruleVersion: z.string(),
-  })
+  .union([scoredSurveySnapshot, attainmentSurveySnapshot])
   .nullable();
 
 export const qualityReportSourceSnapshotSchema = z.object({
