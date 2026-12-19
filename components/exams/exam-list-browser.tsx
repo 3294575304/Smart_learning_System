@@ -635,13 +635,13 @@ export function ExamListBrowser({
               </div>
 
               <div className="tt-side-obsidian">
-                <span className="text-[11px] font-semibold text-violet-300">
+                <span className="tt-side-obsidian-pill">
                   ✦ 考前核查建议
                 </span>
-                <div className="text-[14.5px] leading-snug font-bold text-white">
+                <div className="text-[14.5px] leading-snug font-bold text-slate-900">
                   发布前核对考试时段与班级名单
                 </div>
-                <p className="text-xs leading-relaxed text-slate-300">
+                <p className="text-xs leading-relaxed text-slate-600">
                   确认试卷满分与及格线无误，开考后系统将自动完成客观题判分并汇总成绩分析。
                 </p>
                 <Link

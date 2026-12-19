@@ -114,7 +114,7 @@ export function ParticipationBonusDialog({
           className="mt-2 inline-block text-sm text-sky-700 underline"
           href={`/teacher/courses/${courseId}/gradebook?classroomId=${classroomId}`}
         >
-          查看成绩台账
+          查看形成性评价数据
         </Link>
       )}
     </ConfirmDialog>

@@ -39,6 +39,8 @@ interface WorkspaceGroupItem {
   description: string;
   path: string;
   icon: typeof Users;
+  tag?: string;
+  highlight?: boolean;
 }
 
 interface WorkspaceGroup {
@@ -61,12 +63,6 @@ const LEFT_TAB_GROUPS: WorkspaceGroup[] = [
         icon: Users,
       },
       {
-        title: "成绩台账",
-        description: "成绩录入与目标达成度",
-        path: "gradebook",
-        icon: ClipboardList,
-      },
-      {
         title: "出勤台账",
         description: "签到记录与出勤汇总",
         path: "attendance",
@@ -78,6 +74,12 @@ const LEFT_TAB_GROUPS: WorkspaceGroup[] = [
         path: "profiles",
         icon: Users,
       },
+      {
+        title: "学情分析",
+        description: "班级学习情况、章节掌握度与目标达成分析",
+        path: "analytics",
+        icon: BarChart3,
+      },
     ],
   },
   {
@@ -86,22 +88,26 @@ const LEFT_TAB_GROUPS: WorkspaceGroup[] = [
     classroomScoped: true,
     items: [
       {
-        title: "学情分析",
-        description: "教学进度与结课分析",
-        path: "analytics",
-        icon: BarChart3,
+        title: "形成性评价数据",
+        description: "录入、核对并发布平时与考试成绩及目标达成度",
+        path: "gradebook",
+        icon: ClipboardList,
+        tag: "01 核对评价数据",
       },
       {
         title: "结课问卷",
-        description: "发放问卷与反馈统计",
+        description: "发放结课问卷并汇总学生自评达成反馈",
         path: "surveys",
         icon: MessageSquareText,
+        tag: "02 收集问卷",
       },
       {
         title: "教学质量报告",
-        description: "生成并导出本课程与班级待审查 DOCX 质量报告",
+        description: "基于本班形成性评价数据与问卷，生成并导出正式 DOCX 报告",
         path: "quality-report",
         icon: FileChartColumn,
+        tag: "03 出具报告",
+        highlight: true,
       },
     ],
   },
@@ -111,23 +117,26 @@ const LEFT_TAB_GROUPS: WorkspaceGroup[] = [
     classroomScoped: false,
     items: [
       {
-        title: "题目关联",
-        description: "知识点批量关联确认",
-        path: "question-mapping",
-        icon: ListChecks,
-      },
-      {
         title: "题库管理",
-        description: "维护本课程题库题目",
+        description: "创建、导入或 AI 生成本课程题目",
         path: "/teacher/questions",
         icon: BookOpenCheck,
+        tag: "01 建设题库",
+      },
+      {
+        title: "题目关联",
+        description: "将题目批量关联到章节与知识点",
+        path: "question-mapping",
+        icon: ListChecks,
+        tag: "02 关联知识点",
       },
       {
         id: "course-content-coverage",
         title: "内容覆盖检查",
-        description: "检查知识点绑题、考核方案与评分证据覆盖度",
+        description: "检查知识点绑题、考核方案与评分覆盖度",
         path: "content-coverage",
         icon: PackageOpen,
+        tag: "03 覆盖自检",
       },
     ],
   },
@@ -165,16 +174,16 @@ const TEACHING_ACTIONS_GROUP: WorkspaceGroup = {
       icon: NotebookPen,
     },
     {
-      title: "课程通知",
-      description: "向本班发送课程通知",
-      path: "announcements",
-      icon: Megaphone,
-    },
-    {
       title: "发布考试",
       description: "新建考试并安排班级考试时间",
       path: "/teacher/exams/new",
       icon: FilePenLine,
+    },
+    {
+      title: "课程通知",
+      description: "向本班发送课程通知",
+      path: "announcements",
+      icon: Megaphone,
     },
   ],
 };
@@ -321,7 +330,7 @@ export function CourseWorkspaceNavigation({
         returnOrigin,
       );
     }
-    if (group.title === "评价分析" && path === "analytics") {
+    if (group.title === "教学管理" && path === "analytics") {
       return withTeacherReturnOrigin(
         withClassroomQuery(
           `/teacher/results?courseId=${encodeURIComponent(courseId)}`,
@@ -581,37 +590,89 @@ export function CourseWorkspaceNavigation({
                 aria-labelledby={`course-workspace-tab-${group.title}`}
                 hidden={activeGroup !== group.title}
               >
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div
+                  className={`grid grid-cols-1 gap-3 ${
+                    group.items.length === 3
+                      ? "md:grid-cols-3"
+                      : "sm:grid-cols-2"
+                  }`}
+                >
                   {group.items.map(
-                    ({ id, title, description, path, icon: Icon }, index) => {
-                      const spanFullRow =
-                        group.items.length === 3 && index === 2;
+                    ({
+                      id,
+                      title,
+                      description,
+                      path,
+                      icon: Icon,
+                      tag,
+                      highlight,
+                    }) => {
+                      const isThreeCol = group.items.length === 3;
                       return (
                         <Link
-                          className={`group flex min-w-0 items-center gap-3.5 rounded-[10px] border border-slate-200/90 bg-white px-4 py-3.5 transition-colors hover:border-sky-300 hover:bg-sky-50/35 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 ${
-                            spanFullRow ? "sm:col-span-2" : ""
+                          className={`group flex min-w-0 rounded-[10px] border px-4 py-3.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 ${
+                            isThreeCol
+                              ? "flex-col items-start gap-2.5"
+                              : "items-center gap-3.5"
+                          } ${
+                            highlight
+                              ? "border-sky-200 bg-sky-50/60 hover:border-sky-400 hover:bg-sky-50"
+                              : "border-slate-200/90 bg-white hover:border-sky-300 hover:bg-sky-50/35"
                           }`}
                           href={resolveItemHref(group, path)}
                           id={id}
                           key={path}
                         >
-                          <span
-                            className={`flex size-9 shrink-0 items-center justify-center rounded-[9px] border transition-colors ${ICON_TONE_CLASSES[group.tone]}`}
-                          >
-                            <Icon aria-hidden="true" className="size-4" />
-                          </span>
-                          <div className="min-w-0 flex-1">
-                            <div className="truncate text-sm font-semibold text-slate-900">
-                              {title}
-                            </div>
-                            <p className="text-muted-foreground mt-0.5 truncate text-xs">
-                              {description}
-                            </p>
-                          </div>
-                          <ChevronRight
-                            aria-hidden="true"
-                            className="size-4 shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-sky-700"
-                          />
+                          {isThreeCol ? (
+                            <>
+                              <div className="flex w-full items-center justify-between gap-2">
+                                {tag ? (
+                                  <span className="rounded-full bg-sky-100/80 px-2 py-0.5 text-[11px] font-semibold text-sky-800">
+                                    {tag}
+                                  </span>
+                                ) : (
+                                  <span />
+                                )}
+                                <ChevronRight
+                                  aria-hidden="true"
+                                  className="size-4 shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-sky-700"
+                                />
+                              </div>
+                              <div className="flex items-center gap-2.5">
+                                <span
+                                  className={`flex size-9 shrink-0 items-center justify-center rounded-[9px] border transition-colors ${ICON_TONE_CLASSES[group.tone]}`}
+                                >
+                                  <Icon aria-hidden="true" className="size-4" />
+                                </span>
+                                <div className="text-sm font-semibold text-slate-900">
+                                  {title}
+                                </div>
+                              </div>
+                              <p className="text-muted-foreground text-xs leading-relaxed">
+                                {description}
+                              </p>
+                            </>
+                          ) : (
+                            <>
+                              <span
+                                className={`flex size-9 shrink-0 items-center justify-center rounded-[9px] border transition-colors ${ICON_TONE_CLASSES[group.tone]}`}
+                              >
+                                <Icon aria-hidden="true" className="size-4" />
+                              </span>
+                              <div className="min-w-0 flex-1">
+                                <div className="truncate text-sm font-semibold text-slate-900">
+                                  {title}
+                                </div>
+                                <p className="text-muted-foreground mt-0.5 truncate text-xs">
+                                  {description}
+                                </p>
+                              </div>
+                              <ChevronRight
+                                aria-hidden="true"
+                                className="size-4 shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-sky-700"
+                              />
+                            </>
+                          )}
                         </Link>
                       );
                     },

@@ -104,7 +104,7 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   ASSESSMENT_SCHEME_DRAFT_GENERATED: "生成考核方案草稿",
   ASSESSMENT_SCHEME_REVIEW_SAVED: "保存考核方案审核稿",
   ASSESSMENT_SCHEME_PUBLISHED: "发布考核方案",
-  GRADEBOOK_CREATED: "创建成绩台账",
+  GRADEBOOK_CREATED: "创建形成性评价数据",
   GRADE_ENTRY_CORRECTED: "修正学生成绩",
   PLATFORM_GRADES_SYNCED: "同步平台作业成绩",
   GRADE_IMPORT_PREVIEWED: "预览成绩导入",

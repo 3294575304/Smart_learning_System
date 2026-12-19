@@ -368,7 +368,7 @@ export default async function TeacherClassroomPage({
               </h2>
               <p className="text-xs leading-5 text-slate-600">
                 关联一门启用中的课程后，可开启 Excel/CSV
-                批量导入学生名单、待认领身份管理，并与课程成绩台账、出勤和学情画像自动打通。
+                批量导入学生名单、待认领身份管理，并与课程形成性评价数据、出勤和学情画像自动打通。
               </p>
             </div>
             <ClassroomCourseBindTrigger

@@ -65,7 +65,7 @@ const confirmedPlatformRequest = qualityReportPlatformInputSchema
       context.addIssue({
         code: "custom",
         path: ["expectedPublicationId"],
-        message: "请核对台账发布版本或确认按草稿台账生成。",
+        message: "请核对形成性评价数据发布版本或确认按草稿形成性评价数据生成。",
       });
     }
   });
@@ -75,10 +75,10 @@ export function parseConfirmedPlatformRequest(input: unknown) {
   if (!result.success) {
     const fields = result.error.flatten().fieldErrors;
     if (fields.confirmed)
-      throw new QualityReportOperationError("请先勾选确认已核对本班成绩台账。");
+      throw new QualityReportOperationError("请先勾选确认已核对本班形成性评价数据。");
     if (fields.expectedPublicationId)
       throw new QualityReportOperationError(
-        "请返回上一步重新核对台账发布版本。",
+        "请返回上一步重新核对形成性评价数据发布版本。",
       );
     throw new QualityReportOperationError(
       "报告设置无效，请检查课程信息、问卷和模板设置。",

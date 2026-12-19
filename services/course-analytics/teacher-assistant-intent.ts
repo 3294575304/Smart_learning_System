@@ -1,7 +1,7 @@
 import type { AssistantTopic } from "./teacher-assistant-catalog";
 
 const topicPatterns: ReadonlyArray<readonly [AssistantTopic, RegExp]> = [
-  ["GRADEBOOK", /成绩台账|台账|成绩工作簿|(?:导入|同步|导出).{0,5}成绩/u],
+  ["GRADEBOOK", /形成性评价数据|成绩台账|台账|成绩工作簿|(?:导入|同步|导出).{0,5}成绩/u],
   ["QUALITY_REPORT", /教学质量|质量分析|质量报告|分析报告|课程报告|课程总结/u],
   ["ASSIGNMENT_ASSEMBLY", /(?:智能|自动)?组卷|创建作业|新建作业|布置作业/u],
   [

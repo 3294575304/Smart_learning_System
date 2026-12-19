@@ -142,7 +142,7 @@ async function ownedGradebookOrThrow(
       },
     },
   });
-  if (!gradebook) throw new ResourceNotFoundError("成绩台账不存在。");
+  if (!gradebook) throw new ResourceNotFoundError("形成性评价数据不存在。");
   return gradebook;
 }
 
@@ -173,7 +173,7 @@ export async function createTeacherCourseGradebook(
         expectedSchemeId !== course.currentPublishedAssessmentSchemeId
       ) {
         throw new GradebookOperationError(
-          "考核方案已更新，请刷新列表后再建立台账。",
+          "考核方案已更新，请刷新列表后再建立形成性评价数据。",
           409,
           "ASSESSMENT_SCHEME_CHANGED",
         );
@@ -238,7 +238,7 @@ export async function createTeacherCourseGradebook(
         action: AuditAction.GRADEBOOK_CREATED,
         targetType: AuditTargetType.GRADEBOOK,
         targetId: gradebook.id,
-        summary: `创建班级成绩台账：${classroom.name}`,
+        summary: `创建班级形成性评价数据：${classroom.name}`,
         beforeData: null,
         afterData: {
           courseId,
@@ -1059,7 +1059,7 @@ export async function syncTeacherAttendanceGrades(
           !gradeItem.itemWeight.equals(1))
       )
         throw new GradebookOperationError(
-          "考勤汇总已绑定到其他考核项目，请核对原台账；系统不会自动移动历史成绩。",
+          "考勤汇总已绑定到其他考核项目，请核对原形成性评价数据；系统不会自动移动历史成绩。",
           409,
           "ATTENDANCE_GRADE_ITEM_CONFLICT",
         );
@@ -1080,7 +1080,7 @@ export async function syncTeacherAttendanceGrades(
       );
       if (hasIncompatibleItem)
         throw new GradebookOperationError(
-          "当前考核项目含有非平台作业或非等权成绩项，无法与考勤自动汇总；请核对原台账。",
+          "当前考核项目含有非平台作业或非等权成绩项，无法与考勤自动汇总；请核对原形成性评价数据。",
           409,
           "PLATFORM_DATA_COMPONENT_MIXED",
         );
@@ -1262,7 +1262,7 @@ export async function awardClassroomParticipationBonus(
       : null;
     if (!gradebook) {
       throw new GradebookOperationError(
-        "请先在成绩台账为当前班级建立台账。",
+        "请先在形成性评价数据为当前班级建立形成性评价数据。",
         409,
         "GRADEBOOK_REQUIRED",
       );
@@ -2266,7 +2266,7 @@ export async function getTeacherGradebookPageContext(
     },
     select: { classroomId: true, classroom: { select: { courseId: true } } },
   });
-  if (!book) throw new ResourceNotFoundError("成绩台账不存在。");
+  if (!book) throw new ResourceNotFoundError("形成性评价数据不存在。");
   return {
     classroomId: book.classroomId,
     linkedClassroomId:

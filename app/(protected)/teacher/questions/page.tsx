@@ -42,7 +42,14 @@ export default async function QuestionsPage({
     ? parsed.data
     : questionListQuerySchema.parse({});
   const returnOriginParams: Record<string, string> = {};
-  for (const key of ["from", "fromCourseId", "fromClassroomId"] as const) {
+  for (const key of [
+    "from",
+    "fromCourseId",
+    "fromClassroomId",
+    "fromKeyword",
+    "fromStatus",
+    "fromTerm",
+  ] as const) {
     const value = rawParams[key];
     if (typeof value === "string" && value.trim()) {
       returnOriginParams[key] = value;
@@ -56,6 +63,9 @@ export default async function QuestionsPage({
         key !== "from" &&
         key !== "fromCourseId" &&
         key !== "fromClassroomId" &&
+        key !== "fromKeyword" &&
+        key !== "fromStatus" &&
+        key !== "fromTerm" &&
         key !== "view" &&
         key !== "archived",
     );

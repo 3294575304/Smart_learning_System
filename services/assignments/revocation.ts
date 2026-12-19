@@ -76,7 +76,7 @@ export function revokeAssignment(
         info._count.sourceGradeRevisions
       )
         throw new AssignmentOperationError(
-          "已有成绩公布或台账关联，不能撤销作业",
+          "已有成绩公布或形成性评价数据关联，不能撤销作业",
         );
       const now = new Date();
       // 撤销保留记录：作业转入历史分区（status=REVOKED），教师仍可查看并

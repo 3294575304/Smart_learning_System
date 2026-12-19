@@ -109,7 +109,7 @@ async function ownedGradebookOrThrow(teacherId: string, gradebookId: string) {
       },
     },
   });
-  if (!gradebook) throw new ResourceNotFoundError("成绩台账不存在。");
+  if (!gradebook) throw new ResourceNotFoundError("形成性评价数据不存在。");
   return gradebook;
 }
 
@@ -889,7 +889,7 @@ export async function previewTeacherGradeImport(
       fail(
         GradeImportPreviewStatus.COURSE_MISMATCH,
         "COURSE_MISMATCH",
-        "学期、课程号或班级与当前台账不一致",
+        "学期、课程号或班级与当前形成性评价数据不一致",
       );
     } else if (
       !studentNo ||

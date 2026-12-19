@@ -25,7 +25,7 @@ export function assignmentSyncIssue(
   },
 ) {
   if (component.type !== ASSIGNMENT_COMPONENT_TYPES[category])
-    return "作业类别与考核项目不匹配；旧台账关联保留，请先核对分类与原台账。";
+    return "作业类别与考核项目不匹配；旧形成性评价数据关联保留，请先核对分类与原形成性评价数据。";
   if (
     component.sourceType === "PLATFORM_DATA" &&
     !["ASSIGNMENT", "BOTH"].includes(component.platformDataMode ?? "")

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { CourseStatus } from "@prisma/client";
 import React from "react";
+import { resolveTeacherReturnOrigin } from "@/lib/teacher-return-origin";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import {
@@ -9,6 +10,24 @@ import {
   filterTeacherCourses,
 } from "../../components/courses/teacher-course-list";
 import type { TeacherCourseListItem } from "../../services/courses/types";
+
+import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
+
+Object.assign(globalThis, { React });
+
+function renderCourseList(list: React.ReactElement) {
+  const router = {
+    back() {},
+    forward() {},
+    refresh() {},
+    push() {},
+    replace() {},
+    prefetch() {},
+  };
+  return renderToStaticMarkup(
+    React.createElement(AppRouterContext.Provider, { value: router }, list),
+  );
+}
 
 function course(
   overrides: Partial<TeacherCourseListItem> & { id: string },
@@ -165,7 +184,7 @@ test("无匹配时返回空数组，由界面呈现空结果提示", () => {
 });
 
 test("课程列表渲染搜索框、状态与学期筛选以及结果摘要", () => {
-  const markup = renderToStaticMarkup(
+  const markup = renderCourseList(
     React.createElement(TeacherCourseList, { initialCourses: all }),
   );
 
@@ -188,7 +207,7 @@ test("课程列表渲染搜索框、状态与学期筛选以及结果摘要", ()
 });
 
 test("只有启用课程时隐藏状态筛选，并忽略旧草稿筛选链接", () => {
-  const markup = renderToStaticMarkup(
+  const markup = renderCourseList(
     React.createElement(TeacherCourseList, {
       initialCourses: [activePython],
       initialFilters: { keyword: "", status: CourseStatus.DRAFT, term: "" },
@@ -200,7 +219,7 @@ test("只有启用课程时隐藏状态筛选，并忽略旧草稿筛选链接",
 });
 
 test("无课程时不显示筛选工具栏，仍保留创建引导", () => {
-  const markup = renderToStaticMarkup(
+  const markup = renderCourseList(
     React.createElement(TeacherCourseList, { initialCourses: [] }),
   );
 
@@ -209,7 +228,7 @@ test("无课程时不显示筛选工具栏，仍保留创建引导", () => {
 });
 
 test("带筛选参数的链接直接渲染筛选后的结果，便于刷新与分享", () => {
-  const byTerm = renderToStaticMarkup(
+  const byTerm = renderCourseList(
     React.createElement(TeacherCourseList, {
       initialCourses: all,
       initialFilters: { keyword: "", status: "", term: "2025-2026-2" },
@@ -222,7 +241,7 @@ test("带筛选参数的链接直接渲染筛选后的结果，便于刷新与�
   assert.doesNotMatch(byTerm, /找到 1 \/ 3 门课程/u);
   assert.match(byTerm, />重置<\/button>/u);
 
-  const byStatus = renderToStaticMarkup(
+  const byStatus = renderCourseList(
     React.createElement(TeacherCourseList, {
       initialCourses: all,
       initialFilters: {
@@ -238,7 +257,7 @@ test("带筛选参数的链接直接渲染筛选后的结果，便于刷新与�
 });
 
 test("链接里的失效学期与状态条件被忽略，不会出现空列表死局", () => {
-  const markup = renderToStaticMarkup(
+  const markup = renderCourseList(
     React.createElement(TeacherCourseList, {
       initialCourses: all,
       initialFilters: {
@@ -252,4 +271,41 @@ test("链接里的失效学期与状态条件被忽略，不会出现空列表�
   assert.match(markup, /全部<em>3<\/em>/u);
   assert.match(markup, /数据结构/u);
   assert.match(markup, /（进阶）/u);
+});
+
+test("课程卡片的四个快捷入口均返回原筛选列表", () => {
+  const filters = {
+    keyword: "Python",
+    status: "ACTIVE",
+    term: activePython.term,
+  };
+  const markup = renderCourseList(
+    React.createElement(TeacherCourseList, {
+      initialCourses: all,
+      initialFilters: filters,
+    }),
+  );
+  const links = Array.from(
+    markup.matchAll(/href="([^"]+)"/gu),
+    (match) =>
+      new URL(match[1].replaceAll("&amp;", "&"), "https://example.test"),
+  );
+  for (const path of [
+    "/teacher/courses/k1/classrooms",
+    "/teacher/courses/k1/syllabus",
+    "/teacher/questions",
+    "/teacher/courses/k1/quality-report",
+  ]) {
+    const link = links.find((url) => url.pathname === path);
+    assert.ok(link, path);
+    if (path === "/teacher/questions")
+      assert.equal(link.searchParams.get("courseId"), "k1");
+    const origin = resolveTeacherReturnOrigin(
+      Object.fromEntries(link.searchParams),
+    );
+    assert.equal(
+      origin?.href,
+      "/teacher/courses?" + new URLSearchParams(filters),
+    );
+  }
 });

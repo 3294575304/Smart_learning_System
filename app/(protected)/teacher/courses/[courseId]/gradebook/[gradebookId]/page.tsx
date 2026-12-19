@@ -61,7 +61,7 @@ export default async function GradebookPage({
     ? "返回学情分析"
     : returnOrigin
       ? returnOrigin.label.replace(/^返回/u, "")
-      : "课程台账";
+      : "形成性评价数据";
   const fromQualityReport =
     returnOrigin?.type === "course-subpage" &&
     query.fromSubpage === "quality-report";

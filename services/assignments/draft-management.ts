@@ -44,7 +44,7 @@ export function manageAssignmentDraft(
     });
     if (Object.values(related._count).some((count) => count > 0))
       throw new AssignmentOperationError(
-        "作业已有作答、补交或台账记录，无法执行此操作",
+        "作业已有作答、补交或形成性评价记录，无法执行此操作",
         409,
       );
     const now = new Date();

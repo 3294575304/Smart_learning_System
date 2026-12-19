@@ -1688,8 +1688,8 @@ export async function propagatePublishedSyllabusToSameSchoolCourses(
 
 /**
  * 同校教师发布新版正式考核方案后：
- * - 未自定义且无成绩台账的活跃课程自动追加同步新版并通知；
- * - 已自定义权重或已存在成绩台账的活跃课程保护原版本不覆盖，仅发送重要提醒通知。
+ * - 未自定义且无形成性评价数据的活跃课程自动追加同步新版并通知；
+ * - 已自定义权重或已存在形成性评价数据的活跃课程保护原版本不覆盖，仅发送重要提醒通知。
  */
 export async function propagatePublishedAssessmentToSameSchoolCourses(
   input: {

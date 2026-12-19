@@ -279,7 +279,7 @@ export function buildSharedAssetSyncNotification(input: {
   if (input.mode === "CUSTOMIZED_PROTECTED") {
     const reasonText =
       input.protectedReason === "GRADEBOOK_EXISTS"
-        ? "您的课程已建立关联成绩台账"
+        ? "您的课程已建立关联形成性评价数据"
         : "您已自定义了本课程考核方案";
     const summaryTail = input.extraSummary
       ? `（新版构成：${input.extraSummary}）`

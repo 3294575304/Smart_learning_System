@@ -2,7 +2,7 @@ import { Role } from "@prisma/client";
 import Link from "next/link";
 import { Upload } from "lucide-react";
 import { PageHeader } from "@/components/dashboard/page-header";
-import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
+import { ExamCreationBackLink } from "@/components/exams/exam-creation-navigation";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import { getTeacherAssignmentEditorOptions } from "@/services/assignments/service";
 import { ExamForm } from "@/components/exams/exam-form";
@@ -27,9 +27,7 @@ export default async function NewExamLayout({
               <Upload aria-hidden="true" className="size-4" />
               上传试卷
             </Link>
-            <TeacherBackLink href="/teacher/exams">
-              返回考试管理
-            </TeacherBackLink>
+            <ExamCreationBackLink />
           </div>
         }
         description="选择课程与教学班、配置考试时间窗并完成组卷发布。"

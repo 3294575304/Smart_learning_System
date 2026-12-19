@@ -18,14 +18,14 @@ import {
 
 // Only these teaching terms may leave the server. Free text, names and IDs remain local.
 const teachingTerms =
-  /教学质量|质量报告|课程报告|分析报告|成绩台账|工作簿|课程总结|课程评价|达成度|考核|结课|台账|成绩|分析|统计|报告|生成|整理|建立|导出|查看|核对|同步|和|以及|再/gu;
+  /教学质量|质量报告|课程报告|分析报告|形成性评价数据|工作簿|课程总结|课程评价|达成度|考核|结课|形成性评价数据|成绩|分析|统计|报告|生成|整理|建立|导出|查看|核对|同步|和|以及|再/gu;
 
 async function identifyIntent(
   teacherId: string,
   text: string,
 ): Promise<EvaluationIntent | null> {
   if (/不要|不用|取消|删除|清空|撤销|跳过审核/u.test(text)) return null;
-  const gradebook = /台账|成绩工作簿/u.test(text);
+  const gradebook = /形成性评价数据|成绩工作簿/u.test(text);
   const report = /教学质量|质量报告|分析报告|课程报告/u.test(text);
   if (gradebook && report) return "BOTH";
   if (gradebook) return "GRADEBOOK";
@@ -110,7 +110,7 @@ export async function resolveTeacherEvaluationAction(
   if (!intent)
     return {
       status: "MANUAL",
-      message: "可以询问成绩台账、教学质量分析、作业智能组卷或 AI 出题。",
+      message: "可以询问形成性评价数据、教学质量分析、作业智能组卷或 AI 出题。",
     };
 
   if (intent === "QUESTION_GENERATION" && !course.questionCategory.isActive)
@@ -216,7 +216,7 @@ function prepareNavigation(
   if (request.action === "confirm") {
     if (request.revision !== revision)
       throw new RecommendationOperationError(
-        "台账或报告进度已变化，请重新查看下一步。",
+        "形成性评价数据或报告进度已变化，请重新查看下一步。",
         409,
       );
     return { status: "CONFIRMED", href: step.action.href };

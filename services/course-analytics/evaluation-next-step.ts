@@ -23,7 +23,7 @@ export function courseEvaluationNextStep(input: {
   const coursePath = `/teacher/courses/${courseId}`;
   if (!classroom)
     return input.hasClassrooms
-      ? { detail: "请在上方选择班级，查看该班的台账和报告进度。", action: null }
+      ? { detail: "请在上方选择班级，查看该班的形成性评价数据和报告进度。", action: null }
       : null;
 
   const step = (detail: string, label: string, href: string) => ({
@@ -32,29 +32,29 @@ export function courseEvaluationNextStep(input: {
   });
   if (!input.hasPublishedScheme)
     return step(
-      "发布正式考核方案后，即可建立成绩台账。",
+      "发布正式考核方案后，即可建立形成性评价数据。",
       "查看考核方案",
       `${coursePath}/assessment-scheme`,
     );
   if (!gradebook)
     return step(
-      "正式考核方案已发布。建立成绩台账后，可同步已公布的成绩或录入分项成绩。",
-      "建立成绩台账",
+      "正式考核方案已发布。建立形成性评价数据后，可同步已公布的成绩或录入分项成绩。",
+      "建立形成性评价数据",
       `${coursePath}/gradebook`,
     );
   const publication = gradebook.currentPublication;
   if (!publication || input.unpublishedChanges)
     return step(
       publication
-        ? `台账有未发布的成绩修改。核对后可发布新版本，报告仍使用正式成绩 v${publication.versionNumber}。`
-        : "成绩台账尚未发布。请核对分项成绩与特殊状态后发布正式成绩。",
-      "核对成绩台账",
+        ? `形成性评价数据有未发布的成绩修改。核对后可发布新版本，报告仍使用正式成绩 v${publication.versionNumber}。`
+        : "形成性评价数据尚未发布。请核对分项成绩与特殊状态后发布正式成绩。",
+      "核对形成性评价数据",
       `${coursePath}/gradebook/${gradebook.id}`,
     );
   if (input.includeReport === false)
     return step(
-      `正式成绩 v${publication.versionNumber} 已发布，可查看台账或导出成绩工作簿。`,
-      "查看成绩台账",
+      `正式成绩 v${publication.versionNumber} 已发布，可查看形成性评价数据或导出成绩工作簿。`,
+      "查看形成性评价数据",
       `${coursePath}/gradebook/${gradebook.id}`,
     );
 

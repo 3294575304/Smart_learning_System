@@ -204,7 +204,7 @@ export function ClassroomForm({
             </p>
           ) : (
             <p className="mt-1 text-xs leading-5 text-slate-500">
-              关联课程后可直接使用课程批量导入名单、教学进度、成绩台账与学情画像。
+              关联课程后可直接使用课程批量导入名单、教学进度、形成性评价数据与学情画像。
             </p>
           )}
         </div>

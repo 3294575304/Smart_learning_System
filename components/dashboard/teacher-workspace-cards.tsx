@@ -1,32 +1,28 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   BarChart3,
   BookOpenCheck,
+  CalendarCheck,
   CheckCircle2,
   ClipboardList,
   FilePenLine,
-  GitBranch,
   Megaphone,
-  School,
-  Users,
 } from "lucide-react";
 import Link from "next/link";
 import { TeacherAssignmentProgress } from "@/components/dashboard/teacher-assignment-progress";
-import { TeacherCardClassroomFilter } from "@/components/dashboard/teacher-card-classroom-filter";
 import { AnimatedNumber } from "@/components/ui/animated-number";
 import { withTeacherReturnOrigin } from "@/lib/teacher-return-origin";
-import { filterDashboardClassroomItems } from "@/services/dashboard/teacher-dashboard-view";
 import type { TeacherDashboardData } from "@/services/dashboard/teacher-dashboard";
 
 import styles from "./teacher-workspace.module.css";
-
 import { TEACHER_WORKSPACE_DIRTY } from "./teacher-workspace-refresh";
 
 type Workspace = NonNullable<TeacherDashboardData["workspace"]>;
+
 export function TeacherWorkspaceCards({
   renderedAt,
   workspace,
@@ -34,18 +30,15 @@ export function TeacherWorkspaceCards({
   renderedAt: number;
   workspace: Workspace;
 }) {
-  const [todoClass, setTodoClass] = useState("");
-  const [activityClass, setActivityClass] = useState("");
-  const [overviewClass, setOverviewClass] = useState("");
   const router = useRouter();
   const [refreshing, refresh] = useTransition();
+
   useEffect(() => {
     let stream: EventSource | undefined;
     let timer: number | undefined;
     let pending: number | undefined;
     const sync = () => {
       if (document.hidden || pending !== undefined) return;
-      // Coalesce focus, visibility and bursts of submissions.
       pending = window.setTimeout(() => {
         pending = undefined;
         if (!document.hidden) refresh(() => router.refresh());
@@ -102,36 +95,15 @@ export function TeacherWorkspaceCards({
       window.removeEventListener("storage", onStorage);
     };
   }, [router]);
-  const todo = filterDashboardClassroomItems(workspace.todo, todoClass, true);
-  const recentAssignments = filterDashboardClassroomItems(
-    workspace.recentAssignments,
-    activityClass,
-  ).slice(0, 4);
-  const todoMetrics =
-    workspace.classroomMetrics.find((item) => item.classroomId === todoClass) ??
-    workspace.metrics;
-  const overviewMetrics =
-    workspace.classroomMetrics.find(
-      (item) => item.classroomId === overviewClass,
-    ) ?? workspace.metrics;
-  function scopedAssignmentsHref(classroomId: string) {
-    const params = new URLSearchParams({ courseId: workspace.course.id });
-    if (classroomId) params.set("classroomId", classroomId);
-    return `/teacher/assignments?${params.toString()}`;
-  }
+
   const base = `/teacher/courses/${workspace.course.id}`;
   const workbenchOrigin = {
     type: "workbench" as const,
     courseId: workspace.course.id,
   };
-  const assignmentParams = new URLSearchParams({
-    courseId: workspace.course.id,
-  });
+  const assignmentsHref = `/teacher/assignments?courseId=${encodeURIComponent(workspace.course.id)}`;
+  const recentAssignments = workspace.recentAssignments.slice(0, 3);
 
-  const assignmentsHref = `/teacher/assignments?${assignmentParams.toString()}`;
-  const profilesHref = `${base}/profiles${overviewClass ? `?classroomId=${overviewClass}` : ""}`;
-  const resultsParams = new URLSearchParams({ courseId: workspace.course.id });
-  if (overviewClass) resultsParams.set("classroomId", overviewClass);
   const quickLinks = [
     {
       label: "作业管理",
@@ -140,20 +112,9 @@ export function TeacherWorkspaceCards({
         borderColor: "#dbeafe",
         color: "#1d4ed8",
       },
-      description: "布置、批改与公布成绩",
+      description: "布置、批改与公布",
       href: assignmentsHref,
       icon: ClipboardList,
-    },
-    {
-      label: "班级管理",
-      accent: {
-        background: "#f5f3ff",
-        borderColor: "#ede9fe",
-        color: "#6d28d9",
-      },
-      description: "管理班级、成员与邀请码",
-      href: "/teacher/classrooms",
-      icon: School,
     },
     {
       label: "考试管理",
@@ -162,20 +123,9 @@ export function TeacherWorkspaceCards({
         borderColor: "#e0e7ff",
         color: "#4338ca",
       },
-      description: "组卷、安排考试与查看详情",
-      href: `/teacher/exams?courseId=${workspace.course.id}`,
+      description: "组卷、考试与核分",
+      href: `/teacher/exams?courseId=${encodeURIComponent(workspace.course.id)}`,
       icon: FilePenLine,
-    },
-    {
-      label: "课程题库",
-      accent: {
-        background: "#ecfdf5",
-        borderColor: "#d1fae5",
-        color: "#047857",
-      },
-      description: "查看当前课程题目",
-      href: `/teacher/questions?courseId=${workspace.course.id}`,
-      icon: BookOpenCheck,
     },
     {
       label: "学情分析",
@@ -184,9 +134,31 @@ export function TeacherWorkspaceCards({
         borderColor: "#fef3c7",
         color: "#b45309",
       },
-      description: "学情分析与课程评价",
-      href: `/teacher/results?${resultsParams.toString()}`,
+      description: "掌握度与薄弱诊断",
+      href: `/teacher/results?courseId=${encodeURIComponent(workspace.course.id)}`,
       icon: BarChart3,
+    },
+    {
+      label: "课程题库",
+      accent: {
+        background: "#ecfdf5",
+        borderColor: "#d1fae5",
+        color: "#047857",
+      },
+      description: "建题与 AI 出题",
+      href: `/teacher/questions?courseId=${encodeURIComponent(workspace.course.id)}`,
+      icon: BookOpenCheck,
+    },
+    {
+      label: "课堂签到",
+      accent: {
+        background: "#ecfeff",
+        borderColor: "#a5f3fc",
+        color: "#0e7490",
+      },
+      description: "点名与出勤汇总",
+      href: `${base}/check-in`,
+      icon: CalendarCheck,
     },
     {
       label: "课程通知",
@@ -195,309 +167,402 @@ export function TeacherWorkspaceCards({
         borderColor: "#ffe4e6",
         color: "#be123c",
       },
-      description: "发布通知与管理历史记录",
+      description: "发布公告与提醒",
       href: `${base}/announcements`,
       icon: Megaphone,
     },
   ];
+
   const stats = [
     {
       label: "授课班级",
-      value: overviewClass ? 1 : workspace.metrics.classroomCount,
+      value: workspace.metrics.classroomCount,
       href: `${base}/classrooms`,
-      icon: School,
     },
     {
-      label: "在读学生",
-      value: overviewMetrics.studentCount,
-      href: profilesHref,
-      icon: Users,
+      label: "当前/累计学生",
+      value: workspace.metrics.studentCount,
+      href: `${base}/profiles`,
+    },
+    {
+      label: "共享教师",
+      value: workspace.metrics.sharedTeacherCount,
+      href: base,
     },
     {
       label: "已发布作业",
-      value: overviewMetrics.publishedAssignmentCount,
-      href: scopedAssignmentsHref(overviewClass),
-      icon: ClipboardList,
+      value: workspace.metrics.publishedAssignmentCount,
+      href: assignmentsHref,
     },
     {
       label: "课程可用题目",
       value: workspace.metrics.questionCount,
-      href: `/teacher/questions?courseId=${workspace.course.id}`,
-      icon: BookOpenCheck,
+      href: `/teacher/questions?courseId=${encodeURIComponent(workspace.course.id)}`,
     },
     {
-      label: "正式知识点",
+      label: "知识点",
       value: workspace.metrics.conceptCount,
       href: `${base}/knowledge-graph`,
-      icon: GitBranch,
     },
   ];
-  // 指标卡在六列基准上铺满两行：五张时 3×2 + 2×3，六张时全部 2 列。
-  const statFirstRow = Math.ceil(stats.length / 2);
-  const statSpan = (index: number) =>
-    stats.length % 2 === 0 || index < statFirstRow
-      ? "sm:col-span-2"
-      : "sm:col-span-3";
+
+  const evaluationItems = [
+    {
+      title: "教学大纲",
+      detail: workspace.evaluationReadiness.syllabus.detail,
+      ready: workspace.evaluationReadiness.syllabus.ready,
+      href: `${base}/syllabus`,
+    },
+    {
+      title: "形成性评价数据",
+      detail: workspace.evaluationReadiness.gradebook.detail,
+      ready: workspace.evaluationReadiness.gradebook.ready,
+      href: `${base}/gradebook`,
+    },
+    {
+      title: "结课问卷",
+      detail: workspace.evaluationReadiness.survey.detail,
+      ready: workspace.evaluationReadiness.survey.ready,
+      href: `${base}/surveys`,
+    },
+    {
+      title: "教学质量报告",
+      detail: workspace.evaluationReadiness.qualityReport.detail,
+      ready: workspace.evaluationReadiness.qualityReport.ready,
+      href: `${base}/quality-report`,
+    },
+  ];
+
   return (
-    <div className="grid grid-cols-1 gap-4 xl:grid-cols-2 xl:grid-rows-[auto_20rem_auto]">
-      <section
-        aria-labelledby="quick-actions-title"
-        className={`${styles.card} flex min-w-0 flex-col rounded-xl border bg-white p-4 xl:col-start-1 xl:row-start-1`}
-      >
-        <h2
-          id="quick-actions-title"
-          className={`${styles.heading} font-semibold`}
+    <div className="space-y-3.5">
+      {/* 方案 A（顺序 A1）第 1 排 · 操作与入口层：快捷入口 | 课程待办 | 评价闭环入口 */}
+      <div className="grid grid-cols-1 items-stretch gap-3.5 md:grid-cols-2 xl:grid-cols-3">
+        <section
+          aria-labelledby="quick-actions-title"
+          className={`${styles.card} flex min-w-0 flex-col rounded-xl border bg-white p-3.5 sm:p-4`}
         >
-          快捷入口
-        </h2>
-        <div
-          aria-label="快捷入口列表"
-          role="region"
-          className="mt-3 grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-2 2xl:grid-cols-3"
-        >
-          {quickLinks.map(
-            ({ label, description, href, icon: Icon, accent }) => (
-              <Link
-                key={label}
-                href={withTeacherReturnOrigin(href, workbenchOrigin)}
-                className={`${styles.shortcut} group flex min-w-0 items-center gap-3 border p-3 focus-visible:outline-2 focus-visible:outline-sky-600 active:bg-teal-50`}
-              >
-                <span
-                  className={`${styles.shortcutIcon} border p-2.5`}
-                  style={accent}
-                >
-                  <Icon aria-hidden="true" className="size-4" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium">{label}</p>
-                  <p className="mt-1 hidden truncate text-[11px] leading-4 text-slate-500 sm:block">
-                    {description}
-                  </p>
-                </div>
-                <ArrowRight
-                  aria-hidden="true"
-                  className="hidden size-3.5 shrink-0 text-slate-300 transition-transform group-hover:translate-x-0.5 group-hover:text-sky-700 sm:block"
-                />
-              </Link>
-            ),
-          )}
-        </div>
-      </section>
-      <section
-        aria-labelledby="teacher-next-actions"
-        className={`${styles.card} flex h-96 min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border bg-white p-4 xl:col-start-1 xl:row-start-2 xl:h-80`}
-      >
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
+          <div className="flex items-center justify-between gap-2">
             <h2
-              id="teacher-next-actions"
-              className={`${styles.heading} ${styles.todoHeading} font-semibold`}
+              id="quick-actions-title"
+              className={`${styles.heading} font-semibold`}
             >
-              当前待办{" "}
-              <span className="rounded-full bg-rose-50 px-2 text-xs font-medium text-rose-700">
-                {todo.length} 项
-              </span>
+              快捷入口
             </h2>
-            <p className="mt-1 text-xs leading-5 text-slate-500">
-              只列需要你处理的事项，完成后自动移除。
-            </p>
+            <span className="rounded-md bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-700">
+              6 项日常
+            </span>
           </div>
-          <button
-            type="button"
-            disabled={refreshing}
-            onClick={() => refresh(() => router.refresh())}
-            className="shrink-0 rounded-lg border px-2 py-1.5 text-xs text-sky-700 disabled:opacity-60"
-          >
-            {refreshing ? "刷新中…" : "刷新待办"}
-          </button>
-        </div>
-        <div className="mt-2 flex min-w-0 flex-wrap items-center gap-2">
-          <TeacherCardClassroomFilter
-            label="待办班级"
-            classrooms={workspace.classrooms}
-            value={todoClass}
-            onChange={setTodoClass}
-          />
-          <span className="text-xs text-slate-500">
-            待批改 {todoMetrics.pendingReviewCount} 份 · 待公布{" "}
-            {todoMetrics.publishableCount} 份
-          </span>
-        </div>
-        {refreshing ? (
-          <p role="status" className="mt-2 text-xs text-slate-500">
-            正在获取最新待办，班级筛选仍可使用。
-          </p>
-        ) : null}
-        {!todo.length ? (
-          <div className="mt-3 flex flex-1 items-center gap-3 rounded-lg bg-emerald-50 px-3 py-3">
-            <CheckCircle2
-              aria-hidden="true"
-              className="size-5 shrink-0 text-emerald-600"
-            />
-            <div>
-              <p className="text-sm font-medium text-emerald-900">
-                当前没有需要处理的事项
-              </p>
-              <p className="mt-1 text-xs text-emerald-800">
-                进行中的作业可在下方教学动态中查看。
-              </p>
-            </div>
-          </div>
-        ) : (
           <div
-            className={`${styles.scrollArea} mt-3 min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto focus-visible:outline-2 focus-visible:outline-sky-700`}
-            tabIndex={0}
+            aria-label="快捷入口列表"
             role="region"
-            aria-label="当前待办列表，可在区域内滚动"
+            className="mt-3 grid min-w-0 flex-1 grid-cols-2 content-center gap-2"
           >
-            {todo.map((item) => (
-              <Link
-                key={item.key}
-                href={item.href}
-                className="flex min-w-0 items-center gap-3 rounded-lg px-2 py-2.5 hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-sky-600"
-              >
-                <span
-                  className={`shrink-0 rounded-md px-2 py-1 text-xs ${item.kind === "recover" ? "bg-amber-50 text-amber-900" : item.kind === "publish" ? "bg-emerald-50 text-emerald-800" : "bg-sky-50 text-sky-800"}`}
+            {quickLinks.map(
+              ({ label, description, href, icon: Icon, accent }) => (
+                <Link
+                  key={label}
+                  href={withTeacherReturnOrigin(href, workbenchOrigin)}
+                  className={`${styles.shortcut} group flex min-w-0 items-center gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/40 px-2.5 py-2.5 transition hover:border-sky-300 hover:bg-sky-50/50 focus-visible:outline-2 focus-visible:outline-sky-600`}
                 >
-                  {item.kind === "recover"
-                    ? "待恢复"
-                    : item.kind === "publish"
-                      ? "待公布"
-                      : "待处理"}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{item.title}</p>
-                  <p className="mt-1 text-xs leading-5 text-slate-500">
-                    {item.scope} · {item.detail}
+                  <span
+                    className={`${styles.shortcutIcon} shrink-0 rounded-lg border p-1.5`}
+                    style={accent}
+                  >
+                    <Icon aria-hidden="true" className="size-4" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[13px] font-semibold text-slate-900">
+                      {label}
+                    </p>
+                    <p className="mt-0.5 truncate text-[10.5px] leading-4 text-slate-500">
+                      {description}
+                    </p>
+                  </div>
+                </Link>
+              ),
+            )}
+          </div>
+        </section>
+
+        <section
+          aria-labelledby="teacher-next-actions"
+          className={`${styles.card} flex min-w-0 flex-col rounded-xl border bg-white p-3.5 sm:p-4`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <h2
+                id="teacher-next-actions"
+                className={`${styles.heading} ${styles.todoHeading} font-semibold`}
+              >
+                课程待办
+              </h2>
+              <span className="rounded-md bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 tabular-nums">
+                {workspace.todo.length} 项
+              </span>
+            </div>
+            <button
+              type="button"
+              disabled={refreshing}
+              onClick={() => refresh(() => router.refresh())}
+              className="shrink-0 rounded-lg border border-sky-200/80 bg-sky-50/70 px-2 py-0.5 text-[11px] font-medium text-sky-700 transition hover:border-sky-300 hover:bg-sky-100/80 disabled:opacity-60"
+            >
+              {refreshing ? "刷新中…" : "刷新待办"}
+            </button>
+          </div>
+          <p className="mt-1 text-[11px] text-slate-500">
+            待批改 {workspace.metrics.pendingReviewCount} 份 · 待公布{" "}
+            {workspace.metrics.publishableCount} 份 · 完成后自动移除
+          </p>
+
+          {!workspace.todo.length ? (
+            <div className="mt-3 flex flex-1 items-center gap-2.5 rounded-xl bg-emerald-50 px-3.5 py-3">
+              <CheckCircle2
+                aria-hidden="true"
+                className="size-4 shrink-0 text-emerald-600"
+              />
+              <div>
+                <p className="text-xs font-semibold text-emerald-900">
+                  当前没有需要处理的待办事项
+                </p>
+                <p className="mt-0.5 text-[11px] text-emerald-800">
+                  进行中的作业可在下方「近期作业动态」查看进度。
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div
+              className={`${styles.scrollArea} mt-2.5 max-h-48 min-h-0 flex-1 space-y-2 overflow-y-auto pr-0.5`}
+              tabIndex={0}
+              role="region"
+              aria-label="课程待办列表，可在区域内滚动"
+            >
+              {workspace.todo.map((item) => (
+                <Link
+                  key={item.key}
+                  href={withTeacherReturnOrigin(item.href, workbenchOrigin)}
+                  className="group flex min-w-0 items-center gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/40 px-3 py-2.5 transition hover:border-sky-300 hover:bg-sky-50/50 focus-visible:outline-2 focus-visible:outline-sky-600"
+                >
+                  <span
+                    className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold ${
+                      item.kind === "recover"
+                        ? "bg-amber-50 text-amber-800"
+                        : item.kind === "publish"
+                          ? "bg-emerald-50 text-emerald-800"
+                          : "bg-sky-50 text-sky-800"
+                    }`}
+                  >
+                    {item.kind === "recover"
+                      ? "待恢复"
+                      : item.kind === "publish"
+                        ? "待公布"
+                        : "待处理"}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-xs font-semibold text-slate-900">
+                      {item.title}
+                    </p>
+                    <p className="mt-0.5 truncate text-[11px] text-slate-500">
+                      {item.scope} · {item.detail}
+                    </p>
+                  </div>
+                  <ArrowRight
+                    aria-hidden="true"
+                    className="size-3.5 shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-sky-700"
+                  />
+                </Link>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section
+          aria-labelledby="evaluation-loop-title"
+          className={`${styles.card} flex min-w-0 flex-col rounded-xl border bg-white p-3.5 sm:p-4 md:col-span-2 xl:col-span-1`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h2
+              id="evaluation-loop-title"
+              className={`${styles.heading} font-semibold`}
+            >
+              评价闭环入口
+            </h2>
+            <span className="rounded-md bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-700">
+              点击直达
+            </span>
+          </div>
+          <div className="mt-3 grid flex-1 grid-cols-2 gap-2">
+            {evaluationItems.map((item) => (
+              <Link
+                key={item.title}
+                href={withTeacherReturnOrigin(item.href, workbenchOrigin)}
+                className="group flex flex-col justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/40 px-3 py-2.5 transition hover:border-sky-300 hover:bg-sky-50/50"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-[13px] font-semibold text-slate-900">
+                    {item.title}
+                  </p>
+                  <p className="mt-0.5 truncate text-[11px] text-slate-500">
+                    {item.detail}
                   </p>
                 </div>
-                <ArrowRight
-                  aria-hidden="true"
-                  className="size-4 shrink-0 text-slate-400"
-                />
+                <span
+                  className={`w-fit rounded-md px-2 py-0.5 text-[10.5px] font-semibold ${
+                    item.ready
+                      ? "bg-emerald-50 text-emerald-700"
+                      : "bg-amber-50 text-amber-800"
+                  }`}
+                >
+                  {item.ready ? "就绪 →" : "前往 →"}
+                </span>
               </Link>
             ))}
           </div>
-        )}
-      </section>
-      <TeacherAssignmentProgress
-        workspace={workspace}
-        className="xl:col-start-2 xl:row-span-2 xl:row-start-1"
-      />
-      <section
-        aria-labelledby="course-overview-title"
-        className={`${styles.card} flex min-w-0 flex-col rounded-xl border bg-white p-4 xl:col-start-2 xl:row-start-3`}
-      >
-        <div className="flex items-center justify-between gap-3">
-          <h2
-            id="course-overview-title"
-            className={`${styles.heading} font-semibold`}
-          >
-            教学概况
-          </h2>
-        </div>
-        <div className="mt-3">
-          <TeacherCardClassroomFilter
-            label="教学概况班级"
-            classrooms={workspace.classrooms}
-            value={overviewClass}
-            onChange={setOverviewClass}
-          />
-        </div>
-        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-6">
-          {stats.map(({ label, value, href, icon: Icon }, index) => (
-            <Link
-              key={label}
-              href={withTeacherReturnOrigin(href, workbenchOrigin)}
-              className={`${styles.metric} group flex min-w-0 flex-col gap-2 border p-3 ${statSpan(index)} ${
-                index === stats.length - 1 && stats.length % 2 === 1
-                  ? "col-span-2"
-                  : ""
-              }`}
+        </section>
+      </div>
+
+      {/* 方案 A（顺序 A1）第 2 排 · 数据与进度层：教学概况 | 近期作业动态 | 作业完成与正确率 */}
+      <div className="grid grid-cols-1 items-stretch gap-3.5 md:grid-cols-2 xl:grid-cols-3">
+        <section
+          aria-labelledby="course-overview-title"
+          className={`${styles.card} flex min-w-0 flex-col rounded-xl border bg-white p-3.5 sm:p-4`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h2
+              id="course-overview-title"
+              className={`${styles.heading} font-semibold`}
             >
-              <span className="flex items-center gap-1.5 text-xs text-slate-500">
-                <Icon aria-hidden="true" className="size-3.5 shrink-0" />
-                {label}
-              </span>
-              <strong className="text-2xl font-semibold tracking-tight text-slate-800 tabular-nums">
-                <AnimatedNumber
-                  key={`${label}-${overviewClass || "all"}`}
-                  value={value}
-                />
-              </strong>
-            </Link>
-          ))}
-        </div>
-        <p className="mt-auto border-t pt-3 text-xs leading-5 text-slate-500">
-          题目与知识点为课程共用资源；人数按当前班级范围去重，作业按发布班次统计。
-        </p>
-      </section>
-      <section
-        aria-labelledby="teaching-activity-title"
-        className={`${styles.card} flex min-w-0 flex-col rounded-xl border bg-white p-4 xl:col-start-1 xl:row-start-3`}
-      >
-        <div className="flex items-center justify-between gap-3">
-          <h2
-            id="teaching-activity-title"
-            className={`${styles.heading} font-semibold`}
-          >
-            近期作业动态
-          </h2>
-          <Link
-            className="inline-flex items-center gap-1 rounded-md border border-sky-200/80 bg-sky-50/70 px-2.5 py-1 text-xs font-medium text-sky-700 transition hover:border-sky-300 hover:bg-sky-100/80"
-            href={withTeacherReturnOrigin(
-              scopedAssignmentsHref(activityClass),
-              workbenchOrigin,
-            )}
-          >
-            全部作业 →
-          </Link>
-        </div>
-        <div className="mt-3">
-          <TeacherCardClassroomFilter
-            label="作业动态班级"
-            classrooms={workspace.classrooms}
-            value={activityClass}
-            onChange={setActivityClass}
-          />
-        </div>
-        {!recentAssignments.length ? (
-          <p className="py-5 text-center text-sm text-slate-500">
-            当前范围暂无作业。
-          </p>
-        ) : (
-          <div
-            className={`${styles.scrollArea} mt-3 min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto`}
-          >
-            {recentAssignments.map((item) => (
+              教学概况
+            </h2>
+            <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+              全课实时汇总
+            </span>
+          </div>
+          <div className="mt-3 grid flex-1 grid-cols-3 gap-2">
+            {stats.map(({ label, value, href }) => (
               <Link
-                key={item.id}
-                href={`/teacher/assignments/${item.id}`}
-                className="group flex items-center justify-between gap-3 rounded-lg px-2 py-3 hover:bg-slate-50 hover:text-teal-700"
+                key={label}
+                href={withTeacherReturnOrigin(href, workbenchOrigin)}
+                className="flex flex-col justify-center rounded-xl border border-slate-200/80 bg-slate-50/40 px-3 py-2.5 transition hover:border-sky-300 hover:bg-sky-50/50"
               >
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium">{item.title}</p>
-                  <p className="mt-1 text-xs text-slate-500">
-                    {item.classroomName} · {item.submissionCount} 人已提交
-                    {item.dueAt
-                      ? ` · ${item.dueAt.toLocaleDateString("zh-CN", { timeZone: "Asia/Shanghai" })} 截止`
-                      : ""}
-                  </p>
-                </div>
-                <span className="shrink-0 rounded-md bg-slate-50 px-2 py-1 text-xs text-slate-600">
-                  {item.status === "DRAFT"
+                <span className="truncate text-[11px] text-slate-500">
+                  {label}
+                </span>
+                <strong className="mt-1 text-xl font-bold tracking-tight text-slate-900 tabular-nums">
+                  <AnimatedNumber
+                    key={`${workspace.course.id}-${label}`}
+                    value={value}
+                  />
+                </strong>
+              </Link>
+            ))}
+          </div>
+        </section>
+
+        <section
+          aria-labelledby="teaching-activity-title"
+          className={`${styles.card} flex min-w-0 flex-col rounded-xl border bg-white p-3.5 sm:p-4`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h2
+              id="teaching-activity-title"
+              className={`${styles.heading} font-semibold`}
+            >
+              近期作业动态
+            </h2>
+            <Link
+              className="inline-flex items-center gap-1 rounded-lg border border-sky-200/80 bg-sky-50/70 px-2 py-0.5 text-[11px] font-medium text-sky-700 transition hover:border-sky-300 hover:bg-sky-100/80"
+              href={withTeacherReturnOrigin(assignmentsHref, workbenchOrigin)}
+            >
+              全部作业 →
+            </Link>
+          </div>
+
+          {!recentAssignments.length ? (
+            <div className="mt-3 flex flex-1 items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50 py-6 text-xs text-slate-500">
+              当前课程暂无作业动态。
+            </div>
+          ) : (
+            <div className="mt-3 flex-1 space-y-2">
+              {recentAssignments.map((item, idx) => {
+                const expected = Math.max(
+                  item.expectedCount,
+                  item.submissionCount,
+                );
+                const rate =
+                  expected > 0
+                    ? Math.min(
+                        100,
+                        Math.round((item.submissionCount / expected) * 100),
+                      )
+                    : 0;
+                const statusLabel =
+                  item.status === "DRAFT"
                     ? "草稿"
                     : item.status === "CLOSED"
                       ? "已关闭"
                       : item.dueAt && item.dueAt.getTime() <= renderedAt
                         ? "已截止"
-                        : "已发布"}
-                </span>
-              </Link>
-            ))}
-          </div>
-        )}
-      </section>
+                        : "进行中";
+                return (
+                  <Link
+                    key={item.id}
+                    href={withTeacherReturnOrigin(
+                      `/teacher/assignments/${item.id}`,
+                      workbenchOrigin,
+                    )}
+                    className="block rounded-xl border border-slate-200/80 bg-slate-50/40 px-3 py-2 transition hover:border-sky-300 hover:bg-sky-50/50"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="truncate text-xs font-semibold text-slate-900">
+                        {item.title}
+                      </p>
+                      <span
+                        className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold ${
+                          statusLabel === "进行中"
+                            ? "bg-emerald-50 text-emerald-700"
+                            : "bg-slate-100 text-slate-600"
+                        }`}
+                      >
+                        {statusLabel}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
+                      <span>
+                        已提交 {item.submissionCount}
+                        {expected > 0 ? `/${expected}` : " 人"}
+                        {item.dueAt
+                          ? ` · ${item.dueAt.toLocaleDateString("zh-CN", { timeZone: "Asia/Shanghai" })} 截止`
+                          : ""}
+                      </span>
+                      <span className="font-semibold text-slate-600">
+                        {rate}%
+                      </span>
+                    </p>
+                    <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-200/80">
+                      <div
+                        data-chart-motion="true"
+                        className={`h-full rounded-full ${
+                          rate >= 90 ? "bg-emerald-500" : "bg-[#0369a1]"
+                        }`}
+                        style={{
+                          width: `${rate}%`,
+                          transformOrigin: "left",
+                          animation: `chartGrowX 650ms cubic-bezier(0.22, 1, 0.36, 1) ${idx * 60}ms both`,
+                        }}
+                      />
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        <TeacherAssignmentProgress
+          className="md:col-span-2 xl:col-span-1"
+          workspace={workspace}
+        />
+      </div>
     </div>
   );
 }

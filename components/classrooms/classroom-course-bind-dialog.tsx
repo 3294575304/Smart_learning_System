@@ -79,7 +79,7 @@ export function ClassroomCourseBindDialog({
         <p className="text-sm leading-6 text-slate-600">
           为班级「
           <span className="font-medium text-slate-900">{classroomName}</span>
-          」绑定课程后，可使用课程级批量导入名单、待认领管理、教学进度、成绩台账与学情画像。
+          」绑定课程后，可使用课程级批量导入名单、待认领管理、教学进度、形成性评价数据与学情画像。
         </p>
 
         {courses.length === 0 ? (

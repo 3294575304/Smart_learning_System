@@ -619,7 +619,7 @@ export class OpenAICompatibleProvider implements AIProvider {
           {
             role: "system",
             content:
-              '从教学操作词语识别教师意图。成绩台账、成绩整理或导出工作簿用 GRADEBOOK，教学质量分析或结课分析报告用 QUALITY_REPORT，两者均需用 BOTH。只返回一个 JSON 对象，intent 字段取这三个值之一；词语不足或无关时返回 {"intent":null}。',
+              '从教学操作词语识别教师意图。形成性评价数据、成绩整理或导出工作簿用 GRADEBOOK，教学质量分析或结课分析报告用 QUALITY_REPORT，两者均需用 BOTH。只返回一个 JSON 对象，intent 字段取这三个值之一；词语不足或无关时返回 {"intent":null}。',
           },
           { role: "user", content: JSON.stringify(terms) },
         ],

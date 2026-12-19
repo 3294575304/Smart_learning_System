@@ -45,7 +45,7 @@ export const correctGradeEntrySchema = z
     }
   });
 
-export const gradebookIdSchema = z.string().cuid("成绩台账 ID 格式无效");
+export const gradebookIdSchema = z.string().cuid("形成性评价数据 ID 格式无效");
 export const gradeItemIdSchema = z.string().cuid("成绩项 ID 格式无效");
 export const studentIdSchema = z.string().cuid("学生 ID 格式无效");
 export const classroomParticipationBonusSchema = z

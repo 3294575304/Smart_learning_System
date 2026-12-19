@@ -21,9 +21,9 @@ export async function exportTeacherGradeWorkbook(
     where: { id: gradebookId, course: { teacherId }, classroom: { teacherId } },
     select: { courseId: true, currentPublicationId: true },
   });
-  if (!gradebook) throw new ResourceNotFoundError("成绩台账不存在。");
+  if (!gradebook) throw new ResourceNotFoundError("形成性评价数据不存在。");
   const isDraft = !gradebook.currentPublicationId;
-  // 已发布台账读取正式发布快照；草稿台账直接读取当前核对成绩与实时目标达成度。
+  // 已发布形成性评价数据读取正式发布快照；草稿形成性评价数据直接读取当前核对成绩与实时目标达成度。
   const source = await getTeacherQualityReportPlatformSource(
     teacherId,
     gradebook.courseId,

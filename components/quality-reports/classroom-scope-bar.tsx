@@ -48,10 +48,10 @@ export function ClassroomScopeBar({
         const badgeLabel = hasApprovedReport
           ? `已审报告 v${item.latestReport!.classroomVersionNumber ?? item.latestReport!.versionNumber}`
           : item.gradebookState === "PUBLISHED"
-            ? `台账已发布 v${item.publishedVersion ?? 1}`
+            ? `形成性评价已发布 v${item.publishedVersion ?? 1}`
             : item.gradebookState === "DRAFT"
-              ? "台账未发布 · 可出报告"
-              : "待建台账";
+              ? "形成性评价未发布 · 可出报告"
+              : "待建评价数据";
 
         return (
           <button
@@ -110,10 +110,10 @@ export function ClassroomOverviewTable({
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
         <div>
           <h2 className="text-sm font-semibold text-slate-900">
-            各教学班台账与报告就绪总览
+            各教学班形成性评价数据与报告就绪总览
           </h2>
           <p className="mt-0.5 text-xs text-slate-500">
-            按教学班独立关联成绩台账与问卷；已有已审报告的可直接下载最新 DOCX，或点击「进入本班」生成新版本与查看历史记录。
+            按教学班独立关联形成性评价数据与问卷；已有已审报告的可直接下载最新 DOCX，或点击「进入本班」生成新版本与查看历史记录。
           </p>
         </div>
       </div>
@@ -128,7 +128,7 @@ export function ClassroomOverviewTable({
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
                 <th className="px-3 py-2 font-semibold">教学班</th>
-                <th className="px-3 py-2 font-semibold">成绩台账状态</th>
+                <th className="px-3 py-2 font-semibold">形成性评价数据状态</th>
                 <th className="px-3 py-2 font-semibold">结课问卷</th>
                 <th className="px-3 py-2 font-semibold">最新报告</th>
                 <th className="px-3 py-2 text-right font-semibold">操作</th>
@@ -162,7 +162,7 @@ export function ClassroomOverviewTable({
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 font-medium text-rose-700">
-                          未创建成绩台账
+                          未创建形成性评价数据
                         </span>
                       )}
                     </td>
@@ -207,7 +207,7 @@ export function ClassroomOverviewTable({
                             href={gradebookHref}
                             className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-medium text-slate-700 transition hover:border-sky-300 hover:bg-sky-50/50 hover:text-[#0369a1]"
                           >
-                            去创建台账
+                            去创建评价数据
                             <ArrowRight className="h-3 w-3" />
                           </Link>
                         ) : null}
@@ -265,10 +265,10 @@ export function ClassroomReadinessStrip({
           }`}
         >
           {overview.gradebookState === "PUBLISHED"
-            ? `台账已发布 v${overview.publishedVersion ?? 1}`
+            ? `形成性评价已发布 v${overview.publishedVersion ?? 1}`
             : overview.gradebookState === "DRAFT"
-              ? "台账未发布（核对即可出报告）"
-              : "本班成绩台账待创建"}
+              ? "形成性评价未发布（核对即可出报告）"
+              : "本班形成性评价数据待创建"}
         </span>
         {overview.latestReport?.status === "SUCCEEDED" ? (
           <span
@@ -323,12 +323,12 @@ export function MissingGradebookBanner({
         <div>
           <p className="font-semibold text-slate-900">
             {overview.classroomName}
-            {isDraft ? "成绩台账尚未发布" : "尚未创建成绩台账"}
+            {isDraft ? "形成性评价数据尚未发布" : "尚未创建形成性评价数据"}
           </p>
           <p className="mt-0.5 text-slate-600">
             {isDraft
-              ? "本班已有成绩台账草稿但未正式发布，无法使用平台正式数据生成报告。请先发布本班台账，或改用外部成绩文件上传。"
-              : "本班暂无成绩台账，无法读取本班正式成绩与课程目标达成度。请先前往成绩台账创建并发布，或改用外部成绩文件上传。"}
+              ? "本班已有形成性评价数据草稿但未正式发布，无法使用平台正式数据生成报告。请先发布本班形成性评价数据，或改用外部成绩文件上传。"
+              : "本班暂无形成性评价数据，无法读取本班正式成绩与课程目标达成度。请先前往形成性评价数据创建并发布，或改用外部成绩文件上传。"}
           </p>
         </div>
       </div>
@@ -338,7 +338,7 @@ export function MissingGradebookBanner({
           className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0369a1] px-3 font-medium text-white transition hover:bg-[#075985]"
         >
           <FileSpreadsheet className="h-3.5 w-3.5" />
-          前往本班成绩台账
+          前往本班形成性评价数据
         </Link>
         <button
           type="button"
@@ -383,8 +383,8 @@ export function MissingGradebookGuideDialog({
       open={open}
       title={
         isDraft
-          ? `${overview.classroomName}成绩台账尚未发布`
-          : `${overview.classroomName}尚未创建成绩台账`
+          ? `${overview.classroomName}形成性评价数据尚未发布`
+          : `${overview.classroomName}尚未创建形成性评价数据`
       }
       busy={false}
       tone="warning"
@@ -399,14 +399,14 @@ export function MissingGradebookGuideDialog({
       <div className="space-y-3 text-sm text-slate-600">
         <p>
           {isDraft
-            ? `检测到「${overview.classroomName}」已有成绩台账草稿，但尚未正式发布。为避免跨班误用其他班级成绩，系统已锁定本班并暂停平台数据生成。`
-            : `「${overview.classroomName}」目前还没有成绩台账，无法自动汇总成绩与课程目标达成度。`}
+            ? `检测到「${overview.classroomName}」已有形成性评价数据草稿，但尚未正式发布。为避免跨班误用其他班级成绩，系统已锁定本班并暂停平台数据生成。`
+            : `「${overview.classroomName}」目前还没有形成性评价数据，无法自动汇总成绩与课程目标达成度。`}
         </p>
         <div className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
           <p className="font-semibold text-slate-800">推荐处理路径：</p>
           <p>
             1. <strong>推荐</strong>：点击下方链接直达「{overview.classroomName}
-            」成绩台账，{isDraft ? "核对并发布成绩" : "导入或录入并发布成绩"}
+            」形成性评价数据，{isDraft ? "核对并发布成绩" : "导入或录入并发布成绩"}
             后返回生成；
           </p>
           <p>
@@ -420,7 +420,7 @@ export function MissingGradebookGuideDialog({
               onClick={onClose}
               className="inline-flex items-center gap-1 rounded-lg bg-[#0369a1] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[#075985]"
             >
-              前往 {overview.classroomName} 成绩台账
+              前往 {overview.classroomName} 形成性评价数据
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>

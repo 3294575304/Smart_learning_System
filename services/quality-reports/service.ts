@@ -376,7 +376,7 @@ export async function getTeacherQualityReportPlatformSource(
       },
     },
   });
-  if (!gradebook) throw new ResourceNotFoundError("成绩台账不存在。");
+  if (!gradebook) throw new ResourceNotFoundError("形成性评价数据不存在。");
   if (
     input.expectedPublicationId &&
     gradebook.currentPublication?.id !== input.expectedPublicationId
@@ -732,7 +732,7 @@ export async function getTeacherQualityReportPlatformSource(
     );
     if (!hasAnyGradeEvidence) {
       throw new QualityReportOperationError(
-        "当前台账尚无可用成绩，请先在成绩台账录入、同步或导入成绩后再生成。",
+        "当前形成性评价数据尚无可用成绩，请先在形成性评价数据录入、同步或导入成绩后再生成。",
         409,
         "GRADEBOOK_GRADES_REQUIRED",
       );
@@ -1357,7 +1357,7 @@ export async function queuePlatformQualityReport(
     },
     select: { id: true, currentPublicationId: true },
   });
-  if (!ownedGradebook) throw new ResourceNotFoundError("成绩台账不存在。");
+  if (!ownedGradebook) throw new ResourceNotFoundError("形成性评价数据不存在。");
   if (
     parsedInput.expectedPublicationId &&
     ownedGradebook.currentPublicationId !== parsedInput.expectedPublicationId

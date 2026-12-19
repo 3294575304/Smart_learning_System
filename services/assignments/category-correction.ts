@@ -46,7 +46,7 @@ export async function correctLegacyCategory(
       action: "ASSIGNMENT_CATEGORY_CORRECTED",
       targetType: "ASSIGNMENT",
       targetId: id,
-      summary: "确认历史作业类别；保留原台账关联",
+      summary: "确认历史作业类别；保留原形成性评价数据关联",
       beforeData: { category: assignment.category },
       afterData: { category: input.category, reason: input.reason },
       context,

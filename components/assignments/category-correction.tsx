@@ -49,7 +49,7 @@ export function CategoryCorrection({
   return (
     <div className="mt-3 rounded-lg bg-amber-50 p-3 text-xs leading-5 text-amber-900">
       <p>
-        历史作业已暂归为练习；原台账关联、已公布成绩和报告保留。若与原台账项目不一致，请先核对，不会自动迁移。
+        历史作业已暂归为练习；原形成性评价数据关联、已公布成绩和报告保留。若与原形成性评价数据项目不一致，请先核对，不会自动迁移。
       </p>
       <button
         type="button"
@@ -74,7 +74,7 @@ export function CategoryCorrection({
             void save();
           }}
         >
-          <p>本操作仅确认类别，不移动旧台账或重算历史成绩。确认后类别冻结。</p>
+          <p>本操作仅确认类别，不移动旧形成性评价数据或重算历史成绩。确认后类别冻结。</p>
           <label className="block">
             <span>
               作业类别

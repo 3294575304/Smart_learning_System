@@ -86,12 +86,12 @@ export function CourseGradebooksWorkspace({
         error?: string;
       };
       if (!response.ok || !payload.success || !payload.data) {
-        throw new Error(payload.error ?? "建立台账失败，请重试。");
+        throw new Error(payload.error ?? "建立形成性评价数据失败，请重试。");
       }
       router.push(detailHref(row, payload.data.id));
     } catch (caught: unknown) {
       setError(
-        caught instanceof Error ? caught.message : "建立台账失败，请重试。",
+        caught instanceof Error ? caught.message : "建立形成性评价数据失败，请重试。",
       );
       router.refresh();
     } finally {
@@ -104,7 +104,7 @@ export function CourseGradebooksWorkspace({
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-slate-900">
-            成绩台账
+            形成性评价数据
           </h1>
           <p className="mt-0.5 text-xs text-slate-500">
             {courseName} · {term}
@@ -115,7 +115,7 @@ export function CourseGradebooksWorkspace({
           {rows.length > 0 ? (
             <>
               <select
-                aria-label="按班级筛选台账"
+                aria-label="按班级筛选形成性评价数据"
                 value={scope}
                 onChange={(event) => setScope(event.target.value)}
                 className="min-h-9 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900"
@@ -129,15 +129,15 @@ export function CourseGradebooksWorkspace({
               </select>
               {hasHistory ? (
                 <select
-                  aria-label="筛选台账版本"
+                  aria-label="筛选形成性评价数据版本"
                   value={showHistory ? "history" : "current"}
                   onChange={(event) =>
                     setShowHistory(event.target.value === "history")
                   }
                   className="min-h-9 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900"
                 >
-                  <option value="current">当前台账</option>
-                  <option value="history">历史归档台账</option>
+                  <option value="current">当前形成性评价数据</option>
+                  <option value="history">历史归档形成性评价数据</option>
                 </select>
               ) : null}
 
@@ -182,7 +182,7 @@ export function CourseGradebooksWorkspace({
       {rows.length === 0 ? (
         <EmptyState
           icon={FileSpreadsheet}
-          title="暂无可管理的班级成绩台账"
+          title="暂无可管理的班级形成性评价数据"
           description="请先为本课程创建或关联教学班。"
           action={
             <Link
@@ -196,8 +196,8 @@ export function CourseGradebooksWorkspace({
       ) : visibleRows.length === 0 ? (
         <EmptyState
           icon={SearchX}
-          title="没有匹配的成绩台账"
-          description="请调整教学班、台账版本或搜索关键词后再试。"
+          title="没有匹配的形成性评价数据"
+          description="请调整教学班、形成性评价数据版本或搜索关键词后再试。"
           action={
             <button
               type="button"
@@ -330,7 +330,7 @@ export function CourseGradebooksWorkspace({
                               className="tt-btn"
                               href={detailHref(row, row.gradebookId)}
                             >
-                              进入台账
+                              进入形成性评价数据
                             </Link>
                           ) : null}
                           {row.canCreate ? (

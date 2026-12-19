@@ -953,11 +953,11 @@ export function AssessmentSchemeWorkspace({
                         }`}
                       >
                         {component.platformDataMode === "ASSIGNMENT"
-                          ? "发布并按此方案建立班级台账后，可同步对应类别的已公布平台作业成绩。"
+                          ? "发布并按此方案建立班级形成性评价数据后，可同步对应类别的已公布平台作业成绩。"
                           : component.platformDataMode === "ATTENDANCE"
-                            ? "发布并按此方案建立班级台账后，可按出勤规则汇总已结束的考勤场次。"
+                            ? "发布并按此方案建立班级形成性评价数据后，可按出勤规则汇总已结束的考勤场次。"
                             : component.platformDataMode === "BOTH"
-                              ? "发布并按此方案建立班级台账后，可同时汇总平台作业成绩与考勤出勤率，两类数据按等权计算。"
+                              ? "发布并按此方案建立班级形成性评价数据后，可同时汇总平台作业成绩与考勤出勤率，两类数据按等权计算。"
                               : "请选择平台数据具体内容。"}
                       </p>
                     ) : null}
@@ -1236,7 +1236,7 @@ export function AssessmentSchemeWorkspace({
       </ConfirmDialog>
 
       <CourseSetupCompletionToast
-        description="新方案已发布。已有班级台账保留原版本；进入成绩台账后，请在对应班级点击“按新方案建立”，即可按方案设置同步平台数据。"
+        description="新方案已发布。已有班级形成性评价数据保留原版本；进入形成性评价数据后，请在对应班级点击“按新方案建立”，即可按方案设置同步平台数据。"
         onClose={() => setPublishToastOpen(false)}
         open={publishToastOpen}
         primaryAction={{
@@ -1246,7 +1246,7 @@ export function AssessmentSchemeWorkspace({
         primaryActionFirst
         progressPercent={75}
         secondaryAction={{
-          label: "为班级建立新版台账",
+          label: "为班级建立新版形成性评价数据",
           href: `/teacher/courses/${courseId}/gradebook`,
         }}
         stepLabel="3 / 4"

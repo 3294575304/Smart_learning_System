@@ -29,6 +29,7 @@ import {
   CheckSquare,
   ChevronDown,
   Download,
+  HelpCircle,
   Pencil,
   Plus,
   RefreshCw,
@@ -692,7 +693,7 @@ export function GradebookWorkspace({
     const pending =
       busy || dirtyEntriesList.length > 0 || Boolean(file || preview);
     let message = "";
-    if (!data) message = "正在读取本班台账…";
+    if (!data) message = "正在读取本班形成性评价数据…";
     else if (busy) message = "正在处理成绩，请稍候。";
     else if (file || preview) message = "请确认导入或清除待导入的文件。";
     else if (dirtyEntriesList.length) message = "请保存修改并更新发布成绩。";
@@ -701,7 +702,7 @@ export function GradebookWorkspace({
     else if (!data.currentPublication)
       message = "请审查成绩后点击「发布成绩」。";
     else if (!data.publicationMatchesDraft)
-      message = "台账或名单已有变化，请核对并更新发布。";
+      message = "形成性评价数据或名单已有变化，请核对并更新发布。";
     else if (
       !data.students.some(
         (student) =>
@@ -1066,7 +1067,7 @@ export function GradebookWorkspace({
         `/teacher/courses/${courseId}/gradebook/${created.id}?classroomId=${encodeURIComponent(sibling.classroomId)}`,
       );
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "切换班级台账失败。");
+      setError(caught instanceof Error ? caught.message : "切换班级形成性评价数据失败。");
       setSwitchingClassId(null);
     }
   }
@@ -1317,7 +1318,7 @@ export function GradebookWorkspace({
   if (!data) {
     return (
       <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">
-        {error ?? "正在加载成绩台账…"}
+        {error ?? "正在加载形成性评价数据…"}
         {error ? (
           <button
             type="button"
@@ -1326,7 +1327,7 @@ export function GradebookWorkspace({
               retryPlatformSync ? void syncPlatformData() : void load()
             }
           >
-            {retryPlatformSync ? "重试所选来源" : "刷新台账"}
+            {retryPlatformSync ? "重试所选来源" : "刷新形成性评价数据"}
           </button>
         ) : null}
       </div>
@@ -1686,7 +1687,7 @@ export function GradebookWorkspace({
 
           {navCourses.length > 1 && !fromQualityReport ? (
             <select
-              aria-label="切换课程台账"
+              aria-label="切换形成性评价数据"
               value={courseId}
               onChange={(event) => {
                 const nextCourseId = event.target.value;
@@ -1789,50 +1790,6 @@ export function GradebookWorkspace({
             同步与导入
           </button>
 
-          <button
-            type="button"
-            disabled={busy || !data.students.length}
-            onClick={() => setPublishConfirmOpen(true)}
-            className="rounded-lg bg-[#0369a1] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#075985] disabled:opacity-50"
-          >
-            {busy
-              ? "处理中…"
-              : data.currentPublication
-                ? "更新发布"
-                : "发布成绩"}
-          </button>
-
-          {fromQualityReport && !onReportReadiness ? (
-            dirtyEntriesList.length > 0 ? (
-              <span
-                title="当前有未保存的成绩修改，请先保存后再返回继续生成报告"
-                className="inline-flex cursor-not-allowed items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800"
-              >
-                请先保存修改再返回报告
-              </span>
-            ) : (
-              <Link
-                href={withTeacherReturnOrigin(
-                  `/teacher/courses/${courseId}/quality-report?` +
-                    new URLSearchParams({
-                      ...(data.gradebook.classroom.id
-                        ? { classroomId: data.gradebook.classroom.id }
-                        : {}),
-                      gradebookId,
-                      ...(data.currentPublication?.id
-                        ? { publicationId: data.currentPublication.id }
-                        : {}),
-                      reviewed: "1",
-                    }).toString(),
-                  returnOriginMeta,
-                )}
-                className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-700"
-              >
-                完成核对，继续生成报告 →
-              </Link>
-            )
-          ) : null}
-
           <div className="relative" data-more-dropdown>
             <button
               type="button"
@@ -1907,6 +1864,55 @@ export function GradebookWorkspace({
               </div>
             ) : null}
           </div>
+
+          <span
+            aria-hidden="true"
+            className="hidden h-5 w-px bg-slate-200 sm:inline-block"
+          />
+
+          <button
+            type="button"
+            disabled={busy || !data.students.length}
+            onClick={() => setPublishConfirmOpen(true)}
+            className="rounded-lg bg-[#0369a1] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#075985] disabled:opacity-50"
+          >
+            {busy
+              ? "处理中…"
+              : data.currentPublication
+                ? "更新发布"
+                : "发布成绩"}
+          </button>
+
+          {fromQualityReport && !onReportReadiness ? (
+            dirtyEntriesList.length > 0 ? (
+              <span
+                title="当前有未保存的成绩修改，请先保存后再返回继续生成报告"
+                className="inline-flex cursor-not-allowed items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800"
+              >
+                请先保存修改再返回报告
+              </span>
+            ) : (
+              <Link
+                href={withTeacherReturnOrigin(
+                  `/teacher/courses/${courseId}/quality-report?` +
+                    new URLSearchParams({
+                      ...(data.gradebook.classroom.id
+                        ? { classroomId: data.gradebook.classroom.id }
+                        : {}),
+                      gradebookId,
+                      ...(data.currentPublication?.id
+                        ? { publicationId: data.currentPublication.id }
+                        : {}),
+                      reviewed: "1",
+                    }).toString(),
+                  returnOriginMeta,
+                )}
+                className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-700"
+              >
+                完成核对，继续生成报告 →
+              </Link>
+            )
+          ) : null}
 
           {!onReportReadiness && (
             <TeacherBackLink href={backHref}>{backLabel}</TeacherBackLink>
@@ -2101,20 +2107,29 @@ export function GradebookWorkspace({
               )}
             </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                setAbnormalOnly((v) => !v);
-                setPage(1);
-              }}
-              className={`rounded-lg border px-2.5 py-1 tabular-nums transition ${
-                abnormalOnly
-                  ? "border-rose-300 bg-rose-50 font-semibold text-rose-700"
-                  : "border-slate-200 bg-white text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              仅看异常 ({abnormalStudentCount})
-            </button>
+            <div className="group relative inline-flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setAbnormalOnly((v) => !v);
+                  setPage(1);
+                }}
+                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 tabular-nums transition ${
+                  abnormalOnly
+                    ? "border-rose-300 bg-rose-50 font-semibold text-rose-700"
+                    : "border-slate-200 bg-white text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <span>不及格 / 异常 ({abnormalStudentCount})</span>
+                <HelpCircle
+                  aria-hidden="true"
+                  className="size-3.5 text-slate-400"
+                />
+              </button>
+              <div className="pointer-events-none absolute top-full left-0 z-30 mt-1.5 hidden w-64 rounded-lg bg-slate-900 p-2.5 text-[11px] leading-relaxed text-slate-50 shadow-lg group-hover:block">
+                筛选总评或任一分项低于 60 分，以及缺考/缓考等特殊状态学生。
+              </div>
+            </div>
 
             <div className="relative flex items-center">
               <Search className="pointer-events-none absolute left-2.5 size-3.5 text-slate-400" />
@@ -3010,7 +3025,7 @@ export function GradebookWorkspace({
             </div>
             {data.assignments.some((item) => item.legacyBindingWarning) ? (
               <p className="mt-3 text-xs text-amber-800">
-                存在旧作业分类与原台账规则不一致的记录，原关联和历史成绩保留，不会自动迁移。
+                存在旧作业分类与原形成性评价数据规则不一致的记录，原关联和历史成绩保留，不会自动迁移。
               </p>
             ) : null}
           </section>

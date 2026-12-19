@@ -38,7 +38,7 @@ interface CourseObjectiveWorkbenchProps {
 const MODE_LABELS: Array<{ key: ObjectiveMetricMode; label: string }> = [
   { key: "blended", label: "综合评价" },
   { key: "process", label: "过程性掌握" },
-  { key: "formal", label: "台账考核" },
+  { key: "formal", label: "形成性评价考核" },
 ];
 
 function ObjectiveTrendSvg({
@@ -418,7 +418,7 @@ export function CourseObjectiveWorkbench({
               className="px-2.5 py-1.5 font-medium text-slate-700 transition hover:bg-slate-50 hover:text-sky-700"
               href={withOrigin(gradebookHref)}
             >
-              成绩台账
+              形成性评价数据
             </Link>
             <Link
               className="inline-flex items-center gap-1 px-2.5 py-1.5 font-semibold text-violet-700 transition hover:bg-violet-50"
@@ -1289,7 +1289,7 @@ export function CourseObjectiveWorkbench({
                       className="inline-flex w-full items-center justify-center rounded-lg bg-[#0369a1] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#075985]"
                       href={withOrigin(gradebookHref)}
                     >
-                      前往核对成绩台账 →
+                      前往核对形成性评价数据 →
                     </Link>
                   </div>
                 </div>

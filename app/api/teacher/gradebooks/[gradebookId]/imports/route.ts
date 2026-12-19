@@ -15,7 +15,7 @@ export async function POST(request: Request, context: RouteContext) {
   const gradebookId = gradebookIdSchema.safeParse(
     (await context.params).gradebookId,
   );
-  if (!gradebookId.success) return apiError("成绩台账 ID 格式无效", 400);
+  if (!gradebookId.success) return apiError("形成性评价数据 ID 格式无效", 400);
   let formData: FormData;
   try {
     formData = await request.formData();

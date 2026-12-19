@@ -1,5 +1,5 @@
 /**
- * 浏览器与服务端通用的成绩台账表内实时计算模块（不依赖 Prisma Decimal 运行时）。
+ * 浏览器与服务端通用的形成性评价数据表内实时计算模块（不依赖 Prisma Decimal 运行时）。
  *
  * 口径与以下正式模块严格一致：
  * - 总评计算：`services/gradebook/calculation.ts`
@@ -46,7 +46,7 @@ export interface LiveComponentScoreSnapshot {
   status: LiveComponentStatus;
   /** 百分制分项原始汇总分（0-100，保留最多 4 位小数） */
   score: number | null;
-  /** 台账展示/总评加权使用的向上取整整数分 */
+  /** 形成性评价数据展示/总评加权使用的向上取整整数分 */
   displayScore: number | null;
 }
 
@@ -369,7 +369,7 @@ export function computeLiveStudentGrade(input: {
 }
 
 /**
- * 实时计算整张台账的各课程目标「加权得分」「达成度」与底部班级汇总行。
+ * 实时计算整张形成性评价数据的各课程目标「加权得分」「达成度」与底部班级汇总行。
  * 口径与 `services/outcome-attainment/calculation.ts` 及 `xlsx-writer.ts` 完全一致。
  */
 export function computeLiveGradebookOutcomes(input: {

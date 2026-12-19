@@ -60,6 +60,7 @@ export async function getTeacherDashboard(
     where: { id: courseId, teacherId, status: { not: "ARCHIVED" } },
     select: {
       id: true,
+      templateId: true,
       name: true,
       term: true,
       courseNo: true,
@@ -153,8 +154,16 @@ export async function getTeacherDashboard(
   const conceptIds = nodes
     .filter((node) => node.nodeType === "KNOWLEDGE_POINT")
     .map((node) => node.conceptId);
-  const [assignments, masteryStates, questionCount, reports, mapping] =
-    await Promise.all([
+  const [
+    assignments,
+    masteryStates,
+    questionCount,
+    reports,
+    mapping,
+    sharedTeachers,
+    gradebooks,
+    surveyCount,
+  ] = await Promise.all([
       prisma.assignment.findMany({
         where: {
           teacherId,
@@ -257,6 +266,21 @@ export async function getTeacherDashboard(
         where: { courseId, course: { teacherId } },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         select: { status: true },
+      }),
+      prisma.course.findMany({
+        where: {
+          templateId: course.templateId,
+          status: { not: "ARCHIVED" },
+        },
+        distinct: ["teacherId"],
+        select: { teacherId: true },
+      }),
+      prisma.courseGradebook.findMany({
+        where: { courseId, course: { teacherId } },
+        select: { id: true, currentPublicationId: true },
+      }),
+      prisma.courseSurvey.count({
+        where: { courseId, course: { teacherId } },
       }),
     ]);
   const answerCounts = await prisma.studentAnswer.groupBy({
@@ -519,6 +543,7 @@ export async function getTeacherDashboard(
       metrics: {
         classroomCount: classrooms.length,
         studentCount: studentIds.length,
+        sharedTeacherCount: Math.max(1, sharedTeachers.length),
         questionCount,
         conceptCount: conceptIds.length,
         publishedAssignmentCount: assignments.filter(
@@ -526,6 +551,43 @@ export async function getTeacherDashboard(
         ).length,
         pendingReviewCount,
         publishableCount,
+      },
+      evaluationReadiness: {
+        syllabus: {
+          ready: Boolean(course.currentPublishedSyllabusStructureId),
+          detail: course.currentPublishedSyllabusStructureId
+            ? "已发布正式大纲"
+            : "待上传与发布",
+        },
+        gradebook: {
+          ready: gradebooks.length > 0,
+          detail: gradebooks.some((g) => Boolean(g.currentPublicationId))
+            ? "已发布正式评价"
+            : gradebooks.length > 0
+              ? "草稿就绪可出报告"
+              : "待创建评价数据",
+        },
+        survey: {
+          ready: surveyCount > 0,
+          detail:
+            surveyCount > 0 ? `已创建 ${surveyCount} 份问卷` : "待发放收集",
+        },
+        qualityReport: {
+          ready: reports.some(
+            (r) => r.status === "SUCCEEDED" && r.reviewStatus === "APPROVED",
+          ),
+          detail: reports.some(
+            (r) =>
+              r.status === "SUCCEEDED" && r.reviewStatus === "PENDING_REVIEW",
+          )
+            ? "审核稿待确认"
+            : reports.some(
+                  (r) =>
+                    r.status === "SUCCEEDED" && r.reviewStatus === "APPROVED",
+                )
+              ? "已有已审定稿"
+              : "待生成报告",
+        },
       },
       graphVersion: graph?.versionNumber ?? null,
       graphOutdated: Boolean(
@@ -562,6 +624,7 @@ export async function getTeacherDashboard(
         classroomName: item.classroom.name,
         classroomId: item.classroom.id,
         dueAt: item.dueAt,
+        expectedCount: membersByClass.get(item.classroom.id)?.length ?? 0,
         submissionCount: new Set(
           item.submissions.map((submission) => submission.studentId),
         ).size,

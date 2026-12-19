@@ -282,7 +282,7 @@ export function ExamWorkspaceSummary({
                 </p>
               )}
               <p className="mt-3 text-xs text-slate-500">
-                题目指标仅基于已公布的逐题批改；台账人工改分不能反推逐题得分。样本不足时区分度显示“—”。
+                题目指标仅基于已公布的逐题批改；形成性评价数据人工改分不能反推逐题得分。样本不足时区分度显示“—”。
               </p>
             </section>
           </div>

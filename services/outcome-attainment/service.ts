@@ -63,7 +63,7 @@ export async function generateOutcomeAttainmentInTransaction(
       },
     },
   });
-  if (!gradebook) throw new ResourceNotFoundError("成绩台账不存在。");
+  if (!gradebook) throw new ResourceNotFoundError("形成性评价数据不存在。");
   if (!gradebook.currentPublication)
     throw new OutcomeAttainmentError(
       "请先发布正式成绩版本。",
@@ -330,7 +330,7 @@ export async function getTeacherOutcomeAttainment(
     where: { id: gradebookId, course: { teacherId }, classroom: { teacherId } },
     select: { currentPublicationId: true },
   });
-  if (!gradebook) throw new ResourceNotFoundError("成绩台账不存在。");
+  if (!gradebook) throw new ResourceNotFoundError("形成性评价数据不存在。");
   const runs = await prisma.courseOutcomeAttainmentRun.findMany({
     where: { gradebookId },
     orderBy: { versionNumber: "desc" },

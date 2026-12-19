@@ -359,6 +359,15 @@ export function TeacherCourseList({
     term: effectiveTerm,
   });
 
+  function shortcutHref(href: string) {
+    return withTeacherReturnOrigin(href, {
+      type: "courses",
+      keyword: keyword.trim(),
+      status: effectiveStatus,
+      term: effectiveTerm,
+    });
+  }
+
   const conditions = [
     ...(keyword.trim() ? [`关键词「${keyword.trim()}」`] : []),
     ...(effectiveStatus
@@ -616,25 +625,33 @@ export function TeacherCourseList({
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <Link
                                   className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-white hover:text-slate-900"
-                                  href={`/teacher/courses/${course.id}/classrooms`}
+                                  href={shortcutHref(
+                                    `/teacher/courses/${course.id}/classrooms`,
+                                  )}
                                 >
                                   班级与名单
                                 </Link>
                                 <Link
                                   className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-white hover:text-slate-900"
-                                  href={`/teacher/courses/${course.id}/syllabus`}
+                                  href={shortcutHref(
+                                    `/teacher/courses/${course.id}/syllabus`,
+                                  )}
                                 >
                                   教学大纲
                                 </Link>
                                 <Link
                                   className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-white hover:text-slate-900"
-                                  href={`/teacher/questions?courseId=${encodeURIComponent(course.id)}`}
+                                  href={shortcutHref(
+                                    `/teacher/questions?courseId=${encodeURIComponent(course.id)}`,
+                                  )}
                                 >
                                   课程题库
                                 </Link>
                                 <Link
                                   className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-white hover:text-slate-900"
-                                  href={`/teacher/courses/${course.id}/quality-report`}
+                                  href={shortcutHref(
+                                    `/teacher/courses/${course.id}/quality-report`,
+                                  )}
                                 >
                                   质量报告
                                 </Link>
@@ -811,7 +828,9 @@ export function TeacherCourseList({
                         <div className="tt-side-list">
                           <Link
                             className="tt-side-list-item"
-                            href={`/teacher/courses/${latestCourse.id}/classrooms`}
+                            href={shortcutHref(
+                              `/teacher/courses/${latestCourse.id}/classrooms`,
+                            )}
                           >
                             <span className="truncate">
                               {latestCourse.name} · 班级与名单
@@ -822,7 +841,9 @@ export function TeacherCourseList({
                           </Link>
                           <Link
                             className="tt-side-list-item"
-                            href={`/teacher/questions?courseId=${encodeURIComponent(latestCourse.id)}`}
+                            href={shortcutHref(
+                              `/teacher/questions?courseId=${encodeURIComponent(latestCourse.id)}`,
+                            )}
                           >
                             <span className="truncate">
                               {latestCourse.name} · 题库管理
@@ -833,7 +854,9 @@ export function TeacherCourseList({
                           </Link>
                           <Link
                             className="tt-side-list-item"
-                            href={`/teacher/assignments?courseId=${encodeURIComponent(latestCourse.id)}`}
+                            href={shortcutHref(
+                              `/teacher/assignments?courseId=${encodeURIComponent(latestCourse.id)}`,
+                            )}
                           >
                             <span className="truncate">
                               {latestCourse.name} · 作业管理
@@ -847,15 +870,15 @@ export function TeacherCourseList({
                     ) : null}
 
                     <div className="tt-side-obsidian">
-                      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-violet-300">
+                      <span className="tt-side-obsidian-pill">
                         <Sparkles aria-hidden="true" className="size-3.5" />
                         AI 教学助手
                       </span>
-                      <div className="text-[14.5px] leading-snug font-bold text-white">
+                      <div className="text-[14.5px] leading-snug font-bold text-slate-900">
                         一键生成课程质量报告
                       </div>
-                      <p className="text-xs leading-relaxed text-slate-300">
-                        上传成绩台账与模板，自动核算课程目标达成度并生成 Word
+                      <p className="text-xs leading-relaxed text-slate-600">
+                        上传形成性评价数据与模板，自动核算课程目标达成度并生成 Word
                         质量报告。
                       </p>
                       <Link

@@ -176,7 +176,7 @@ test("学情分析保留课程权限、班级筛选和最近作业入口", async
   );
   assert.match(
     navigation,
-    /group\.title === "评价分析" && path === "analytics"/u,
+    /group\.title === "教学管理" && path === "analytics"/u,
   );
   assert.match(navigation, /`\/teacher\/results\?courseId=/u);
 });

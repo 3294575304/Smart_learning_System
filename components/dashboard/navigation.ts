@@ -189,7 +189,7 @@ export const SEGMENT_LABELS: Readonly<Record<string, string>> = {
   courses: "课程管理",
   syllabus: "教学大纲",
   "assessment-scheme": "考核方案",
-  gradebook: "成绩台账",
+  gradebook: "形成性评价数据",
   attendance: "出勤台账",
   "check-in": "课堂签到",
   "quality-report": "教学质量报告",

@@ -836,7 +836,7 @@ export function StandaloneQualityReportWorkspace({
         setReviewTab("ledger");
         setSuccess(
           issueCount > 0
-            ? `试算完成，台账检出 ${issueCount} 条待核对异常，已优先为你打开「成绩台账检查」。`
+            ? `试算完成，形成性评价数据检出 ${issueCount} 条待核对异常，已优先为你打开「形成性评价数据检查」。`
             : "试算完成。请核对系统加权总评和报告预览，确认后即可生成。",
         );
         return;
@@ -2051,7 +2051,7 @@ export function StandaloneQualityReportWorkspace({
                 </section>
               ) : null}
 
-              {/* STEP 4: 成绩台账检查 + A4 质感报告预览 */}
+              {/* STEP 4: 形成性评价数据检查 + A4 质感报告预览 */}
               {step === 3 ? (
                 <section className="workspace-panel space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
@@ -2059,12 +2059,12 @@ export function StandaloneQualityReportWorkspace({
                       <span className="inline-flex size-6 items-center justify-center rounded-full bg-sky-700 text-xs font-bold text-white">
                         3
                       </span>
-                      成绩台账检查 &amp; 报告预览
+                      形成性评价数据检查 &amp; 报告预览
                     </h2>
                     <div className="flex flex-wrap items-center gap-2">
                       <div
                         role="tablist"
-                        aria-label="台账检查与报告预览切换"
+                        aria-label="形成性评价数据检查与报告预览切换"
                         className="inline-flex rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 text-xs"
                       >
                         <button
@@ -2078,7 +2078,7 @@ export function StandaloneQualityReportWorkspace({
                               : "text-slate-600 hover:text-slate-900"
                           }`}
                         >
-                          成绩台账检查
+                          形成性评价数据检查
                           {calculationPreview?.ledger ? (
                             <span
                               className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
@@ -2126,7 +2126,7 @@ export function StandaloneQualityReportWorkspace({
                     </div>
                   </div>
 
-                  {/* 子视图 1：成绩台账检查 */}
+                  {/* 子视图 1：形成性评价数据检查 */}
                   <p className="rounded-lg bg-sky-50 px-4 py-3 text-sm text-sky-900" role="status">
                     统计和报告统一采用系统加权总评。原表总评仅供参考。
                     {summary.differences > 0 && `有 ${summary.differences} 人与原表不同，无需修正差值，可继续下一步。`}
@@ -2135,7 +2135,7 @@ export function StandaloneQualityReportWorkspace({
                     !calculationPreview?.ledger ? (
                       <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-8 text-center">
                         <p className="text-sm text-slate-600">
-                          点击下方「试算精确指标并预览」后，将自动逐人核查成绩台账（缺分、重复学号、特殊状态与不及格名单）。
+                          点击下方「试算精确指标并预览」后，将自动逐人核查形成性评价数据（缺分、重复学号、特殊状态与不及格名单）。
                         </p>
                         <button
                           type="button"
@@ -2146,7 +2146,7 @@ export function StandaloneQualityReportWorkspace({
                           className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-sky-700 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-800 disabled:opacity-50"
                         >
                           <Sparkles className="size-3.5" />
-                          立即体检台账并试算
+                          立即体检形成性评价数据并试算
                         </button>
                       </div>
                     ) : (() => {
@@ -2187,7 +2187,7 @@ export function StandaloneQualityReportWorkspace({
                           {issueRows.length > 0 ? (
                             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50/80 px-3.5 py-2.5 text-xs text-red-800">
                               <span>
-                                <strong>台账核查提醒：</strong>检出{" "}
+                                <strong>形成性评价数据核查提醒：</strong>检出{" "}
                                 {issueRows.length} 条异常记录（如第{" "}
                                 {issueRows[0].rowNumber} 行「
                                 {issueRows[0].displayName ||
@@ -2252,7 +2252,7 @@ export function StandaloneQualityReportWorkspace({
                                 <strong>
                                   {Object.keys(rowOverrides).length}
                                 </strong>{" "}
-                                位同学的台账记录（仅对本次报告生效，不改动原
+                                位同学的形成性评价记录（仅对本次报告生效，不改动原
                                 Excel）。
                               </span>
                               <div className="flex items-center gap-2">
@@ -2278,7 +2278,7 @@ export function StandaloneQualityReportWorkspace({
                             </div>
                           ) : null}
 
-                          {/* 成绩台账明细表 */}
+                          {/* 形成性评价数据明细表 */}
                           <div className="max-h-96 overflow-auto rounded-xl border border-slate-200">
                             <table className="w-full min-w-[760px] border-collapse text-left text-xs">
                               <caption className="bg-white px-3 py-2 text-left text-slate-600">
@@ -2326,7 +2326,7 @@ export function StandaloneQualityReportWorkspace({
                                       colSpan={ledger.components.length + 7}
                                       className="px-4 py-8 text-center text-slate-400"
                                     >
-                                      没有匹配的成绩台账记录
+                                      没有匹配的形成性评价数据记录
                                     </td>
                                   </tr>
                                 ) : (
@@ -2442,7 +2442,7 @@ export function StandaloneQualityReportWorkspace({
                                         <td className="px-3 py-1.5 whitespace-nowrap">
                                           <div className="flex items-center gap-2">
                                             <select
-                                              disabled={busy} aria-label={`${row.displayName}台账状态`}
+                                              disabled={busy} aria-label={`${row.displayName}形成性评价状态`}
                                               value={currentStatus}
                                               onChange={(e) => {
                                                 const nextStatus = e.target
@@ -2754,7 +2754,7 @@ export function StandaloneQualityReportWorkspace({
                           pendingReport?.backgroundJob?.progress ?? 8,
                         )}
                         stages={[
-                          "读取成绩台账",
+                          "读取形成性评价数据",
                           "计算目标达成度",
                           "AI 撰写分析",
                           "重绘分布图表",
@@ -3006,7 +3006,7 @@ export function StandaloneQualityReportWorkspace({
                         title={`AI 正在生成《${report.courseName}》v${report.versionNumber}`}
                         progress={Math.max(8, report.backgroundJob?.progress ?? 8)}
                         stages={[
-                          "读取成绩台账",
+                          "读取形成性评价数据",
                           "计算目标达成度",
                           "AI 撰写分析",
                           "重绘分布图表",

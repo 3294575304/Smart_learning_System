@@ -71,7 +71,11 @@ import {
   AppRouterContext,
   type AppRouterInstance,
 } from "next/dist/shared/lib/app-router-context.shared-runtime";
-import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
+import { ExamCreationBackLink } from "@/components/exams/exam-creation-navigation";
+import {
+  PathnameContext,
+  SearchParamsContext,
+} from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { ExamForm } from "@/components/exams/exam-form";
 Object.assign(globalThis, { React });
 const router: AppRouterInstance = {
@@ -181,4 +185,29 @@ test("考试安排的非法字段、时间、规则和失效班级全部使用�
     ),
     [{ field: "endsAt", message: "考试截止时间须晚于当前时间。" }],
   );
+});
+
+test("新建考试按来源返回原课程和班级，直接进入仍返回考试管理", () => {
+  function renderBack(query: string) {
+    return renderToStaticMarkup(
+      React.createElement(
+        SearchParamsContext.Provider,
+        { value: new URLSearchParams(query) },
+        React.createElement(ExamCreationBackLink),
+      ),
+    );
+  }
+  const origin = "from=course&fromCourseId=ccourse123456";
+  const single = renderBack(origin + "&fromClassroomId=cclass123456");
+  assert.match(single, /返回课程详情/u);
+  assert.ok(
+    single.includes(
+      'href="/teacher/courses/ccourse123456?classroomId=cclass123456"',
+    ),
+  );
+  assert.ok(
+    renderBack(origin).includes('href="/teacher/courses/ccourse123456"'),
+  );
+  assert.match(renderBack(""), /返回考试管理/u);
+  assert.ok(renderBack("").includes('href="/teacher/exams"'));
 });

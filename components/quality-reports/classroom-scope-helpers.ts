@@ -43,7 +43,7 @@ export interface ClassroomReportOverview {
 }
 
 /**
- * 汇总每个教学班的成绩台账状态、结课问卷数与最新报告，供分班切换栏与全部班级总览表共用。
+ * 汇总每个教学班的形成性评价数据状态、结课问卷数与最新报告，供分班切换栏与全部班级总览表共用。
  */
 export function buildClassroomReportOverviews(
   classrooms: MinimalClassroom[],
@@ -97,7 +97,7 @@ export function buildClassroomReportOverviews(
 /**
  * 确定页面初始激活的分班上下文：
  * - 若 URL 指定了 classroomId，严格锁定该班（绝不偷偷落到别的班）；
- * - 若 URL 指定了 initialGradebookId，锁定该台账所属班；
+ * - 若 URL 指定了 initialGradebookId，锁定该形成性评价数据所属班；
  * - 若课程仅有 1 个教学班，直接进入该班；
  * - 否则进入「ALL（全部教学班总览）」，由教师明确选择班级。
  */
@@ -125,7 +125,7 @@ export function resolveInitialActiveClassroom(
 }
 
 /**
- * 严格按指定班级解析已发布成绩台账；若该班无已发布台账返回空字符串，杜绝跨班混选。
+ * 严格按指定班级解析已发布形成性评价数据；若该班无已发布形成性评价数据返回空字符串，杜绝跨班混选。
  */
 export function resolveClassroomPublishedGradebookId(
   activeClassroomId: string,
@@ -141,7 +141,7 @@ export function resolveClassroomPublishedGradebookId(
 }
 
 /**
- * 按指定班级解析可用成绩台账（优先已发布版本，若尚未发布则返回当前草稿台账）。
+ * 按指定班级解析可用形成性评价数据（优先已发布版本，若尚未发布则返回当前草稿形成性评价数据）。
  */
 export function resolveClassroomActiveGradebookId(
   activeClassroomId: string,

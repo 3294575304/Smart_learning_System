@@ -26,7 +26,7 @@ export async function PUT(request: Request, context: RouteContext) {
   const gradeItemId = gradeItemIdSchema.safeParse(params.gradeItemId);
   const studentId = studentIdSchema.safeParse(params.studentId);
   if (!gradebookId.success || !gradeItemId.success || !studentId.success) {
-    return apiError("成绩台账、成绩项或学生 ID 格式无效", 400);
+    return apiError("形成性评价数据、成绩项或学生 ID 格式无效", 400);
   }
   let body: unknown;
   try {

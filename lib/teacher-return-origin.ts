@@ -1,3 +1,4 @@
+import { readAllowedParam, readTextParam } from "./list-filter";
 import { analyticsSearchParams } from "./analytics-origin";
 
 const SAFE_CUID_PATTERN = /^c[a-z0-9]{8,40}$/i;
@@ -7,7 +8,7 @@ export const COURSE_SUBPAGE_LABELS = {
   "assessment-scheme": "返回考核方案",
   classrooms: "返回课程班级",
   students: "返回学生名单",
-  gradebook: "返回成绩台账",
+  gradebook: "返回形成性评价数据",
   attendance: "返回出勤台账",
   profiles: "返回课程画像",
   surveys: "返回结课问卷",
@@ -29,7 +30,7 @@ function isCourseSubpageKey(value?: string | null): value is CourseSubpageKey {
 
 export type TeacherReturnOriginInput =
   | { type: "workbench"; courseId?: string | null }
-  | { type: "courses" }
+  | { type: "courses"; keyword?: string; status?: string; term?: string }
   | {
       type: "gradebook-detail";
       courseId: string;
@@ -82,7 +83,11 @@ export function withTeacherReturnOrigin(
 ): string {
   const url = new URL(href, "http://localhost");
   url.searchParams.set("from", origin.type);
-  if (origin.type === "workbench") {
+  if (origin.type === "courses") {
+    if (origin.keyword) url.searchParams.set("fromKeyword", origin.keyword);
+    if (origin.status) url.searchParams.set("fromStatus", origin.status);
+    if (origin.term) url.searchParams.set("fromTerm", origin.term);
+  } else if (origin.type === "workbench") {
     const courseId = safeCuid(origin.courseId);
     if (courseId) {
       url.searchParams.set("fromCourseId", courseId);
@@ -162,9 +167,19 @@ export function resolveTeacherReturnOrigin(
     };
   }
   if (from === "courses") {
+    const filters = new URLSearchParams();
+    const keyword = readTextParam(firstParam(searchParams.fromKeyword));
+    const status = readAllowedParam(firstParam(searchParams.fromStatus), [
+      "ACTIVE",
+      "ARCHIVED",
+    ]);
+    const term = readTextParam(firstParam(searchParams.fromTerm), 40);
+    if (keyword) filters.set("keyword", keyword);
+    if (status) filters.set("status", status);
+    if (term) filters.set("term", term);
     return {
       type: "courses",
-      href: "/teacher/courses",
+      href: filters.size ? `/teacher/courses?${filters}` : "/teacher/courses",
       label: "返回我的课程",
     };
   }
@@ -185,7 +200,7 @@ export function resolveTeacherReturnOrigin(
       href: classroomId
         ? `${baseHref}?classroomId=${encodeURIComponent(classroomId)}`
         : baseHref,
-      label: "返回成绩台账",
+      label: "返回形成性评价数据",
     };
   }
   if (from === "course") {

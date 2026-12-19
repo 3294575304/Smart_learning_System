@@ -11,7 +11,7 @@ import {
 type Context = { params: Promise<{ gradebookId: string }> };
 export async function GET(_request: Request, context: Context) {
   const id = gradebookIdSchema.safeParse((await context.params).gradebookId);
-  if (!id.success) return apiError("成绩台账 ID 格式无效", 400);
+  if (!id.success) return apiError("形成性评价数据 ID 格式无效", 400);
   try {
     const teacher = await requireAuthenticatedUser([Role.TEACHER]);
     return apiSuccess(await getTeacherOutcomeAttainment(teacher.id, id.data));
@@ -21,7 +21,7 @@ export async function GET(_request: Request, context: Context) {
 }
 export async function POST(request: Request, context: Context) {
   const id = gradebookIdSchema.safeParse((await context.params).gradebookId);
-  if (!id.success) return apiError("成绩台账 ID 格式无效", 400);
+  if (!id.success) return apiError("形成性评价数据 ID 格式无效", 400);
   try {
     const teacher = await requireAuthenticatedUser([Role.TEACHER]);
     return apiSuccess(

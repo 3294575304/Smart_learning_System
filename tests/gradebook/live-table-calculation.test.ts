@@ -277,7 +277,7 @@ test("成绩台账从课程建设进入并保持跨页返回路径", () => {
   assert.deepEqual(resolvedHub, {
     type: "course-subpage",
     href: "/teacher/courses/ccourse00000000000000001/gradebook?classroomId=cclassroom00000000000001",
-    label: "返回成绩台账",
+    label: "返回形成性评价数据",
   });
 
   const detailLink = withTeacherReturnOrigin(
@@ -295,7 +295,7 @@ test("成绩台账从课程建设进入并保持跨页返回路径", () => {
   assert.deepEqual(resolvedDetail, {
     type: "gradebook-detail",
     href: "/teacher/courses/ccourse00000000000000001/gradebook/cgradebook00000000000001?classroomId=cclassroom00000000000001",
-    label: "返回成绩台账",
+    label: "返回形成性评价数据",
   });
 
   const parsedItem = createManualGradeItemSchema.safeParse({

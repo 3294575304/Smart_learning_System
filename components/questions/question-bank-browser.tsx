@@ -310,14 +310,14 @@ export function QuestionBankBrowser({
           </div>
 
           <div className="tt-side-obsidian">
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-violet-300">
+            <span className="tt-side-obsidian-pill">
               <Sparkles aria-hidden="true" className="size-3.5" />
               智能扩充题库
             </span>
-            <div className="text-[14.5px] leading-snug font-bold text-white">
+            <div className="text-[14.5px] leading-snug font-bold text-slate-900">
               按章节与知识点批量 AI 出题
             </div>
-            <p className="text-xs leading-relaxed text-slate-300">
+            <p className="text-xs leading-relaxed text-slate-600">
               自动绑定课程知识点，均衡覆盖课程目标，审核通过后一键入库。
             </p>
             <Link

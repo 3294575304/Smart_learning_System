@@ -155,7 +155,7 @@ export function buildCourseSetupProgress(input: CourseSetupInput) {
       ? assessment.sourcePublishedSyllabusStructureId !== null &&
         assessment.sourcePublishedSyllabusStructureId !== publishedSyllabus?.id
         ? "考核方案仍引用旧版大纲，请核对成绩项目、权重和课程目标后重新确认。"
-        : `正式考核方案第 ${assessment.versionNumber} 版已发布，可进入成绩台账。`
+        : `正式考核方案第 ${assessment.versionNumber} 版已发布，可进入形成性评价数据。`
       : sharedAssessment
         ? publishedSyllabus
           ? `${sharedAssessment.teacherName}已发布考核方案第 ${sharedAssessment.versionNumber} 版（${sharedAssessment.componentSummary}）。如本班考核方式不同，可载入后调整权重再发布。`

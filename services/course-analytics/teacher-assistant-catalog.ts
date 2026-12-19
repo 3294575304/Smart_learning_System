@@ -111,10 +111,10 @@ export const assistantCatalog: Record<AssistantTopic, Entry> = {
     troubleshoot: "先核对文件格式，再在试卷草稿中检查缺少的答案、图片或分值。",
   },
   GRADEBOOK: {
-    label: "成绩台账",
+    label: "形成性评价数据",
     path: "/gradebook",
     course: true,
-    next: "选择教学班，查看台账和正式成绩版本。",
+    next: "选择教学班，查看形成性评价数据和正式成绩版本。",
     troubleshoot: "先核对考核方案和班级，再检查成绩是否同步或发布。",
   },
   QUALITY_REPORT: {
@@ -122,14 +122,14 @@ export const assistantCatalog: Record<AssistantTopic, Entry> = {
     path: "/quality-report",
     course: true,
     next: "查看报告版本、生成进度和审核状态。",
-    troubleshoot: "先核对正式台账和当前报告的生成或审核状态。",
+    troubleshoot: "先核对正式形成性评价数据和当前报告的生成或审核状态。",
   },
   BOTH: {
-    label: "成绩台账和教学质量分析",
+    label: "形成性评价数据和教学质量分析",
     path: "/analytics",
     course: true,
-    next: "按当前班级的进度处理考核方案、台账和报告。",
-    troubleshoot: "先核对考核方案和台账发布状态，再查看对应报告版本。",
+    next: "按当前班级的进度处理考核方案、形成性评价数据和报告。",
+    troubleshoot: "先核对考核方案和形成性评价数据发布状态，再查看对应报告版本。",
   },
   ANALYTICS: {
     label: "课程学情",
@@ -137,7 +137,7 @@ export const assistantCatalog: Record<AssistantTopic, Entry> = {
     course: true,
     next: "按教学班查看成绩分布、提交情况和课程目标达成度。",
     troubleshoot:
-      "核对班级和统计范围，再确认作业成绩已公布或台账已有正式版本。",
+      "核对班级和统计范围，再确认作业成绩已公布或形成性评价数据已有正式版本。",
   },
   ROSTER: {
     label: "导入学生名单",
@@ -183,7 +183,7 @@ export const assistantCatalog: Record<AssistantTopic, Entry> = {
 };
 
 export const assistantStarters = [
-  { label: "找页面", text: "成绩台账在哪里？" },
+  { label: "找页面", text: "形成性评价数据在哪里？" },
   { label: "办事项", text: "帮我给这个班智能组卷" },
   { label: "排查问题", text: "为什么学生看不到作业？" },
 ] as const;

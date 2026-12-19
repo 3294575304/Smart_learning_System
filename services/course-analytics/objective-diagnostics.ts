@@ -312,7 +312,7 @@ export async function getTeacherCourseObjectiveAnalytics(
     };
   }
 
-  // 并行加载：作业及作答、题目OBJ绑定、知识点OBJ映射、台账、问卷、考勤、错题、知识点掌握度
+  // 并行加载：作业及作答、题目OBJ绑定、知识点OBJ映射、形成性评价数据、问卷、考勤、错题、知识点掌握度
   const [
     formalAssignments,
     questionObjectiveRows,
@@ -684,7 +684,7 @@ export async function getTeacherCourseObjectiveAnalytics(
 
   const processAgg = aggregateProcessEvidence(processUnits);
 
-  // 3. 实时计算各班台账正式考核达成度 (formal) 与考核分项均分
+  // 3. 实时计算各班形成性评价数据正式考核达成度 (formal) 与考核分项均分
   const formalStudentIndex = new Map<string, Map<string, number>>();
   const gradebookIdByClassroom = new Map<string, string>();
   const componentScoresSum = new Map<string, { sum: number; count: number }>();
@@ -1214,7 +1214,7 @@ export async function getTeacherCourseObjectiveAnalytics(
     );
     const cog = causeSummaryByMode.blended.cognitive;
     const eff = causeSummaryByMode.blended.effort;
-    let correlationTip = "数据持续积累中，可结合过程作业与台账考核动态观察。";
+    let correlationTip = "数据持续积累中，可结合过程作业与形成性评价考核动态观察。";
     if (gap.kind === "overconfident" && directAll !== null && surveyAll !== null) {
       correlationTip = `OBE 虚高提示：客观达成 ${directAll.toFixed(2)}，但学生问卷自评达 ${surveyAll.toFixed(2)}（${gap.label}），建议通过专项诊断题校准认知偏差。`;
     } else if (

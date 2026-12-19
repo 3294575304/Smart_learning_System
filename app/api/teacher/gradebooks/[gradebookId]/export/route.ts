@@ -16,7 +16,7 @@ interface RouteContext {
 
 export async function GET(request: Request, context: RouteContext) {
   const id = gradebookIdSchema.safeParse((await context.params).gradebookId);
-  if (!id.success) return apiError("成绩台账 ID 格式无效", 400);
+  if (!id.success) return apiError("形成性评价数据 ID 格式无效", 400);
   const format = gradeExportFormatSchema.safeParse(
     new URL(request.url).searchParams.get("format") ?? "workbook",
   );

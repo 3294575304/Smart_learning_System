@@ -2,6 +2,7 @@
 
 import { FieldRequirement } from "@/components/ui/field-requirement";
 import { focusValidationField } from "@/lib/form-validation";
+import { useExamCreationQuery } from "./exam-creation-navigation";
 import { ExamAttemptFields } from "./exam-attempt-fields";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -151,11 +152,12 @@ export function ExamForm({
     : pathname.endsWith("/questions")
       ? 1
       : 0;
+  const creationQuery = useExamCreationQuery();
   const stepPaths = [
     "/teacher/exams/new",
     "/teacher/exams/new/questions",
     "/teacher/exams/new/review",
-  ];
+  ].map((path) => path + creationQuery);
   useEffect(() => {
     document
       .getElementById("exam-create-steps")

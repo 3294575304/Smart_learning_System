@@ -201,7 +201,7 @@ export function auditQualityReportDraft(
       "ASSESSMENT",
       "部分考核项目缺少有效分项成绩",
       `以下项目无法计算平均分：${missingComponentMeans.map((item) => item.name).join("、")}。`,
-      "检查成绩台账分项数据、特殊状态和上传文件列映射。",
+      "检查形成性评价数据分项数据、特殊状态和上传文件列映射。",
       ["students.componentScores"],
     );
   }

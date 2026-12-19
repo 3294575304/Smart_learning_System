@@ -390,7 +390,7 @@ function ReportContent({
       );
       const result = (await response.json()) as ApiEnvelope<{ id: string }>;
       if (!response.ok || !result.success || !result.data)
-        throw new Error(result.error ?? "创建台账失败。");
+        throw new Error(result.error ?? "创建评价数据失败。");
       window.location.assign(
         withTeacherReturnOrigin(
           `/teacher/courses/${courseId}/gradebook/${result.data.id}?classroomId=${encodeURIComponent(activeOverview.classroomId)}`,
@@ -404,7 +404,7 @@ function ReportContent({
       );
     } catch (reason) {
       setError(
-        reason instanceof Error ? reason.message : "创建台账失败，请重试。",
+        reason instanceof Error ? reason.message : "创建评价数据失败，请重试。",
       );
     } finally {
       setBusy(false);
@@ -1001,7 +1001,7 @@ function ReportContent({
             {
               title: "选择目标教学班（按班隔离数据）",
               description:
-                "顶部切换栏展示各教学班的成绩台账状态，点击单个教学班即可进入该班专属生成区，避免跨班误选。",
+                "顶部切换栏展示各教学班的形成性评价数据状态，点击单个教学班即可进入该班专属生成区，避免跨班误选。",
               targetSelector: '[data-guide-target="qr-classroom-bar"]',
             },
             {
@@ -1031,13 +1031,13 @@ function ReportContent({
                 ? activeClassGradebookReady
                   ? activeOverview.publishedVersion
                     ? `${activeOverview.classroomName} 已发布正式成绩 v${activeOverview.publishedVersion}`
-                    : `${activeOverview.classroomName} 已有台账草稿，核对后可直接生成`
-                  : `${activeOverview.classroomName} 尚未建立成绩台账`
+                    : `${activeOverview.classroomName} 已有形成性评价草稿，核对后可直接生成`
+                  : `${activeOverview.classroomName} 尚未建立形成性评价数据`
                 : readyGradebookCount > 0
-                  ? `已有 ${readyGradebookCount} / ${overviews.length} 个教学班具备台账数据`
-                  : "暂无教学班成绩台账",
+                  ? `已有 ${readyGradebookCount} / ${overviews.length} 个教学班具备形成性评价数据`
+                  : "暂无教学班形成性评价数据",
               ready: activeClassGradebookReady,
-              actionLabel: activeOverview ? "前往本班台账" : "去配置成绩台账",
+              actionLabel: activeOverview ? "前往本班形成性评价数据" : "去配置形成性评价数据",
               actionHref: activeOverview
                 ? `/teacher/courses/${courseId}/gradebook?classroomId=${encodeURIComponent(activeOverview.classroomId)}`
                 : `/teacher/courses/${courseId}/gradebook`,
@@ -1161,14 +1161,14 @@ function ReportContent({
                 summary={boundGradebook?.gradeSummary ?? null}
                 basis={
                   boundGradebook?.currentPublication
-                    ? `按已发布台账统计（v${boundGradebook.currentPublication.versionNumber}）`
-                    : "按台账当前核对草稿统计（无需发布即可出报告）"
+                    ? `按已发布形成性评价数据统计（v${boundGradebook.currentPublication.versionNumber}）`
+                    : "按形成性评价数据当前核对草稿统计（无需发布即可出报告）"
                 }
                 template={Boolean(templateSelection.templateFileVersionId)}
                 survey={surveyMode !== "NONE"}
                 notice={
                   !boundGradebook || !activeBookHasGrades
-                    ? "请先在成绩台账导入或录入学生成绩。"
+                    ? "请先在形成性评价数据导入或录入学生成绩。"
                     : step === 1
                       ? "核对本班总评与课程目标达成度后，即可进入下一步。"
                       : step === 2
@@ -1197,16 +1197,16 @@ function ReportContent({
                               草稿态（免发布可直接出报告）
                             </StatusBadge>
                           ) : (
-                            <StatusBadge tone="neutral">未建台账</StatusBadge>
+                            <StatusBadge tone="neutral">未建评价数据</StatusBadge>
                           )}
                         </div>
                         <p className="mt-1 text-xs text-slate-500">
                           {!boundGradebook
-                            ? "当前班级尚未创建成绩台账，请先创建并导入或录入成绩。"
+                            ? "当前班级尚未创建形成性评价数据，请先创建并导入或录入成绩。"
                             : !activeBookHasGrades
-                              ? "当前台账尚未录入学生成绩，请先前往成绩台账导入 Excel 或同步平台作业。"
+                              ? "当前形成性评价数据尚未录入学生成绩，请先前往形成性评价数据导入 Excel 或同步平台作业。"
                               : isDraftMode
-                                ? "已直接读取台账中实时算好的总评与课程目标达成度，核对无误即可直接生成报告，无需先向学生发布。"
+                                ? "已直接读取形成性评价数据中实时算好的总评与课程目标达成度，核对无误即可直接生成报告，无需先向学生发布。"
                                 : "已读取本班正式发布成绩与课程目标达成度，核对无误后进入下一步。"}
                         </p>
                       </div>
@@ -1224,7 +1224,7 @@ function ReportContent({
                           )}
                           className="shrink-0 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:border-sky-400 hover:text-sky-700"
                         >
-                          核对成绩台账 ↗
+                          核对形成性评价数据 ↗
                         </Link>
                       ) : null}
                     </div>
@@ -1233,7 +1233,7 @@ function ReportContent({
                       <div className="space-y-3 rounded-lg border border-dashed border-slate-200 bg-slate-50/70 p-4 text-xs text-slate-600">
                         <p>
                           {!workspace?.currentSchemeId
-                            ? "课程尚未发布正式考核方案，请先发布考核方案再建立成绩台账。"
+                            ? "课程尚未发布正式考核方案，请先发布考核方案再建立形成性评价数据。"
                             : "请先完成学生分项成绩录入或导入，系统将自动计算总评与课程目标达成度。"}
                         </p>
                         <div className="flex flex-wrap items-center gap-2">
@@ -1250,7 +1250,7 @@ function ReportContent({
                               )}
                               className="rounded-lg bg-[#0369a1] px-3.5 py-2 font-semibold text-white hover:bg-[#075985]"
                             >
-                              前往本班台账导入/录分 →
+                              前往本班形成性评价数据导入/录分 →
                             </Link>
                           ) : (
                             <button
@@ -1261,7 +1261,7 @@ function ReportContent({
                               }
                               className="rounded-lg bg-[#0369a1] px-3.5 py-2 font-semibold text-white hover:bg-[#075985] disabled:opacity-50"
                             >
-                              {busy ? "创建中…" : "创建本班台账并录分 →"}
+                              {busy ? "创建中…" : "创建本班形成性评价数据并录分 →"}
                             </button>
                           )}
                         </div>
@@ -1375,7 +1375,7 @@ function ReportContent({
                                 )}
                                 className="font-medium text-[#0369a1] hover:underline"
                               >
-                                在台账中仅看异常 →
+                                在形成性评价数据中仅看异常 →
                               </Link>
                             </div>
                             <div className="max-h-56 space-y-1.5 overflow-y-auto pr-1">
@@ -1421,7 +1421,7 @@ function ReportContent({
                                         )}
                                         className="shrink-0 rounded border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-700 transition hover:border-sky-400 hover:bg-sky-50 hover:text-sky-700"
                                       >
-                                        去台账定位 →
+                                        去形成性评价数据定位 →
                                       </Link>
                                     </div>
                                   );
@@ -1435,7 +1435,7 @@ function ReportContent({
                           <div className="space-y-2">
                             <div className="flex items-center justify-between text-xs">
                               <span className="font-semibold text-slate-800">
-                                课程目标达成度（台账实时核算）
+                                课程目标达成度（形成性评价实时核算）
                               </span>
                               <span className="text-slate-500">
                                 考核方案 v{boundGradebook.scheme.versionNumber}
@@ -1480,7 +1480,7 @@ function ReportContent({
 
                         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3.5">
                           <span className="text-xs text-slate-500">
-                            点击右侧按钮后将弹窗核对本班成绩与目标达成度快照（已发布与草稿台账均需核对确认）。
+                            点击右侧按钮后将弹窗核对本班成绩与目标达成度快照（已发布与草稿形成性评价数据均需核对确认）。
                           </span>
 
                           <button
@@ -1789,10 +1789,10 @@ function ReportContent({
                         </div>
                         <p className="text-sm text-slate-700">
                           使用已核对的{activeOverview?.classroomName ?? ""}
-                          成绩台账
+                          形成性评价数据
                           {boundGradebook?.currentPublication
                             ? `（正式发布版本 v${boundGradebook.currentPublication.versionNumber}）`
-                            : "（台账核对草稿快照，未向学生公布）"}
+                            : "（形成性评价数据核对草稿快照，未向学生公布）"}
                         </p>
                       </section>
 
@@ -1843,7 +1843,7 @@ function ReportContent({
                                   ? "请选择问卷"
                                   : surveyClassroomId
                                     ? "当前教学班暂无可用问卷"
-                                    : "请先选择成绩台账或关联教学班"}
+                                    : "请先选择形成性评价数据或关联教学班"}
                               </option>
                               {surveyOptions.map((survey) => (
                                 <option key={survey.id} value={survey.id}>
@@ -1970,7 +1970,7 @@ function ReportContent({
                         <span>
                           {boundGradebook?.currentPublication
                             ? `已核对 ${activeOverview?.classroomName} 正式发布成绩 v${boundGradebook.currentPublication.versionNumber}`
-                            : `已核对 ${activeOverview?.classroomName} 台账草稿快照（免发布直接生成）`}
+                            : `已核对 ${activeOverview?.classroomName} 形成性评价草稿快照（免发布直接生成）`}
                         </span>
                       </div>
 
@@ -2122,7 +2122,7 @@ function ReportContent({
                             pendingReport?.backgroundJob?.progress ?? 12,
                           )}
                           stages={[
-                            "读取台账成绩",
+                            "读取形成性评价数据成绩",
                             "核算目标达成度",
                             "AI 撰写分析",
                             "重绘分布图表",
@@ -2172,7 +2172,7 @@ function ReportContent({
             <div className="mt-3 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs text-slate-600">
-                  确认无误后将锁定以下台账数据快照，进入第 2 步配置与生成：
+                  确认无误后将锁定以下形成性评价数据快照，进入第 2 步配置与生成：
                 </p>
                 <span
                   className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
@@ -2183,7 +2183,7 @@ function ReportContent({
                 >
                   {boundGradebook.currentPublication
                     ? `正式发布 v${boundGradebook.currentPublication.versionNumber}`
-                    : "台账草稿核对版"}
+                    : "形成性评价草稿核对版"}
                 </span>
               </div>
 
@@ -2264,7 +2264,7 @@ function ReportContent({
                             {anomalies.length > 8 ? (
                               <div className="text-amber-700">
                                 另有 {anomalies.length - 8}{" "}
-                                人，可点击左下角前往台账查看全部。
+                                人，可点击左下角前往形成性评价数据查看全部。
                               </div>
                             ) : null}
                           </div>
@@ -2299,7 +2299,7 @@ function ReportContent({
                   onClick={() => setStep1ConfirmOpen(false)}
                   className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-sky-300 hover:text-[#0369a1]"
                 >
-                  先去台账处理 ↗
+                  先去形成性评价数据处理 ↗
                 </Link>
                 <div className="flex flex-wrap items-center gap-2">
                   <button

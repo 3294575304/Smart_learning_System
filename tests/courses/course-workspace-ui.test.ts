@@ -256,7 +256,7 @@ test("方案 H3 + A：多班默认「全部班级」汇总视图 + 右侧课堂�
     links.some((url) => url.pathname === "/teacher/courses/course-a/check-in"),
   );
   assert.ok(links.some((url) => url.pathname === "/teacher/assignments/new"));
-  assert.match(html, /发布考试/u);
+  assert.match(html, /课程任务[\s\S]*发布作业[\s\S]*发布考试[\s\S]*课程通知/u);
   assert.equal(
     links
       .find((url) => url.pathname === "/teacher/exams/new")
@@ -835,9 +835,9 @@ test("15 个子模块三波次落地回归：统一返回闭环、4 处真实 Bu
   assert.match(checkIn, /切换课堂签到班级/u);
 
   // 4. P1/P2 统一打磨特性
-  assert.match(gradebooksWs, /当前台账/u);
-  assert.match(gradebooksWs, /历史归档台账/u);
-  assert.match(gradebooksWs, /筛选台账版本/u);
+  assert.match(gradebooksWs, /当前形成性评价数据/u);
+  assert.match(gradebooksWs, /历史归档形成性评价数据/u);
+  assert.match(gradebooksWs, /筛选形成性评价数据版本/u);
   assert.doesNotMatch(gradebooksWs, /<details/u);
   assert.match(profilesPage, /<PageIndex/u);
   assert.match(assignmentForm, /selectedByType/u);
@@ -922,7 +922,7 @@ test("A-D 组全量推进回归：宽幅弹窗审核、SSR 预载、跨页后端
   assert.match(qualityReport, /reviewingReport/u);
   assert.match(gradebookPage, /getTeacherCourseGradebookDirectory/u);
   assert.match(gradebookPage, /initialData=/u);
-  assert.match(gradebooksWs, /aria-label="按班级筛选台账"/u);
+  assert.match(gradebooksWs, /aria-label="按班级筛选形成性评价数据"/u);
   assert.match(assignmentForm, /role="tablist"/u);
   assert.match(assignmentForm, /questionTab/u);
 
