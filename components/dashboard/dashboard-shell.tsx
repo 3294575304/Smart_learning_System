@@ -27,6 +27,7 @@ import {
   NavigationMemoryProvider,
 } from "@/components/dashboard/navigation-memory";
 import { AdminDashboardCacheProvider } from "@/components/admin/dashboard/admin-dashboard-cache";
+import { TeacherTermClock } from "./teacher-term-clock";
 import { SchoolIdentity } from "@/components/dashboard/school-identity";
 import { ChangePasswordDialog } from "@/components/auth/change-password-dialog";
 import { LogoutButton } from "@/components/auth/logout-button";
@@ -232,6 +233,7 @@ function SidebarNavigation({
   pathname,
   student = false,
   collapsed = false,
+  stableLayout = false,
   badges,
   onNavigate,
 }: {
@@ -239,14 +241,17 @@ function SidebarNavigation({
   pathname: string;
   student?: boolean;
   collapsed?: boolean;
+  stableLayout?: boolean;
   badges?: Record<string, number>;
   onNavigate?: () => void;
 }) {
+  // 教师侧栏仅裁切可见区域，保留分组和图标的纵向位置。
+  const compact = collapsed && !stableLayout;
   return (
     <nav
       aria-label="主导航"
       className={cn(
-        collapsed ? "space-y-2 px-1.5 py-3" : "space-y-4 px-2.5 py-3",
+        compact ? "space-y-2 px-1.5 py-3" : "space-y-4 px-2.5 py-3",
       )}
     >
       {groups.map((group, groupIndex) => (
@@ -255,13 +260,13 @@ function SidebarNavigation({
           role={group.label ? "group" : undefined}
           aria-label={group.label}
         >
-          {collapsed && groupIndex > 0 ? (
+          {compact && groupIndex > 0 ? (
             <div
               aria-hidden="true"
               className="mx-1.5 my-2 border-t border-slate-200/80"
             />
           ) : null}
-          {!collapsed && group.label ? (
+          {!compact && group.label ? (
             <p className="workspace-nav-group mb-1.5 px-2.5 text-xs font-medium tracking-wide text-slate-500">
               {group.label}
             </p>
@@ -280,7 +285,7 @@ function SidebarNavigation({
                   aria-label={collapsed ? accessibleLabel : undefined}
                   className={cn(
                     "relative flex items-center rounded-lg text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 focus-visible:outline-none",
-                    collapsed
+                    compact
                       ? "justify-center px-0 py-2.5"
                       : "gap-2.5 px-2.5 py-2",
                     active
@@ -299,8 +304,8 @@ function SidebarNavigation({
                     />
                   )}
                   <Icon aria-hidden="true" className="h-4 w-4 shrink-0" />
-                  {!collapsed ? (
-                    <span className="min-w-0 flex-1 truncate">
+                  {!compact ? (
+                    <span className="workspace-item-label min-w-0 flex-1 truncate">
                       {item.label}
                     </span>
                   ) : null}
@@ -359,17 +364,21 @@ export function DashboardShell({
   const schoolName = user.schoolName?.trim() || platformName;
   const compactWorkspace = user.role !== Role.STUDENT;
   const isSuperAdmin = user.role === Role.SUPER_ADMIN;
-  // 校徽与校名独立置于通栏顶栏，侧栏宽度不再被校名撑宽；支持桌面端一键折叠至 56px 图标轨。
+  const teacher = user.role === Role.TEACHER;
   const railClass = sidebarCollapsed
     ? "w-[56px]"
-    : isSuperAdmin
-      ? "w-[196px]"
-      : "w-[164px]";
+    : teacher
+      ? "w-[204px]"
+      : isSuperAdmin
+        ? "w-[196px]"
+        : "w-[164px]";
   const railOffsetClass = sidebarCollapsed
     ? "lg:pl-[56px]"
-    : isSuperAdmin
-      ? "lg:pl-[196px]"
-      : "lg:pl-[164px]";
+    : teacher
+      ? "lg:pl-[204px]"
+      : isSuperAdmin
+        ? "lg:pl-[196px]"
+        : "lg:pl-[164px]";
   const currentPageTitle = useMemo(
     () => getDashboardPageTitle(pathname, navigationGroups),
     [navigationGroups, pathname],
@@ -542,7 +551,7 @@ export function DashboardShell({
         跳到正文
       </a>
 
-      {/* 全宽通栏顶栏：校徽校名独立置左与侧栏解耦，紧邻桌面端侧栏折叠键与面包屑。 */}
+      {/* 教师端校徽区域与下方导航共用宽度。 */}
       <header
         data-exam-navigation=""
         className="workspace-topbar sticky top-0 z-40 border-b bg-white/95 backdrop-blur"
@@ -561,7 +570,14 @@ export function DashboardShell({
             <Menu className="h-5 w-5" />
           </button>
 
-          <div className="workspace-brand-row flex shrink-0 items-center">
+          <div
+            className={cn(
+              "workspace-brand-row flex shrink-0 items-center",
+              teacher &&
+                "lg:-mr-3 lg:-ml-4 lg:overflow-hidden lg:transition-[width] lg:duration-200",
+              teacher && (sidebarCollapsed ? "lg:w-[56px]" : "lg:w-[204px]"),
+            )}
+          >
             {isSuperAdmin ? (
               <Link
                 className="flex items-center gap-2 font-semibold whitespace-nowrap"
@@ -573,7 +589,12 @@ export function DashboardShell({
                 <span>{platformName}</span>
               </Link>
             ) : (
-              <div className="hidden w-[184px] shrink-0 sm:block lg:w-[200px]">
+              <div
+                className={cn(
+                  "hidden w-[184px] shrink-0 sm:block",
+                  teacher ? "lg:w-[204px] lg:pl-3.5" : "lg:w-[200px]",
+                )}
+              >
                 <SchoolIdentity
                   compact
                   logoUrl={user.schoolLogoUrl}
@@ -750,7 +771,7 @@ export function DashboardShell({
         )}
       >
         <div className="flex flex-1 flex-col overflow-x-hidden overflow-y-auto">
-          {!isSuperAdmin && !sidebarCollapsed ? (
+          {!isSuperAdmin && !teacher && !sidebarCollapsed ? (
             <div className="px-3.5 pt-3.5 pb-1">
               <p className="text-muted-foreground truncate text-xs font-medium tracking-wide">
                 {title}
@@ -759,6 +780,7 @@ export function DashboardShell({
           ) : null}
           <SidebarNavigation
             badges={navBadges}
+            stableLayout={teacher}
             collapsed={sidebarCollapsed}
             groups={navigationGroups}
             pathname={pathname}
@@ -766,7 +788,16 @@ export function DashboardShell({
           />
           {footerGroups && (
             <div className="mt-auto border-t">
+              {teacher && (
+                <div
+                  className="teacher-clock w-[203px]"
+                  aria-hidden={sidebarCollapsed}
+                >
+                  <TeacherTermClock />
+                </div>
+              )}
               <SidebarNavigation
+                stableLayout={teacher}
                 collapsed={sidebarCollapsed}
                 groups={footerGroups}
                 pathname={pathname}
@@ -845,6 +876,7 @@ export function DashboardShell({
             </div>
             {footerGroups && (
               <div className="border-t">
+                {teacher && <TeacherTermClock />}
                 <SidebarNavigation
                   groups={footerGroups}
                   pathname={pathname}

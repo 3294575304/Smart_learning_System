@@ -1,5 +1,7 @@
 "use client";
 
+import { SurveyAttainmentFields } from "./survey-attainment-fields";
+import { manualSurveySchema } from "@/services/quality-reports/manual-survey";
 import { ReportFlow, ReportSteps } from "./report-flow";
 import { weightedTotal } from "@/services/quality-reports/grade-summary";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -22,9 +24,11 @@ import { EditorDialog } from "@/components/assignments/editor-dialog";
 import { AutoResizeTextarea } from "@/components/ui/auto-resize-textarea";
 import { AiTaskProgressCard } from "@/components/ui/ai-task-progress-card";
 import { FileDropzone } from "@/components/ui/file-dropzone";
+import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
 import { TemplateFormatHint } from "@/components/ui/template-format-hint";
 import type { TemplateSelection } from "@/services/quality-reports/template-schema";
 import { QualityReportTemplatePicker } from "./quality-report-template-picker";
+import { ReportHistoryStep } from "./report-history-step";
 import { ReviewEditor } from "./review-editor";
 import { type ReportItem } from "./quality-report-workspace";
 
@@ -60,13 +64,14 @@ type GradebookLedger = {
 };
 type Component = { code: string; name: string; column: string; weight: number };
 type Outcome = {
+  surveyValue?: string;
   code: string;
   title: string;
   description: string;
   threshold: number;
   allocations: Record<string, number>;
 };
-type Report = ReportItem & { courseName: string };
+type Report = ReportItem & { courseName: string; historyTerm?: string };
 type SourceRef = { page: number; quote?: string; verified?: boolean };
 type SyllabusResult = {
   fileVersionId: string;
@@ -122,13 +127,14 @@ type CalculationPreview = {
     code: string;
     title: string;
     attainmentIndex: number | null;
+    surveyNormalized: number | null;
     threshold: number;
     participantCount: number;
   }>;
   survey: {
-    responseCount: number;
-    eligibleCount: number;
-    responseRate: number;
+    responseCount: number | null;
+    eligibleCount: number | null;
+    responseRate: number | null;
     isSuppressed: boolean;
     overallMean: number | null;
     outcomeCount: number;
@@ -268,7 +274,9 @@ export function StandaloneQualityReportWorkspace({
   const [gradeReadError, setGradeReadError] = useState("");
   const [gradePreview, setGradePreview] = useState<Preview | null>(null);
 
-  const [surveyFile, setSurveyFile] = useState<File | null>(null);
+  const [surveyMode, setSurveyMode] = useState<"NONE" | "MANUAL" | "UPLOAD">("NONE");
+  const [uploadedSurvey, setSurveyFile] = useState<File | null>(null);
+  const surveyFile = surveyMode === "UPLOAD" ? uploadedSurvey : null;
   const [surveyPreview, setSurveyPreview] = useState<Preview | null>(null);
   const [surveyResponseCount, setSurveyResponseCount] = useState("");
   const [surveyEligibleCount, setSurveyEligibleCount] = useState("");
@@ -294,6 +302,7 @@ export function StandaloneQualityReportWorkspace({
     },
   ]);
 
+  const historySelectionRef = useRef<HTMLInputElement>(null);
   const [reports, setReports] = useState<Report[]>([]);
   const [loading, setLoading] = useState(true);
   const [expandedReviewId, setExpandedReviewId] = useState<string | null>(null);
@@ -650,6 +659,25 @@ export function StandaloneQualityReportWorkspace({
     !template.templateFileVersionId ||
     Boolean(template.templateMappingConfirmed);
 
+  const manualSurvey = useMemo(
+    () =>
+      surveyMode === "MANUAL"
+        ? {
+            outcomes: outcomes.map((item) => ({
+              code: item.code.trim(),
+              attainment: Number(item.surveyValue || NaN),
+            })),
+          }
+        : undefined,
+    [outcomes, surveyMode],
+  );
+  const surveyFields = manualSurvey && (
+    <SurveyAttainmentFields
+      surveyTargets={outcomes}
+      onChange={(index, surveyValue) => changeOutcome(index, { surveyValue })}
+    />
+  );
+
   const buildPayloadAndKey = useCallback((reset=false) => {
     const input = {
       courseName: courseInfo.courseName.trim(),
@@ -712,6 +740,7 @@ export function StandaloneQualityReportWorkspace({
               ) / 100,
           })),
       })),
+      manualSurvey,
       survey: surveyFile
         ? {
             responseCount: Number(surveyResponseCount) || 0,
@@ -739,6 +768,7 @@ export function StandaloneQualityReportWorkspace({
     statusColumn,
     components,
     outcomes,
+    manualSurvey,
     surveyFile,
     surveyResponseCount,
     surveyEligibleCount,
@@ -812,6 +842,14 @@ export function StandaloneQualityReportWorkspace({
           "请先在第 2 步确认每项成绩在各课程目标中的分配合计为 100%（可点「一键按目标均分」）。",
         );
       }
+      if (surveyMode === "UPLOAD" && !surveyFile) {
+        setStep(1);
+        throw new Error("请上传问卷汇总文件，或选择跳过问卷。");
+      }
+      if (manualSurvey && !manualSurveySchema.safeParse(manualSurvey).success) {
+        setStep(2);
+        throw new Error("请核对目标编码并填写各目标的问卷达成度（0–1）。");
+      }
       const { input, key } = buildPayloadAndKey(reset);
       const body = new FormData();
       body.set("input", JSON.stringify(input));
@@ -844,7 +882,9 @@ export function StandaloneQualityReportWorkspace({
 
       if (summary.missing || !(confirmed || confirmedOverride) || !isPreviewSynced || !summary.scores.length) throw new Error("请重新核对并确认成绩。");
       const submitBody = new FormData();
-      submitBody.set("input", JSON.stringify(input));
+      const history = historySelectionRef.current?.value;
+      if (history === "pending") throw new Error("请等待上一轮报告读取完成，或移除文件后继续。");
+      submitBody.set("input", JSON.stringify(history ? { ...input, historySelection: JSON.parse(history) } : input));
       submitBody.set("grade", gradeFile);
       if (surveyFile) submitBody.set("survey", surveyFile);
       submitBody.set("regenerate", "true");
@@ -895,6 +935,8 @@ export function StandaloneQualityReportWorkspace({
     step2MissingItems.push({ key: "teacherName", label: "授课教师" });
   if (!courseInfo.classroomName.trim())
     step2MissingItems.push({ key: "classroomName", label: "班级" });
+  if (manualSurvey && !manualSurveySchema.safeParse(manualSurvey).success)
+    step2MissingItems.push({ key: "survey", label: "各目标的问卷达成度（0–1）" });
   if (gradePreview && !weightValid)
     step2MissingItems.push({ key: "weights", label: "成绩权重凑满 100%" });
   if (gradePreview && !allocationsValid)
@@ -1021,7 +1063,7 @@ export function StandaloneQualityReportWorkspace({
             summary={step >= 3 ? summary : null}
             basis="按系统加权总评统计，原表总评仅供参考"
             template={Boolean(template.templateFileVersionId)}
-            survey={Boolean(surveyFile)}
+            survey={Boolean(manualSurvey || surveyFile)}
             notice={
               step === 4
                 ? "报告初稿生成完成后将自动打开审核工作区。"
@@ -1042,8 +1084,8 @@ export function StandaloneQualityReportWorkspace({
           {/* 全宽单栏主内容区 */}
           <div className="min-w-0 space-y-4">
               {/* STEP 1: 上传资料与模板 */}
-              {step === 1 ? (
-                <section className="workspace-panel space-y-5">
+              <section className={step === 1 ? "workspace-panel space-y-5" : "hidden"}>
+                {step === 1 && <>
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
                     <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
                       <span className="inline-flex size-6 items-center justify-center rounded-full bg-sky-700 text-xs font-bold text-white">
@@ -1280,23 +1322,34 @@ export function StandaloneQualityReportWorkspace({
                     />
                   </div>
 
-                  {/* ④ 学生问卷汇总（选填 · 默认折叠收起） */}
-                  <details
-                    className="group rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 open:bg-white"
-                    open={Boolean(surveyPreview)}
-                  >
-                    <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium text-slate-700">
-                      <span className="flex items-center gap-2">
-                        <ChevronDown className="size-4 text-slate-400 transition group-open:rotate-180" />
-                        附加学生问卷汇总（选填）
-                      </span>
-                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-500">
-                        {surveyPreview
-                          ? `已传 ${surveyPreview.rowCount} 行`
-                          : "无问卷可直接跳过"}
-                      </span>
-                    </summary>
-                    <div className="mt-3 space-y-3 border-t border-slate-100 pt-3">
+                  <section className="space-y-3 rounded-xl border border-slate-200 p-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-sm font-medium text-slate-700">问卷来源（选填）</h3>
+                      <div className="inline-flex flex-wrap gap-1 rounded bg-slate-100 p-1">
+                        {([
+                          ["NONE", "跳过问卷"],
+                          ["MANUAL", "按课程目标填写"],
+                          ["UPLOAD", "上传问卷结果"],
+                        ] as const).map(([mode, label]) => (
+                          <button
+                            key={mode}
+                            type="button"
+                            aria-pressed={surveyMode === mode}
+                            onClick={() => setSurveyMode(mode)}
+                            className={`rounded px-3 py-1.5 text-sm font-medium ${surveyMode === mode ? "bg-white text-sky-700 shadow-sm" : "text-slate-600 hover:bg-white/60"}`}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    {manualSurvey && !syllabusApplied && (
+                      <p className="text-xs text-slate-600">
+                        应用大纲解析结果后会重置目标和达成度。也可在第 2 步编辑目标并填写达成度。
+                      </p>
+                    )}
+                    {surveyFields}
+                    <div hidden={surveyMode !== "UPLOAD"} className="space-y-3">
                       <p className="text-xs leading-5 text-slate-500">
                         没有问卷可直接跳过，报告会自动标注“本次未纳入问卷数据”。文件每行一个汇总指标，请勿上传逐份原始答卷。
                       </p>
@@ -1347,6 +1400,7 @@ export function StandaloneQualityReportWorkspace({
                               type="button"
                               className="text-xs text-red-600 hover:underline"
                               onClick={() => {
+                                setSurveyMode("NONE");
                                 setSurveyFile(null);
                                 setSurveyPreview(null);
                                 setCalculationPreview(null);
@@ -1420,9 +1474,15 @@ export function StandaloneQualityReportWorkspace({
                         </div>
                       ) : null}
                     </div>
-                  </details>
-                </section>
-              ) : null}
+                  </section>
+                </>}
+                {/* 保持挂载，切换步骤时保留上传结果。 */}
+                <ReportHistoryStep
+                  selectionRef={historySelectionRef}
+                  options={[]}
+                  outcomes={outcomes.map((o) => ({ ...o, code: o.code.trim() }))}
+                />
+              </section>
 
               {/* STEP 2: 核对课程核心信息（仅 4 项必填，8 项选填默认折叠） */}
               {step === 2 ? (
@@ -1527,6 +1587,11 @@ export function StandaloneQualityReportWorkspace({
                         }`}
                         placeholder="例如：计算机2401班"
                         value={courseInfo.classroomName}
+                        onKeyDown={(event) =>
+                          completePlaceholderExampleOnTab(event, (example) =>
+                            setCourseField("classroomName", example),
+                          )
+                        }
                         onChange={(e) =>
                           setCourseField("classroomName", e.target.value)
                         }
@@ -2046,6 +2111,7 @@ export function StandaloneQualityReportWorkspace({
                           </table>
                         </div>
                       </div>
+                      {surveyFields}
                     </>
                   )}
                 </section>
@@ -2574,7 +2640,9 @@ export function StandaloneQualityReportWorkspace({
                                   "系统默认 · 2024 版"}
                               </div>
                               <div className="text-[11px] text-slate-500">
-                                {calculationPreview?.survey
+                                {manualSurvey
+                                  ? `已手填 ${outcomes.length} 项问卷达成度`
+                                  : calculationPreview?.survey
                                   ? `问卷 ${calculationPreview.survey.responseCount}/${calculationPreview.survey.eligibleCount} 份`
                                   : surveyFile
                                     ? "已附加问卷"
@@ -2653,6 +2721,11 @@ export function StandaloneQualityReportWorkspace({
                                   >
                                     <span className="truncate text-slate-700">
                                       <strong>{o.code}</strong> · {o.title}
+                                      {calc?.surveyNormalized != null && (
+                                        <span className="block text-xs text-sky-700">
+                                          问卷达成度 {calc.surveyNormalized}
+                                        </span>
+                                      )}
                                     </span>
                                     <span
                                       className={`shrink-0 font-mono font-semibold ${
@@ -2827,6 +2900,10 @@ export function StandaloneQualityReportWorkspace({
                   }
                   onClick={() => {
                     if (step === 1) {
+                      if (historySelectionRef.current?.value === "pending") {
+                        setError("请等待上一轮报告读取完成，或移除文件后继续。");
+                        return;
+                      }
                       setShowStep2Errors(false);
                       setStep(2);
                       return;

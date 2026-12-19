@@ -1,4 +1,7 @@
 "use client";
+import { CategoryBack } from "@/components/dashboard/teaching-category-cards";
+import { AssignmentOverview } from "./assignment-overview";
+import { ASSIGNMENT_CATEGORY_LABELS } from "@/services/assignments/category";
 
 import {
   useEffect,
@@ -10,7 +13,7 @@ import {
 } from "react";
 import { ClipboardList, SearchX, Sparkles } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { workspaceNavigationEvent } from "@/lib/workspace-navigation-feedback";
 import { AssignmentListFilters } from "./assignment-list-filters";
 import { AssignmentManagementTabs } from "./management-tabs";
@@ -62,6 +65,7 @@ export function AssignmentListBrowser({
   emptyState,
 }: Props) {
   const router = useRouter();
+  const params = useSearchParams();
   const [isPending, startTransition] = useTransition();
   const [query, setQuery] = useState(initialQuery);
   const [notice, setNotice] = useState(initialNotice);
@@ -164,6 +168,7 @@ export function AssignmentListBrowser({
     query.status ||
     query.pendingOnly,
   );
+  const overview = !hasFilters && !params.has("page") && !params.has("sort");
   return (
     <>
       <AssignmentManagementTabs
@@ -179,7 +184,17 @@ export function AssignmentListBrowser({
           历史作业仅用于归档查看，可继续批改和发布成绩；学生不能继续作答。已撤销的作业会直接删除，不会出现在这里。
         </p>
       ) : null}
-      {activeItems.length > 0 || hasFilters ? (
+      {!overview && (
+        <CategoryBack
+          href={`/teacher/assignments?section=${query.section}`}
+          label={
+            query.category
+              ? ASSIGNMENT_CATEGORY_LABELS[query.category]
+              : "全部作业"
+          }
+        />
+      )}
+      {!overview && (activeItems.length > 0 || hasFilters) ? (
         <AssignmentListFilters
           {...activeOptions}
           query={{ ...query, page }}
@@ -190,6 +205,14 @@ export function AssignmentListBrowser({
         />
       ) : null}
       {(() => {
+        if (overview)
+          return (
+            <AssignmentOverview
+              items={activeItems}
+              query={resetQuery}
+              pendingHref={pendingToggleHref}
+            />
+          );
         const pendingAssignmentCount = filtered.filter(
           (item) => item.hasPendingSubmission,
         ).length;

@@ -1,3 +1,6 @@
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { AssignmentOverview } from "@/components/assignments/assignment-overview";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { assignmentListQuerySchema } from "@/services/assignments/schemas";
@@ -100,4 +103,25 @@ test("local filter URL preserves filter values and pagination after a reload", (
     assignmentListQuerySchema.parse(Object.fromEntries(url.searchParams)),
     query,
   );
+});
+
+test("作业概览按完整目录计算分类占比和关联教学班，并保留历史范围", () => {
+  const query = assignmentListQuerySchema.parse({ section: "HISTORY" });
+  const render = (records: AssignmentFilterItem[]) =>
+    renderToStaticMarkup(
+      React.createElement(AssignmentOverview, {
+        items: records,
+        query,
+        pendingHref: assignmentListHref({ ...query, pendingOnly: true }),
+      }),
+    );
+  const html = render(items);
+  for (const category of ["COURSE_ASSIGNMENT", "COURSE_EXPERIMENT", "PRACTICE"])
+    assert.ok(html.includes("category=" + category));
+  assert.match(html, /96\.2%/u);
+  assert.match(html, /关联教学班<\/dt><dd[^>]*>2</u);
+  assert.match(html, /section=HISTORY.*pendingOnly=1/u);
+  assert.match(html, /text-white!">智能组卷与整卷自动配分/u);
+  assert.match(render([]), /暂无历史作业/u);
+  assert.doesNotMatch(render([]), /NaN|Infinity/u);
 });

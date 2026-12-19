@@ -1,3 +1,7 @@
+import {
+  comparisonText,
+  extractHistory,
+} from "@/services/quality-reports/history";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -112,6 +116,88 @@ test("真实 DOCX 保留模板字体与私有字段边界，图表比例和坐�
           reviewed: true,
         }),
       );
+      if (mode === "none") {
+        assert.equal(
+          comparisonText(source, narrative.improvementMeasures),
+          narrative.improvementMeasures,
+        );
+        const history = {
+          term: "2024–2025 学年",
+          values: [{ code: "OBJ-1", average: 0.7033 }],
+          problem: "程序边界分析不足。",
+          action: "增设边界测试。",
+        };
+        const withHistory = { ...source, history };
+        const baseOutcome = source.outcomes[0];
+        assert.ok(baseOutcome);
+        const sameTerm = comparisonText(
+          {
+            ...withHistory,
+            course: { ...source.course, name: "Python 程序设计" },
+            outcomes: [0.7541, 0.7506, 0.8256].map((attainmentIndex, i) => ({
+              ...baseOutcome,
+              code: "OBJ-" + (i + 1),
+              title: ["知识", "能力", "素养"][i] ?? "",
+              threshold: 0.68,
+              studentScores: [],
+              attainmentIndex,
+            })),
+            history: {
+              ...history,
+              values: [0.7541, 0.7506, 0.8256].map((average, i) => ({
+                code: "OBJ-" + (i + 1),
+                average,
+              })),
+            },
+          },
+          narrative.improvementMeasures,
+        );
+        assert.equal(sameTerm.match(/持平/gu)?.length, 1);
+        assert.match(
+          sameTerm,
+          /课程目标2（能力）[\s\S]*借阅记录[\s\S]*模块化实验[\s\S]*作业讲评/u,
+        );
+        assert.doesNotMatch(sameTerm, /复核|待授课教师核实|稳步提升/u);
+        const improvementMeasures = comparisonText(
+          withHistory,
+          narrative.improvementMeasures,
+        );
+        assert.match(improvementMeasures, /下降0.2366/u);
+        assert.match(extractHistory(improvementMeasures).problem, /课程目标1/u);
+        const compared = path.join(temp, "prior.docx");
+        await writeFile(
+          compared,
+          await buildQualityReportDocx(
+            withHistory,
+            statistics,
+            { ...narrative, improvementMeasures },
+            { reviewed: true },
+          ),
+        );
+        await exec(
+          python,
+          [
+            "-c",
+            [
+              "import sys,io,zipfile",
+              "from PIL import Image",
+              "def check(file,flag):",
+              " z=zipfile.ZipFile(file)",
+              " text=z.read('word/document.xml').decode()",
+              " for key in ['上一轮教学的问题及本次教学改进','本次教学存在的问题','持续改进方法','绿色虚线','增设边界测试','0.7033']:",
+              "  assert (key in text)==flag,key",
+              " assert '复核平均达成度' not in text and '复核个体未达标情况' not in text",
+              " imgs=[Image.open(io.BytesIO(z.read(n))).convert('RGB') for n in z.namelist() if n.startswith('word/media/') and n.endswith('.png')]",
+              " assert sum(sum(1 for px in im.getdata() if px==(0,132,91))>200 for im in imgs)==int(flag)",
+              "check(sys.argv[1],False)",
+              "check(sys.argv[2],True)",
+            ].join("\n"),
+            output,
+            compared,
+          ],
+          { windowsHide: true },
+        );
+      }
       const checked = await exec(
         python,
         [

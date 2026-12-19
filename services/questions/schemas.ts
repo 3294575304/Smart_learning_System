@@ -267,6 +267,7 @@ export const questionListQuerySchema = z.object({
     .max(120, "搜索关键词不能超过 120 个字符")
     .optional(),
   type: z.nativeEnum(QuestionType).optional(),
+  origin: z.enum(["AI", "MANUAL"]).optional(),
   status: z.enum(["ACTIVE", "DRAFT"]).optional(),
   defaultObjectiveKind: z.enum(["KNOWLEDGE", "ABILITY", "LITERACY"]).optional(),
   objectiveCode: z.string().trim().min(1).max(50).optional(),

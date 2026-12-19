@@ -1,3 +1,4 @@
+import { ObjectiveCards } from "./objective-cards";
 import type { QuestionType } from "@prisma/client";
 import { ArrowRight, FileUp, Pencil, Plus, Sparkles } from "lucide-react";
 import Link from "next/link";
@@ -32,11 +33,12 @@ export function QuestionBankWorkbench({
   result: QuestionListResult;
   returnOriginParams: Record<string, string>;
 }) {
-  function manageHref(type?: QuestionType) {
+  function manageHref(type?: QuestionType, origin?: "AI" | "MANUAL") {
     const params = new URLSearchParams({
       view: "manage",
       ...returnOriginParams,
     });
+    if (origin) params.set("origin", origin);
     if (type) params.set("type", type);
     return `/teacher/questions?${params.toString()}`;
   }
@@ -111,7 +113,8 @@ export function QuestionBankWorkbench({
               创建题目
             </Link>
             <Link className="tt-btn-line" href={manageHref()}>
-              查看全部题目 <ArrowRight className="size-3.5" aria-hidden="true" />
+              查看全部题目{" "}
+              <ArrowRight className="size-3.5" aria-hidden="true" />
             </Link>
           </div>
         </div>
@@ -127,9 +130,21 @@ export function QuestionBankWorkbench({
               </span>
             </div>
             <p className="text-xs text-slate-500 tabular-nums">
-              AI 生成 <strong className="text-violet-700">{aiCount}</strong> 题 ·
-              人工创建/导入{" "}
-              <strong className="text-slate-900">{nonAiCount}</strong> 题
+              <Link
+                href={manageHref(undefined, "AI")}
+                className="hover:underline"
+              >
+                AI 生成 <strong className="text-violet-700">{aiCount}</strong>{" "}
+                题
+              </Link>{" "}
+              ·{" "}
+              <Link
+                href={manageHref(undefined, "MANUAL")}
+                className="hover:underline"
+              >
+                人工创建/导入{" "}
+                <strong className="text-slate-900">{nonAiCount}</strong> 题
+              </Link>
             </p>
           </div>
 
@@ -164,6 +179,10 @@ export function QuestionBankWorkbench({
               </Link>
             ))}
           </div>
+          <ObjectiveCards
+            courses={result.objectiveCourses ?? []}
+            origin={returnOriginParams}
+          />
         </div>
       </section>
 
@@ -253,7 +272,10 @@ export function QuestionBankWorkbench({
             </svg>
 
             <div className="flex min-w-44 flex-1 flex-col gap-2.5 text-xs">
-              <div className="rounded-xl border border-violet-200 bg-violet-50/75 p-3">
+              <Link
+                href={manageHref(undefined, "AI")}
+                className="rounded-xl border border-violet-200 bg-violet-50/75 p-3 transition hover:border-violet-400 hover:bg-violet-100"
+              >
                 <div className="flex items-center justify-between gap-2 font-semibold text-violet-800">
                   <span className="inline-flex items-center gap-1.5">
                     <Sparkles className="size-3.5" aria-hidden="true" />
@@ -266,12 +288,15 @@ export function QuestionBankWorkbench({
                 <p className="mt-1 text-[11px] text-violet-700">
                   含 AI 生成与 AI 辅助并已入库的题目
                 </p>
-              </div>
-              <div className="rounded-xl border border-slate-200 bg-slate-50/75 p-3">
+              </Link>
+              <Link
+                href={manageHref(undefined, "MANUAL")}
+                className="rounded-xl border border-slate-200 bg-slate-50/75 p-3 transition hover:border-sky-400 hover:bg-sky-50"
+              >
                 <div className="flex items-center justify-between gap-2 font-semibold text-slate-800">
                   <span className="inline-flex items-center gap-1.5">
-                    <Pencil className="size-3.5" aria-hidden="true" />
-                    非 AI 生成题目
+                    <Pencil className="size-3.5" aria-hidden="true" />非 AI
+                    生成题目
                   </span>
                   <span className="tabular-nums">
                     <AnimatedNumber value={nonAiCount} /> 题 ({manualPct}%)
@@ -280,23 +305,31 @@ export function QuestionBankWorkbench({
                 <p className="mt-1 text-[11px] text-slate-500">
                   人工创建或通过 Excel / Word 导入
                 </p>
-              </div>
+              </Link>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50/80 px-3.5 py-2.5 text-xs">
-            <p className="text-slate-600">
-              想快速扩充题库？按课程内容生成候选题，逐题审核后再入库。
-            </p>
-            <Link
-              className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-violet-700 px-3 py-1.5 font-semibold text-white transition hover:bg-violet-800"
-              href="/teacher/questions/ai"
-            >
-              <Sparkles className="size-3.5" aria-hidden="true" />
+          <Link
+            href="/teacher/questions/ai"
+            className="group flex flex-wrap items-center justify-between gap-3 rounded-xl bg-linear-to-br from-violet-700 to-indigo-700 p-4 text-white transition hover:brightness-110"
+          >
+            <div className="min-w-44 flex-1">
+              <strong className="block text-sm font-semibold text-white">
+                想快速扩充题库？
+              </strong>
+              <p className="mt-1 text-xs leading-5 text-violet-100">
+                按课程内容生成候选题，逐题审核后再入库。
+              </p>
+            </div>
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-white px-3 py-2 text-sm font-bold text-violet-800">
+              <Sparkles className="size-4" aria-hidden="true" />
               立即 AI 出题
-              <ArrowRight className="size-3.5" aria-hidden="true" />
-            </Link>
-          </div>
+              <ArrowRight
+                className="size-4 transition-transform group-hover:translate-x-0.5"
+                aria-hidden="true"
+              />
+            </span>
+          </Link>
         </section>
 
         <section

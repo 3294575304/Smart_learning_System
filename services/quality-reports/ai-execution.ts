@@ -1,3 +1,5 @@
+import { scrubSensitiveText } from "@/services/ai/privacy";
+import { previousValues, comparisonParts } from "./history";
 import { ZodError } from "zod";
 import { courseSummaryCoverage } from "./summary-coverage";
 
@@ -22,7 +24,45 @@ function inputFor(
   statistics: QualityReportStatistics,
   baseline: QualityReportNarrative,
 ): QualityReportAIInput {
+  const h = source.history;
+  const identifiers = h
+    ? [
+        source.course.teacherName,
+        ...source.students.flatMap((s) => [s.displayName, s.studentNo]),
+      ]
+    : [];
+  const clean = (text?: string) =>
+    scrubSensitiveText(text ?? "", identifiers, 3000);
+  const comparison = h
+    ? {
+        previousIssues: clean(h.problem),
+        previousPlan: clean(h.plan),
+        implementation:
+          h.action.trim() === h.plan?.trim() ? "" : clean(h.action),
+        observations: clean(h.result),
+        outcomes: previousValues(source).flatMap((row) => {
+          const previous = h.values.find(
+            (item) => item.code === row.code,
+          )?.average;
+          if (previous === undefined) return [];
+          const current = Number(row.average.toFixed(4));
+          return [
+            {
+              displayName:
+                "课程目标" +
+                (source.outcomes.findIndex((o) => o.code === row.code) + 1),
+              previous: Number(previous.toFixed(4)),
+              current,
+              change: Number(
+                (current - Number(previous.toFixed(4))).toFixed(4),
+              ),
+            },
+          ];
+        }),
+      }
+    : undefined;
   return {
+    ...(comparison ? { comparison } : {}),
     course: {
       name: source.course.name,
       courseNo: source.course.courseNo,
@@ -173,8 +213,12 @@ function validateNarrativeDepth(
     ["成绩分析", narrative.gradeAnalysis, 220],
     ["课程目标总体分析", narrative.outcomeAnalysis, 320],
     ["学生评价概括", narrative.studentEvaluation, 450],
-    ["课程总结", narrative.courseSummary, 700],
-    ["持续改进措施", narrative.improvementMeasures, 700],
+    ["课程总结", narrative.courseSummary, input.comparison ? 600 : 700],
+    [
+      "持续改进措施",
+      narrative.improvementMeasures,
+      input.comparison ? 1000 : 700,
+    ],
   ] as const;
   for (const [label, value, maximum] of maximumLengths) {
     if (length(value) > maximum)
@@ -246,6 +290,7 @@ export async function executeQualityReportNarrative(
     };
   }
   const input = inputFor(source, statistics, baseline);
+  let acceptedComparison: string | undefined;
   let validationError: string | undefined;
   for (
     let attempt = 0;
@@ -264,9 +309,52 @@ export async function executeQualityReportNarrative(
         signal: controller.signal,
         validationError,
       });
-      const enhanced = qualityReportNarrativeSchema.parse(
-        typeof raw === "string" ? JSON.parse(raw) : raw,
-      );
+      const payload = typeof raw === "string" ? JSON.parse(raw) : raw;
+      // 各章节独立校验，避免成绩分析格式异常导致合格的教学改进正文被丢弃。
+      if (input.comparison) {
+        const enhanced = qualityReportNarrativeSchema
+          .pick({ improvementMeasures: true })
+          .strip()
+          .parse(payload);
+        if (input.comparison && !comparisonParts(enhanced.improvementMeasures))
+          throw new Error(
+            "对比报告须按【落实与成效】【本轮问题】【改进方向】分段填写，每段至少15字",
+          );
+        const plan = input.comparison?.previousPlan ?? "";
+        const draft = enhanced.improvementMeasures.replace(/\s/g, "");
+        if (
+          plan
+            .replace(/\s/g, "")
+            .split(/[。；]/u)
+            .some((line) => line.length >= 24 && draft.includes(line))
+        )
+          throw new Error(
+            "请结合本轮目标和观察概括改进效果，不得照搬上一轮计划",
+          );
+        if (
+          draft.length > 1000 ||
+          draft.length < 60 ||
+          REPORT_PROCESS_LANGUAGE.test(draft) ||
+          /(?:复核|核查|核对|统计)(?:个体未达标情况|平均达成度|达标人数|评分记录)|避免班级均值掩盖|尚待授课教师核实/u.test(
+            draft,
+          )
+        )
+          throw new Error(
+            "持续改进须在60至1000字内，写课堂任务、学生练习和教师反馈，不写数据核查或填表提示",
+          );
+        const next = comparisonParts(enhanced.improvementMeasures)?.next ?? "";
+        if (
+          !/课堂|练习|案例|作业|实验|讲评|示范|实践|训练|讨论|项目|教学|任务|演示|辅导|实训|设计/u.test(
+            next,
+          )
+        )
+          throw new Error("请具体写出下一轮教学任务");
+        acceptedComparison = normalizeQualityReportNarrative(
+          { ...baseline, ...enhanced },
+          source.outcomes,
+        ).improvementMeasures;
+      }
+      const enhanced = qualityReportNarrativeSchema.parse(payload);
       if (!source.survey || source.survey.isSuppressed)
         enhanced.studentEvaluation = baseline.studentEvaluation;
       const expectedCodes = statistics.outcomes.map((item) => item.code).sort();
@@ -301,7 +389,9 @@ export async function executeQualityReportNarrative(
     }
   }
   return {
-    output: baseline,
+    output: acceptedComparison
+      ? { ...baseline, improvementMeasures: acceptedComparison }
+      : baseline,
     fallbackUsed: true,
     provider: provider.name,
     model: provider.model,

@@ -255,14 +255,15 @@ def normalize_score(value):
     return number / 100 if abs(number) > 1.5 else number
 
 
-def scatter_chart(code, scores, threshold, output, label_fn=None):
+def scatter_chart(code, scores, threshold, output, label_fn=None, previous=None):
     """图N：单个课程目标的学生个体达成度分布。"""
-    values = [normalize_score(value) for value in scores]
+    # Student scores are percentages, including the 0–1.5 point range.
+    values = [float(value) / 100 for value in scores]
     expected = normalize_score(threshold)
     image, draw, width, height = chart_canvas(
         f"课程目标{_label_of(code, label_fn)}达成情况分析", height=860
     )
-    left, top, right, bottom = 120, 155, width - 65, height - 158
+    left, top, right, bottom = 120, 200 if previous is not None else 155, width - 65, height - 158
     # The points, grid and threshold share one scale; 0.80 must sit on 0.80.
     def y_for(value):
         return bottom - max(0.0, min(1.0, value)) * (bottom - top)
@@ -284,12 +285,17 @@ def scatter_chart(code, scores, threshold, output, label_fn=None):
     average = sum(values) / max(len(values), 1)
     draw.line((left, y_for(average), right, y_for(average)), fill="#527ABD", width=4)
     dashed_line(draw, left, right, y_for(expected))
+    if previous is not None:
+        y = y_for(previous)
+        for x in range(left, right, 32):
+            draw.line((x, y, min(x + 15, right), y), fill="#00845B", width=4)
     radius = 8 if len(values) <= 100 else 5
     for index, value in enumerate(values):
         x, y = x_for(index), y_for(value)
         draw.ellipse((x - radius, y - radius, x + radius, y + radius), fill="#7898CB", outline="#527ABD")
     chart_legend(draw, right - 8, 57, [
         (f"平均达成度（{average:.2f}）", "#527ABD", "line"),
+        *([(f"上一轮平均达成度（{previous:.2f}）", "#00845B", "dash")] if previous is not None else []),
         (f"达成度阈值（{expected:.2f}）", "#E33434", "dash"),
     ])
     passed = sum(value >= expected for value in values)
@@ -591,6 +597,7 @@ def render_spec(spec, output):
             spec.get("threshold") if spec.get("threshold") is not None else 0.6,
             output,
             label_fn=spec.get("label_fn"),
+            previous=spec.get("previous"),
         )
         return kind
     if kind == "grouped_bar":

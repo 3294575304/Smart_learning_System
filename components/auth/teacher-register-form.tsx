@@ -36,6 +36,7 @@ export function TeacherRegisterForm({ schools }: { schools: SchoolOption[] }) {
   const [submitted, setSubmitted] = useState(false);
   const {
     register,
+    setValue,
     handleSubmit,
     setError,
     formState: { errors, isSubmitting },
@@ -98,6 +99,9 @@ export function TeacherRegisterForm({ schools }: { schools: SchoolOption[] }) {
         label="学校"
         options={schools}
         registration={register("schoolId")}
+        onSelectSchool={(value) =>
+          setValue("schoolId", value, { shouldValidate: !!errors.schoolId })
+        }
       />
       <AuthField
         className={styles.field}
@@ -145,14 +149,6 @@ export function TeacherRegisterForm({ schools }: { schools: SchoolOption[] }) {
         密码至少 8
         位，需包含大写字母、小写字母和数字。账号全系统唯一，注册成功后即可使用账号和密码登录。
       </p>
-      {schools.length === 0 ? (
-        <p
-          className={`${styles.registerHint} ${styles.fullWidth}`}
-          role="status"
-        >
-          当前没有可选学校，请联系管理员。
-        </p>
-      ) : null}
       {serverError ? (
         <p
           className={`${styles.fullWidth} bg-destructive/10 text-destructive rounded-md p-3 text-sm`}
@@ -163,7 +159,7 @@ export function TeacherRegisterForm({ schools }: { schools: SchoolOption[] }) {
       ) : null}
       <button
         className={`${styles.submit} ${styles.fullWidth}`}
-        disabled={isSubmitting || schools.length === 0}
+        disabled={isSubmitting}
         type="submit"
       >
         {isSubmitting ? "正在注册…" : "注册教师账号"}

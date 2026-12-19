@@ -396,8 +396,12 @@ export function auditQualityReportDraft(
     ["成绩分析", narrative.gradeAnalysis, 220],
     ["课程目标总体分析", narrative.outcomeAnalysis, 320],
     ["学生评价概括", narrative.studentEvaluation, 450],
-    ["课程总结", narrative.courseSummary, 700],
-    ["持续改进措施", narrative.improvementMeasures, 700],
+    ["课程总结", narrative.courseSummary, source.history ? 1200 : 700],
+    [
+      "持续改进措施",
+      narrative.improvementMeasures,
+      source.history ? 2400 : 700,
+    ],
   ].filter(([, value, maximum]) =>
     typeof value === "string" && typeof maximum === "number"
       ? value.replace(/\s+/gu, "").length > maximum

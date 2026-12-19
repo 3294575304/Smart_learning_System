@@ -1,5 +1,6 @@
 import { groupKnowledgeChapters } from "@/services/knowledge-graph/chapter-groups";
 import "server-only";
+import { readRadarMetrics } from "./radar";
 import { runAssignmentSerializable } from "@/services/assignments/transactions";
 
 import {
@@ -898,7 +899,11 @@ export async function getTeacherStudentLearnerProfile(
     courseId,
     studentId,
   );
-  return snapshotView(snapshotId, mastery);
+  const [profile, radar] = await Promise.all([
+    snapshotView(snapshotId, mastery),
+    readRadarMetrics(teacherId, courseId, studentId),
+  ]);
+  return { ...profile, radar };
 }
 
 export async function listTeacherCourseLearnerProfiles(

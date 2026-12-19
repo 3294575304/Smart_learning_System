@@ -169,7 +169,11 @@ export function calculateQualityReportStatistics(
         ? round(Math.max(...normalizedScores), 4)
         : null,
       surveyMean: survey?.mean ?? null,
-      surveyNormalized: survey ? round(survey.mean / 5, 4) : null,
+      surveyNormalized: survey
+        ? survey.mean === null
+          ? survey.attainment
+          : round(survey.mean / 5, 4)
+        : null,
       surveyResponseCount: survey?.count ?? null,
     };
   });
@@ -196,6 +200,14 @@ function buildStudentEvaluation(source: QualityReportSourceSnapshot) {
   const survey = source.survey;
   if (!survey) return "本次未纳入问卷数据。";
   if (survey.isSuppressed) return "问卷反馈较少，暂不作总体评价。";
+  if (survey.responseRate === null)
+    return (
+      "学生问卷自评达成度为" +
+      survey.outcomes
+        .map((item) => item.code + "（" + item.title + "）" + item.attainment)
+        .join("、") +
+      "。"
+    );
   const positive = survey.dimensions.filter(
     (item) => item.count > 0 && item.title && item.mean >= 4,
   );
@@ -312,7 +324,9 @@ export function buildDeterministicNarrative(
       "。自评反映学生的学习感受，应结合目标要求与具体作答解释差异，不能直接视为客观掌握水平。"
     : source.survey?.isSuppressed
       ? "问卷反馈较少，暂不开展目标达成与学生评价的比较。"
-      : "尚无可对应课程目标的学生评价，需补充后比较学习表现与学生感受。";
+      : source.survey?.responseRate === null
+        ? "已录入问卷达成度，尚缺可用于对照的客观达成度。"
+        : "尚无可对应课程目标的学生评价，需补充后比较学习表现与学生感受。";
   const summary = [
     `教学内容与授课方式：${source.syllabus?.teachingContent?.length ? `${standalone ? "教师提供的教学内容包括" : "正式大纲涵盖"}${source.syllabus.teachingContent.slice(0, 3).join("、")}等内容。` : standalone ? "教学内容待教师补充，并核对其对课程目标的覆盖。" : "需结合正式大纲核对教学内容对课程目标的覆盖。"}${evaluated.length ? "目标评价可用于判断整体学习要求的落实情况；" : "当前目标达成资料尚不完整；"}实际授课方式及其支撑效果仍需教师结合教学实施情况核实。`,
     `考核与评分标准：${standalone ? "考核项目及权重由教师在本次报告中确认。" : assessments?.length ? (assessmentMatches ? "当前考核项目及权重与正式大纲一致。" : "当前考核项目或权重与正式大纲存在差异，需核对后说明。") : "尚缺正式大纲考核信息，不能确认考核一致性。"}${mapped ? "已配置考核项目与课程目标的对应关系。" : "考核与课程目标的对应关系需进一步核实。"}评分标准是否明确、合理，需教师结合实际评分细则与执行情况确认。`,

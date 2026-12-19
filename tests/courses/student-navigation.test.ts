@@ -137,7 +137,10 @@ test("学生命名不会影响教师同名路径或管理员导航", () => {
     getDashboardPageTitle("/admin/course-templates", NAVIGATION.ADMIN),
     "课程模板",
   );
-  assert.equal(NAVIGATION.TEACHER.length, 1);
+  assert.deepEqual(
+    NAVIGATION.TEACHER.map((group) => group.label),
+    ["总览", "教学管理", "考核与分析"],
+  );
   assert.equal(NAVIGATION.ADMIN.length, 1);
 });
 

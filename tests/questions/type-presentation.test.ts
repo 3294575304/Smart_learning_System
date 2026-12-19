@@ -269,3 +269,32 @@ test("高级筛选默认折叠，已选知识点或课程目标时展开，筛�
   assert.doesNotMatch(selected, /<div hidden="" id=/u);
   assert.match(selected, /value="ABILITY" selected/u);
 });
+
+test("题目来源与题型组合筛选，清空来源后保留题型", () => {
+  const query = questionListQuerySchema.parse({ origin: "AI", page: 3 });
+  const params = new URL(
+    getQuestionFilterHref(query, new URLSearchParams(), {
+      name: "type",
+      value: "SINGLE_CHOICE",
+      keyword: "",
+    }),
+    "http://localhost",
+  ).searchParams;
+  assert.equal(params.get("origin"), "AI");
+  assert.equal(params.get("page"), "1");
+  const next = questionListQuerySchema.parse(Object.fromEntries(params));
+  const cleared = new URL(
+    getQuestionFilterHref(next, params, {
+      name: "origin",
+      value: "",
+      keyword: "",
+    }),
+    "http://localhost",
+  ).searchParams;
+  assert.equal(cleared.get("type"), "SINGLE_CHOICE");
+  assert.equal(cleared.has("origin"), false);
+  assert.equal(
+    questionListQuerySchema.safeParse({ origin: "UNKNOWN" }).success,
+    false,
+  );
+});

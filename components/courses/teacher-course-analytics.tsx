@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { CourseAttentionConcepts } from "@/components/courses/course-attention-concepts";
 import { CourseChapterMastery } from "@/components/courses/course-chapter-mastery";
 import { AnalyticsCourse } from "@/components/courses/analytics-data";
 import { AnimatedNumber } from "@/components/ui/animated-number";
@@ -373,43 +374,30 @@ export function TeacherCourseAnalyticsView({
         </div>
       </div>
 
-      {/* 底部通栏：章节掌握度（合并展示需关注知识点） */}
-      <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-base font-semibold text-slate-900">
-              章节掌握度
-            </h2>
-            {data.attentionConcepts.length > 0 ? (
-              <div className="flex flex-wrap items-center gap-1.5">
-                {data.attentionConcepts.slice(0, 4).map((concept) => (
-                  <span
-                    key={concept.conceptId}
-                    className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800"
-                  >
-                    需关注：{concept.name}{" "}
-                    {concept.averageMastery !== null
-                      ? `${concept.averageMastery}%`
-                      : ""}
-                  </span>
-                ))}
-              </div>
-            ) : null}
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.75fr)_minmax(320px,1fr)]">
+        <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-base font-semibold text-slate-900">
+                章节掌握度
+              </h2>
+            </div>
+            <Link
+              href={courseSectionHref("/profiles")}
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-sky-200/90 bg-sky-50/75 px-3 py-1.5 text-xs font-medium text-sky-700 transition-colors hover:border-sky-300 hover:bg-sky-100/80 hover:text-sky-900"
+            >
+              查看课程画像 →
+            </Link>
           </div>
-          <Link
-            href={courseSectionHref("/profiles")}
-            className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-sky-200/90 bg-sky-50/75 px-3 py-1.5 text-xs font-medium text-sky-700 transition-colors hover:border-sky-300 hover:bg-sky-100/80 hover:text-sky-900"
-          >
-            查看课程画像 →
-          </Link>
-        </div>
 
-        <CourseChapterMastery
-          key={`${data.course.id}:${classroomId ?? "all"}`}
-          chapters={data.chapterMastery}
-          studentCount={data.overview.studentCount}
-        />
-      </section>
+          <CourseChapterMastery
+            key={`${data.course.id}:${classroomId ?? "all"}`}
+            chapters={data.chapterMastery}
+            studentCount={data.overview.studentCount}
+          />
+        </section>
+        <CourseAttentionConcepts concepts={data.attentionConcepts} expanded />
+      </div>
     </div>
   );
 

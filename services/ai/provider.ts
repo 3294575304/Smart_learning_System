@@ -122,6 +122,11 @@ export interface AIProvider {
     options: AIProviderOptions,
   ): Promise<unknown>;
 
+  selectTeachingIssues?(
+    sentences: string[],
+    options: AIProviderOptions,
+  ): Promise<unknown>;
+
   writeQualityReportNarrative?(
     input: QualityReportAIInput,
     options: AIProviderOptions,

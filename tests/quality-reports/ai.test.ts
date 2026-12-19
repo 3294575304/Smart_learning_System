@@ -1,3 +1,5 @@
+import { selectTeachingIssues } from "@/services/quality-reports/issue-selection";
+import { comparisonText } from "@/services/quality-reports/history";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -468,4 +470,129 @@ test("AI 成绩分析超出版面预算时重试后降级，不截断教师或�
   assert.equal(attempts, 3);
   assert.equal(result.fallbackUsed, true);
   assert.deepEqual(result.output, baseline);
+});
+
+test("对比初稿分别传入计划、实施和观察，隐去身份并交由程序插入数值", async () => {
+  const history = {
+    term: "2025",
+    problem: "不会发送给 AI 20260001 模块拆分困难",
+    plan: "分组联调",
+    action: "先试行两次代码评审",
+    result: "接口描述更完整",
+    values: [],
+  };
+  const sample = { ...source, history };
+  let received: QualityReportAIInput | undefined;
+  const result = await executeQualityReportNarrative(
+    provider((input) => {
+      received = input as QualityReportAIInput;
+      return {
+        gradeAnalysis: `${baseline.gradeAnalysis}后续可结合具体作答安排讲评。`,
+        outcomeAnalysis: "当前没有目标达成数据，因此不作达成结论。",
+        outcomeDetails: [],
+        studentEvaluation: "学生评价",
+        courseSummary:
+          "1. 教学内容与授课方式对课程目标的支撑需结合课堂资料核实。2. 考核方式与教学大纲的一致性、目标对应关系及评分标准待补充确认。3. 当前缺少课程目标达成数据，不作达成结论。4. 学生评价问卷未提供，暂不能进行客观达成与学生自评比较。",
+        improvementMeasures:
+          "【落实与成效】\n针对模块拆分困难，本轮先试行代码评审，观察到接口描述更完整，分组联调尚待核实。\n【本轮问题】\n目前还缺少能够判断学生独立开展模块联调的材料。\n【改进方向】\n下一轮在实验课中加入多模块联调任务，用统一评分表检查接口和测试覆盖。",
+      };
+    }),
+    sample,
+    statistics,
+    baseline,
+  );
+  assert.equal(result.fallbackUsed, false);
+  assert.equal(received?.comparison?.previousPlan, history.plan);
+  assert.equal(received?.comparison?.implementation, history.action);
+  assert.equal(received?.comparison?.observations, history.result);
+  assert.doesNotMatch(JSON.stringify(received), /不会发送给 AI|20260001/u);
+  const text = comparisonText(sample, result.output.improvementMeasures);
+  assert.match(
+    text,
+    /试行代码评审[\s\S]*暂不判断变化[\s\S]*本次教学存在的问题[\s\S]*多模块联调任务/u,
+  );
+  assert.doesNotMatch(text, /【落实与成效】/u);
+});
+
+test("其他章节校验失败仍保留独立通过校验的改进分析，排除数据复核套话", async () => {
+  const sample = {
+    ...source,
+    history: {
+      term: "上一轮",
+      problem: "模块拆分困难",
+      action: "",
+      values: [],
+    },
+  };
+  const run = (next: string) =>
+    executeQualityReportNarrative(
+      provider(() => ({
+        improvementMeasures:
+          "【落实与成效】上一轮指出学生在模块拆分中难以确定职责边界。\n【本轮问题】现有课堂资料仍不足以判断学生独立调试的表现。\n【改进方向】" +
+          next,
+      })),
+      sample,
+      statistics,
+      baseline,
+    );
+  const valid = await run(
+    "在实验课中将数据读取与清洗拆成两个函数，学生互换样例验证接口并修订。",
+  );
+  assert.equal(valid.fallbackUsed, true);
+  assert.match(valid.output.improvementMeasures, /互换样例/u);
+  const bad = await run(
+    "下轮先用同类任务诊断，期末按相同评分标准复核平均达成度和达标人数。",
+  );
+  assert.equal(bad.output.improvementMeasures, baseline.improvementMeasures);
+});
+
+test("教学问题由 AI 选择原句，过滤身份信息并拒绝越界下标", async () => {
+  const context =
+    "上年度已调整考试难度。\n李明同学（20260001）换个情境就无从下手。\n课堂示范后仍需提示。下轮增加案例练习。";
+  const mock = {
+    ...provider(() => null),
+    selectTeachingIssues: async (lines: string[]) => {
+      assert.doesNotMatch(lines.join(""), /李明|20260001/u);
+      return JSON.stringify({
+        indices: [2, 1, 2],
+        planIndices: [3],
+        confidence: 0.9,
+      });
+    },
+  };
+  assert.deepEqual(
+    (await selectTeachingIssues(mock, context))?.planIndices,
+    [3],
+  );
+  assert.deepEqual(
+    (await selectTeachingIssues(mock, context))?.indices,
+    [1, 2],
+  );
+  assert.equal(
+    await selectTeachingIssues(
+      {
+        ...mock,
+        selectTeachingIssues: async () => ({
+          indices: [0],
+          planIndices: [],
+          confidence: 0.2,
+        }),
+      },
+      context,
+    ),
+    null,
+  );
+  await assert.rejects(
+    selectTeachingIssues(
+      {
+        ...mock,
+        selectTeachingIssues: async () => ({
+          indices: [4],
+          planIndices: [],
+          confidence: 1,
+        }),
+      },
+      context,
+    ),
+  );
 });

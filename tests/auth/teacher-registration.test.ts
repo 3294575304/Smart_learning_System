@@ -1,3 +1,8 @@
+import {
+  directory,
+  registrationOptions,
+} from "@/services/schools/registration-directory";
+import { schoolProvinceSchema } from "@/services/schools/provinces";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import test from "node:test";
@@ -5,8 +10,11 @@ import { AuditAction, PrismaClient, Role, UserStatus } from "@prisma/client";
 
 import { resolveLoginSchoolAction } from "@/app/actions/auth";
 import { authenticateLogin } from "@/services/auth/login";
-import { registerTeacherAccount } from "@/services/auth/registration";
-import { teacherRegisterSchema } from "@/services/auth/schemas";
+import {
+  claimStudentAccount,
+  registerTeacherAccount,
+} from "@/services/auth/registration";
+import { registerSchema, teacherRegisterSchema } from "@/services/auth/schemas";
 
 const prisma = new PrismaClient();
 const context = { ipAddress: null, userAgent: null };
@@ -45,8 +53,9 @@ test("教师可以直接注册并立即用账号登录，重复账号不会再�
 
     const audit = await prisma.auditLog.findFirstOrThrow({
       where: { targetId: userId, action: AuditAction.USER_CREATED },
-      select: { summary: true },
+      select: { summary: true, afterData: true },
     });
+    assert.equal((audit.afterData as { schoolId: string }).schoolId, school.id);
     assert.equal(audit.summary, "教师完成自主注册");
 
     // 注册后无需管理员启用即可用账号与设置的密码登录。
@@ -95,5 +104,108 @@ test("教师可以直接注册并立即用账号登录，重复账号不会再�
       await prisma.auditLog.deleteMany({ where: { targetId: userId } });
       await prisma.user.delete({ where: { id: userId } });
     }
+  }
+});
+
+test("全国高校名录完整，学校去重并支持拼音及简称", () => {
+  const rows = [...directory.values()];
+  assert.equal(rows.length, 3196);
+  assert.equal(new Set(rows.map((s) => s.name)).size, 3196);
+  assert.equal(rows.filter((s) => s.level === "成人").length, 244);
+  for (const row of rows) {
+    assert.match(row.code, /^\d{10}$/);
+    schoolProvinceSchema.parse(row.provinceCode);
+  }
+  const options = registrationOptions([
+    { id: "old", name: "南京信息工程大学" },
+  ]);
+  assert.equal(options.length, 3196);
+  assert.equal(options[0].id, "old");
+  assert.match(options[0].search, /南信大/);
+  assert.match(options[0].search, /njxxgcdx/);
+  assert.ok(
+    options.some((o) => o.name === "清华大学" && o.provinceCode === "110000"),
+  );
+});
+test("名录学校首次并发注册只建校一次，重复账号回滚新校", async () => {
+  const options = registrationOptions([]);
+  const first = options.find((o) => o.name === "北京大学");
+  const second = options.find((o) => o.name === "清华大学");
+  assert.ok(first && second);
+  const username = "T-" + randomBytes(6).toString("hex");
+  const input = teacherRegisterSchema.parse({
+    schoolId: first.id,
+    username,
+    displayName: "名录测试教师",
+    password: "Teacher123!",
+    confirmPassword: "Teacher123!",
+  });
+  assert.equal(
+    await prisma.school.count({
+      where: { name: { in: [first.name, second.name] } },
+    }),
+    0,
+  );
+  const usernames = [input.username, input.username + "B"];
+  try {
+    await assert.rejects(
+      claimStudentAccount(
+        registerSchema.parse({
+          schoolId: second.id,
+          studentNo: "202612160001",
+          email: "schoolclaim@example.com",
+          displayName: "测试学生",
+          password: "ClaimPass123",
+          confirmPassword: "ClaimPass123",
+        }),
+      ),
+      /已录入本人名单/,
+    );
+    const created = await Promise.all(
+      usernames.map((username) =>
+        registerTeacherAccount({ ...input, username }, context),
+      ),
+    );
+    const schools = await prisma.school.findMany({
+      where: { name: first.name },
+      include: { courseTemplates: true, questionCourseCategories: true },
+    });
+    assert.equal(schools.length, 1);
+    assert.equal(schools[0].courseTemplates.length, 1);
+    assert.equal(schools[0].questionCourseCategories.length, 1);
+    assert.equal(
+      await prisma.user.count({
+        where: {
+          id: { in: created.map((u) => u.id) },
+          schoolId: schools[0].id,
+          role: Role.TEACHER,
+        },
+      }),
+      2,
+    );
+    await assert.rejects(
+      registerTeacherAccount({ ...input, schoolId: second.id }, context),
+      /已被使用/,
+    );
+    assert.equal(
+      await prisma.school.count({ where: { name: second.name } }),
+      0,
+    );
+    await assert.rejects(
+      registerTeacherAccount({ ...input, schoolId: "moe:0000000000" }, context),
+      /有效学校/,
+    );
+  } finally {
+    const users = await prisma.user.findMany({
+      where: { username: { in: usernames } },
+      select: { id: true },
+    });
+    await prisma.auditLog.deleteMany({
+      where: { targetId: { in: users.map((u) => u.id) } },
+    });
+    await prisma.user.deleteMany({ where: { username: { in: usernames } } });
+    await prisma.school.deleteMany({
+      where: { name: { in: [first.name, second.name] } },
+    });
   }
 });
