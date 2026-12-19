@@ -6,6 +6,7 @@ import { CourseSetupSubpageStepper } from "@/components/courses/course-setup-gui
 import { CourseSyllabusCard } from "@/components/courses/course-syllabus-card";
 import { CourseSyllabusReviewPanel } from "@/components/courses/course-syllabus-review-panel";
 import { PageHeader } from "@/components/dashboard/page-header";
+import { prisma } from "@/lib/prisma";
 import { resolveTeacherReturnOrigin } from "@/lib/teacher-return-origin";
 import { ResourceNotFoundError } from "@/services/auth/authorization";
 import { requirePageRole } from "@/services/auth/page-authorization";
@@ -43,6 +44,21 @@ export default async function CourseSyllabusPage({
     throw error;
   }
 
+  const catalogCategory = course.questionCategoryId
+    ? await prisma.questionCourseCategory.findUnique({
+        where: { id: course.questionCategoryId },
+        select: { courseNo: true },
+      })
+    : null;
+  const catalogCourseCode = catalogCategory?.courseNo?.trim() || null;
+  const offeringCourseCode = course.courseNo?.trim() || null;
+  const defaultCourseCode = catalogCourseCode ?? offeringCourseCode;
+  const defaultCourseCodeSource: "catalog" | "course" | null = catalogCourseCode
+    ? "catalog"
+    : offeringCourseCode
+      ? "course"
+      : null;
+
   return (
     <section className="w-full min-w-0 space-y-5">
       <PageHeader
@@ -65,7 +81,11 @@ export default async function CourseSyllabusPage({
         courseId={courseId.data}
         sharedSyllabus={sharedBaseline?.syllabus ?? null}
       />
-      <CourseSyllabusReviewPanel courseId={courseId.data} />
+      <CourseSyllabusReviewPanel
+        courseId={courseId.data}
+        defaultCourseCode={defaultCourseCode}
+        defaultCourseCodeSource={defaultCourseCodeSource}
+      />
     </section>
   );
 }

@@ -25,7 +25,8 @@ export async function GET(request: Request) {
     ) {
       return apiError("请检查课程、班级和教学范围。", 400);
     }
-    const { courseId, classroomId, section } = parsed.data;
+    const { courseId } = parsed.data;
+    const section = "ALL";
     const now = new Date();
     const headers = { "Cache-Control": "private, no-store" };
     if (!courseId) {
@@ -35,11 +36,15 @@ export async function GET(request: Request) {
       });
       return apiSuccess({ kind: "overview", rows }, 200, headers);
     }
-    await getTeacherReportingScope(teacher.id, parsed.data, now);
+    await getTeacherReportingScope(
+      teacher.id,
+      { ...parsed.data, section },
+      now,
+    );
     const analytics = await getTeacherCourseObjectiveAnalytics(
       teacher.id,
       courseId,
-      classroomId,
+      undefined,
       { now, section },
     );
     return apiSuccess({ kind: "course", analytics }, 200, headers);

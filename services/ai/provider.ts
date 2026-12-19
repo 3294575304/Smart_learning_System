@@ -133,6 +133,7 @@ export interface AIProvider {
   ): Promise<unknown>;
 
   /** 看模板图位的原图，判断每个图位该画哪种图表。 */
+  diagnoseCourse?(input: string, options: AIProviderOptions): Promise<unknown>;
   inferReportFigureTypes?(
     input: ReportFigureTypesInput,
     options: AIProviderOptions,

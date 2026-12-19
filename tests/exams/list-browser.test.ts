@@ -1,3 +1,4 @@
+import { ExamOverview } from "@/components/exams/exam-overview";
 import assert from "node:assert/strict";
 import test from "node:test";
 import React from "react";
@@ -34,14 +35,16 @@ const exams: ExamListItem[] = Array.from({ length: 16 }, (_, index) => ({
   ],
 }));
 function render(
-  scope: { type?: "FINAL"; keyword?: string; classroomId?: string } = {},
+  scope: { keyword?: string; classroomId?: string } = {},
   page = "",
+  initialOverview = false,
 ) {
   return renderToStaticMarkup(
     React.createElement(
       AppRouterContext.Provider,
       { value: router },
       React.createElement(ExamListBrowser, {
+        initialOverview,
         initialScope: scope,
         initialPage: page,
         initialNow: now,
@@ -71,8 +74,8 @@ test("exam keyword filtering finds the last page item and retains context in det
 });
 test("class filtering renders only that class in multi-class exam cards", () => {
   const html = render({ classroomId: "class-b" });
-  assert.match(html, />B班</u);
-  assert.doesNotMatch(html, /A班、B班/u);
+  assert.match(html, />课程A · B班</u);
+  assert.doesNotMatch(html, /A班/u);
   assert.match(html, /\/teacher\/exams\/new\?classroomId=class-b/u);
 });
 
@@ -83,7 +86,7 @@ test("empty exam lists retain course and classroom filtering when courses exist"
       { value: router },
       React.createElement(ExamListBrowser, {
         initialScope: {},
-        initialPage: "1",
+        initialPage: "",
         initialNow: now,
         allExams: [],
         allDrafts: [],
@@ -108,20 +111,35 @@ test("empty exam lists retain course and classroom filtering when courses exist"
   assert.match(html, /A班/u);
 });
 
-test("考试管理默认显示三类入口，进入期末考试后显示筛选及原列表", () => {
-  const home = render();
+test("考试工作台使用完整线框图标，列表独立保留筛选和考务入口", () => {
+  const home = renderToStaticMarkup(
+    React.createElement(ExamOverview, { exams, now, drafts: 2 }),
+  );
   for (const type of ["REGULAR", "MIDTERM", "FINAL"])
     assert.ok(home.includes("type=" + type));
-  assert.match(home, /考务状态一览/u);
-  assert.match(home, /考务快捷操作/u);
-  assert.match(home, /期末考试 100.0%/u);
-  assert.match(home, /text-white!">发布前核对考试时段与班级名单/u);
-  assert.doesNotMatch(home, /tt-split-b-side/u);
-  for (const route of ["drafts", "import", "new"])
-    assert.ok(home.includes("/teacher/exams/" + route));
-  assert.doesNotMatch(home, /aria-label="筛选考试"|场次标题 0</u);
-  const list = render({ type: "FINAL" });
-  assert.match(list, /返回分类/u);
-  assert.match(list, /aria-label="筛选考试"/u);
-  assert.match(list, /场次标题 0</u);
+  assert.equal(
+    home.match(
+      /<svg[^>]+fill="none"[^>]+class="lucide lucide-(timer|calendar-days|graduation-cap)"/g,
+    )?.length,
+    3,
+  );
+  assert.ok(home.includes("status=ENDED"));
+  assert.ok(home.includes("/teacher/exams?page=1"));
+  assert.ok(home.includes("100.0%"));
+  assert.doesNotMatch(home, /场次标题/);
+  assert.match(render(), /考务与成绩/);
+  assert.doesNotMatch(
+    renderToStaticMarkup(
+      React.createElement(ExamOverview, { exams: [], now, drafts: 0 }),
+    ),
+    /NaN|Infinity/,
+  );
+});
+
+test("考试工作台和场次列表复用目录，期末考试可返回工作台", () => {
+  const overview = render({}, "", true);
+  assert.match(overview, /href="\/teacher\/exams\?type=FINAL"/u);
+  assert.doesNotMatch(overview, /返回考试工作台/u);
+  assert.match(overview, /from-brand-strong to-brand/u);
+  assert.match(render(), /返回考试工作台/u);
 });

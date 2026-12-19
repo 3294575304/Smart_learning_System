@@ -7,7 +7,6 @@ import { AnimatedNumber } from "@/components/ui/animated-number";
 import type { TeacherResultOverviewItem } from "@/services/assignment-results/types";
 import type { TeacherCourseAnalytics } from "@/services/course-analytics/service";
 import { withAnalyticsOrigin } from "@/lib/analytics-origin";
-import { withClassroomQuery } from "@/lib/course-classroom";
 
 function displayRate(value: number | null) {
   return value === null ? "—" : `${value.toFixed(1)}%`;
@@ -176,12 +175,12 @@ function ScoreDistribution({
         >
           学生作业与考试均分分布
         </h3>
-        <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600 tabular-nums">
-          满分 100 折算 · {statistics.studentCount} 人
+        <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600 tabular-nums">
+          百分制 · {statistics.studentCount} 人
         </span>
       </div>
       <p className="mt-1 text-xs leading-5 text-slate-500">
-        按已评分正式作业与考试的百分制平均分统计（自主练习不计入）。
+        不含自主练习
       </p>
       {statistics.studentCount === 0 ? (
         <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
@@ -234,11 +233,9 @@ function ScoreDistribution({
 
 export function TeacherCourseAnalyticsView({
   data,
-  classroomId,
   initialFocusCode,
 }: {
   data: TeacherCourseAnalytics;
-  classroomId?: string;
   initialFocusCode?: string;
   recentAssignments: TeacherResultOverviewItem[];
 }) {
@@ -248,15 +245,12 @@ export function TeacherCourseAnalyticsView({
     withAnalyticsOrigin(href, {
       courseId: data.course.id,
       tab: "task",
-      classroomId,
       section: data.reportingSection,
     });
-  const courseSectionHref = (path: string) =>
-    withOrigin(withClassroomQuery(courseBase + path, classroomId));
+  const courseSectionHref = (path: string) => withOrigin(courseBase + path);
   const statistics = data.assignmentStatistics;
   const scoreTrend = data.assignmentScoreTrend;
   const assignmentParams = new URLSearchParams({ courseId: data.course.id });
-  if (classroomId) assignmentParams.set("classroomId", classroomId);
   if (data.reportingSection !== "ALL")
     assignmentParams.set("section", data.reportingSection);
 
@@ -264,7 +258,6 @@ export function TeacherCourseAnalyticsView({
     view: "STUDENTS",
     courseId: data.course.id,
   });
-  if (classroomId) studentAssignmentParams.set("classroomId", classroomId);
 
   const allAssignmentsHref = `/teacher/assignments?${assignmentParams.toString()}`;
 
@@ -273,12 +266,12 @@ export function TeacherCourseAnalyticsView({
       {/* 顶部 4 项核心指标卡片 */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <article className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
-          <p className="text-xs font-medium text-slate-500">班级人数</p>
+          <p className="text-xs font-medium text-slate-500">课程学生总数</p>
           <p className="mt-1.5 text-2xl font-bold tracking-tight text-slate-950 tabular-nums">
-            <AnimatedNumber suffix=" 人" value={statistics.studentCount} />
+            <AnimatedNumber suffix=" 人" value={data.overview.studentCount} />
           </p>
-          <p className="mt-1 text-[11px] text-slate-500">
-            {statistics.assignmentCount} 项在线任务 · 有效学生
+          <p className="mt-1 text-xs text-slate-500">
+            {statistics.assignmentCount} 项在线任务
           </p>
         </article>
 
@@ -291,7 +284,7 @@ export function TeacherCourseAnalyticsView({
               value={statistics.completionRate}
             />
           </p>
-          <p className="mt-1 text-[11px] text-sky-900/80 tabular-nums">
+          <p className="mt-1 text-xs text-sky-900/80 tabular-nums">
             已完成 {statistics.completedSubmissionCount}/
             {statistics.eligibleSubmissionCount} · 未交{" "}
             {statistics.unsubmittedCount} · 逾期 {statistics.overdueCount}
@@ -309,7 +302,7 @@ export function TeacherCourseAnalyticsView({
               value={statistics.scoreRate}
             />
           </p>
-          <p className="mt-1 text-[11px] text-emerald-900/80 tabular-nums">
+          <p className="mt-1 text-xs text-emerald-900/80 tabular-nums">
             最终评分 {statistics.finalizedSubmissionCount} 项 ·{" "}
             {statistics.scoredStudentCount} 人已有成绩
           </p>
@@ -324,7 +317,7 @@ export function TeacherCourseAnalyticsView({
               "证据不足"
             )}
           </p>
-          <p className="mt-1 text-[11px] text-slate-500 tabular-nums">
+          <p className="mt-1 text-xs text-slate-500 tabular-nums">
             已评估 {data.profiles.conclusiveCount} 人 · 待提升{" "}
             {data.profiles.attentionStudentCount} 人
           </p>
@@ -346,7 +339,7 @@ export function TeacherCourseAnalyticsView({
                 作业考试成绩趋势
               </h3>
               <p className="mt-0.5 text-xs text-slate-500">
-                最近 {scoreTrend.length} 次有最终评分的作业或考试（百分制均分）
+                近 {scoreTrend.length} 次 · 百分制均分
               </p>
             </div>
             <Link
@@ -356,15 +349,15 @@ export function TeacherCourseAnalyticsView({
               查看全部作业 →
             </Link>
           </div>
-          {statistics.studentCount === 0 ? (
+          {data.overview.studentCount === 0 ? (
             <p className="mt-4 rounded-xl border border-dashed border-slate-200 px-4 py-6 text-center text-sm text-slate-500">
-              当前筛选范围没有有效学生，暂时无法计算作业完成率和平均得分走势。
+              暂无有效学生。
             </p>
           ) : scoreTrend.length > 0 ? (
             <AssignmentScoreTrendChart points={scoreTrend} />
           ) : (
             <p className="mt-4 rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-6 text-center text-sm text-slate-600">
-              暂无作业最终评分；评分完成后会显示平均得分走势。
+              暂无已评分任务。
             </p>
           )}
         </section>
@@ -391,7 +384,7 @@ export function TeacherCourseAnalyticsView({
           </div>
 
           <CourseChapterMastery
-            key={`${data.course.id}:${classroomId ?? "all"}`}
+            key={data.course.id}
             chapters={data.chapterMastery}
             studentCount={data.overview.studentCount}
           />
@@ -403,8 +396,7 @@ export function TeacherCourseAnalyticsView({
 
   return (
     <AnalyticsCourse
-      key={JSON.stringify([data.course.id, classroomId, data.reportingSection])}
-      classroomId={classroomId}
+      key={JSON.stringify([data.course.id, data.reportingSection])}
       courseId={data.course.id}
       gradebookHref={courseSectionHref("/gradebook")}
       initialFocusCode={initialFocusCode}

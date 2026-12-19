@@ -1,17 +1,21 @@
 "use client";
-
 import {
   ArrowRight,
   BookOpenCheck,
+  ChevronDown,
   HelpCircle,
   Sparkles,
   Users,
   X,
 } from "lucide-react";
+import {
+  objectivePassRate,
+  objectiveRollup,
+} from "@/services/course-analytics/objective-calculations";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useMemo, useState, type ReactNode } from "react";
-
+import { Diagnosis, History } from "./objective-insights";
+import { useRef, useMemo, useState, type ReactNode } from "react";
 import { AnimatedNumber } from "@/components/ui/animated-number";
 import { withAnalyticsOrigin } from "@/lib/analytics-origin";
 import {
@@ -19,10 +23,8 @@ import {
   type ObjectiveMetricMode,
   type ObjectiveTrendPoint,
 } from "@/services/course-analytics/objective-calculations";
-
 interface CourseObjectiveWorkbenchProps {
   courseId: string;
-  classroomId?: string;
   reportingSection: string;
   initialFocusCode?: string;
   analytics: CourseObjectiveAnalytics;
@@ -34,13 +36,11 @@ interface CourseObjectiveWorkbenchProps {
   /** 第二子页签：章节掌握度与作业考试统计 */
   secondaryPanel: ReactNode;
 }
-
 const MODE_LABELS: Array<{ key: ObjectiveMetricMode; label: string }> = [
   { key: "blended", label: "综合评价" },
   { key: "process", label: "过程性掌握" },
   { key: "formal", label: "形成性评价考核" },
 ];
-
 function ObjectiveTrendSvg({
   points,
   thresholdIndex,
@@ -52,180 +52,115 @@ function ObjectiveTrendSvg({
   surveyIndex: number | null;
   showSurvey: boolean;
 }) {
-  if (points.length === 0) {
+  const [active, setActive] = useState(points.length - 1);
+  const current = points[active] ?? points.at(-1);
+  if (!current)
     return (
-      <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-8 text-center text-xs text-slate-500">
-        暂无绑定本目标的已批改正式作业或考试；在作业编辑页勾选对应 OBJ 或绑定题库知识点后将自动生成走势图。
-      </div>
+      <p className="py-10 text-center text-sm text-slate-500">
+        暂无关联的已评分任务
+      </p>
     );
-  }
-
-  const W = 380;
-  const H = 170;
-  const L = 38;
-  const R = 18;
-  const T = 20;
-  const B = 136;
-  const minVal = Math.min(
-    0.35,
-    thresholdIndex - 0.15,
-    ...points.map((p) => p.value - 0.08),
-  );
-  const yMin = Math.max(0, Math.floor(minVal * 10) / 10);
-  const ySpan = Math.max(0.2, 1.0 - yMin);
-  const yOf = (v: number) =>
-    T + ((1.0 - Math.max(yMin, Math.min(1.0, v))) / ySpan) * (B - T);
-
-  const thY = yOf(thresholdIndex);
-  const plotted = points.map((p, i) => ({
-    ...p,
-    x:
-      points.length === 1
-        ? L + (W - L - R) / 2
-        : L + (i / (points.length - 1)) * (W - L - R),
-    y: yOf(p.value),
-  }));
-  const ticks = [yMin, yMin + ySpan / 3, yMin + (2 * ySpan) / 3, 1.0].map((v) =>
-    Number(v.toFixed(1)),
-  );
-  const uniqueTicks = [...new Set(ticks)];
-
+  const x = (i: number) =>
+    points.length === 1 ? 50 : 5 + (90 * i) / (points.length - 1);
+  const y = (value: number) => 90 - 80 * Math.max(0, Math.min(1, value));
   return (
-    <svg
-      aria-label={`课程目标阶段过程得分率折线图，共 ${points.length} 次任务，大纲阈值 ${thresholdIndex.toFixed(2)}`}
-      className="block h-auto w-full"
-      role="img"
-      viewBox={`0 0 ${W} ${H}`}
-    >
-      {uniqueTicks.map((tk) => (
-        <g key={tk}>
-          <line
-            stroke="#e2e8f0"
-            strokeDasharray="3 4"
-            x1={L}
-            x2={W - R}
-            y1={yOf(tk)}
-            y2={yOf(tk)}
-          />
-          <text
-            fill="#64748b"
-            fontSize="12"
-            textAnchor="end"
-            x={L - 6}
-            y={yOf(tk) + 4}
+    <div>
+      <div className="relative ml-9 h-44">
+        {[0, 0.5, 1].map((v) => (
+          <span
+            key={v}
+            className="absolute -left-9 -translate-y-1/2 text-xs text-slate-500"
+            style={{ top: y(v) + "%" }}
           >
-            {tk.toFixed(1)}
-          </text>
-        </g>
-      ))}
-      {showSurvey && surveyIndex !== null ? (
-        <g>
+            {v.toFixed(2)}
+          </span>
+        ))}
+        <svg
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          className="absolute inset-0 size-full"
+          aria-hidden="true"
+        >
+          {[0, 0.25, 0.5, 0.75, 1].map((v) => (
+            <line
+              key={v}
+              x1="0"
+              x2="100"
+              y1={y(v)}
+              y2={y(v)}
+              stroke="#e2e8f0"
+              vectorEffect="non-scaling-stroke"
+            />
+          ))}
           <line
-            stroke="#d97706"
-            strokeDasharray="3 3"
-            strokeWidth="1.5"
-            x1={L}
-            x2={W - R}
-            y1={yOf(surveyIndex)}
-            y2={yOf(surveyIndex)}
+            x1="0"
+            x2="100"
+            y1={y(thresholdIndex)}
+            y2={y(thresholdIndex)}
+            stroke="#e11d48"
+            strokeDasharray="5 4"
+            vectorEffect="non-scaling-stroke"
           />
-          <text
-            fill="#b45309"
-            fontSize="12"
-            fontWeight="600"
-            textAnchor="start"
-            x={L + 4}
-            y={Math.max(12, yOf(surveyIndex) - 5)}
+          {showSurvey && surveyIndex !== null && (
+            <line
+              x1="0"
+              x2="100"
+              y1={y(surveyIndex)}
+              y2={y(surveyIndex)}
+              stroke="#d97706"
+              strokeDasharray="3 3"
+              vectorEffect="non-scaling-stroke"
+            />
+          )}
+          <polyline
+            fill="none"
+            stroke="#0369a1"
+            strokeWidth="2.5"
+            vectorEffect="non-scaling-stroke"
+            points={points.map((p, i) => x(i) + "," + y(p.value)).join(" ")}
+          />
+        </svg>
+        {points.map((p, i) => (
+          <button
+            key={p.assignmentId}
+            type="button"
+            aria-label={p.title + " " + p.value.toFixed(3)}
+            aria-pressed={current === p}
+            onFocus={() => setActive(i)}
+            onClick={() => setActive(i)}
+            onMouseEnter={() => setActive(i)}
+            className="absolute grid size-8 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full"
+            style={{ left: x(i) + "%", top: y(p.value) + "%" }}
           >
-            问卷自评 {surveyIndex.toFixed(2)}
-          </text>
-        </g>
-      ) : null}
-      <line
-        stroke="#e11d48"
-        strokeDasharray="5 3"
-        strokeWidth="1.5"
-        x1={L}
-        x2={W - R}
-        y1={thY}
-        y2={thY}
-      />
-      <text
-        fill="#e11d48"
-        fontSize="12"
-        fontWeight="600"
-        textAnchor="end"
-        x={W - R}
-        y={Math.max(12, thY - 5)}
+            <span
+              className={
+                "size-3 rounded-full border-2 border-white " +
+                (p.value < thresholdIndex ? "bg-rose-600" : "bg-sky-700") +
+                (current === p ? "ring-2 ring-sky-400" : "")
+              }
+            />
+          </button>
+        ))}
+      </div>
+      <div className="flex justify-between text-xs text-slate-500">
+        <span>{points[0]?.date.slice(0, 10)}</span>
+        {points.length > 1 && points.at(-1)?.date.slice(0, 10)}
+      </div>
+      <div
+        aria-live="polite"
+        className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-sky-50 p-3 text-sm"
       >
-        阈值 {thresholdIndex.toFixed(2)}
-      </text>
-      {plotted.length > 1 ? (
-        <path
-          data-chart-motion="true"
-          d={plotted
-            .map(
-              (p, i) =>
-                `${i === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`,
-            )
-            .join(" ")}
-          fill="none"
-          pathLength={1}
-          stroke="#0284c7"
-          strokeDasharray={1}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth="2.4"
-          style={{
-            animation: "chartLineDraw 900ms cubic-bezier(0.22, 1, 0.36, 1) both",
-          }}
-        />
-      ) : null}
-      {plotted.map((p, index) => (
-        <g key={p.assignmentId}>
-          <title>
-            {`${p.title}：平均得分率 ${p.value.toFixed(2)}（参评 ${p.participantCount} 人）`}
-          </title>
-          <circle
-            data-chart-motion="true"
-            cx={p.x}
-            cy={p.y}
-            fill={p.value < thresholdIndex ? "#e11d48" : "#0284c7"}
-            r="4"
-            style={{
-              transformOrigin: "center",
-              transformBox: "fill-box",
-              animation: `chartDotPop 350ms cubic-bezier(0.22, 1, 0.36, 1) ${180 + index * 90}ms both`,
-            }}
-          />
-          <text
-            fill="#0f172a"
-            fontSize="12"
-            fontWeight="600"
-            textAnchor="middle"
-            x={p.x}
-            y={Math.max(12, p.y - 8)}
-          >
-            {p.value.toFixed(2)}
-          </text>
-          <text
-            fill="#64748b"
-            fontSize="12"
-            textAnchor="middle"
-            x={p.x}
-            y={B + 20}
-          >
-            {p.label}
-          </text>
-        </g>
-      ))}
-    </svg>
+        <b>{current.title}</b>
+        <span>
+          {current.date.slice(0, 10)} · {current.participantCount} 人
+        </span>
+        <b className="ml-auto text-sky-800">{current.value.toFixed(3)}</b>
+      </div>
+    </div>
   );
 }
-
 export function CourseObjectiveWorkbench({
   courseId,
-  classroomId,
   reportingSection,
   initialFocusCode,
   analytics,
@@ -237,26 +172,53 @@ export function CourseObjectiveWorkbench({
   secondaryPanel,
 }: CourseObjectiveWorkbenchProps) {
   const withOrigin = (href: string) =>
-    withAnalyticsOrigin(href, {
-      courseId,
-      objective: selectedCode,
-      tab: "obj",
-      classroomId,
-      section: reportingSection,
-    });
+    withAnalyticsOrigin(
+      /\/profile$|\/questions\/ai\?/u.test(href)
+        ? href + (href.includes("?") ? "&" : "?") + "mode=" + metricMode
+        : href,
+      {
+        courseId,
+        objective: selectedCode,
+        tab: "obj",
+        section: reportingSection,
+      },
+    );
   const search = useSearchParams();
-  const subTab = search.get("tab") === "obj" ? "obj" : "task";
+  const subTab = search.get("tab") === "task" ? "task" : "obj";
   function setSubTab(tab: "obj" | "task") {
     const url = new URL(window.location.href);
-    if (tab === "obj") url.searchParams.set("tab", "obj");
+    if (tab === "task") url.searchParams.set("tab", "task");
     else url.searchParams.delete("tab");
     window.history.replaceState(null, "", url);
   }
-  const [metricMode, setMetricMode] = useState<ObjectiveMetricMode>("blended");
-  const [showSurvey, setShowSurvey] = useState(true);
-  const [causeFilter, setCauseFilter] = useState<"all" | "cognitive" | "effort">(
-    "all",
+  const initialMode = search.get("mode");
+  const [metricMode, setMetricMode] = useState<ObjectiveMetricMode>(
+    initialMode === "process" || initialMode === "formal"
+      ? initialMode
+      : "blended",
   );
+  const basis = useRef<HTMLDialogElement>(null);
+  const [keyword, setKeyword] = useState("");
+  const [limit, setLimit] = useState(30);
+  const [allFocus, setAllFocus] = useState(false);
+  const [picked, setPicked] = useState<string[] | null>(null);
+  function resetFocus() {
+    setKeyword("");
+    setLimit(30);
+    setCauseFilter("all");
+    setAllFocus(false);
+  }
+  function choose(code: string) {
+    setSelectedCode(code);
+    setPicked(null);
+    resetFocus();
+  }
+  const [showSurvey, setShowSurvey] = useState(true);
+  const [weakSort, setWeakSort] = useState<"mastery" | "wrong">("mastery");
+  const [showAllWeak, setShowAllWeak] = useState(false);
+  const [causeFilter, setCauseFilter] = useState<
+    "all" | "knowledge" | "submission" | "attendance" | "multi"
+  >("all");
   const [assessmentDrawerOpen, setAssessmentDrawerOpen] = useState(false);
   const [selectedCode, setSelectedCode] = useState<string>(
     () =>
@@ -267,7 +229,6 @@ export function CourseObjectiveWorkbench({
       analytics.objectives[0]?.code ??
       "",
   );
-
   const selectedObj = useMemo(
     () =>
       analytics.objectives.find((o) => o.code === selectedCode) ??
@@ -275,24 +236,10 @@ export function CourseObjectiveWorkbench({
       null,
     [analytics.objectives, selectedCode],
   );
-
-  const scopeValueOf = (
-    obj: CourseObjectiveAnalytics["objectives"][number],
-  ) =>
-    classroomId
-      ? (obj.byMode[metricMode].byClassroom[classroomId] ?? null)
-      : obj.byMode[metricMode].all;
-
-  const surveyValueOf = (
-    obj: CourseObjectiveAnalytics["objectives"][number],
-  ) =>
-    classroomId
-      ? (obj.survey.byClassroom[classroomId] ?? null)
-      : obj.survey.all;
-
-  const isSingleClass =
-    Boolean(classroomId) || analytics.classrooms.length <= 1;
-
+  const scopeValueOf = (obj: CourseObjectiveAnalytics["objectives"][number]) =>
+    obj.byMode[metricMode].all;
+  const surveyValueOf = (obj: CourseObjectiveAnalytics["objectives"][number]) =>
+    obj.survey.all;
   const buildAiQuestionsHref = (
     objCode: string,
     conceptIds: string[],
@@ -302,46 +249,122 @@ export function CourseObjectiveWorkbench({
       objectiveCode: objCode,
     });
     if (conceptIds.length > 0) {
-      params.set("conceptIds", conceptIds.slice(0, 8).join(","));
+      params.set("conceptIds", conceptIds.join(","));
     }
     return withOrigin(`/teacher/questions/ai?${params.toString()}`);
   };
-
-  const activeTrend = useMemo(() => {
-    if (!selectedObj) return [];
-    return classroomId
-      ? (selectedObj.trendByClassroom[classroomId] ?? [])
-      : selectedObj.trend;
-  }, [classroomId, selectedObj]);
-
-  const activeDistribution = useMemo(() => {
-    if (!selectedObj) return null;
-    return classroomId
-      ? (selectedObj.distributionByClassroom[classroomId]?.[metricMode] ??
-          selectedObj.distributionByMode[metricMode])
-      : selectedObj.distributionByMode[metricMode];
-  }, [classroomId, metricMode, selectedObj]);
-
+  const activeTrend = selectedObj?.trend ?? [];
+  const weak =
+    selectedObj?.weakConcepts.filter(
+      (k) => k.averageMastery !== null && k.averageMastery < 75,
+    ) ?? [];
+  const ids = picked ?? weak.map((k) => k.conceptId);
+  const activeDistribution =
+    selectedObj?.distributionByMode[metricMode] ?? null;
   const scopedUnmetStudents = useMemo(() => {
-    if (!selectedObj) return [];
-    const list = selectedObj.unmetStudentsByMode[metricMode];
-    return classroomId
-      ? list.filter((item) => item.classroomId === classroomId)
-      : list;
-  }, [classroomId, metricMode, selectedObj]);
-
-  const cognitiveCount = scopedUnmetStudents.filter(
-    (item) => item.cause === "cognitive",
+    if (!allFocus) return selectedObj?.unmetStudentsByMode[metricMode] ?? [];
+    const rows = analytics.objectives
+      .flatMap((o) => o.unmetStudentsByMode[metricMode])
+      .sort((a, b) => b.attainmentIndex - a.attainmentIndex);
+    return [...new Map(rows.map((s) => [s.studentId, s])).values()].sort(
+      (a, b) => a.attainmentIndex - b.attainmentIndex,
+    );
+  }, [analytics.objectives, allFocus, metricMode, selectedObj]);
+  // 任务包三：从真实证据字段提取可重叠的多维诊断标签
+  const studentDiagnostics = useMemo(() => {
+    return scopedUnmetStudents.map((stu) => {
+      const hasMissingOrLate = /缺交|迟交/u.test(stu.submissionSummary);
+      const hasAttendanceIssue = /缺勤/u.test(stu.attendanceSummary);
+      const hasWrong = /仍有错题/u.test(stu.wrongSummary);
+      const isKnowledgeWeak = stu.cause === "cognitive" || hasWrong;
+      const isMultiUnmet = stu.unmetObjectiveCount >= 2;
+      const tags: Array<{
+        key: "knowledge" | "submission" | "attendance" | "multi";
+        label: string;
+        detail: string;
+        cls: string;
+      }> = [];
+      if (isKnowledgeWeak) {
+        tags.push({
+          key: "knowledge",
+          label: "知识掌握不足",
+          detail: stu.wrongSummary || "答题错题较集中",
+          cls: "bg-sky-100 text-sky-800",
+        });
+      }
+      if (hasMissingOrLate) {
+        tags.push({
+          key: "submission",
+          label: /缺交/u.test(stu.submissionSummary) ? "作业缺交" : "逾期提交",
+          detail: stu.submissionSummary,
+          cls: "bg-amber-100 text-amber-800",
+        });
+      }
+      if (hasAttendanceIssue) {
+        tags.push({
+          key: "attendance",
+          label: "出勤异常",
+          detail: stu.attendanceSummary,
+          cls: "bg-rose-100 text-rose-800",
+        });
+      }
+      if (isMultiUnmet) {
+        tags.push({
+          key: "multi",
+          label: `${stu.unmetObjectiveCount}项目标未达标`,
+          detail: stu.scopeLabel,
+          cls: "bg-violet-100 text-violet-800",
+        });
+      }
+      if (tags.length === 0) {
+        tags.push({
+          key: stu.cause === "cognitive" ? "knowledge" : "submission",
+          label: stu.cause === "cognitive" ? "知识掌握不足" : "参与投入不足",
+          detail:
+            stu.cause === "cognitive"
+              ? stu.wrongSummary
+              : stu.submissionSummary,
+          cls:
+            stu.cause === "cognitive"
+              ? "bg-sky-100 text-sky-800"
+              : "bg-amber-100 text-amber-800",
+        });
+      }
+      return {
+        stu,
+        tags,
+        isKnowledgeWeak,
+        hasMissingOrLate,
+        hasAttendanceIssue,
+        isMultiUnmet,
+      };
+    });
+  }, [scopedUnmetStudents]);
+  const knowledgeCount = studentDiagnostics.filter(
+    (d) => d.isKnowledgeWeak,
   ).length;
-  const effortCount = scopedUnmetStudents.filter(
-    (item) => item.cause === "effort",
+  const submissionCount = studentDiagnostics.filter(
+    (d) => d.hasMissingOrLate,
   ).length;
-  const filteredUnmetStudents = scopedUnmetStudents.filter(
-    (item) => causeFilter === "all" || item.cause === causeFilter,
-  );
-
+  const attendanceCount = studentDiagnostics.filter(
+    (d) => d.hasAttendanceIssue,
+  ).length;
+  const multiCount = studentDiagnostics.filter((d) => d.isMultiUnmet).length;
+  const filteredDiagnostics = studentDiagnostics.filter((d) => {
+    if (
+      ![d.stu.name, d.stu.studentNo].some((v) =>
+        v.toLowerCase().includes(keyword.trim().toLowerCase()),
+      )
+    )
+      return false;
+    if (causeFilter === "all") return true;
+    if (causeFilter === "knowledge") return d.isKnowledgeWeak;
+    if (causeFilter === "submission") return d.hasMissingOrLate;
+    if (causeFilter === "attendance") return d.hasAttendanceIssue;
+    return d.isMultiUnmet;
+  });
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {/* 顶栏：二级轻量分段 + 双轨口径切换 + 收敛后的评价快捷入口 */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/90 bg-white px-4 py-2.5 shadow-xs">
         <div
@@ -349,19 +372,6 @@ export function CourseObjectiveWorkbench({
           className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-slate-100/90 p-1 text-xs"
           role="tablist"
         >
-          <button
-            aria-selected={subTab === "task"}
-            className={`rounded-md px-3 py-1.5 font-medium transition ${
-              subTab === "task"
-                ? "bg-white font-semibold text-slate-900 shadow-xs"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-            onClick={() => setSubTab("task")}
-            role="tab"
-            type="button"
-          >
-            班级学习情况
-          </button>
           <button
             aria-selected={subTab === "obj"}
             className={`rounded-md px-3 py-1.5 font-medium transition ${
@@ -375,8 +385,20 @@ export function CourseObjectiveWorkbench({
           >
             课程目标达成分析
           </button>
+          <button
+            aria-selected={subTab === "task"}
+            className={`rounded-md px-3 py-1.5 font-medium transition ${
+              subTab === "task"
+                ? "bg-white font-semibold text-slate-900 shadow-xs"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+            onClick={() => setSubTab("task")}
+            role="tab"
+            type="button"
+          >
+            课程学习情况
+          </button>
         </div>
-
         <div className="flex flex-wrap items-center gap-2 text-xs">
           {subTab === "obj" && analytics.hasObjectives ? (
             <div
@@ -392,7 +414,10 @@ export function CourseObjectiveWorkbench({
                       ? "bg-[#0369a1] font-semibold text-white"
                       : "text-slate-600 hover:text-slate-900"
                   }`}
-                  onClick={() => setMetricMode(item.key)}
+                  onClick={() => {
+                    setMetricMode(item.key);
+                    resetFocus();
+                  }}
                   type="button"
                 >
                   {item.label}
@@ -400,37 +425,46 @@ export function CourseObjectiveWorkbench({
               ))}
             </div>
           ) : null}
-
-          <div className="inline-flex flex-wrap items-center divide-x divide-slate-200 rounded-lg border border-slate-200 bg-white">
+          <div className="inline-flex items-center gap-2">
+            <details className="group/more relative">
+              <summary className="inline-flex h-8 cursor-pointer list-none items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
+                更多
+                <ChevronDown
+                  aria-hidden="true"
+                  className="size-3.5 text-slate-400 transition-transform group-open/more:rotate-180"
+                />
+              </summary>
+              <div className="absolute right-0 z-30 mt-1.5 w-36 rounded-xl border border-slate-200 bg-white p-1 shadow-lg">
+                <Link
+                  className="block rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-sky-50 hover:text-sky-700"
+                  href={withOrigin(profilesHref)}
+                >
+                  课程画像
+                </Link>
+                <Link
+                  className="block rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-sky-50 hover:text-sky-700"
+                  href={withOrigin(surveysHref)}
+                >
+                  结课问卷
+                </Link>
+                <Link
+                  className="block rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-sky-50 hover:text-sky-700"
+                  href={withOrigin(gradebookHref)}
+                >
+                  形成性评价数据
+                </Link>
+              </div>
+            </details>
             <Link
-              className="px-2.5 py-1.5 font-medium text-slate-700 transition hover:bg-slate-50 hover:text-sky-700"
-              href={withOrigin(profilesHref)}
-            >
-              课程画像
-            </Link>
-            <Link
-              className="px-2.5 py-1.5 font-medium text-slate-700 transition hover:bg-slate-50 hover:text-sky-700"
-              href={withOrigin(surveysHref)}
-            >
-              结课问卷
-            </Link>
-            <Link
-              className="px-2.5 py-1.5 font-medium text-slate-700 transition hover:bg-slate-50 hover:text-sky-700"
-              href={withOrigin(gradebookHref)}
-            >
-              形成性评价数据
-            </Link>
-            <Link
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 font-semibold text-violet-700 transition hover:bg-violet-50"
+              className="inline-flex h-8 items-center gap-1 rounded-lg border border-violet-200 bg-violet-50/80 px-2.5 text-xs font-semibold text-violet-700 transition hover:border-violet-300 hover:bg-violet-100"
               href={withOrigin(qualityReportHref)}
             >
-              课程质量报告
+              教学质量报告
               <ArrowRight aria-hidden="true" className="size-3.5" />
             </Link>
           </div>
         </div>
       </div>
-
       {/* ==================== 子视图 2：课程目标达成分析 ==================== */}
       <div className="space-y-4" hidden={subTab !== "obj"}>
         {!analytics.hasObjectives || !selectedObj ? (
@@ -443,7 +477,7 @@ export function CourseObjectiveWorkbench({
               当前课程尚未发布大纲课程目标（OBJ）
             </h2>
             <p className="mx-auto mt-1.5 max-w-lg text-sm text-slate-500">
-              在课程建设中完成教学大纲解析或考核方案发布后，学情分析会自动展开「班级 × OBJ 达成矩阵」、OBE 问卷自评对比与学生未达标成因分流诊断。
+              请先解析教学大纲或发布考核方案。
             </p>
             <div className="mt-4 flex flex-wrap justify-center gap-2">
               <Link
@@ -463,413 +497,487 @@ export function CourseObjectiveWorkbench({
           </section>
         ) : (
           <>
-            {/* 顶部：单班展示精简目标卡片，多班展示对比矩阵 */}
-            {isSingleClass ? (
-              <section className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h2 className="text-sm font-bold text-slate-900">
-                      课程目标达成情况
-                    </h2>
-                    <p className="mt-0.5 text-xs text-slate-500">
-                      点击任意课程目标卡片，联动查看下方达成趋势、薄弱知识点与重点关注学生
-                    </p>
-                  </div>
-                  <button
-                    aria-pressed={showSurvey}
-                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
-                      showSurvey
-                        ? "border-sky-300 bg-sky-50 text-sky-800"
-                        : "border-slate-200 bg-white text-slate-600 hover:text-slate-900"
-                    }`}
-                    onClick={() => setShowSurvey((prev) => !prev)}
-                    type="button"
-                  >
-                    <span
-                      className={`size-2 rounded-full ${showSurvey ? "bg-sky-600" : "bg-slate-300"}`}
-                    />
-                    {showSurvey ? "已叠加问卷自评线" : "叠加问卷自评线"}
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {analytics.objectives.map((obj) => {
-                    const active = selectedObj.code === obj.code;
-                    const val = scopeValueOf(obj);
-                    const ok = val !== null && val >= obj.thresholdIndex;
-                    const near =
-                      val !== null && ok && val < obj.thresholdIndex + 0.05;
-                    const dist = classroomId
-                      ? (obj.distributionByClassroom[classroomId]?.[
-                          metricMode
-                        ] ?? obj.distributionByMode[metricMode])
-                      : obj.distributionByMode[metricMode];
-                    const unmetCount = dist.fail;
-                    return (
-                      <button
-                        key={obj.code}
-                        className={`rounded-2xl border p-4 text-left transition ${
-                          active
-                            ? "border-sky-600 bg-sky-50/70 shadow-xs"
-                            : "border-slate-200 bg-white hover:border-sky-300"
+            {/* 全课程统一视角：4 项核心指标 + 课程诊断摘要 + 口径与证据覆盖率说明 + OBJ 卡片 */}
+            {(() => {
+              const objStats = analytics.objectives.map((obj) => {
+                const val = scopeValueOf(obj);
+                const dist = obj.distributionByMode[metricMode];
+                const passRate = objectivePassRate(dist);
+                const isOk = val !== null && val >= obj.thresholdIndex;
+                const isNear =
+                  val !== null && isOk && val < obj.thresholdIndex + 0.05;
+                return { obj, val, dist, passRate, isOk, isNear };
+              });
+              const evaluatedStats = objStats.filter((st) => st.val !== null);
+              const missingCount = objStats.length - evaluatedStats.length;
+              const { value: avgIndex, weighted } = objectiveRollup(
+                objStats.map(({ obj, val }) => ({
+                  value: val,
+                  weight: obj.courseWeight,
+                })),
+              );
+              const passedObjCount = objStats.filter((st) => st.isOk).length;
+              const unmetObjStats = objStats.filter(
+                (st) => st.val !== null && !st.isOk,
+              );
+              const studentTotal = analytics.studentCount;
+              const assessedTotal = analytics.assessedCounts[metricMode];
+              const coveragePct =
+                studentTotal > 0 ? (assessedTotal / studentTotal) * 100 : null;
+              const uniqueUnmetIds = new Set<string>();
+              for (const obj of analytics.objectives) {
+                for (const stu of obj.unmetStudentsByMode[metricMode] ?? []) {
+                  uniqueUnmetIds.add(stu.studentId);
+                }
+              }
+              const focusStudentCount = uniqueUnmetIds.size;
+              const summaryIsWarn = unmetObjStats.length > 0;
+              const lowestObjStat = [...evaluatedStats].sort(
+                (a, b) =>
+                  (a.val ?? 0) -
+                  (summaryIsWarn ? a.obj.thresholdIndex : 0) -
+                  ((b.val ?? 0) - (summaryIsWarn ? b.obj.thresholdIndex : 0)),
+              )[0];
+              const firstUnmetObj = summaryIsWarn ? lowestObjStat?.obj : null;
+              const modeNote = {
+                blended:
+                  "同一学生同一目标优先取形成性评价成绩，缺失时使用过程成绩。",
+                process: "按关联作业和考试的有效得分与满分计算。",
+                formal: "按已发布考核方案和当前形成性评价数据计算。",
+              }[metricMode];
+              const summaryIsNear =
+                !summaryIsWarn &&
+                !missingCount &&
+                objStats.some((st) => st.isNear);
+              return (
+                <>
+                  <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                    <div className="rounded-2xl border border-slate-200/80 bg-white px-5 py-4 shadow-[0_1px_2px_rgba(15,23,42,0.02)]">
+                      <p className="text-xs font-medium text-slate-500">
+                        课程学生总数
+                      </p>
+                      <p className="mt-1.5 text-[28px] leading-none font-bold tracking-tight text-slate-950 tabular-nums">
+                        <AnimatedNumber suffix=" 人" value={studentTotal} />
+                      </p>
+                      <p className="mt-0.5 text-xs text-slate-500 tabular-nums">
+                        有效参评 {assessedTotal} 人
+                        {coveragePct !== null
+                          ? ` · 覆盖 ${coveragePct.toFixed(1)}%`
+                          : ""}
+                      </p>
+                    </div>
+                    <div className="rounded-2xl border border-slate-200/80 bg-white px-5 py-4 shadow-[0_1px_2px_rgba(15,23,42,0.02)]">
+                      <p className="text-xs font-medium text-slate-500">
+                        综合达成指数{" "}
+                        <button
+                          type="button"
+                          className="inline-flex size-6 items-center justify-center align-middle text-sky-700"
+                          aria-label="查看计算依据"
+                          onClick={() => basis.current?.showModal()}
+                        >
+                          <HelpCircle className="size-4" />
+                        </button>
+                      </p>
+                      <p className="mt-1.5 text-[28px] leading-none font-bold tracking-tight text-[#0369a1] tabular-nums">
+                        {avgIndex === null ? (
+                          "—"
+                        ) : (
+                          <AnimatedNumber decimals={4} value={avgIndex} />
+                        )}
+                      </p>
+                      <p className="mt-0.5 text-xs text-slate-500">
+                        {avgIndex === null
+                          ? "暂无有效成绩"
+                          : weighted
+                            ? "按考核方案加权"
+                            : "有效目标等权均值"}
+                      </p>
+                    </div>
+                    <button
+                      className="rounded-2xl border border-slate-200/80 bg-white px-5 py-4 text-left shadow-[0_1px_2px_rgba(15,23,42,0.02)] transition hover:border-sky-300"
+                      onClick={() => {
+                        if (firstUnmetObj) choose(firstUnmetObj.code);
+                      }}
+                      type="button"
+                    >
+                      <p className="text-xs font-medium text-slate-500">
+                        已达标课程目标
+                      </p>
+                      <p
+                        className={`mt-1.5 text-[28px] leading-none font-bold tracking-tight tabular-nums ${
+                          unmetObjStats.length > 0
+                            ? "text-amber-700"
+                            : missingCount
+                              ? "text-slate-600"
+                              : "text-emerald-700"
                         }`}
-                        onClick={() => setSelectedCode(obj.code)}
-                        type="button"
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm font-bold text-slate-900">
-                            {obj.code} · {obj.title}
-                          </span>
-                          <span
-                            className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                              val === null
-                                ? "bg-slate-100 text-slate-600"
-                                : !ok
-                                  ? "bg-rose-50 text-rose-700"
-                                  : near
-                                    ? "bg-amber-50 text-amber-800"
-                                    : "bg-emerald-50 text-emerald-700"
-                            }`}
-                          >
-                            {val === null
-                              ? "待评估"
-                              : !ok
-                                ? "未达标"
-                                : near
-                                  ? "临界达标"
-                                  : "已达标"}
-                          </span>
-                        </div>
-                        <div className="mt-3 text-3xl font-bold tracking-tight text-slate-950 tabular-nums">
-                          {val === null ? (
-                            "—"
-                          ) : (
-                            <AnimatedNumber
-                              key={`card-${obj.code}-${metricMode}`}
-                              decimals={2}
-                              value={val}
-                            />
-                          )}
-                        </div>
-                        <div className="mt-2 flex items-center justify-between text-xs text-slate-500">
-                          <span>
-                            未达标{" "}
-                            <strong
-                              className={
-                                unmetCount > 0
-                                  ? "text-rose-700"
-                                  : "text-slate-700"
-                              }
-                            >
-                              {unmetCount}
-                            </strong>{" "}
-                            人
-                          </span>
-                          <span className="text-sky-700">
-                            {active ? "当前查看中" : "点击查看 →"}
-                          </span>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
-            ) : (
-              <section className="space-y-3 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs sm:p-5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h2 className="text-sm font-bold text-slate-900">
-                      课程目标达成情况（共 {analytics.objectives.length} 项 ·
-                      点击任一列切换下方分析）
-                    </h2>
-                    <p className="mt-0.5 text-xs text-slate-500">
-                      竖线标记大纲达标阈值
-                    </p>
+                        <AnimatedNumber value={passedObjCount} /> /{" "}
+                        {analytics.objectives.length}
+                      </p>
+                      <p className="mt-0.5 text-xs text-slate-500">
+                        {unmetObjStats.length} 项未达标 · {missingCount}{" "}
+                        项未评估
+                      </p>
+                    </button>
+                    <button
+                      className="rounded-2xl border border-slate-200/80 bg-white px-5 py-4 text-left shadow-[0_1px_2px_rgba(15,23,42,0.02)] transition hover:border-rose-300"
+                      onClick={() => {
+                        resetFocus();
+                        setAllFocus(true);
+                        document
+                          .getElementById("focus-students-section")
+                          ?.scrollIntoView({ behavior: "smooth" });
+                      }}
+                      type="button"
+                    >
+                      <p className="text-xs font-medium text-slate-500">
+                        重点关注学生
+                      </p>
+                      <p
+                        className={`mt-1.5 text-[28px] leading-none font-bold tracking-tight tabular-nums ${
+                          focusStudentCount > 0
+                            ? "text-rose-700"
+                            : missingCount
+                              ? "text-slate-600"
+                              : "text-emerald-700"
+                        }`}
+                      >
+                        <AnimatedNumber
+                          suffix=" 人"
+                          value={focusStudentCount}
+                        />
+                      </p>
+                    </button>
                   </div>
-                  <button
-                    aria-pressed={showSurvey}
-                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
-                      showSurvey
-                        ? "border-sky-300 bg-sky-50 text-sky-800"
-                        : "border-slate-200 bg-white text-slate-600 hover:text-slate-900"
+                  <div
+                    className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3.5 ${
+                      summaryIsWarn
+                        ? "border-rose-200/90 bg-rose-50/55"
+                        : summaryIsNear || missingCount > 0
+                          ? "border-amber-200/90 bg-amber-50/55"
+                          : "border-sky-200/80 bg-sky-50/45"
                     }`}
-                    onClick={() => setShowSurvey((prev) => !prev)}
-                    type="button"
                   >
-                    <span
-                      className={`size-2 rounded-full ${showSurvey ? "bg-sky-600" : "bg-slate-300"}`}
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${
+                            summaryIsWarn
+                              ? "border-rose-200 bg-rose-100 text-rose-800"
+                              : summaryIsNear || missingCount > 0
+                                ? "border-amber-200 bg-amber-100 text-amber-800"
+                                : "border-emerald-200 bg-emerald-100 text-emerald-800"
+                          }`}
+                        >
+                          {summaryIsWarn
+                            ? "需重点关注"
+                            : summaryIsNear
+                              ? "临界达标"
+                              : missingCount
+                                ? "待评估"
+                                : "整体达标"}
+                        </span>
+                        <h3 className="text-[15px] font-bold text-slate-900">
+                          课程诊断
+                        </h3>
+                      </div>
+                      <p className="text-xs leading-relaxed text-slate-700">
+                        {lowestObjStat
+                          ? summaryIsWarn
+                            ? `${lowestObjStat.obj.code} 达成指数 ${lowestObjStat.val?.toFixed(4)}，低于阈值 ${lowestObjStat.obj.thresholdIndex.toFixed(2)}。`
+                            : `${lowestObjStat.obj.code} 达成指数最低（${lowestObjStat.val?.toFixed(4)}）。`
+                          : "暂无有效评价数据。"}
+                        {lowestObjStat
+                          ? (() => {
+                              const lowestWeak = lowestObjStat.obj.weakConcepts
+                                .filter(
+                                  (kp) =>
+                                    kp.averageMastery !== null &&
+                                    kp.averageMastery < 75,
+                                )
+                                .slice(0, 2)
+                                .map(
+                                  (kp) => `${kp.name}（${kp.averageMastery}%）`,
+                                );
+                              return lowestWeak.length > 0
+                                ? `${lowestObjStat.obj.code} 薄弱点：${lowestWeak.join("、")}。`
+                                : "";
+                            })()
+                          : null}
+                      </p>
+                    </div>
+                    <Diagnosis
+                      key={courseId + metricMode}
+                      courseId={courseId}
+                      mode={metricMode}
+                      objectives={analytics.objectives}
                     />
-                    {showSurvey ? "已叠加问卷自评线" : "叠加问卷自评线"}
-                  </button>
-                </div>
-
-                <div className="overflow-x-auto rounded-xl border border-slate-200">
-                  <table className="w-full min-w-[640px] border-collapse text-left text-xs">
-                    <thead className="border-b border-slate-200 bg-slate-50/90">
-                      <tr>
-                        <th className="sticky left-0 z-10 w-44 bg-slate-50 px-3.5 py-2.5 font-semibold text-slate-600 shadow-[1px_0_0_0_#e2e8f0]">
-                          教学班
-                        </th>
-                        {analytics.objectives.map((obj) => {
+                  </div>
+                  <dialog
+                    ref={basis}
+                    aria-label="计算依据"
+                    className="fixed inset-0 m-auto w-[min(92vw,34rem)] rounded-2xl p-6 text-sm leading-7 text-slate-700 backdrop:bg-slate-900/30"
+                  >
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-lg font-bold">计算依据</h3>
+                      <button
+                        type="button"
+                        className="tt-btn-line"
+                        onClick={() => basis.current?.close()}
+                      >
+                        关闭
+                      </button>
+                    </div>
+                    <div className="mt-3 space-y-3">
+                      <p>{modeNote}</p>
+                      <p>
+                        人数按学生去重，至少一个目标有成绩即计入参评。每项目标取有效学生的达成指数均值，达到大纲阈值即达标，含临界达标。
+                      </p>
+                      <p>
+                        综合指数仅统计有成绩的目标。
+                        {weighted
+                          ? "目标权重为各考核分项权重与目标分配比例乘积之和，按有效权重归一化。"
+                          : "缺少完整权重时，各有效目标等权计算。"}
+                      </p>
+                      {evaluatedStats.length > 0 && (
+                        <p>
+                          {evaluatedStats
+                            .map(
+                              ({ obj }) =>
+                                obj.code +
+                                " " +
+                                (weighted ? obj.courseWeight.toFixed(2) : "1"),
+                            )
+                            .join(" · ")}
+                          （相对权重）
+                        </p>
+                      )}
+                    </div>
+                  </dialog>
+                  <section className="space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h2 className="text-[15px] font-bold text-slate-900">
+                          课程目标达成情况
+                        </h2>
+                      </div>
+                      {analytics.objectives.some(
+                        (o) => surveyValueOf(o) !== null,
+                      ) && (
+                        <button
+                          aria-pressed={showSurvey}
+                          className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+                            showSurvey
+                              ? "border-sky-300 bg-sky-50 text-sky-800"
+                              : "border-slate-200 bg-white text-slate-600 hover:text-slate-900"
+                          }`}
+                          onClick={() => setShowSurvey((prev) => !prev)}
+                          type="button"
+                        >
+                          <span
+                            className={`size-2 rounded-full ${showSurvey ? "bg-sky-600" : "bg-slate-300"}`}
+                          />
+                          {showSurvey ? "已叠加问卷自评线" : "叠加问卷自评线"}
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                      {objStats.map(
+                        ({ obj, val, dist, passRate, isOk, isNear }) => {
                           const active = selectedObj.code === obj.code;
+                          const gap =
+                            val !== null ? val - obj.thresholdIndex : null;
+                          const barColor =
+                            val === null
+                              ? "bg-slate-300"
+                              : !isOk
+                                ? "bg-rose-500"
+                                : isNear
+                                  ? "bg-amber-500"
+                                  : "bg-teal-600";
                           return (
-                            <th
+                            <button
                               key={obj.code}
-                              className={`min-w-[175px] cursor-pointer border-l border-slate-200 px-3.5 py-2.5 transition ${
+                              className={`rounded-2xl border p-4 text-left transition ${
                                 active
-                                  ? "bg-sky-50/90"
-                                  : "hover:bg-slate-100/70"
+                                  ? "border-[#0369a1] bg-sky-50 ring-1 ring-sky-700"
+                                  : val !== null && !isOk
+                                    ? "border-rose-300 bg-rose-50/35 hover:border-rose-400"
+                                    : "border-slate-200 bg-white hover:border-sky-300"
                               }`}
-                              onClick={() => setSelectedCode(obj.code)}
+                              aria-pressed={active}
+                              onClick={() => choose(obj.code)}
+                              type="button"
                             >
                               <div className="flex items-center justify-between gap-2">
-                                <span
-                                  className={`text-sm font-bold ${active ? "text-sky-800" : "text-slate-900"}`}
-                                >
-                                  {obj.code}
+                                <span className="text-[15px] font-bold text-slate-900">
+                                  {obj.code} · {obj.title}
                                 </span>
                                 <span
-                                  className={`rounded px-1.5 py-0.5 text-[11px] ${
-                                    active
-                                      ? "bg-sky-600 font-semibold text-white"
-                                      : "text-slate-500"
+                                  className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${
+                                    val === null
+                                      ? "bg-slate-100 text-slate-600"
+                                      : !isOk
+                                        ? "bg-rose-100 text-rose-700"
+                                        : isNear
+                                          ? "bg-amber-100 text-amber-800"
+                                          : "bg-teal-50 text-teal-800"
                                   }`}
                                 >
-                                  {active ? "当前" : "查看"}
+                                  {val === null
+                                    ? "待评估"
+                                    : !isOk
+                                      ? "未达标"
+                                      : isNear
+                                        ? "临界达标"
+                                        : "已达标"}
                                 </span>
                               </div>
-                              <div
-                                className="mt-0.5 max-w-[200px] truncate font-normal text-slate-500"
-                                title={obj.title}
-                              >
-                                {obj.title}
-                              </div>
-                            </th>
-                          );
-                        })}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200 bg-white">
-                      {analytics.classrooms.map((cls, rowIndex) => (
-                        <tr
-                          key={cls.id}
-                          className="transition hover:bg-slate-50/50"
-                        >
-                          <td className="sticky left-0 z-10 whitespace-nowrap bg-white px-3.5 py-2.5 font-semibold text-slate-900 shadow-[1px_0_0_0_#e2e8f0]">
-                            {cls.name}{" "}
-                            <span className="font-normal text-slate-500 tabular-nums">
-                              ({cls.studentCount}人)
-                            </span>
-                          </td>
-                          {analytics.objectives.map((obj, colIndex) => {
-                            const active = selectedObj.code === obj.code;
-                            const val =
-                              obj.byMode[metricMode].byClassroom[cls.id] ??
-                              null;
-                            const ok =
-                              val !== null && val >= obj.thresholdIndex;
-                            const near =
-                              val !== null &&
-                              ok &&
-                              val < obj.thresholdIndex + 0.05;
-                            const thPct = Math.round(obj.thresholdIndex * 100);
-                            const barColor =
-                              val === null
-                                ? "bg-slate-200"
-                                : !ok
-                                  ? "bg-rose-500"
-                                  : near
-                                    ? "bg-amber-400"
-                                    : "bg-sky-500";
-                            return (
-                              <td
-                                key={obj.code}
-                                className={`cursor-pointer border-l border-slate-200 px-3.5 py-2.5 tabular-nums ${
-                                  active ? "bg-sky-50/35" : ""
-                                }`}
-                                onClick={() => setSelectedCode(obj.code)}
-                              >
-                                <div className="mb-1 flex items-center justify-between gap-2">
+                              <div className="mt-3 flex items-baseline justify-between gap-2">
+                                <span
+                                  className={`text-3xl font-bold tracking-tight tabular-nums ${
+                                    val !== null && !isOk
+                                      ? "text-rose-700"
+                                      : "text-slate-950"
+                                  }`}
+                                >
+                                  {val === null ? (
+                                    "—"
+                                  ) : (
+                                    <AnimatedNumber
+                                      key={`card-${obj.code}-${metricMode}`}
+                                      decimals={4}
+                                      value={val}
+                                    />
+                                  )}
+                                </span>
+                                {gap !== null ? (
                                   <span
-                                    className={`text-sm ${
-                                      val === null
-                                        ? "font-medium text-slate-400"
-                                        : !ok
-                                          ? "font-bold text-rose-700"
-                                          : near
-                                            ? "font-bold text-amber-700"
-                                            : "font-semibold text-slate-900"
+                                    className={`text-xs font-semibold tabular-nums ${
+                                      gap >= 0
+                                        ? "text-emerald-700"
+                                        : "text-rose-700"
                                     }`}
                                   >
-                                    {val === null ? (
-                                      "暂无证据"
-                                    ) : (
-                                      <AnimatedNumber
-                                        decimals={2}
-                                        value={val}
-                                      />
-                                    )}
+                                    阈值 {obj.thresholdIndex.toFixed(2)}（
+                                    {gap >= 0 ? "+" : ""}
+                                    {gap.toFixed(4)}）
                                   </span>
-                                </div>
-                                <div className="relative h-2 w-full rounded-full bg-slate-100">
-                                  {val !== null ? (
-                                    <div
-                                      key={`${cls.id}-${obj.code}-${metricMode}`}
-                                      data-chart-motion="true"
-                                      className={`h-full rounded-full ${barColor}`}
-                                      style={{
-                                        width: `${Math.min(100, Math.round(val * 100))}%`,
-                                        transformOrigin: "left",
-                                        animation: `chartGrowX 650ms cubic-bezier(0.22, 1, 0.36, 1) ${rowIndex * 45 + colIndex * 55}ms both`,
-                                      }}
-                                    />
-                                  ) : null}
-                                  <span
-                                    className="absolute -top-0.5 bottom-[-2px] w-0.5 bg-slate-700/60"
-                                    style={{ left: `${thPct}%` }}
-                                    title={`大纲阈值 ${obj.thresholdIndex.toFixed(2)}`}
+                                ) : null}
+                              </div>
+                              <div className="relative mt-2.5 h-2 rounded-full bg-slate-100">
+                                {val !== null ? (
+                                  <div
+                                    data-chart-motion="true"
+                                    className={`h-full rounded-full ${barColor}`}
+                                    style={{
+                                      width: `${Math.min(100, Math.max(0, val * 100))}%`,
+                                      transformOrigin: "left",
+                                      animation:
+                                        "chartGrowX 650ms cubic-bezier(0.22, 1, 0.36, 1) both",
+                                    }}
                                   />
-                                </div>
-                              </td>
-                            );
-                          })}
-                        </tr>
-                      ))}
-                    </tbody>
-                    <tfoot className="border-t-2 border-slate-200 bg-slate-50/80">
-                      <tr>
-                        <td className="sticky left-0 z-10 bg-slate-50 px-3.5 py-2.5 font-semibold text-slate-600 shadow-[1px_0_0_0_#e2e8f0]">
-                          总体均值 / 班际极差
-                        </td>
-                        {analytics.objectives.map((obj) => {
-                          const allVal = obj.byMode[metricMode].all;
-                          const spread = obj.spreadByMode[metricMode];
-                          return (
-                            <td
-                              key={obj.code}
-                              className="cursor-pointer border-l border-slate-200 px-3.5 py-2.5 tabular-nums"
-                              onClick={() => setSelectedCode(obj.code)}
-                            >
-                              <span
-                                className={`font-bold ${
-                                  allVal === null
-                                    ? "text-slate-400"
-                                    : allVal >= obj.thresholdIndex
-                                      ? "text-sky-700"
-                                      : "text-rose-700"
-                                }`}
-                              >
-                                {allVal === null ? (
-                                  "暂无证据"
-                                ) : (
-                                  <AnimatedNumber decimals={2} value={allVal} />
-                                )}
-                              </span>
-                              {spread !== null ? (
+                                ) : null}
                                 <span
-                                  className={`ml-2 ${
-                                    spread >= 0.12
-                                      ? "font-semibold text-amber-700"
-                                      : "text-slate-500"
-                                  }`}
-                                >
-                                  极差{" "}
-                                  <AnimatedNumber decimals={2} value={spread} />
+                                  aria-hidden="true"
+                                  className="absolute -top-0.5 -bottom-0.5 w-0.5 rounded bg-slate-800/80"
+                                  style={{
+                                    left: `${Math.min(100, Math.max(0, obj.thresholdIndex * 100))}%`,
+                                  }}
+                                />
+                              </div>
+                              <div className="mt-2.5 flex items-center justify-between text-xs text-slate-500 tabular-nums">
+                                <span>
+                                  参评 {dist.assessedTotal} · 未达标 {dist.fail}
+                                  {passRate !== null
+                                    ? ` · 达标率 ${passRate.toFixed(1)}%`
+                                    : ""}
                                 </span>
-                              ) : null}
-                            </td>
+                                {showSurvey && surveyValueOf(obj) !== null && (
+                                  <span>
+                                    自评 {surveyValueOf(obj)?.toFixed(2)}
+                                  </span>
+                                )}
+                              </div>
+                            </button>
                           );
-                        })}
-                      </tr>
-                    </tfoot>
-                  </table>
-                </div>
-              </section>
-            )}
-
-            {/* 当前目标横幅 + 考核构成抽屉入口 */}
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/90 bg-white px-4 py-2.5 shadow-xs">
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="rounded bg-sky-100 px-2 py-0.5 font-bold text-sky-800">
-                  当前目标
-                </span>
-                <h3 className="text-sm font-bold text-slate-900">
-                  {selectedObj.code} · {selectedObj.title}
-                </h3>
-                {(() => {
-                  const directVal = scopeValueOf(selectedObj);
-                  if (directVal === null) return null;
-                  const ok = directVal >= selectedObj.thresholdIndex;
-                  return (
-                    <span
-                      className={`rounded px-2 py-0.5 font-semibold tabular-nums ${
-                        ok
-                          ? "bg-emerald-50 text-emerald-800"
-                          : "bg-rose-50 text-rose-700"
-                      }`}
-                    >
-                      达成指数 {directVal.toFixed(2)}（阈值{" "}
-                      {selectedObj.thresholdIndex.toFixed(2)}）
-                    </span>
-                  );
-                })()}
-              </div>
+                        },
+                      )}
+                    </div>
+                  </section>
+                </>
+              );
+            })()}
+            <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-3">
+              <strong className="mr-auto text-sm">
+                {selectedObj.code} · {selectedObj.title}
+              </strong>
               <button
-                className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50/75 px-3 py-1.5 text-xs font-semibold text-sky-700 transition hover:border-sky-300 hover:bg-sky-100"
-                onClick={() => setAssessmentDrawerOpen(true)}
                 type="button"
+                className="tt-btn-line"
+                onClick={() => setAssessmentDrawerOpen(true)}
               >
-                查看考核构成 →
+                查看考核构成
               </button>
             </div>
-
-            {/* 上两栏：左（目标达成趋势 + 简化四档比例条）| 右（保留卡片式薄弱知识点） */}
+            {/* 上两栏：左（过程达成趋势 + 简化四档比例条）| 右（保留卡片式薄弱知识点） */}
             <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-12">
-              <section className="flex flex-col justify-between space-y-4 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs lg:col-span-6">
+              <section className="flex flex-col justify-between space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.02)] lg:col-span-6">
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <div className="flex items-center gap-1.5">
-                        <h4 className="text-sm font-bold text-slate-900">
-                          目标达成趋势
+                        <h4 className="text-[15px] font-bold text-slate-900">
+                          过程达成趋势
                         </h4>
                         <div className="group relative inline-flex items-center">
                           <button
-                            aria-label="查看目标达成趋势口径说明"
+                            aria-label="查看过程达成趋势口径说明"
                             className="inline-flex size-4 items-center justify-center rounded-full border border-slate-300 bg-slate-50 text-slate-500 hover:text-slate-800"
                             type="button"
                           >
                             <HelpCircle className="size-3" aria-hidden="true" />
                           </button>
-                          <div className="pointer-events-none absolute top-full left-0 z-30 mt-1.5 hidden w-72 rounded-lg bg-slate-900 p-2.5 text-[11px] leading-relaxed text-slate-50 shadow-lg group-hover:block">
+                          <div className="pointer-events-none absolute top-full left-0 z-30 mt-1.5 hidden w-72 rounded-lg bg-slate-900 p-2.5 text-xs leading-relaxed text-slate-50 shadow-lg group-focus-within:block group-hover:block">
                             展示支撑该课程目标的历次作业与考试平均得分折算指数（满分
                             1.00，0.60 对应及格线 60%）。
                           </div>
                         </div>
                       </div>
-                      <p className="mt-0.5 text-xs text-slate-500">
-                        关联作业与考试阶段表现（0.60 对应及格线 60%）
-                      </p>
                     </div>
-                    {activeTrend.length >= 2
-                      ? (() => {
-                          const delta =
-                            activeTrend[activeTrend.length - 1]!.value -
-                            activeTrend[0]!.value;
-                          return (
-                            <span
-                              className={`shrink-0 rounded px-2 py-0.5 text-xs font-semibold tabular-nums ${
-                                delta >= 0
-                                  ? "bg-emerald-50 text-emerald-700"
-                                  : "bg-rose-50 text-rose-700"
-                              }`}
-                            >
-                              较期初 {delta >= 0 ? "+" : ""}
-                              {delta.toFixed(2)}
-                            </span>
-                          );
-                        })()
-                      : null}
+                    <div className="flex flex-wrap items-center justify-end gap-1.5">
+                      <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-xs font-semibold text-rose-700 tabular-nums">
+                        <span className="h-0 w-2.5 border-t-[1.5px] border-dashed border-rose-500" />
+                        阈值 {selectedObj.thresholdIndex.toFixed(2)}
+                      </span>
+                      {showSurvey && surveyValueOf(selectedObj) !== null ? (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700 tabular-nums">
+                          <span className="h-0 w-2.5 border-t-[1.5px] border-dashed border-amber-500" />
+                          自评 {surveyValueOf(selectedObj)!.toFixed(2)}
+                        </span>
+                      ) : null}
+                      {activeTrend.length >= 2
+                        ? (() => {
+                            const delta =
+                              activeTrend[activeTrend.length - 1]!.value -
+                              activeTrend[0]!.value;
+                            return (
+                              <span
+                                className={`shrink-0 rounded-full border px-2 py-0.5 text-xs font-semibold tabular-nums ${
+                                  delta >= 0
+                                    ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                    : "border-rose-200 bg-rose-50 text-rose-700"
+                                }`}
+                              >
+                                {delta === 0 ? "持平" : delta > 0 ? "↗" : "↘"}{" "}
+                                较首个任务 {delta >= 0 ? "+" : ""}
+                                {delta.toFixed(2)}
+                              </span>
+                            );
+                          })()
+                        : null}
+                    </div>
                   </div>
                   <ObjectiveTrendSvg
                     key={`${selectedObj.code}-${metricMode}`}
@@ -879,84 +987,145 @@ export function CourseObjectiveWorkbench({
                     thresholdIndex={selectedObj.thresholdIndex}
                   />
                 </div>
-
                 {activeDistribution ? (
-                  <div className="space-y-2 border-t border-slate-100 pt-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <span className="font-semibold text-slate-800">
-                        学生达成分布
-                      </span>
-                      <span className="text-[11px] text-slate-500 tabular-nums">
-                        未达标 {activeDistribution.fail} · 临界{" "}
-                        {activeDistribution.warn} · 达标{" "}
-                        {activeDistribution.pass} · 优秀{" "}
-                        {activeDistribution.excellent}（共{" "}
-                        {activeDistribution.assessedTotal} 人）
+                  <div className="space-y-3 border-t border-slate-100 pt-3 text-sm">
+                    <div className="flex justify-between">
+                      <strong>学生达成分布</strong>
+                      <span>
+                        参评 {activeDistribution.assessedTotal} 人 · 未评{" "}
+                        {activeDistribution.unassessed} 人
                       </span>
                     </div>
-                    <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
-                      {activeDistribution.assessedTotal > 0 ? (
+                    {(() => {
+                      const buckets = [
+                        ["未达标", activeDistribution.fail, "bg-rose-500"],
+                        ["临界达标", activeDistribution.warn, "bg-amber-400"],
+                        ["达标", activeDistribution.pass, "bg-sky-500"],
+                        ["优秀", activeDistribution.excellent, "bg-teal-600"],
+                      ] as const;
+                      return (
                         <>
-                          <div
-                            className="h-full bg-rose-500"
-                            style={{
-                              width: `${(activeDistribution.fail / activeDistribution.assessedTotal) * 100}%`,
-                            }}
-                            title={`未达标 ${activeDistribution.fail} 人`}
-                          />
-                          <div
-                            className="h-full bg-amber-400"
-                            style={{
-                              width: `${(activeDistribution.warn / activeDistribution.assessedTotal) * 100}%`,
-                            }}
-                            title={`临界 ${activeDistribution.warn} 人`}
-                          />
-                          <div
-                            className="h-full bg-sky-500"
-                            style={{
-                              width: `${(activeDistribution.pass / activeDistribution.assessedTotal) * 100}%`,
-                            }}
-                            title={`达标 ${activeDistribution.pass} 人`}
-                          />
-                          <div
-                            className="h-full bg-emerald-500"
-                            style={{
-                              width: `${(activeDistribution.excellent / activeDistribution.assessedTotal) * 100}%`,
-                            }}
-                            title={`优秀 ${activeDistribution.excellent} 人`}
-                          />
+                          <div className="flex h-3 overflow-hidden rounded-full bg-slate-100">
+                            {buckets.map(([label, count, color]) => (
+                              <div
+                                key={label}
+                                className={color}
+                                style={{
+                                  width:
+                                    (100 * count) /
+                                      Math.max(
+                                        1,
+                                        activeDistribution.assessedTotal,
+                                      ) +
+                                    "%",
+                                }}
+                              />
+                            ))}
+                          </div>
+                          <div className="flex flex-wrap justify-between gap-2">
+                            {buckets.map(([label, count, color]) =>
+                              label === "未达标" && count > 0 ? (
+                                <button
+                                  key={label}
+                                  className="flex items-center gap-1 rounded px-1 font-medium text-rose-700 transition hover:bg-rose-50 hover:underline"
+                                  onClick={() => {
+                                    setCauseFilter("all");
+                                    document
+                                      .getElementById("focus-students-section")
+                                      ?.scrollIntoView({ behavior: "smooth" });
+                                  }}
+                                  type="button"
+                                >
+                                  <i className={"size-2 rounded-full " + color} />
+                                  {label} {count}
+                                </button>
+                              ) : (
+                                <span
+                                  key={label}
+                                  className="flex items-center gap-1"
+                                >
+                                  <i className={"size-2 rounded-full " + color} />
+                                  {label} {count}
+                                </span>
+                              ),
+                            )}
+                          </div>
                         </>
-                      ) : null}
-                    </div>
+                      );
+                    })()}
                   </div>
                 ) : null}
               </section>
-
-              <section className="flex flex-col justify-between space-y-3 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs lg:col-span-6">
+              <section className="flex flex-col justify-between space-y-3 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.02)] lg:col-span-6">
                 <div className="space-y-2.5">
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <h4 className="text-sm font-bold text-slate-900">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <h4 className="text-[15px] font-bold text-slate-900">
                       薄弱知识点
                     </h4>
-                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600">
-                      共 {selectedObj.weakConcepts.length} 项 · 按掌握度升序
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {weak.length > 1 ? (
+                        <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px]">
+                          <button
+                            className={`rounded-md px-2 py-0.5 font-medium transition ${
+                              weakSort === "mastery"
+                                ? "bg-white font-semibold text-slate-900 shadow-xs"
+                                : "text-slate-500 hover:text-slate-900"
+                            }`}
+                            onClick={() => setWeakSort("mastery")}
+                            type="button"
+                          >
+                            按掌握度
+                          </button>
+                          <button
+                            className={`rounded-md px-2 py-0.5 font-medium transition ${
+                              weakSort === "wrong"
+                                ? "bg-white font-semibold text-slate-900 shadow-xs"
+                                : "text-slate-500 hover:text-slate-900"
+                            }`}
+                            onClick={() => setWeakSort("wrong")}
+                            type="button"
+                          >
+                            按错题人数
+                          </button>
+                        </div>
+                      ) : null}
+                      <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600 tabular-nums">
+                        {weak.length} 项
+                      </span>
+                    </div>
                   </div>
-                  {selectedObj.weakConcepts.length === 0 ? (
-                    <p className="rounded-lg border border-dashed border-slate-200 bg-slate-50/70 px-3 py-6 text-center text-xs text-slate-500">
-                      暂未在「目标映射」中关联知识点。
-                      <Link
-                        className="ml-1 font-medium text-sky-700 hover:underline"
-                        href={withOrigin(
-                          `/teacher/courses/${courseId}/objective-map`,
-                        )}
-                      >
-                        去配置映射 →
-                      </Link>
+                  {weak.length === 0 ? (
+                    <p className="py-8 text-sm text-slate-500">
+                      {selectedObj.weakConcepts.length === 0 ? (
+                        <Link
+                          href={withOrigin(
+                            "/teacher/courses/" + courseId + "/objective-map",
+                          )}
+                        >
+                          去关联知识点 →
+                        </Link>
+                      ) : selectedObj.weakConcepts.every(
+                          (k) => k.averageMastery === null,
+                        ) ? (
+                        "暂无掌握度数据"
+                      ) : (
+                        "暂无掌握度低于 75% 的知识点"
+                      )}
                     </p>
                   ) : (
-                    <div className="max-h-[210px] space-y-2 overflow-y-auto pr-1 text-xs">
-                      {selectedObj.weakConcepts.map((kp, idx) => {
+                    <div className="space-y-2 text-sm">
+                      {[...weak]
+                        .sort((a, b) =>
+                          weakSort === "wrong"
+                            ? b.wrongStudentCount - a.wrongStudentCount ||
+                              (a.averageMastery ?? 999) -
+                                (b.averageMastery ?? 999)
+                            : (a.averageMastery ?? 999) -
+                                (b.averageMastery ?? 999) ||
+                              b.wrongStudentCount - a.wrongStudentCount,
+                        )
+                        .slice(0, showAllWeak ? weak.length : 5)
+                        .map((kp, idx) => {
                         const masteryPct = kp.averageMastery ?? 0;
                         const barColor =
                           kp.averageMastery === null
@@ -965,12 +1134,25 @@ export function CourseObjectiveWorkbench({
                               ? "bg-rose-500"
                               : kp.averageMastery < 75
                                 ? "bg-amber-500"
-                                : "bg-emerald-500";
+                                : "bg-teal-600";
                         return (
                           <div
                             key={kp.conceptId}
                             className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/60 p-3"
                           >
+                            <input
+                              type="checkbox"
+                              aria-label={"选择" + kp.name}
+                              checked={ids.includes(kp.conceptId)}
+                              onChange={(e) =>
+                                setPicked(
+                                  e.target.checked
+                                    ? [...ids, kp.conceptId]
+                                    : ids.filter((id) => id !== kp.conceptId),
+                                )
+                              }
+                              className="size-4 accent-sky-700"
+                            />
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center justify-between gap-2">
                                 <span className="truncate font-semibold text-slate-900">
@@ -1006,8 +1188,8 @@ export function CourseObjectiveWorkbench({
                                     />
                                   ) : null}
                                 </div>
-                                <span className="shrink-0 text-[11px] text-slate-500 tabular-nums">
-                                  未克错题 {kp.wrongStudentCount} 人
+                                <span className="shrink-0 text-xs text-slate-500 tabular-nums">
+                                  仍有错题 {kp.wrongStudentCount} 人
                                 </span>
                               </div>
                             </div>
@@ -1022,27 +1204,51 @@ export function CourseObjectiveWorkbench({
                           </div>
                         );
                       })}
+                      {weak.length > 5 ? (
+                        <button
+                          className="w-full rounded-lg border border-dashed border-slate-200 py-1.5 text-center text-xs font-medium text-sky-700 transition hover:border-sky-300 hover:bg-sky-50/50"
+                          onClick={() => setShowAllWeak((prev) => !prev)}
+                          type="button"
+                        >
+                          {showAllWeak
+                            ? "收起部分知识点 ↑"
+                            : `展开全部 ${weak.length} 项薄弱知识点 ↓`}
+                        </button>
+                      ) : null}
                     </div>
                   )}
                 </div>
-
-                <div className="border-t border-slate-100 pt-3">
-                  <Link
-                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#0369a1] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#075985]"
-                    href={buildAiQuestionsHref(
-                      selectedObj.code,
-                      selectedObj.weakConcepts.map((kp) => kp.conceptId),
+                {weak.length > 0 && (
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      className="tt-btn-line"
+                      onClick={() =>
+                        setPicked(ids.length === weak.length ? [] : null)
+                      }
+                    >
+                      {ids.length === weak.length ? "清空" : "全选"}
+                    </button>
+                    {ids.length ? (
+                      <Link
+                        className="tt-btn flex-1"
+                        href={buildAiQuestionsHref(selectedObj.code, ids)}
+                      >
+                        <Sparkles className="size-4" />
+                        AI 出巩固题（{ids.length}）
+                      </Link>
+                    ) : (
+                      <span className="text-sm">请选择知识点</span>
                     )}
-                  >
-                    <Sparkles aria-hidden="true" className="size-3.5" />
-                    针对当前薄弱知识点一键 AI 出巩固题 →
-                  </Link>
-                </div>
+                  </div>
+                )}
               </section>
             </div>
-
-            {/* 下通栏：重点关注学生（样式 A：大白话分类 + ? 口径提示） */}
-            <section className="space-y-3 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
+            {/* 任务包三：重点关注学生（多维可叠加诊断标签） */}
+            <section
+              className="space-y-3 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.02)]"
+              id="focus-students-section"
+            >
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                   <h4 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
@@ -1054,22 +1260,20 @@ export function CourseObjectiveWorkbench({
                   </h4>
                   <div className="group relative inline-flex items-center">
                     <button
-                      aria-label="查看重点关注学生分类说明"
+                      aria-label="查看重点关注学生诊断说明"
                       className="inline-flex size-4 items-center justify-center rounded-full border border-slate-300 bg-slate-50 text-slate-500 hover:text-slate-800"
                       type="button"
                     >
                       <HelpCircle className="size-3" aria-hidden="true" />
                     </button>
-                    <div className="pointer-events-none absolute top-full left-0 z-30 mt-1.5 hidden w-72 rounded-lg bg-slate-900 p-2.5 text-[11px] leading-relaxed text-slate-50 shadow-lg group-hover:block">
-                      按时交作业且考勤正常但测验错题多，归为「知识薄弱（错题多）」；存在作业缺交、逾期或出勤不足，归为「缺交
-                      / 缺勤（少完成）」。
+                    <div className="pointer-events-none absolute top-full left-0 z-30 mt-1.5 hidden w-72 rounded-lg bg-slate-900 p-2.5 text-xs leading-relaxed text-slate-50 shadow-lg group-focus-within:block group-hover:block">
+                      同一学生可同时标记错题、缺交、迟交、缺勤和多目标未达标。
                     </div>
                   </div>
                 </div>
-
                 <div className="flex flex-wrap items-center gap-1.5 text-xs">
                   <button
-                    className={`rounded-lg border px-3 py-1 font-semibold transition ${
+                    className={`rounded-lg border px-2.5 py-1 font-semibold transition ${
                       causeFilter === "all"
                         ? "border-[#0369a1] bg-[#0369a1] text-white"
                         : "border-slate-200 bg-white text-slate-600 hover:text-slate-900"
@@ -1077,38 +1281,86 @@ export function CourseObjectiveWorkbench({
                     onClick={() => setCauseFilter("all")}
                     type="button"
                   >
-                    全部 {scopedUnmetStudents.length}人
+                    全部 {scopedUnmetStudents.length}
                   </button>
                   <button
-                    className={`rounded-lg border px-3 py-1 font-semibold transition ${
-                      causeFilter === "cognitive"
+                    className={`rounded-lg border px-2.5 py-1 font-semibold transition ${
+                      causeFilter === "knowledge"
                         ? "border-[#0369a1] bg-[#0369a1] text-white"
                         : "border-slate-200 bg-white text-slate-600 hover:text-slate-900"
                     }`}
-                    onClick={() => setCauseFilter("cognitive")}
+                    onClick={() => setCauseFilter("knowledge")}
                     type="button"
                   >
-                    知识薄弱（错题多） {cognitiveCount}人
+                    知识掌握不足 {knowledgeCount}
                   </button>
                   <button
-                    className={`rounded-lg border px-3 py-1 font-semibold transition ${
-                      causeFilter === "effort"
+                    className={`rounded-lg border px-2.5 py-1 font-semibold transition ${
+                      causeFilter === "submission"
                         ? "border-[#0369a1] bg-[#0369a1] text-white"
                         : "border-slate-200 bg-white text-slate-600 hover:text-slate-900"
                     }`}
-                    onClick={() => setCauseFilter("effort")}
+                    onClick={() => setCauseFilter("submission")}
                     type="button"
                   >
-                    缺交 / 缺勤（少完成） {effortCount}人
+                    缺交/逾期 {submissionCount}
+                  </button>
+                  <button
+                    className={`rounded-lg border px-2.5 py-1 font-semibold transition ${
+                      causeFilter === "attendance"
+                        ? "border-[#0369a1] bg-[#0369a1] text-white"
+                        : "border-slate-200 bg-white text-slate-600 hover:text-slate-900"
+                    }`}
+                    onClick={() => setCauseFilter("attendance")}
+                    type="button"
+                  >
+                    出勤异常 {attendanceCount}
+                  </button>
+                  <button
+                    className={`rounded-lg border px-2.5 py-1 font-semibold transition ${
+                      causeFilter === "multi"
+                        ? "border-[#0369a1] bg-[#0369a1] text-white"
+                        : "border-slate-200 bg-white text-slate-600 hover:text-slate-900"
+                    }`}
+                    onClick={() => setCauseFilter("multi")}
+                    type="button"
+                  >
+                    多目标未达标 {multiCount}
                   </button>
                 </div>
               </div>
-
-              {filteredUnmetStudents.length === 0 ? (
+              <div className="flex flex-wrap items-center gap-3 text-sm">
+                <button
+                  type="button"
+                  className="tt-btn-line"
+                  onClick={() => {
+                    resetFocus();
+                    setAllFocus(!allFocus);
+                  }}
+                >
+                  {allFocus ? "仅看 " + selectedObj.code : "查看全部目标"}
+                </button>
+                <input
+                  type="search"
+                  aria-label="搜索姓名或学号"
+                  className="rounded-lg border border-slate-200 px-3 py-2"
+                  placeholder="姓名或学号"
+                  value={keyword}
+                  onChange={(e) => {
+                    setKeyword(e.target.value);
+                    setLimit(30);
+                  }}
+                />
+                <strong>
+                  {allFocus ? "全部目标" : selectedObj.code} ·{" "}
+                  {filteredDiagnostics.length} 人
+                </strong>
+              </div>
+              {filteredDiagnostics.length === 0 ? (
                 <div className="rounded-lg border border-dashed border-slate-200 px-3 py-6 text-center text-xs text-slate-500">
                   {scopedUnmetStudents.length === 0
                     ? "当前范围内暂无未达标学生。"
-                    : "该分类下暂无未达标学生。"}
+                    : "没有符合条件的学生。"}
                 </div>
               ) : (
                 <div className="max-h-[300px] overflow-y-auto rounded-xl border border-slate-200/80">
@@ -1116,47 +1368,53 @@ export function CourseObjectiveWorkbench({
                     <thead className="sticky top-0 bg-slate-50 text-slate-500">
                       <tr className="border-b border-slate-200">
                         <th className="px-3.5 py-2 font-semibold">学生姓名</th>
-                        {!isSingleClass ? (
-                          <th className="px-3.5 py-2 font-semibold">班级</th>
-                        ) : null}
                         <th className="px-3.5 py-2 text-right font-semibold">
-                          达成指数
+                          {allFocus ? "最低指数" : "达成指数"}
                         </th>
-                        <th className="px-3.5 py-2 font-semibold">主要原因</th>
+                        <th className="px-3.5 py-2 font-semibold">关注原因</th>
                         <th className="px-3.5 py-2 text-right font-semibold">
                           操作
                         </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 bg-white">
-                      {filteredUnmetStudents.slice(0, 30).map((stu) => {
-                        const isCog = stu.cause === "cognitive";
-                        return (
+                      {filteredDiagnostics
+                        .slice(0, limit)
+                        .map(({ stu, tags }) => (
                           <tr
                             key={stu.studentId}
                             className="hover:bg-slate-50/60"
                           >
                             <td className="px-3.5 py-2.5 font-bold text-slate-900">
-                              {stu.name}
+                              <Link
+                                prefetch={false}
+                                className="text-sky-800 hover:underline"
+                                href={withOrigin(
+                                  "/teacher/courses/" +
+                                    courseId +
+                                    "/students/" +
+                                    stu.studentId +
+                                    "/profile",
+                                )}
+                              >
+                                {stu.name} · {stu.studentNo}
+                              </Link>
                             </td>
-                            {!isSingleClass ? (
-                              <td className="px-3.5 py-2.5 text-slate-500">
-                                {stu.classroomName}
-                              </td>
-                            ) : null}
                             <td className="px-3.5 py-2.5 text-right font-bold text-rose-700 tabular-nums">
-                              {stu.attainmentIndex.toFixed(2)}
+                              {stu.attainmentIndex.toFixed(4)}
                             </td>
                             <td className="px-3.5 py-2.5">
-                              <span
-                                className={`inline-flex rounded px-2 py-0.5 text-[11px] font-semibold ${
-                                  isCog
-                                    ? "bg-sky-100 text-sky-800"
-                                    : "bg-amber-100 text-amber-800"
-                                }`}
-                              >
-                                {isCog ? "知识薄弱" : "缺交 / 缺勤"}
-                              </span>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {tags.map((tag) => (
+                                  <span
+                                    key={tag.key}
+                                    className={`inline-flex rounded px-2 py-0.5 text-xs font-semibold ${tag.cls}`}
+                                    title={tag.detail}
+                                  >
+                                    {tag.label}
+                                  </span>
+                                ))}
+                              </div>
                             </td>
                             <td className="px-3.5 py-2.5 text-right">
                               <Link
@@ -1165,40 +1423,40 @@ export function CourseObjectiveWorkbench({
                                   `/teacher/courses/${courseId}/students/${stu.studentId}/profile`,
                                 )}
                               >
-                                查看画像 →
+                                个人画像 →
                               </Link>
                             </td>
                           </tr>
-                        );
-                      })}
+                        ))}
                     </tbody>
                   </table>
                 </div>
               )}
-
-              {causeFilter !== "all" ? (
-                <div className="pt-1">
-                  {causeFilter === "effort" ? (
-                    <Link
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-amber-800 hover:underline"
-                      href={withOrigin(studentAssignmentsHref)}
-                    >
-                      按学生核对缺交与提交明细（{effortCount} 人）→
-                    </Link>
-                  ) : (
-                    <Link
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-sky-700 hover:underline"
-                      href={buildAiQuestionsHref(
-                        selectedObj.code,
-                        selectedObj.weakConcepts.map((kp) => kp.conceptId),
-                      )}
-                    >
-                      针对「知识薄弱」({cognitiveCount} 人) 推送 AI 巩固题 →
-                    </Link>
-                  )}
-                </div>
-              ) : null}
+              {filteredDiagnostics.length > limit && (
+                <button
+                  type="button"
+                  className="tt-btn-line"
+                  onClick={() => setLimit(limit + 30)}
+                >
+                  加载更多（剩余 {filteredDiagnostics.length - limit} 人）
+                </button>
+              )}
+              {(causeFilter === "submission" ||
+                causeFilter === "attendance") && (
+                <Link
+                  className="tt-btn-line"
+                  href={withOrigin(studentAssignmentsHref)}
+                >
+                  核对提交明细
+                </Link>
+              )}
             </section>
+            <History
+              key={courseId}
+              courseId={courseId}
+              mode={metricMode}
+              objectives={analytics.objectives}
+            />
 
             {/* 二级抽屉：考核构成与成绩分析 */}
             {assessmentDrawerOpen ? (
@@ -1219,7 +1477,7 @@ export function CourseObjectiveWorkbench({
                         {selectedObj.code} 考核构成与成绩分析
                       </h3>
                       <p className="mt-0.5 text-xs text-slate-500">
-                        展示支撑该目标的各项考核权重与班级均分
+                        展示支撑该目标的各项考核权重与课程均分
                       </p>
                     </div>
                     <button
@@ -1231,10 +1489,9 @@ export function CourseObjectiveWorkbench({
                       <X className="size-4" aria-hidden="true" />
                     </button>
                   </div>
-
                   {selectedObj.assessments.length === 0 ? (
                     <p className="rounded-lg border border-dashed border-slate-200 bg-slate-50/70 px-3 py-6 text-center text-xs text-slate-500">
-                      暂无考核方案分项支撑配置，请先在课程建设中完善考核方案映射。
+                      请先关联考核分项。
                     </p>
                   ) : (
                     <div className="flex-1 space-y-3 text-xs">
@@ -1259,7 +1516,7 @@ export function CourseObjectiveWorkbench({
                                 : "待录入"}
                             </span>
                           </div>
-                          <div className="text-[11px] text-slate-500">
+                          <div className="text-xs text-slate-500">
                             {item.weightLabel}
                           </div>
                           <div className="h-2 overflow-hidden rounded-full bg-white">
@@ -1283,7 +1540,6 @@ export function CourseObjectiveWorkbench({
                       ))}
                     </div>
                   )}
-
                   <div className="border-t border-slate-200 pt-3">
                     <Link
                       className="inline-flex w-full items-center justify-center rounded-lg bg-[#0369a1] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#075985]"
@@ -1298,7 +1554,6 @@ export function CourseObjectiveWorkbench({
           </>
         )}
       </div>
-
       {/* ==================== 子视图 2：章节掌握度与作业考试统计 ==================== */}
       <div hidden={subTab !== "task"}>{secondaryPanel}</div>
     </div>

@@ -17,6 +17,7 @@ import {
 export type AIQuestionSearchParams = {
   courseId?: string;
   batchId?: string;
+  mode?: string;
   objectiveCode?: string;
   conceptIds?: string;
   from?: string;
@@ -70,9 +71,7 @@ export async function AIQuestionsPage({
     initialCourseId && isAnalyticsOrigin(params.from)
       ? `/teacher/results?${analyticsSearchParams({
           courseId: initialCourseId,
-          classroomId: params.classroomId ?? null,
-          section: params.section ?? null,
-        }).toString()}`
+        }).toString()}${objectiveCode ? "&obj=" + encodeURIComponent(objectiveCode) : ""}${params.mode === "process" || params.mode === "formal" ? "&mode=" + params.mode : ""}`
       : "/teacher/questions";
   const backLabel =
     initialCourseId && isAnalyticsOrigin(params.from)

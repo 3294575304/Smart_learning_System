@@ -129,10 +129,14 @@ export function CourseSetupChecklist({
   courseId,
   progress,
   section = "all",
+  embedded = false,
+  hideClassroomChip = false,
 }: {
   courseId: string;
   progress: CourseSetupProgress;
   section?: "all" | "construction" | "questions";
+  embedded?: boolean;
+  hideClassroomChip?: boolean;
 }) {
   const stepById = new Map(progress.steps.map((step) => [step.id, step]));
 
@@ -149,15 +153,9 @@ export function CourseSetupChecklist({
     };
   });
 
-  // Sort incomplete items before completed items when partially done so teachers see pending work first.
   const isComplete =
     progress.totalCount > 0 && progress.completedCount === progress.totalCount;
-  const orderedEntries = isComplete
-    ? allEntries
-    : [
-        ...allEntries.filter((entry) => entry.state !== "complete"),
-        ...allEntries.filter((entry) => entry.state === "complete"),
-      ];
+  const orderedEntries = allEntries;
 
   const questionTools = [
     {
@@ -184,6 +182,7 @@ export function CourseSetupChecklist({
   ];
 
   const summaryChips = allEntries
+    .filter((entry) => !(hideClassroomChip && entry.id === "classrooms"))
     .map((entry) => summarizeChip(entry.id, entry.step))
     .filter((chip): chip is string => Boolean(chip));
 
@@ -284,7 +283,11 @@ export function CourseSetupChecklist({
       {section !== "questions" ? (
         <section
           aria-labelledby="course-setup-title"
-          className="tc-foundation-card bg-card rounded-xl border border-slate-200 p-5"
+          className={
+            embedded
+              ? "border-t border-slate-100 bg-slate-50/75 px-5 py-3"
+              : "tc-foundation-card bg-card rounded-xl border border-slate-200 p-5"
+          }
         >
           {isComplete && !progress.archived ? (
             <details
@@ -293,14 +296,27 @@ export function CourseSetupChecklist({
               className="group/construction"
             >
               <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 [&::-webkit-details-marker]:hidden">
-                <div className="flex min-w-0 items-center gap-3">
+                <div className="flex min-w-0 flex-wrap items-center gap-2.5">
                   <span
                     aria-hidden="true"
-                    className="grid size-9 shrink-0 place-items-center rounded-lg border border-emerald-100 bg-emerald-50 text-emerald-700"
+                    className={`grid shrink-0 place-items-center border border-emerald-100 bg-emerald-50 text-emerald-700 ${
+                      embedded
+                        ? "size-6 rounded-md"
+                        : "size-9 rounded-lg"
+                    }`}
                   >
-                    <Check className="size-4" strokeWidth={2.4} />
+                    <Check
+                      className={embedded ? "size-3.5" : "size-4"}
+                      strokeWidth={2.4}
+                    />
                   </span>
-                  <div className="min-w-0">
+                  <div
+                    className={
+                      embedded
+                        ? "flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1"
+                        : "min-w-0"
+                    }
+                  >
                     <div className="flex flex-wrap items-center gap-2">
                       <h2
                         className="text-sm font-semibold text-slate-900"
@@ -314,7 +330,16 @@ export function CourseSetupChecklist({
                       </span>
                     </div>
                     {summaryChips.length > 0 ? (
-                      <p className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-slate-500">
+                      <p
+                        className={`flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-slate-500 ${
+                          embedded ? "" : "mt-1"
+                        }`}
+                      >
+                        {embedded ? (
+                          <span aria-hidden="true" className="text-slate-300">
+                            |
+                          </span>
+                        ) : null}
                         {summaryChips.map((chip, index) => (
                           <span
                             key={chip}
@@ -325,7 +350,7 @@ export function CourseSetupChecklist({
                                 aria-hidden="true"
                                 className="text-slate-300"
                               >
-                                |
+                                {embedded ? "·" : "|"}
                               </span>
                             ) : null}
                             <span className="text-slate-600">{chip}</span>

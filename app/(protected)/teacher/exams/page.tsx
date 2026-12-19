@@ -95,40 +95,43 @@ export default async function TeacherExamsPage({
     if (typeof query[key] === "string") returnOriginParams.set(key, query[key]);
   }
   return (
-    <ExamListBrowser
-      initialScope={scope.data}
-      initialPage={typeof query.page === "string" ? query.page : ""}
-      initialNow={now.getTime()}
-      courses={courses}
-      returnOriginQuery={returnOriginParams.toString()}
-      returnLink={
-        returnOrigin ? (
-          <TeacherBackLink href={returnOrigin.href}>
-            {returnOrigin.label}
-          </TeacherBackLink>
-        ) : null
-      }
-      createdTitle={typeof query.created === "string" ? query.created : ""}
-      allExams={exams.map((exam) => ({
-        id: exam.id,
-        title: exam.title,
-        type: exam.type,
-        courseId: exam.courseId,
-        course: exam.course,
-        startsAt: exam.startsAt,
-        endsAt: exam.endsAt,
-        cancelledAt: exam.cancelledAt,
-        assignments: exam.assignments,
-      }))}
-      allDrafts={drafts.map((draft) => ({
-        id: draft.id,
-        title: draft.title,
-        courseId: draft.courseId,
-        classroomIds: draft.classroomIds,
-        status: draft.status,
-        sourceFileName: draft.sourceFileName,
-        _count: draft._count,
-      }))}
-    />
+    <div className="space-y-4">
+      <ExamListBrowser
+        initialOverview={!Object.keys(query).length}
+        initialScope={scope.data}
+        initialPage={typeof query.page === "string" ? query.page : ""}
+        initialNow={now.getTime()}
+        courses={courses}
+        returnOriginQuery={returnOriginParams.toString()}
+        returnLink={
+          returnOrigin ? (
+            <TeacherBackLink href={returnOrigin.href}>
+              {returnOrigin.label}
+            </TeacherBackLink>
+          ) : null
+        }
+        createdTitle={typeof query.created === "string" ? query.created : ""}
+        allExams={exams.map((exam) => ({
+          id: exam.id,
+          title: exam.title,
+          type: exam.type,
+          courseId: exam.courseId,
+          course: exam.course,
+          startsAt: exam.startsAt,
+          endsAt: exam.endsAt,
+          cancelledAt: exam.cancelledAt,
+          assignments: exam.assignments,
+        }))}
+        allDrafts={drafts.map((draft) => ({
+          id: draft.id,
+          title: draft.title,
+          courseId: draft.courseId,
+          classroomIds: draft.classroomIds,
+          status: draft.status,
+          sourceFileName: draft.sourceFileName,
+          _count: draft._count,
+        }))}
+      />
+    </div>
   );
 }

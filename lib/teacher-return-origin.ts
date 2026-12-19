@@ -148,6 +148,8 @@ export function resolveTeacherReturnOrigin(
     });
     if (firstParam(searchParams.analyticsTab) === "task")
       params.set("tab", "task");
+    const mode = firstParam(searchParams.mode);
+    if (mode === "process" || mode === "formal") params.set("mode", mode);
     const objective = firstParam(searchParams.obj);
     if (objective && objective.length <= 100) params.set("obj", objective);
     return {

@@ -11,15 +11,10 @@ type Props = {
 
 export default async function TeacherCourseAnalyticsPage({
   params,
-  searchParams,
 }: Props) {
   await requirePageRole(Role.TEACHER);
   const parsedCourseId = courseIdSchema.safeParse((await params).courseId);
   if (!parsedCourseId.success) notFound();
   const query = new URLSearchParams({ courseId: parsedCourseId.data });
-  const classroomValue = (await searchParams).classroomId;
-  const classroomId =
-    typeof classroomValue === "string" ? classroomValue : undefined;
-  if (classroomId) query.set("classroomId", classroomId);
   redirect("/teacher/results?" + query.toString());
 }

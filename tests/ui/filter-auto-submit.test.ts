@@ -94,7 +94,7 @@ test("筛选选择项立即生效且服务端页面不直接绑定事件", async
   assert.doesNotMatch(notifications, /应用筛选/u);
 });
 
-test("学情分析即时切换班级，清理失效的班级并保留返回来源", () => {
+test("切换课程时清除班级与教学范围，仅保留返回来源", () => {
   const classrooms = [
     {
       id: "class-a",
@@ -127,7 +127,7 @@ test("学情分析即时切换班级，清理失效的班级并保留返回来�
     "&from=course&fromCourseId=c123456789&fromClassroomId=c987654321";
   assert.equal(
     getTeacherResultsFilterHref(filters, classrooms, previous),
-    `/teacher/results?courseId=course-a&section=ALL&classroomId=class-b${origin}`,
+    `/teacher/results?courseId=course-a${origin}`,
   );
   assert.equal(
     getTeacherResultsFilterHref(
@@ -135,7 +135,7 @@ test("学情分析即时切换班级，清理失效的班级并保留返回来�
       classrooms,
       previous,
     ),
-    `/teacher/results?courseId=course-b&section=ALL&scopeChanged=1${origin}`,
+    `/teacher/results?courseId=course-b${origin}`,
   );
   assert.equal(
     getTeacherResultsFilterHref(
@@ -143,10 +143,10 @@ test("学情分析即时切换班级，清理失效的班级并保留返回来�
       classrooms,
       previous,
     ),
-    `/teacher/results?courseId=course-a&section=HISTORY&scopeChanged=1${origin}`,
+    `/teacher/results?courseId=course-a${origin}`,
   );
   assert.equal(
     getTeacherResultsFilterHref({ section: "ALL" }, classrooms, previous),
-    `/teacher/results?courseId=&section=ALL${origin}`,
+    `/teacher/results?courseId=${origin}`,
   );
 });

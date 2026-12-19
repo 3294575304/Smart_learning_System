@@ -126,7 +126,22 @@ test("学情分析里的课程子页面按钮都打上来源标记", async () =>
       `${path} 入口应复用带来源标记的链接`,
     );
   }
-  assert.match(view, /withOrigin\(data\.evaluationNextStep\.action\.href\)/u);
+  assert.match(view, /const courseSectionHref = .*withOrigin\(courseBase \+ path\)/u);
+  assert.match(view, /href=\{withOrigin\(allAssignmentsHref\)\}/u);
+});
+
+test("从个人画像返回保留全课目标与评价方式，丢弃非法方式", () => {
+  const courseId = "c123456789012345678901234";
+  for (const mode of ["process", "formal", "blended", "unknown"]) {
+    const origin = resolveTeacherReturnOrigin({
+      courseId, from: "analytics", analyticsTab: "obj", obj: "OBJ-2", mode,
+    });
+    const params = new URL(origin!.href, "https://example.org").searchParams;
+    assert.equal(params.get("courseId"), courseId);
+    assert.equal(params.get("obj"), "OBJ-2");
+    assert.equal(params.has("classroomId"), false);
+    assert.equal(params.get("mode"), ["process", "formal"].includes(mode) ? mode : null);
+  }
 });
 
 test("student profile and task links restore the analytics selection", () => {

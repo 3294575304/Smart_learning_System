@@ -2,10 +2,13 @@ import { Role } from "@prisma/client";
 import { notFound } from "next/navigation";
 
 import { CourseFeatureGuide } from "@/components/courses/course-feature-guide";
-import { CourseProfilesListWorkspace } from "@/components/courses/course-profiles-workspace";
+import {
+  CourseProfilesListWorkspace,
+  ProfileDirectory,
+  ProfileBackLink,
+} from "@/components/courses/course-profiles-workspace";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { PageIndex } from "@/components/dashboard/page-index";
-import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
 import {
   analyticsSearchParams,
   isAnalyticsOrigin,
@@ -15,7 +18,10 @@ import { resolveTeacherReturnOrigin } from "@/lib/teacher-return-origin";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import { ResourceNotFoundError } from "@/services/auth/policy";
 import { studentProfilePathSchema } from "@/services/learner-profiles/schemas";
-import { listTeacherCourseLearnerProfiles } from "@/services/learner-profiles/service";
+import {
+  listTeacherCourseLearnerProfiles,
+  getCourseProfileDirectory,
+} from "@/services/learner-profiles/service";
 
 type Props = {
   params: Promise<{ courseId: string }>;
@@ -81,21 +87,30 @@ export default async function TeacherCourseProfilesPage({
   };
 
   try {
-    const result = await listTeacherCourseLearnerProfiles(
+    const directory = await getCourseProfileDirectory(
       teacher.id,
       path.data.courseId,
-      {
+      classroomIdQuery,
+    );
+    const result =
+      directory ??
+      (await listTeacherCourseLearnerProfiles(teacher.id, path.data.courseId, {
         classroomId: classroomIdQuery,
         keyword: keywordQuery,
         evidenceState: evidenceStateQuery,
         page: /^\d+$/.test(pageQuery ?? "") ? Number(pageQuery) : 1,
-      },
-    );
+      }));
     return (
       <section className="w-full min-w-0 space-y-5">
         <PageHeader
           actions={
-            <TeacherBackLink href={backHref}>{backLabel}</TeacherBackLink>
+            <ProfileBackLink
+              href={backHref}
+              label={backLabel}
+              followClassroom={
+                !returnOrigin || returnOrigin.type === "analytics"
+              }
+            />
           }
           description="按班级查看在读学生；知识掌握度是本课程的学习画像，证据不足时明确提示。"
           title={`${result.course.name} · 班级画像概览`}
@@ -138,24 +153,36 @@ export default async function TeacherCourseProfilesPage({
             },
           ]}
         />
-        <CourseProfilesListWorkspace
-          analyticsFrom={fromQuery}
-          analyticsSection={sectionQuery}
-          classrooms={result.classrooms}
-          courseId={path.data.courseId}
-          initialEvidenceState={evidenceStateQuery ?? ""}
-          initialKeyword={keywordQuery ?? ""}
-          items={result.items}
-          selectedClassroomId={classroomIdQuery}
-          totalCount={result.pagination.total}
-        />
-        <PageIndex
-          ariaLabel="学生画像分页"
-          hrefForPage={pageHref}
-          page={result.pagination.page}
-          summary={`第 ${result.pagination.page} / ${result.pagination.totalPages} 页`}
-          totalPages={result.pagination.totalPages}
-        />
+        {"pagination" in result ? (
+          <>
+            <CourseProfilesListWorkspace
+              analyticsFrom={fromQuery}
+              analyticsSection={sectionQuery}
+              classrooms={result.classrooms}
+              courseId={path.data.courseId}
+              initialEvidenceState={evidenceStateQuery ?? ""}
+              initialKeyword={keywordQuery ?? ""}
+              items={result.items}
+              selectedClassroomId={classroomIdQuery}
+              totalCount={result.pagination.total}
+            />
+            <PageIndex
+              ariaLabel="学生画像分页"
+              hrefForPage={pageHref}
+              page={result.pagination.page}
+              summary={`第 ${result.pagination.page} / ${result.pagination.totalPages} 页`}
+              totalPages={result.pagination.totalPages}
+            />
+          </>
+        ) : (
+          <ProfileDirectory
+            courseId={path.data.courseId}
+            classrooms={result.classrooms}
+            directory={result.items}
+            analyticsFrom={fromQuery}
+            analyticsSection={sectionQuery}
+          />
+        )}
       </section>
     );
   } catch (error) {

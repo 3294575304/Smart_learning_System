@@ -155,7 +155,7 @@ async function main() {
         status: "ARCHIVED",
       },
     });
-    const emptyList = await fetch(`${base}/teacher/exams`, {
+    const emptyList = await fetch(`${base}/teacher/exams?page=1`, {
       headers: { cookie: teacherCookie },
     });
     assert.equal(emptyList.status, 200);
@@ -273,7 +273,14 @@ async function main() {
       `/teacher/exams/drafts/${draftId}`,
       "审核试卷草稿",
     );
-    const managementWithDraft = await fetch(`${base}/teacher/exams`, {
+    const inbox = await fetch(`${base}/teacher/exams/drafts`, {
+      headers: { cookie: teacherCookie },
+    });
+    assert.equal(inbox.status, 200);
+    const inboxHtml = await inbox.text();
+    assert.match(inboxHtml, /试卷草稿箱/);
+    assert.ok(inboxHtml.includes(`/teacher/exams/drafts/${draftId}`));
+    const managementWithDraft = await fetch(`${base}/teacher/exams?page=1`, {
       headers: { cookie: teacherCookie },
     });
     const managementHtml = await managementWithDraft.text();

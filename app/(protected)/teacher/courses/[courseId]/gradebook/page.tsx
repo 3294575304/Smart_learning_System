@@ -13,6 +13,7 @@ import {
   isAnalyticsOrigin,
 } from "@/lib/analytics-origin";
 import { withClassroomQuery } from "@/lib/course-classroom";
+import { prisma } from "@/lib/prisma";
 import { resolveTeacherReturnOrigin } from "@/lib/teacher-return-origin";
 
 export default async function GradebooksPage({
@@ -42,6 +43,12 @@ export default async function GradebooksPage({
     if (error instanceof ResourceNotFoundError) notFound();
     throw error;
   }
+  const latestScheme = directory.currentSchemeId
+    ? await prisma.publishedAssessmentScheme.findUnique({
+        where: { id: directory.currentSchemeId },
+        select: { versionNumber: true },
+      })
+    : null;
   const returnOrigin = resolveTeacherReturnOrigin(query);
   const analyticsBackHref = isAnalyticsOrigin(fromQuery)
     ? `/teacher/results?${analyticsSearchParams({
@@ -63,6 +70,8 @@ export default async function GradebooksPage({
       courseId={id.data}
       classroomId={classroom?.id}
       initialData={directory}
+      latestSchemeVersion={latestScheme?.versionNumber ?? null}
+      teacherName={teacher.displayName ?? undefined}
       backLink={<TeacherBackLink href={backHref}>{backLabel}</TeacherBackLink>}
     />
   );

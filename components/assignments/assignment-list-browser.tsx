@@ -1,7 +1,4 @@
 "use client";
-import { CategoryBack } from "@/components/dashboard/teaching-category-cards";
-import { AssignmentOverview } from "./assignment-overview";
-import { ASSIGNMENT_CATEGORY_LABELS } from "@/services/assignments/category";
 
 import {
   useEffect,
@@ -11,13 +8,14 @@ import {
   type ComponentProps,
   type ReactNode,
 } from "react";
-import { ClipboardList, SearchX, Sparkles } from "lucide-react";
+import { ClipboardList, SearchX } from "lucide-react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { workspaceNavigationEvent } from "@/lib/workspace-navigation-feedback";
 import { AssignmentListFilters } from "./assignment-list-filters";
 import { AssignmentManagementTabs } from "./management-tabs";
 import { EmptyState } from "@/components/dashboard/empty-state";
+import { TeacherAiPromoToast } from "@/components/dashboard/teacher-ai-promo-toast";
 import { PageIndex } from "@/components/dashboard/page-index";
 import { AnimatedNumber } from "@/components/ui/animated-number";
 import {
@@ -65,7 +63,6 @@ export function AssignmentListBrowser({
   emptyState,
 }: Props) {
   const router = useRouter();
-  const params = useSearchParams();
   const [isPending, startTransition] = useTransition();
   const [query, setQuery] = useState(initialQuery);
   const [notice, setNotice] = useState(initialNotice);
@@ -168,7 +165,6 @@ export function AssignmentListBrowser({
     query.status ||
     query.pendingOnly,
   );
-  const overview = !hasFilters && !params.has("page") && !params.has("sort");
   return (
     <>
       <AssignmentManagementTabs
@@ -184,17 +180,7 @@ export function AssignmentListBrowser({
           历史作业仅用于归档查看，可继续批改和发布成绩；学生不能继续作答。已撤销的作业会直接删除，不会出现在这里。
         </p>
       ) : null}
-      {!overview && (
-        <CategoryBack
-          href={`/teacher/assignments?section=${query.section}`}
-          label={
-            query.category
-              ? ASSIGNMENT_CATEGORY_LABELS[query.category]
-              : "全部作业"
-          }
-        />
-      )}
-      {!overview && (activeItems.length > 0 || hasFilters) ? (
+      {activeItems.length > 0 || hasFilters ? (
         <AssignmentListFilters
           {...activeOptions}
           query={{ ...query, page }}
@@ -205,14 +191,6 @@ export function AssignmentListBrowser({
         />
       ) : null}
       {(() => {
-        if (overview)
-          return (
-            <AssignmentOverview
-              items={activeItems}
-              query={resetQuery}
-              pendingHref={pendingToggleHref}
-            />
-          );
         const pendingAssignmentCount = filtered.filter(
           (item) => item.hasPendingSubmission,
         ).length;
@@ -237,8 +215,16 @@ export function AssignmentListBrowser({
               ) : null}
               {visible.length ? (
                 <div className="space-y-3">
-                  {visible.map((item) => (
-                    <div key={item.id}>{item.card}</div>
+                  {visible.map((item, idx) => (
+                    <div
+                      key={item.id}
+                      data-chart-motion="true"
+                      style={{
+                        animation: `slFadeSlide 420ms cubic-bezier(0.22, 1, 0.36, 1) ${Math.min(idx, 8) * 45}ms both`,
+                      }}
+                    >
+                      {item.card}
+                    </div>
                   ))}
                 </div>
               ) : hasFilters ? (
@@ -323,7 +309,14 @@ export function AssignmentListBrowser({
             </div>
 
             <aside aria-label="作业与批改概况" className="tt-split-b-side">
-              <div className="tt-side-card">
+              <div
+                className="tt-side-card"
+                data-chart-motion="true"
+                style={{
+                  animation:
+                    "slFadeSlide 420ms cubic-bezier(0.22, 1, 0.36, 1) 80ms both",
+                }}
+              >
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-[13.5px] font-bold text-slate-900">
                     作业与批改概况
@@ -358,6 +351,60 @@ export function AssignmentListBrowser({
                     <div className="tt-side-kpi-lbl">关联教学班</div>
                   </div>
                 </div>
+                {filtered.length > 0 ? (
+                  <div className="mt-1 space-y-1.5 border-t border-slate-100 pt-2.5">
+                    <div className="flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
+                      <span>状态占比</span>
+                      <span>
+                        进行中{" "}
+                        {Math.round(
+                          (activeAssignmentCount / filtered.length) * 100,
+                        )}
+                        % · 待批改{" "}
+                        {Math.round(
+                          (pendingAssignmentCount / filtered.length) * 100,
+                        )}
+                        %
+                      </span>
+                    </div>
+                    <div className="flex h-2 overflow-hidden rounded-full bg-slate-100">
+                      {activeAssignmentCount > 0 ? (
+                        <span
+                          data-chart-motion="true"
+                          className="h-full bg-[#0369a1]"
+                          style={{
+                            width: `${Math.round((activeAssignmentCount / filtered.length) * 100)}%`,
+                            transformOrigin: "left",
+                            animation:
+                              "chartGrowX 650ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both",
+                          }}
+                        />
+                      ) : null}
+                      {pendingAssignmentCount > 0 ? (
+                        <span
+                          data-chart-motion="true"
+                          className="h-full bg-amber-500"
+                          style={{
+                            width: `${Math.min(
+                              100 -
+                                Math.round(
+                                  (activeAssignmentCount / filtered.length) *
+                                    100,
+                                ),
+                              Math.round(
+                                (pendingAssignmentCount / filtered.length) *
+                                  100,
+                              ),
+                            )}%`,
+                            transformOrigin: "left",
+                            animation:
+                              "chartGrowX 650ms cubic-bezier(0.22, 1, 0.36, 1) 200ms both",
+                          }}
+                        />
+                      ) : null}
+                    </div>
+                  </div>
+                ) : null}
               </div>
 
               <div className="tt-side-card">
@@ -393,25 +440,14 @@ export function AssignmentListBrowser({
                 </div>
               </div>
 
-              <div className="tt-side-obsidian">
-                <span className="tt-side-obsidian-pill">
-                  <Sparkles aria-hidden="true" className="size-3.5" />
-                  高效组卷
-                </span>
-                <div className="text-[14.5px] leading-snug font-bold text-slate-900">
-                  智能组卷与整数自动配分
-                </div>
-                <p className="text-xs leading-relaxed text-slate-600">
-                  按知识点与题型筛选抽题，右侧实时速览已选题目，一键完成 100
-                  分整数配分。
-                </p>
-                <Link
-                  className="tt-side-obsidian-btn mt-1"
-                  href="/teacher/assignments/new"
-                >
-                  + 创建作业 →
-                </Link>
-              </div>
+              <TeacherAiPromoToast
+                badge="高效组卷"
+                ctaLabel="+ 创建作业 →"
+                description="按知识点与题型筛选抽题，右侧实时速览已选题目，一键完成 100 分整数配分。"
+                href="/teacher/assignments/new"
+                storageKey="zhixue:teacher-assignments-tip-toast-dismissed"
+                title="智能组卷与整数自动配分"
+              />
             </aside>
           </div>
         );

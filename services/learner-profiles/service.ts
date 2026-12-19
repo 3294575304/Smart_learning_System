@@ -906,6 +906,94 @@ export async function getTeacherStudentLearnerProfile(
   return { ...profile, radar };
 }
 
+// Only send a bounded, complete directory of existing summaries to the teacher.
+// Missing snapshots and large courses keep the paginated calculation path.
+export async function getCourseProfileDirectory(
+  teacherId: string,
+  courseId: string,
+  classroomId?: string,
+) {
+  const course = await assertTeacherAccess(teacherId, courseId);
+  const classrooms = await prisma.classroom.findMany({
+    where: { teacherId, courseId },
+    select: { id: true, name: true },
+    orderBy: { name: "asc" },
+  });
+  if (classroomId && !classrooms.some((item) => item.id === classroomId))
+    throw new ResourceNotFoundError("课程或班级不存在");
+  const memberships = await prisma.classMembership.findMany({
+    where: {
+      status: MembershipStatus.ACTIVE,
+      classroom: { courseId, teacherId },
+    },
+    take: 301,
+    orderBy: [
+      { student: { profile: { displayName: "asc" } } },
+      { studentId: "asc" },
+    ],
+    select: {
+      classroomId: true,
+      studentId: true,
+      student: {
+        select: {
+          email: true,
+          profile: { select: { displayName: true, studentNo: true } },
+        },
+      },
+    },
+  });
+  if (memberships.length > 300) return null;
+  const students = new Map(memberships.map((m) => [m.studentId, m.student]));
+  const snapshots = await prisma.learnerProfileSnapshot.findMany({
+    where: {
+      courseId,
+      studentId: { in: [...students.keys()] },
+      calculationRuleVersion: LEARNER_PROFILE_RULE_VERSION,
+    },
+    orderBy: [{ studentId: "asc" }, { revisionNumber: "desc" }],
+    distinct: ["studentId"],
+    select: {
+      studentId: true,
+      revisionNumber: true,
+      summary: true,
+      objectiveMasteryDimension: true,
+    },
+  });
+  if (students.size !== snapshots.length) return null;
+  const latest = new Map(snapshots.map((s) => [s.studentId, s]));
+  const classes = new Map<string, string[]>();
+  for (const m of memberships) {
+    classes.set(m.studentId, [
+      ...(classes.get(m.studentId) ?? []),
+      m.classroomId,
+    ]);
+  }
+  const items = [];
+  for (const [id, student] of students) {
+    const snapshot = latest.get(id);
+    if (!snapshot) return null;
+    const objective = snapshot.objectiveMasteryDimension as {
+      evidenceState: string;
+      conclusiveAverageMastery: number | null;
+      conclusiveConceptCount: number;
+    };
+    items.push({
+      student: {
+        id,
+        displayName: student.profile?.displayName ?? student.email,
+        studentNo: student.profile?.studentNo ?? null,
+      },
+      classroomIds: classes.get(id) ?? [],
+      summary: snapshot.summary,
+      revisionNumber: snapshot.revisionNumber,
+      evidenceState: objective.evidenceState,
+      conclusiveAverageMastery: objective.conclusiveAverageMastery,
+      conclusiveConceptCount: objective.conclusiveConceptCount,
+    });
+  }
+  return { course, classrooms, items };
+}
+
 export async function listTeacherCourseLearnerProfiles(
   teacherId: string,
   courseId: string,

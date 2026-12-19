@@ -105,23 +105,21 @@ test("local filter URL preserves filter values and pagination after a reload", (
   );
 });
 
-test("作业概览按完整目录计算分类占比和关联教学班，并保留历史范围", () => {
-  const query = assignmentListQuerySchema.parse({ section: "HISTORY" });
-  const render = (records: AssignmentFilterItem[]) =>
+test("作业工作台从完整目录进入原列表，待批改与时间状态独立统计", () => {
+  Object.assign(globalThis, { React });
+  const query = assignmentListQuerySchema.parse({});
+  const render = (rows: AssignmentFilterItem[]) =>
     renderToStaticMarkup(
-      React.createElement(AssignmentOverview, {
-        items: records,
-        query,
-        pendingHref: assignmentListHref({ ...query, pendingOnly: true }),
-      }),
+      React.createElement(AssignmentOverview, { items: rows, query }),
     );
   const html = render(items);
-  for (const category of ["COURSE_ASSIGNMENT", "COURSE_EXPERIMENT", "PRACTICE"])
-    assert.ok(html.includes("category=" + category));
-  assert.match(html, /96\.2%/u);
-  assert.match(html, /关联教学班<\/dt><dd[^>]*>2</u);
-  assert.match(html, /section=HISTORY.*pendingOnly=1/u);
-  assert.match(html, /text-white!">智能组卷与整卷自动配分/u);
-  assert.match(render([]), /暂无历史作业/u);
-  assert.doesNotMatch(render([]), /NaN|Infinity/u);
+  for (const key of ["COURSE_ASSIGNMENT", "COURSE_EXPERIMENT", "PRACTICE"])
+    assert.ok(html.includes("category=" + key));
+  assert.ok(html.includes("96.2%"));
+  assert.ok(html.includes("pendingOnly=1"));
+  assert.ok(html.includes("status=EXPIRED"));
+  assert.ok(html.includes("section=HISTORY"));
+  assert.ok(html.includes("view=STUDENTS"));
+  assert.ok(html.includes("待批改 1 份"));
+  assert.doesNotMatch(render([]), /NaN|Infinity/);
 });

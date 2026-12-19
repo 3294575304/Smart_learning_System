@@ -1,10 +1,10 @@
 "use client";
 
-import { Sparkles } from "lucide-react";
 import Link from "next/link";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 
 import { PageIndex } from "@/components/dashboard/page-index";
+import { TeacherAiPromoToast } from "@/components/dashboard/teacher-ai-promo-toast";
 import { QuestionFilters } from "@/components/questions/question-filters";
 import { QuestionListWorkspace } from "@/components/questions/question-list-workspace";
 import {
@@ -311,28 +311,18 @@ export function QuestionBankBrowser({
             </div>
           </div>
 
-          <div className="tt-side-obsidian">
-            <span className="tt-side-obsidian-pill">
-              <Sparkles aria-hidden="true" className="size-3.5" />
-              智能扩充题库
-            </span>
-            <div className="text-[14.5px] leading-snug font-bold text-slate-900">
-              按章节与知识点批量 AI 出题
-            </div>
-            <p className="text-xs leading-relaxed text-slate-600">
-              自动绑定课程知识点，均衡覆盖课程目标，审核通过后一键入库。
-            </p>
-            <Link
-              className="tt-side-obsidian-btn mt-1"
-              href={
-                query.courseId
-                  ? `/teacher/questions/ai?courseId=${encodeURIComponent(query.courseId)}`
-                  : "/teacher/questions/ai"
-              }
-            >
-              去 AI 出题 →
-            </Link>
-          </div>
+          <TeacherAiPromoToast
+            badge="智能扩充题库"
+            ctaLabel="去 AI 出题 →"
+            description="自动绑定课程知识点，均衡覆盖课程目标，审核通过后一键入库。"
+            href={
+              query.courseId
+                ? `/teacher/questions/ai?courseId=${encodeURIComponent(query.courseId)}`
+                : "/teacher/questions/ai"
+            }
+            storageKey="zhixue:teacher-questions-tip-toast-dismissed"
+            title="按章节与知识点批量 AI 出题"
+          />
         </aside>
       </div>
     </>

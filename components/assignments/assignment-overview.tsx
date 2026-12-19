@@ -1,10 +1,14 @@
 import React from "react";
 import { TeachingCategoryCards } from "@/components/dashboard/teaching-category-cards";
-import { ClipboardCheck, Users, ChartColumn } from "lucide-react";
+import Link from "next/link";
+import {
+  ASSIGNMENT_FILTER_LABELS,
+  assignmentStatusOptions,
+} from "@/services/assignments/presentation";
 import { ASSIGNMENT_CATEGORY_LABELS } from "@/services/assignments/category";
 import {
   assignmentListHref,
-  filterAssignmentItems,
+  needsGrading,
   type AssignmentFilterItem,
 } from "@/services/assignments/list-filter";
 import type { AssignmentListQuery } from "@/services/assignments/schemas";
@@ -120,13 +124,14 @@ const categories = [
 export function AssignmentOverview({
   items,
   query,
-  pendingHref,
 }: {
-  items: AssignmentFilterItem[];
+  items: Pick<
+    AssignmentFilterItem,
+    "status" | "displayStatus" | "category" | "hasPendingSubmission"
+  >[];
   query: AssignmentListQuery;
-  pendingHref: string;
 }) {
-  const pending = filterAssignmentItems(items, { ...query, pendingOnly: true });
+  const pending = items.filter(needsGrading);
   const active = items.filter((item) => item.displayStatus === "IN_PROGRESS");
   const cards = categories.map((key, i) => ({
     illustration: illustrations[i],
@@ -136,44 +141,42 @@ export function AssignmentOverview({
     active: active.filter((item) => item.category === key).length,
     secondary: pending.filter((item) => item.category === key).length,
   }));
-  const stats = [
-    ["作业总数", items.length],
-    ["进行中作业", active.length],
-    ["待批改作业", pending.length],
-    ["关联教学班", new Set(items.map((item) => item.classroomId)).size],
-  ] as const;
-  const links = [
-    { href: pendingHref, label: "只看待批改作业", Icon: ClipboardCheck },
-    {
-      href: "/teacher/assignments?view=STUDENTS",
-      label: "按学生查询提交明细",
-      Icon: Users,
-    },
-    {
-      href: "/teacher/results",
-      label: "查看整体学情与薄弱点",
-      Icon: ChartColumn,
-    },
-  ];
+
+  const statuses = assignmentStatusOptions(["CLOSED", "ARCHIVED", "REVOKED"])
+    .map((status) => ({
+      label: ASSIGNMENT_FILTER_LABELS[status],
+      href: assignmentListHref({ ...query, status }),
+      count: items.filter((item) => item.displayStatus === status).length,
+    }))
+    .filter((s) => s.count > 0);
   return (
     <TeachingCategoryCards
       kind="作业"
       allHref={assignmentListHref(query)}
       cards={cards}
-      stats={stats}
-      period={query.section === "HISTORY" ? "历史归档" : "当前学期"}
-      links={links}
-      empty={
-        query.section === "HISTORY"
-          ? "暂无历史作业"
-          : "暂无作业，可点击创建作业开始布置。"
-      }
-      banner={{
-        title: "智能组卷与整卷自动配分",
-        description: "按知识点与题型筛选题目，一键分配整卷分值。",
-        href: "/teacher/assignments/new",
-        action: "创建作业",
+      statuses={statuses}
+      focus={{
+        label: "待批改",
+        count: pending.length,
+        href: assignmentListHref({ ...query, pendingOnly: true }),
       }}
+      newHref="/teacher/assignments/new"
+      actions={
+        <>
+          <Link
+            className="tt-btn-line"
+            href="/teacher/assignments?section=HISTORY"
+          >
+            历史作业
+          </Link>
+          <Link
+            className="tt-btn-line"
+            href="/teacher/assignments?view=STUDENTS"
+          >
+            按学生查询
+          </Link>
+        </>
+      }
     />
   );
 }
