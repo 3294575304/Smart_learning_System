@@ -8,6 +8,7 @@ import {
   calculateQualityReportStatistics,
 } from "@/services/quality-reports/calculation";
 import type { QualityReportSourceSnapshot } from "@/services/quality-reports/schemas";
+import { manualSurveySnapshot } from "@/services/quality-reports/manual-survey";
 import {
   buildGradeComposition,
   buildGradeDistributionSummary,
@@ -63,6 +64,34 @@ const source: QualityReportSourceSnapshot = {
   survey: null,
   sourceReference: {},
 };
+
+test("大纲目标仅有手填自评时，报告保留自评并将客观达成度留空", () => {
+  const outcomes = [
+    {
+      code: "CO1",
+      title: "理解概念",
+      threshold: null,
+      attainmentIndex: null,
+      participantCount: 0,
+      studentScores: [],
+    },
+  ];
+  const survey = manualSurveySnapshot(
+    {
+      outcomes: [{ code: "CO1", attainment: 0.85 }],
+    },
+    outcomes,
+  );
+  const report = calculateQualityReportStatistics({
+    ...source,
+    outcomes,
+    survey,
+  });
+  assert.equal(report.outcomes[0]?.surveyMean, null);
+  assert.equal(report.outcomes[0]?.surveyNormalized, 0.85);
+  assert.equal(report.outcomes[0]?.surveyResponseCount, null);
+  assert.equal(report.outcomes[0]?.attainmentIndex, null);
+});
 
 test("目标成绩统一按百分制换算，极低分不误计为达标", () => {
   const result = calculateQualityReportStatistics({

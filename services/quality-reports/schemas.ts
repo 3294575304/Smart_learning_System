@@ -6,6 +6,8 @@ import {
   templateSnapshotSchema,
 } from "./template-schema";
 
+import { manualSurveySchema, surveyAttainmentSchema } from "./manual-survey";
+
 const surveyColumn = z.string().trim().min(1).max(300);
 
 export const reportSurveyMappingSchema = z
@@ -23,9 +25,46 @@ export const reportSurveyMappingSchema = z
     message: "问卷有效回答数不能超过应答人数。",
   });
 
+const historicalValues = z
+  .array(
+    z
+      .object({
+        code: z.string().trim().min(1).max(100),
+        average: z.number().min(0).max(1),
+      })
+      .strict(),
+  )
+  .max(100)
+  .refine((rows) => new Set(rows.map((r) => r.code)).size === rows.length);
+const historyNotes = {
+  problem: z.string().trim().max(3000),
+  plan: z.string().trim().max(3000).optional(),
+  result: z.string().trim().max(1000).optional(),
+  action: z.string().trim().max(3000),
+};
+export const historyReportIdSchema = z.string().cuid();
+export const historySelectionSchema = z.discriminatedUnion("mode", [
+  z
+    .object({
+      mode: z.literal("PLATFORM"),
+      reportId: historyReportIdSchema,
+      ...historyNotes,
+    })
+    .strict(),
+  z
+    .object({
+      mode: z.literal("UPLOAD"),
+      term: z.string().trim().min(1).max(50),
+      values: historicalValues,
+      ...historyNotes,
+    })
+    .strict(),
+]);
+export type HistorySelection = z.infer<typeof historySelectionSchema>;
 const surveySelection = z
   .discriminatedUnion("mode", [
     z.object({ mode: z.literal("NONE") }).strict(),
+    z.object({ mode: z.literal("MANUAL"), data: manualSurveySchema }).strict(),
     z
       .object({ mode: z.literal("PLATFORM"), surveyId: z.string().cuid() })
       .strict(),
@@ -40,6 +79,7 @@ export const qualityReportPlatformInputSchema = z
     sourceType: z.literal(QualityReportSourceType.PLATFORM),
     ...templateSelectionShape,
     surveySelection,
+    historySelection: historySelectionSchema.optional(),
     gradebookId: z.string().cuid(),
     expectedPublicationId: z.string().cuid().nullable().optional(),
     useDraftSnapshot: z.boolean().optional(),
@@ -81,7 +121,7 @@ export function parseConfirmedPlatformRequest(input: unknown) {
         "请返回上一步重新核对形成性评价数据发布版本。",
       );
     throw new QualityReportOperationError(
-      "报告设置无效，请检查课程信息、问卷和模板设置。",
+      "报告设置无效，请检查课程信息、历史报告、问卷和模板设置。",
     );
   }
   // Confirmation belongs to the request, not the grade snapshot.
@@ -94,6 +134,7 @@ export const qualityReportUploadMetadataSchema = z
     sourceType: z.literal(QualityReportSourceType.UPLOAD),
     ...templateSelectionShape,
     surveySelection,
+    historySelection: historySelectionSchema.optional(),
     classroomId: z.string().cuid().optional(),
     courseNature: z.string().trim().max(50).default(""),
     credits: z.coerce.number().min(0).max(20).default(0),
@@ -125,48 +166,76 @@ export const reportStudentSchema = z.object({
   totalScore: z.number().min(0).max(100).nullable(),
 });
 
+const scoredSurveySnapshot = z.object({
+  surveyId: z.string().cuid().nullable(),
+  title: z.string(),
+  mode: z.enum(["IDENTIFIED", "ANONYMOUS"]),
+  summaryRevisionId: z.string().cuid().nullable(),
+  summaryRevisionNumber: z.number().int().positive(),
+  responseCount: z.number().int().nonnegative(),
+  eligibleCount: z.number().int().nonnegative(),
+  responseRate: z.number().min(0).max(1),
+  minSampleSize: z.number().int().positive(),
+  isSuppressed: z.boolean(),
+  overallMean: z.number().min(1).max(5).nullable(),
+  outcomes: z.array(
+    z.object({
+      code: z.string(),
+      title: z.string().nullable(),
+      count: z.number().int().nonnegative(),
+      mean: z.number().min(1).max(5),
+    }),
+  ),
+  dimensions: z.array(
+    z.object({
+      code: z.string(),
+      title: z.string().nullable(),
+      count: z.number().int().nonnegative(),
+      mean: z.number().min(1).max(5),
+    }),
+  ),
+  themes: z.array(
+    z.object({
+      key: z.string(),
+      label: z.string(),
+      count: z.number().int().positive(),
+    }),
+  ),
+  themeNarrative: z.string(),
+  ruleVersion: z.string(),
+});
+const attainmentSurveySnapshot = scoredSurveySnapshot.extend({
+  ruleVersion: z.literal("manual-attainment-v1"),
+  responseCount: z.null(),
+  eligibleCount: z.null(),
+  responseRate: z.null(),
+  overallMean: z.null(),
+  isSuppressed: z.literal(false),
+  outcomes: z
+    .array(
+      z.object({
+        code: z.string(),
+        title: z.string(),
+        attainment: surveyAttainmentSchema,
+        mean: z.null(),
+        count: z.null(),
+      }),
+    )
+    .min(1),
+});
 export const qualityReportSurveySnapshotSchema = z
-  .object({
-    surveyId: z.string().cuid().nullable(),
-    title: z.string(),
-    mode: z.enum(["IDENTIFIED", "ANONYMOUS"]),
-    summaryRevisionId: z.string().cuid().nullable(),
-    summaryRevisionNumber: z.number().int().positive(),
-    responseCount: z.number().int().nonnegative(),
-    eligibleCount: z.number().int().nonnegative(),
-    responseRate: z.number().min(0).max(1),
-    minSampleSize: z.number().int().positive(),
-    isSuppressed: z.boolean(),
-    overallMean: z.number().min(1).max(5).nullable(),
-    outcomes: z.array(
-      z.object({
-        code: z.string(),
-        title: z.string().nullable(),
-        count: z.number().int().nonnegative(),
-        mean: z.number().min(1).max(5),
-      }),
-    ),
-    dimensions: z.array(
-      z.object({
-        code: z.string(),
-        title: z.string().nullable(),
-        count: z.number().int().nonnegative(),
-        mean: z.number().min(1).max(5),
-      }),
-    ),
-    themes: z.array(
-      z.object({
-        key: z.string(),
-        label: z.string(),
-        count: z.number().int().positive(),
-      }),
-    ),
-    themeNarrative: z.string(),
-    ruleVersion: z.string(),
-  })
+  .union([scoredSurveySnapshot, attainmentSurveySnapshot])
   .nullable();
 
 export const qualityReportSourceSnapshotSchema = z.object({
+  history: z
+    .object({
+      reportId: z.string().cuid().optional(),
+      term: z.string(),
+      values: historicalValues,
+      ...historyNotes,
+    })
+    .optional(),
   course: z.object({
     id: z.string().cuid().nullable(),
     name: z.string(),
@@ -251,7 +320,7 @@ export const qualityReportNarrativeSchema = z
       .max(30),
     studentEvaluation: z.string().trim().min(1).max(3000),
     courseSummary: z.string().trim().min(1).max(3000),
-    improvementMeasures: z.string().trim().min(1).max(3000),
+    improvementMeasures: z.string().trim().min(1).max(18000),
   })
   .strict();
 
@@ -297,6 +366,18 @@ export const qualityReportAuditSchema = z
 export type QualityReportAudit = z.infer<typeof qualityReportAuditSchema>;
 
 export interface QualityReportAIInput {
+  comparison?: {
+    previousIssues: string;
+    previousPlan: string;
+    implementation: string;
+    observations: string;
+    outcomes: Array<{
+      displayName: string;
+      previous: number;
+      current: number;
+      change: number;
+    }>;
+  };
   course: { name: string; courseNo: string; term: string };
   statistics: {
     participantCount: number;

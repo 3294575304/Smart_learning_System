@@ -1,5 +1,7 @@
 # Windows 本机部署
 
+本机生产构建默认将 Node.js 老生代堆上限设为 8192 MiB，按需分配。可在启动前通过 `$env:NODE_OPTIONS="--max-old-space-size=6144"` 自行指定上限。脚本保留已有选项，Next.js 构建成功或失败后都会恢复原值。
+
 本目录用于把 Next.js 应用和长任务 worker 运行在当前 Windows 电脑上，复用已经作为 Windows 服务运行的本机 PostgreSQL。需要 Python 判题时，可选启用 SSH 隧道访问远程 gVisor 执行器。
 
 启用远程沙箱时的拓扑：

@@ -1,3 +1,6 @@
+import { directory } from "@/services/schools/registration-directory";
+import { schoolKey } from "@/services/schools/key";
+import { ensureSchoolCatalogDefaults } from "@/services/schools/catalog";
 import {
   AuditAction,
   ClassroomStatus,
@@ -56,6 +59,35 @@ function isUniqueConflict(error: unknown): boolean {
   );
 }
 
+async function resolveSchool(
+  tx: Prisma.TransactionClient,
+  id: string,
+  create: boolean,
+) {
+  if (!id.startsWith("moe:"))
+    return tx.school.findUnique({ where: { id }, select: { id: true } });
+  const entry = directory.get(id);
+  if (!entry) return null;
+  const { name, provinceCode } = entry;
+  const key = schoolKey(name);
+  const existing = await tx.school.findFirst({
+    where: { name },
+    select: { id: true },
+  });
+  if (existing || !create) return existing;
+  // 与管理员建校共用唯一键，并发注册时只初始化一次。
+  const inserted = await tx.school.createMany({
+    data: [{ key, name, provinceCode }],
+    skipDuplicates: true,
+  });
+  const school = await tx.school.findUniqueOrThrow({
+    where: { key },
+    select: { id: true },
+  });
+  if (inserted.count) await ensureSchoolCatalogDefaults(tx, school.id);
+  return school;
+}
+
 export async function registerTeacherAccount(
   input: TeacherRegisterData,
   context: AuditRequestContext,
@@ -78,10 +110,7 @@ export async function registerTeacherAccount(
           allowSelfRegistration: true,
         },
       );
-      const school = await transaction.school.findUnique({
-        where: { id: input.schoolId },
-        select: { id: true },
-      });
+      const school = await resolveSchool(transaction, input.schoolId, true);
       if (!school)
         throw new TeacherRegistrationError("请选择有效学校", 400, {
           schoolId: ["请选择有效学校"],
@@ -123,6 +152,7 @@ export async function registerTeacherAccount(
         summary: "教师完成自主注册",
         beforeData: null,
         afterData: {
+          schoolId: school.id,
           displayName: input.displayName,
           email: null,
           role: Role.TEACHER,
@@ -167,13 +197,14 @@ export async function claimStudentAccount(
         },
       );
 
-      const selectedSchool = await transaction.school.findUnique({
-        where: { id: input.schoolId },
-        select: { id: true },
-      });
+      const selectedSchool = await resolveSchool(
+        transaction,
+        input.schoolId,
+        false,
+      );
       if (!selectedSchool) {
-        throw new StudentClaimError("请选择有效学校", 400, {
-          schoolId: ["请选择有效学校"],
+        throw new StudentClaimError("请选择已录入本人名单的学校", 400, {
+          schoolId: ["请选择已录入本人名单的学校"],
         });
       }
 
@@ -250,7 +281,7 @@ export async function claimStudentAccount(
           409,
         );
       }
-      if (assignedSchoolIds[0] && assignedSchoolIds[0] !== input.schoolId) {
+      if (assignedSchoolIds[0] && assignedSchoolIds[0] !== selectedSchool.id) {
         throw new StudentClaimError("所选学校与学生名册不一致", 409, {
           schoolId: ["所选学校与学生名册不一致"],
         });
@@ -261,7 +292,7 @@ export async function claimStudentAccount(
             where: {
               role: Role.ADMIN,
               status: UserStatus.ACTIVE,
-              schoolId: input.schoolId,
+              schoolId: selectedSchool.id,
             },
             orderBy: [{ createdAt: "asc" }, { id: "asc" }],
             select: { schoolId: true },

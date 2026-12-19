@@ -36,22 +36,23 @@ function ConceptRow({ concept }: { concept: CourseAttentionConceptSummary }) {
 
 export function CourseAttentionConcepts({
   concepts,
+  expanded = false,
 }: {
+  expanded?: boolean;
   concepts: CourseAttentionConceptSummary[];
 }) {
   return (
     <section
       aria-labelledby="attention-concepts-heading"
-      className="rounded-2xl border border-sky-100 bg-white p-5 shadow-sm shadow-slate-100 sm:p-6"
+      className="min-w-0 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs"
     >
       <div className="flex items-center justify-between gap-3">
         <div>
-          <p className="text-sm font-medium text-rose-700">知识点分析</p>
           <h2
             id="attention-concepts-heading"
-            className="mt-1 text-lg font-semibold text-slate-900"
+            className="text-base font-semibold text-slate-900"
           >
-            需关注知识点
+            {expanded ? "薄弱知识点" : "需关注知识点"}
           </h2>
         </div>
         <TriangleAlert
@@ -66,9 +67,9 @@ export function CourseAttentionConcepts({
         <>
           <ol
             aria-label="需关注知识点，按掌握度从低到高排列"
-            className="mt-4 space-y-2"
+            className="mt-4 max-h-[28rem] space-y-2 overflow-y-auto pr-1"
           >
-            {concepts.slice(0, 3).map((concept) => (
+            {(expanded ? concepts : concepts.slice(0, 3)).map((concept) => (
               <ConceptRow key={concept.conceptId} concept={concept} />
             ))}
           </ol>

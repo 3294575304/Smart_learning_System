@@ -31,6 +31,14 @@ export function assignmentListHref(query: AssignmentListQuery): string {
   return `/teacher/assignments?${params}`;
 }
 
+export function needsGrading(
+  item: Pick<AssignmentFilterItem, "status" | "hasPendingSubmission">,
+) {
+  return (
+    !["DRAFT", "REVOKED"].includes(item.status) && item.hasPendingSubmission
+  );
+}
+
 export function filterAssignmentItems<T extends AssignmentFilterItem>(
   items: T[],
   query: AssignmentListQuery,
@@ -46,9 +54,7 @@ export function filterAssignmentItems<T extends AssignmentFilterItem>(
         (query.status === "PUBLISHED"
           ? item.status === "PUBLISHED"
           : item.displayStatus === query.status)) &&
-      (!query.pendingOnly ||
-        (!["DRAFT", "REVOKED"].includes(item.status) &&
-          item.hasPendingSubmission)),
+      (!query.pendingOnly || needsGrading(item)),
   );
   const field =
     query.sort === "CREATED_DESC"

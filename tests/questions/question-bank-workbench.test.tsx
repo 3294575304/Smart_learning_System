@@ -12,6 +12,17 @@ test("题库工作台展示总数和全部题型，并保留创建编辑入口�
         items: [],
         pagination: { page: 1, pageSize: 20, total: 12, totalPages: 1 },
         typeCounts: { SINGLE_CHOICE: 7, SHORT_ANSWER: 5 },
+        objectiveCourses: [
+          {
+            id: "course-a",
+            label: "Python",
+            objectives: ["知识", "能力", "素养", "实践"].map((title, i) => ({
+              code: "OBJ-" + (i + 1),
+              title,
+              count: i === 0 ? 7 : 0,
+            })),
+          },
+        ],
         originCounts: { AI_GENERATED: 4, AI_ASSISTED: 2, MANUAL: 6 },
       },
       returnOriginParams: { from: "course" },
@@ -19,11 +30,16 @@ test("题库工作台展示总数和全部题型，并保留创建编辑入口�
   );
 
   assert.match(html, /当前题目数量/u);
+  for (const origin of ["AI", "MANUAL"])
+    assert.ok(html.includes("origin=" + origin));
+  for (const code of ["OBJ-1", "OBJ-2", "OBJ-3", "OBJ-4"])
+    assert.ok(html.includes("courseId=course-a&amp;objectiveCode=" + code));
+  assert.match(html, /OBJ-1[\s\S]*知识[\s\S]*>7</u);
   assert.match(html, /AI 生成题目[\s\S]*?>6<[\s\S]*?题/u);
   assert.match(html, /非 AI 生成题目[\s\S]*?>6<[\s\S]*?题/u);
   assert.match(
     html,
-    /想快速扩充题库？按课程内容生成候选题，逐题审核后再入库。/u,
+    /想快速扩充题库？[\s\S]*按课程内容生成候选题，逐题审核后再入库。/u,
   );
   assert.match(
     html,

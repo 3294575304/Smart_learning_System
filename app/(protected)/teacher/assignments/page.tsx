@@ -1,3 +1,4 @@
+import { AssignmentOverview } from "@/components/assignments/assignment-overview";
 import { AssignmentStatus, Role } from "@prisma/client";
 import { ClipboardList, Plus, SearchX } from "lucide-react";
 import Link from "next/link";
@@ -84,6 +85,21 @@ export default async function TeacherAssignmentsPage({ searchParams }: Props) {
   const parsed = assignmentListQuerySchema.safeParse(rawQuery);
   if (!parsed.success) notFound();
   const query = parsed.data;
+  if (!Object.keys(rawQuery).length) {
+    const catalog = await listTeacherAssignments(teacher.id, query, "CATALOG");
+    const now = new Date();
+    return (
+      <AssignmentOverview
+        query={query}
+        items={catalog.items.map((a) => ({
+          category: a.category ?? "PRACTICE",
+          status: a.status,
+          displayStatus: assignmentDisplayStatus(a, now),
+          hasPendingSubmission: a.hasPendingSubmission,
+        }))}
+      />
+    );
+  }
   const returnOrigin = resolveTeacherReturnOrigin(rawQuery);
   const otherSection = query.section === "CURRENT" ? "HISTORY" : "CURRENT";
   const [
@@ -216,6 +232,9 @@ export default async function TeacherAssignmentsPage({ searchParams }: Props) {
       <PageHeader
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            <TeacherBackLink href="/teacher/assignments">
+              返回作业工作台
+            </TeacherBackLink>
             <Link className="tt-btn-cta" href="/teacher/assignments/new">
               <Plus className="h-4 w-4" />
               创建作业

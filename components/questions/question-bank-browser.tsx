@@ -28,6 +28,7 @@ function buildPageHref(
     pageSize: String(query.pageSize),
   });
   if (query.keyword) params.set("keyword", query.keyword);
+  if (query.origin) params.set("origin", query.origin);
   if (query.type) params.set("type", query.type);
   if (query.status) params.set("status", query.status);
   if (query.defaultObjectiveKind)
@@ -137,6 +138,7 @@ export function QuestionBankBrowser({
 
   const hasFacetFilters = Boolean(
     query.keyword ||
+    query.origin ||
     query.type ||
     query.status ||
     query.knowledgePointId ||

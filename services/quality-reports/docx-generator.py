@@ -216,7 +216,7 @@ def add_multiline_text(cell, text, size=10.5):
     for line in lines:
         paragraph = cell.add_paragraph()
         format_paragraph(paragraph, line=1.5)
-        add_text(paragraph, line, size=size)
+        add_text(paragraph, line, size=size, bold=line in ("（1）上一轮教学的问题及本次教学改进", "（2）本次教学存在的问题", "（3）持续改进方法"))
 
 
 def cover_field(paragraph_index, value):
@@ -487,13 +487,16 @@ paragraph = outcome_cell.add_paragraph()
 format_paragraph(paragraph, line=1.25)
 if any(outcome.get("studentScores") and outcome.get("threshold") is not None for outcome in outcomes):
     add_text(paragraph, "下图展示学生各课程目标的达成情况，横坐标为学生序号，纵坐标为达成度，蓝色实线表示平均达成度，红色虚线表示考核方案中的达成度阈值。")
+prior_means = {row["code"]: row["average"] for row in source.get("history", {}).get("values", [])}
+if any(o["code"] in prior_means and o.get("studentScores") and o.get("threshold") is not None for o in outcomes):
+    add_text(paragraph, "绿色虚线表示上一轮同一课程目标的平均达成度（" + source["history"]["term"] + "），未匹配的目标不绘制该线。")
 details = {item["code"]: item["analysis"] for item in narrative.get("outcomeDetails", [])}
 for index, outcome in enumerate(outcomes, start=3):
     heading = f"课程目标{display_number(outcome['code'])}达成情况分析："
     if outcome.get("studentScores") and outcome.get("threshold") is not None:
         path = os.path.join(work_dir, f"outcome-{index}.png")
         scatter_chart(
-            outcome["code"], outcome["studentScores"], outcome["threshold"], path, label_fn=display_number
+            outcome["code"], outcome["studentScores"], outcome["threshold"], path, label_fn=display_number, previous=prior_means.get(outcome["code"])
         )
         # Word can ignore keepNext within a split outer table row. Keep the
         # heading, picture and caption in one indivisible paragraph instead.

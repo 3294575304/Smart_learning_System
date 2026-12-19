@@ -708,6 +708,7 @@ def chart_plan(payload):
                 "attainment": float(attainment),
                 "survey": item.get("survey"),
                 "scores": scores,
+                "previous": item.get("previous"),
                 "threshold": threshold,
             }
         )
@@ -809,6 +810,7 @@ def spec_of(chart, kind, labels):
         "type": "scatter",
         "code": chart["code"],
         "scores": chart["scores"],
+        "previous": chart.get("previous"),
         "threshold": chart["threshold"],
         "label_fn": lambda code: labels.get(str(code), str(code)),
     }

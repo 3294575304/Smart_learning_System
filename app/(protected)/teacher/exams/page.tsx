@@ -1,3 +1,4 @@
+import { ExamOverview } from "@/components/exams/exam-overview";
 import { Role } from "@prisma/client";
 import { notFound, redirect } from "next/navigation";
 import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
@@ -57,6 +58,10 @@ export default async function TeacherExamsPage({
       orderBy: [{ name: "asc" }, { term: "desc" }, { courseNo: "asc" }],
     }),
   ]);
+  if (!Object.keys(query).length)
+    return (
+      <ExamOverview exams={exams} drafts={drafts.length} now={now.getTime()} />
+    );
   const classrooms = courses.flatMap((course) => course.classrooms);
   const archivedCourseSelected = Boolean(
     scope.data.courseId &&
@@ -95,40 +100,43 @@ export default async function TeacherExamsPage({
     if (typeof query[key] === "string") returnOriginParams.set(key, query[key]);
   }
   return (
-    <ExamListBrowser
-      initialScope={scope.data}
-      initialPage={typeof query.page === "string" ? query.page : ""}
-      initialNow={now.getTime()}
-      courses={courses}
-      returnOriginQuery={returnOriginParams.toString()}
-      returnLink={
-        returnOrigin ? (
-          <TeacherBackLink href={returnOrigin.href}>
-            {returnOrigin.label}
-          </TeacherBackLink>
-        ) : null
-      }
-      createdTitle={typeof query.created === "string" ? query.created : ""}
-      allExams={exams.map((exam) => ({
-        id: exam.id,
-        title: exam.title,
-        type: exam.type,
-        courseId: exam.courseId,
-        course: exam.course,
-        startsAt: exam.startsAt,
-        endsAt: exam.endsAt,
-        cancelledAt: exam.cancelledAt,
-        assignments: exam.assignments,
-      }))}
-      allDrafts={drafts.map((draft) => ({
-        id: draft.id,
-        title: draft.title,
-        courseId: draft.courseId,
-        classroomIds: draft.classroomIds,
-        status: draft.status,
-        sourceFileName: draft.sourceFileName,
-        _count: draft._count,
-      }))}
-    />
+    <div className="space-y-4">
+      <TeacherBackLink href="/teacher/exams">返回考试工作台</TeacherBackLink>
+      <ExamListBrowser
+        initialScope={scope.data}
+        initialPage={typeof query.page === "string" ? query.page : ""}
+        initialNow={now.getTime()}
+        courses={courses}
+        returnOriginQuery={returnOriginParams.toString()}
+        returnLink={
+          returnOrigin ? (
+            <TeacherBackLink href={returnOrigin.href}>
+              {returnOrigin.label}
+            </TeacherBackLink>
+          ) : null
+        }
+        createdTitle={typeof query.created === "string" ? query.created : ""}
+        allExams={exams.map((exam) => ({
+          id: exam.id,
+          title: exam.title,
+          type: exam.type,
+          courseId: exam.courseId,
+          course: exam.course,
+          startsAt: exam.startsAt,
+          endsAt: exam.endsAt,
+          cancelledAt: exam.cancelledAt,
+          assignments: exam.assignments,
+        }))}
+        allDrafts={drafts.map((draft) => ({
+          id: draft.id,
+          title: draft.title,
+          courseId: draft.courseId,
+          classroomIds: draft.classroomIds,
+          status: draft.status,
+          sourceFileName: draft.sourceFileName,
+          _count: draft._count,
+        }))}
+      />
+    </div>
   );
 }

@@ -1,3 +1,5 @@
+import { ProfileRadar } from "./profile-radar";
+import type { RadarMetrics } from "@/services/learner-profiles/radar";
 import type { LearnerProfileEvidenceState } from "@prisma/client";
 import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
@@ -72,6 +74,7 @@ export interface ProfileQuickLinks {
 
 export function LearnerProfileDetail({
   profile,
+  radar,
   focusConceptId,
   studentView = false,
   reflectionHref,
@@ -79,6 +82,7 @@ export function LearnerProfileDetail({
   links,
 }: {
   profile: Profile;
+  radar?: RadarMetrics;
   focusConceptId?: string;
   studentView?: boolean;
   /** 学生端：跳转到自主练习里的自我反思面板。 */
@@ -139,25 +143,36 @@ export function LearnerProfileDetail({
         <SectionHeading
           actions={
             <div className="text-ink-soft text-right text-xs">
-              <p>数据更新于</p>
+              <p>{radar ? "画像快照更新于" : "数据更新于"}</p>
               <p className="mt-1">
                 {profile.generatedAt.toLocaleString("zh-CN")}
               </p>
             </div>
           }
-          description="五个维度各自取自不同的学习记录：出勤看考勤、掌握度看评分记录、活跃度看近期事件、反思是学生自述、编程看判题结果。它们不会相互覆盖。"
+          description={
+            radar
+              ? undefined
+              : "五个维度各自取自不同的学习记录：出勤看考勤、掌握度看评分记录、活跃度看近期事件、反思是学生自述、编程看判题结果。它们不会相互覆盖。"
+          }
           level="page"
           title={studentView ? "我的画像" : "学习者画像"}
         />
-        <p className="text-ink-body mt-3 max-w-[70ch] text-sm leading-6">
-          {profile.summary}
-        </p>
-        {/*
-          分组渲染而不是五张平铺：客观三项可以直接比，行为与自述两项只能辅助理解。
-          原来 5 张卡放在 3 列网格里，第二行空一格，也没有语义提示。
-        */}
+        {radar ? (
+          <ProfileRadar
+            metrics={radar}
+            dimensions={{
+              objectiveMastery: dimensions.objectiveMastery,
+              attendance: dimensions.attendance,
+              programming: dimensions.programming,
+            }}
+          />
+        ) : (
+          <p className="text-ink-body mt-3 max-w-[70ch] text-sm leading-6">
+            {profile.summary}
+          </p>
+        )}
         <div className="mt-4 space-y-4">
-          {DIMENSION_GROUPS.map((group) => (
+          {DIMENSION_GROUPS.slice(radar ? 1 : 0).map((group) => (
             <div key={group.title}>
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
                 <h3 className="text-ink text-[13px] font-semibold">

@@ -399,9 +399,83 @@ export async function listTeacherQuestionCourseOptions(
   }));
 }
 
+async function objectiveOverview(
+  teacherId: string,
+  where: Prisma.QuestionWhereInput,
+) {
+  const courses = await prisma.course.findMany({
+    where: {
+      teacherId,
+      status: { not: "ARCHIVED" },
+      currentPublishedSyllabusStructureId: { not: null },
+    },
+    select: {
+      id: true,
+      name: true,
+      courseNo: true,
+      term: true,
+      questionCategoryId: true,
+      currentPublishedSyllabusStructureId: true,
+      currentPublishedSyllabusStructure: { select: { structureJson: true } },
+    },
+    orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
+  });
+  const active = courses.flatMap((course) => {
+    const parsed = storedPublishableSyllabusStructureSchema.safeParse(
+      course.currentPublishedSyllabusStructure?.structureJson,
+    );
+    if (
+      !parsed.success ||
+      !course.currentPublishedSyllabusStructureId ||
+      !parsed.data.objectives.length
+    )
+      return [];
+    return [
+      {
+        id: course.id,
+        label: [course.name, course.courseNo, course.term]
+          .filter(Boolean)
+          .join(" · "),
+        categoryId: course.questionCategoryId,
+        structureId: course.currentPublishedSyllabusStructureId,
+        objectives: parsed.data.objectives,
+      },
+    ];
+  });
+  if (!active.length) return [];
+  const counts = await prisma.questionCourseObjective.groupBy({
+    by: ["courseId", "objectiveCode"],
+    where: {
+      question: where,
+      OR: active.map((c) => ({
+        courseId: c.id,
+        syllabusStructureId: c.structureId,
+        question: { questionCategoryId: c.categoryId },
+      })),
+    },
+    _count: { _all: true },
+  });
+  const totals = new Map(
+    counts.map((row) => [
+      row.courseId + "/" + row.objectiveCode,
+      row._count._all,
+    ]),
+  );
+  return active.map((c) => ({
+    id: c.id,
+    label: c.label,
+    objectives: c.objectives.map(({ code, title }) => ({
+      code,
+      title,
+      count: totals.get(c.id + "/" + code) ?? 0,
+    })),
+  }));
+}
+
 export async function listTeacherQuestions(
   teacherId: string,
   query: QuestionListQuery,
+  includeObjectiveCounts = false,
 ): Promise<QuestionListResult> {
   let courseGraphConceptIds: string[] | undefined;
   let courseIds: string[] = [];
@@ -497,6 +571,16 @@ export async function listTeacherQuestions(
   const whereWithoutType: Prisma.QuestionWhereInput = {
     ...teacherQuestionAccessWhere(teacherId),
     deletedAt: null,
+    ...(query.origin
+      ? {
+          origin:
+            query.origin === "AI"
+              ? {
+                  in: [QuestionOrigin.AI_GENERATED, QuestionOrigin.AI_ASSISTED],
+                }
+              : QuestionOrigin.MANUAL,
+        }
+      : {}),
     status: query.status
       ? query.status
       : { in: [QuestionStatus.ACTIVE, QuestionStatus.DRAFT] },
@@ -549,27 +633,33 @@ export async function listTeacherQuestions(
     ...whereWithoutType,
     ...(query.type ? { type: query.type } : {}),
   };
-  const [total, groupedTypes, groupedOrigins, initialRecords] =
-    await Promise.all([
-      prisma.question.count({ where }),
-      prisma.question.groupBy({
-        by: ["type"],
-        where: whereWithoutType,
-        _count: { _all: true },
-      }),
-      prisma.question.groupBy({
-        by: ["origin"],
-        where,
-        _count: { _all: true },
-      }),
-      prisma.question.findMany({
-        where,
-        include: questionInclude,
-        orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
-        skip: (query.page - 1) * query.pageSize,
-        take: query.pageSize,
-      }),
-    ]);
+  const [
+    total,
+    groupedTypes,
+    groupedOrigins,
+    objectiveCourses,
+    initialRecords,
+  ] = await Promise.all([
+    prisma.question.count({ where }),
+    prisma.question.groupBy({
+      by: ["type"],
+      where: whereWithoutType,
+      _count: { _all: true },
+    }),
+    prisma.question.groupBy({
+      by: ["origin"],
+      where,
+      _count: { _all: true },
+    }),
+    includeObjectiveCounts ? objectiveOverview(teacherId, where) : [],
+    prisma.question.findMany({
+      where,
+      include: questionInclude,
+      orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+      skip: (query.page - 1) * query.pageSize,
+      take: query.pageSize,
+    }),
+  ]);
   const typeCounts: Partial<Record<QuestionType, number>> = {};
   for (const row of groupedTypes) {
     typeCounts[row.type] = row._count._all;
@@ -706,6 +796,7 @@ export async function listTeacherQuestions(
   return {
     typeCounts,
     originCounts,
+    ...(includeObjectiveCounts ? { objectiveCourses } : {}),
     items: records.map((question) => ({
       ...listItemFromRecord(teacherId, question),
       ...(query.courseId && syllabusStructureId

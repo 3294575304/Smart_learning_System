@@ -18,14 +18,11 @@ import { AnimatedNumber } from "@/components/ui/animated-number";
 import Link from "next/link";
 import {
   ArrowRight,
-  BookOpenCheck,
-  CalendarClock,
   CheckCircle2,
   ClipboardList,
   Plus,
   SearchX,
   Upload,
-  Users,
 } from "lucide-react";
 import { CancelExamButton } from "@/components/exams/cancel-button";
 import {
@@ -61,16 +58,6 @@ const EXAM_STATUS_TONES: Record<
   IN_PROGRESS: "success",
   ENDED: "neutral",
   CANCELLED: "danger",
-};
-
-const EXAM_STATUS_ACCENTS: Record<
-  "UPCOMING" | "IN_PROGRESS" | "ENDED" | "CANCELLED",
-  string
-> = {
-  UPCOMING: "bg-sky-600/80",
-  IN_PROGRESS: "bg-emerald-500/80",
-  ENDED: "bg-slate-300",
-  CANCELLED: "bg-rose-500/80",
 };
 
 export function ExamListBrowser({
@@ -115,6 +102,8 @@ export function ExamListBrowser({
       Object.fromEntries(url.searchParams),
     );
     if (!parsed.success) return;
+    // Keep an unfiltered list distinct from the workbench after reset or pagination.
+    if (!url.searchParams.size) url.searchParams.set("page", "1");
     setScope(parsed.data);
     setPageValue(url.searchParams.get("page") ?? "");
     setNow(Date.now());

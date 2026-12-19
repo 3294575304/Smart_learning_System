@@ -1,6 +1,9 @@
 import { Role } from "@prisma/client";
 
-import { parseConfirmedPlatformRequest } from "@/services/quality-reports/schemas";
+import {
+  historyReportIdSchema,
+  parseConfirmedPlatformRequest,
+} from "@/services/quality-reports/schemas";
 import { apiError, apiSuccess } from "@/lib/api-response";
 import { qualityReportApiError } from "@/lib/quality-report-api";
 import { auditRequestContext } from "@/services/audit/request-context";
@@ -11,6 +14,7 @@ import {
   courseIdSchema,
 } from "@/services/courses/schemas";
 import {
+  previewTeacherHistory,
   getTeacherQualityReports,
   queuePlatformQualityReport,
   queueUploadedQualityReport,
@@ -23,6 +27,16 @@ export async function GET(_request: Request, context: Context) {
   if (!courseId.success) return apiError("课程 ID 格式无效", 400);
   try {
     const teacher = await requireAuthenticatedUser([Role.TEACHER]);
+    const prior = new URL(_request.url).searchParams.get("historyReportId");
+    if (prior !== null) {
+      const parsed = historyReportIdSchema.safeParse(prior);
+      if (!parsed.success) return apiError("历史报告编号无效", 400);
+      return apiSuccess(
+        await previewTeacherHistory(teacher.id, courseId.data, parsed.data),
+        200,
+        { "Cache-Control": "private, no-store" },
+      );
+    }
     const query = courseClassroomQuerySchema.safeParse({
       classroomId:
         new URL(_request.url).searchParams.get("classroomId") ?? undefined,

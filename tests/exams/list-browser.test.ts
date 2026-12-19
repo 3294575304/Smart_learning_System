@@ -1,3 +1,4 @@
+import { ExamOverview } from "@/components/exams/exam-overview";
 import assert from "node:assert/strict";
 import test from "node:test";
 import React from "react";
@@ -71,8 +72,8 @@ test("exam keyword filtering finds the last page item and retains context in det
 });
 test("class filtering renders only that class in multi-class exam cards", () => {
   const html = render({ classroomId: "class-b" });
-  assert.match(html, />B班</u);
-  assert.doesNotMatch(html, /A班、B班/u);
+  assert.match(html, />课程A · B班</u);
+  assert.doesNotMatch(html, /A班/u);
   assert.match(html, /\/teacher\/exams\/new\?classroomId=class-b/u);
 });
 
@@ -106,4 +107,29 @@ test("empty exam lists retain course and classroom filtering when courses exist"
   assert.match(html, /暂无考试场次/u);
   assert.match(html, /课程A/u);
   assert.match(html, /A班/u);
+});
+
+test("考试工作台使用完整线框图标，列表独立保留筛选和考务入口", () => {
+  const home = renderToStaticMarkup(
+    React.createElement(ExamOverview, { exams, now, drafts: 2 }),
+  );
+  for (const type of ["REGULAR", "MIDTERM", "FINAL"])
+    assert.ok(home.includes("type=" + type));
+  assert.equal(
+    home.match(
+      /<svg[^>]+fill="none"[^>]+class="lucide lucide-(timer|calendar-days|graduation-cap)"/g,
+    )?.length,
+    3,
+  );
+  assert.ok(home.includes("status=ENDED"));
+  assert.ok(home.includes("/teacher/exams?page=1"));
+  assert.ok(home.includes("100.0%"));
+  assert.doesNotMatch(home, /场次标题/);
+  assert.match(render(), /考务与成绩/);
+  assert.doesNotMatch(
+    renderToStaticMarkup(
+      React.createElement(ExamOverview, { exams: [], now, drafts: 0 }),
+    ),
+    /NaN|Infinity/,
+  );
 });

@@ -76,6 +76,9 @@ export async function TeacherStudentAssignmentsView({
       <PageHeader
         actions={
           <>
+            <TeacherBackLink href="/teacher/assignments">
+              返回作业工作台
+            </TeacherBackLink>
             {analyticsBackHref && (
               <TeacherBackLink href={analyticsBackHref}>
                 返回学情分析

@@ -1,6 +1,7 @@
+import { manualSurveySchema, manualSurveySnapshot } from "./manual-survey";
 import { reviewStats } from "./review-stats";
 import { weightedTotal } from "./grade-summary";
-import { reportSurveyMappingSchema } from "./schemas";
+import { historySelectionSchema, reportSurveyMappingSchema } from "./schemas";
 import "server-only";
 
 import { createHash } from "node:crypto";
@@ -22,7 +23,7 @@ import {
 } from "./constants";
 import { calculateUploadedOutcomeAttainment } from "./outcome-calculation";
 import { calculateQualityReportStatistics } from "./calculation";
-import { queueReport, type ReportUploadFile } from "./service";
+import { freezeHistory, queueReport, type ReportUploadFile } from "./service";
 import { resolveReportTemplate } from "./template-service";
 import { qualityReportSourceSnapshotSchema } from "./schemas";
 import { templateSelectionShape } from "./template-schema";
@@ -42,6 +43,7 @@ const component = z
   .strict();
 export const standaloneInputSchema = z
   .object({
+    historySelection: historySelectionSchema.optional(),
     courseName: z
       .string()
       .trim()
@@ -109,6 +111,7 @@ export const standaloneInputSchema = z
       )
       .min(1)
       .max(30),
+    manualSurvey: manualSurveySchema.optional(),
     survey: z
       .object({
         responseCount: z.number().int().nonnegative(),
@@ -172,6 +175,8 @@ export const standaloneInputSchema = z
           message: `成绩项目 ${code} 对各目标的分配比例必须合计 100%。`,
         });
     }
+    if (value.manualSurvey && value.survey)
+      ctx.addIssue({ code: "custom", message: "手填达成度和上传问卷只能选择一种。" });
     if (value.survey && value.survey.responseCount > value.survey.eligibleCount)
       ctx.addIssue({
         code: "custom",
@@ -550,10 +555,11 @@ export async function prepareStandaloneQualityReport(
       totalScore,
     };
   });
-  const reportSurvey =
-    survey && input.survey
-      ? parseStandaloneSurvey(workbook(survey), input.survey, input.outcomes)
-      : null;
+  const reportSurvey = input.manualSurvey
+    ? manualSurveySnapshot(input.manualSurvey, input.outcomes)
+    : survey && input.survey
+        ? parseStandaloneSurvey(workbook(survey), input.survey, input.outcomes)
+        : null;
   const components = input.grade.components.map(
     ({ code: itemCode, name, weight }) => ({ code: itemCode, name, weight }),
   );
@@ -800,6 +806,7 @@ export async function previewStandaloneQualityReport(
       code: item.code,
       title: item.title,
       attainmentIndex: item.attainmentIndex,
+      surveyNormalized: item.surveyNormalized,
       threshold: item.threshold,
       participantCount: item.participantCount,
     })),
@@ -832,7 +839,9 @@ export async function queueStandaloneQualityReport(
     gradeFile,
     surveyFile,
   );
-  return queueReport(teacherId, null, source, context, upload, 0, regenerate);
+  const history = standaloneInputSchema.parse(input).historySelection;
+  const frozen = await freezeHistory(teacherId, source, history, true);
+  return queueReport(teacherId, null, frozen, context, upload, 0, regenerate);
 }
 
 export async function listStandaloneQualityReports(teacherId: string) {
@@ -866,6 +875,7 @@ export async function listStandaloneQualityReports(teacherId: string) {
     return {
       ...report,
       reviewStats: reviewStats(statisticsSnapshotJson),
+      historyTerm: source.success ? source.data.course.term : "",
       classroom: null,
       courseName: source.success ? source.data.course.name : "独立报告",
       templateName: source.success

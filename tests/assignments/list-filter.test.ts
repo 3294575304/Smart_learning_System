@@ -1,3 +1,6 @@
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { AssignmentOverview } from "@/components/assignments/assignment-overview";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { assignmentListQuerySchema } from "@/services/assignments/schemas";
@@ -100,4 +103,23 @@ test("local filter URL preserves filter values and pagination after a reload", (
     assignmentListQuerySchema.parse(Object.fromEntries(url.searchParams)),
     query,
   );
+});
+
+test("作业工作台从完整目录进入原列表，待批改与时间状态独立统计", () => {
+  Object.assign(globalThis, { React });
+  const query = assignmentListQuerySchema.parse({});
+  const render = (rows: AssignmentFilterItem[]) =>
+    renderToStaticMarkup(
+      React.createElement(AssignmentOverview, { items: rows, query }),
+    );
+  const html = render(items);
+  for (const key of ["COURSE_ASSIGNMENT", "COURSE_EXPERIMENT", "PRACTICE"])
+    assert.ok(html.includes("category=" + key));
+  assert.ok(html.includes("96.2%"));
+  assert.ok(html.includes("pendingOnly=1"));
+  assert.ok(html.includes("status=EXPIRED"));
+  assert.ok(html.includes("section=HISTORY"));
+  assert.ok(html.includes("view=STUDENTS"));
+  assert.ok(html.includes("待批改 1 份"));
+  assert.doesNotMatch(render([]), /NaN|Infinity/);
 });
