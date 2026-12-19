@@ -332,10 +332,7 @@ export function CourseWorkspaceNavigation({
     }
     if (group.title === "教学管理" && path === "analytics") {
       return withTeacherReturnOrigin(
-        withClassroomQuery(
-          `/teacher/results?courseId=${encodeURIComponent(courseId)}`,
-          activeClassroom?.id ?? "",
-        ),
+        `/teacher/results?courseId=${encodeURIComponent(courseId)}`,
         returnOrigin,
       );
     }

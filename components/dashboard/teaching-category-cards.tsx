@@ -1,6 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { ArrowRight, Plus } from "lucide-react";
+import { AnimatedNumber } from "@/components/ui/animated-number";
 import { PageHeader } from "./page-header";
 const themes = [
   {
@@ -48,7 +49,8 @@ export function TeachingCategoryCards({
   let offset = 0;
   const segments = statuses.map((s, i) => {
     const start = offset;
-    offset += percent(s.count);
+    const share = percent(s.count);
+    offset += share;
     const color = [
       "#0369a1",
       "#94a3b8",
@@ -58,7 +60,7 @@ export function TeachingCategoryCards({
       "#db2777",
       "#475569",
     ][i];
-    return { ...s, color, stop: color + " " + start + "% " + offset + "%" };
+    return { ...s, color, start, share, stop: color + " " + start + "% " + offset + "%" };
   });
   return (
     <section className="@container space-y-4">
@@ -77,7 +79,7 @@ export function TeachingCategoryCards({
             <div className="mt-1 flex flex-wrap items-center gap-3 text-xs font-semibold">
               <span className="text-slate-500">
                 <strong className="mr-1.5 text-3xl tracking-tight text-slate-950 tabular-nums">
-                  {total}
+                  <AnimatedNumber value={total} />
                 </strong>
                 {unit}
               </span>
@@ -88,7 +90,7 @@ export function TeachingCategoryCards({
                 href={focus.href}
                 className="rounded-full bg-amber-50 px-2.5 py-1 text-amber-800 hover:underline"
               >
-                {focus.label} {focus.count} {unit}
+                {focus.label} <AnimatedNumber value={focus.count} /> {unit}
               </Link>
             </div>
           </div>
@@ -109,10 +111,14 @@ export function TeachingCategoryCards({
           <span className="text-slate-500">选择分类查看列表</span>
         </div>
         <div className="grid gap-4 @3xl:grid-cols-3">
-          {cards.map((c) => (
+          {cards.map((c, idx) => (
             <Link
               key={c.label}
+              data-chart-motion="true"
               href={c.href}
+              style={{
+                animation: `slFadeSlide 420ms cubic-bezier(0.22, 1, 0.36, 1) ${idx * 60}ms both`,
+              }}
               className={`group relative isolate overflow-hidden rounded-2xl border bg-linear-to-br from-white p-5 transition hover:border-current hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 @5xl:px-6 ${c.style}`}
             >
               <svg
@@ -146,16 +152,22 @@ export function TeachingCategoryCards({
               <h3 className="text-lg font-semibold">{c.label}</h3>
               <div className="mt-3 mb-5 text-xs text-slate-500">
                 <strong className="mr-2 text-4xl font-semibold text-slate-950 tabular-nums">
-                  {c.count}
+                  <AnimatedNumber value={c.count} />
                 </strong>
                 {exam ? "场" : "份"}
               </div>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-current/15 pt-3 text-xs">
                 <span className="text-slate-600">
-                  进行中 <b>{c.active}</b>
+                  进行中{" "}
+                  <b>
+                    <AnimatedNumber value={c.active} />
+                  </b>
                 </span>
                 <span className="text-slate-600">
-                  {exam ? "未开始" : "待批改"} <b>{c.secondary}</b>
+                  {exam ? "未开始" : "待批改"}{" "}
+                  <b>
+                    <AnimatedNumber value={c.secondary} />
+                  </b>
                 </span>
                 <span className="ml-auto flex items-center gap-1 font-semibold">
                   <span className="hidden @5xl:inline">进入</span>
@@ -180,19 +192,43 @@ export function TeachingCategoryCards({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-5">
-            <div
-              aria-hidden="true"
-              className="grid size-36 place-items-center rounded-full"
-              style={{
-                background: total
-                  ? "conic-gradient(" +
-                    segments.map((s) => s.stop).join(",") +
-                    ")"
-                  : "#e2e8f0",
-              }}
-            >
-              <div className="grid size-27 place-content-center rounded-full bg-white text-center">
-                <strong className="text-3xl">{total}</strong>
+            <div className="relative size-36 shrink-0" aria-hidden="true">
+              <svg className="size-full" viewBox="0 0 140 140">
+                <circle
+                  cx="70"
+                  cy="70"
+                  fill="none"
+                  r="52"
+                  stroke="#e2e8f0"
+                  strokeWidth="16"
+                />
+                {total > 0
+                  ? segments.map((s, idx) =>
+                      s.share > 0 ? (
+                        <circle
+                          key={s.label}
+                          cx="70"
+                          cy="70"
+                          data-chart-motion="true"
+                          fill="none"
+                          pathLength="100"
+                          r="52"
+                          stroke={s.color}
+                          strokeDasharray={`${s.share} 100`}
+                          strokeWidth="16"
+                          style={{
+                            animation: `chartRingDraw 750ms cubic-bezier(0.22, 1, 0.36, 1) ${idx * 80}ms both`,
+                          }}
+                          transform={`rotate(${s.start * 3.6 - 90} 70 70)`}
+                        />
+                      ) : null,
+                    )
+                  : null}
+              </svg>
+              <div className="pointer-events-none absolute inset-0 grid place-content-center text-center">
+                <strong className="text-3xl text-slate-950 tabular-nums">
+                  <AnimatedNumber value={total} />
+                </strong>
                 <span className="text-xs text-slate-500">{kind}总数</span>
               </div>
             </div>
@@ -208,8 +244,8 @@ export function TeachingCategoryCards({
                     style={{ background: s.color }}
                   />
                   {s.label}
-                  <b className="ml-auto">
-                    {s.count} {unit}
+                  <b className="ml-auto tabular-nums">
+                    <AnimatedNumber value={s.count} /> {unit}
                   </b>
                 </Link>
               ))}
@@ -217,10 +253,10 @@ export function TeachingCategoryCards({
           </div>
           <Link
             href={focus.href}
-            className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-linear-to-br from-violet-700 to-indigo-700 p-4 text-sm font-semibold text-white! hover:brightness-110"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-linear-to-br from-brand-strong to-brand p-4 text-sm font-semibold text-white! hover:brightness-110"
           >
             {exam ? "核对即将开考的场次" : "集中处理待批改作业"}
-            <span className="flex items-center gap-2 rounded-lg bg-white px-3 py-2 text-violet-800">
+            <span className="flex items-center gap-2 rounded-lg bg-white px-3 py-2 text-brand-strong">
               {exam ? "查看安排" : "去批改"}
               <ArrowRight className="size-4" />
             </span>
@@ -233,7 +269,7 @@ export function TeachingCategoryCards({
               查看各类型的数量及占比
             </p>
           </div>
-          {cards.map((c) => (
+          {cards.map((c, idx) => (
             <Link
               key={c.label}
               href={c.href}
@@ -242,13 +278,24 @@ export function TeachingCategoryCards({
               <div className="flex justify-between">
                 <b>{c.label}</b>
                 <span className="text-xs text-slate-600 tabular-nums">
-                  {c.count} {unit}　{percent(c.count).toFixed(1)}%
+                  <AnimatedNumber value={c.count} /> {unit}　
+                  <AnimatedNumber
+                    decimals={1}
+                    suffix="%"
+                    value={percent(c.count)}
+                  />
                 </span>
               </div>
-              <div className="h-2.5 rounded-full bg-slate-100">
+              <div className="h-2.5 overflow-hidden rounded-full bg-slate-100">
                 <div
+                  data-chart-motion="true"
                   className="h-full rounded-full"
-                  style={{ width: percent(c.count) + "%", background: c.color }}
+                  style={{
+                    width: percent(c.count) + "%",
+                    background: c.color,
+                    transformOrigin: "left",
+                    animation: `chartGrowX 650ms cubic-bezier(0.22, 1, 0.36, 1) ${idx * 60}ms both`,
+                  }}
                 />
               </div>
             </Link>

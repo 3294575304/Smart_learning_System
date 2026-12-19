@@ -709,6 +709,26 @@ export class OpenAICompatibleProvider implements AIProvider {
     ).content;
   }
 
+  async diagnoseCourse(
+    input: string,
+    options: AIProviderOptions,
+  ): Promise<unknown> {
+    return (
+      await this.completeJson(
+        [
+          {
+            role: "system",
+            content:
+              "你是课程教学顾问。仅依据全课程汇总数据，index 是达成指数，target 是达标线，unmet 是未达标人数，weak 是掌握率低于75%的知识点数量，recent 是最近过程任务指数。统一诊断课程风险并给出持续改进方案，优先关注未达标或回落的目标。previous 是同口径上届指数，缺失时只分析本届并设计首次复测，不提历届变化。有上届数据时区分达标情况与变化方向，不推断改进因果。返回 JSON {finding,action,check}，分别为主要风险、具体课堂练习、下一次验证方法，每项中文一句不超过60字。用给定序号称呼目标，不推断个人或原因，不编造数值。",
+          },
+          { role: "user", content: input },
+        ],
+        options.signal,
+        650,
+        "course_diagnosis_v3",
+      )
+    ).content;
+  }
   async inferReportFigureTypes(
     input: ReportFigureTypesInput,
     options: AIProviderOptions,

@@ -37,12 +37,14 @@ const exams: ExamListItem[] = Array.from({ length: 16 }, (_, index) => ({
 function render(
   scope: { keyword?: string; classroomId?: string } = {},
   page = "",
+  initialOverview = false,
 ) {
   return renderToStaticMarkup(
     React.createElement(
       AppRouterContext.Provider,
       { value: router },
       React.createElement(ExamListBrowser, {
+        initialOverview,
         initialScope: scope,
         initialPage: page,
         initialNow: now,
@@ -132,4 +134,12 @@ test("考试工作台使用完整线框图标，列表独立保留筛选和考�
     ),
     /NaN|Infinity/,
   );
+});
+
+test("考试工作台和场次列表复用目录，期末考试可返回工作台", () => {
+  const overview = render({}, "", true);
+  assert.match(overview, /href="\/teacher\/exams\?type=FINAL"/u);
+  assert.doesNotMatch(overview, /返回考试工作台/u);
+  assert.match(overview, /from-brand-strong to-brand/u);
+  assert.match(render(), /返回考试工作台/u);
 });

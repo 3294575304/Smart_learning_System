@@ -78,7 +78,8 @@ export async function getTeacherCourseAnalytics(
       currentPublishedAssessmentSchemeId: true,
       classrooms: {
         where: {
-          status: "ACTIVE",
+          teacherId,
+          ...(section === "ALL" ? {} : { status: "ACTIVE" as const }),
           ...(classroomId ? { id: classroomId } : {}),
         },
         orderBy: [{ name: "asc" }, { id: "asc" }],

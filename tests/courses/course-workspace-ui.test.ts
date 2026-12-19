@@ -193,16 +193,33 @@ test("方案 H3 + A：多班默认「全部班级」汇总视图 + 右侧课堂�
   assert.match(html, /进入班级详情/u);
   assert.doesNotMatch(html, /本班教学进度/u);
   assert.doesNotMatch(html, /min-h-\[156px\]/u);
-  assert.match(html, /sm:col-span-2/u);
+  assert.match(html, /sm:grid-cols-2/u);
   assert.match(html, /aria-label="课堂活动"/u);
   assert.doesNotMatch(html, /aria-label="课堂活动目标班级"/u);
   const links = [...html.matchAll(/href="([^"]+)"/g)].map(
     (match) => new URL(match[1].replaceAll("&amp;", "&"), "http://localhost"),
   );
-  // 12 个班级级日常入口 + 3 个课程级题库入口 + 1 个班级管理入口 + 2 个班级速览快捷入口（导入名单、班级详情）
+  // 11 个班级入口 + 全课程学情分析 + 3 个课程级题库入口 + 1 个班级管理入口 + 2 个班级速览快捷入口（导入名单、班级详情）
   assert.equal(links.length, 18);
+  const analyticsLink = links.find(url=>url.pathname==="/teacher/results");
+  assert.ok(analyticsLink);
+  assert.equal(analyticsLink.searchParams.get("classroomId"), null);
+  const selectedHtml = renderToStaticMarkup(
+    React.createElement(CourseWorkspaceNavigation, {
+      courseId: "ccourse0000000001",
+      initialClassroomId: "cclass0000000002",
+      classrooms: twoClassrooms.map(item => item.id === "class-b" ? {...item, id:"cclass0000000002"} : item),
+    }),
+  );
+  const selectedLink = [...selectedHtml.matchAll(/href="([^"]+)"/g)]
+    .map(match => new URL(match[1].replaceAll("&amp;", "&"), "http://localhost"))
+    .find(url => url.pathname === "/teacher/results");
+  assert.ok(selectedLink);
+  assert.equal(selectedLink.searchParams.get("classroomId"), null);
+  assert.equal(selectedLink.searchParams.get("fromClassroomId"), "cclass0000000002");
   const classroomScopedLinks = links.filter(
     (url) =>
+      url.pathname !== "/teacher/results" &&
       url.pathname !== "/teacher/courses/course-a/classrooms" &&
       url.pathname !== "/teacher/courses/course-a/question-mapping" &&
       url.pathname !== "/teacher/questions" &&
@@ -210,7 +227,7 @@ test("方案 H3 + A：多班默认「全部班级」汇总视图 + 右侧课堂�
       url.pathname !== "/teacher/courses/course-a/students/import" &&
       url.pathname !== "/teacher/classrooms/class-b",
   );
-  assert.equal(classroomScopedLinks.length, 12);
+  assert.equal(classroomScopedLinks.length, 11);
   assert.ok(
     classroomScopedLinks.every(
       (url) => url.searchParams.get("classroomId") === "class-b",

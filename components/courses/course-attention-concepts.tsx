@@ -73,14 +73,10 @@ export function CourseAttentionConcepts({
               <ConceptRow key={concept.conceptId} concept={concept} />
             ))}
           </ol>
-          <p className="mt-3 text-xs leading-5 text-slate-500">
-            按当前课程及班级的稳定学习证据汇总，证据不足的知识点暂不列入。
-          </p>
         </>
       ) : (
         <div className="mt-4 rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-5 text-sm leading-6 text-slate-600">
-          暂无可展示的需关注知识点。达到稳定证据门槛后，平均掌握度低于 60%
-          的知识点会显示在这里。
+          暂无掌握度低于 60% 且证据充分的知识点。
         </div>
       )}
     </section>

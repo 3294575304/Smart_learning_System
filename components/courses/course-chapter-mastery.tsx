@@ -49,8 +49,7 @@ function ChapterRow({
         <p className="font-medium text-slate-900">{chapter.name}</p>
         <p className="mt-0.5 text-xs leading-5 text-slate-500">
           {chapter.code ? `${chapter.code} · ` : ""}
-          {chapter.assessedStudentCount}/{studentCount} 名学生可评估 · 稳定覆盖{" "}
-          {chapter.stableEntryCount}/{chapter.totalEntryCount} 项
+          已评估 {chapter.assessedStudentCount}/{studentCount} 人
         </p>
       </div>
       <div
@@ -87,7 +86,7 @@ export function CourseChapterMastery({
     return (
       <div className="mt-5 flex gap-3 rounded-xl border border-amber-100 bg-amber-50 p-4 text-sm leading-6 text-amber-900">
         <TriangleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
-        当前课程暂无可汇总的正式章节。发布包含章节归属的正式知识图谱后，可在此查看章节掌握度。
+        发布课程知识图谱后可查看章节掌握度。
       </div>
     );
 
@@ -131,8 +130,7 @@ export function CourseChapterMastery({
         ))}
       </ol>
       <p className="mt-3 text-xs leading-5 text-slate-500">
-        低掌握度章节优先显示，可在列表内滚动查看全部章节。先计算每名学生的章节知识点均值，再汇总班级均值；仅采用稳定证据，未评估不计零分。覆盖项按“学生
-        × 章节知识点”计数。
+        按掌握度从低到高排列，未评估不计零分。
       </p>
     </div>
   );

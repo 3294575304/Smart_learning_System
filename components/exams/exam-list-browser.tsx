@@ -9,6 +9,7 @@ import {
   type ExamDraftListItem,
 } from "@/services/exams/list-filter";
 import { EmptyState } from "@/components/dashboard/empty-state";
+import { TeacherAiPromoToast } from "@/components/dashboard/teacher-ai-promo-toast";
 import { PageIndex } from "@/components/dashboard/page-index";
 import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
 import { ExamTypeBadge } from "@/components/exams/exam-type-badge";
@@ -32,7 +33,10 @@ import {
 } from "@/services/exams/schemas";
 import { ExamListFilters } from "@/components/exams/exam-list-filters";
 
+import { ExamOverview } from "./exam-overview";
+
 interface Props {
+  initialOverview?: boolean;
   initialScope: TeacherExamListScope;
   initialPage: string;
   allExams: ExamListItem[];
@@ -61,6 +65,7 @@ const EXAM_STATUS_TONES: Record<
 };
 
 export function ExamListBrowser({
+  initialOverview = false,
   initialScope,
   initialPage,
   allExams,
@@ -71,14 +76,18 @@ export function ExamListBrowser({
   returnLink,
   createdTitle,
 }: Props) {
+  const [entryContext, setEntryContext] = useState(true);
+  const [overview, setOverview] = useState(initialOverview);
   const [scope, setScope] = useState(initialScope);
   const [pageValue, setPageValue] = useState(initialPage);
   const [now, setNow] = useState(initialNow);
   useEffect(() => {
+    setEntryContext(true);
+    setOverview(initialOverview);
     setScope(initialScope);
     setPageValue(initialPage);
     setNow(initialNow);
-  }, [initialScope, initialPage, initialNow]);
+  }, [initialOverview, initialScope, initialPage, initialNow]);
 
   useEffect(() => {
     function restore() {
@@ -87,6 +96,8 @@ export function ExamListBrowser({
         Object.fromEntries(params),
       );
       if (parsed.success) {
+        setEntryContext(params.has("from") || params.has("created"));
+        setOverview(!params.size);
         setScope(parsed.data);
         setPageValue(params.get("page") ?? "");
         setNow(Date.now());
@@ -110,6 +121,47 @@ export function ExamListBrowser({
     window.history.replaceState(null, "", url.pathname + url.search);
   }
 
+  // Both views use the same authorized catalog. Preserve native modified clicks.
+  function switchView(event: React.MouseEvent<HTMLElement>) {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    )
+      return;
+    const link = (event.target as Element).closest("a");
+    if (!link) return;
+    const url = new URL(link.href);
+    if (
+      url.origin !== location.origin ||
+      url.pathname !== "/teacher/exams" ||
+      url.hash
+    )
+      return;
+    const parsed = teacherExamListSchema.safeParse(
+      Object.fromEntries(url.searchParams),
+    );
+    if (!parsed.success) return;
+    event.preventDefault();
+    window.history.pushState(null, "", url.pathname + url.search);
+    setEntryContext(false);
+    setOverview(!url.search);
+    setScope(parsed.data);
+    setPageValue(url.searchParams.get("page") ?? "");
+    setNow(Date.now());
+    window.scrollTo(0, 0);
+  }
+
+  if (overview)
+    return (
+      <div onClickCapture={switchView}>
+        <ExamOverview exams={allExams} drafts={allDrafts.length} now={now} />
+      </div>
+    );
+
   const exams = filterExamItems(allExams, scope, now);
   const drafts = filterExamDrafts(allDrafts, scope);
   const fromCourse = courses.find((course) => course.id === scope.fromCourseId);
@@ -131,7 +183,9 @@ export function ExamListBrowser({
     scope.classroomId &&
     !classrooms.some((classroom) => classroom.id === scope.classroomId),
   );
-  const returnOriginParams = new URLSearchParams(returnOriginQuery);
+  const returnOriginParams = new URLSearchParams(
+    entryContext ? returnOriginQuery : "",
+  );
   const resetHref = returnOriginParams.size
     ? `/teacher/exams?${returnOriginParams.toString()}`
     : "/teacher/exams";
@@ -200,11 +254,15 @@ export function ExamListBrowser({
           url.hash
         )
           return;
+        if (anchor.closest("[data-exam-overview]")) return switchView(event);
         event.preventDefault();
         navigate(url.pathname + url.search);
       }}
     >
-      {createdTitle ? (
+      <div data-exam-overview>
+        <TeacherBackLink href="/teacher/exams">返回考试工作台</TeacherBackLink>
+      </div>
+      {entryContext && createdTitle ? (
         <div
           role="status"
           className="flex min-w-0 flex-wrap items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"
@@ -236,7 +294,7 @@ export function ExamListBrowser({
             <Plus aria-hidden="true" className="size-4" />
             新建考试
           </Link>
-          {returnLink ? (
+          {entryContext && returnLink ? (
             returnLink
           ) : fromCourse ? (
             <TeacherBackLink href={`/teacher/courses/${fromCourse.id}`}>
@@ -259,7 +317,7 @@ export function ExamListBrowser({
           archivedCourseSelected={archivedCourseSelected}
           archivedClassroomSelected={archivedClassroomSelected}
           onNavigate={navigate}
-          returnOrigin={returnOriginQuery}
+          returnOrigin={entryContext ? returnOriginQuery : ""}
         />
       ) : null}
       {drafts.length > 0 && (
@@ -271,7 +329,7 @@ export function ExamListBrowser({
             <h2 className="font-semibold">试卷草稿</h2>
             <Link
               prefetch={false}
-              href="/teacher/exams/import"
+              href="/teacher/exams/drafts"
               className="rounded text-sm font-medium text-sky-800 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
             >
               查看全部草稿
@@ -347,7 +405,7 @@ export function ExamListBrowser({
               {exams.length ? (
                 <>
                   <ul className="space-y-3">
-                    {pagedExams.map((exam) => {
+                    {pagedExams.map((exam, idx) => {
                       const state = examListStatus(exam, now);
                       const examHref = `/teacher/exams/${exam.id}${listQuery.size ? `?${listQuery}` : ""}`;
                       const classroomNames =
@@ -369,8 +427,12 @@ export function ExamListBrowser({
                       return (
                         <ClickableCard
                           as="li"
+                          data-chart-motion="true"
                           href={examHref}
                           key={exam.id}
+                          style={{
+                            animation: `slFadeSlide 420ms cubic-bezier(0.22, 1, 0.36, 1) ${Math.min(idx, 8) * 45}ms both`,
+                          }}
                           className="bg-card relative flex flex-col gap-3.5 rounded-[14px] border border-slate-200/90 px-5 py-4 transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-[0_10px_24px_-14px_rgb(15_23_42/0.12)]"
                         >
                           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -556,7 +618,14 @@ export function ExamListBrowser({
             </section>
 
             <aside aria-label="考务状态一览" className="tt-split-b-side">
-              <div className="tt-side-card">
+              <div
+                className="tt-side-card"
+                data-chart-motion="true"
+                style={{
+                  animation:
+                    "slFadeSlide 420ms cubic-bezier(0.22, 1, 0.36, 1) 80ms both",
+                }}
+              >
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-[13.5px] font-bold text-slate-900">
                     考务状态一览
@@ -589,6 +658,58 @@ export function ExamListBrowser({
                     <div className="tt-side-kpi-lbl">已结束</div>
                   </div>
                 </div>
+                {exams.length > 0 ? (
+                  <div className="mt-1 space-y-1.5 border-t border-slate-100 pt-2.5">
+                    <div className="flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
+                      <span>场次分布</span>
+                      <span>
+                        待考{" "}
+                        {Math.round((upcomingCount / exams.length) * 100)}% ·
+                        进行中{" "}
+                        {Math.round((ongoingCount / exams.length) * 100)}% ·
+                        已结束 {Math.round((endedCount / exams.length) * 100)}%
+                      </span>
+                    </div>
+                    <div className="flex h-2 overflow-hidden rounded-full bg-slate-100">
+                      {upcomingCount > 0 ? (
+                        <span
+                          data-chart-motion="true"
+                          className="h-full bg-amber-500"
+                          style={{
+                            width: `${(upcomingCount / exams.length) * 100}%`,
+                            transformOrigin: "left",
+                            animation:
+                              "chartGrowX 650ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both",
+                          }}
+                        />
+                      ) : null}
+                      {ongoingCount > 0 ? (
+                        <span
+                          data-chart-motion="true"
+                          className="h-full bg-emerald-500"
+                          style={{
+                            width: `${(ongoingCount / exams.length) * 100}%`,
+                            transformOrigin: "left",
+                            animation:
+                              "chartGrowX 650ms cubic-bezier(0.22, 1, 0.36, 1) 180ms both",
+                          }}
+                        />
+                      ) : null}
+                      {endedCount > 0 ? (
+                        <span
+                          data-chart-motion="true"
+                          className="h-full bg-slate-400"
+                          style={{
+                            width: `${(endedCount / exams.length) * 100}%`,
+                            transformOrigin: "left",
+                            animation:
+                              "chartGrowX 650ms cubic-bezier(0.22, 1, 0.36, 1) 240ms both",
+                          }}
+                        />
+                      ) : null}
+                    </div>
+                  </div>
+                ) : null}
               </div>
 
               <div className="tt-side-card">
@@ -623,24 +744,15 @@ export function ExamListBrowser({
                 </div>
               </div>
 
-              <div className="tt-side-obsidian">
-                <span className="tt-side-obsidian-pill">
-                  ✦ 考前核查建议
-                </span>
-                <div className="text-[14.5px] leading-snug font-bold text-slate-900">
-                  发布前核对考试时段与班级名单
-                </div>
-                <p className="text-xs leading-relaxed text-slate-600">
-                  确认试卷满分与及格线无误，开考后系统将自动完成客观题判分并汇总成绩分析。
-                </p>
-                <Link
-                  prefetch={false}
-                  className="tt-side-obsidian-btn mt-1"
-                  href={newExamHref}
-                >
-                  + 新建考试 →
-                </Link>
-              </div>
+              <TeacherAiPromoToast
+                badge="考前核查建议"
+                ctaLabel="+ 新建考试 →"
+                description="确认试卷满分与及格线无误，开考后系统将自动完成客观题判分并汇总成绩分析。"
+                href={newExamHref}
+                prefetch={false}
+                storageKey="zhixue:teacher-exams-tip-toast-dismissed"
+                title="发布前核对考试时段与班级名单"
+              />
             </aside>
           </div>
         );

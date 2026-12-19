@@ -5,11 +5,7 @@ export type ObjectiveMetricMode = "blended" | "process" | "formal";
 export type StudentUnmetCause = "cognitive" | "effort";
 
 export type SurveyGapKind =
-  | "overconfident"
-  | "conservative"
-  | "aligned"
-  | "suppressed"
-  | "missing";
+  "overconfident" | "conservative" | "aligned" | "suppressed" | "missing";
 
 export interface ObjectiveDefinition {
   code: string;
@@ -128,6 +124,7 @@ export interface ObjectiveUnmetStudentItem {
 }
 
 export interface ObjectiveDiagnosticDetail {
+  courseWeight: number;
   code: string;
   title: string;
   description: string;
@@ -166,7 +163,38 @@ export interface ObjectiveDiagnosticDetail {
   correlationTip: string;
 }
 
+export function objectiveRollup(
+  rows: { value: number | null; weight: number }[],
+) {
+  const valid = rows.filter(
+    (row): row is { value: number; weight: number } =>
+      row.value !== null && Number.isFinite(row.value),
+  );
+  const weighted =
+    valid.length > 0 &&
+    valid.every((row) => Number.isFinite(row.weight) && row.weight > 0);
+  let numerator = 0,
+    denominator = 0;
+  for (const row of valid) {
+    const weight = weighted ? row.weight : 1;
+    numerator += row.value * weight;
+    denominator += weight;
+  }
+  return {
+    value: denominator ? roundHalfUp(numerator / denominator, 4) : null,
+    weighted,
+  };
+}
+
+export function objectivePassRate(dist: ObjectiveDistribution) {
+  return dist.assessedTotal
+    ? ((dist.assessedTotal - dist.fail) * 100) / dist.assessedTotal
+    : null;
+}
+
 export interface CourseObjectiveAnalytics {
+  studentCount: number;
+  assessedCounts: Record<ObjectiveMetricMode, number>;
   hasObjectives: boolean;
   surveySummary: {
     hasSurvey: boolean;
@@ -210,7 +238,9 @@ export interface MultiCourseObjectiveSummaryRow {
   };
 }
 
-export function normalizeThresholdIndex(raw: number | null | undefined): number {
+export function normalizeThresholdIndex(
+  raw: number | null | undefined,
+): number {
   if (raw === null || raw === undefined || !Number.isFinite(raw) || raw <= 0) {
     return 0.65;
   }
@@ -251,7 +281,11 @@ export function evaluateSurveyGap(
     return { kind: "missing", gap: null, label: "问卷未收集" };
   }
   if (directIndex === null) {
-    return { kind: "aligned", gap: null, label: `自评 ${surveyIndex.toFixed(2)}` };
+    return {
+      kind: "aligned",
+      gap: null,
+      label: `自评 ${surveyIndex.toFixed(2)}`,
+    };
   }
   const gap = roundHalfUp(surveyIndex - directIndex, 2);
   if (gap >= 0.12 && directIndex < thresholdIndex + 0.05) {
@@ -317,7 +351,10 @@ export function aggregateProcessEvidence(
     const uniqueObjectives = new Map<string, number>();
     for (const obj of validObjectives) {
       const code = obj.code.trim();
-      uniqueObjectives.set(code, (uniqueObjectives.get(code) ?? 0) + obj.weight);
+      uniqueObjectives.set(
+        code,
+        (uniqueObjectives.get(code) ?? 0) + obj.weight,
+      );
     }
     const totalWeight = [...uniqueObjectives.values()].reduce(
       (sum, w) => sum + w,
@@ -413,7 +450,11 @@ export function aggregateProcessEvidence(
   ): ObjectiveTrendPoint[] =>
     [...buckets.values()]
       .filter((b) => b.max > 0)
-      .sort((a, b) => a.date.localeCompare(b.date) || a.assignmentId.localeCompare(b.assignmentId))
+      .sort(
+        (a, b) =>
+          a.date.localeCompare(b.date) ||
+          a.assignmentId.localeCompare(b.assignmentId),
+      )
       .slice(-8)
       .map((b) => ({
         assignmentId: b.assignmentId,
@@ -487,7 +528,9 @@ export function averageNumbers(values: readonly number[]): number | null {
   return roundHalfUp(sum / values.length, 4);
 }
 
-export function computeSpread(values: readonly (number | null)[]): number | null {
+export function computeSpread(
+  values: readonly (number | null)[],
+): number | null {
   const valid = values.filter(
     (v): v is number => v !== null && Number.isFinite(v),
   );

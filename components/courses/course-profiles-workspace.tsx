@@ -14,6 +14,8 @@ import {
   useTransition,
 } from "react";
 
+import { PageIndex } from "@/components/dashboard/page-index";
+import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
 import { keepAnalyticsOrigin } from "@/lib/analytics-origin";
@@ -44,7 +46,107 @@ export interface CourseProfileListItem {
   revisionNumber: number;
 }
 
+export function ProfileBackLink({
+  href,
+  label,
+  followClassroom,
+}: {
+  href: string;
+  label: string;
+  followClassroom: boolean;
+}) {
+  const params = useSearchParams();
+  const url = new URL(href, "https://local.invalid");
+  if (followClassroom) {
+    url.searchParams.delete("classroomId");
+    const id = params.get("classroomId");
+    if (id) url.searchParams.set("classroomId", id);
+  }
+  return (
+    <TeacherBackLink href={url.pathname + url.search + url.hash}>
+      {label}
+    </TeacherBackLink>
+  );
+}
+
+export function ProfileDirectory({
+  directory,
+  ...props
+}: {
+  directory: (CourseProfileListItem & { classroomIds: string[] })[];
+  courseId: string;
+  classrooms: Array<{ id: string; name: string }>;
+  analyticsFrom?: string;
+  analyticsSection?: string;
+}) {
+  const params = useSearchParams();
+  const classroomId = params.get("classroomId") || undefined;
+  const keyword = params.get("keyword")?.slice(0, 100) ?? "";
+  const state = params.get("evidenceState") ?? "";
+  const evidence = Object.hasOwn(stateLabels, state) ? state : "";
+  const normalized = keyword.trim().toLocaleLowerCase();
+  const rows = directory.filter(
+    (item) =>
+      (!classroomId || item.classroomIds.includes(classroomId)) &&
+      (!evidence || item.evidenceState === evidence) &&
+      (!normalized ||
+        [item.student.displayName, item.student.studentNo].some((v) =>
+          v?.toLocaleLowerCase().includes(normalized),
+        )),
+  );
+  const pages = Math.max(1, Math.ceil(rows.length / 12));
+  const requested = params.get("page") ?? "";
+  const page = /^\d+$/.test(requested)
+    ? Math.max(1, Math.min(pages, Number(requested)))
+    : 1;
+  return (
+    <>
+      <CourseProfilesListWorkspace
+        {...props}
+        local
+        selectedClassroomId={classroomId}
+        initialKeyword={keyword}
+        initialEvidenceState={evidence}
+        items={rows.slice((page - 1) * 12, page * 12)}
+        totalCount={rows.length}
+      />
+      <div
+        onClickCapture={(event) => {
+          if (
+            event.button ||
+            event.ctrlKey ||
+            event.metaKey ||
+            event.altKey ||
+            event.shiftKey
+          )
+            return;
+          const link = (event.target as Element).closest("a");
+          if (!link) return;
+          event.preventDefault();
+          window.history.pushState(null, "", link.href);
+          document
+            .querySelector('[data-guide-target="profiles-filterbar"]')
+            ?.scrollIntoView({ block: "nearest" });
+        }}
+      >
+        <PageIndex
+          ariaLabel="学生画像分页"
+          page={page}
+          totalPages={pages}
+          summary={`第 ${page} / ${pages} 页`}
+          hrefForPage={(next) => {
+            const query = new URLSearchParams(params);
+            query.set("page", String(next));
+            return "?" + query;
+          }}
+        />
+      </div>
+    </>
+  );
+}
+
 export function CourseProfilesListWorkspace({
+  local = false,
   courseId,
   classrooms,
   selectedClassroomId,
@@ -57,6 +159,7 @@ export function CourseProfilesListWorkspace({
 }: {
   courseId: string;
   classrooms: Array<{ id: string; name: string }>;
+  local?: boolean;
   selectedClassroomId?: string;
   initialKeyword?: string;
   initialEvidenceState?: string;
@@ -71,6 +174,12 @@ export function CourseProfilesListWorkspace({
   const [keyword, setKeyword] = useState(initialKeyword);
   const [evidenceState, setEvidenceState] = useState(initialEvidenceState);
   const firstDebounce = useRef(true);
+  useEffect(() => {
+    setEvidenceState(initialEvidenceState);
+  }, [initialEvidenceState]);
+  useEffect(() => {
+    setKeyword(initialKeyword);
+  }, [initialKeyword]);
 
   const navigateFilters = useCallback(
     (overrides: {
@@ -101,6 +210,16 @@ export function CourseProfilesListWorkspace({
         const value = searchParams?.get(key);
         if (value) params.set(key, value);
       }
+      const subpage = searchParams.get("fromSubpage");
+      if (subpage) params.set("fromSubpage", subpage);
+      if (local) {
+        window.history.replaceState(
+          null,
+          "",
+          window.location.pathname + (params.size ? "?" + params : ""),
+        );
+        return;
+      }
       startTransition(() => {
         router.replace(
           params.size
@@ -112,6 +231,7 @@ export function CourseProfilesListWorkspace({
     },
     [
       courseId,
+      local,
       evidenceState,
       keyword,
       router,

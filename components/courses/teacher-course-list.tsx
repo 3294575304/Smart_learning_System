@@ -12,7 +12,6 @@ import {
   Search,
   School,
   SearchX,
-  Sparkles,
   Trash2,
   X,
 } from "lucide-react";
@@ -23,6 +22,7 @@ import { EditorDialog } from "@/components/assignments/editor-dialog";
 import { AnimatedNumber } from "@/components/ui/animated-number";
 import { requestApi } from "@/components/courses/request-api";
 import { EmptyState } from "@/components/dashboard/empty-state";
+import { TeacherAiPromoToast } from "@/components/dashboard/teacher-ai-promo-toast";
 import { useListFilterUrlSync } from "@/components/dashboard/use-list-filter-url-sync";
 import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
 import { ClickableCard } from "@/components/ui/clickable-card";
@@ -869,25 +869,14 @@ export function TeacherCourseList({
                       </div>
                     ) : null}
 
-                    <div className="tt-side-obsidian">
-                      <span className="tt-side-obsidian-pill">
-                        <Sparkles aria-hidden="true" className="size-3.5" />
-                        AI 教学助手
-                      </span>
-                      <div className="text-[14.5px] leading-snug font-bold text-slate-900">
-                        一键生成课程质量报告
-                      </div>
-                      <p className="text-xs leading-relaxed text-slate-600">
-                        上传形成性评价数据与模板，自动核算课程目标达成度并生成 Word
-                        质量报告。
-                      </p>
-                      <Link
-                        className="tt-side-obsidian-btn mt-1"
-                        href="/teacher/quality-reports/standalone"
-                      >
-                        立即体验 →
-                      </Link>
-                    </div>
+                    <TeacherAiPromoToast
+                      badge="AI 教学助手"
+                      ctaLabel="立即体验 →"
+                      description="上传形成性评价数据与模板，自动核算课程目标达成度并生成 Word 报告。"
+                      href="/teacher/quality-reports/standalone"
+                      storageKey="zhixue:teacher-courses-ai-report-toast-dismissed"
+                      title="一键生成课程质量报告"
+                    />
                   </aside>
                 </div>
               );

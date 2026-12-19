@@ -134,8 +134,8 @@ export default async function TeacherCourseDetailPage({
         </>
       ) : (
         <>
-          <header className="tt-hero-card tt-hero-assignment">
-            <div className="p-5">
+          <header className="tt-hero-card tt-hero-assignment overflow-hidden">
+            <div className="px-5 py-4">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0 flex-1 basis-64">
                   <div className="flex flex-wrap items-center gap-2.5">
@@ -146,7 +146,7 @@ export default async function TeacherCourseDetailPage({
                       {COURSE_STATUS_LABELS[course.status]}
                     </StatusBadge>
                   </div>
-                  <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-600">
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-600">
                     <span className="inline-flex items-center gap-1.5 tabular-nums">
                       <Calendar
                         aria-hidden="true"
@@ -201,15 +201,14 @@ export default async function TeacherCourseDetailPage({
                 </div>
               </div>
             </div>
-          </header>
-
-          <div className="tc-construction-top">
             <CourseSetupChecklist
               courseId={course.id}
+              embedded
+              hideClassroomChip
               progress={setupProgress}
               section="construction"
             />
-          </div>
+          </header>
 
           <CourseWorkspaceNavigation
             classrooms={activeClassrooms}

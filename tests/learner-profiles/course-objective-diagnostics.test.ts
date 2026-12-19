@@ -8,6 +8,8 @@ import {
   computeSpread,
   evaluateSurveyGap,
   normalizeThresholdIndex,
+  objectiveRollup,
+  objectivePassRate,
 } from "../../services/course-analytics/objective-calculations";
 
 test("多 OBJ 作业与题目按权重同步折算分子分母，不把得分率砍半且自动去重", () => {
@@ -131,4 +133,35 @@ test("四档学生分布单列未评估学生且阈值/极差计算准确", () =
 
   assert.equal(computeSpread([0.59, 0.66, 0.77, null]), 0.18);
   assert.equal(computeSpread([0.75, null]), null);
+});
+
+test("临界达标计入达标率，未评估不计入分母", () => {
+  const dist = computeDistributionBuckets([0, 0.65, 0.66, 1, null], 0.65);
+  assert.equal(objectivePassRate(dist), 75);
+  assert.equal(
+    objectivePassRate(computeDistributionBuckets([null], 0.65)),
+    null,
+  );
+});
+
+test("按有效目标权重归一化，缺失权重时等权，零分与缺失分开", () => {
+  assert.deepEqual(
+    objectiveRollup([
+      { value: 0.9, weight: 60 },
+      { value: 0.5, weight: 20 },
+      { value: null, weight: 20 },
+    ]),
+    { value: 0.8, weighted: true },
+  );
+  assert.deepEqual(
+    objectiveRollup([
+      { value: 0, weight: 0 },
+      { value: 0.6, weight: 30 },
+    ]),
+    { value: 0.3, weighted: false },
+  );
+  assert.deepEqual(objectiveRollup([{ value: null, weight: 100 }]), {
+    value: null,
+    weighted: false,
+  });
 });

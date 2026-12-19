@@ -61,13 +61,12 @@ export function buildBreadcrumbs(
       ];
       const examId = segments[2];
       if (!examId) return trail(root, list);
-      if (examId === "drafts")
-        return trail(
-          root,
-          list,
-          ["/teacher/exams/import", "上传试卷"],
-          [pathname, "审核试卷草稿"],
-        );
+      if (examId === "drafts") {
+        const drafts: [string, string] = ["/teacher/exams/drafts", "试卷草稿箱"];
+        return segments[3]
+          ? trail(root, list, drafts, [pathname, "审核试卷草稿"])
+          : trail(root, list, drafts);
+      }
       if (examId === "new" || examId === "import")
         return trail(root, list, [pathname, labels[examId]]);
 

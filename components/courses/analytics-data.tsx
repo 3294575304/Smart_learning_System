@@ -110,7 +110,6 @@ export function AnalyticsCourse(
     courseId: props.courseId,
     section: props.reportingSection,
   });
-  if (props.classroomId) params.set("classroomId", props.classroomId);
   const { data, feedback, error } = useObjectives(params);
   if (data?.kind !== "course")
     return (
@@ -123,7 +122,7 @@ export function AnalyticsCourse(
     return (
       <div className="space-y-4">
         <p role="status" className="tt-fbar tt-sub">
-          当前教学范围暂无班级。请在上方切换教学范围。
+          课程暂无关联学生。
         </p>
         {props.secondaryPanel}
       </div>

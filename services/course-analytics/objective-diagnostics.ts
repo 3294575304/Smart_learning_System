@@ -218,6 +218,8 @@ export async function getTeacherCourseObjectiveAnalytics(
 
   if (!course) {
     return {
+      studentCount: 0,
+      assessedCounts: {blended:0, process:0, formal:0},
       hasObjectives: false,
       surveySummary: {
         hasSurvey: false,
@@ -290,9 +292,11 @@ export async function getTeacherCourseObjectiveAnalytics(
     studentIdsByClassroom.set(cls.id, ids);
   }
   const allStudentIds = [...studentMetaById.keys()];
+  const assessedCounts = {blended:0, process:0, formal:0};
 
   if (objectives.length === 0) {
     return {
+      studentCount: allStudentIds.length, assessedCounts,
       hasObjectives: false,
       surveySummary: {
         hasSurvey: false,
@@ -415,6 +419,8 @@ export async function getTeacherCourseObjectiveAnalytics(
             schemeId: scheme.id,
             classroomId: { in: classroomIds },
           },
+          // 同一学生跨班有多份有效成绩时，每个目标仅保留最近更新台账中的有效值。
+          orderBy: [{ updatedAt: "asc" }, { id: "asc" }],
           select: {
             id: true,
             classroomId: true,
@@ -996,10 +1002,15 @@ export async function getTeacherCourseObjectiveAnalytics(
   for (const mode of ["blended", "process", "formal"] as const) {
     for (const studentId of allStudentIds) {
       let unmet = 0;
+      let assessed = false;
       for (const obj of objectives) {
         const val = getStudentModeValue(studentId, obj.code, mode);
-        if (val !== null && val < obj.thresholdIndex) unmet += 1;
+        if (val !== null) {
+          assessed = true;
+          if (val < obj.thresholdIndex) unmet += 1;
+        }
       }
+      if (assessed) assessedCounts[mode] += 1;
       unmetCountByModeStudent[mode].set(studentId, unmet);
     }
   }
@@ -1043,7 +1054,6 @@ export async function getTeacherCourseObjectiveAnalytics(
     }
 
     for (const mode of ["blended", "process", "formal"] as const) {
-      const allValues: (number | null)[] = [];
       const classMeans: (number | null)[] = [];
       const unmetList: ObjectiveUnmetStudentItem[] = [];
       let cognitiveCount = 0;
@@ -1058,18 +1068,20 @@ export async function getTeacherCourseObjectiveAnalytics(
         const clsMean = averageNumbers(validClsVals);
         byMode[mode].byClassroom[cls.id] = clsMean;
         classMeans.push(clsMean);
-        allValues.push(...clsVals);
         distributionByClassroom[cls.id][mode] = computeDistributionBuckets(
           clsVals,
           obj.thresholdIndex,
         );
       }
 
-      const validAll = allValues.filter((v): v is number => v !== null);
+      const uniqueAllValues = [...allStudentIds].map((sid) =>
+        getStudentModeValue(sid, obj.code, mode),
+      );
+      const validAll = uniqueAllValues.filter((v): v is number => v !== null);
       byMode[mode].all = averageNumbers(validAll);
       spreadByMode[mode] = computeSpread(classMeans);
       distributionByMode[mode] = computeDistributionBuckets(
-        allValues,
+        uniqueAllValues,
         obj.thresholdIndex,
       );
 
@@ -1138,10 +1150,7 @@ export async function getTeacherCourseObjectiveAnalytics(
     // 支撑考核组成拆解
     const assessments: ObjectiveAssessmentBreakdown[] = [];
     const outcomeId = outcomeIdByCode.get(obj.code);
-    const firstGradebookId =
-      (classroomId ? gradebookIdByClassroom.get(classroomId) : null) ??
-      [...gradebookIdByClassroom.values()][0] ??
-      null;
+    let courseWeight = 0;
     if (scheme && outcomeId) {
       const compById = new Map(scheme.components.map((c) => [c.id, c]));
       for (const mapping of scheme.publishedAssessmentOutcomeMappings) {
@@ -1150,6 +1159,7 @@ export async function getTeacherCourseObjectiveAnalytics(
         if (rate <= 0) continue;
         const comp = compById.get(mapping.componentId);
         if (!comp) continue;
+        courseWeight += comp.weight.toNumber() * rate / 100;
         const stat = componentScoresSum.get(comp.id);
         const avgScore =
           stat && stat.count > 0 ? roundHalfUp(stat.sum / stat.count, 1) : null;
@@ -1161,9 +1171,7 @@ export async function getTeacherCourseObjectiveAnalytics(
           averageScore: avgScore,
           belowThreshold:
             avgScore !== null && avgScore < obj.thresholdIndex * 100,
-          gradebookHref: firstGradebookId
-            ? `/teacher/courses/${courseId}/gradebook/${firstGradebookId}`
-            : `/teacher/courses/${courseId}/gradebook`,
+          gradebookHref: `/teacher/courses/${courseId}/gradebook`,
         });
       }
     }
@@ -1195,8 +1203,7 @@ export async function getTeacherCourseObjectiveAnalytics(
         (a, b) =>
           (a.averageMastery ?? 999) - (b.averageMastery ?? 999) ||
           b.wrongStudentCount - a.wrongStudentCount,
-      )
-      .slice(0, 5);
+      );
 
     const trendByClassroom: Record<string, ObjectiveDiagnosticDetail["trend"]> = {};
     for (const cls of classrooms) {
@@ -1233,6 +1240,7 @@ export async function getTeacherCourseObjectiveAnalytics(
       title: obj.title,
       description: obj.description,
       thresholdIndex: obj.thresholdIndex,
+      courseWeight,
       byMode,
       spreadByMode,
       survey: {
@@ -1289,6 +1297,8 @@ export async function getTeacherCourseObjectiveAnalytics(
     })[0]?.code ?? null;
 
   return {
+    studentCount: allStudentIds.length,
+    assessedCounts,
     hasObjectives: true,
     surveySummary: {
       hasSurvey: courseHasSurvey,
@@ -1331,10 +1341,7 @@ export async function getTeacherMultiCourseObjectiveOverview(
         undefined,
         options,
       );
-      const studentCount = diag.classrooms.reduce(
-        (sum, cls) => sum + cls.studentCount,
-        0,
-      );
+      const studentCount = diag.studentCount;
       const evals = diag.objectives.map((obj) => {
         const val = obj.byMode.blended.all;
         return {
@@ -1365,7 +1372,7 @@ export async function getTeacherMultiCourseObjectiveOverview(
         studentCount,
         objectiveCount: diag.objectives.length,
         attainedObjectiveCount: attainedCount,
-        thresholdIndex: diag.objectives[0]?.thresholdIndex ?? null,
+        thresholdIndex: weakest?.obj.thresholdIndex ?? null,
         weakestObjective: weakest
           ? {
               code: weakest.obj.code,

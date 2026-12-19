@@ -41,7 +41,7 @@ export default async function TeacherResultsPage({ searchParams }: Props) {
     .safeParse({
       courseId: firstValue(rawQuery.courseId),
       classroomId: firstValue(rawQuery.classroomId),
-      section: rawQuery.section,
+      section: "ALL",
     });
   if (!filters.success) notFound();
   const now = new Date();
@@ -89,7 +89,11 @@ export default async function TeacherResultsPage({ searchParams }: Props) {
   if (parsedQuery.courseId && !selectedCourse) notFound();
   if (courseId && !selectedCourse) notFound();
   const classroomId = parsedQuery.classroomId;
-  const query: TeacherResultsOverviewQuery = { ...parsedQuery, courseId };
+  const query: TeacherResultsOverviewQuery = {
+    ...parsedQuery,
+    courseId,
+    classroomId: undefined,
+  };
   const showAllCoursesOverview =
     explicitAllCourses && !classroomId && courses.length > 0;
 
@@ -100,10 +104,10 @@ export default async function TeacherResultsPage({ searchParams }: Props) {
           <h1 className="tt-h1">学情分析</h1>
           <p className="tt-sub">
             {showAllCoursesOverview
-              ? `全部授课课程（${courses.length} 门）· 跨课程 OBJ 达成与 OBE 主客观健康度排检`
+              ? `全部课程（${courses.length} 门）· 跨课程 OBJ 达成与 OBE 主客观健康度排检`
               : selectedCourse
-                ? `${selectedCourse.name} · ${selectedCourse.courseNo} · ${selectedCourse.term}${classroomId && selectedClassroom ? ` · ${selectedClassroom.name}` : " · 当前范围的全部班级"}`
-                : "选择课程和班级查看学习证据、作业与考试表现。"}
+                ? `${selectedCourse.name} · ${selectedCourse.courseNo} · ${selectedCourse.term} · 全课程`
+                : "请选择课程。"}
             {selectedClassroom && !selectedClassroom.courseId
               ? " 当前班级未关联课程。"
               : ""}
@@ -154,7 +158,7 @@ export default async function TeacherResultsPage({ searchParams }: Props) {
             <EmptyState
               icon={BookOpenCheck}
               title="当前班级未关联课程"
-              description="选择课程后可查看对应班级的学情。"
+              description="请选择课程查看学情。"
             />
           )}
         </>
@@ -165,7 +169,7 @@ export default async function TeacherResultsPage({ searchParams }: Props) {
               进入课程管理
             </Link>
           }
-          description="先创建或关联一门课程及班级后，即可在此查看学习证据、作业与考试表现。"
+          description="请先创建课程并关联学生。"
           icon={BookOpenCheck}
           title="暂无可分析课程"
         />
@@ -189,7 +193,7 @@ async function TeacherResultsContent({
 }) {
   const [recentResults, analytics] = await Promise.all([
     listTeacherResultsOverview(teacherId, query, now, true),
-    getTeacherCourseAnalytics(teacherId, courseId, query.classroomId, {
+    getTeacherCourseAnalytics(teacherId, courseId, undefined, {
       section: query.section,
       now,
     }),
@@ -197,7 +201,6 @@ async function TeacherResultsContent({
 
   return (
     <TeacherCourseAnalyticsView
-      classroomId={query.classroomId}
       data={analytics}
       initialFocusCode={initialFocusCode}
       recentAssignments={recentResults?.items ?? []}

@@ -524,7 +524,15 @@ function prepareObjectiveEditor(
   return next;
 }
 
-export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
+export function CourseSyllabusReviewPanel({
+  courseId,
+  defaultCourseCode = null,
+  defaultCourseCodeSource = null,
+}: {
+  courseId: string;
+  defaultCourseCode?: string | null;
+  defaultCourseCodeSource?: "catalog" | "course" | null;
+}) {
   const router = useRouter();
   const [state, setState] = useState<ParseState | null>(null);
   const [structure, setStructure] = useState<SyllabusParseOutput | null>(null);
@@ -679,6 +687,7 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
         structure.courseInfo.courseName,
         structure.courseInfo.credits,
         structure.courseInfo.totalHours,
+        structure.courseInfo.courseCode,
       ].filter(isUnparsed).length
     : 0;
   const objectivesPendingCount = structure
@@ -873,15 +882,23 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
     if (!current || !structure) return;
     if (
       structure.courseInfo.credits == null ||
-      structure.courseInfo.totalHours == null
+      structure.courseInfo.totalHours == null ||
+      isUnparsed(structure.courseInfo.courseCode)
     ) {
       const missingCredits = structure.courseInfo.credits == null;
+      const missingTotalHours = structure.courseInfo.totalHours == null;
       const fieldId = missingCredits
         ? "syllabus-credits"
-        : "syllabus-total-hours";
+        : missingTotalHours
+          ? "syllabus-total-hours"
+          : "syllabus-course-code";
       setPublishDialogOpen(false);
       setError(
-        missingCredits ? "请填写学分后再发布。" : "请填写总学时后再发布。",
+        missingCredits
+          ? "请填写学分后再发布。"
+          : missingTotalHours
+            ? "请填写总学时后再发布。"
+            : "请填写课程代码后再发布。",
       );
       requestAnimationFrame(() => document.getElementById(fieldId)?.focus());
       return;
@@ -1448,9 +1465,19 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                   }
                 />
               </Field>
-              <Field label="课程代码" optional>
+              <Field
+                label="课程代码"
+                missing={isUnparsed(structure.courseInfo.courseCode)}
+              >
                 <input
-                  className={inputClass}
+                  aria-label="课程代码"
+                  className={
+                    isUnparsed(structure.courseInfo.courseCode)
+                      ? missingInputClass
+                      : inputClass
+                  }
+                  id="syllabus-course-code"
+                  required
                   value={structure.courseInfo.courseCode ?? ""}
                   onChange={(e) =>
                     change((d) => {
@@ -1458,6 +1485,32 @@ export function CourseSyllabusReviewPanel({ courseId }: { courseId: string }) {
                     })
                   }
                 />
+                {defaultCourseCode &&
+                (structure.courseInfo.courseCode ?? "").trim() !==
+                  defaultCourseCode ? (
+                  <button
+                    className="mt-1.5 inline-flex items-center gap-1.5 rounded-md border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-medium text-sky-700 transition hover:border-sky-300 hover:bg-sky-100"
+                    onClick={() =>
+                      change((d) => {
+                        d.courseInfo.courseCode = defaultCourseCode;
+                      })
+                    }
+                    title={
+                      defaultCourseCodeSource === "catalog"
+                        ? "使用学校课程目录中配置的课程代码"
+                        : "使用当前开课课程绑定的课程号"
+                    }
+                    type="button"
+                  >
+                    <span>
+                      一键填充（
+                      {defaultCourseCodeSource === "catalog"
+                        ? "学校课程代码"
+                        : "开课课程号"}
+                      ：{defaultCourseCode}）
+                    </span>
+                  </button>
+                ) : null}
               </Field>
             </div>
 

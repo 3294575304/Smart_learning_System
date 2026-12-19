@@ -1,4 +1,3 @@
-import { ExamOverview } from "@/components/exams/exam-overview";
 import { Role } from "@prisma/client";
 import { notFound, redirect } from "next/navigation";
 import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
@@ -58,10 +57,6 @@ export default async function TeacherExamsPage({
       orderBy: [{ name: "asc" }, { term: "desc" }, { courseNo: "asc" }],
     }),
   ]);
-  if (!Object.keys(query).length)
-    return (
-      <ExamOverview exams={exams} drafts={drafts.length} now={now.getTime()} />
-    );
   const classrooms = courses.flatMap((course) => course.classrooms);
   const archivedCourseSelected = Boolean(
     scope.data.courseId &&
@@ -101,8 +96,8 @@ export default async function TeacherExamsPage({
   }
   return (
     <div className="space-y-4">
-      <TeacherBackLink href="/teacher/exams">返回考试工作台</TeacherBackLink>
       <ExamListBrowser
+        initialOverview={!Object.keys(query).length}
         initialScope={scope.data}
         initialPage={typeof query.page === "string" ? query.page : ""}
         initialNow={now.getTime()}

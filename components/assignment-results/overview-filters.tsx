@@ -6,12 +6,6 @@ import { useRouter } from "next/navigation";
 import { useEffect, useTransition } from "react";
 
 import type { TeacherResultsOverviewQuery } from "@/services/assignment-results/schemas";
-import {
-  reportingClassroomMatches,
-  REPORTING_SECTION_LABELS,
-} from "@/services/assignments/reporting";
-import { CLASSROOM_STATUS_LABELS } from "@/services/classrooms/presentation";
-
 type Classroom = {
   id: string;
   name: string;
@@ -27,23 +21,10 @@ type Filters = Pick<
 
 export function getTeacherResultsFilterHref(
   filters: Filters,
-  classrooms: Classroom[],
+  _classrooms: Classroom[],
   currentParams: URLSearchParams,
 ) {
-  const { courseId, section, classroomId } = filters;
-  const params = new URLSearchParams({ courseId: courseId ?? "", section });
-  const selected = classrooms.find((classroom) => classroom.id === classroomId);
-  if (selected) {
-    if (
-      (courseId && selected.courseId !== courseId) ||
-      !reportingClassroomMatches(selected, section)
-    ) {
-      params.set("scopeChanged", "1");
-    } else {
-      params.set("classroomId", selected.id);
-    }
-  }
-
+  const params = new URLSearchParams({ courseId: filters.courseId ?? "" });
   for (const key of ["from", "fromCourseId", "fromClassroomId"]) {
     const value = currentParams.get(key);
     if (value) params.set(key, value);
@@ -65,21 +46,19 @@ export function TeacherResultsFilters({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   useEffect(() => {
-    if (!scopeChanged) return;
+    if (
+      !scopeChanged &&
+      !window.location.search.includes("classroomId") &&
+      !window.location.search.includes("section=")
+    )
+      return;
     const url = new URL(window.location.href);
     url.searchParams.delete("scopeChanged");
-    window.history.replaceState(
-      window.history.state,
-      "",
-      url.pathname + url.search + url.hash,
-    );
-  }, [scopeChanged]);
-
-  const options = classrooms.filter(
-    (classroom) =>
-      (!query.courseId || classroom.courseId === query.courseId) &&
-      reportingClassroomMatches(classroom, query.section),
-  );
+    url.searchParams.delete("classroomId");
+    url.searchParams.delete("section");
+    if (query.courseId) url.searchParams.set("courseId", query.courseId);
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+  }, [scopeChanged, query.courseId]);
 
   function navigate(filters: Filters) {
     const href = getTeacherResultsFilterHref(
@@ -91,13 +70,6 @@ export function TeacherResultsFilters({
   }
 
   const courseSelectEmpty = courses.length === 0 && !query.courseId;
-  const classroomSelectEmpty = options.length === 0 && !query.classroomId;
-  const hasHistoryClassrooms = classrooms.some(
-    (classroom) =>
-      (!query.courseId || classroom.courseId === query.courseId) &&
-      reportingClassroomMatches(classroom, "HISTORY"),
-  );
-  const showSectionFilter = hasHistoryClassrooms || query.section === "HISTORY";
   const control = "max-w-full sm:max-w-64";
 
   return (
@@ -124,9 +96,7 @@ export function TeacherResultsFilters({
                 暂无可选课程
               </option>
             ) : (
-              <option value="">
-                全部授课课程（{courses.length} 门 · 跨课排检）
-              </option>
+              <option value="">全部课程（{courses.length}）</option>
             )}
             {courses.map((course) => (
               <option key={course.id} value={course.id}>
@@ -135,54 +105,7 @@ export function TeacherResultsFilters({
             ))}
           </select>
         </label>
-        {showSectionFilter ? (
-          <label className="max-w-full min-w-0">
-            <span className="sr-only">教学范围</span>
-            <select
-              className={control}
-              disabled={pending}
-              name="section"
-              onChange={(event) => {
-                const value = event.target.value;
-                const nextSection =
-                  value === "CURRENT" || value === "HISTORY" ? value : "ALL";
-                navigate({ ...query, section: nextSection });
-              }}
-              value={query.section}
-            >
-              {(["ALL", "CURRENT", "HISTORY"] as const).map((section) => (
-                <option key={section} value={section}>
-                  {REPORTING_SECTION_LABELS[section]}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : null}
-        <label className="max-w-full min-w-0">
-          <span className="sr-only">班级</span>
-          <select
-            className={control}
-            disabled={pending || classroomSelectEmpty}
-            name="classroomId"
-            onChange={(event) =>
-              navigate({ ...query, classroomId: event.currentTarget.value })
-            }
-            value={query.classroomId ?? ""}
-          >
-            <option value="">
-              {classroomSelectEmpty ? "暂无可选班级" : "全部班级"}
-            </option>
-            {options.map((classroom) => (
-              <option key={classroom.id} value={classroom.id}>
-                {classroom.name}
-                {classroom.status !== "ACTIVE"
-                  ? ` · ${CLASSROOM_STATUS_LABELS[classroom.status]}`
-                  : ""}
-              </option>
-            ))}
-          </select>
-        </label>
-        {query.courseId || query.classroomId || query.section !== "ALL" ? (
+        {query.courseId || query.section !== "ALL" ? (
           <button
             className="tt-btn-ghost shrink-0"
             disabled={pending}
@@ -196,12 +119,7 @@ export function TeacherResultsFilters({
       </form>
       {pending ? (
         <p role="status" className="tt-sub">
-          正在切换学情范围…
-        </p>
-      ) : null}
-      {scopeChanged && !pending ? (
-        <p role="status" className="text-sm text-sky-800">
-          原班级不属于新的课程或教学范围，已切换为该范围的全部班级。
+          正在切换课程…
         </p>
       ) : null}
     </div>

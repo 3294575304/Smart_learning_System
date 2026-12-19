@@ -1,6 +1,12 @@
 "use client";
 
-import { FileSpreadsheet, Search, SearchX, X } from "lucide-react";
+import {
+  AlertTriangle,
+  FileSpreadsheet,
+  Search,
+  SearchX,
+  X,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -18,11 +24,15 @@ export function CourseGradebooksWorkspace({
   courseId,
   classroomId,
   initialData,
+  latestSchemeVersion = null,
+  teacherName,
   backLink,
 }: {
   courseId: string;
   classroomId?: string;
   initialData: Awaited<ReturnType<typeof getTeacherCourseGradebookDirectory>>;
+  latestSchemeVersion?: number | null;
+  teacherName?: string;
   backLink: ReactNode;
 }) {
   const router = useRouter();
@@ -46,6 +56,19 @@ export function CourseGradebooksWorkspace({
 
   const classrooms = rows.filter((row) => !row.historical && row.linked);
   const hasHistory = rows.some((row) => row.historical);
+  const outdatedRows = rows.filter(
+    (row) => !row.historical && Boolean(row.gradebookId) && row.canCreate,
+  );
+  const effectiveLatestVersion =
+    latestSchemeVersion ??
+    (Math.max(0, ...rows.map((row) => row.schemeVersion ?? 0)) || null);
+  const outdatedVersionLabel = Array.from(
+    new Set(
+      outdatedRows
+        .map((row) => (row.schemeVersion ? `v${row.schemeVersion}` : null))
+        .filter((v): v is string => Boolean(v)),
+    ),
+  ).join(" / ");
   const keyword = search.trim().toLocaleLowerCase();
   const visibleRows = rows.filter(
     (row) =>
@@ -179,6 +202,55 @@ export function CourseGradebooksWorkspace({
         </div>
       ) : null}
 
+      {!showHistory && outdatedRows.length > 0 ? (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs leading-relaxed text-amber-900"
+        >
+          <div className="flex min-w-0 flex-1 items-start gap-2.5">
+            <AlertTriangle
+              aria-hidden="true"
+              className="mt-0.5 size-4 shrink-0 text-amber-600"
+            />
+            <p className="min-w-0">
+              <strong className="font-semibold text-amber-950">
+                考核方案已更新
+                {effectiveLatestVersion
+                  ? `至 v${effectiveLatestVersion}`
+                  : ""}
+                ：
+              </strong>
+              <strong className="font-semibold">
+                {outdatedRows.map((row) => row.classroomName).join("、")}
+              </strong>{" "}
+              仍基于旧方案{" "}
+              <strong className="font-semibold">
+                {outdatedVersionLabel || "旧版"}
+              </strong>
+              ，旧方案的形成性评价数据将自动归档保留。请{" "}
+              <strong className="font-semibold">
+                {teacherName?.trim() || "任课教师"}
+              </strong>{" "}
+              按新方案
+              {effectiveLatestVersion ? ` v${effectiveLatestVersion}` : ""}{" "}
+              重新生成或导入形成性评价数据。
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={Boolean(busyKey)}
+            onClick={() => void createAndEnter(outdatedRows[0])}
+            className="inline-flex h-8 shrink-0 items-center justify-center rounded-lg bg-amber-600 px-3 text-xs font-semibold text-white transition hover:bg-amber-700 disabled:opacity-50"
+          >
+            {busyKey === outdatedRows[0].classroomId
+              ? "建立中…"
+              : outdatedRows.length === 1
+                ? `一键按${effectiveLatestVersion ? ` v${effectiveLatestVersion}` : "新方案"}重建`
+                : `重建 ${outdatedRows[0].classroomName}`}
+          </button>
+        </div>
+      ) : null}
+
       {rows.length === 0 ? (
         <EmptyState
           icon={FileSpreadsheet}
@@ -231,19 +303,37 @@ export function CourseGradebooksWorkspace({
                 {visibleRows.map((row) => {
                   const rowKey = row.gradebookId ?? row.classroomId;
                   const isCreating = busyKey === row.classroomId;
+                  const isOutdatedScheme = Boolean(
+                    !row.historical && row.gradebookId && row.canCreate,
+                  );
                   return (
                     <tr
                       key={rowKey}
-                      className="transition-colors hover:bg-slate-50/70"
+                      className={`transition-colors ${
+                        isOutdatedScheme
+                          ? "bg-amber-50/35 hover:bg-amber-50/60"
+                          : "hover:bg-slate-50/70"
+                      }`}
                     >
                       <td className="px-4 py-3">
                         <div className="font-semibold text-slate-900">
                           {row.classroomName}
                         </div>
-                        <div className="mt-0.5 text-slate-500">
-                          {row.schemeVersion
-                            ? `方案 v${row.schemeVersion}`
-                            : "未发布考核方案"}
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-slate-500">
+                          {isOutdatedScheme && row.schemeVersion ? (
+                            <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-100/80 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                              方案 v{row.schemeVersion} → 需升至
+                              {effectiveLatestVersion
+                                ? ` v${effectiveLatestVersion}`
+                                : "新版"}
+                            </span>
+                          ) : (
+                            <span>
+                              {row.schemeVersion
+                                ? `方案 v${row.schemeVersion}${!row.historical && effectiveLatestVersion && row.schemeVersion === effectiveLatestVersion ? "（最新）" : ""}`
+                                : "未发布考核方案"}
+                            </span>
+                          )}
                           {!row.linked ? " · 已解除课程关联" : ""}
                         </div>
                       </td>
@@ -286,7 +376,9 @@ export function CourseGradebooksWorkspace({
                         )}
                       </td>
                       <td className="px-3 py-3">
-                        {row.publishedVersion !== null ? (
+                        {isOutdatedScheme ? (
+                          <StatusBadge tone="warning">旧版待归档</StatusBadge>
+                        ) : row.publishedVersion !== null ? (
                           <StatusBadge tone="success">
                             已发布 v{row.publishedVersion}
                           </StatusBadge>
@@ -298,7 +390,7 @@ export function CourseGradebooksWorkspace({
                       </td>
                       <td className="px-4 py-3 text-right">
                         <div className="inline-flex flex-wrap items-center justify-end gap-2">
-                          {row.linked && row.gradebookId ? (
+                          {row.linked && row.gradebookId && !isOutdatedScheme ? (
                             <Link
                               className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:border-sky-300 hover:text-sky-700"
                               href={withTeacherReturnOrigin(
@@ -327,10 +419,12 @@ export function CourseGradebooksWorkspace({
                           ) : null}
                           {row.gradebookId ? (
                             <Link
-                              className="tt-btn"
+                              className={isOutdatedScheme ? "tt-btn-line" : "tt-btn"}
                               href={detailHref(row, row.gradebookId)}
                             >
-                              进入形成性评价数据
+                              {isOutdatedScheme
+                                ? "查看旧版数据"
+                                : "进入形成性评价数据"}
                             </Link>
                           ) : null}
                           {row.canCreate ? (
@@ -338,12 +432,16 @@ export function CourseGradebooksWorkspace({
                               type="button"
                               disabled={Boolean(busyKey)}
                               onClick={() => void createAndEnter(row)}
-                              className="tt-btn-line disabled:opacity-50"
+                              className={
+                                isOutdatedScheme
+                                  ? "inline-flex h-8 items-center justify-center rounded-lg bg-amber-600 px-3 text-xs font-semibold text-white transition hover:bg-amber-700 disabled:opacity-50"
+                                  : "tt-btn-line disabled:opacity-50"
+                              }
                             >
                               {isCreating
                                 ? "建立中…"
                                 : row.gradebookId
-                                  ? "按新方案建立"
+                                  ? `按${effectiveLatestVersion ? ` v${effectiveLatestVersion} ` : "新方案"}重建/导入`
                                   : "建立并进入"}
                             </button>
                           ) : !row.gradebookId && !currentSchemeId ? (
