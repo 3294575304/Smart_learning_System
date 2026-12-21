@@ -316,7 +316,10 @@ export function ReportHistoryStep({
       {mode !== "NONE" && (
         <>
           <p className="text-xs leading-5 text-slate-500">
-            请选择上一轮同课程、评价口径一致的报告。匹配目标的散点图将增加绿色虚线，未匹配的目标不画历史线。
+            {mode === "PLATFORM"
+              ? "同一课程分类下，每个班级只显示最新正式版。请确认两轮课程目标和评价口径一致。"
+              : "请选择上一轮评价口径一致的报告。"}
+            匹配目标的散点图将增加绿色虚线，未匹配的目标不画历史线。
           </p>
           {mode === "PLATFORM" ? (
             options.length ? (
@@ -328,7 +331,7 @@ export function ReportHistoryStep({
                   void readSystem(e.target.value);
                 }}
               >
-                <option value="">请选择历史学期与班级</option>
+                <option value="">请选择学期、课程和班级</option>
                 {options.map((o) => (
                   <option key={o.id} value={o.id}>
                     {o.label}
@@ -336,7 +339,7 @@ export function ReportHistoryStep({
                 ))}
               </select>
             ) : (
-              <p>暂无可用的同课程报告，可上传 Word 或跳过。</p>
+              <p>该分类下暂无已确认的班级报告，可上传 Word 或跳过。</p>
             )
           ) : (
             <FileDropzone

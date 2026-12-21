@@ -121,6 +121,7 @@ async function ownedCourse(teacherId: string, courseId: string) {
     select: {
       id: true,
       name: true,
+      questionCategoryId: true,
       courseNo: true,
       term: true,
       teacher: { select: { profile: { select: { displayName: true } } } },
@@ -1350,22 +1351,52 @@ async function applyReportSurveySelection(
   return { ...source, survey };
 }
 
-function historyScope(
-  teacherId: string,
-  course: { id: string; courseNo: string; name: string },
-) {
+function historyScope(teacherId: string, questionCategoryId: string) {
   return {
     requestedById: teacherId,
     status: QualityReportStatus.SUCCEEDED,
-    course: {
-      teacherId,
-      ...(course.courseNo.trim()
-        ? { courseNo: course.courseNo }
-        : { id: course.id }),
-    },
+    reviewStatus: QualityReportReviewStatus.APPROVED,
+    course: { teacherId, questionCategoryId },
     classroom: { teacherId },
   };
 }
+
+async function categoryHistoryOptions(
+  teacherId: string,
+  questionCategoryId: string,
+) {
+  // 先筛正式版再按课程和班级取最高版本，避免新草稿遮住可用的历史报告。
+  const rows = await prisma.courseQualityReport.findMany({
+    where: historyScope(teacherId, questionCategoryId),
+    distinct: ["courseId", "classroomId"],
+    orderBy: [{ versionNumber: "desc" }, { id: "desc" }],
+    select: {
+      id: true,
+      courseId: true,
+      classroomId: true,
+      course: { select: { term: true, name: true, courseNo: true } },
+      classroom: { select: { name: true } },
+      createdAt: true,
+      versionNumber: true,
+    },
+  });
+  return rows
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+    .map((r) => ({
+      id: r.id,
+      label: [
+        r.course?.term,
+        r.course?.name,
+        r.course?.courseNo,
+        r.classroom?.name,
+        "正式版 v" + r.versionNumber,
+        r.createdAt.toISOString().slice(0, 10),
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    }));
+}
+
 function standaloneHistoryScope(teacherId: string) {
   return {
     requestedById: teacherId,
@@ -1403,31 +1434,48 @@ export async function previewTeacherHistory(
   courseId: string | null,
   reportId: string,
 ) {
-  const course = courseId ? await ownedCourse(teacherId, courseId) : null;
-  return readTeacherHistory(teacherId, course, reportId);
+  return readTeacherHistory(teacherId, courseId, reportId);
 }
 async function readTeacherHistory(
   teacherId: string,
-  course: Pick<
-    QualityReportSourceSnapshot["course"],
-    "id" | "courseNo" | "name"
-  > | null,
+  courseId: string | null,
   reportId: string,
 ) {
+  const scope =
+    courseId === null
+      ? standaloneHistoryScope(teacherId)
+      : historyScope(
+          teacherId,
+          (await ownedCourse(teacherId, courseId)).questionCategoryId,
+        );
   const prior = await prisma.courseQualityReport.findFirst({
-    where: {
-      id: reportId,
-      ...(course
-        ? historyScope(teacherId, { ...course, id: course.id ?? "" })
-        : standaloneHistoryScope(teacherId)),
-    },
+    where: { id: reportId, ...scope },
     select: {
+      courseId: true,
+      classroomId: true,
+      versionNumber: true,
       sourceSnapshotJson: true,
       reviewedNarrativeJson: true,
       narrativeSnapshotJson: true,
     },
   });
   if (!prior) throw new ResourceNotFoundError("历史报告不可用。");
+  if (
+    courseId !== null &&
+    (await prisma.courseQualityReport.findFirst({
+      where: {
+        ...scope,
+        courseId: prior.courseId,
+        classroomId: prior.classroomId,
+        versionNumber: { gt: prior.versionNumber },
+      },
+      select: { id: true },
+    }))
+  )
+    throw new QualityReportOperationError(
+      "该班级已有更新的正式报告，请刷新后重新选择。",
+      409,
+    );
   const parsed = qualityReportSourceSnapshotSchema.safeParse(
     prior.sourceSnapshotJson,
   );
@@ -1494,9 +1542,12 @@ export async function freezeHistory(
   let values, term, reportId;
   let problem = input.problem;
   if (input.mode === "PLATFORM") {
+    const historyCourseId = standalone ? null : source.course.id;
+    if (!standalone && !historyCourseId)
+      throw new ResourceNotFoundError("课程不可用。");
     const prior = await readTeacherHistory(
       teacherId,
-      standalone ? null : source.course,
+      historyCourseId,
       input.reportId,
     );
     reportId = input.reportId;
@@ -1552,7 +1603,8 @@ export async function queuePlatformQualityReport(
     },
     select: { id: true, currentPublicationId: true },
   });
-  if (!ownedGradebook) throw new ResourceNotFoundError("形成性评价数据不存在。");
+  if (!ownedGradebook)
+    throw new ResourceNotFoundError("形成性评价数据不存在。");
   if (
     parsedInput.expectedPublicationId &&
     ownedGradebook.currentPublicationId !== parsedInput.expectedPublicationId
@@ -2142,29 +2194,12 @@ export async function getTeacherQualityReports(
     statesByBookId.set(state.gradebookId, bucket);
   }
   const structure = parsedSyllabus(course.currentPublishedSyllabusStructure);
-  const historyOptions = await prisma.courseQualityReport.findMany({
-    where: historyScope(teacherId, course),
-    select: {
-      id: true,
-      versionNumber: true,
-      course: { select: { term: true, name: true } },
-      classroom: { select: { name: true } },
-      createdAt: true,
-    },
-    orderBy: { createdAt: "desc" },
-    take: 100,
-  });
+  const historyOptions = await categoryHistoryOptions(
+    teacherId,
+    course.questionCategoryId,
+  );
   return {
-    historyOptions: historyOptions.map((r) => ({
-      id: r.id,
-      label: [
-        r.course?.term,
-        r.course?.name,
-        r.classroom?.name,
-        "v" + r.versionNumber,
-        r.createdAt.toISOString().slice(0, 10),
-      ].join(" · "),
-    })),
+    historyOptions,
     currentSchemeId: currentScheme?.id ?? null,
     gradebooks: gradebooks.map(({ scheme, classroom, ...book }) => {
       const syllabus = scheme.sourcePublishedSyllabusStructure;

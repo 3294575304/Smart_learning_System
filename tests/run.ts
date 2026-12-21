@@ -68,6 +68,7 @@ const serverOnlyTests = new Set([
   "courses/syllabus-service.test.ts",
   "learner-profiles/activity-range-filter.test.ts",
   "course-recommendations/learning-assistant-stream.test.ts",
+  "quality-reports/category-history.test.ts",
   "quality-reports/evaluation-workflow.test.ts",
   "quality-reports/standalone.test.ts",
 ]);
