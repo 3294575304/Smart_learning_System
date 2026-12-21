@@ -1,4 +1,5 @@
 "use client";
+import { DraggableHorizontalStrip } from "@/components/ui/draggable-horizontal-strip";
 import type { GradeSummary } from "@/services/quality-reports/grade-summary";
 
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -91,6 +92,7 @@ type Workspace = {
     course: { id?: string; name: string; courseNo?: string; term?: string };
     classroom: { id: string; name: string; courseId: string | null };
     scheme: {
+      structureJson?: {components?:Array<{code:string;attendancePercent?:number}>};
       id?: string;
       versionNumber?: number;
       sourcePublishedSyllabusStructureId?: string | null;
@@ -535,6 +537,13 @@ export function GradebookWorkspace({
     return groups;
   }, [data, platformComponents]);
 
+  const attendancePercent = data?.gradebook.scheme.structureJson?.components?.find(
+    (component) => component.code === platformAttendanceTarget?.code,
+  )?.attendancePercent;
+  const regularBinding = data?.items.find(
+    (item) => item.enabled && item.componentId === platformAttendanceTarget?.id &&
+      item.sourceType === "PLATFORM_ASSIGNMENT",
+  )?.sourceKey;
   const selectedPlatformSources = sourceGroups.flatMap((group) => {
     const selection = sourceSelections[group.id];
     if (Array.isArray(selection))
@@ -552,7 +561,8 @@ export function GradebookWorkspace({
   });
 
   const shouldSyncAttendance = Boolean(
-    ["__REGULAR_BOTH__", "__ATTENDANCE__"].includes(sourceSelections.regular) &&
+    (["__REGULAR_BOTH__", "__ATTENDANCE__"].includes(sourceSelections.regular) ||
+      (attendancePercent && sourceSelections.regular)) &&
     platformAttendanceTarget,
   );
 
@@ -1726,31 +1736,34 @@ export function GradebookWorkspace({
               </span>
             </span>
           ) : siblingClassrooms.length > 0 ? (
-            <div
-              role="group"
-              aria-label="同课程教学班切换"
-              className="flex flex-wrap items-center gap-1 rounded-lg border border-slate-200 bg-white p-0.5"
-            >
-              {siblingClassrooms.map((sibling) => {
-                const isCurrent = sibling.gradebookId === gradebookId;
-                const isSwitching = switchingClassId === sibling.classroomId;
-                return (
-                  <button
-                    key={sibling.classroomId}
-                    type="button"
-                    disabled={busy || Boolean(switchingClassId)}
-                    aria-pressed={isCurrent}
-                    onClick={() => void switchSiblingClassroom(sibling)}
-                    className={`rounded-md px-2.5 py-1 text-xs transition ${
-                      isCurrent
-                        ? "bg-sky-700 font-semibold text-white"
-                        : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                    }`}
-                  >
-                    {isSwitching ? "切换中…" : sibling.classroomName}
-                  </button>
-                );
-              })}
+            <div className="min-w-0 max-w-[min(100%,460px)] rounded-lg border border-slate-200 bg-white p-0.5">
+              <DraggableHorizontalStrip
+                ariaLabel="同课程教学班切换"
+                fadeBg="#ffffff"
+                trackClassName="gap-1"
+              >
+                {siblingClassrooms.map((sibling) => {
+                  const isCurrent = sibling.gradebookId === gradebookId;
+                  const isSwitching = switchingClassId === sibling.classroomId;
+                  return (
+                    <button
+                      key={sibling.classroomId}
+                      type="button"
+                      disabled={busy || Boolean(switchingClassId)}
+                      aria-pressed={isCurrent}
+                      title={sibling.classroomName}
+                      onClick={() => void switchSiblingClassroom(sibling)}
+                      className={`max-w-[168px] shrink-0 truncate rounded-md px-2.5 py-1 text-xs whitespace-nowrap transition ${
+                        isCurrent
+                          ? "bg-sky-700 font-semibold text-white"
+                          : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                      }`}
+                    >
+                      {isSwitching ? "切换中…" : sibling.classroomName}
+                    </button>
+                  );
+                })}
+              </DraggableHorizontalStrip>
             </div>
           ) : (
             <span className="text-xs font-semibold text-slate-800">
@@ -2994,7 +3007,13 @@ export function GradebookWorkspace({
                       <option value="">
                         {hasSources ? `请选择${group.label}` : "暂无可用来源"}
                       </option>
-                      {group.items.length > 0 ? (
+                      {isRegular && attendancePercent ? group.items.filter(
+                        item => !regularBinding || regularBinding === "assignment:" + item.assignmentId
+                      ).map(item => (
+                        <option key={item.assignmentId} value={item.assignmentId}>
+                          考勤 {attendancePercent}% + {item.title} {100-attendancePercent}%
+                        </option>
+                      )) : group.items.length > 0 ? (
                         <option
                           value={
                             isRegular ? "__REGULAR_ASSIGNMENTS__" : "__ALL__"
@@ -3003,10 +3022,10 @@ export function GradebookWorkspace({
                           {isRegular ? "平时作业" : "该类全部已发布成绩"}
                         </option>
                       ) : null}
-                      {hasAttendanceSource ? (
+                      {hasAttendanceSource && !attendancePercent ? (
                         <option value="__ATTENDANCE__">考勤</option>
                       ) : null}
-                      {hasAttendanceSource && group.items.length > 0 ? (
+                      {hasAttendanceSource && !attendancePercent && group.items.length > 0 ? (
                         <option value="__REGULAR_BOTH__">平时作业与考勤</option>
                       ) : null}
                       {!isRegular &&

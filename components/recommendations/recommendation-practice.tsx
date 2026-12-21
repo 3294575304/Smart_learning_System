@@ -349,6 +349,7 @@ export function RecommendationPractice({
   const codeEditor = (
     <div className="flex h-full min-h-0 min-w-0 flex-col gap-3">
       <PythonCodeEditor
+        language={recommendation.language}
         fillHeight
         disabled={programmingPending || Boolean(programmingAttemptId)}
         muteWhenDisabled={false}

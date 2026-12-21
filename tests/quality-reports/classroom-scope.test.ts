@@ -111,3 +111,28 @@ test("resolveClassroomPublishedGradebookId never falls back to another classroom
   assert.equal(resolveClassroomPublishedGradebookId("cls-3", gradebooks), "");
   assert.equal(resolveClassroomPublishedGradebookId("ALL", gradebooks), "");
 });
+
+test("历史成绩册不能把同名归档班补回报告总览与切换栏", () => {
+  const result = buildClassroomReportOverviews(
+    [classrooms[0]],
+    [
+      ...gradebooks,
+      {
+        ...gradebooks[0],
+        id: "old",
+        classroom: { id: "archived", name: classrooms[0].name },
+      },
+    ],
+    surveys,
+    reports,
+  );
+  assert.deepEqual(
+    result.map((row) => row.classroomId),
+    ["cls-1"],
+  );
+  assert.equal(result[0].gradebookId, "gb-1");
+  assert.deepEqual(
+    buildClassroomReportOverviews([], gradebooks, surveys, reports),
+    [],
+  );
+});

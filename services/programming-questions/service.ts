@@ -13,7 +13,10 @@ import { prisma } from "@/lib/prisma";
 import { ResourceNotFoundError } from "@/services/auth/policy";
 import { writeGovernanceAuditLog } from "@/services/audit/repository";
 import type { AuditRequestContext } from "@/services/audit/types";
-import { PROGRAMMING_JUDGE_RULE_VERSION } from "@/services/programming-questions/constants";
+import {
+  judgeRule,
+  judgeLanguage,
+} from "@/services/programming-questions/constants";
 import { programmingConfigFingerprints } from "@/services/programming-questions/fingerprint";
 import {
   programmingConfigRevisionInputSchema,
@@ -38,6 +41,7 @@ function teacherRevisionDto(record: RevisionRecord) {
     questionId: record.questionId,
     revisionNumber: record.revisionNumber,
     standardCode: record.standardCode,
+    language: judgeLanguage(record.executorRuleVersion),
     starterCode: record.starterCode,
     totalPoints: record.totalPoints.toNumber(),
     limits: {
@@ -68,6 +72,7 @@ export function publicProgrammingRevisionDto(record: RevisionRecord) {
     id: record.id,
     questionId: record.questionId,
     revisionNumber: record.revisionNumber,
+    language: judgeLanguage(record.executorRuleVersion),
     starterCode: record.starterCode,
     limits: {
       cpuTimeMs: record.cpuTimeMs,
@@ -178,7 +183,7 @@ export async function createProgrammingConfigInTransaction(
       totalPoints: input.totalPoints,
       ...input.limits,
       ...fingerprints,
-      executorRuleVersion: PROGRAMMING_JUDGE_RULE_VERSION,
+      executorRuleVersion: judgeRule(input.language),
       createdById: teacherId,
       testCases: {
         create: [...input.testCases]

@@ -21,7 +21,10 @@ export async function GET(request: Request) {
   }
   try {
     const teacher = await requireAuthenticatedUser([Role.TEACHER]);
-    return apiSuccess(await listTeacherQuestions(teacher.id, parsed.data));
+    const summaryOnly = query.summaryOnly === "1";
+    return apiSuccess(
+      await listTeacherQuestions(teacher.id, parsed.data, summaryOnly),
+    );
   } catch (error: unknown) {
     return questionApiError(error);
   }

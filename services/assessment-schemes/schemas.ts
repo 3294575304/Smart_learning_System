@@ -54,6 +54,7 @@ const componentSchema = z
     fullScore: z.number().finite().positive().max(100_000).nullable(),
     weight: z.number().finite().min(0).max(100).nullable(),
     sourceType: z.nativeEnum(GradeSourceType).nullable(),
+    attendancePercent: z.number().int().min(1).max(99).optional(),
     platformDataMode: z.nativeEnum(PlatformDataMode).nullable().optional(),
     sortOrder: z.number().int().positive(),
     enabled: z.boolean(),
@@ -161,6 +162,18 @@ export const publishableAssessmentSchemeSchema =
     }
     enabled.forEach((component) => {
       const index = value.components.indexOf(component);
+      if (
+        component.attendancePercent !== undefined &&
+        (component.type !== "REGULAR_PERFORMANCE" ||
+          component.sourceType !== "PLATFORM_DATA" ||
+          component.platformDataMode !== "BOTH")
+      ) {
+        context.addIssue({
+          code: "custom",
+          path: ["components", index, "attendancePercent"],
+          message: "考勤占比仅适用于平时表现的作业与考勤组合。",
+        });
+      }
       if (
         value.calculationMethod === "FORWARD_DECOMPOSITION" &&
         component.sourceType !== GradeSourceType.MANUAL

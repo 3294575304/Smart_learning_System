@@ -70,6 +70,7 @@ interface DraftQuestion {
   points: number;
   /** 编程题才有：冻结配置里的公开检查点，隐藏用例不会下发。 */
   programming?: {
+    language?: string;
     samples: Array<{ name: string; stdin: string; expectedOutput: string }>;
   } | null;
   options: Array<{
@@ -860,6 +861,7 @@ export function AnswerSheet({
           }
         >
           <ProgrammingQuestionInput
+            language={question.programming?.language}
             assignmentQuestionId={question.id}
             disabled={editingDisabled}
             fillHeight

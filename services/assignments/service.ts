@@ -1,3 +1,4 @@
+import { judgeLanguage } from "@/services/programming-questions/constants";
 import { schoolQuestionAccessWhere } from "@/services/questions/access";
 import { lockAssignmentLifecycle } from "./lifecycle-lock";
 import { groupKnowledgeChapters } from "@/services/knowledge-graph/chapter-groups";
@@ -14,12 +15,15 @@ import {
   bindMakeupDraft,
 } from "./work-access";
 import { assertClassroomWorkAllowed } from "./classroom-work";
-import { assignmentSectionWhere } from "@/services/assignments/presentation";
+import {
+  assignmentDisplayStatus,
+  assignmentSectionWhere,
+  assignmentStatusWhere,
+} from "@/services/assignments/presentation";
 import "server-only";
 import type { ExamSubmissionReason } from "@prisma/client";
 import { examAttemptAvailability } from "@/services/exams/attempt-policy";
 import { countedExamSwitchKinds } from "@/services/exams/switch-policy";
-import { assignmentStatusWhere } from "./presentation";
 import { createHash, randomUUID } from "node:crypto";
 import {
   validateAssignmentResourceFiles,
@@ -122,6 +126,7 @@ const studentQuestionSelect = {
     select: {
       configRevision: {
         select: {
+          executorRuleVersion: true,
           testCases: {
             where: { visibility: "PUBLIC" as const },
             take: 2,
@@ -406,7 +411,9 @@ async function replaceAssignmentCourseObjectives(
   await transaction.assignmentCourseObjective.deleteMany({
     where: { assignmentId },
   });
-  const normalized = [...new Set(objectiveCodes.map((code) => code.trim()).filter(Boolean))];
+  const normalized = [
+    ...new Set(objectiveCodes.map((code) => code.trim()).filter(Boolean)),
+  ];
   if (!normalized.length) return;
 
   const classroom = await transaction.classroom.findUnique({
@@ -436,7 +443,8 @@ async function replaceAssignmentCourseObjectives(
   if (!course) return;
 
   const allowedCodes = new Set<string>([
-    ...(course.currentPublishedAssessmentScheme?.outcomes.map((o) => o.code) ?? []),
+    ...(course.currentPublishedAssessmentScheme?.outcomes.map((o) => o.code) ??
+      []),
     ...extractSyllabusObjectives(
       course.currentPublishedSyllabusStructure?.structureJson,
     ).map((o) => o.code),
@@ -665,6 +673,42 @@ export async function listTeacherAssignmentFilterOptions(teacherId: string) {
     }),
   ]);
   return { classrooms, courses };
+}
+
+export async function listTeacherAssignmentOverview(teacherId: string) {
+  const now = new Date();
+  const assignments = await prisma.assignment.findMany({
+    where: {
+      teacherId,
+      examSessionId: null,
+      deletedAt: null,
+      AND: [
+        assignmentSectionWhere("CURRENT"),
+        assignmentStatusWhere(undefined, now),
+      ],
+    },
+    select: {
+      category: true,
+      status: true,
+      publishedAt: true,
+      dueAt: true,
+      submissions: {
+        where: {
+          status: {
+            in: [SubmissionStatus.SUBMITTED, SubmissionStatus.PENDING_REVIEW],
+          },
+        },
+        select: { id: true },
+        take: 1,
+      },
+    },
+  });
+  return assignments.map((assignment) => ({
+    category: assignment.category ?? ("PRACTICE" as const),
+    status: assignment.status,
+    displayStatus: assignmentDisplayStatus(assignment, now),
+    hasPendingSubmission: assignment.submissions.length > 0,
+  }));
 }
 
 export async function listTeacherAssignments(
@@ -1744,6 +1788,10 @@ export async function getStudentSubmissionDraft(
       programming: question.programmingConfigSnapshot?.configRevision.testCases
         .length
         ? {
+            language: judgeLanguage(
+              question.programmingConfigSnapshot.configRevision
+                .executorRuleVersion,
+            ),
             samples:
               question.programmingConfigSnapshot.configRevision.testCases,
           }

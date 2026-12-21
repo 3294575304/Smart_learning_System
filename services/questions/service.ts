@@ -412,8 +412,6 @@ async function objectiveOverview(
     select: {
       id: true,
       name: true,
-      courseNo: true,
-      term: true,
       questionCategoryId: true,
       currentPublishedSyllabusStructureId: true,
       currentPublishedSyllabusStructure: { select: { structureJson: true } },
@@ -433,9 +431,7 @@ async function objectiveOverview(
     return [
       {
         id: course.id,
-        label: [course.name, course.courseNo, course.term]
-          .filter(Boolean)
-          .join(" · "),
+        label: course.name,
         categoryId: course.questionCategoryId,
         structureId: course.currentPublishedSyllabusStructureId,
         objectives: parsed.data.objectives,

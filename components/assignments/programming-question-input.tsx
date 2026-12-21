@@ -28,6 +28,7 @@ const SLOW_POLL_MS = 2_500;
 const FAST_POLL_WINDOW_MS = 5_000;
 
 export function ProgrammingQuestionInput({
+  language,
   assignmentQuestionId,
   code,
   disabled,
@@ -35,6 +36,7 @@ export function ProgrammingQuestionInput({
   onChange,
   submissionId,
 }: {
+  language?: string;
   assignmentQuestionId: string;
   code: string;
   disabled?: boolean;
@@ -150,6 +152,7 @@ export function ProgrammingQuestionInput({
       className={`min-w-0 space-y-3 ${fillHeight ? "@min-[45rem]:flex @min-[45rem]:h-full @min-[45rem]:min-h-0 @min-[45rem]:flex-col @min-[45rem]:overflow-hidden" : ""}`}
     >
       <PythonCodeEditor
+        language={language}
         fillHeight={fillHeight}
         disabled={disabled || running}
         onChange={(next) => {

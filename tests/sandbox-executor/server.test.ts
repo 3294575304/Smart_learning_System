@@ -172,3 +172,20 @@ test("unavailable resource samples remain null instead of looking like zero", ()
     "NONE",
   );
 });
+
+test("language is fixed by the question revision and validated by the executor", async () => {
+  const { judgeRule, judgeLanguage } =
+    await import("../../services/programming-questions/constants");
+  for (const language of ["C", "CPP", "PYTHON"] as const) {
+    assert.equal(judgeLanguage(judgeRule(language)), language);
+    assert.equal(
+      validateExecutionRequest({ ...validRequest, language })?.language,
+      language,
+    );
+  }
+  assert.equal(judgeLanguage(judgeRule()), "PYTHON");
+  assert.equal(
+    validateExecutionRequest({ ...validRequest, language: "sh" }),
+    null,
+  );
+});

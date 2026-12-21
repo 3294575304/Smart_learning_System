@@ -195,7 +195,13 @@ export class ProgrammingJudgeWorker {
             payload.inputFingerprint,
             testCase.id,
           ),
-          sourceCode: payload.sourceCode.trim() ? payload.sourceCode : "pass\n",
+          language: payload.language,
+          sourceCode:
+            payload.language !== "PYTHON"
+              ? payload.sourceCode || " "
+              : payload.sourceCode.trim()
+                ? payload.sourceCode
+                : "pass\n",
           stdin: testCase.stdin,
           limits: payload.limits,
           jobId: job.id,
@@ -285,6 +291,7 @@ export class ProgrammingJudgeWorker {
 
   private async submitWithBackpressure(input: {
     requestId: string;
+    language?: "PYTHON" | "C" | "CPP";
     sourceCode: string;
     stdin?: string;
     limits: Record<string, number>;
