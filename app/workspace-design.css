@@ -11,47 +11,51 @@
   font-size: 13px;
   line-height: 1.55;
 }
-[data-workspace-theme="staff"] .workspace-topbar > div {
+[data-shell-role] .workspace-topbar > div {
   height: 56px;
   padding-inline: 16px;
 }
-[data-workspace-theme="staff"] .workspace-brand-row {
+[data-shell-role] .workspace-brand-row {
   height: auto;
   padding-inline: 0;
 }
 [data-sidebar-collapsed="true"] aside nav a {
   padding-inline: 0;
 }
-/* 折叠时校名保持展开尺寸，避免 ResizeObserver 逐帧缩放。 */
+/* 折叠时校名保持展开尺寸，避免 ResizeObserver 逐帧缩放；全角色统一教师端侧栏尺寸与折叠动画。 */
 @media (min-width: 64rem) {
-  [data-shell-role="TEACHER"] .workspace-brand-row > div > div {
+  [data-shell-role] .workspace-brand-row > div > div,
+  [data-shell-role] .workspace-brand-row > a {
     display: grid;
     grid-template-columns: 56px 1fr;
     justify-items: center;
     column-gap: 0 !important;
     margin-left: -14px;
   }
-  [data-shell-role="TEACHER"] #desktop-sidebar-nav nav a {
+  [data-shell-role] .workspace-brand-row > a > [data-school-name] {
+    justify-self: start;
+  }
+  [data-shell-role] #desktop-sidebar-nav nav a {
     padding-inline: 10px;
   }
-  /* 仅调整桌面主目录，折叠时保留图标位置，底部设置区不参与分组。 */
-  [data-shell-role="TEACHER"] #desktop-sidebar-nav > div > nav {
+  /* 仅调整桌面主目录，折叠时保留图标位置，底部区不参与分组。 */
+  [data-shell-role] #desktop-sidebar-nav > div > nav {
     --group-space: clamp(8px, 1.65vh, 18px);
     padding-top: clamp(18px, 3vh, 32px);
   }
-  [data-shell-role="TEACHER"] #desktop-sidebar-nav > div > nav > div {
+  [data-shell-role] #desktop-sidebar-nav > div > nav > div {
     margin-block: 0;
   }
-  [data-shell-role="TEACHER"] #desktop-sidebar-nav > div > nav > div + div {
+  [data-shell-role] #desktop-sidebar-nav > div > nav > div + div {
     margin-top: var(--group-space);
     padding-top: var(--group-space);
     border-top: 1px solid #e2e8f0;
   }
-  [data-shell-role="TEACHER"] #desktop-sidebar-nav .workspace-nav-group {
+  [data-shell-role] #desktop-sidebar-nav .workspace-nav-group {
     margin-bottom: clamp(9px, 1.6vh, 16px);
     white-space: nowrap;
   }
-  [data-shell-role="TEACHER"]
+  [data-shell-role]
     #desktop-sidebar-nav
     > div
     > nav
@@ -59,7 +63,7 @@
     .workspace-nav-group {
     margin-bottom: clamp(12px, 2.4vh, 24px);
   }
-  [data-shell-role="TEACHER"]
+  [data-shell-role]
     :is(
       .workspace-brand-row [data-school-name],
       #desktop-sidebar-nav .workspace-nav-group,
@@ -68,7 +72,7 @@
     ) {
     transition: opacity 100ms ease 90ms;
   }
-  [data-shell-role="TEACHER"][data-sidebar-collapsed="true"]
+  [data-shell-role][data-sidebar-collapsed="true"]
     :is(
       .workspace-brand-row [data-school-name],
       #desktop-sidebar-nav .workspace-nav-group,
@@ -80,32 +84,32 @@
     transition-delay: 0ms;
   }
 }
-[data-workspace-theme="staff"] aside nav a {
+[data-shell-role] aside nav a {
   min-height: 36px;
   padding-block: 8px;
-  border-radius: 5px;
+  border-radius: 8px;
   font-size: 13px;
   line-height: 20px;
   font-weight: 500;
   box-shadow: none;
 }
-[data-workspace-theme="staff"] aside nav a svg {
+[data-shell-role] aside nav a svg {
   width: 15px;
   height: 15px;
   opacity: 0.65;
 }
-[data-workspace-theme="staff"] aside nav a[aria-current="page"] {
+[data-shell-role] aside nav a[aria-current="page"] {
   font-weight: 600;
 }
-[data-workspace-theme="staff"] aside nav a[aria-current="page"] svg {
+[data-shell-role] aside nav a[aria-current="page"] svg {
   opacity: 1;
 }
-[data-workspace-theme="staff"] aside nav p {
+[data-shell-role] aside nav p {
   font-size: 10.5px;
   letter-spacing: 0.08em;
   margin-bottom: 4px;
 }
-[data-workspace-theme="staff"] aside nav > div + div {
+[data-shell-role] aside nav > div + div {
   margin-top: 12px;
 }
 [data-workspace-theme="staff"] .workspace-topbar :where(button, a) {
@@ -134,17 +138,11 @@
   font-weight: 650;
   letter-spacing: -0.012em;
 }
-#dashboard-main:is(
-    [data-workspace-theme="staff"],
-    [data-workspace-role="STUDENT"]
-  )
+#dashboard-main[data-workspace-theme="staff"]
   :where(.rounded-2xl, .rounded-xl, .rounded-lg) {
   border-radius: 6px;
 }
-#dashboard-main:is(
-    [data-workspace-theme="staff"],
-    [data-workspace-role="STUDENT"]
-  )
+#dashboard-main[data-workspace-theme="staff"]
   :where(.shadow-sm, .shadow-md, .shadow) {
   box-shadow: none;
 }
@@ -170,11 +168,7 @@
   font-size: 12px;
   line-height: 1.6;
 }
-#dashboard-main:is(
-    [data-workspace-theme="staff"],
-    [data-workspace-role="STUDENT"]
-  )
-  .workspace-panel {
+#dashboard-main[data-workspace-theme="staff"] .workspace-panel {
   border: 1px solid #dfe6e9;
   border-radius: 6px;
   padding: 13px 14px;

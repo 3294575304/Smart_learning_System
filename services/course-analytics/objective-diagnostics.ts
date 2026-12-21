@@ -9,7 +9,6 @@ import {
   KnowledgeGraphNodeType,
   MembershipStatus,
   Prisma,
-  SubmissionStatus,
 } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
@@ -23,7 +22,10 @@ import {
   type LiveOutcomeDefinition,
   type LiveOutcomeMappingDefinition,
 } from "@/services/gradebook/live-table-calculation";
+import { isFinalSubmission } from "./assignment-statistics";
 import {
+  objectiveEvidence,
+  objectiveSources,
   aggregateProcessEvidence,
   averageNumbers,
   classifyStudentCause,
@@ -625,13 +627,13 @@ export async function getTeacherCourseObjectiveAnalytics(
     ).toISOString();
 
     for (const [studentId, sub] of latestByStudent) {
+      // 与作业统计一致，待批改提交中的局部自动评分不计入过程达成。
+      if (!isFinalSubmission(sub.status)) continue;
       const isDirectTask =
         assignment.questions.length === 0 || assignment.submissionTask !== null;
       if (isDirectTask) {
         if (
           assignObjs.length > 0 &&
-          (sub.status === SubmissionStatus.GRADED ||
-            sub.status === SubmissionStatus.PUBLISHED) &&
           sub.score !== null
         ) {
           const maxScore =
@@ -983,11 +985,10 @@ export async function getTeacherCourseObjectiveAnalytics(
     objCode: string,
     mode: ObjectiveMetricMode,
   ): number | null => {
-    const proc = processAgg.studentIndex.get(studentId)?.get(objCode) ?? null;
-    const form = formalStudentIndex.get(studentId)?.get(objCode) ?? null;
-    if (mode === "process") return proc;
-    if (mode === "formal") return form;
-    return form !== null ? form : proc;
+    return objectiveEvidence(
+      formalStudentIndex.get(studentId)?.get(objCode),
+      processAgg.studentIndex.get(studentId)?.get(objCode),
+    )[mode];
   };
 
   const unmetCountByModeStudent: Record<
@@ -1241,6 +1242,7 @@ export async function getTeacherCourseObjectiveAnalytics(
       description: obj.description,
       thresholdIndex: obj.thresholdIndex,
       courseWeight,
+      sourceCounts: objectiveSources(allStudentIds, obj.code, formalStudentIndex, processAgg.studentIndex),
       byMode,
       spreadByMode,
       survey: {

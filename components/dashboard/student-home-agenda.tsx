@@ -93,7 +93,7 @@ export function StudentHomeAgenda({
   return (
     <section
       aria-labelledby="student-agenda-heading"
-      className="workspace-panel st-home-panel st-agenda-panel border-border bg-card flex min-w-0 flex-col rounded-lg border p-4"
+      className="workspace-panel st-home-panel st-agenda-panel flex h-full min-w-0 flex-col"
     >
       <header className="st-panel-header flex items-center justify-between gap-3">
         <h2 id="student-agenda-heading">今日任务</h2>
@@ -153,20 +153,22 @@ export function StudentHomeAgenda({
         </div>
       )}
       {draft ? (
-        <StudentPageLink
-          className={`st-resume mt-4 ${FOCUS_RING}`}
-          href={draft.href}
-        >
-          <span className="st-resume-label">上次做到</span>
-          <span className="st-resume-title">
-            {draft.title}
-            {draft.total > 0 ? ` · 第 ${next} 题` : ""}
-          </span>
-          <span className="st-resume-action">
-            接着做
-            <ArrowRight aria-hidden="true" className="size-3.5" />
-          </span>
-        </StudentPageLink>
+        <div className="mt-auto pt-4">
+          <StudentPageLink
+            className={`st-resume ${FOCUS_RING}`}
+            href={draft.href}
+          >
+            <span className="st-resume-label">上次做到</span>
+            <span className="st-resume-title">
+              {draft.title}
+              {draft.total > 0 ? ` · 第 ${next} 题` : ""}
+            </span>
+            <span className="st-resume-action">
+              接着做
+              <ArrowRight aria-hidden="true" className="size-3.5" />
+            </span>
+          </StudentPageLink>
+        </div>
       ) : null}
     </section>
   );

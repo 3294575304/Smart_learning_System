@@ -76,41 +76,115 @@
 [data-workspace-theme="staff"] :where(h1, h2, h3, .tt-h1) {
   letter-spacing: -0.02em;
 }
-[data-workspace-theme="staff"] > aside,
-[data-workspace-theme="staff"] #mobile-navigation-dialog {
+[data-shell-role] > aside,
+[data-shell-role] #mobile-navigation-dialog {
   background: #ffffff;
-  border-color: var(--border);
+  border-color: #e5e9f0;
 }
-[data-workspace-theme="staff"] .workspace-brand-row,
-[data-workspace-theme="staff"] .workspace-school-brand {
+[data-shell-role] .workspace-brand-row,
+[data-shell-role] .workspace-school-brand {
   background: #fff;
 }
 [data-workspace-theme="staff"] .workspace-topbar,
 [data-workspace-theme="staff"] :where(.bg-white, .bg-white\/95) {
   background-color: var(--card);
 }
-[data-workspace-theme="staff"] aside nav a {
+[data-shell-role] aside nav a {
   border-radius: 8px;
   transition:
-    background-color 180ms var(--ease-expo),
-    color 180ms var(--ease-expo),
-    transform 180ms var(--ease-expo);
+    background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-[data-workspace-theme="staff"] aside nav a[aria-current="page"] {
+[data-shell-role] aside nav a[aria-current="page"] {
   background: #0f172a;
   color: #ffffff;
   box-shadow: 0 4px 12px -4px rgb(15 23 42 / 0.28);
 }
-[data-workspace-theme="staff"] aside nav a[aria-current="page"] svg {
+[data-shell-role] aside nav a[aria-current="page"] svg {
   color: #ffffff;
   opacity: 1;
 }
-[data-workspace-theme="staff"] aside nav a[aria-current="page"]::before {
+[data-shell-role] aside nav a[aria-current="page"]::before {
   display: none;
 }
-[data-workspace-theme="staff"] aside nav a:not([aria-current="page"]):hover {
+[data-shell-role] aside nav a:not([aria-current="page"]):hover {
   background-color: #f1f5f9;
   color: #0f172a;
+}
+[data-shell-role] aside nav a .workspace-nav-badge {
+  display: inline-flex;
+  min-width: 20px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background: #e0f2fe;
+  padding: 1px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  color: #0369a1;
+}
+[data-shell-role] aside nav a[aria-current="page"] .workspace-nav-badge {
+  background: rgb(255 255 255 / 0.2);
+  color: #ffffff;
+}
+/* 学生端侧边栏选中态：样式 1（浅蓝冰玻 + 左侧亮条），教师端与管理端保持深墨黑 */
+[data-shell-role="STUDENT"] :is(aside, #mobile-navigation-dialog) nav a {
+  position: relative;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  transition:
+    background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+[data-shell-role="STUDENT"]
+  :is(aside, #mobile-navigation-dialog)
+  nav
+  a[aria-current="page"] {
+  background: linear-gradient(90deg, #e0f2fe 0%, #f0f9ff 100%);
+  border-color: #bae6fd;
+  color: #0369a1;
+  font-weight: 650;
+  box-shadow: 0 2px 8px -4px rgb(2 132 199 / 0.16);
+}
+[data-shell-role="STUDENT"]
+  :is(aside, #mobile-navigation-dialog)
+  nav
+  a[aria-current="page"]::before {
+  content: "";
+  display: block;
+  position: absolute;
+  left: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 3.5px;
+  border-radius: 0 4px 4px 0;
+  background: #0284c7;
+}
+[data-shell-role="STUDENT"][data-sidebar-collapsed="true"]
+  aside
+  nav
+  a[aria-current="page"]::before {
+  display: none;
+}
+[data-shell-role="STUDENT"]
+  :is(aside, #mobile-navigation-dialog)
+  nav
+  a[aria-current="page"]
+  svg {
+  color: #0284c7;
+  opacity: 1;
+}
+[data-shell-role="STUDENT"]
+  :is(aside, #mobile-navigation-dialog)
+  nav
+  a[aria-current="page"]
+  .workspace-nav-badge {
+  background: #0284c7;
+  color: #ffffff;
 }
 #dashboard-main[data-workspace-theme="staff"] {
   max-width: 1440px;
@@ -122,11 +196,18 @@
   font-weight: 700;
   letter-spacing: -0.02em;
 }
-#dashboard-main[data-workspace-theme="staff"]
+#dashboard-main:is(
+    [data-workspace-theme="staff"],
+    [data-workspace-role="STUDENT"]
+  )
   :where(.rounded-2xl, .rounded-xl) {
   border-radius: 12px;
 }
-#dashboard-main[data-workspace-theme="staff"] :where(.rounded-lg, .rounded-md) {
+#dashboard-main:is(
+    [data-workspace-theme="staff"],
+    [data-workspace-role="STUDENT"]
+  )
+  :where(.rounded-lg, .rounded-md) {
   border-radius: 8px;
 }
 #dashboard-main[data-workspace-theme="staff"] :is(.workspace-panel, .tt-panel) {

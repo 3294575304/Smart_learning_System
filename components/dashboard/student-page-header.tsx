@@ -1,5 +1,6 @@
 import type { ComponentProps } from "react";
 import { PageHeader } from "./page-header";
+
 export function StudentPageHeader({
   title,
   description,

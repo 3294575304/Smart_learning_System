@@ -1,5 +1,10 @@
 "use client";
+import { StudyCard } from "@/components/dashboard/study-card";
+import { EditorDialog } from "@/components/assignments/editor-dialog";
+import { useSearchParams } from "next/navigation";
+import { ArrowRight, RotateCcw, Sparkles } from "lucide-react";
 import Link from "next/link";
+import { SystemSelect } from "@/components/ui/system-select";
 import { practiceListQuery } from "@/services/practice-sets/navigation";
 import { useEffect, useRef, useState } from "react";
 import { requestApi } from "@/components/courses/request-api";
@@ -19,6 +24,9 @@ export function PracticeSetCenter({
   initialResult: PracticeSetList;
   initialQuery?: Query;
 }) {
+  const [batch, setBatch] = useState(false);
+  const [opened, setOpened] = useState("");
+  const params = useSearchParams();
   const [result, setResult] = useState(initialResult),
     [query, setQuery] = useState<Query>(
       initialQuery ?? { page: 1, section: initialResult.section ?? "ACTIVE" },
@@ -65,7 +73,7 @@ export function PracticeSetCenter({
       page: String(next.page),
       section: next.section ?? "ACTIVE",
     });
-    for (const key of ["courseId", "status", "keyword"] as const)
+    for (const key of ["courseId", "status", "kind", "keyword"] as const)
       if (next[key]) params.set(key, next[key]);
     const response = await requestApi<PracticeSetList>(
       `/api/student/practice-sets?${params}`,
@@ -85,7 +93,14 @@ export function PracticeSetCenter({
     setQuery(current);
     setResult(response.data);
     const url = new URL(window.location.href);
-    for (const key of ["page", "section", "courseId", "status", "keyword"]) {
+    for (const key of [
+      "page",
+      "section",
+      "courseId",
+      "status",
+      "kind",
+      "keyword",
+    ]) {
       url.searchParams.delete(key);
       const value = current[key as keyof Query];
       if (value !== undefined && value !== "")
@@ -106,9 +121,13 @@ export function PracticeSetCenter({
   const returnParams = new URLSearchParams({ view: "recommended" });
   for (const [key, value] of Object.entries(query))
     if (value !== undefined) returnParams.set(key, String(value));
+  for (const key of ["returnTo", "analysisReturn"]) {
+    const value = params?.get(key);
+    if (value) returnParams.set(key, value);
+  }
   const returnTo = `/student/recommendations?${returnParams}`;
-  const detailHref = (id: string) =>
-    `/student/recommendations/${id}/practice?returnTo=${encodeURIComponent(returnTo)}`;
+  const detailHref = (id: string, setId: string) =>
+    `/student/recommendations/${id}/practice?returnTo=${encodeURIComponent(returnTo + "#set-" + setId)}`;
   const section = query.section ?? result.section ?? "ACTIVE";
   const selectedItems = result.items
     .filter((item) => selected.includes(item.id))
@@ -117,50 +136,65 @@ export function PracticeSetCenter({
       expectedRevision: item.management?.revision ?? 0,
     }));
   return (
-    <section
-      className="st-practice-library"
-      aria-label="我的练习组"
-      aria-busy={busy}
-    >
-      <div className="st-practice-library-head">
-        <p className="st-practice-scope">
-          当前范围：
-          {query.courseId === "GENERAL"
-            ? "通用历史练习"
-            : (result.courses.find((course) => course.id === query.courseId)
-                ?.name ?? "全部课程")}
-          {query.keyword ? ` · 搜索“${query.keyword}”` : ""}
-        </p>
-        <nav className="st-practice-status-tabs" aria-label="练习分区">
-          {(
-            [
-              ["ACTIVE", "进行中"],
-              ["HISTORY", "历史记录"],
-              ["TRASH", "回收站"],
-            ] as const
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              disabled={busy}
-              aria-pressed={section === value}
-              onClick={() =>
-                void load({
-                  ...query,
-                  section: value,
-                  status: undefined,
-                  page: 1,
-                })
-              }
-              className={`rounded-lg border px-4 py-2 text-sm transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 ${value === "TRASH" ? "ml-2" : ""} ${section === value ? "border-sky-200 bg-sky-50 text-sky-800 hover:bg-sky-100" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-800"}`}
-            >
-              {label}
-              {result.counts ? ` ${result.counts[value]}` : ""}
-            </button>
-          ))}
-        </nav>
+    <section className="space-y-4" aria-label="我的练习组" aria-busy={busy}>
+      <div className="rounded-2xl border border-slate-900/[0.08] bg-white/95 p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <nav
+            className="inline-flex flex-wrap items-center gap-1 rounded-xl bg-slate-100/90 p-1"
+            aria-label="练习分区"
+          >
+            {(
+              [
+                ["ACTIVE", "待完成"],
+                ["HISTORY", "历史记录"],
+                ["TRASH", "回收站"],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                disabled={busy}
+                aria-pressed={section === value}
+                onClick={() =>
+                  void load({
+                    ...query,
+                    section: value,
+                    status: undefined,
+                    page: 1,
+                  })
+                }
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 ${
+                  section === value
+                    ? "bg-white text-sky-800 shadow-xs"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <span>{label}</span>
+                {result.counts ? (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${
+                      section === value
+                        ? "bg-sky-50 text-sky-700"
+                        : "bg-slate-200/70 text-slate-600"
+                    }`}
+                  >
+                    {result.counts[value]}
+                  </span>
+                ) : null}
+              </button>
+            ))}
+          </nav>
+          <p className="text-xs font-medium text-slate-500">
+            当前范围：
+            <span className="font-semibold text-slate-700">
+              {result.courses.find((course) => course.id === query.courseId)
+                ?.name ?? "全部课程"}
+            </span>
+            {query.keyword ? ` · 搜索“${query.keyword}”` : ""}
+          </p>
+        </div>
         <form
-          className="st-study-filter st-practice-filter"
+          className="mt-3 flex flex-wrap items-center gap-2.5"
           onSubmit={(event) => {
             event.preventDefault();
             void load({
@@ -170,67 +204,107 @@ export function PracticeSetCenter({
             });
           }}
         >
-          <label className="w-full text-sm sm:w-52">
-            课程
-            <select
+          {result.courses.length === 1 ? (
+            <span className="px-3 text-sm font-semibold">
+              {result.courses[0].name}
+            </span>
+          ) : (
+            <div className="w-full sm:w-52">
+              <SystemSelect
+                ariaLabel="课程"
+                disabled={busy}
+                onChange={(next) =>
+                  void load({
+                    ...query,
+                    courseId: next || undefined,
+                    page: 1,
+                  })
+                }
+                options={[
+                  { value: "", label: "全部课程" },
+                  ...result.courses.map((course) => ({
+                    value: course.id,
+                    label: course.name,
+                  })),
+                ]}
+                prefixLabel="课程"
+                value={query.courseId ?? ""}
+              />
+            </div>
+          )}
+          <div className="w-full sm:w-44">
+            <SystemSelect
+              ariaLabel="练习类型"
+              prefixLabel="类型"
               disabled={busy}
-              value={query.courseId ?? ""}
-              onChange={(event) =>
+              value={query.kind ?? ""}
+              onChange={(value) =>
                 void load({
                   ...query,
-                  courseId: event.target.value || undefined,
+                  kind: (value as typeof query.kind) || undefined,
                   page: 1,
                 })
               }
-              className="mt-1 w-full min-w-0 rounded-lg border p-2"
-            >
-              <option value="">全部课程</option>
-              {initialResult.courses.map((course) => (
-                <option key={course.id} value={course.id}>
-                  {course.name}
-                </option>
-              ))}
-              <option value="GENERAL">通用历史练习</option>
-            </select>
-          </label>
-          <label className="w-full min-w-0 text-sm sm:w-72">
-            搜索
+              options={[
+                { value: "", label: "全部类型" },
+                { value: "practice", label: "专项练习" },
+                { value: "test", label: "章节测试" },
+                { value: "recommended", label: "推荐练习" },
+              ]}
+            />
+          </div>
+          <div className="flex min-w-[200px] flex-1 items-center gap-2">
             <input
-              className="mt-1 w-full min-w-0 rounded-lg border p-2"
-              placeholder="练习名称、课程或题目"
+              aria-label="搜索练习"
+              className="h-9 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-xs text-slate-900 shadow-xs outline-none placeholder:text-slate-400 focus:border-sky-400 focus:ring-2 focus:ring-sky-500/15"
+              placeholder="搜索练习名称、课程或题目..."
               maxLength={100}
               value={keyword}
               onChange={(event) => setKeyword(event.target.value)}
               disabled={busy}
             />
-          </label>
-          <button
-            disabled={busy}
-            className="rounded-lg border px-3 py-2 text-sm"
-          >
-            搜索
-          </button>
+            <button disabled={busy} className="study-btn" type="submit">
+              搜索
+            </button>
+          </div>
           {section !== "ACTIVE" ? (
-            <label className="text-sm">
-              状态
-              <select
-                className="mt-1 w-full min-w-0 rounded-lg border p-2"
-                disabled={busy}
-                value={query.status ?? ""}
-                onChange={(event) =>
-                  void load({
-                    ...query,
-                    status: (event.target.value ||
-                      undefined) as Query["status"],
-                    page: 1,
-                  })
-                }
-              >
-                <option value="">全部状态</option>
-                <option value="COMPLETED">已完成</option>
-                <option value="EXPIRED">已结束</option>
-              </select>
-            </label>
+            <div
+              aria-label="按状态筛选"
+              className="inline-flex items-center gap-1 rounded-xl bg-slate-100/90 p-1"
+              role="group"
+            >
+              {(
+                [
+                  ["", "全部状态"],
+                  ["COMPLETED", "已完成"],
+                  ["EXPIRED", "已结束"],
+                ] as const
+              ).map(([val, label]) => {
+                const active = (query.status ?? "") === val;
+                return (
+                  <button
+                    aria-pressed={active}
+                    className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                      active
+                        ? "bg-white text-sky-700 shadow-xs"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                    disabled={busy}
+                    key={val || "all"}
+                    onClick={() =>
+                      void load({
+                        ...query,
+                        status: (val || undefined) as Query["status"],
+                        page: 1,
+                      })
+                    }
+                    type="button"
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
           ) : null}
         </form>
       </div>
@@ -256,160 +330,449 @@ export function PracticeSetCenter({
           </button>
         </p>
       ) : null}
-      {busy ? (
-        <p role="status" className="text-sm text-slate-500">
-          正在加载练习组…
-        </p>
-      ) : null}
-      <div className="st-practice-batch">
-        <label className="text-sm">
-          <input
-            type="checkbox"
-            disabled={busy || !result.items.length}
-            checked={
-              Boolean(result.items.length) &&
-              selected.length === result.items.length
-            }
-            onChange={(event) =>
-              setSelected(
-                event.target.checked ? result.items.map((item) => item.id) : [],
-              )
-            }
-          />{" "}
-          选择本页 · 共 {result.total} 组
-        </label>
+      {busy && !result.items.length ? (
         <div
-          className="flex flex-wrap items-center gap-2"
-          hidden={!selectedItems.length}
+          aria-label="正在加载练习组"
+          className="grid gap-3.5 md:grid-cols-2"
+          role="status"
         >
-          <PracticeManagementActions
-            id="batch"
-            title="所选练习"
-            active={false}
-            onChange={changed}
-            batch={{
-              action: section === "TRASH" ? "RESTORE" : "TRASH",
-              items: selectedItems,
-            }}
-          />
-          {section === "TRASH" && (
-            <PracticeManagementActions
-              id="batch-purge"
-              title="所选练习"
-              active={false}
-              onChange={changed}
-              batch={{ action: "PURGE", items: selectedItems }}
-            />
-          )}
+          {[0, 1].map((idx) => (
+            <div
+              className="space-y-3 rounded-2xl border border-slate-900/[0.08] bg-white p-5 shadow-xs"
+              key={idx}
+            >
+              <div className="h-4 w-1/3 animate-pulse rounded bg-slate-100" />
+              <div className="h-5 w-3/4 animate-pulse rounded bg-slate-100" />
+              <div className="h-2.5 w-full animate-pulse rounded-full bg-slate-100" />
+              <div className="flex justify-between pt-2">
+                <div className="h-8 w-20 animate-pulse rounded-lg bg-slate-100" />
+                <div className="h-8 w-24 animate-pulse rounded-lg bg-slate-100" />
+              </div>
+            </div>
+          ))}
         </div>
-      </div>
-      {!result.items.length && !busy ? (
-        <p className="rounded-xl border bg-white p-8 text-center text-sm text-slate-500">
-          {section === "TRASH"
-            ? "回收站为空。"
-            : "暂无符合条件的练习，可调整筛选或前往生成练习。"}
-        </p>
       ) : null}
-      <div inert={busy} className="st-practice-list">
+      {result.items.length > 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-2.5 px-0.5">
+          <span className="text-xs font-semibold text-slate-500">
+            共{" "}
+            <span className="text-slate-900 tabular-nums">{result.total}</span>{" "}
+            组练习
+          </span>
+          <button
+            className="inline-flex h-9 items-center rounded-[10px] border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 transition hover:border-sky-300 hover:bg-sky-50/60 hover:text-sky-700"
+            onClick={() => {
+              setBatch(!batch);
+              setSelected([]);
+            }}
+            type="button"
+          >
+            {batch ? "退出管理" : "批量管理"}
+          </button>
+        </div>
+      ) : null}
+      {batch && result.items.length > 0 ? (
+        <div className="fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 flex-wrap items-center gap-3 rounded-2xl bg-slate-900 px-4 py-2.5 text-xs text-white shadow-xl">
+          <label className="inline-flex cursor-pointer items-center gap-2 font-medium select-none">
+            <input
+              type="checkbox"
+              className="size-3.5 rounded accent-sky-500"
+              disabled={busy}
+              checked={selected.length === result.items.length}
+              onChange={(event) =>
+                setSelected(
+                  event.target.checked
+                    ? result.items.map((item) => item.id)
+                    : [],
+                )
+              }
+            />
+            <span>全选本页</span>
+          </label>
+          <span className="text-slate-300 tabular-nums">
+            已选 <strong className="text-white">{selected.length}</strong> 组
+          </span>
+          {selectedItems.length > 0 ? (
+            <div className="flex items-center gap-2">
+              <PracticeManagementActions
+                id="batch"
+                title="所选练习"
+                active={false}
+                onChange={changed}
+                batch={{
+                  action: section === "TRASH" ? "RESTORE" : "TRASH",
+                  items: selectedItems,
+                }}
+              />
+              {section === "TRASH" && (
+                <PracticeManagementActions
+                  id="batch-purge"
+                  title="所选练习"
+                  active={false}
+                  onChange={changed}
+                  batch={{ action: "PURGE", items: selectedItems }}
+                />
+              )}
+            </div>
+          ) : null}
+          <button
+            className="rounded-lg bg-white/10 px-2.5 py-1 text-xs font-medium text-white transition hover:bg-white/20"
+            onClick={() => {
+              setBatch(false);
+              setSelected([]);
+            }}
+            type="button"
+          >
+            取消
+          </button>
+        </div>
+      ) : null}
+      {!result.items.length && !busy ? (
+        <div
+          className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-slate-200 bg-white px-6 py-10 text-center"
+          data-chart-motion="true"
+          style={{
+            animation: "slStateSwap 220ms cubic-bezier(0.22, 1, 0.36, 1) both",
+          }}
+        >
+          <span
+            aria-hidden="true"
+            className="flex size-10 items-center justify-center rounded-full bg-sky-50 text-sky-600"
+          >
+            <Sparkles className="size-5" />
+          </span>
+          <div className="space-y-1">
+            <p className="text-sm font-semibold text-slate-800">
+              {section === "TRASH"
+                ? "回收站为空"
+                : query.courseId || query.kind || query.keyword
+                  ? "暂无符合筛选条件的练习"
+                  : section === "HISTORY"
+                    ? "还没有已完成的练习记录"
+                    : "当前没有进行中的自主练习"}
+            </p>
+            <p className="text-xs text-slate-500">
+              {section === "TRASH"
+                ? "删除的练习会暂存在这里，支持随时恢复。"
+                : query.courseId || query.kind || query.keyword
+                  ? "可以清空当前筛选条件，或直接按薄弱知识点生成一组新练习。"
+                  : "按课程薄弱知识点生成一组针对性练习，立即开始巩固提升。"}
+            </p>
+          </div>
+          <div className="mt-1 flex flex-wrap items-center justify-center gap-2.5">
+            {section === "TRASH" ? (
+              <button
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 shadow-xs transition hover:border-sky-300 hover:bg-sky-50/60 hover:text-sky-700"
+                onClick={() =>
+                  void load({ ...query, page: 1, section: "ACTIVE" })
+                }
+                type="button"
+              >
+                返回进行中的练习
+                <ArrowRight aria-hidden="true" className="size-3.5" />
+              </button>
+            ) : (
+              <>
+                <Link
+                  className="bg-brand hover:bg-brand-strong inline-flex h-9 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold text-white shadow-xs transition"
+                  href={
+                    query.courseId
+                      ? `/student/recommendations?view=generate&courseId=${encodeURIComponent(query.courseId)}`
+                      : "/student/recommendations?view=generate"
+                  }
+                >
+                  前往生成练习
+                  <ArrowRight aria-hidden="true" className="size-3.5" />
+                </Link>
+                {query.courseId || query.kind || query.keyword ? (
+                  <button
+                    className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 shadow-xs transition hover:border-sky-300 hover:bg-sky-50/60 hover:text-sky-700"
+                    onClick={() => {
+                      setKeyword("");
+                      void load({ page: 1, section });
+                    }}
+                    type="button"
+                  >
+                    <RotateCcw aria-hidden="true" className="size-3.5" />
+                    清空筛选
+                  </button>
+                ) : section === "ACTIVE" ? (
+                  <button
+                    className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 shadow-xs transition hover:border-sky-300 hover:bg-sky-50/60 hover:text-sky-700"
+                    onClick={() =>
+                      void load({ ...query, page: 1, section: "HISTORY" })
+                    }
+                    type="button"
+                  >
+                    查看历史记录
+                  </button>
+                ) : null}
+              </>
+            )}
+          </div>
+        </div>
+      ) : null}
+      {busy && result.items.length > 0 && (
+        <span className="sr-only" role="status">
+          正在更新练习
+        </span>
+      )}
+      <div
+        inert={busy}
+        className={`grid gap-4 md:grid-cols-2 ${busy ? "opacity-60" : ""}`}
+      >
         {result.items.map((item) => {
           const score = summarizePracticeScores(item.questions);
-          return (
-            <article key={item.id} className="st-practice-row">
-              <input
-                type="checkbox"
-                aria-label={`选择${item.title}`}
-                disabled={busy}
-                checked={selected.includes(item.id)}
-                onChange={(event) =>
-                  setSelected((previous) =>
-                    event.target.checked
-                      ? [...previous, item.id]
-                      : previous.filter((id) => id !== item.id),
-                  )
-                }
-              />
-              <div className="min-w-0 basis-full sm:flex-1 sm:basis-0">
-                <p className="text-xs text-slate-500">
-                  {item.courseName} ·{" "}
-                  {new Date(item.generatedAt).toLocaleString("zh-CN")}
-                </p>
-                <h2 className="mt-1 font-semibold [overflow-wrap:anywhere] break-words">
-                  {item.title} · {item.total} 道题
-                </h2>
-                <p className="mt-1 line-clamp-2 text-xs text-slate-500">
-                  {item.knowledgePoints.join(" · ") || "按近期学习情况推荐"}
-                </p>
-              </div>
-              <div className="st-practice-progress text-sm text-slate-600">
-                <p>
-                  {item.management?.trashedAt
-                    ? "已移入回收站"
-                    : item.status === "COMPLETED"
-                      ? "已完成"
-                      : item.status === "ACTIVE"
-                        ? "进行中"
-                        : "已结束"}{" "}
-                  · 已完成 {item.completed}/{item.total}
-                </p>
-                <p className="mt-1 text-xs">
-                  {score.complete
-                    ? `${score.percentage} 分`
-                    : score.gradedCount
-                      ? `已评 ${score.gradedScore} 分 · 待判 ${score.pendingCount}`
-                      : "暂无成绩"}
-                </p>
-              </div>
-              <Link
-                className="st-btn-cta rounded-lg bg-sky-700 px-4 py-2 text-sm text-white"
-                href={detailHref(item.entryId)}
+          const active =
+            item.status === "ACTIVE" && !item.management?.trashedAt;
+          const started =
+            item.completed > 0 ||
+            item.questions.some(
+              (q) => q.status === "STARTED" || q.judgingStatus,
+            );
+          const status = item.management?.trashedAt
+            ? "回收站"
+            : item.status === "EXPIRED"
+              ? "已结束"
+              : score.complete || item.status === "COMPLETED"
+                ? "已完成"
+                : score.pendingCount && !score.unansweredCount
+                  ? "待批改"
+                  : started
+                    ? "进行中"
+                    : "未开始";
+          const action = active
+            ? status === "待批改"
+              ? "查看记录"
+              : started
+                ? "继续练习"
+                : "开始练习"
+            : score.complete
+              ? "查看结果"
+              : "查看记录";
+          const points = item.knowledgePoints;
+          const baseTitle =
+            !item.management?.title &&
+            ["课程专项练习", "章节综合测试", "个性化推荐练习"].includes(
+              item.title,
+            ) &&
+            points.length
+              ? points.slice(0, 2).join("与") +
+                (item.title.includes("测试") ? "测试" : "练习")
+              : item.title;
+          const date = new Date(item.generatedAt);
+          const title = item.batchNumber
+            ? baseTitle + " · 第" + item.batchNumber + "组"
+            : baseTitle;
+          const link = detailHref(item.entryId, item.id);
+          const shortDate = date.toLocaleDateString("zh-CN", {
+            month: "short",
+            day: "numeric",
+            timeZone: "Asia/Shanghai",
+          });
+          const progress =
+            active &&
+            started &&
+            !score.complete &&
+            (item.completed > 0 || score.gradedCount > 0);
+          const isSelected = selected.includes(item.id);
+          const estMinutes = Math.max(3, Math.round(item.total * 1.2));
+          const doneCount = score.pendingCount
+            ? score.gradedCount
+            : item.completed;
+          const pct =
+            item.total > 0
+              ? Math.min(100, Math.round((doneCount / item.total) * 100))
+              : 0;
+          const footerLeft = score.complete ? (
+            <div className="flex flex-wrap items-baseline gap-2 text-xs">
+              <strong className="text-sm font-bold text-emerald-700 tabular-nums">
+                {score.percentage} 分
+              </strong>
+              <span className="text-slate-500 tabular-nums">
+                答对 {score.correctCount} / {item.total} 题
+              </span>
+            </div>
+          ) : progress ? (
+            <div className="flex max-w-[260px] items-center gap-2.5">
+              <div
+                aria-label={score.pendingCount ? "判题进度" : "作答进度"}
+                aria-valuemax={item.total}
+                aria-valuemin={0}
+                aria-valuenow={doneCount}
+                className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200/80"
+                role="progressbar"
               >
-                {item.status === "ACTIVE"
-                  ? item.completed
-                    ? "继续练习"
-                    : "开始练习"
-                  : "查看记录"}
-              </Link>
-              <div className="st-practice-management">
-                <PracticeManagementActions
-                  id={item.id}
-                  title={item.title}
-                  management={item.management}
-                  primaryRestore={Boolean(item.management?.trashedAt)}
-                  active={item.status === "ACTIVE"}
-                  onChange={changed}
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-sky-500 to-cyan-500 transition-[width] duration-300 ease-out"
+                  style={{ width: `${pct}%` }}
                 />
               </div>
-              <details className="st-practice-questions text-xs text-slate-500">
-                <summary className="cursor-pointer">查看本组题目</summary>
-                <ol className="mt-2 space-y-2">
-                  {item.questions.map((question, index) => (
-                    <li key={question.id} className="flex gap-2">
-                      <span>{index + 1}.</span>
-                      <Link
-                        className="min-w-0 flex-1 break-words hover:text-sky-700"
-                        href={detailHref(question.id)}
-                      >
-                        {question.title}
-                      </Link>
-                      <span>
-                        {question.status === "COMPLETED"
-                          ? "已完成"
-                          : question.readOnly
-                            ? "只读"
-                            : "待完成"}
-                      </span>
-                    </li>
+              <span className="shrink-0 text-xs font-semibold text-slate-700 tabular-nums">
+                {score.pendingCount
+                  ? `已判 ${score.gradedCount}/${item.total}`
+                  : `${item.completed}/${item.total} 题`}
+              </span>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500 tabular-nums">
+              <strong className="font-semibold text-slate-800">
+                共 {item.total} 题
+              </strong>
+              {status === "未开始" ? (
+                <span>· 预计约 {estMinutes} 分钟</span>
+              ) : null}
+            </div>
+          );
+          return (
+            <StudyCard
+              key={item.id}
+              id={"set-" + item.id}
+              course={item.courseName}
+              kind={
+                item.kind !== "recommended"
+                  ? item.kind === "test"
+                    ? "章节测试"
+                    : "专项练习"
+                  : "推荐练习"
+              }
+              status={status}
+              selected={isSelected}
+              leading={
+                batch ? (
+                  <input
+                    type="checkbox"
+                    aria-label={`选择${item.title}`}
+                    className="mr-1 size-4 shrink-0 cursor-pointer rounded accent-sky-700"
+                    disabled={busy}
+                    checked={isSelected}
+                    onChange={(event) =>
+                      setSelected((previous) =>
+                        event.target.checked
+                          ? [...previous, item.id]
+                          : previous.filter((id) => id !== item.id),
+                      )
+                    }
+                  />
+                ) : null
+              }
+              extra={
+                <>
+                  <time
+                    className="text-xs text-slate-400 tabular-nums"
+                    dateTime={item.generatedAt}
+                  >
+                    {shortDate}
+                  </time>
+                  <PracticeManagementActions
+                    id={item.id}
+                    title={item.management?.title ?? baseTitle}
+                    management={item.management}
+                    primaryRestore={Boolean(item.management?.trashedAt)}
+                    active={item.status === "ACTIVE"}
+                    onChange={changed}
+                  />
+                </>
+              }
+              footerLeft={footerLeft}
+              detail={
+                <button
+                  className="inline-flex h-9 min-w-[92px] items-center justify-center rounded-[10px] border border-slate-200 bg-white px-3.5 text-[13.5px] font-semibold text-slate-700 transition hover:border-sky-300 hover:bg-sky-50/60 hover:text-sky-700"
+                  type="button"
+                  onClick={() => setOpened(item.id)}
+                >
+                  查看详情
+                </button>
+              }
+              href={link}
+              action={action}
+            >
+              <h2
+                className="text-[15.5px] leading-snug font-bold tracking-[-0.01em] text-slate-900"
+                title={title}
+              >
+                {title}
+              </h2>
+              {points.length > 0 ? (
+                <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                  {points.slice(0, 2).map((point) => (
+                    <span
+                      className="rounded-md border border-slate-200/80 bg-slate-50 px-2 py-0.5 text-[11.5px] font-medium text-slate-600"
+                      key={point}
+                    >
+                      {point}
+                    </span>
                   ))}
-                </ol>
-              </details>
-            </article>
+                  {points.length > 2 && (
+                    <button
+                      type="button"
+                      className="text-[11.5px] font-medium text-sky-700 hover:underline"
+                      onClick={() => setOpened(item.id)}
+                    >
+                      +{points.length - 2} 个知识点
+                    </button>
+                  )}
+                </div>
+              ) : null}
+              {opened === item.id && (
+                <EditorDialog
+                  open
+                  placement="right"
+                  panelClassName="max-w-lg"
+                  title="练习详情"
+                  showCloseButton
+                  closeLabel="关闭练习详情"
+                  onClose={() => setOpened("")}
+                >
+                  <h3 className="mt-5 font-semibold break-words">{title}</h3>
+                  <p className="study-meta my-3">
+                    {item.courseName} · {status} ·{" "}
+                    {date.toLocaleString("zh-CN", {
+                      timeZone: "Asia/Shanghai",
+                    })}
+                  </p>
+                  <p className="mb-4 text-sm">
+                    {points.join(" · ") || "按近期学习情况推荐"}
+                  </p>
+                  <ol className="mt-4 divide-y text-sm [&_a]:text-sky-800 [&>li]:py-3">
+                    {item.questions.map((question, index) => (
+                      <li key={question.id} className="flex gap-2">
+                        <span>{index + 1}.</span>
+                        <Link
+                          className="min-w-0 flex-1 break-words hover:text-sky-700"
+                          href={detailHref(question.id, item.id)}
+                        >
+                          {question.title}
+                        </Link>
+                        <span>
+                          {question.status === "COMPLETED"
+                            ? "已完成"
+                            : question.readOnly
+                              ? "只读"
+                              : "待完成"}
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                  <div className="study-actions sticky bottom-0 border-t bg-white py-3">
+                    <span className="mr-auto">
+                      已完成 {item.completed}/{item.total}{" "}
+                      {score.complete && " · " + score.percentage + " 分"}
+                    </span>
+                    <Link className="study-btn main" href={link}>
+                      {action}
+                    </Link>
+                  </div>
+                </EditorDialog>
+              )}
+            </StudyCard>
           );
         })}
       </div>
       <nav className="st-study-pagination" aria-label="练习组分页">
         <button
           type="button"
-          className="rounded-lg border bg-white px-3 py-2 disabled:opacity-40"
+          className="study-btn"
           disabled={busy || query.page <= 1}
           onClick={() => void load({ ...query, page: query.page - 1 })}
         >
@@ -418,7 +781,7 @@ export function PracticeSetCenter({
         <span>第 {query.page} 页</span>
         <button
           type="button"
-          className="rounded-lg border bg-white px-3 py-2 disabled:opacity-40"
+          className="study-btn"
           disabled={busy || !result.nextPage}
           onClick={() =>
             void load({ ...query, page: result.nextPage ?? query.page })

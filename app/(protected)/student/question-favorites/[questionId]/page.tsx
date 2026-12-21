@@ -25,7 +25,6 @@ export default async function FavoriteDetailPage({
     const { favorite, question } = detail;
     return (
       <section className="space-y-5">
-        <StudentBackLink href={returnTo}>返回我的收藏</StudentBackLink>
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <p className="text-xs text-slate-500">
@@ -36,11 +35,14 @@ export default async function FavoriteDetailPage({
               {favorite.knowledgePoints.map((item) => item.name).join(" · ")}
             </p>
           </div>
-          <FavoriteButton
-            questionId={favorite.questionId}
-            source={favorite.source}
-            initialFavorited
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <FavoriteButton
+              questionId={favorite.questionId}
+              source={favorite.source}
+              initialFavorited
+            />
+            <StudentBackLink href={returnTo}>返回我的收藏</StudentBackLink>
+          </div>
         </header>
         {favorite.note && (
           <p className="rounded-xl border bg-amber-50 p-4 text-sm whitespace-pre-wrap">

@@ -1,3 +1,5 @@
+import { activeCourse } from "@/services/courses/active-enrollment";
+import { sourcePages } from "./source-pages";
 import { reviewChapterConcepts } from "@/services/review/chapters";
 import {
   GradingStatus,
@@ -83,9 +85,14 @@ const wrongQuestionInclude = Prisma.validator<Prisma.WrongQuestionInclude>()({
         select: {
           id: true,
           studentId: true,
+          cycleKey: true,
+          courseCycleId: true,
+          createdAt: true,
+          historicalCourse: { select: { id: true, name: true } },
           courseCycle: {
             select: {
               courseId: true,
+              requestSnapshot: true,
               course: { select: { id: true, name: true } },
             },
           },
@@ -181,6 +188,37 @@ function filteredWhere(
     accessibleSourceWhere(studentId),
   ];
 
+  if (query.source === "assignment" || query.source === "exam") {
+    filters.push({
+      assignmentQuestion: {
+        is: {
+          assignment: {
+            examSessionId: query.source === "exam" ? { not: null } : null,
+          },
+        },
+      },
+    });
+  } else if (query.source) {
+    filters.push({
+      recommendationAnswer: {
+        is: {
+          recommendation: {
+            ...(query.source === "practice"
+              ? {
+                  courseCycleId: { not: null },
+                  NOT: { cycleKey: { startsWith: "recommendation-v2:" } },
+                }
+              : {
+                  OR: [
+                    { courseCycleId: null },
+                    { cycleKey: { startsWith: "recommendation-v2:" } },
+                  ],
+                }),
+          },
+        },
+      },
+    });
+  }
   if (query.keyword) {
     filters.push({
       OR: [
@@ -248,8 +286,13 @@ function filteredWhere(
             is: {
               recommendation:
                 courseId === null
-                  ? { courseCycleId: null }
-                  : { courseCycle: { is: { courseId } } },
+                  ? { courseCycleId: null, historicalCourseId: null }
+                  : {
+                      OR: [
+                        { courseCycle: { is: { courseId } } },
+                        { historicalCourseId: courseId },
+                      ],
+                    },
             },
           },
         },
@@ -335,8 +378,18 @@ function filteredWhere(
   };
 }
 
-function summaryText(content: string): string {
-  const normalized = content.replace(/\s+/gu, " ").trim();
+function summaryText(content: string, type: QuestionType): string {
+  const normalized = content
+    .split(
+      /\x60{3}|\n[ \t]*(?:def |from |import |for |print\(|[a-zA-Z_]\w*\s*=)/u,
+    )[0]
+    .replace(/\s+/gu, " ")
+    .trim();
+  if (!normalized) return "含代码，查看详情";
+  if (type === QuestionType.PYTHON_PROGRAMMING)
+    return normalized.slice(0, 90) + (normalized.length > 90 ? "…" : "");
+  if (type === QuestionType.FILL_BLANK)
+    return normalized.replace(/_{4,}/g, "____").slice(0, 160);
   return normalized.length > 160
     ? `${normalized.slice(0, 157)}...`
     : normalized;
@@ -450,7 +503,7 @@ function listItemFromRecord(
       id: record.id,
       questionId: question.questionId,
       title: question.titleSnapshot,
-      summary: summaryText(question.contentSnapshot),
+      summary: summaryText(question.contentSnapshot, question.typeSnapshot),
       type: question.typeSnapshot,
       knowledgePoints: assignmentKnowledgePoints(record),
       wrongCount: record.wrongCount,
@@ -461,6 +514,8 @@ function listItemFromRecord(
       ),
       isMastered: record.isResolved,
       masteredAt: record.resolvedAt,
+      sourceCategory: question.assignment.examSessionId ? "exam" : "assignment",
+      sourceGroup: question.assignment.id,
       sourceType: "ASSIGNMENT",
       sourceLabel: question.assignment.title,
       sourceRecordId: record.studentAnswer.submission.id,
@@ -475,11 +530,24 @@ function listItemFromRecord(
     record.recommendationAnswer.recommendation
   ) {
     const question = record.sourceQuestion;
+    const rec = record.recommendationAnswer.recommendation;
+    const snapshot = rec.courseCycle?.requestSnapshot;
+    const mode =
+      snapshot && typeof snapshot === "object" && !Array.isArray(snapshot)
+        ? snapshot
+        : null;
+    const label = mode?.favoriteReview
+      ? "收藏重练"
+      : mode?.mode === "TEST"
+        ? "章节测试"
+        : rec.courseCycle && mode?.origin !== "RECENT"
+          ? "自主练习"
+          : "推荐练习";
     return {
       id: record.id,
       questionId: question.id,
       title: question.title,
-      summary: summaryText(question.content),
+      summary: summaryText(question.content, question.type),
       type: question.type,
       knowledgePoints: recommendationKnowledgePoints(record),
       wrongCount: record.wrongCount,
@@ -487,12 +555,33 @@ function listItemFromRecord(
       recentWrongAnswer: formatRecommendationStudentAnswer(record),
       isMastered: record.isResolved,
       masteredAt: record.resolvedAt,
+      sourceCategory:
+        rec.courseCycleId && mode?.origin !== "RECENT"
+          ? "practice"
+          : "recommended",
+      sourceGroup:
+        record.recommendationAnswer.recommendation.courseCycleId ??
+        record.recommendationAnswer.recommendation.cycleKey,
       sourceType: "RECOMMENDATION",
-      sourceLabel: "推荐练习",
+      sourceLabel: [
+        rec.courseCycle?.course.name ?? rec.historicalCourse?.name,
+        label,
+        rec.createdAt.toLocaleString("zh-CN", {
+          timeZone: "Asia/Shanghai",
+          month: "short",
+          day: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+      ]
+        .filter(Boolean)
+        .join(" · "),
       sourceRecordId: record.recommendationAnswer.recommendation.id,
       classroom: null,
       course:
-        record.recommendationAnswer.recommendation.courseCycle?.course ?? null,
+        record.recommendationAnswer.recommendation.courseCycle?.course ??
+        record.recommendationAnswer.recommendation.historicalCourse ??
+        null,
     };
   }
 
@@ -552,6 +641,7 @@ function recordCourse(record: WrongQuestionRecord) {
   return (
     record.assignmentQuestion?.assignment.classroom.course ??
     record.recommendationAnswer?.recommendation.courseCycle?.course ??
+    record.recommendationAnswer?.recommendation.historicalCourse ??
     null
   );
 }
@@ -568,7 +658,7 @@ function filterOptionsFromRecords(
   );
   for (const record of records) {
     const course = recordCourse(record);
-    courseMap.set(course?.id ?? "LEGACY", course?.name ?? "通用与历史错题");
+    if (course) courseMap.set(course.id, course.name);
   }
 
   for (const record of records) {
@@ -626,7 +716,11 @@ export async function listWrongQuestions(
     });
     if (!ownsHistory) await getStudentCourseContext(studentId, query.courseId);
   }
-  const where = filteredWhere(studentId, query, now);
+  const where = filteredWhere(
+    studentId,
+    { ...query, isMastered: undefined },
+    now,
+  );
   let chapterConceptIds: string[] | undefined;
   if (query.chapterId) {
     const conceptIds = await reviewChapterConcepts(
@@ -660,19 +754,51 @@ export async function listWrongQuestions(
     ];
   }
 
+  const countsWhere = { ...where };
+  if (query.isMastered !== undefined) where.isResolved = query.isMastered;
+  const matched = query.group
+    ? (
+        await prisma.wrongQuestion.findMany({
+          where,
+          select: {
+            id: true,
+            assignmentQuestion: {
+              select: { assignmentId: true, typeSnapshot: true },
+            },
+            sourceQuestion: { select: { type: true } },
+            recommendationAnswer: {
+              select: { recommendation: { select: { cycleKey: true } } },
+            },
+          },
+          orderBy: [{ lastWrongAt: "desc" }, { id: "desc" }],
+        })
+      ).map((row) => ({
+        id: row.id,
+        eligible:
+          (row.assignmentQuestion?.typeSnapshot ?? row.sourceQuestion?.type) !==
+          "PYTHON_PROGRAMMING",
+        source: row.assignmentQuestion
+          ? "a:" + row.assignmentQuestion.assignmentId
+          : "r:" + row.recommendationAnswer?.recommendation.cycleKey,
+      }))
+    : [];
+  const pages =
+    query.group === "source" ? sourcePages(matched, query.pageSize) : null;
   const [records, total, stateCounts, optionRecords, enrolledCourses] =
     await Promise.all([
       prisma.wrongQuestion.findMany({
-        where,
+        where: pages
+          ? { AND: [where, { id: { in: pages[query.page - 1] ?? [] } }] }
+          : where,
         include: wrongQuestionInclude,
         orderBy: [{ lastWrongAt: "desc" }, { id: "desc" }],
-        skip: (query.page - 1) * query.pageSize,
-        take: query.pageSize,
+        skip: pages ? 0 : (query.page - 1) * query.pageSize,
+        take: pages ? 50 : query.pageSize,
       }),
       prisma.wrongQuestion.count({ where }),
       prisma.wrongQuestion.groupBy({
         by: ["isResolved"],
-        where: courseWhere,
+        where: countsWhere,
         _count: { _all: true },
       }),
       prisma.wrongQuestion.findMany({
@@ -681,15 +807,7 @@ export async function listWrongQuestions(
         orderBy: [{ id: "asc" }],
       }),
       prisma.course.findMany({
-        where: {
-          classrooms: {
-            some: {
-              memberships: {
-                some: { studentId, status: MembershipStatus.ACTIVE },
-              },
-            },
-          },
-        },
+        where: activeCourse(studentId),
         select: { id: true, name: true },
         orderBy: [{ name: "asc" }, { id: "asc" }],
       }),
@@ -715,13 +833,20 @@ export async function listWrongQuestions(
       mastered,
       unmastered,
     },
+    ...(query.group
+      ? {
+          eligibleIds: matched
+            .filter((row) => row.eligible)
+            .map((row) => row.id),
+        }
+      : {}),
     filterOptions: options,
     items: records.map(listItemFromRecord),
     pagination: {
       page: query.page,
       pageSize: query.pageSize,
       total,
-      totalPages: Math.ceil(total / query.pageSize),
+      totalPages: pages?.length ?? Math.ceil(total / query.pageSize),
     },
   };
 }
@@ -958,6 +1083,7 @@ export async function summarizeWrongCourses(
         select: {
           recommendation: {
             select: {
+              historicalCourse: { select: { id: true, name: true } },
               courseCycle: {
                 select: { course: { select: { id: true, name: true } } },
               },
@@ -980,7 +1106,8 @@ export async function summarizeWrongCourses(
   for (const record of records) {
     const course =
       record.assignmentQuestion?.assignment.classroom.course ??
-      record.recommendationAnswer?.recommendation.courseCycle?.course;
+      record.recommendationAnswer?.recommendation.courseCycle?.course ??
+      record.recommendationAnswer?.recommendation.historicalCourse;
     if (!course || (selectedCourseId && selectedCourseId !== course.id))
       continue;
     const group = groups.get(course.id) ?? {
@@ -1093,4 +1220,117 @@ export async function summarizeWrongCourses(
       };
     }),
   );
+}
+
+export interface StudentWrongQuestionWorkbenchData {
+  total: number;
+  unmastered: number;
+  mastered: number;
+  favoritesCount: number;
+  typeCounts: Record<QuestionType, { total: number; unmastered: number }>;
+  courses: Array<{
+    id: string;
+    name: string;
+    total: number;
+    unmastered: number;
+  }>;
+}
+
+export async function getStudentWrongQuestionWorkbench(
+  studentId: string,
+): Promise<StudentWrongQuestionWorkbenchData> {
+  const [rows, favoritesCount] = await Promise.all([
+    prisma.wrongQuestion.findMany({
+      where: baseVisibleWhere(studentId),
+      select: {
+        isResolved: true,
+        assignmentQuestion: {
+          select: {
+            typeSnapshot: true,
+            assignment: {
+              select: {
+                classroom: {
+                  select: { course: { select: { id: true, name: true } } },
+                },
+              },
+            },
+          },
+        },
+        sourceQuestion: { select: { type: true } },
+        recommendationAnswer: {
+          select: {
+            recommendation: {
+              select: {
+                historicalCourse: { select: { id: true, name: true } },
+                courseCycle: {
+                  select: { course: { select: { id: true, name: true } } },
+                },
+              },
+            },
+          },
+        },
+      },
+    }),
+    prisma.studentQuestionFavorite.count({ where: { studentId } }),
+  ]);
+
+  const typeCounts: Record<
+    QuestionType,
+    { total: number; unmastered: number }
+  > = {
+    SINGLE_CHOICE: { total: 0, unmastered: 0 },
+    MULTIPLE_CHOICE: { total: 0, unmastered: 0 },
+    TRUE_FALSE: { total: 0, unmastered: 0 },
+    FILL_BLANK: { total: 0, unmastered: 0 },
+    SHORT_ANSWER: { total: 0, unmastered: 0 },
+    PYTHON_PROGRAMMING: { total: 0, unmastered: 0 },
+  };
+  const courseMap = new Map<
+    string,
+    { id: string; name: string; total: number; unmastered: number }
+  >();
+
+  let mastered = 0;
+  let unmastered = 0;
+
+  for (const row of rows) {
+    if (row.isResolved) mastered += 1;
+    else unmastered += 1;
+
+    const qType: QuestionType | undefined =
+      row.assignmentQuestion?.typeSnapshot ?? row.sourceQuestion?.type;
+    if (qType && qType in typeCounts) {
+      typeCounts[qType].total += 1;
+      if (!row.isResolved) typeCounts[qType].unmastered += 1;
+    }
+
+    const course =
+      row.assignmentQuestion?.assignment.classroom.course ??
+      row.recommendationAnswer?.recommendation.courseCycle?.course ??
+      row.recommendationAnswer?.recommendation.historicalCourse ??
+      null;
+    if (!course) continue;
+    const courseId = course.id;
+    const courseName = course.name;
+    const existing = courseMap.get(courseId) ?? {
+      id: courseId,
+      name: courseName,
+      total: 0,
+      unmastered: 0,
+    };
+    existing.total += 1;
+    if (!row.isResolved) existing.unmastered += 1;
+    courseMap.set(courseId, existing);
+  }
+
+  return {
+    total: rows.length,
+    unmastered,
+    mastered,
+    favoritesCount,
+    typeCounts,
+    courses: [...courseMap.values()].sort(
+      (a, b) => b.unmastered - a.unmastered || b.total - a.total,
+    ),
+  };
 }

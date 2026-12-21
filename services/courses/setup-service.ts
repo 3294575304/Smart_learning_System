@@ -25,6 +25,7 @@ export async function getTeacherCourseSetupProgress(
           },
         },
         syllabi: {
+          where: { quarantinedAt: null },
           orderBy: { versionNumber: "desc" },
           take: 1,
           select: {

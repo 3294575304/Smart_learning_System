@@ -1,3 +1,5 @@
+import { readHomeReturn } from "@/services/student-experience/home-navigation";
+import { StudentHomeBack } from "@/components/dashboard/student-home-back";
 import { StudentAnalysisReturnLink } from "@/components/dashboard/student-analysis-return-link";
 import {
   readStudentAnalysisReturn,
@@ -192,8 +194,18 @@ export default async function ResultPage({ params, searchParams }: Props) {
     const answeredIds = new Set(result.examAnswerSheet?.answeredQuestionIds);
     return (
       <section className="space-y-6">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <h1 className="text-2xl font-semibold break-words">
+              {result.assignmentTitle} ·{" "}
+              {result.examReceipt ? "交卷回执" : "提交结果"}
+            </h1>
+            <p className="mt-2 text-sm text-gray-500">
+              第 {result.attemptNumber} 次提交 ·{" "}
+              {result.submittedAt?.toLocaleString("zh-CN")}
+            </p>
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
             {analysisReturn && (
               <StudentAnalysisReturnLink href={analysisReturn} />
             )}
@@ -203,18 +215,12 @@ export default async function ResultPage({ params, searchParams }: Props) {
               <StudentBackLink href={recordBack}>返回考试记录</StudentBackLink>
             ) : examBack ? (
               <StudentBackLink href={examBack}>返回我的考试</StudentBackLink>
+            ) : readHomeReturn(query.returnTo) ? (
+              <StudentHomeBack returnTo={query.returnTo} />
             ) : (
               <StudentAssignmentListBackLink scope={scope.data} />
             )}
           </div>
-          <h1 className="mt-2 text-2xl font-semibold break-words">
-            {result.assignmentTitle} ·{" "}
-            {result.examReceipt ? "交卷回执" : "提交结果"}
-          </h1>
-          <p className="mt-2 text-sm text-gray-500">
-            第 {result.attemptNumber} 次提交 ·{" "}
-            {result.submittedAt?.toLocaleString("zh-CN")}
-          </p>
         </div>
         {result.examReceipt && (
           <>
@@ -550,6 +556,7 @@ export default async function ResultPage({ params, searchParams }: Props) {
     if (error instanceof AssignmentRevokedError)
       return (
         <StudentRevokedAssignment
+          returnTo={query.returnTo}
           backHref={studentTaskHref("/student/assignments", scope.data)}
         />
       );

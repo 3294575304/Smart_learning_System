@@ -164,11 +164,13 @@ function formatTime(value: Date): string {
 }
 
 export function NotificationCenter({
+  homeAction,
   initialResult,
   allowRemoval = false,
 }: {
   initialResult: NotificationListResult;
   allowRemoval?: boolean;
+  homeAction?: React.ReactNode;
 }) {
   const requestVersion = useRef(0);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -359,7 +361,13 @@ export function NotificationCenter({
 
   return (
     <section className="min-w-0 space-y-5" aria-busy={loading}>
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <header
+        className={
+          homeAction
+            ? "flex flex-wrap items-start justify-between gap-3"
+            : "flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"
+        }
+      >
         <div>
           <h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold">
             通知中心
@@ -368,7 +376,13 @@ export function NotificationCenter({
             集中查看学习提醒与系统消息，打开通知即可了解详情。
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div
+          className={
+            homeAction
+              ? "ml-auto flex flex-wrap items-center justify-end gap-2"
+              : "flex flex-wrap items-center gap-2"
+          }
+        >
           {allowRemoval && (
             <>
               <button
@@ -410,6 +424,7 @@ export function NotificationCenter({
             )}
             {markingAll ? "正在标记…" : "全部标记为已读"}
           </button>
+          {homeAction}
         </div>
       </header>
       {allowRemoval && (

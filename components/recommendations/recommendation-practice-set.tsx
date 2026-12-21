@@ -6,7 +6,8 @@ import { canAnswerPractice } from "@/services/practice-sets/types";
 import { useSearchParams } from "next/navigation";
 import { practiceListReturnUrl } from "@/services/practice-sets/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Save, Send } from "lucide-react";
+import { ArrowLeft, Save, Send, Sparkles } from "lucide-react";
+import Link from "next/link";
 import {
   StudentAnswerWorkspace,
   StudentAnswerFooter,
@@ -484,45 +485,52 @@ export function RecommendationPracticeSet({
             {overview}
           </>
         ),
-        leading: readOnly ? (
-          <a href={returnTo} className={secondaryClass}>
-            <ArrowLeft aria-hidden="true" className="size-4" />
-            返回自主练习
-          </a>
-        ) : (
-          <button
-            type="button"
-            className={secondaryClass}
-            disabled={buttonDisabled || Boolean(draft.conflict)}
-            onClick={() => void draft.saveAndExit(saveSnapshot)}
-          >
-            <ArrowLeft aria-hidden="true" className="size-4" />
-            {draft.saving ? "保存中…" : "退出练习"}
-          </button>
-        ),
         actions: (
-          <div inert={working}>
-            <PracticeManagementActions
-              id={initialRecommendation.id}
-              title={set.title}
-              management={set.management}
-              active={!readOnly}
-              menuLabel="更多"
-              onChange={(action) => {
-                if (action === "PURGE")
-                  window.location.replace(
-                    returnTo === "/student/recommendations"
-                      ? "/student/recommendations?view=recommended&section=TRASH"
-                      : returnTo,
-                  );
-                else window.location.reload();
-              }}
-            />
-          </div>
+          <>
+            <div inert={working}>
+              <PracticeManagementActions
+                id={initialRecommendation.id}
+                title={set.title}
+                management={set.management}
+                active={!readOnly}
+                menuLabel="更多"
+                onChange={(action) => {
+                  if (action === "PURGE")
+                    window.location.replace(
+                      returnTo === "/student/recommendations"
+                        ? "/student/recommendations?view=recommended&section=TRASH"
+                        : returnTo,
+                    );
+                  else window.location.reload();
+                }}
+              />
+            </div>
+            {readOnly ? (
+              <a href={returnTo} className={secondaryClass}>
+                <ArrowLeft aria-hidden="true" className="size-4" />
+                返回自主练习
+              </a>
+            ) : (
+              <button
+                type="button"
+                className={secondaryClass}
+                disabled={buttonDisabled || Boolean(draft.conflict)}
+                onClick={() => void draft.saveAndExit(saveSnapshot)}
+              >
+                <ArrowLeft aria-hidden="true" className="size-4" />
+                {draft.saving ? "保存中…" : "退出练习"}
+              </button>
+            )}
+          </>
         ),
       }}
       navigator={{
-        questions: viewQuestions.map(({ id }, i) => ({ id, sortOrder: i + 1 })),
+        questions: viewQuestions.map(({ id, type }, i) => ({
+          id,
+          type,
+          sortOrder: i + 1,
+        })),
+        groupByType: "type",
         activeIndex: index,
         answeredCount: submitted,
         totalPoints: scoring.totalPoints ?? undefined,
@@ -541,6 +549,47 @@ export function RecommendationPracticeSet({
       }}
       busy={working}
     >
+      {scoring.complete && scoring.percentage !== null ? (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-sky-200/80 bg-gradient-to-r from-white via-sky-50/50 to-teal-50/40 px-5 py-4 shadow-xs">
+          <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+            <span className="inline-flex items-center rounded-md bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+              ✓ 练习已完成
+            </span>
+            <span className="text-2xl font-extrabold tracking-tight text-sky-800 tabular-nums">
+              {scoring.percentage} <span className="text-xs font-semibold">分</span>
+            </span>
+            <span className="text-xs font-medium text-slate-600 tabular-nums">
+              答对 <strong className="text-emerald-700">{scoring.correctCount}</strong> 题 · 错误{" "}
+              <strong className="text-amber-700">{scoring.wrongCount}</strong> 题
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              className="inline-flex h-9 items-center rounded-[10px] border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 transition hover:border-sky-300 hover:bg-sky-50/60 hover:text-sky-700"
+              href={
+                set.courseId
+                  ? `/student/recommendations?view=generate&courseId=${encodeURIComponent(set.courseId)}`
+                  : "/student/recommendations?view=generate"
+              }
+            >
+              再生成一组练习
+            </Link>
+            {scoring.wrongCount > 0 ? (
+              <Link
+                className="bg-brand hover:bg-brand-strong inline-flex h-9 items-center gap-1.5 rounded-[10px] px-4 text-xs font-semibold text-white transition"
+                href={
+                  set.courseId
+                    ? `/student/wrong-questions?view=list&source=practice&isMastered=false&courseId=${encodeURIComponent(set.courseId)}`
+                    : "/student/wrong-questions?view=list&source=practice&isMastered=false"
+                }
+              >
+                <Sparkles aria-hidden="true" className="size-3.5" />
+                仅重练错题（{scoring.wrongCount}）
+              </Link>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
       <article
         ref={questionPanel}
         tabIndex={-1}
@@ -708,7 +757,7 @@ export function RecommendationPracticeSet({
                 onClick={() => void draft.saveAndExit(saveSnapshot)}
               >
                 <Save aria-hidden="true" className="size-4" />
-                {draft.saving ? "保存中…" : "保存并退出"}
+                {draft.saving ? "保存中…" : "暂存并退出"}
               </button>
               <button
                 type="button"
@@ -719,7 +768,7 @@ export function RecommendationPracticeSet({
                 <Send aria-hidden="true" className="size-4" />
                 {batchBusy
                   ? "提交 " + batchProgress + "/" + batchTotal
-                  : "提交练习"}
+                  : "提交整卷"}
               </button>
             </>
           ) : undefined

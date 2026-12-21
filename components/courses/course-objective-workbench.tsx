@@ -8,6 +8,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { maxGenerationConcepts } from "@/services/ai-question-generation/selection";
 import {
   objectivePassRate,
   objectiveRollup,
@@ -124,7 +125,7 @@ function ObjectiveTrendSvg({
           <button
             key={p.assignmentId}
             type="button"
-            aria-label={p.title + " " + p.value.toFixed(3)}
+            aria-label={p.title + " " + p.value.toFixed(4)}
             aria-pressed={current === p}
             onFocus={() => setActive(i)}
             onClick={() => setActive(i)}
@@ -154,7 +155,7 @@ function ObjectiveTrendSvg({
         <span>
           {current.date.slice(0, 10)} · {current.participantCount} 人
         </span>
-        <b className="ml-auto text-sky-800">{current.value.toFixed(3)}</b>
+        <b className="ml-auto text-sky-800">{current.value.toFixed(4)}</b>
       </div>
     </div>
   );
@@ -516,6 +517,10 @@ export function CourseObjectiveWorkbench({
                   weight: obj.courseWeight,
                 })),
               );
+              const totalWeight = evaluatedStats.reduce(
+                (sum, st) => sum + (weighted ? st.obj.courseWeight : 1),
+                0,
+              );
               const passedObjCount = objStats.filter((st) => st.isOk).length;
               const unmetObjStats = objStats.filter(
                 (st) => st.val !== null && !st.isOk,
@@ -542,7 +547,7 @@ export function CourseObjectiveWorkbench({
               const modeNote = {
                 blended:
                   "同一学生同一目标优先取形成性评价成绩，缺失时使用过程成绩。",
-                process: "按关联作业和考试的有效得分与满分计算。",
+                process: "按已评分的关联作业和考试计算，待批改提交不计入。",
                 formal: "按已发布考核方案和当前形成性评价数据计算。",
               }[metricMode];
               const summaryIsNear =
@@ -717,7 +722,7 @@ export function CourseObjectiveWorkbench({
                   <dialog
                     ref={basis}
                     aria-label="计算依据"
-                    className="fixed inset-0 m-auto w-[min(92vw,34rem)] rounded-2xl p-6 text-sm leading-7 text-slate-700 backdrop:bg-slate-900/30"
+                    className="fixed inset-0 m-auto w-[min(94vw,44rem)] rounded-2xl p-6 text-sm leading-7 text-slate-700 backdrop:bg-slate-900/30"
                   >
                     <div className="flex items-center justify-between">
                       <h3 className="text-lg font-bold">计算依据</h3>
@@ -730,29 +735,91 @@ export function CourseObjectiveWorkbench({
                       </button>
                     </div>
                     <div className="mt-3 space-y-3">
+                      <div className="flex flex-wrap gap-x-5 rounded-xl bg-sky-50 px-4 py-3 font-semibold text-sky-900">
+                        <span>全课 {studentTotal} 人</span>
+                        <span>参评 {assessedTotal} 人</span>
+                        <span>未参评 {studentTotal - assessedTotal} 人</span>
+                      </div>
+                      {metricMode === "blended" &&
+                      objStats.some(
+                        ({ obj }) =>
+                          obj.sourceCounts.formal > 0 &&
+                          obj.sourceCounts.supplement > 0,
+                      ) ? (
+                        <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs leading-relaxed text-amber-900">
+                          <strong>混合数据源提醒：</strong>
+                          当前「综合评价」同时包含已导入的形成性评价成绩与过程成绩补充（详见下表各目标构成）。若用于正式教学质量报告，建议核对「形成性评价考核」口径。
+                        </div>
+                      ) : null}
                       <p>{modeNote}</p>
+                      <div className="overflow-x-auto rounded-xl border border-slate-200">
+                        <table className="w-full text-right whitespace-nowrap tabular-nums">
+                          <caption className="sr-only">
+                            各目标参评人数与实际采用的成绩来源
+                          </caption>
+                          <thead className="bg-slate-50">
+                            <tr>
+                              <th className="px-3 py-2 text-left">目标</th>
+                              {metricMode !== "process" && (
+                                <th className="px-3">形成性评价</th>
+                              )}
+                              {metricMode !== "formal" && (
+                                <th className="px-3">
+                                  {metricMode === "blended"
+                                    ? "过程补充"
+                                    : "过程成绩"}
+                                </th>
+                              )}
+                              <th className="px-3">参评</th>
+                              <th className="px-3">未参评</th>
+                              <th className="px-3">实际权重</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {objStats.map(({ obj, val, dist }) => (
+                              <tr key={obj.code}>
+                                <th scope="row" className="px-3 py-2 text-left">
+                                  {obj.code}
+                                </th>
+                                {metricMode !== "process" && (
+                                  <td className="px-3">
+                                    {obj.sourceCounts.formal}
+                                  </td>
+                                )}
+                                {metricMode !== "formal" && (
+                                  <td className="px-3">
+                                    {metricMode === "blended"
+                                      ? obj.sourceCounts.supplement
+                                      : dist.assessedTotal}
+                                  </td>
+                                )}
+                                <td className="px-3">{dist.assessedTotal}</td>
+                                <td className="px-3">{dist.unassessed}</td>
+                                <td className="px-3">
+                                  {val === null
+                                    ? "—"
+                                    : (
+                                        ((weighted ? obj.courseWeight : 1) *
+                                          100) /
+                                        totalWeight
+                                      ).toFixed(2) + "%"}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
                       <p>
-                        人数按学生去重，至少一个目标有成绩即计入参评。每项目标取有效学生的达成指数均值，达到大纲阈值即达标，含临界达标。
+                        全课按学生去重，有任一目标成绩即参评。零分计入均值，缺失成绩不计入。个人达成指数达到目标阈值即达标。
                       </p>
                       <p>
-                        综合指数仅统计有成绩的目标。
-                        {weighted
-                          ? "目标权重为各考核分项权重与目标分配比例乘积之和，按有效权重归一化。"
-                          : "缺少完整权重时，各有效目标等权计算。"}
+                        各目标取参评学生的指数均值。
+                        {avgIndex === null
+                          ? "暂无有效目标，暂不计算综合指数。"
+                          : weighted
+                            ? "按考核分项权重和目标分配比例计算目标权重，仅对有成绩的目标归一化。"
+                            : "目标权重不完整，有成绩的目标等权计算。"}
                       </p>
-                      {evaluatedStats.length > 0 && (
-                        <p>
-                          {evaluatedStats
-                            .map(
-                              ({ obj }) =>
-                                obj.code +
-                                " " +
-                                (weighted ? obj.courseWeight.toFixed(2) : "1"),
-                            )
-                            .join(" · ")}
-                          （相对权重）
-                        </p>
-                      )}
                     </div>
                   </dialog>
                   <section className="space-y-3">
@@ -896,7 +963,7 @@ export function CourseObjectiveWorkbench({
                                 </span>
                                 {showSurvey && surveyValueOf(obj) !== null && (
                                   <span>
-                                    自评 {surveyValueOf(obj)?.toFixed(2)}
+                                    自评 {surveyValueOf(obj)?.toFixed(4)}
                                   </span>
                                 )}
                               </div>
@@ -954,7 +1021,7 @@ export function CourseObjectiveWorkbench({
                       {showSurvey && surveyValueOf(selectedObj) !== null ? (
                         <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700 tabular-nums">
                           <span className="h-0 w-2.5 border-t-[1.5px] border-dashed border-amber-500" />
-                          自评 {surveyValueOf(selectedObj)!.toFixed(2)}
+                          自评 {surveyValueOf(selectedObj)!.toFixed(4)}
                         </span>
                       ) : null}
                       {activeTrend.length >= 2
@@ -970,9 +1037,11 @@ export function CourseObjectiveWorkbench({
                                     : "border-rose-200 bg-rose-50 text-rose-700"
                                 }`}
                               >
-                                {delta === 0 ? "持平" : delta > 0 ? "↗" : "↘"}{" "}
-                                较首个任务 {delta >= 0 ? "+" : ""}
-                                {delta.toFixed(2)}
+                                {delta === 0
+                                  ? "与首个任务持平"
+                                  : (delta > 0
+                                      ? "↗ 较首个任务 +"
+                                      : "↘ 较首个任务 ") + delta.toFixed(4)}
                               </span>
                             );
                           })()
@@ -1036,7 +1105,9 @@ export function CourseObjectiveWorkbench({
                                   }}
                                   type="button"
                                 >
-                                  <i className={"size-2 rounded-full " + color} />
+                                  <i
+                                    className={"size-2 rounded-full " + color}
+                                  />
                                   {label} {count}
                                 </button>
                               ) : (
@@ -1044,7 +1115,9 @@ export function CourseObjectiveWorkbench({
                                   key={label}
                                   className="flex items-center gap-1"
                                 >
-                                  <i className={"size-2 rounded-full " + color} />
+                                  <i
+                                    className={"size-2 rounded-full " + color}
+                                  />
                                   {label} {count}
                                 </span>
                               ),
@@ -1126,84 +1199,84 @@ export function CourseObjectiveWorkbench({
                         )
                         .slice(0, showAllWeak ? weak.length : 5)
                         .map((kp, idx) => {
-                        const masteryPct = kp.averageMastery ?? 0;
-                        const barColor =
-                          kp.averageMastery === null
-                            ? "bg-slate-300"
-                            : kp.averageMastery < 60
-                              ? "bg-rose-500"
-                              : kp.averageMastery < 75
-                                ? "bg-amber-500"
-                                : "bg-teal-600";
-                        return (
-                          <div
-                            key={kp.conceptId}
-                            className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/60 p-3"
-                          >
-                            <input
-                              type="checkbox"
-                              aria-label={"选择" + kp.name}
-                              checked={ids.includes(kp.conceptId)}
-                              onChange={(e) =>
-                                setPicked(
-                                  e.target.checked
-                                    ? [...ids, kp.conceptId]
-                                    : ids.filter((id) => id !== kp.conceptId),
-                                )
-                              }
-                              className="size-4 accent-sky-700"
-                            />
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="truncate font-semibold text-slate-900">
-                                  {kp.name}
-                                </span>
-                                <span
-                                  className={`shrink-0 font-bold tabular-nums ${
-                                    kp.averageMastery !== null &&
-                                    kp.averageMastery < 60
-                                      ? "text-rose-700"
-                                      : kp.averageMastery !== null &&
-                                          kp.averageMastery < 75
-                                        ? "text-amber-700"
-                                        : "text-slate-700"
-                                  }`}
-                                >
-                                  {kp.averageMastery !== null
-                                    ? `${kp.averageMastery}%`
-                                    : "待评估"}
-                                </span>
-                              </div>
-                              <div className="mt-1.5 flex items-center gap-2.5">
-                                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200/80">
-                                  {kp.averageMastery !== null ? (
-                                    <div
-                                      data-chart-motion="true"
-                                      className={`h-full rounded-full ${barColor}`}
-                                      style={{
-                                        width: `${Math.min(100, Math.max(0, masteryPct))}%`,
-                                        transformOrigin: "left",
-                                        animation: `chartGrowX 650ms cubic-bezier(0.22, 1, 0.36, 1) ${idx * 60}ms both`,
-                                      }}
-                                    />
-                                  ) : null}
-                                </div>
-                                <span className="shrink-0 text-xs text-slate-500 tabular-nums">
-                                  仍有错题 {kp.wrongStudentCount} 人
-                                </span>
-                              </div>
-                            </div>
-                            <Link
-                              className="shrink-0 rounded-lg border border-sky-200 bg-white px-3 py-1.5 font-medium text-sky-700 transition hover:bg-sky-50"
-                              href={buildAiQuestionsHref(selectedObj.code, [
-                                kp.conceptId,
-                              ])}
+                          const masteryPct = kp.averageMastery ?? 0;
+                          const barColor =
+                            kp.averageMastery === null
+                              ? "bg-slate-300"
+                              : kp.averageMastery < 60
+                                ? "bg-rose-500"
+                                : kp.averageMastery < 75
+                                  ? "bg-amber-500"
+                                  : "bg-teal-600";
+                          return (
+                            <div
+                              key={kp.conceptId}
+                              className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/60 p-3"
                             >
-                              出题
-                            </Link>
-                          </div>
-                        );
-                      })}
+                              <input
+                                type="checkbox"
+                                aria-label={"选择" + kp.name}
+                                checked={ids.includes(kp.conceptId)}
+                                onChange={(e) =>
+                                  setPicked(
+                                    e.target.checked
+                                      ? [...ids, kp.conceptId]
+                                      : ids.filter((id) => id !== kp.conceptId),
+                                  )
+                                }
+                                className="size-4 accent-sky-700"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="truncate font-semibold text-slate-900">
+                                    {kp.name}
+                                  </span>
+                                  <span
+                                    className={`shrink-0 font-bold tabular-nums ${
+                                      kp.averageMastery !== null &&
+                                      kp.averageMastery < 60
+                                        ? "text-rose-700"
+                                        : kp.averageMastery !== null &&
+                                            kp.averageMastery < 75
+                                          ? "text-amber-700"
+                                          : "text-slate-700"
+                                    }`}
+                                  >
+                                    {kp.averageMastery !== null
+                                      ? `${kp.averageMastery}%`
+                                      : "待评估"}
+                                  </span>
+                                </div>
+                                <div className="mt-1.5 flex items-center gap-2.5">
+                                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200/80">
+                                    {kp.averageMastery !== null ? (
+                                      <div
+                                        data-chart-motion="true"
+                                        className={`h-full rounded-full ${barColor}`}
+                                        style={{
+                                          width: `${Math.min(100, Math.max(0, masteryPct))}%`,
+                                          transformOrigin: "left",
+                                          animation: `chartGrowX 650ms cubic-bezier(0.22, 1, 0.36, 1) ${idx * 60}ms both`,
+                                        }}
+                                      />
+                                    ) : null}
+                                  </div>
+                                  <span className="shrink-0 text-xs text-slate-500 tabular-nums">
+                                    仍有错题 {kp.wrongStudentCount} 人
+                                  </span>
+                                </div>
+                              </div>
+                              <Link
+                                className="shrink-0 rounded-lg border border-sky-200 bg-white px-3 py-1.5 font-medium text-sky-700 transition hover:bg-sky-50"
+                                href={buildAiQuestionsHref(selectedObj.code, [
+                                  kp.conceptId,
+                                ])}
+                              >
+                                出题
+                              </Link>
+                            </div>
+                          );
+                        })}
                       {weak.length > 5 ? (
                         <button
                           className="w-full rounded-lg border border-dashed border-slate-200 py-1.5 text-center text-xs font-medium text-sky-700 transition hover:border-sky-300 hover:bg-sky-50/50"
@@ -1229,7 +1302,12 @@ export function CourseObjectiveWorkbench({
                     >
                       {ids.length === weak.length ? "清空" : "全选"}
                     </button>
-                    {ids.length ? (
+                    {ids.length > maxGenerationConcepts ? (
+                      <span role="alert" className="text-sm text-amber-800">
+                        已选 {ids.length} 项，每次最多 {maxGenerationConcepts}{" "}
+                        项，请分批选择。
+                      </span>
+                    ) : ids.length ? (
                       <Link
                         className="tt-btn flex-1"
                         href={buildAiQuestionsHref(selectedObj.code, ids)}

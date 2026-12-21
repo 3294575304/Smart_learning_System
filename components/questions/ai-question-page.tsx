@@ -1,3 +1,4 @@
+import { resolveGenerationSelection } from "@/services/ai-question-generation/selection";
 import { Role } from "@prisma/client";
 import { Sparkles } from "lucide-react";
 import { notFound } from "next/navigation";
@@ -50,16 +51,8 @@ export async function AIQuestionsPage({
       (node) => node.conceptId,
     ) ?? [],
   );
-  const initialConceptIds = conceptIds
-    ? [
-        ...new Set(
-          conceptIds
-            .split(",")
-            .map((item) => item.trim())
-            .filter((item) => validConceptIds.has(item)),
-        ),
-      ].slice(0, 8)
-    : [];
+  const { ids: initialConceptIds, error: selectionError } =
+    resolveGenerationSelection(conceptIds, validConceptIds);
   const validObjectiveCodes = new Set(
     initialCourse?.objectives.map((item) => item.code) ?? [],
   );
@@ -103,32 +96,41 @@ export async function AIQuestionsPage({
           <TeacherBackLink href={backHref}>{backLabel}</TeacherBackLink>
         </div>
       </header>
-      <AIQuestionWorkspace
-        key={JSON.stringify([
-          stage,
-          initialCourseId,
-          batchId,
-          initialObjectiveCodes,
-          initialConceptIds,
-        ])}
-        options={options}
-        initialBatches={batches}
-        initialCourseId={initialCourseId}
-        initialBatchId={stage === "review" ? batchId : undefined}
-        initialConceptIds={initialConceptIds}
-        initialObjectiveCodes={initialObjectiveCodes}
-        analyticsContext={
-          initialCourseId && isAnalyticsOrigin(params.from)
-            ? {
-                courseId: initialCourseId,
-                from: params.from,
-                classroomId: params.classroomId,
-                section: params.section,
-              }
-            : undefined
-        }
-        stage={stage}
-      />
+      {selectionError ? (
+        <p
+          role="alert"
+          className="rounded-lg bg-amber-50 p-4 text-sm text-amber-900"
+        >
+          {selectionError}
+        </p>
+      ) : (
+        <AIQuestionWorkspace
+          key={JSON.stringify([
+            stage,
+            initialCourseId,
+            batchId,
+            initialObjectiveCodes,
+            initialConceptIds,
+          ])}
+          options={options}
+          initialBatches={batches}
+          initialCourseId={initialCourseId}
+          initialBatchId={stage === "review" ? batchId : undefined}
+          initialConceptIds={initialConceptIds}
+          initialObjectiveCodes={initialObjectiveCodes}
+          analyticsContext={
+            initialCourseId && isAnalyticsOrigin(params.from)
+              ? {
+                  courseId: initialCourseId,
+                  from: params.from,
+                  classroomId: params.classroomId,
+                  section: params.section,
+                }
+              : undefined
+          }
+          stage={stage}
+        />
+      )}
     </section>
   );
 }

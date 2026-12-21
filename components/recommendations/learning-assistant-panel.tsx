@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { LearningConversationHistory } from "./learning-conversation-history";
 import { MessageCircle, Send, Sparkles } from "lucide-react";
 import { requestApi } from "@/components/courses/request-api";
+import { SystemSelect } from "@/components/ui/system-select";
 import { requestLearningAnswer } from "./learning-assistant-request";
 import type {
   LearningAssistantReply,
@@ -293,72 +294,95 @@ function LearningAssistantContent({
           </header>
           <div className="flex flex-wrap items-center gap-3">
             {uniqueCourses.length > 1 ? (
-              <label className="text-sm font-medium text-slate-700">
-                课程
-                <select
-                  className="mt-1.5 w-full rounded-lg border bg-white px-3 py-2"
-                  value={courseId}
+              <div className="w-full sm:w-56">
+                <SystemSelect
+                  ariaLabel="课程"
                   disabled={pending}
-                  onChange={(event) => {
-                    setCourseId(event.target.value);
+                  onChange={(next) => {
+                    setCourseId(next);
                     router.push(
-                      `/student/recommendations?view=assistant&courseId=${encodeURIComponent(event.target.value)}`,
+                      `/student/recommendations?view=assistant&courseId=${encodeURIComponent(next)}`,
                     );
                     setTopicValue("");
                     resetConversation(true);
                   }}
-                >
-                  {uniqueCourses.map((item) => (
-                    <option key={item.courseId} value={item.courseId}>
-                      {item.courseName}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  options={uniqueCourses.map((item) => ({
+                    value: item.courseId,
+                    label: item.courseName,
+                  }))}
+                  prefixLabel="课程"
+                  value={courseId}
+                />
+              </div>
             ) : (
-              <span className="rounded-full bg-sky-50 px-3 py-1.5 text-sm text-sky-800">
+              <span className="rounded-full bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-800">
                 {course.courseName}
               </span>
             )}
             {topicName ? (
-              <span className="text-sm text-slate-600">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700">
                 当前主题：{topicName}
+                <button
+                  className="text-slate-400 hover:text-slate-700"
+                  onClick={() => {
+                    setTopicValue("");
+                    resetConversation(true);
+                  }}
+                  type="button"
+                >
+                  ×
+                </button>
               </span>
             ) : null}
           </div>
-          <details className="rounded-xl border border-slate-100 px-3 py-2">
-            <summary className="cursor-pointer text-xs text-slate-500">
-              指定学习主题（可选）
-            </summary>
-            <label className="text-sm font-medium text-slate-700">
-              <span className="sr-only">学习主题</span>
-              <select
-                className="mt-1.5 w-full rounded-lg border bg-white px-3 py-2"
-                disabled={pending}
-                value={topicValue}
-                onChange={(event) => {
-                  setTopicValue(event.target.value);
-                  resetConversation(true);
-                }}
-              >
-                <option value="">自动识别，不限制章节</option>
-                <optgroup label="课程章节">
-                  {course.chapters.map((item) => (
-                    <option key={item.id} value={`CHAPTER:${item.id}`}>
+          {course.chapters.length > 0 ? (
+            <details className="rounded-xl border border-slate-100 bg-slate-50/60 px-3.5 py-2.5">
+              <summary className="cursor-pointer text-xs font-semibold text-sky-700">
+                限定章节主题（可选，默认自动识别）
+              </summary>
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
+                <button
+                  aria-pressed={!topicValue}
+                  className={`rounded-full px-3 py-1 text-xs font-medium transition ${
+                    !topicValue
+                      ? "bg-sky-600 text-white"
+                      : "bg-white text-slate-600 ring-1 ring-slate-200 hover:text-slate-900"
+                  }`}
+                  disabled={pending}
+                  onClick={() => {
+                    setTopicValue("");
+                    resetConversation(true);
+                  }}
+                  type="button"
+                >
+                  自动识别
+                </button>
+                {course.chapters.map((item) => {
+                  const val = `CHAPTER:${item.id}`;
+                  const active = topicValue === val;
+                  return (
+                    <button
+                      aria-pressed={active}
+                      className={`rounded-full px-3 py-1 text-xs font-medium transition ${
+                        active
+                          ? "bg-sky-600 text-white"
+                          : "bg-white text-slate-600 ring-1 ring-slate-200 hover:text-slate-900"
+                      }`}
+                      disabled={pending}
+                      key={item.id}
+                      onClick={() => {
+                        setTopicValue(val);
+                        resetConversation(true);
+                      }}
+                      type="button"
+                    >
                       {item.name}
-                    </option>
-                  ))}
-                </optgroup>
-                <optgroup label="知识点">
-                  {course.concepts.map((item) => (
-                    <option key={item.id} value={`KNOWLEDGE_POINT:${item.id}`}>
-                      {item.name}
-                    </option>
-                  ))}
-                </optgroup>
-              </select>
-            </label>
-          </details>
+                    </button>
+                  );
+                })}
+              </div>
+            </details>
+          ) : null}
           <p className="text-xs leading-5 text-slate-400">
             对话自动保存，可在左侧继续交流。学习反思由你确认后保存。
           </p>

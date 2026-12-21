@@ -140,9 +140,13 @@ export async function getStudentClassAnalytics(
   studentId: string,
   rawQuery: unknown,
   now = new Date(),
+  activeOnly = false,
 ) {
   const query = studentClassAnalyticsQuery.parse(rawQuery);
-  const contexts = await listStudentCourseEvaluationContexts(studentId);
+  const contexts = await listStudentCourseEvaluationContexts(
+    studentId,
+    activeOnly,
+  );
   if (query.courseId && !contexts.some((x) => x.course.id === query.courseId))
     throw new ResourceNotFoundError("课程不存在或无权访问");
   if (

@@ -20,6 +20,10 @@ export const wrongQuestionIdSchema = z.string().cuid("错题记录 ID 格式无�
 
 export const wrongQuestionListQuerySchema = z
   .object({
+    source: z
+      .enum(["assignment", "exam", "practice", "recommended"])
+      .optional(),
+    group: z.enum(["source", "question"]).optional(),
     keyword: z.string().trim().max(120, "关键词不能超过 120 个字符").optional(),
     classroomId: z.string().cuid("班级 ID 格式无效").optional(),
     courseId: z

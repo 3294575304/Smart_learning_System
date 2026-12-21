@@ -24,7 +24,6 @@ import { ProgrammingStatement } from "@/components/programming/programming-state
 import {
   AnswerQuestionHeading,
   ProgrammingAnswerLayout,
-  answerSecondaryButton,
 } from "@/components/assignments/student-answer-workspace";
 import { questionTypeLabel } from "@/components/recommendations/recommendation-presenters";
 import {
@@ -329,9 +328,6 @@ export function RecommendationPractice({
   const questionClass = embedded
     ? "min-w-0"
     : "min-w-0 rounded-xl border bg-white p-4 sm:p-6";
-  const submitClass = embedded
-    ? answerSecondaryButton
-    : "rounded-md bg-sky-700 px-5 py-2.5 text-sm font-medium text-white disabled:opacity-50";
   const embeddedHeading = (
     <AnswerQuestionHeading
       title={recommendation.title}
@@ -535,17 +531,24 @@ export function RecommendationPractice({
               {serverError}
             </p>
           ) : null}
-          <button
-            className={submitClass}
-            disabled={form.formState.isSubmitting}
-            type="submit"
-          >
-            {form.formState.isSubmitting
-              ? "正在提交并判分…"
-              : embedded
-                ? "提交本题"
-                : "提交当前题"}
-          </button>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+            <span className="text-xs text-slate-400">
+              {embedded
+                ? "可先提交本题即时查看解析，或全部作答后在右下角统一提交整卷"
+                : "提交后将立即判分并展示解析"}
+            </span>
+            <button
+              className="inline-flex h-9 items-center justify-center rounded-xl border border-sky-300 bg-sky-50/90 px-4 text-xs font-semibold text-sky-800 shadow-xs transition hover:border-sky-400 hover:bg-sky-100 disabled:opacity-50"
+              disabled={form.formState.isSubmitting}
+              type="submit"
+            >
+              {form.formState.isSubmitting
+                ? "正在提交并判分…"
+                : embedded
+                  ? "提交本题并看解析"
+                  : "提交当前题"}
+            </button>
+          </div>
         </form>
       )}
     </section>

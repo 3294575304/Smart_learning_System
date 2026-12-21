@@ -40,10 +40,7 @@ export default async function RecommendationDetailPage({ params }: Props) {
     return (
       <section className="min-w-0 space-y-6">
         <header className="min-w-0">
-          <StudentBackLink href="/student/recommendations">
-            返回推荐列表
-          </StudentBackLink>
-          <div className="mt-3 flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0">
               <h1 className="text-2xl font-semibold break-words">
                 {recommendation.title}
@@ -54,7 +51,7 @@ export default async function RecommendationDetailPage({ params }: Props) {
                 </span>
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <FavoriteButton
                 questionId={recommendation.questionId}
                 source={{ kind: "RECOMMENDATION", id: recommendation.id }}
@@ -64,6 +61,9 @@ export default async function RecommendationDetailPage({ params }: Props) {
               >
                 {RECOMMENDATION_STATUS_LABELS[recommendation.status]}
               </span>
+              <StudentBackLink href="/student/recommendations">
+                返回推荐列表
+              </StudentBackLink>
             </div>
           </div>
         </header>

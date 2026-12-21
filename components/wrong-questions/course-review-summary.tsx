@@ -1,10 +1,12 @@
 "use client";
 
+import { ChevronDown, Sparkles } from "lucide-react";
 import { useRouter } from "next/navigation";
 
 import { useRef, useState } from "react";
 import Link from "next/link";
 import type { QuestionType } from "@prisma/client";
+import { SystemSelect } from "@/components/ui/system-select";
 import type { summarizeWrongCourses } from "@/services/wrong-questions/service";
 
 type Summary = Awaited<ReturnType<typeof summarizeWrongCourses>>;
@@ -158,14 +160,33 @@ export function CourseReviewSummary({ summaries }: { summaries: Summary }) {
   }
 
   return (
-    <details className="rounded-xl border border-sky-100 bg-white px-4 py-3">
-      <summary className="cursor-pointer text-sm font-medium text-sky-800">
-        按薄弱范围练习
+    <details className="group overflow-hidden rounded-2xl border border-slate-900/[0.08] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.035),0_10px_26px_-16px_rgba(15,23,42,0.12)]">
+      <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 px-4 py-3.5 transition hover:bg-sky-50/40 [&::-webkit-details-marker]:hidden">
+        <div className="flex items-center gap-2.5">
+          <span className="inline-flex size-7 items-center justify-center rounded-lg bg-sky-50 text-sky-700 ring-1 ring-sky-200/70">
+            <Sparkles aria-hidden="true" className="size-3.5" />
+          </span>
+          <span className="text-sm font-semibold text-slate-900">
+            按薄弱范围练习
+          </span>
+          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 tabular-nums">
+            {summaries.length} 门课程可巩固
+          </span>
+        </div>
+        <span className="inline-flex items-center gap-1 text-xs font-semibold text-sky-700">
+          <span className="group-open:hidden">展开专项配置</span>
+          <span className="hidden group-open:inline">收起配置</span>
+          <ChevronDown
+            aria-hidden="true"
+            className="size-3.5 transition-transform duration-200 group-open:rotate-180"
+          />
+        </span>
       </summary>
-      <p className="mt-2 text-xs leading-5 text-slate-500">
-        按课程汇总全部错题，不受列表筛选影响。薄弱章节来自当前课程正式图谱；生成时仍会校验教学班归属、题目审核状态和可用题量。
-      </p>
-      <div className="mt-3 grid gap-4">
+      <div className="border-t border-slate-100 px-4 pt-3 pb-4">
+        <p className="text-xs leading-5 text-slate-500">
+          按课程汇总薄弱章节与知识点，勾选后可直接生成针对性巩固练习。
+        </p>
+        <div className="mt-3 grid gap-4">
         {summaries.map((course) => {
           const ids = selected[course.courseId] ?? [];
           const defaultConceptIds = course.knowledgePoints
@@ -242,25 +263,22 @@ export function CourseReviewSummary({ summaries }: { summaries: Summary }) {
 
               <div className="mt-4 flex flex-wrap items-center gap-2">
                 {course.classrooms.length > 1 ? (
-                  <label className="text-sm text-slate-600">
-                    教学班
-                    <select
-                      className="ml-2 min-h-10 rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900"
-                      value={classroomId}
-                      onChange={(event) =>
-                        setClassroomByCourse((current) => ({
-                          ...current,
-                          [course.courseId]: event.target.value,
-                        }))
-                      }
-                    >
-                      {course.classrooms.map((classroom) => (
-                        <option key={classroom.id} value={classroom.id}>
-                          {classroom.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <SystemSelect
+                    ariaLabel="选择教学班"
+                    className="w-48"
+                    onChange={(next) =>
+                      setClassroomByCourse((current) => ({
+                        ...current,
+                        [course.courseId]: next,
+                      }))
+                    }
+                    options={course.classrooms.map((classroom) => ({
+                      value: classroom.id,
+                      label: classroom.name,
+                    }))}
+                    prefixLabel="教学班"
+                    value={classroomId}
+                  />
                 ) : null}
                 <button
                   className="min-h-10 rounded-lg bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:cursor-not-allowed disabled:opacity-60"
@@ -472,6 +490,7 @@ export function CourseReviewSummary({ summaries }: { summaries: Summary }) {
             </article>
           );
         })}
+        </div>
       </div>
     </details>
   );

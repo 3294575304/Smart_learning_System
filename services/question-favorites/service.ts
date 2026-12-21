@@ -1,5 +1,8 @@
+import {
+  activeMembership,
+  activeClassroom,
+} from "@/services/courses/active-enrollment";
 import { schoolQuestionAccessWhere } from "@/services/questions/access";
-import { PRACTICE_SCORING_RULE } from "@/services/recommendations/scoring";
 import {
   listReviewChapters,
   reviewChapterConcepts,
@@ -8,7 +11,6 @@ import { getReviewWrongStates } from "@/services/wrong-questions/service";
 import "server-only";
 import {
   AssignmentStatus,
-  MembershipStatus,
   Prisma,
   RecommendationStatus,
   Role,
@@ -80,11 +82,7 @@ type FavoriteRecord = Prisma.StudentQuestionFavoriteGetPayload<{
 }>;
 async function studentScopes(studentId: string) {
   return prisma.classMembership.findMany({
-    where: {
-      studentId,
-      status: MembershipStatus.ACTIVE,
-      classroom: { status: "ACTIVE" },
-    },
+    where: activeMembership(studentId),
     select: {
       student: { select: { schoolId: true } },
       classroom: {
@@ -202,6 +200,7 @@ async function resolveSource(
       select: {
         questionId: true,
         question: { select: metadataSelect },
+        historicalCourseId: true,
         courseCycle: { select: { courseId: true, classroomId: true } },
         conceptSnapshots: {
           select: { conceptId: true, resolvedNode: { select: { name: true } } },
@@ -210,15 +209,10 @@ async function resolveSource(
     });
     if (!record) throw new ResourceNotFoundError("题目不存在");
     const scopes = await studentScopes(actor.id);
-    const scope = record.courseCycle
-      ? scopes.find(
-          (item) => item.classroom.courseId === record.courseCycle?.courseId,
-        )
-      : scopes.find(
-          (item) =>
-            item.classroom.course?.questionCategoryId ===
-            record.question.questionCategoryId,
-        );
+    const courseId = record.courseCycle?.courseId ?? record.historicalCourseId;
+    const scope = scopes.find(
+      (item) => courseId && item.classroom.courseId === courseId,
+    );
     if (
       !scope ||
       scope.classroom.course?.questionCategoryId !==
@@ -228,10 +222,8 @@ async function resolveSource(
     return {
       questionId: record.questionId,
       source,
-      courseId: record.courseCycle?.courseId ?? null,
-      courseName: record.courseCycle
-        ? (scope.classroom.course?.name ?? null)
-        : null,
+      courseId,
+      courseName: scope.classroom.course?.name ?? null,
       title: record.question.title,
       type: record.question.type,
       points: record.conceptSnapshots.length
@@ -249,12 +241,7 @@ async function resolveSource(
       id: source.id,
       assignment: {
         status: { in: [AssignmentStatus.PUBLISHED, AssignmentStatus.CLOSED] },
-        classroom: {
-          status: "ACTIVE",
-          memberships: {
-            some: { studentId: actor.id, status: MembershipStatus.ACTIVE },
-          },
-        },
+        classroom: activeClassroom(actor.id),
       },
     },
     select: {
@@ -389,13 +376,14 @@ export async function listFavorites(
 ): Promise<FavoriteList> {
   assertRole(actor, [Role.STUDENT]);
   const query = favoriteQuerySchema.parse(rawQuery);
-  if (query.courseId && query.courseId !== "GENERAL") {
+  if (query.courseId === "GENERAL") query.courseId = undefined;
+  if (query.courseId) {
     const [ownHistory, membership] = await Promise.all([
       prisma.studentQuestionFavorite.count({
         where: { studentId: actor.id, courseId: query.courseId },
       }),
       prisma.classMembership.count({
-        where: { studentId: actor.id, classroom: { courseId: query.courseId } },
+        where: activeMembership(actor.id, query.courseId),
       }),
     ]);
     if (!ownHistory && !membership)
@@ -403,11 +391,7 @@ export async function listFavorites(
   }
   const where: Prisma.StudentQuestionFavoriteWhereInput = {
     studentId: actor.id,
-    ...(query.courseId === "GENERAL"
-      ? { courseId: null }
-      : query.courseId
-        ? { courseId: query.courseId }
-        : {}),
+    ...(query.courseId ? { courseId: query.courseId } : {}),
     ...(query.type ? { typeSnapshot: query.type } : {}),
     ...(query.knowledgePointId
       ? {
@@ -498,9 +482,9 @@ export async function listFavorites(
           ),
           ...filters.filter((item) => item.courseId),
         ].map((item) => [
-          item.courseId ?? "GENERAL",
+          item.courseId!,
           {
-            id: item.courseId ?? "GENERAL",
+            id: item.courseId!,
             name: item.courseNameSnapshot ?? "课程",
           },
         ]),
@@ -510,9 +494,7 @@ export async function listFavorites(
       ...new Map(
         filters
           .filter(
-            (item) =>
-              !query.courseId ||
-              (item.courseId ?? "GENERAL") === query.courseId,
+            (item) => !query.courseId || item.courseId! === query.courseId,
           )
           .flatMap((item) => favoritePointsSchema.parse(item.knowledgePoints))
           .map((item) => [item.id, item]),
@@ -535,13 +517,19 @@ async function activeFavoritePractice(
       OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
     },
     orderBy: { createdAt: "desc" },
-    select: { id: true, courseCycle: { select: { courseId: true } } },
+    select: {
+      id: true,
+      historicalCourseId: true,
+      courseCycle: { select: { courseId: true } },
+    },
   });
   if (!active) return null;
   if (
-    active.courseCycle &&
+    (active.courseCycle || active.historicalCourseId) &&
     !scopes.some(
-      (item) => item.classroom.courseId === active.courseCycle?.courseId,
+      (item) =>
+        item.classroom.courseId ===
+        (active.courseCycle?.courseId ?? active.historicalCourseId),
     )
   )
     throw new RecommendationOperationError(
@@ -570,7 +558,7 @@ export async function practiceFavorite(
   const existingPractice = await activeFavoritePractice(
     actor,
     questionId,
-    scopes,
+    scopes.filter((item) => item.classroom.courseId === record.courseId),
   );
   if (existingPractice) return existingPractice;
   try {
@@ -607,38 +595,17 @@ export async function practiceFavorite(
       );
       return { practiceUrl: `/student/practice/${cycle.cycle.id}` };
     }
-    const now = new Date();
-    const cycleKey = `favorite-review:${record.id}:${input.requestId}`;
-    const created = await prisma.personalizedRecommendation.upsert({
-      where: {
-        studentId_questionId_cycleKey: {
-          studentId: actor.id,
-          questionId,
-          cycleKey,
-        },
-      },
-      update: {},
-      create: {
-        studentId: actor.id,
-        questionId,
-        cycleKey,
-        assignedPoints: 100,
-        scoringRuleVersion: PRACTICE_SCORING_RULE,
-        status: "PENDING",
-        source: "RULE",
-        reason: "你主动收藏的题目，用于自主复习；本次作答不计入正式课程成绩。",
-        targetDifficulty: null,
-        expiresAt: new Date(now.getTime() + 7 * 86400000),
-      },
-      select: { id: true },
-    });
-    return { practiceUrl: `/student/recommendations/${created.id}/practice` };
+    throw new RecommendationOperationError("请先核实收藏题目的课程归属", 409);
   } catch (error) {
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
       ["P2002", "P2034"].includes(error.code)
     ) {
-      const existing = await activeFavoritePractice(actor, questionId, scopes);
+      const existing = await activeFavoritePractice(
+        actor,
+        questionId,
+        scopes.filter((item) => item.classroom.courseId === record.courseId),
+      );
       if (existing) return existing;
       throw new RecommendationOperationError(
         "练习状态正在更新，请稍后重试",

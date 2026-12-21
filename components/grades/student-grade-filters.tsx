@@ -1,13 +1,17 @@
 "use client";
 
 import { RefreshFeedback } from "@/components/ui/refresh-feedback";
-
 import { withStudentAnalysisReturn } from "@/services/student-experience/analysis-navigation";
 import React, { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { studentEnrollmentLabel } from "@/services/courses/student-enrollment";
 import type { GradeCardContext } from "@/services/gradebook/student-card-filters";
 import { studentGradeFilterHref } from "@/services/gradebook/student-card-filters";
+
+const PUBLICATION_TABS = [
+  { value: "ALL", label: "全部成绩" },
+  { value: "PUBLISHED", label: "已发布" },
+  { value: "PENDING", label: "待发布" },
+] as const;
 
 export function StudentGradeFilters({
   contexts,
@@ -30,8 +34,8 @@ export function StudentGradeFilters({
   const [search, setSearch] = useState(q);
   const router = useRouter();
   const [pending, startNavigation] = useTransition();
+
   useEffect(() => {
-    // Browsers can restore pre-submit form drafts when returning from history.
     const restore = () => {
       const params = new URLSearchParams(window.location.search);
       let selected = params.get("classroomId") ?? "";
@@ -51,8 +55,10 @@ export function StudentGradeFilters({
       window.removeEventListener("popstate", restore);
     };
   }, [contexts, classroomId, publication, q]);
+
   const course =
     contexts.find((x) => x.classroom.id === classroom)?.course.id ?? "";
+
   function navigate(nextClassroom: string, nextPublication: string, query = q) {
     startNavigation(() => {
       router.push(
@@ -70,8 +76,7 @@ export function StudentGradeFilters({
       );
     });
   }
-  const control =
-    "min-h-11 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 focus-visible:outline-2 focus-visible:outline-sky-600";
+
   return (
     <form
       action="/student/results"
@@ -81,9 +86,10 @@ export function StudentGradeFilters({
       }}
       autoComplete="off"
       aria-busy={pending}
-      className="grid gap-3 rounded-xl border border-sky-100 bg-white p-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.5fr)_9rem_minmax(0,1fr)_auto]"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-900/[0.08] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.035),0_10px_26px_-16px_rgba(15,23,42,0.12)]"
     >
       <input type="hidden" name="view" value="course" />
+      <input type="hidden" name="publication" value={publicationState} />
       {analysisReturn && (
         <input type="hidden" name="analysisReturn" value={analysisReturn} />
       )}
@@ -102,64 +108,61 @@ export function StudentGradeFilters({
         </>
       )}
       <input type="hidden" name="courseId" value={course} />
-      <label className="min-w-0 text-xs text-slate-500">
-        课程
-        <select
-          aria-label="课程"
-          name="classroomId"
-          className={`${control} mt-1.5`}
-          value={classroom}
-          disabled={pending}
-          onChange={(event) => {
-            setClassroom(event.target.value);
-            navigate(event.target.value, publicationState);
-          }}
-        >
-          <option value="">全部课程</option>
-          {contexts.map((item) => (
-            <option key={item.classroom.id} value={item.classroom.id}>
-              {studentEnrollmentLabel(item)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="text-xs text-slate-500">
-        成绩状态
-        <select
-          className={`${control} mt-1.5`}
-          name="publication"
-          value={publicationState}
-          disabled={pending}
-          onChange={(event) => {
-            setPublication(event.target.value);
-            navigate(classroom, event.target.value);
-          }}
-        >
-          <option value="ALL">全部状态</option>
-          <option value="PUBLISHED">已发布</option>
-          <option value="PENDING">待发布</option>
-        </select>
-      </label>
-      <label className="min-w-0 text-xs text-slate-500">
-        搜索
+
+      <div
+        aria-label="成绩状态"
+        className="inline-flex rounded-xl bg-slate-100 p-1"
+        role="group"
+      >
+        {PUBLICATION_TABS.map((tab) => {
+          const selected = publicationState === tab.value;
+          return (
+            <button
+              key={tab.value}
+              aria-pressed={selected}
+              className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+                selected
+                  ? "bg-white text-slate-900 shadow-xs"
+                  : "text-slate-500 hover:text-slate-900"
+              }`}
+              disabled={pending}
+              onClick={() => {
+                if (!selected) {
+                  setPublication(tab.value);
+                  navigate(classroom, tab.value);
+                }
+              }}
+              type="button"
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2">
+        {classroom ? (
+          <input name="classroomId" type="hidden" value={classroom} />
+        ) : null}
         <input
-          className={`${control} mt-1.5`}
+          aria-label="搜索课程、班级或课程号"
+          className="h-9 min-w-[11rem] flex-1 rounded-xl border border-slate-200 bg-white px-3 text-xs text-slate-900 shadow-xs outline-none placeholder:text-slate-400 focus:border-sky-400 focus:ring-2 focus:ring-sky-500/15 sm:max-w-xs"
           name="q"
           maxLength={80}
           disabled={pending}
           value={search}
           onChange={(event) => setSearch(event.target.value)}
-          placeholder="课程、班级或课程号"
+          placeholder="搜索课程、班级或课程号..."
         />
-      </label>
-      <button
-        className="min-h-11 self-end rounded-lg bg-sky-700 px-5 text-sm font-medium text-white hover:bg-sky-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
-        type="submit"
-        disabled={pending}
-      >
-        搜索
-      </button>
-      <RefreshFeedback active={pending} className="col-span-full" />
+        <button
+          className="h-9 shrink-0 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 shadow-xs transition hover:border-sky-300 hover:bg-sky-50/60 hover:text-sky-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 disabled:opacity-60"
+          type="submit"
+          disabled={pending}
+        >
+          搜索
+        </button>
+      </div>
+      <RefreshFeedback active={pending} className="w-full" />
     </form>
   );
 }

@@ -2,6 +2,7 @@ import { Role } from "@prisma/client";
 
 import { apiError, apiSuccess } from "@/lib/api-response";
 import { assignmentApiError } from "@/lib/assignment-api";
+import { enforceStudentRateLimit } from "@/lib/student-rate-limit";
 import { requireAuthenticatedUser } from "@/services/auth/authorization";
 import { submissionIdSchema } from "@/services/assignments/schemas";
 import { createPublicProgrammingRunSchema } from "@/services/programming-attempts/schemas";
@@ -21,6 +22,8 @@ export async function POST(request: Request, context: Context) {
   }
   try {
     const student = await requireAuthenticatedUser([Role.STUDENT]);
+    const limited = enforceStudentRateLimit(student.id, "programming_run");
+    if (limited) return limited;
     return apiSuccess(
       await createPublicProgrammingRun(
         student.id,

@@ -69,9 +69,9 @@ test("课程记录右栏新增我的考试，并与我的作业保持同一跳�
   assert.match(examsPage, /<StudentCourseReturnLink/u);
   assert.match(examsPage, /tab="tasks"/u);
   assert.match(examsPage, /query\.courseId && query\.classroomId/u);
-  // 「我的考试」已升为一级导航：无作用域时它本身就是入口，不再退回「学习任务」，
-  // 只有带课程作用域进入课程时才提供返回课程任务页的按钮。
-  assert.doesNotMatch(examsPage, /<StudentBackLink href="\/student\/tasks">/u);
+  // 考试归入学习任务，主页直达、课程任务和普通列表各自返回来源页。
+  assert.match(examsPage, /<StudentHomeBack returnTo=\{raw\.returnTo\}/u);
+  assert.match(examsPage, /<StudentBackLink href="\/student\/tasks">/u);
 
   // 「加入新班级」卡片只在「全部 / 学习中」出现；已结束标签页只回顾历史教学班
   assert.match(joinButton, /加入新班级/u);

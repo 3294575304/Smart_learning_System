@@ -1,3 +1,4 @@
+import { activeClassroom } from "@/services/courses/active-enrollment";
 import { schoolQuestionAccessWhere } from "@/services/questions/access";
 import "server-only";
 import {
@@ -169,7 +170,7 @@ export async function buildRecommendationRequest(
   const selectForStudent = {
     teacherId: true,
     status: true,
-    course: { select: { questionCategoryId: true } },
+    course: { select: { id: true, questionCategoryId: true } },
     memberships: {
       where: { studentId: input.studentId },
       take: 1,
@@ -181,13 +182,13 @@ export async function buildRecommendationRequest(
     id: string;
     teacherId: string;
     status: ClassroomStatus;
-    course: { questionCategoryId: string } | null;
+    course: { id: string; questionCategoryId: string } | null;
     memberships: Array<{ status: MembershipStatus }>;
   } | null;
 
   if (input.classroomId) {
     classroom = await prisma.classroom.findUnique({
-      where: { id: input.classroomId },
+      where: { id: input.classroomId, ...activeClassroom(input.studentId) },
       select: { id: true, ...selectForStudent },
     });
   } else {
@@ -196,14 +197,8 @@ export async function buildRecommendationRequest(
     }
     const classrooms = await prisma.classroom.findMany({
       where: {
-        status: ClassroomStatus.ACTIVE,
+        ...activeClassroom(input.studentId),
         ...(actor.role === Role.TEACHER ? { teacherId: actor.id } : {}),
-        memberships: {
-          some: {
-            studentId: input.studentId,
-            status: MembershipStatus.ACTIVE,
-          },
-        },
       },
       orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
       take: 2,
@@ -228,9 +223,21 @@ export async function buildRecommendationRequest(
   assertCanRecommendForStudent(actor, input.studentId, access);
   if (!classroom) throw new ResourceNotFoundError("班级不存在");
 
+  if (!classroom.course) throw new ResourceNotFoundError("教学班未关联课程");
   const candidateQuestions = await prisma.question.findMany({
     where: {
-      ...schoolQuestionAccessWhere(input.studentId),
+      AND: [
+        schoolQuestionAccessWhere(input.studentId),
+        {
+          OR: [
+            { graphBindings: { some: { courseId: classroom.course.id } } },
+            {
+              graphBindings: { none: {} },
+              categoryCourseId: classroom.course.id,
+            },
+          ],
+        },
+      ],
       status: QuestionStatus.ACTIVE,
       isAssignmentOnly: false,
       deletedAt: null,
@@ -499,9 +506,22 @@ export async function loadEligibleRecommendationCandidates(
           request.teacherScope.types.includes(type),
         );
   if (allowedTypes.length === 0) return [];
+  const room = await prisma.classroom.findUniqueOrThrow({
+    where: { id: request.classroomId },
+    select: { courseId: true },
+  });
+  if (!room.courseId) return [];
   const questions = await prisma.question.findMany({
     where: {
-      ...schoolQuestionAccessWhere(teacherId),
+      AND: [
+        schoolQuestionAccessWhere(teacherId),
+        {
+          OR: [
+            { graphBindings: { some: { courseId: room.courseId } } },
+            { graphBindings: { none: {} }, categoryCourseId: room.courseId },
+          ],
+        },
+      ],
       id: {
         in: request.teacherScope.candidateQuestionIds,
         ...(excludedQuestionIds.length > 0
@@ -561,6 +581,7 @@ export async function loadEligibleRecommendationCandidates(
 }
 
 export async function persistRecommendations(input: {
+  classroomId: string;
   studentId: string;
   cycleKey: string;
   targetDifficulty: number | null;
@@ -628,9 +649,61 @@ export async function persistRecommendations(input: {
             existingInCycle.map((record) => record.questionId),
           );
 
+          if (!acceptedItems.length)
+            return { questionIds: [], createdCount: 0, expiresAt };
+          const room = await transaction.classroom.findFirstOrThrow({
+            where: {
+              id: input.classroomId,
+              ...activeClassroom(input.studentId),
+            },
+            include: { course: true },
+          });
+          const course = room.course;
+          if (!course?.currentPublishedKnowledgeGraphVersionId)
+            throw new ResourceNotFoundError("课程尚未发布知识图谱");
+          const valid = await transaction.question.count({
+            where: {
+              id: { in: acceptedItems.map((item) => item.questionId) },
+              questionCategoryId: course.questionCategoryId,
+              OR: [
+                { graphBindings: { some: { courseId: course.id } } },
+                { graphBindings: { none: {} }, categoryCourseId: course.id },
+              ],
+            },
+          });
+          if (valid !== acceptedItems.length)
+            throw new ResourceNotFoundError("推荐题目与课程不匹配，请重新生成");
+          const { ensureDefaultPolicy } =
+            await import("@/services/course-recommendations/service");
+          const policy = await ensureDefaultPolicy(
+            transaction,
+            course.id,
+            room.teacherId,
+          );
+          const cycle = await transaction.courseRecommendationCycle.create({
+            data: {
+              courseId: course.id,
+              classroomId: room.id,
+              studentId: input.studentId,
+              graphVersionId: course.currentPublishedKnowledgeGraphVersionId,
+              policyRevisionId: policy.id,
+              cycleKey: input.cycleKey,
+              inputFingerprint: createHash("sha256")
+                .update(input.cycleKey)
+                .digest("hex"),
+              requestSnapshot: {
+                mode: "PRACTICE",
+                origin: "RECENT",
+                count: acceptedItems.length,
+              },
+              generatedAt: input.now,
+              expiresAt,
+            },
+          });
           const points = practicePointAllocation(acceptedItems.length);
           for (const [index, item] of acceptedItems.entries()) {
             const data = {
+              courseCycleId: cycle.id,
               assignedPoints: points[index],
               scoringRuleVersion: PRACTICE_SCORING_RULE,
               knowledgePointId: item.primaryKnowledgePointId,

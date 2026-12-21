@@ -9,8 +9,6 @@ import { useForm, type UseFormRegisterReturn } from "react-hook-form";
 
 import { requestApi } from "@/components/courses/request-api";
 import { CourseCatalogSelect } from "@/components/courses/course-catalog-select";
-import { CourseCover } from "@/components/courses/course-cover";
-import { courseCoverOf } from "@/lib/course-covers";
 import { normalizeCourseNo } from "@/lib/course-no";
 import {
   createCourseSchema,
@@ -561,7 +559,6 @@ function EditCourseForm({
   const selectedTemplate =
     templates.find((item) => item.id === templateId) ?? template;
   const hasTemplateChoice = templates.length > 1;
-  const templatePalette = courseCoverOf(selectedTemplate.coverKey).palette;
   const courseNo = watch("courseNo") ?? "";
   const categoryId = watch("questionCategoryId") ?? "";
   const selectedCategory =
@@ -733,7 +730,7 @@ function EditCourseForm({
                 <FieldRequirement optional />
               </span>
             </label>
-            <div className="mt-1.5 grid grid-cols-1 items-stretch gap-2.5 sm:grid-cols-[minmax(0,1fr)_10.5rem]">
+            <div className="mt-1.5">
               <select
                 {...register("templateId")}
                 className="min-h-10 w-full rounded-[8px] border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 transition-colors outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
@@ -745,15 +742,6 @@ function EditCourseForm({
                   </option>
                 ))}
               </select>
-              <div className="overflow-hidden rounded-[8px] border border-slate-200">
-                <CourseCover
-                  className="border-b-0"
-                  courseNo={courseNo}
-                  coverKey={selectedTemplate.coverKey}
-                  height={40}
-                  showLabel={false}
-                />
-              </div>
             </div>
             {errors.templateId ? (
               <p className="text-destructive mt-1 text-xs">
@@ -764,13 +752,6 @@ function EditCourseForm({
         ) : (
           <div className="flex items-center justify-between gap-3 rounded-[8px] border border-slate-200/90 bg-slate-50/90 px-3 py-2 text-xs">
             <div className="flex min-w-0 items-center gap-2.5">
-              <span
-                aria-hidden="true"
-                className="h-5 w-8 shrink-0 rounded-[5px]"
-                style={{
-                  background: `linear-gradient(125deg, ${templatePalette.s1}, ${templatePalette.s2})`,
-                }}
-              />
               <span className="truncate font-medium text-slate-800">
                 课程模板：{selectedTemplate.name}
               </span>

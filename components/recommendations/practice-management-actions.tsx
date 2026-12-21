@@ -3,7 +3,6 @@ import { FieldRequirement } from "@/components/ui/field-requirement";
 import { useEffect, useRef, useState, useId } from "react";
 import { requestApi } from "@/components/courses/request-api";
 import {
-  ChevronDown,
   MoreHorizontal,
   Pencil,
   Square,
@@ -27,8 +26,7 @@ const batchLabels: Record<PracticeManagementBatch["action"], string> = {
   RESTORE: "恢复所选",
   PURGE: "永久删除所选",
 };
-const button =
-  "inline-flex min-h-10 items-center rounded-lg border px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50";
+const button = "study-btn";
 const dangerButton =
   "border-red-200 bg-red-50 text-red-800 hover:bg-red-100 focus-visible:outline-red-700";
 export function PracticeManagementActions({
@@ -168,7 +166,7 @@ export function PracticeManagementActions({
           {batchLabels[batch.action]}（{batch.items.length}）
         </button>
       ) : primaryRestore ? (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
           <button
             type="button"
             className={`${button} border-sky-200 bg-sky-50 text-sky-900 hover:bg-sky-100 focus-visible:outline-sky-700`}
@@ -192,15 +190,16 @@ export function PracticeManagementActions({
           className="group relative shrink-0 text-sm"
         >
           <summary
-            className="flex min-h-11 cursor-pointer list-none items-center justify-center gap-2 rounded-xl border border-sky-200 bg-white px-3 py-2 font-medium text-slate-700 shadow-sm hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 [&::-webkit-details-marker]:hidden"
+            className={
+              menuLabel === "管理练习"
+                ? "study-btn icon cursor-pointer list-none [&::-webkit-details-marker]:hidden"
+                : "study-btn cursor-pointer list-none"
+            }
+            title={menuLabel}
             aria-label={`管理${title}`}
           >
             <MoreHorizontal aria-hidden="true" className="size-4" />
-            {menuLabel}
-            <ChevronDown
-              aria-hidden="true"
-              className="size-3.5 transition-transform group-open:rotate-180"
-            />
+            {menuLabel !== "管理练习" && menuLabel}
           </summary>
           <div
             style={{ left: menuLeft }}

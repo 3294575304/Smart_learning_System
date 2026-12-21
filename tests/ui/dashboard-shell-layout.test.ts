@@ -28,16 +28,16 @@ test("DashboardShell 采用全宽通栏顶栏解耦校名并提供桌面端可�
   assert.match(shellSrc, /展开左侧栏/);
   assert.match(shellSrc, /aria-controls="desktop-sidebar-nav"/);
 
-  // 3. 紧凑窄侧栏 164px ↔ 56px 图标轨与正文平滑偏移
-  assert.match(shellSrc, /w-\[164px\]/);
+  // 3. 全角色统一教师端侧栏 204px ↔ 56px 图标轨与正文平滑偏移
+  assert.match(shellSrc, /w-\[204px\]/);
   assert.match(shellSrc, /w-\[56px\]/);
-  assert.match(shellSrc, /lg:pl-\[164px\]/);
+  assert.match(shellSrc, /lg:pl-\[204px\]/);
   assert.match(shellSrc, /lg:pl-\[56px\]/);
   assert.match(shellSrc, /transition-\[width\]/);
   assert.match(shellSrc, /transition-\[padding-left\]/);
   assert.match(shellSrc, /max-w-\[1440px\]/);
 
-  assert.match(shellSrc, /stableLayout=\{teacher\}/u);
+  assert.match(shellSrc, /stableLayout\b/u);
   assert.match(shellSrc, /teacher-clock w-\[203px\]/u);
   assert.match(workspaceCss, /grid-template-columns: 56px 1fr/u);
   assert.doesNotMatch(

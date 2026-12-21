@@ -1,6 +1,7 @@
 import { Role } from "@prisma/client";
 import { apiError, apiSuccess } from "@/lib/api-response";
 import { recommendationApiError } from "@/lib/recommendation-api";
+import { enforceStudentRateLimit } from "@/lib/student-rate-limit";
 import { requireAuthenticatedUser } from "@/services/auth/authorization";
 import { courseIdSchema } from "@/services/courses/schemas";
 import { listLearningConversations } from "@/services/learning-assistant/history";
@@ -14,6 +15,11 @@ export async function POST(
 ) {
   try {
     const student = await requireAuthenticatedUser([Role.STUDENT]);
+    const limited = enforceStudentRateLimit(
+      student.id,
+      "ai_learning_assistant",
+    );
+    if (limited) return limited;
     const courseId = courseIdSchema.safeParse((await context.params).courseId);
     const input = learningAssistantRequestSchema.safeParse(
       await request.json().catch(() => null),

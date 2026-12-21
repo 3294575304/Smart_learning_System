@@ -2,6 +2,7 @@ import { Role } from "@prisma/client";
 import type { ReactNode } from "react";
 
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
+import { RouteTransition } from "@/components/dashboard/route-transition";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import { getPublicSystemConfig } from "@/services/system-config/service";
 
@@ -19,7 +20,7 @@ export default async function AdminLayout({
       title="管理员工作台"
       user={user}
     >
-      {children}
+      <RouteTransition>{children}</RouteTransition>
     </DashboardShell>
   );
 }

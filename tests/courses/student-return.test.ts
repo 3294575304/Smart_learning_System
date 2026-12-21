@@ -40,10 +40,9 @@ test("返回入口有明确按钮文案及键盘焦点样式", () => {
   );
   assert.match(html, /返回课程学习中心/);
   assert.match(html, /focus-visible:outline/);
-  // 主操作按钮底色用 sky-700，白字对比度 5.76:1；sky-600 只有 4.10:1，不达标。
-  assert.match(html, /bg-sky-700/);
-  assert.match(html, /text-white/);
-  assert.doesNotMatch(html, /bg-white/);
+  assert.match(html, /bg-white/);
+  assert.match(html, /text-slate-700/);
+  assert.match(html, /border-slate-200/);
   assert.ok(
     html.includes(
       studentCourseReturnHref(courseId, classroomId).replaceAll("&", "&amp;"),

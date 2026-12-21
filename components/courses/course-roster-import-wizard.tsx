@@ -1244,11 +1244,23 @@ export function CourseRosterImportWizard({
 
       {currentStep === 4 ? (
         <section className="space-y-5 rounded-xl border bg-white p-5">
-          <div>
-            <h2 className="font-semibold">第四步：导入结果与账号信息</h2>
-            <p className="text-muted-foreground mt-1 text-sm">
-              没有现有账号的有效记录已自动注册为学生账号。初始密码为学号末尾四位，学生首次登录后必须修改。
-            </p>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="font-semibold">第四步：导入结果与账号信息</h2>
+              <p className="text-muted-foreground mt-1 text-sm">
+                没有现有账号的有效记录已自动注册为学生账号。初始密码为学号末尾四位，学生首次登录后必须修改。
+              </p>
+            </div>
+            {execution && preview && !isExecuting && onContinue ? (
+              <button
+                className="bg-brand hover:bg-brand-strong inline-flex h-9 shrink-0 items-center rounded-xl px-4 text-sm font-semibold text-white shadow-xs transition disabled:opacity-60"
+                disabled={isUploading || isPreviewing || isExecuting}
+                onClick={onContinue}
+                type="button"
+              >
+                完成本班，继续
+              </button>
+            ) : null}
           </div>
 
           {isExecuting ? (
@@ -1336,10 +1348,10 @@ export function CourseRosterImportWizard({
       ) : null}
       {(onContinue ||
         (currentStep === 4 && execution && preview && !isExecuting)) && (
-        <div className="flex flex-wrap items-center gap-3 border-t pt-4">
+        <div className="sticky bottom-0 z-20 flex flex-wrap items-center gap-3 rounded-xl border border-slate-200/90 bg-white/95 px-4 py-3 shadow-[0_-4px_18px_-8px_rgba(15,23,42,0.14)] backdrop-blur-xs">
           {currentStep === 4 && execution && preview && !isExecuting ? (
             <button
-              className="inline-flex items-center gap-2 rounded-md border px-4 py-2 text-sm font-medium hover:bg-sky-50"
+              className="inline-flex h-9 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 transition hover:border-sky-300 hover:bg-sky-50/60 hover:text-sky-700"
               onClick={() => {
                 resultOverviewRef.current?.focus({ preventScroll: true });
                 resultOverviewRef.current?.scrollIntoView({ block: "start" });
@@ -1352,7 +1364,11 @@ export function CourseRosterImportWizard({
           ) : null}
           {onContinue ? (
             <button
-              className="ml-auto rounded-md border px-4 py-2 text-sm font-medium hover:bg-sky-50 disabled:opacity-60"
+              className={
+                execution
+                  ? "bg-brand hover:bg-brand-strong ml-auto inline-flex h-9 items-center rounded-xl px-5 text-sm font-semibold text-white shadow-xs transition disabled:opacity-60"
+                  : "ml-auto inline-flex h-9 items-center rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 transition hover:border-sky-300 hover:bg-sky-50/60 hover:text-sky-700 disabled:opacity-60"
+              }
               disabled={isUploading || isPreviewing || isExecuting}
               onClick={onContinue}
               type="button"

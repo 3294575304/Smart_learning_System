@@ -179,9 +179,7 @@ function ScoreDistribution({
           百分制 · {statistics.studentCount} 人
         </span>
       </div>
-      <p className="mt-1 text-xs leading-5 text-slate-500">
-        不含自主练习
-      </p>
+      <p className="mt-1 text-xs leading-5 text-slate-500">不含自主练习</p>
       {statistics.studentCount === 0 ? (
         <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
           当前筛选范围暂无有效学生。
@@ -262,78 +260,81 @@ export function TeacherCourseAnalyticsView({
   const allAssignmentsHref = `/teacher/assignments?${assignmentParams.toString()}`;
 
   const secondaryPanel = (
-    <div className="space-y-4">
-      {/* 顶部 4 项核心指标卡片 */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <article className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
+    <div className="space-y-5">
+      {/* 顶部 4 项核心指标卡片（对齐方案 1 通透极简学术风） */}
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+        <article className="rounded-2xl border border-slate-200/80 bg-white px-5 py-4 shadow-[0_1px_2px_rgba(15,23,42,0.02)]">
           <p className="text-xs font-medium text-slate-500">课程学生总数</p>
-          <p className="mt-1.5 text-2xl font-bold tracking-tight text-slate-950 tabular-nums">
+          <p className="mt-1.5 text-[28px] leading-none font-bold tracking-tight text-slate-950 tabular-nums">
             <AnimatedNumber suffix=" 人" value={data.overview.studentCount} />
           </p>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1.5 text-xs text-slate-500">
             {statistics.assignmentCount} 项在线任务
           </p>
         </article>
 
-        <article className="rounded-2xl border border-sky-200/90 bg-sky-50/60 p-4 shadow-xs">
-          <p className="text-xs font-semibold text-sky-800">在线任务提交率</p>
-          <p className="mt-1.5 text-2xl font-bold tracking-tight text-sky-700 tabular-nums">
-            <AnimatedNumber
-              decimals={1}
-              suffix="%"
-              value={statistics.completionRate}
-            />
+        <article className="rounded-2xl border border-slate-200/80 bg-white px-5 py-4 shadow-[0_1px_2px_rgba(15,23,42,0.02)]">
+          <p className="text-xs font-medium text-slate-500">在线任务提交率</p>
+          <p className="mt-1.5 text-[28px] leading-none font-bold tracking-tight text-[#0369a1] tabular-nums">
+            {statistics.eligibleSubmissionCount > 0 ? (
+              <AnimatedNumber
+                decimals={1}
+                suffix="%"
+                value={statistics.completionRate}
+              />
+            ) : (
+              "—"
+            )}
           </p>
-          <p className="mt-1 text-xs text-sky-900/80 tabular-nums">
-            已完成 {statistics.completedSubmissionCount}/
-            {statistics.eligibleSubmissionCount} · 未交{" "}
-            {statistics.unsubmittedCount} · 逾期 {statistics.overdueCount}
-          </p>
-        </article>
-
-        <article className="rounded-2xl border border-emerald-200/90 bg-emerald-50/60 p-4 shadow-xs">
-          <p className="text-xs font-semibold text-emerald-800">
-            作业与考试得分率
-          </p>
-          <p className="mt-1.5 text-2xl font-bold tracking-tight text-emerald-700 tabular-nums">
-            <AnimatedNumber
-              decimals={1}
-              suffix="%"
-              value={statistics.scoreRate}
-            />
-          </p>
-          <p className="mt-1 text-xs text-emerald-900/80 tabular-nums">
-            最终评分 {statistics.finalizedSubmissionCount} 项 ·{" "}
-            {statistics.scoredStudentCount} 人已有成绩
+          <p className="mt-1.5 text-xs text-slate-500 tabular-nums">
+            未交 {statistics.unsubmittedCount} · 逾期 {statistics.overdueCount}
           </p>
         </article>
 
-        <article className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
+        <article className="rounded-2xl border border-slate-200/80 bg-white px-5 py-4 shadow-[0_1px_2px_rgba(15,23,42,0.02)]">
+          <p className="text-xs font-medium text-slate-500">作业与考试得分率</p>
+          <p className="mt-1.5 text-[28px] leading-none font-bold tracking-tight text-teal-700 tabular-nums">
+            {statistics.finalizedSubmissionCount > 0 ? (
+              <AnimatedNumber
+                decimals={1}
+                suffix="%"
+                value={statistics.scoreRate}
+              />
+            ) : (
+              "—"
+            )}
+          </p>
+          <p className="mt-1.5 text-xs text-slate-500 tabular-nums">
+            {statistics.scoredStudentCount} 人已有正式成绩
+          </p>
+        </article>
+
+        <article className="rounded-2xl border border-slate-200/80 bg-white px-5 py-4 shadow-[0_1px_2px_rgba(15,23,42,0.02)]">
           <p className="text-xs font-medium text-slate-500">章节平均掌握度</p>
-          <p className="mt-1.5 text-2xl font-bold tracking-tight text-slate-950 tabular-nums">
+          <p className="mt-1.5 text-[28px] leading-none font-bold tracking-tight text-slate-950 tabular-nums">
             {data.profiles.averageMastery !== null ? (
               <AnimatedNumber suffix="%" value={data.profiles.averageMastery} />
             ) : (
-              "证据不足"
+              "待评估"
             )}
           </p>
-          <p className="mt-1 text-xs text-slate-500 tabular-nums">
+          <p className="mt-1.5 text-xs text-slate-500 tabular-nums">
             已评估 {data.profiles.conclusiveCount} 人 · 待提升{" "}
             {data.profiles.attentionStudentCount} 人
           </p>
         </article>
       </div>
 
-      {/* 中部双图：左「作业考试成绩趋势」 | 右「学生作业与考试均分分布（样式 B）」 */}
+      {/* 中部双图：左「作业考试成绩趋势」 | 右「学生作业与考试均分分布」 */}
       <div className="grid items-stretch gap-4 lg:grid-cols-2">
         <section
           aria-labelledby="score-trend-heading"
-          className="flex flex-col rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs"
+          className="flex flex-col rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.02)]"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3
-                className="text-base font-semibold text-slate-900"
+                className="text-[15px] font-bold text-slate-900"
                 id="score-trend-heading"
               >
                 作业考试成绩趋势
@@ -362,25 +363,35 @@ export function TeacherCourseAnalyticsView({
           )}
         </section>
 
-        <div className="flex flex-col rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs">
+        <div className="flex flex-col rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.02)]">
           <ScoreDistribution statistics={statistics} />
         </div>
       </div>
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.75fr)_minmax(320px,1fr)]">
-        <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs">
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.02)]">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-base font-semibold text-slate-900">
+              <h2 className="text-[15px] font-bold text-slate-900">
                 章节掌握度
               </h2>
             </div>
-            <Link
-              href={courseSectionHref("/profiles")}
-              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-sky-200/90 bg-sky-50/75 px-3 py-1.5 text-xs font-medium text-sky-700 transition-colors hover:border-sky-300 hover:bg-sky-100/80 hover:text-sky-900"
-            >
-              查看课程画像 →
-            </Link>
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href={withOrigin(
+                  `/teacher/questions/ai?courseId=${encodeURIComponent(data.course.id)}`,
+                )}
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700"
+              >
+                薄弱章 AI 出题 →
+              </Link>
+              <Link
+                href={courseSectionHref("/profiles")}
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-sky-200/90 bg-sky-50/75 px-3 py-1.5 text-xs font-medium text-sky-700 transition-colors hover:border-sky-300 hover:bg-sky-100/80 hover:text-sky-900"
+              >
+                查看课程画像 →
+              </Link>
+            </div>
           </div>
 
           <CourseChapterMastery

@@ -1,3 +1,4 @@
+import { StudentHomeBack } from "@/components/dashboard/student-home-back";
 import { StudentAnalysisReturnLink } from "@/components/dashboard/student-analysis-return-link";
 import { ExamAttemptBadge } from "@/components/exams/exam-attempt-badge";
 import Link from "next/link";
@@ -45,7 +46,8 @@ export default async function StudentTasksPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const student = await requirePageRole(Role.STUDENT);
-  const query = readActivityPageQuery("tasks", await searchParams);
+  const raw = await searchParams;
+  const query = readActivityPageQuery("tasks", raw);
   const [overview, classrooms] = await Promise.all([
     readActivityPage(() => loadActivityTasks(student.id, query)),
     listStudentTaskClassrooms(student.id, query.courseId),
@@ -69,7 +71,9 @@ export default async function StudentTasksPage({
         actions={
           query.analysisReturn ? (
             <StudentAnalysisReturnLink href={query.analysisReturn} />
-          ) : undefined
+          ) : (
+            <StudentHomeBack returnTo={raw.returnTo} />
+          )
         }
         title="学习任务"
         description="作业、考试、签到与问卷都在这一个列表里，按截止时间排。"

@@ -44,8 +44,9 @@ export const systemConfigDefinitions = {
   },
   platformAnnouncement: {
     category: "GENERAL",
-    label: "平台公告",
-    description: "为空时不展示；填写后显示在登录页和工作台顶部。",
+    label: "全站顶部横幅提示",
+    description:
+      "为空时不展示；填写后作为常驻横幅显示在登录页与各端工作台顶部（定向站内通知请前往左侧「系统公告」发布）。",
     type: "TEXT",
     defaultValue: "",
     editable: true,

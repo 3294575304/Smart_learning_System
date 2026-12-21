@@ -25,6 +25,7 @@ export async function loadTeacherCourseForKnowledgeGraph(
         },
       },
       syllabi: {
+        where: { quarantinedAt: null },
         orderBy: [{ versionNumber: "desc" }, { createdAt: "desc" }],
         take: 1,
         select: { id: true },

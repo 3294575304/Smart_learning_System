@@ -35,6 +35,17 @@ import type {
 import { resolveSystemConfigValues } from "@/services/system-config/values";
 
 const SERIALIZABLE_RETRY_LIMIT = 3;
+const PUBLIC_CONFIG_CACHE_TTL_MS = 30_000;
+const globalConfigCache = globalThis as typeof globalThis & {
+  __zhixuePublicSystemConfigCache?: {
+    value: PublicSystemConfig;
+    expiresAt: number;
+  };
+};
+
+export function invalidatePublicSystemConfigCache(): void {
+  globalConfigCache.__zhixuePublicSystemConfigCache = undefined;
+}
 const CATEGORY_LABELS: Record<SystemConfigCategory, string> = {
   GENERAL: "基础设置",
   ACCOUNT: "用户与账号",
@@ -193,14 +204,23 @@ export async function getSystemConfigValue<K extends SystemConfigKey>(
 }
 
 export async function getPublicSystemConfig(): Promise<PublicSystemConfig> {
+  const cached = globalConfigCache.__zhixuePublicSystemConfigCache;
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.value;
+  }
   const config = await getSystemConfig();
-  return {
+  const value: PublicSystemConfig = {
     platformName: config.platformName,
     platformAnnouncement: config.platformAnnouncement,
     maintenanceMode: config.maintenanceMode,
     maintenanceMessage: config.maintenanceMessage,
     allowSelfRegistration: config.allowSelfRegistration,
   };
+  globalConfigCache.__zhixuePublicSystemConfigCache = {
+    value,
+    expiresAt: Date.now() + PUBLIC_CONFIG_CACHE_TTL_MS,
+  };
+  return value;
 }
 
 export async function getAdminSystemConfig(): Promise<SystemConfigAdminView> {
@@ -241,6 +261,7 @@ export async function updateSystemConfig(
       changed,
       context,
     });
+    invalidatePublicSystemConfigCache();
     return { ...adminView(afterRecord, afterValues), changedKeys: changed };
   });
 }

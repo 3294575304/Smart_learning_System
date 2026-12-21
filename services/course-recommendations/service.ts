@@ -1,3 +1,4 @@
+import { activeMembership,activeClassroom } from "@/services/courses/active-enrollment";
 import { courseQuestionSchoolWhere } from "@/services/questions/access";
 import "server-only";
 import { runPracticeSerializable } from "@/services/recommendations/transactions";
@@ -13,7 +14,6 @@ import {
   AuditAction,
   AuditTargetType,
   AssignmentStatus,
-  MembershipStatus,
   Prisma,
   QuestionStatus,
   QuestionType,
@@ -148,11 +148,7 @@ export async function getTeachingProgress(
 
 export async function listStudentPracticeCourses(studentId: string) {
   const memberships = await prisma.classMembership.findMany({
-    where: {
-      studentId,
-      status: MembershipStatus.ACTIVE,
-      classroom: { status: "ACTIVE", courseId: { not: null } },
-    },
+    where: activeMembership(studentId),
     orderBy: { joinedAt: "desc" },
     select: {
       classroom: {
@@ -526,7 +522,7 @@ export async function updateRecommendationPolicy(
   );
 }
 
-async function ensureDefaultPolicy(
+export async function ensureDefaultPolicy(
   transaction: Prisma.TransactionClient,
   courseId: string,
   teacherId: string,
@@ -664,11 +660,7 @@ export async function createCourseRecommendations(
       id: courseId,
       classrooms: {
         some: {
-          id: input.classroomId,
-          courseId,
-          memberships: {
-            some: { studentId: actor.id, status: MembershipStatus.ACTIVE },
-          },
+          id: input.classroomId, courseId,...activeClassroom(actor.id),
         },
       },
     },

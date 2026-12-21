@@ -1,3 +1,5 @@
+import { readHomeReturn } from "@/services/student-experience/home-navigation";
+import { StudentHomeBack } from "@/components/dashboard/student-home-back";
 import { AssignmentResourceList } from "@/components/assignments/assignment-resource-list";
 import { StudentAssignmentListBackLink } from "@/components/assignments/student-assignment-list-back-link";
 import { StudentBackLink } from "@/components/dashboard/student-back-link";
@@ -80,9 +82,10 @@ export default async function StudentAssignmentPage({
     // 考试靠 examSessionId 挂在 Assignment 上：待开始的考试没有提交记录，
     // 这时「提交历史与成绩」只会是一张空卡，应该换成考试信息。
     const exam = assignment.exam;
+    const homeReturn = readHomeReturn(query.returnTo);
     const returnTo = exam
       ? undefined
-      : assignmentTaskReturn(query.returnTo, scope.data);
+      : (homeReturn ?? assignmentTaskReturn(query.returnTo, scope.data));
     const answerHref = inProgress
       ? withAssignmentTaskReturn(
           studentTaskHref(
@@ -95,32 +98,42 @@ export default async function StudentAssignmentPage({
     const hasAttempts = submitted.length > 0 || Boolean(inProgress);
     return (
       <section className="space-y-6">
-        <div>
-          {returnTo ? (
-            <StudentBackLink href={returnTo}>返回学习任务</StudentBackLink>
-          ) : exam ? (
-            <StudentBackLink
-              href={examListReturn(query.returnTo, {
-                ...scope.data,
-                focus: assignment.id,
-              })}
-            >
-              返回考试列表
-            </StudentBackLink>
-          ) : (
-            <StudentAssignmentListBackLink scope={scope.data} />
-          )}
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <h1 className="text-ink text-2xl font-semibold break-words">
-              {assignment.title}
-            </h1>
-            {exam ? (
-              <>
-                <StatusChip tone="brand">{examTypeLabel(exam.type)}</StatusChip>
-                <ExamAttemptBadge remaining={exam.remainingAttempts} />
-              </>
-            ) : null}
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-ink text-2xl font-semibold break-words">
+                {assignment.title}
+              </h1>
+              {exam ? (
+                <>
+                  <StatusChip tone="brand">
+                    {examTypeLabel(exam.type)}
+                  </StatusChip>
+                  <ExamAttemptBadge remaining={exam.remainingAttempts} />
+                </>
+              ) : null}
+            </div>
           </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {homeReturn ? (
+              <StudentHomeBack returnTo={homeReturn} />
+            ) : returnTo ? (
+              <StudentBackLink href={returnTo}>返回学习任务</StudentBackLink>
+            ) : exam ? (
+              <StudentBackLink
+                href={examListReturn(query.returnTo, {
+                  ...scope.data,
+                  focus: assignment.id,
+                })}
+              >
+                返回考试列表
+              </StudentBackLink>
+            ) : (
+              <StudentAssignmentListBackLink scope={scope.data} />
+            )}
+          </div>
+        </div>
+        <div>
           <p className="text-ink-body mt-2">
             {assignment.description || (exam ? "暂无考试说明" : "暂无作业说明")}
           </p>
@@ -282,9 +295,12 @@ export default async function StudentAssignmentPage({
                     <li key={attempt.id}>
                       <Link
                         className="hover:bg-muted focus-visible:outline-brand -mx-2 flex min-h-11 items-center gap-3 rounded-lg px-2 focus-visible:outline-2 focus-visible:outline-offset-2"
-                        href={studentTaskHref(
-                          `/student/submissions/${attempt.id}/result`,
-                          scope.data,
+                        href={withAssignmentTaskReturn(
+                          studentTaskHref(
+                            `/student/submissions/${attempt.id}/result`,
+                            scope.data,
+                          ),
+                          homeReturn,
                         )}
                       >
                         <span className="text-ink w-14 shrink-0 text-xs font-medium tabular-nums">
@@ -339,6 +355,7 @@ export default async function StudentAssignmentPage({
     if (error instanceof AssignmentRevokedError)
       return (
         <StudentRevokedAssignment
+          returnTo={query.returnTo}
           backHref={studentTaskHref("/student/assignments", scope.data)}
         />
       );

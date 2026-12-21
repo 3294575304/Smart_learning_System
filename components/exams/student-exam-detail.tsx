@@ -55,33 +55,31 @@ export function StudentExamDetailHeader({
   const now = new Date();
   const duration = examDurationMinutes(record.startsAt, record.dueAt);
   return (
-    <>
-      <div className="flex flex-wrap items-center gap-2">
-        <StudentBackLink href={back}>{backLabel}</StudentBackLink>
-        {analysisReturn && <StudentAnalysisReturnLink href={analysisReturn} />}
-      </div>
-      <StudentPageHeader
-        eyebrow={title}
-        title={record.exam.title}
-        description={
-          <>
-            <span className="block">
-              {record.exam.course.name} · {record.classroom.name} ·{" "}
-              {examTypeLabel(record.exam.type)}
-            </span>
-            <span className="block">
-              {formatExamWindow(record.startsAt, record.dueAt, now)}
-              {duration > 0 ? ` · 限时 ${duration} 分钟` : ""}
-            </span>
-          </>
-        }
-        actions={
-          <>
-            <ExamAttemptBadge remaining={record.remainingAttempts} />
-            {actions}
-          </>
-        }
-      />
-    </>
+    <StudentPageHeader
+      eyebrow={title}
+      title={record.exam.title}
+      description={
+        <>
+          <span className="block">
+            {record.exam.course.name} · {record.classroom.name} ·{" "}
+            {examTypeLabel(record.exam.type)}
+          </span>
+          <span className="block">
+            {formatExamWindow(record.startsAt, record.dueAt, now)}
+            {duration > 0 ? ` · 限时 ${duration} 分钟` : ""}
+          </span>
+        </>
+      }
+      actions={
+        <>
+          <ExamAttemptBadge remaining={record.remainingAttempts} />
+          {actions}
+          {analysisReturn && (
+            <StudentAnalysisReturnLink href={analysisReturn} />
+          )}
+          <StudentBackLink href={back}>{backLabel}</StudentBackLink>
+        </>
+      }
+    />
   );
 }

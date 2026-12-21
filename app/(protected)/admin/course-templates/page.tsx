@@ -1,8 +1,7 @@
 import { Role } from "@prisma/client";
-import { BookOpenCheck, LayoutGrid, Pencil, Plus } from "lucide-react";
+import { BookOpenCheck, Pencil, Plus } from "lucide-react";
 import Link from "next/link";
 
-import { CourseCover } from "@/components/courses/course-cover";
 import { CourseTemplateActions } from "@/components/courses/course-template-actions";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { PageHeader } from "@/components/dashboard/page-header";
@@ -22,22 +21,21 @@ export default async function AdminCourseTemplatesPage() {
     <section className="space-y-6">
       <PageHeader
         actions={
-          <>
+          <div className="flex flex-wrap items-center gap-2">
             <Link
-              className="flex items-center gap-2 rounded-md border bg-white px-4 py-2 text-sm font-medium transition hover:bg-sky-50/70"
-              href="/admin/course-templates/covers"
+              className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:border-sky-300 hover:bg-sky-50/60"
+              href="/admin/question-course-categories"
             >
-              <LayoutGrid className="h-4 w-4" />
-              课程封面库
+              返回课程分类
             </Link>
             <Link
-              className="flex items-center gap-2 rounded-md bg-sky-700 px-4 py-2 text-sm font-medium text-white transition hover:bg-sky-800"
+              className="flex items-center gap-2 rounded-xl bg-sky-700 px-4 py-2 text-sm font-medium text-white transition hover:bg-sky-800"
               href="/admin/course-templates/new"
             >
               <Plus className="h-4 w-4" />
               创建模板
             </Link>
-          </>
+          </div>
         }
         description="管理本校课程模板的基础信息和可用状态。教师只能使用本校已启用的模板创建课程。"
         title="课程模板管理"
@@ -53,15 +51,9 @@ export default async function AdminCourseTemplatesPage() {
         <div className="grid gap-4 md:grid-cols-2">
           {templates.map((template) => (
             <article
-              className="bg-card overflow-hidden rounded-xl border"
+              className="bg-card overflow-hidden rounded-xl border border-slate-200/80 shadow-xs transition hover:border-sky-200 hover:shadow-sm"
               key={template.id}
             >
-              <CourseCover
-                coverKey={template.coverKey}
-                height={62}
-                subtitle={template.code}
-                title={template.name}
-              />
               <div className="p-5">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">

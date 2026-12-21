@@ -1,3 +1,4 @@
+import { activeCourse } from "@/services/courses/active-enrollment";
 import "server-only";
 import {
   managementView,
@@ -33,6 +34,7 @@ const setQuestionSelect =
       select: { status: true },
     },
     createdAt: true,
+    historicalCourse: { select: { id: true, name: true } },
     courseCycle: {
       select: {
         course: { select: { id: true, name: true } },
@@ -46,6 +48,9 @@ const setQuestionSelect =
         deletedAt: true,
         title: true,
         type: true,
+        graphBindings: {
+          select: { courseId: true, sourceNode: { select: { name: true } } },
+        },
         knowledgePointLinks: {
           select: { knowledgePoint: { select: { name: true } } },
         },
@@ -74,13 +79,11 @@ export async function listPracticeSets(
 ): Promise<PracticeSetList> {
   assertCanAccessRecommendation(actor, actor.id);
   const query = practiceSetQuerySchema.parse(rawQuery);
-  if (query.courseId && query.courseId !== "GENERAL") {
+  if (query.courseId) {
     const allowed = await prisma.course.findFirst({
       where: {
         id: query.courseId,
-        classrooms: {
-          some: { memberships: { some: { studentId: actor.id } } },
-        },
+        ...activeCourse(actor.id),
       },
       select: { id: true },
     });
@@ -91,11 +94,14 @@ export async function listPracticeSets(
     prisma.personalizedRecommendation.findMany({
       where: {
         studentId: actor.id,
-        ...(query.courseId === "GENERAL"
-          ? { courseCycleId: null }
-          : query.courseId
-            ? { courseCycle: { is: { courseId: query.courseId } } }
-            : {}),
+        ...(query.courseId
+          ? {
+              OR: [
+                { courseCycle: { is: { courseId: query.courseId } } },
+                { historicalCourseId: query.courseId },
+              ],
+            }
+          : {}),
       },
       orderBy: [{ priority: "desc" }, { id: "asc" }],
       select: { ...setQuestionSelect, cycleKey: true },
@@ -104,10 +110,12 @@ export async function listPracticeSets(
       where: { studentId: actor.id },
       select: { ...practiceManagementSelect, cycleKey: true },
     }),
-    prisma.courseRecommendationCycle.findMany({
-      where: { studentId: actor.id },
-      distinct: ["courseId"],
-      select: { course: { select: { id: true, name: true } } },
+    prisma.course.findMany({
+      where: {
+        ...activeCourse(actor.id),
+      },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
     }),
   ]);
   const groups = new Map<string, typeof records>();
@@ -130,21 +138,39 @@ export async function listPracticeSets(
         },
         managementView(byKey.get(key) ?? null),
       ),
-    )
-    .filter(
-      (set) =>
-        !keyword ||
-        [
-          set.title,
-          set.courseName,
-          ...set.knowledgePoints,
-          ...set.questions.map((q) => q.title),
-        ].some((value) => value.toLocaleLowerCase().includes(keyword)),
     );
+  const matches = (set: PracticeSet) =>
+    !keyword ||
+    [
+      set.title,
+      set.courseName,
+      ...set.knowledgePoints,
+      ...set.questions.map((q) => q.title),
+    ].some((value) => value.toLocaleLowerCase().includes(keyword));
   sets.sort(
     (a, b) =>
       b.generatedAt.localeCompare(a.generatedAt) || a.id.localeCompare(b.id),
   );
+  // 同一天同名练习从最早一组起编号，切换分区、筛选和翻页时保持一致。
+  const batches = new Map<string, PracticeSet[]>();
+  const day = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai" });
+  for (const set of sets) {
+    if (set.management?.title) continue;
+    const key = JSON.stringify([
+      set.courseId,
+      day.format(new Date(set.generatedAt)),
+      set.title,
+      set.knowledgePoints.slice(0, 2),
+    ]);
+    const batch = batches.get(key) ?? [];
+    batch.push(set);
+    batches.set(key, batch);
+  }
+  for (const batch of batches.values())
+    if (batch.length > 1)
+      batch.forEach((set, i) => {
+        set.batchNumber = batch.length - i;
+      });
   const sectionOf = (set: PracticeSet) =>
     set.management?.trashedAt
       ? "TRASH"
@@ -152,11 +178,14 @@ export async function listPracticeSets(
         ? "ACTIVE"
         : "HISTORY";
   const counts = { ACTIVE: 0, HISTORY: 0, TRASH: 0 };
-  for (const set of sets) counts[sectionOf(set)]++;
+  const matchingSets = sets.filter(
+    (set) => matches(set) && (!query.kind || query.kind === set.kind),
+  );
+  for (const set of matchingSets) counts[sectionOf(set)]++;
   const section =
     query.section ??
     (query.status && query.status !== "ACTIVE" ? "HISTORY" : "ACTIVE");
-  const filtered = sets.filter(
+  const filtered = matchingSets.filter(
     (set) =>
       sectionOf(set) === section &&
       (!query.status || set.status === query.status),
@@ -167,7 +196,7 @@ export async function listPracticeSets(
   );
   return {
     items: filtered.slice((page - 1) * 20, page * 20),
-    courses: cycles.map((cycle) => cycle.course),
+    courses: cycles,
     total: filtered.length,
     section,
     counts,

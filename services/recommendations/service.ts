@@ -126,6 +126,7 @@ export async function createPersonalizedRecommendations(
     : RecommendationSource.RULE;
 
   const persisted = await persistRecommendations({
+    classroomId: request.classroomId,
     studentId: request.studentId,
     cycleKey,
     targetDifficulty: null,

@@ -1,6 +1,10 @@
 "use client";
 
 import {
+  readHomeReturn,
+  withHomeReturn,
+} from "@/services/student-experience/home-navigation";
+import {
   studentTaskHref,
   type StudentTaskScope,
 } from "@/services/student-experience/task-scope";
@@ -612,9 +616,12 @@ export function AnswerSheet({
       }
       leavingRef.current = true;
       router.replace(
-        studentTaskHref(
-          `/student/submissions/${response.data.id}/result`,
-          scope,
+        withHomeReturn(
+          studentTaskHref(
+            `/student/submissions/${response.data.id}/result`,
+            scope,
+          ),
+          readHomeReturn(exitHref),
         ),
       );
       router.refresh();
@@ -761,7 +768,9 @@ export function AnswerSheet({
                   ? examExit
                     ? "正在保存作答并确认交卷。"
                     : "正在保存考试作答，保存成功后返回考试列表。"
-                  : "正在保存草稿，保存成功后返回作业列表。"
+                  : readHomeReturn(exitHref)
+                    ? "正在保存草稿，保存成功后返回学习主页。"
+                    : "正在保存草稿，保存成功后返回作业列表。"
                 : saveState === "saving"
                   ? "正在保存草稿…"
                   : saveState === "saved"

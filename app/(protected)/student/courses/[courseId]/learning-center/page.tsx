@@ -1,10 +1,12 @@
+import { formatStudentTerm } from "@/services/courses/active-enrollment";
+import { StudentHomeBack } from "@/components/dashboard/student-home-back";
+import { readHomeReturn } from "@/services/student-experience/home-navigation";
 import { StudentAnalysisReturnLink } from "@/components/dashboard/student-analysis-return-link";
 import { studentAnalysisHref } from "@/services/student-experience/analysis-navigation";
 import { Role } from "@prisma/client";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import {
-  ArrowLeft,
   ArrowUpRight,
   CalendarCheck,
   ClipboardCheck,
@@ -15,6 +17,7 @@ import {
   NotebookPen,
   Target,
 } from "lucide-react";
+import { StudentBackLink } from "@/components/dashboard/student-back-link";
 import { StudentPageLink } from "@/components/dashboard/student-page-link";
 import { StatFunnel } from "@/components/ui/stat-funnel";
 import { StatusChip } from "@/components/ui/status-chip";
@@ -119,8 +122,8 @@ export default async function StudentCourseLearningCenterPage({
   );
   return (
     <section className="mx-auto max-w-7xl min-w-0 space-y-4">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
           <h1 className="text-ink text-[22px] font-semibold [overflow-wrap:anywhere] sm:text-[26px]">
             {course.name}
           </h1>
@@ -128,7 +131,13 @@ export default async function StudentCourseLearningCenterPage({
             <span className="bg-muted text-ink-soft rounded-md px-2 py-1 font-medium [overflow-wrap:anywhere]">
               {classroom.name}
             </span>
-            <span>{course.term}</span>
+            <span>{formatStudentTerm(course.term)}</span>
+            {course.courseNo && (
+              <details>
+                <summary className="cursor-pointer">课程信息</summary>
+                <span>课程编号：{course.courseNo}</span>
+              </details>
+            )}
             {readOnly && (
               <span className="bg-muted text-ink-soft rounded-md px-2 py-1 text-xs">
                 {label} · 仅查看记录
@@ -140,13 +149,13 @@ export default async function StudentCourseLearningCenterPage({
           {query.analysisReturn && (
             <StudentAnalysisReturnLink href={query.analysisReturn} />
           )}
-          <StudentPageLink
-            className="border-line bg-card text-ink-body hover:bg-muted inline-flex min-h-11 w-fit max-w-full items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
-            href="/student/courses"
-          >
-            <ArrowLeft aria-hidden="true" className="size-4 shrink-0" />
-            我的课程
-          </StudentPageLink>
+          {readHomeReturn(query.returnTo) ? (
+            <StudentHomeBack returnTo={query.returnTo} />
+          ) : (
+            <StudentBackLink href="/student/courses">
+              返回我的课程
+            </StudentBackLink>
+          )}
         </div>
       </header>
       <CourseWorkspaceTabs

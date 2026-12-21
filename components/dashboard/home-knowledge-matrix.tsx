@@ -3,6 +3,7 @@ import { StudentPageLink } from "./student-page-link";
 import React, { useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { FOCUS_RING, FOCUS_RING_TIGHT } from "./ui-focus";
+import { AnimatedNumber } from "@/components/ui/animated-number";
 import {
   knowledgeStateColor,
   knowledgeStateDot,
@@ -65,11 +66,17 @@ export function HomeKnowledgeMatrix({
         aria-hidden="true"
         className="bg-muted flex h-2 overflow-hidden rounded-full"
       >
-        {distribution.map(({ status, count }) => (
+        {distribution.map(({ status, count }, idx) => (
           <span
             key={status}
+            data-chart-motion="true"
             className={knowledgeStateColor[status]}
-            style={{ flexGrow: count, flexBasis: 0 }}
+            style={{
+              flexGrow: count,
+              flexBasis: 0,
+              transformOrigin: "left",
+              animation: `chartGrowX 650ms cubic-bezier(0.22, 1, 0.36, 1) ${idx * 60}ms both`,
+            }}
           />
         ))}
       </div>
@@ -84,7 +91,9 @@ export function HomeKnowledgeMatrix({
               className={`size-2.5 shrink-0 ${knowledgeStateDot[status]}`}
             />
             {STUDENT_KNOWLEDGE_STATES[status].label}
-            <strong className="font-semibold tabular-nums">{count}</strong>
+            <strong className="font-semibold tabular-nums">
+              <AnimatedNumber value={count} />
+            </strong>
           </li>
         ))}
       </ul>

@@ -1,16 +1,13 @@
 "use client";
 
-import { BookOpen, SlidersHorizontal, MessageCircle } from "lucide-react";
+import { BookOpen, SlidersHorizontal, MessageCircle, Sparkles } from "lucide-react";
 import { AssistantPanelActiveContext } from "./practice-panel-context";
-import {
-  SECTION_TABS_LIST,
-  sectionTabClass,
-} from "@/components/ui/section-tabs";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, useTransition, type ReactNode } from "react";
 
 interface Props {
   initialView: "recommended" | "generate" | "assistant";
+  header?: ReactNode;
   practice: ReactNode;
   generation: ReactNode;
   assistant?: ReactNode;
@@ -19,6 +16,7 @@ interface Props {
 /** Only the selected server panel loads its domain data. */
 export function PracticeCenterTabs({
   initialView,
+  header,
   practice,
   generation,
   assistant,
@@ -80,71 +78,112 @@ export function PracticeCenterTabs({
   }
 
   return (
-    <div className="st-practice-panels" aria-busy={pending}>
-      {pending ? (
-        <p role="status" className="text-sm text-slate-500">
-          正在加载功能…
-        </p>
-      ) : null}
+    <div className="st-practice-panels space-y-4" aria-busy={pending}>
       <div
-        role="tablist"
-        aria-label="自主练习功能"
-        className={`st-study-tabs ${SECTION_TABS_LIST}`}
+        className="relative overflow-hidden rounded-[22px] border border-slate-900/[0.08] px-6 py-5 shadow-[0_1px_2px_rgba(15,23,42,0.035),0_10px_26px_-16px_rgba(15,23,42,0.12)]"
+        data-chart-motion="true"
+        style={{
+          background:
+            "radial-gradient(circle at 92% 14%, rgba(14, 165, 233, 0.13), transparent 46%), radial-gradient(circle at 8% 92%, rgba(20, 184, 166, 0.09), transparent 42%), #ffffff",
+          animation: "slFadeSlide 340ms cubic-bezier(0.22, 1, 0.36, 1) both",
+        }}
       >
-        {(
-          [
-            ["recommended", "我的练习"],
-            ["generate", "生成练习"],
-            ["assistant", "AI 学习助手"],
-          ] as const
-        ).map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            role="tab"
-            id={`practice-tab-${value}`}
-            aria-selected={view === value}
-            aria-controls={`practice-panel-${value}`}
-            className={sectionTabClass(view === value)}
-            onClick={() => selectView(value)}
-            onKeyDown={(event) => {
-              if (
-                event.key !== "ArrowLeft" &&
-                event.key !== "ArrowRight" &&
-                event.key !== "Home" &&
-                event.key !== "End"
-              )
-                return;
-              event.preventDefault();
-              const order = ["recommended", "generate", "assistant"] as const;
-              const index = order.indexOf(view);
-              const next =
-                event.key === "Home"
-                  ? order[0]
-                  : event.key === "End"
-                    ? order[order.length - 1]
-                    : order[
-                        (index +
-                          (event.key === "ArrowRight" ? 1 : -1) +
-                          order.length) %
-                          order.length
-                      ];
-              selectView(next);
-              document.getElementById(`practice-tab-${next}`)?.focus();
-            }}
-            tabIndex={view === value ? 0 : -1}
+        {header}
+        <div
+          className={`${header ? "mt-4 border-t border-slate-900/[0.06] pt-3.5" : ""} flex flex-wrap items-center justify-between gap-3`}
+        >
+          <div
+            role="tablist"
+            aria-label="自主练习功能"
+            className="inline-flex flex-wrap items-center gap-1 rounded-xl bg-slate-100/90 p-1"
           >
-            {(() => {
+            {(
+              [
+                ["recommended", "我的练习"],
+                ["generate", "生成练习"],
+                ["assistant", "AI 课程答疑"],
+              ] as const
+            ).map(([value, label]) => {
+              const active = view === value;
               const Icon = {
                 recommended: BookOpen,
                 generate: SlidersHorizontal,
                 assistant: MessageCircle,
               }[value];
-              return <Icon className="size-4 shrink-0" aria-hidden="true" />;
-            })()}
-            <span>{label}</span>
-          </button>
-        ))}
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  role="tab"
+                  id={`practice-tab-${value}`}
+                  aria-selected={active}
+                  aria-controls={`practice-panel-${value}`}
+                  className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 ${
+                    active
+                      ? "bg-white text-sky-800 shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                  onClick={() => selectView(value)}
+                  onKeyDown={(event) => {
+                    if (
+                      event.key !== "ArrowLeft" &&
+                      event.key !== "ArrowRight" &&
+                      event.key !== "Home" &&
+                      event.key !== "End"
+                    )
+                      return;
+                    event.preventDefault();
+                    const order = [
+                      "recommended",
+                      "generate",
+                      "assistant",
+                    ] as const;
+                    const index = order.indexOf(view);
+                    const next =
+                      event.key === "Home"
+                        ? order[0]
+                        : event.key === "End"
+                          ? order[order.length - 1]
+                          : order[
+                              (index +
+                                (event.key === "ArrowRight" ? 1 : -1) +
+                                order.length) %
+                                order.length
+                            ];
+                    selectView(next);
+                    document.getElementById(`practice-tab-${next}`)?.focus();
+                  }}
+                  tabIndex={active ? 0 : -1}
+                >
+                  <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </div>
+          {view !== "generate" ? (
+            <button
+              className="bg-brand hover:bg-brand-strong inline-flex h-9 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold text-white shadow-[0_6px_14px_-6px_rgba(2,132,199,0.5)] transition hover:-translate-y-0.5"
+              onClick={() => selectView("generate")}
+              type="button"
+            >
+              <Sparkles aria-hidden="true" className="size-3.5" />
+              一键生成新练习
+            </button>
+          ) : null}
+        </div>
+        {pending ? (
+          <div
+            aria-label="正在加载功能"
+            className="absolute inset-x-0 bottom-0 h-0.5 overflow-hidden bg-sky-100"
+            role="status"
+          >
+            <span
+              className="block h-full w-1/2 bg-gradient-to-r from-transparent via-sky-500 to-transparent"
+              style={{ animation: "aiShimmer 1.1s ease-in-out infinite" }}
+            />
+          </div>
+        ) : null}
       </div>
       <div
         role="tabpanel"

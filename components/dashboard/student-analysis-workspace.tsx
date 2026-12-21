@@ -1,12 +1,15 @@
+import {formatStudentTerm} from "@/services/courses/active-enrollment";
 import { studentAnalysisActionClass as panelAction } from "./student-analysis-return-link";
 import {
   studentAnalysisHref,
   withStudentAnalysisReturn,
 } from "@/services/student-experience/analysis-navigation";
+import { StudentHomeBack } from "@/components/dashboard/student-home-back";
+import { StudentBackLink } from "./student-back-link";
 import { StudentPageHeader } from "./student-page-header";
 import { StudentAnalysisCoursePicker } from "./student-analysis-course-picker";
+import { AnimatedNumber } from "@/components/ui/animated-number";
 import {
-  ArrowLeft,
   ArrowRight,
   ArrowUpRight,
   ChartNoAxesCombined,
@@ -322,12 +325,14 @@ export function StudentAnalysisWorkspace({
   selected: s,
   contexts,
   updatedAt,
+  homeReturn,
   initialChart = "all",
   fromCourseCenter = false,
 }: {
   selected: StudentClassAnalysis;
   contexts: Contexts;
   updatedAt: Date;
+  homeReturn?: unknown;
   initialChart?: "all" | "assignment" | "exam" | "practice";
   fromCourseCenter?: boolean;
 }) {
@@ -449,14 +454,27 @@ export function StudentAnalysisWorkspace({
   const metrics = [
     {
       label: "作业提交率",
-      value: assignmentCompletion === null ? "—" : `${assignmentCompletion}%`,
+      value:
+        assignmentCompletion === null ? (
+          "—"
+        ) : (
+          <AnimatedNumber suffix="%" value={assignmentCompletion} />
+        ),
       detail: `已提交 ${s.assignmentProgress.submitted} / ${s.assignmentProgress.total} 项作业`,
       icon: CheckCheck,
       tint: "bg-sky-50 text-sky-600",
     },
     {
       label: "作业与考试均分",
-      value: s.average ?? "—",
+      value:
+        s.average === null ? (
+          "—"
+        ) : (
+          <AnimatedNumber
+            decimals={Number.isInteger(s.average) ? 0 : 1}
+            value={s.average}
+          />
+        ),
       detail: s.gradedCount
         ? `来自 ${s.gradedCount} 项百分制成绩`
         : "暂无完整的已公布成绩",
@@ -465,7 +483,7 @@ export function StudentAnalysisWorkspace({
     },
     {
       label: "未提交作业",
-      value: unsubmittedAssignments,
+      value: <AnimatedNumber value={unsubmittedAssignments} />,
       detail: s.assignmentProgress.overdue
         ? `${s.assignmentProgress.overdue} 项已截止`
         : s.assignmentProgress.total
@@ -476,7 +494,7 @@ export function StudentAnalysisWorkspace({
     },
     {
       label: "出勤次数",
-      value: s.attendance.total,
+      value: <AnimatedNumber value={s.attendance.total} />,
       detail: s.attendance.total
         ? `正常 ${s.attendance.present} 次 · 待确认 ${s.attendance.pending} 次`
         : "我还没有出勤记录",
@@ -491,6 +509,13 @@ export function StudentAnalysisWorkspace({
     >
       <div className="min-w-0 xl:col-span-2 xl:row-start-1">
         <StudentPageHeader
+          actions={
+            fromCourseCenter ? (
+              <StudentBackLink href={center}>返回课程学习中心</StudentBackLink>
+            ) : (
+              <StudentHomeBack returnTo={homeReturn} />
+            )
+          }
           title="学习分析"
           description="查看我的作业、成绩和出勤记录。"
         />
@@ -507,21 +532,15 @@ export function StudentAnalysisWorkspace({
               <span className="max-w-full rounded-md bg-sky-50 px-2 py-1 font-medium [overflow-wrap:anywhere] text-sky-700">
                 {s.classroom.name}
               </span>
-              <span>{s.course.term}</span>
+              <span>{formatStudentTerm(s.course.term)}</span>
               <span>·</span>
               <span>当前教学班</span>
-              <Link
-                href={fromCourseCenter ? center : outgoing(center)}
-                className={panelAction}
-              >
-                {fromCourseCenter && (
-                  <ArrowLeft className="size-3.5" aria-hidden="true" />
-                )}
-                {fromCourseCenter ? "返回课程学习中心" : "课程学习中心"}
-                {!fromCourseCenter && (
+              {!fromCourseCenter && (
+                <Link href={outgoing(center)} className={panelAction}>
+                  课程学习中心
                   <ArrowUpRight className="size-3.5" aria-hidden="true" />
-                )}
-              </Link>
+                </Link>
+              )}
             </div>
           </div>
           <div className="w-full min-w-0 sm:max-w-sm">
@@ -542,8 +561,15 @@ export function StudentAnalysisWorkspace({
         </div>
       </header>
       <div className="grid grid-cols-2 gap-3 xl:col-span-2 xl:row-start-3 xl:grid-cols-4 xl:gap-4">
-        {metrics.map((m) => (
-          <article key={m.label} className={`${panel} p-4 sm:p-5 xl:p-5`}>
+        {metrics.map((m, idx) => (
+          <article
+            key={m.label}
+            data-chart-motion="true"
+            className={`${panel} p-4 sm:p-5 xl:p-5`}
+            style={{
+              animation: `slFadeSlide 420ms cubic-bezier(0.22, 1, 0.36, 1) ${idx * 55}ms both`,
+            }}
+          >
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-xs font-medium text-slate-500">{m.label}</h2>
               <span

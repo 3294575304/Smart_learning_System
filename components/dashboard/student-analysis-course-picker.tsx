@@ -1,4 +1,6 @@
 "use client";
+import {formatStudentTerm} from "@/services/courses/active-enrollment";
+
 
 import { Check, ChevronDown, Search } from "lucide-react";
 import {
@@ -183,7 +185,7 @@ export function StudentAnalysisCoursePicker({
                       {item.course.name}
                     </p>
                     <p className="mt-0.5 text-xs text-slate-600">
-                      {item.classroom.name} · {item.course.term}
+                      {item.classroom.name} · {formatStudentTerm(item.course.term)}
                       {status.readOnly ? ` · ${status.label}` : ""}
                     </p>
                   </div>

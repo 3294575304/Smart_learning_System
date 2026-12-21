@@ -1,3 +1,5 @@
+import { StudentHomeBack } from "@/components/dashboard/student-home-back";
+import { readHomeReturn } from "@/services/student-experience/home-navigation";
 import { CheckCircle2 } from "lucide-react";
 import Link from "next/link";
 
@@ -28,7 +30,8 @@ export default async function StudentSurveyPage({
   const student = await requirePageRole(Role.STUDENT);
   const surveyId = courseSurveyIdSchema.safeParse((await params).surveyId);
   if (!surveyId.success) notFound();
-  const scope = studentTaskScopeSchema.safeParse(await searchParams);
+  const raw = await searchParams;
+  const scope = studentTaskScopeSchema.safeParse(raw);
   if (!scope.success) notFound();
   try {
     const survey = await getStudentCourseSurvey(student.id, surveyId.data);
@@ -39,8 +42,14 @@ export default async function StudentSurveyPage({
       notFound();
     return (
       <section className="space-y-6">
-        <StudentSurveyListBackLink scope={scope.data} />
         <PageHeader
+          actions={
+            readHomeReturn(raw.returnTo) ? (
+              <StudentHomeBack returnTo={raw.returnTo} />
+            ) : (
+              <StudentSurveyListBackLink scope={scope.data} />
+            )
+          }
           description={`${survey.course.name} · ${survey.classroom.name} · 截止 ${survey.dueAt.toLocaleString("zh-CN")}`}
           title={survey.title}
         />

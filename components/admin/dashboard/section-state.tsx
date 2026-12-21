@@ -34,9 +34,25 @@ export function SectionLoading({
   label?: string;
 }) {
   return (
-    <div className="text-muted-foreground flex min-h-40 items-center justify-center gap-2 rounded-lg border border-dashed text-sm">
-      <LoaderCircle aria-hidden="true" className="h-4 w-4 animate-spin" />
-      {label}
+    <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/50 p-5">
+      <div className="text-muted-foreground flex items-center justify-center gap-2 text-sm">
+        <LoaderCircle
+          aria-hidden="true"
+          className="h-4 w-4 animate-spin text-sky-600"
+        />
+        <span>{label}</span>
+      </div>
+      <div
+        aria-hidden="true"
+        className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
+      >
+        {Array.from({ length: 4 }, (_, index) => (
+          <div
+            key={index}
+            className="h-16 animate-pulse rounded-lg bg-slate-200/60"
+          />
+        ))}
+      </div>
     </div>
   );
 }

@@ -35,6 +35,35 @@ const ICONS = {
   ADMIN_AUDIT: ScrollText,
   AI_FAILURE: Bot,
 } as const;
+const TONES: Record<
+  Exclude<DashboardActivityType, "ALL">,
+  { icon: string; badge: string }
+> = {
+  USER_CREATED: {
+    icon: "bg-sky-50 text-sky-700 ring-1 ring-sky-100",
+    badge: "text-sky-700",
+  },
+  ASSIGNMENT_PUBLISHED: {
+    icon: "bg-teal-50 text-teal-700 ring-1 ring-teal-100",
+    badge: "text-teal-700",
+  },
+  ANALYSIS_GENERATED: {
+    icon: "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-100",
+    badge: "text-indigo-700",
+  },
+  RECOMMENDATION_GENERATED: {
+    icon: "bg-violet-50 text-violet-700 ring-1 ring-violet-100",
+    badge: "text-violet-700",
+  },
+  ADMIN_AUDIT: {
+    icon: "bg-amber-50 text-amber-700 ring-1 ring-amber-100",
+    badge: "text-amber-700",
+  },
+  AI_FAILURE: {
+    icon: "bg-rose-50 text-rose-700 ring-1 ring-rose-100",
+    badge: "font-medium text-rose-700",
+  },
+};
 
 export function ActivityPanel({
   data,
@@ -57,21 +86,24 @@ export function ActivityPanel({
       ) : !data || data.items.length === 0 ? (
         <SectionEmpty message="暂无可展示的最近动态。" />
       ) : (
-        <ol className="divide-y">
-          {data.items.map((item) => {
+        <ol className="divide-y divide-slate-100">
+          {data.items.map((item, index) => {
             const Icon = ICONS[item.type];
+            const tone = TONES[item.type];
             const content = (
-              <div className="flex gap-3 py-3">
-                <span className="bg-muted flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
+              <div className="flex gap-3 px-1.5 py-3">
+                <span
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${tone.icon}`}
+                >
                   <Icon aria-hidden="true" className="h-4 w-4" />
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-muted-foreground text-xs">
+                    <span className={`text-xs ${tone.badge}`}>
                       {LABELS[item.type]}
                     </span>
                     <time
-                      className="text-muted-foreground text-xs"
+                      className="text-muted-foreground text-xs tabular-nums"
                       dateTime={item.occurredAt}
                     >
                       {new Date(item.occurredAt).toLocaleString("zh-CN", {
@@ -79,15 +111,23 @@ export function ActivityPanel({
                       })}
                     </time>
                   </div>
-                  <p className="mt-1 text-sm leading-5">{item.summary}</p>
+                  <p className="mt-1 text-sm leading-5 text-slate-800">
+                    {item.summary}
+                  </p>
                 </div>
               </div>
             );
             return (
-              <li key={item.id}>
+              <li
+                key={item.id}
+                data-chart-motion="true"
+                style={{
+                  animation: `slFadeSlide 340ms cubic-bezier(0.22, 1, 0.36, 1) ${index * 50}ms both`,
+                }}
+              >
                 {item.href ? (
                   <Link
-                    className="block rounded-lg hover:bg-sky-50/70 focus-visible:outline-2 focus-visible:outline-offset-2"
+                    className="block rounded-lg transition-colors hover:bg-sky-50/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
                     href={item.href}
                   >
                     {content}

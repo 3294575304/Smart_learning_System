@@ -12,6 +12,8 @@ export function wrongQuestionFilterUrl(
     page: "1",
   });
   for (const key of [
+    "source",
+    "group",
     "courseId",
     "classroomId",
     "chapterId",
@@ -33,4 +35,20 @@ export function wrongQuestionFilterUrl(
   }
   if (name === "chapterId") params.delete("knowledgePointId");
   return `/student/wrong-questions?${params}`;
+}
+
+export function retainReviewOrigin(href: string, origin?: string) {
+  if (!origin) return href;
+  const url = new URL(href, "https://localhost");
+  const previous = new URL(origin, "https://localhost");
+  for (const key of [
+    "returnTo",
+    "analysisReturn",
+    "backCourseId",
+    "backClassroomId",
+  ]) {
+    const v = previous.searchParams.get(key);
+    if (v) url.searchParams.set(key, v);
+  }
+  return url.pathname + url.search;
 }

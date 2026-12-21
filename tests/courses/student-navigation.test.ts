@@ -141,7 +141,10 @@ test("学生命名不会影响教师同名路径或管理员导航", () => {
     NAVIGATION.TEACHER.map((group) => group.label),
     ["总览", "教学管理", "考核与分析"],
   );
-  assert.equal(NAVIGATION.ADMIN.length, 1);
+  assert.deepEqual(
+    NAVIGATION.ADMIN.map((group) => group.label),
+    ["总览", "教学与资源治理", "平台运维"],
+  );
 });
 
 test("课程练习和收藏详情保留自主练习选中，面包屑不指向不存在的根页", () => {

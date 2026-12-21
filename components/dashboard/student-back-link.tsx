@@ -2,10 +2,8 @@ import React from "react";
 import { ArrowLeft } from "lucide-react";
 
 /**
- * 页面级返回链接。
- *
- * `solid` 是历史样式（实心品牌色）。当页面已经有面包屑时，返回动作应与面包屑同权重，
- * 用 `quiet` 降级成文字链，避免「后退」成为全页视觉最强的元素。
+ * 学生端页面级统一返回按钮：统一白底细描边圆角胶囊，固定放在页面右上角。
+ * `quiet` 仅用于已有明确面包屑且需要更低视觉权重的只读详情页。
  */
 export function StudentBackLink({
   href,
@@ -20,18 +18,18 @@ export function StudentBackLink({
     return (
       <a
         href={href}
-        className="text-brand-strong inline-flex min-h-11 w-fit max-w-full items-center gap-1.5 rounded text-sm font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
+        className="inline-flex h-9 w-fit max-w-full items-center gap-1.5 rounded-xl border border-slate-200/80 bg-white/90 px-3 text-xs font-semibold text-slate-600 transition hover:border-sky-300 hover:bg-sky-50/60 hover:text-sky-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
       >
-        <ArrowLeft aria-hidden="true" className="size-4 shrink-0" />
+        <ArrowLeft aria-hidden="true" className="size-3.5 shrink-0" />
         <span className="min-w-0 break-words">{children}</span>
       </a>
     );
   return (
     <a
       href={href}
-      className="inline-flex min-h-11 w-fit max-w-full items-center justify-center gap-2 rounded-xl border border-sky-600 bg-sky-700 px-4 py-2 text-sm font-medium text-white shadow-sm shadow-sky-200/60 transition-colors hover:border-sky-700 hover:bg-sky-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
+      className="inline-flex h-9 w-fit max-w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 shadow-xs transition hover:border-sky-300 hover:bg-sky-50/60 hover:text-sky-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
     >
-      <ArrowLeft aria-hidden="true" className="size-4 shrink-0" />
+      <ArrowLeft aria-hidden="true" className="size-3.5 shrink-0" />
       <span className="min-w-0 break-words">{children}</span>
     </a>
   );
