@@ -2,7 +2,7 @@
 
 import { BookOpenCheck, Search } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { Fragment, type MouseEvent, type ReactNode } from "react";
+import { type MouseEvent, type ReactNode } from "react";
 import { StudentJoinClassroomButton } from "@/components/classrooms/student-join-classroom-button";
 import { EmptyState } from "@/components/dashboard/empty-state";
 
@@ -16,6 +16,9 @@ const courseListPath = "/student/courses";
 
 export type StudentCourseCardItem = {
   id: string;
+  courseId: string;
+  classroomName: string;
+  courseName: string;
   readOnly: boolean;
   ratio: number | null;
   searchText: string[];
@@ -25,6 +28,9 @@ export type StudentCourseCardItem = {
 function updateFilter(href: string) {
   const url = new URL(href, window.location.origin);
   url.hash = window.location.hash;
+  for (const [key, value] of new URLSearchParams(window.location.search))
+    if (key.startsWith("room-") || key === "returnTo")
+      url.searchParams.set(key, value);
   const current = window.location;
   if (url.href !== current.href) window.history.pushState(null, "", url);
 }
@@ -45,10 +51,8 @@ function followFilter(event: MouseEvent<HTMLAnchorElement>) {
 
 export function StudentCourseFilters({
   courses,
-  activeCount,
 }: {
   courses: StudentCourseCardItem[];
-  activeCount: number;
 }) {
   const params = useSearchParams();
   const selected = params.getAll("status");
@@ -62,10 +66,11 @@ export function StudentCourseFilters({
   const sorts = params.getAll("sort");
   const sort =
     sorts.length === 1 && sorts[0] === "progress" ? "progress" : "default";
+
   const counts = {
     all: courses.length,
-    active: activeCount,
-    ended: courses.length - activeCount,
+    active: courses.filter((item) => !item.readOnly).length,
+    ended: courses.filter((item) => item.readOnly).length,
   };
   const needle = keyword.toLocaleLowerCase("zh-CN");
   const visible = courses.filter(
@@ -163,9 +168,11 @@ export function StudentCourseFilters({
           }
         />
       )}
-      <div className="grid gap-3 @min-[33rem]:grid-cols-2 @min-[54rem]:grid-cols-3">
-        {visible.map(({ id, card }) => (
-          <Fragment key={id}>{card}</Fragment>
+      <div className="grid items-stretch gap-3 @min-[33rem]:grid-cols-2 @min-[54rem]:grid-cols-3">
+        {visible.map((item) => (
+          <div key={item.id} className="flex min-w-0 flex-col">
+            {item.card}
+          </div>
         ))}
         {status !== "ended" && <StudentJoinClassroomButton card />}
       </div>

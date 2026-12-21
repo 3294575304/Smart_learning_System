@@ -1,8 +1,10 @@
 "use client";
+import { SlidersHorizontal, X } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { requestApi } from "@/components/courses/request-api";
+import { SystemSelect } from "@/components/ui/system-select";
 import { QuestionType } from "@prisma/client";
 import { questionTypeLabel } from "@/components/recommendations/recommendation-presenters";
 import type {
@@ -181,6 +183,7 @@ export function FavoriteCenter({ enabled }: { enabled: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
+  const [moreOpen, setMoreOpen] = useState(() => Boolean(chapter || point));
   useEffect(() => {
     const restore = () => window.location.reload();
     window.addEventListener("popstate", restore);
@@ -191,7 +194,6 @@ export function FavoriteCenter({ enabled }: { enabled: boolean }) {
     let alive = true;
     const controller = new AbortController();
     setBusy(true);
-    setResult(null);
     setError("");
     const query = new URLSearchParams({ page: String(page) });
     if (course) query.set("courseId", course);
@@ -249,150 +251,342 @@ export function FavoriteCenter({ enabled }: { enabled: boolean }) {
   }, []);
   return (
     <section className="space-y-4" aria-label="我的收藏">
-      <header>
-        <h2 className="font-semibold">
-          我的收藏{" "}
-          <span className="text-sm font-normal text-slate-500">
-            {result ? `· ${result.total} 道题` : ""}
-          </span>
-        </h2>
-        <p className="mt-1 text-xs leading-6 text-slate-500">
-          主动收藏想复习的题目；取消收藏不影响错题与掌握状态，备注仅自己可见。
-        </p>
-      </header>
-      <div className="st-favorite-filter st-study-filter grid gap-3 rounded-xl border border-sky-100 bg-white p-3 sm:grid-cols-[12rem_minmax(0,1fr)]">
-        <div className="grid gap-3 sm:grid-cols-1">
-          <select
-            aria-label="收藏课程"
-            disabled={busy}
-            value={course}
-            onChange={(e) => {
+      <div className="st-favorite-filter st-study-filter space-y-3 rounded-2xl border border-slate-900/[0.08] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.035),0_10px_26px_-16px_rgba(15,23,42,0.12)]">
+        {/* 第一行：1 个课程下拉 + 搜索框 + 白底搜索按钮 + 更多筛选 */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="w-full sm:w-52">
+            <SystemSelect
+              ariaLabel="收藏课程"
+              disabled={busy}
+              onChange={(next) => {
+                setPage(1);
+                setCourse(next);
+                setChapter("");
+                setPoint("");
+              }}
+              options={[
+                { value: "", label: "全部课程" },
+                ...(result?.courses ?? []).map((item) => ({
+                  value: item.id,
+                  label: item.name,
+                })),
+              ]}
+              prefixLabel="课程"
+              value={course}
+            />
+          </div>
+
+          <form
+            className="flex min-w-[200px] flex-1 items-center gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
               setPage(1);
-              setCourse(e.target.value);
-              setChapter("");
-              setPoint("");
-            }}
-            className="rounded-lg border px-3 py-2 text-sm"
-          >
-            <option value="">全部课程</option>
-            {result?.courses.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <form
-          className="flex gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            setPage(1);
-            setQuerySearch(search.trim());
-            setRevision((value) => value + 1);
-          }}
-        >
-          <input
-            aria-label="搜索收藏"
-            value={search}
-            maxLength={100}
-            onChange={(e) => setSearch(e.target.value)}
-            className="min-w-0 flex-1 rounded-lg border px-3 py-2 text-sm"
-            placeholder="搜索题目标题或个人备注"
-          />
-          <button
-            disabled={busy}
-            type="submit"
-            className="rounded-lg border px-4 py-2 text-sm"
-          >
-            搜索
-          </button>
-          <button
-            disabled={busy}
-            type="button"
-            className="text-xs text-slate-500"
-            onClick={() => {
-              setPage(1);
-              setCourse("");
-              setChapter("");
-              setPoint("");
-              setType("");
-              setSearch("");
-              setQuerySearch("");
+              setQuerySearch(search.trim());
               setRevision((value) => value + 1);
             }}
           >
-            重置
-          </button>
-        </form>
-        <details
-          className="sm:col-span-2"
-          open={Boolean(chapter || point || type)}
-        >
-          <summary className="cursor-pointer text-sm text-sky-700">
-            高级筛选 · 章节、知识点、题型
-          </summary>
-          <div className="mt-3 grid gap-3 sm:grid-cols-3">
-            {" "}
-            <select
-              aria-label="收藏章节"
-              disabled={busy || !course || !result?.chapters?.length}
-              value={chapter}
-              onChange={(event) => {
-                setPage(1);
-                setChapter(event.target.value);
-                setPoint("");
-              }}
-              className="rounded-lg border px-3 py-2 text-sm"
-            >
-              <option value="">{course ? "全部章节" : "请先选择课程"}</option>
-              {result?.chapters?.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label="收藏知识点"
-              disabled={busy || !course}
-              value={point}
-              onChange={(e) => {
-                setPage(1);
-                setPoint(e.target.value);
-              }}
-              className="rounded-lg border px-3 py-2 text-sm"
-            >
-              <option value="">全部知识点</option>
-              {result?.knowledgePoints.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label="收藏题型"
+            <input
+              aria-label="搜索收藏"
+              value={search}
+              maxLength={100}
+              onChange={(e) => setSearch(e.target.value)}
+              className="h-9 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-xs text-slate-900 shadow-xs outline-none placeholder:text-slate-400 focus:border-sky-400 focus:ring-2 focus:ring-sky-500/15"
+              placeholder="搜索题目标题或个人备注..."
+            />
+            <button
               disabled={busy}
-              value={type}
-              onChange={(e) => {
-                setPage(1);
-                setType(e.target.value);
-              }}
-              className="rounded-lg border px-3 py-2 text-sm"
+              type="submit"
+              className="h-9 shrink-0 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 shadow-xs transition hover:border-sky-300 hover:bg-sky-50/60 hover:text-sky-700 disabled:opacity-60"
             >
-              <option value="">全部题型</option>
-              {Object.values(QuestionType).map((item) => (
-                <option key={item} value={item}>
-                  {questionTypeLabel(item)}
-                </option>
-              ))}
-            </select>
+              搜索
+            </button>
+          </form>
+
+          <button
+            aria-expanded={moreOpen}
+            className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition ${
+              moreOpen || Boolean(chapter || point)
+                ? "border-sky-200 bg-sky-50 text-sky-700"
+                : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900"
+            }`}
+            onClick={() => setMoreOpen((open) => !open)}
+            type="button"
+          >
+            <SlidersHorizontal aria-hidden="true" className="size-3.5" />
+            更多筛选
+            {Number(Boolean(chapter)) + Number(Boolean(point)) > 0 ? (
+              <span className="rounded-full bg-sky-600 px-1.5 py-0.2 text-[10px] font-bold text-white tabular-nums">
+                {Number(Boolean(chapter)) + Number(Boolean(point))}
+              </span>
+            ) : null}
+          </button>
+        </div>
+
+        {/* 第二行：题型直达分段胶囊（告别下拉框） */}
+        <div
+          aria-label="按题型筛选"
+          className="flex flex-wrap items-center gap-1.5"
+          role="group"
+        >
+          <span className="mr-1 text-[11.5px] font-medium text-slate-400">
+            题型
+          </span>
+          {[
+            { value: "", label: "全部" },
+            ...Object.values(QuestionType).map((item) => ({
+              value: item,
+              label: questionTypeLabel(item),
+            })),
+          ].map((option) => {
+            const active = type === option.value;
+            return (
+              <button
+                aria-pressed={active}
+                className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                  active
+                    ? "bg-sky-100 text-sky-800 shadow-[inset_0_0_0_1px_rgba(2,132,199,0.28)]"
+                    : "bg-slate-100/80 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900"
+                }`}
+                disabled={busy}
+                key={option.value || "all"}
+                onClick={() => {
+                  setPage(1);
+                  setType(option.value);
+                }}
+                type="button"
+              >
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* 可展开区：章节与知识点胶囊（无原生下拉） */}
+        {moreOpen ? (
+          <div
+            className="space-y-2.5 rounded-xl border border-slate-100 bg-slate-50/70 p-3"
+            style={{
+              animation: "slStateSwap 190ms cubic-bezier(0.22, 1, 0.36, 1) both",
+            }}
+          >
+            {!course ? (
+              <p className="text-xs text-slate-500">
+                请先在上方选择一门课程，即可按章节与知识点进一步筛选。
+              </p>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="mr-1 text-[11.5px] font-medium text-slate-500">
+                    章节
+                  </span>
+                  <button
+                    aria-pressed={!chapter}
+                    className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
+                      !chapter
+                        ? "bg-sky-600 text-white"
+                        : "bg-white text-slate-600 ring-1 ring-slate-200 hover:text-slate-900"
+                    }`}
+                    disabled={busy}
+                    onClick={() => {
+                      setPage(1);
+                      setChapter("");
+                      setPoint("");
+                    }}
+                    type="button"
+                  >
+                    全部章节
+                  </button>
+                  {(result?.chapters ?? []).map((item) => {
+                    const active = chapter === item.id;
+                    return (
+                      <button
+                        aria-pressed={active}
+                        className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
+                          active
+                            ? "bg-sky-600 text-white"
+                            : "bg-white text-slate-600 ring-1 ring-slate-200 hover:text-slate-900"
+                        }`}
+                        disabled={busy}
+                        key={item.id}
+                        onClick={() => {
+                          setPage(1);
+                          setChapter(item.id);
+                          setPoint("");
+                        }}
+                        type="button"
+                      >
+                        {item.name}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {(result?.knowledgePoints ?? []).length > 0 ? (
+                  <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-200/70 pt-2.5">
+                    <span className="mr-1 text-[11.5px] font-medium text-slate-500">
+                      知识点
+                    </span>
+                    <button
+                      aria-pressed={!point}
+                      className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
+                        !point
+                          ? "bg-sky-600 text-white"
+                          : "bg-white text-slate-600 ring-1 ring-slate-200 hover:text-slate-900"
+                      }`}
+                      disabled={busy}
+                      onClick={() => {
+                        setPage(1);
+                        setPoint("");
+                      }}
+                      type="button"
+                    >
+                      全部知识点
+                    </button>
+                    {(result?.knowledgePoints ?? []).slice(0, 16).map((item) => {
+                      const active = point === item.id;
+                      return (
+                        <button
+                          aria-pressed={active}
+                          className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
+                            active
+                              ? "bg-sky-600 text-white"
+                              : "bg-white text-slate-600 ring-1 ring-slate-200 hover:text-slate-900"
+                          }`}
+                          disabled={busy}
+                          key={item.id}
+                          onClick={() => {
+                            setPage(1);
+                            setPoint(item.id);
+                          }}
+                          type="button"
+                        >
+                          {item.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : null}
+              </>
+            )}
           </div>
-        </details>
+        ) : null}
+
+        {/* 已选条件标签条 */}
+        {course || chapter || point || type || querySearch ? (
+          <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2.5 text-xs">
+            <span className="text-slate-400">已选条件：</span>
+            {course ? (
+              <button
+                className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2.5 py-0.5 font-medium text-sky-700 hover:bg-sky-100"
+                onClick={() => {
+                  setPage(1);
+                  setCourse("");
+                  setChapter("");
+                  setPoint("");
+                }}
+                type="button"
+              >
+                课程：
+                {result?.courses.find((c) => c.id === course)?.name ?? "已选"}
+                <X aria-hidden="true" className="size-3" />
+              </button>
+            ) : null}
+            {type ? (
+              <button
+                className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2.5 py-0.5 font-medium text-sky-700 hover:bg-sky-100"
+                onClick={() => {
+                  setPage(1);
+                  setType("");
+                }}
+                type="button"
+              >
+                题型：{questionTypeLabel(type as QuestionType)}
+                <X aria-hidden="true" className="size-3" />
+              </button>
+            ) : null}
+            {chapter ? (
+              <button
+                className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2.5 py-0.5 font-medium text-sky-700 hover:bg-sky-100"
+                onClick={() => {
+                  setPage(1);
+                  setChapter("");
+                  setPoint("");
+                }}
+                type="button"
+              >
+                章节：
+                {result?.chapters?.find((c) => c.id === chapter)?.name ??
+                  "已选"}
+                <X aria-hidden="true" className="size-3" />
+              </button>
+            ) : null}
+            {point ? (
+              <button
+                className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2.5 py-0.5 font-medium text-sky-700 hover:bg-sky-100"
+                onClick={() => {
+                  setPage(1);
+                  setPoint("");
+                }}
+                type="button"
+              >
+                知识点：
+                {result?.knowledgePoints.find((p) => p.id === point)?.name ??
+                  "已选"}
+                <X aria-hidden="true" className="size-3" />
+              </button>
+            ) : null}
+            {querySearch ? (
+              <button
+                className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2.5 py-0.5 font-medium text-sky-700 hover:bg-sky-100"
+                onClick={() => {
+                  setPage(1);
+                  setSearch("");
+                  setQuerySearch("");
+                }}
+                type="button"
+              >
+                关键词：{querySearch}
+                <X aria-hidden="true" className="size-3" />
+              </button>
+            ) : null}
+            <button
+              className="ml-auto text-xs font-medium text-slate-500 hover:text-sky-700"
+              disabled={busy}
+              onClick={() => {
+                setPage(1);
+                setCourse("");
+                setChapter("");
+                setPoint("");
+                setType("");
+                setSearch("");
+                setQuerySearch("");
+                setRevision((value) => value + 1);
+              }}
+              type="button"
+            >
+              清空全部
+            </button>
+          </div>
+        ) : null}
       </div>
-      {busy && (
-        <p role="status" className="text-sm text-slate-500">
-          正在加载收藏…
-        </p>
-      )}
+      {busy && !result ? (
+        <div
+          aria-label="正在加载收藏"
+          className="space-y-2.5"
+          role="status"
+        >
+          {[0, 1, 2].map((i) => (
+            <div
+              className="space-y-2 rounded-2xl border border-slate-900/[0.08] bg-white p-5"
+              key={i}
+            >
+              <div className="h-3.5 w-1/4 animate-pulse rounded bg-slate-100" />
+              <div className="h-4.5 w-2/3 animate-pulse rounded bg-slate-100" />
+              <div className="h-3.5 w-1/2 animate-pulse rounded bg-slate-100" />
+            </div>
+          ))}
+        </div>
+      ) : null}
       {error && (
         <p role="alert" className="text-sm text-red-700">
           {error}{" "}
@@ -406,10 +600,58 @@ export function FavoriteCenter({ enabled }: { enabled: boolean }) {
         </p>
       )}
       {result && !result.items.length && !busy && (
-        <div className="rounded-xl border bg-white p-8 text-center text-sm text-slate-500">
-          {course || chapter || point || type || querySearch
-            ? "没有符合筛选条件的收藏，可调整条件。"
-            : "暂无收藏。在题目右上角点击“收藏”，即可在这里集中复习。"}
+        <div
+          className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-slate-200 bg-white px-6 py-10 text-center"
+          data-chart-motion="true"
+          style={{
+            animation: "slStateSwap 220ms cubic-bezier(0.22, 1, 0.36, 1) both",
+          }}
+        >
+          <p className="text-sm font-semibold text-slate-800">
+            {course || chapter || point || type || querySearch
+              ? "没有符合筛选条件的收藏题目"
+              : "还没有收藏任何题目"}
+          </p>
+          <p className="text-xs text-slate-500">
+            {course || chapter || point || type || querySearch
+              ? "可以清空筛选条件查看全部收藏，或更换关键词重新检索。"
+              : "在作业、错题本或自主练习中点击题目右上角「收藏」，即可在这里集中复习。"}
+          </p>
+          <div className="mt-1 flex flex-wrap items-center justify-center gap-2.5">
+            {course || chapter || point || type || querySearch ? (
+              <button
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 shadow-xs transition hover:border-sky-300 hover:bg-sky-50/60 hover:text-sky-700"
+                onClick={() => {
+                  setPage(1);
+                  setCourse("");
+                  setChapter("");
+                  setPoint("");
+                  setType("");
+                  setSearch("");
+                  setQuerySearch("");
+                  setRevision((value) => value + 1);
+                }}
+                type="button"
+              >
+                清空筛选条件
+              </button>
+            ) : (
+              <>
+                <Link
+                  className="bg-brand hover:bg-brand-strong inline-flex h-9 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold text-white shadow-xs transition"
+                  href="/student/recommendations?view=generate"
+                >
+                  去自主练习找题 →
+                </Link>
+                <Link
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 shadow-xs transition hover:border-sky-300 hover:bg-sky-50/60 hover:text-sky-700"
+                  href="/student/wrong-questions?view=wrong"
+                >
+                  查看错题本 →
+                </Link>
+              </>
+            )}
+          </div>
         </div>
       )}
       <div className="st-favorite-list divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">

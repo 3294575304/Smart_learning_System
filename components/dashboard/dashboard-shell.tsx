@@ -27,6 +27,11 @@ import {
   NavigationMemoryProvider,
 } from "@/components/dashboard/navigation-memory";
 import { AdminDashboardCacheProvider } from "@/components/admin/dashboard/admin-dashboard-cache";
+import {
+  StudentSidebarArt,
+  StudentTopbarArt,
+  useStudentTheme,
+} from "@/components/dashboard/student-theme-chrome";
 import { TeacherTermClock } from "./teacher-term-clock";
 import { SchoolIdentity } from "@/components/dashboard/school-identity";
 import { ChangePasswordDialog } from "@/components/auth/change-password-dialog";
@@ -231,7 +236,6 @@ const SIDEBAR_COLLAPSE_STORAGE_KEY = "zhixue:sidebar-collapsed";
 function SidebarNavigation({
   groups,
   pathname,
-  student = false,
   collapsed = false,
   stableLayout = false,
   badges,
@@ -239,13 +243,12 @@ function SidebarNavigation({
 }: {
   groups: NavigationGroup[];
   pathname: string;
-  student?: boolean;
   collapsed?: boolean;
   stableLayout?: boolean;
   badges?: Record<string, number>;
   onNavigate?: () => void;
 }) {
-  // 教师侧栏仅裁切可见区域，保留分组和图标的纵向位置。
+  // 全角色侧栏仅裁切可见区域，保留分组和图标的纵向位置。
   const compact = collapsed && !stableLayout;
   return (
     <nav
@@ -297,12 +300,6 @@ function SidebarNavigation({
                   onClick={onNavigate}
                   title={collapsed ? accessibleLabel : undefined}
                 >
-                  {active && student && !collapsed && (
-                    <span
-                      aria-hidden="true"
-                      className="bg-brand absolute inset-y-2 left-0 w-0.5 rounded-full"
-                    />
-                  )}
                   <Icon aria-hidden="true" className="h-4 w-4 shrink-0" />
                   {!compact ? (
                     <span className="workspace-item-label min-w-0 flex-1 truncate">
@@ -336,7 +333,6 @@ function SidebarNavigation({
 
 export function DashboardShell({
   user,
-  title,
   platformName,
   platformAnnouncement = "",
   navBadges,
@@ -364,21 +360,8 @@ export function DashboardShell({
   const schoolName = user.schoolName?.trim() || platformName;
   const compactWorkspace = user.role !== Role.STUDENT;
   const isSuperAdmin = user.role === Role.SUPER_ADMIN;
-  const teacher = user.role === Role.TEACHER;
-  const railClass = sidebarCollapsed
-    ? "w-[56px]"
-    : teacher
-      ? "w-[204px]"
-      : isSuperAdmin
-        ? "w-[196px]"
-        : "w-[164px]";
-  const railOffsetClass = sidebarCollapsed
-    ? "lg:pl-[56px]"
-    : teacher
-      ? "lg:pl-[204px]"
-      : isSuperAdmin
-        ? "lg:pl-[196px]"
-        : "lg:pl-[164px]";
+  const railClass = sidebarCollapsed ? "w-[56px]" : "w-[204px]";
+  const railOffsetClass = sidebarCollapsed ? "lg:pl-[56px]" : "lg:pl-[204px]";
   const currentPageTitle = useMemo(
     () => getDashboardPageTitle(pathname, navigationGroups),
     [navigationGroups, pathname],
@@ -536,11 +519,16 @@ export function DashboardShell({
     };
   }, [joinClassroomDialogOpen]);
 
+  const studentTheme = useStudentTheme(user.role === Role.STUDENT);
+
   return (
     <div
       className="bg-background min-h-screen [--dashboard-header-height:calc(3.5rem+1px)]"
       data-shell-role={user.role}
       data-sidebar-collapsed={sidebarCollapsed ? "true" : "false"}
+      data-student-theme={
+        user.role === Role.STUDENT ? studentTheme : undefined
+      }
       data-workspace-theme={compactWorkspace ? "staff" : undefined}
     >
       {/* 键盘用户可直接跳过整组侧栏导航，不必每页 Tab 穿过全部入口。 */}
@@ -556,7 +544,15 @@ export function DashboardShell({
         data-exam-navigation=""
         className="workspace-topbar sticky top-0 z-40 border-b bg-white/95 backdrop-blur"
       >
-        <div className="flex h-[calc(var(--dashboard-header-height)-1px)] items-center gap-2.5 px-3 sm:px-4 lg:gap-3 lg:px-5">
+        {user.role === Role.STUDENT ? (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 overflow-hidden"
+          >
+            <StudentTopbarArt theme={studentTheme} />
+          </div>
+        ) : null}
+        <div className="relative z-10 flex h-[calc(var(--dashboard-header-height)-1px)] items-center gap-2.5 px-3 sm:px-4 lg:gap-3 lg:px-5">
           <button
             ref={menuOpenButtonRef}
             aria-expanded={mobileMenuOpen}
@@ -572,29 +568,22 @@ export function DashboardShell({
 
           <div
             className={cn(
-              "workspace-brand-row flex shrink-0 items-center",
-              teacher &&
-                "lg:-mr-3 lg:-ml-4 lg:overflow-hidden lg:transition-[width] lg:duration-200",
-              teacher && (sidebarCollapsed ? "lg:w-[56px]" : "lg:w-[204px]"),
+              "workspace-brand-row flex shrink-0 items-center lg:-mr-3 lg:-ml-4 lg:overflow-hidden lg:transition-[width] lg:duration-200",
+              sidebarCollapsed ? "lg:w-[56px]" : "lg:w-[204px]",
             )}
           >
             {isSuperAdmin ? (
               <Link
-                className="flex items-center gap-2 font-semibold whitespace-nowrap"
+                className="flex items-center gap-2 font-semibold whitespace-nowrap lg:w-[204px] lg:pl-3.5"
                 href="/dashboard"
               >
                 <span className="bg-primary text-primary-foreground flex h-8 w-8 shrink-0 items-center justify-center rounded">
                   <GraduationCap className="h-5 w-5" />
                 </span>
-                <span>{platformName}</span>
+                <span data-school-name="">{platformName}</span>
               </Link>
             ) : (
-              <div
-                className={cn(
-                  "hidden w-[184px] shrink-0 sm:block",
-                  teacher ? "lg:w-[204px] lg:pl-3.5" : "lg:w-[200px]",
-                )}
-              >
+              <div className="hidden w-[184px] shrink-0 sm:block lg:w-[204px] lg:pl-3.5">
                 <SchoolIdentity
                   compact
                   logoUrl={user.schoolLogoUrl}
@@ -671,7 +660,7 @@ export function DashboardShell({
                 aria-expanded={accountMenuOpen}
                 aria-haspopup="dialog"
                 aria-label={`${userName}个人中心`}
-                className="flex items-center gap-2 rounded-xl border border-sky-100 bg-white/90 px-2.5 py-1.5 text-left shadow-sm transition hover:border-sky-200 hover:bg-sky-50"
+                className="flex items-center gap-2 rounded-xl border border-sky-100 bg-white/90 px-2.5 py-1.5 text-left text-slate-900 shadow-sm transition hover:border-sky-200 hover:bg-sky-50"
                 onClick={() => setAccountMenuOpen((open) => !open)}
                 type="button"
               >
@@ -691,7 +680,7 @@ export function DashboardShell({
               {accountMenuOpen ? (
                 <div
                   aria-label="账号菜单"
-                  className="absolute top-[calc(100%+0.5rem)] right-0 z-50 w-64 rounded-xl border border-sky-100 bg-white p-3 shadow-xl"
+                  className="absolute top-[calc(100%+0.5rem)] right-0 z-50 w-64 rounded-xl border border-sky-100 bg-white p-3 text-slate-900 shadow-xl"
                   role="dialog"
                 >
                   <div className="flex items-center gap-3 border-b border-sky-100 px-1 pb-3">
@@ -711,19 +700,31 @@ export function DashboardShell({
                     </div>
                   </div>
                   {user.role === Role.STUDENT ? (
-                    <button
-                      className="my-2 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-slate-700 transition hover:bg-sky-50 hover:text-sky-800"
-                      onClick={() => {
-                        setAccountMenuOpen(false);
-                        setJoinClassroomDialogOpen(true);
-                      }}
-                      type="button"
-                    >
-                      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-50 text-sky-700">
-                        <UserPlus className="h-4 w-4" />
-                      </span>
-                      加入班级
-                    </button>
+                    <div className="my-2 space-y-1">
+                      <button
+                        className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium text-slate-700 transition hover:bg-sky-50 hover:text-sky-800"
+                        onClick={() => {
+                          setAccountMenuOpen(false);
+                          setJoinClassroomDialogOpen(true);
+                        }}
+                        type="button"
+                      >
+                        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-50 text-sky-700">
+                          <UserPlus className="h-4 w-4" />
+                        </span>
+                        加入班级
+                      </button>
+                      <Link
+                        className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-sky-50 hover:text-sky-800"
+                        href="/student/settings"
+                        onClick={() => setAccountMenuOpen(false)}
+                      >
+                        <span className="flex size-8 items-center justify-center rounded-lg bg-sky-50 text-sky-700">
+                          <Settings aria-hidden="true" className="size-4" />
+                        </span>
+                        外观与设置
+                      </Link>
+                    </div>
                   ) : null}
                   {user.role === Role.TEACHER && (
                     <Link
@@ -758,7 +759,7 @@ export function DashboardShell({
         </div>
       </header>
 
-      {/* 桌面端紧凑可折叠左侧栏：位于通栏顶栏下方，支持 164px ↔ 56px 图标轨切换。 */}
+      {/* 桌面端可折叠侧栏：全角色统一采用教师端 204px ↔ 56px 稳定布局与平滑收起交互。 */}
       <Suspense fallback={null}>
         <NavigationProgress />
       </Suspense>
@@ -766,45 +767,40 @@ export function DashboardShell({
         id="desktop-sidebar-nav"
         data-exam-navigation=""
         className={cn(
-          "fixed top-[var(--dashboard-header-height)] bottom-0 left-0 z-30 hidden border-r border-sky-100 bg-white/95 transition-[width] duration-200 lg:flex lg:flex-col",
+          "fixed top-[var(--dashboard-header-height)] bottom-0 left-0 z-30 hidden overflow-hidden border-r border-slate-200 bg-white transition-[width] duration-200 lg:flex lg:flex-col",
           railClass,
         )}
       >
-        <div className="flex flex-1 flex-col overflow-x-hidden overflow-y-auto">
-          {!isSuperAdmin && !teacher && !sidebarCollapsed ? (
-            <div className="px-3.5 pt-3.5 pb-1">
-              <p className="text-muted-foreground truncate text-xs font-medium tracking-wide">
-                {title}
-              </p>
-            </div>
-          ) : null}
+        {user.role === Role.STUDENT ? (
+          <StudentSidebarArt
+            collapsed={sidebarCollapsed}
+            theme={studentTheme}
+          />
+        ) : null}
+        <div className="relative z-10 flex flex-1 flex-col overflow-x-hidden overflow-y-auto">
           <SidebarNavigation
             badges={navBadges}
-            stableLayout={teacher}
+            stableLayout
             collapsed={sidebarCollapsed}
             groups={navigationGroups}
             pathname={pathname}
-            student={user.role === Role.STUDENT}
           />
-          {footerGroups && (
-            <div className="mt-auto border-t">
-              {teacher && (
-                <div
-                  className="teacher-clock w-[203px]"
-                  aria-hidden={sidebarCollapsed}
-                >
-                  <TeacherTermClock />
-                </div>
-              )}
+          <div className="mt-auto border-t border-slate-200/80">
+            <div
+              className="teacher-clock w-[203px]"
+              aria-hidden={sidebarCollapsed}
+            >
+              <TeacherTermClock />
+            </div>
+            {footerGroups && (
               <SidebarNavigation
-                stableLayout={teacher}
+                stableLayout
                 collapsed={sidebarCollapsed}
                 groups={footerGroups}
                 pathname={pathname}
-                student={user.role === Role.STUDENT}
               />
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </aside>
 
@@ -869,22 +865,20 @@ export function DashboardShell({
               <SidebarNavigation
                 badges={navBadges}
                 groups={navigationGroups}
-                student={user.role === Role.STUDENT}
                 onNavigate={() => setMobileMenuOpen(false)}
                 pathname={pathname}
               />
             </div>
-            {footerGroups && (
-              <div className="border-t">
-                {teacher && <TeacherTermClock />}
+            <div className="border-t border-slate-200/80">
+              <TeacherTermClock />
+              {footerGroups && (
                 <SidebarNavigation
                   groups={footerGroups}
-                  pathname={pathname}
-                  student={user.role === Role.STUDENT}
                   onNavigate={() => setMobileMenuOpen(false)}
+                  pathname={pathname}
                 />
-              </div>
-            )}
+              )}
+            </div>
             <div className="space-y-3 border-t p-4">
               <div className="flex items-center gap-3 text-sm">
                 <Users className="text-muted-foreground h-4 w-4" />

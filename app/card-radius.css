@@ -1,5 +1,5 @@
-/* 全项目的卡片、面板、搜索/选择栏和交互按钮统一使用轻圆角（教师端使用分层圆角体系，不在此一刀切）。 */
-body:not(:has([data-shell-role="TEACHER"]))
+/* 仅对非工作台页面保留轻圆角兜底；师生及管理工作台统一采用分层圆角体系。 */
+body:not(:has([data-shell-role]))
   :is(
     main,
     section,
@@ -23,7 +23,7 @@ body:not(:has([data-shell-role="TEACHER"]))
     [class*="shadow"],
     [class*="bg-"][class*="p-"]
   ),
-body:not(:has([data-shell-role="TEACHER"]))
+body:not(:has([data-shell-role]))
   :is(
     main,
     section,
@@ -72,7 +72,7 @@ body:not(:has([data-shell-role="TEACHER"]))
     [class*="spotlight"],
     [class*="workspace"]
   ):where(:not(.workspace-back-to-top):not([data-teacher-assistant-mascot])),
-body:not(:has([data-shell-role="TEACHER"]))
+body:not(:has([data-shell-role]))
   :is(
     button,
     select,

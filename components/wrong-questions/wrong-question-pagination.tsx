@@ -1,3 +1,4 @@
+import { retainReviewOrigin } from "@/services/wrong-questions/filter-url";
 import { withStudentAnalysisReturn } from "@/services/student-experience/analysis-navigation";
 import { PageIndex } from "@/components/dashboard/page-index";
 
@@ -8,6 +9,8 @@ function pageHref(query: WrongQuestionListQuery, page: number): string {
     page: String(page),
     pageSize: String(query.pageSize),
   });
+  if (query.source) params.set("source", query.source);
+  if (query.group) params.set("group", query.group);
   if (query.keyword) params.set("keyword", query.keyword);
   if (query.classroomId) params.set("classroomId", query.classroomId);
   if (query.courseId) params.set("courseId", query.courseId);
@@ -23,6 +26,7 @@ function pageHref(query: WrongQuestionListQuery, page: number): string {
 }
 
 interface Props {
+  origin?: string;
   query: WrongQuestionListQuery;
   total: number;
   analysisReturn?: string;
@@ -30,6 +34,7 @@ interface Props {
 }
 
 export function WrongQuestionPagination({
+  origin,
   query,
   total,
   totalPages,
@@ -41,7 +46,10 @@ export function WrongQuestionPagination({
     <PageIndex
       ariaLabel="错题分页"
       hrefForPage={(page) =>
-        withStudentAnalysisReturn(pageHref(query, page), analysisReturn)
+        withStudentAnalysisReturn(
+          retainReviewOrigin(pageHref(query, page), origin),
+          analysisReturn,
+        )
       }
       page={query.page}
       summary={`共 ${total} 道，第 ${query.page} / ${totalPages} 页`}

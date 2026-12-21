@@ -20,6 +20,7 @@ import {
 } from "@/services/student-experience/task-scope";
 import { examActionClass, examPanelClass } from "./student-exam-detail";
 import { StatusChip } from "@/components/ui/status-chip";
+import { SystemSelect } from "@/components/ui/system-select";
 import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
 
 type Report = Pick<
@@ -147,48 +148,50 @@ export function StudentExamReviewList({
           {scope.classroomId && (
             <input type="hidden" name="classroomId" value={scope.classroomId} />
           )}
-          <label className="min-w-0 text-sm font-medium">
-            题型
-            <select
+          <div className="min-w-0 space-y-1.5 text-sm font-medium">
+            <span className="block">题型</span>
+            <SystemSelect
+              ariaLabel="筛选题型"
+              className="w-full"
               name="questionType"
-              value={query.questionType ?? ""}
-              onChange={(event) =>
+              onChange={(next) =>
                 apply({
-                  questionType: event.target.value,
+                  questionType: next,
                   reviewStatus: query.reviewStatus,
                 })
               }
-              className={controlClass}
-            >
-              <option value="">全部题型</option>
-              {[...types].map((type) => (
-                <option key={type} value={type}>
-                  {QUESTION_TYPE_LABELS[type]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="min-w-0 text-sm font-medium">
-            失分状态
-            <select
+              options={[
+                { value: "", label: "全部题型" },
+                ...[...types].map((type) => ({
+                  value: type,
+                  label: QUESTION_TYPE_LABELS[type],
+                })),
+              ]}
+              value={query.questionType ?? ""}
+            />
+          </div>
+          <div className="min-w-0 space-y-1.5 text-sm font-medium">
+            <span className="block">失分状态</span>
+            <SystemSelect
+              ariaLabel="筛选失分状态"
+              className="w-full"
               name="reviewStatus"
-              value={query.reviewStatus ?? ""}
-              onChange={(event) =>
+              onChange={(next) =>
                 apply({
                   questionType: query.questionType,
-                  reviewStatus: event.target.value,
+                  reviewStatus: next,
                 })
               }
-              className={controlClass}
-            >
-              <option value="">全部状态</option>
-              {Object.entries(examReviewStatuses).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
+              options={[
+                { value: "", label: "全部状态" },
+                ...Object.entries(examReviewStatuses).map(([value, label]) => ({
+                  value,
+                  label,
+                })),
+              ]}
+              value={query.reviewStatus ?? ""}
+            />
+          </div>
           <label className="min-w-0 text-sm font-medium">
             原卷题号
             <input

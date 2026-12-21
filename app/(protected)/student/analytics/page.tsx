@@ -1,3 +1,4 @@
+import { StudentHomeBack } from "@/components/dashboard/student-home-back";
 import { Role } from "@prisma/client";
 import { BookOpen } from "lucide-react";
 import { notFound } from "next/navigation";
@@ -36,6 +37,7 @@ export default async function StudentAnalyticsPage({
     return (
       <section className="space-y-5">
         <StudentPageHeader
+          actions={<StudentHomeBack returnTo={raw.returnTo} />}
           title="学习分析"
           description="按课程与教学班查看个人学习情况。"
         />
@@ -56,6 +58,7 @@ export default async function StudentAnalyticsPage({
       : "all";
   return (
     <StudentAnalysisWorkspace
+      homeReturn={raw.returnTo}
       selected={selected}
       contexts={data.contexts}
       updatedAt={data.updatedAt}

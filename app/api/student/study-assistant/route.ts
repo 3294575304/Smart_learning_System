@@ -1,6 +1,7 @@
 import { Role } from "@prisma/client";
 import { apiError, apiSuccess } from "@/lib/api-response";
 import { recommendationApiError } from "@/lib/recommendation-api";
+import { enforceStudentRateLimit } from "@/lib/student-rate-limit";
 import { requireAuthenticatedUser } from "@/services/auth/authorization";
 import { getStudentTaskOverview } from "@/services/dashboard/student-task-service";
 import { hasActiveExamAttempt } from "@/services/exams/assistant-policy";
@@ -29,6 +30,8 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const student = await requireAuthenticatedUser([Role.STUDENT]);
+    const limited = enforceStudentRateLimit(student.id, "ai_study_assistant");
+    if (limited) return limited;
     if (!isStudyAssistantPilotStudent(student.id))
       return apiError("学习助手暂未开放。", 404);
     const input = studyAssistantInput.safeParse(

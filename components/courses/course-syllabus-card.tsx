@@ -191,14 +191,14 @@ export function CourseSyllabusCard({
             {isPreloadedFromShared ? (
               <span className="inline-flex items-center rounded-md border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-[13px] font-medium text-sky-800">
                 {hasUnpublishedSharedDraft
-                  ? "同校共享预载 · 待审核发布"
+                  ? "共享大纲已载入 · 待审核发布"
                   : "同校共享已载入"}
               </span>
             ) : null}
           </div>
           <p className="text-muted-foreground mt-1.5 text-sm leading-6">
             {hasUnpublishedSharedDraft
-              ? "已自动为您载入同校最新正式大纲原文件与解析结构，您可以直接在下方核对并发布；如需使用自编大纲，可随时点击右侧替换或拖入本地文件。"
+              ? "已载入同校共享大纲原文件与解析结构，您可以直接在下方核对并发布；如需使用自编大纲，可随时点击右侧替换或拖入本地文件。"
               : "支持拖拽或点击上传。推荐文本型 PDF（可直接 AI 解析），也支持 DOCX、DOC，大小不超过 20 MB。若因文件格式等原因解析失败，请下载系统模板，调整后重新上传。"}
           </p>
         </div>

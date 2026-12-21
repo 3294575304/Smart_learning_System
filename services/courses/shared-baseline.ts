@@ -1,3 +1,4 @@
+import { isMatchingCourseSource } from "./shared-source";
 import "server-only";
 
 import { createHash, randomUUID } from "node:crypto";
@@ -97,6 +98,7 @@ async function loadCategorySharedSummaryInternal(
   categoryId: string,
   schoolId: string,
   excludeCourseId?: string,
+  targetName?: string,
 ): Promise<CourseCategorySharedSummary | null> {
   const category = await prisma.questionCourseCategory.findFirst({
     where: { id: categoryId, schoolId, isActive: true },
@@ -190,21 +192,21 @@ async function loadCategorySharedSummaryInternal(
 
   const usableSyllabus =
     rawSyllabus &&
-    rawSyllabus.course.status !== CourseStatus.ARCHIVED &&
+    isMatchingCourseSource(rawSyllabus.course, targetName ?? category.name) &&
     rawSyllabus.course.id !== excludeCourseId
       ? rawSyllabus
       : null;
 
   const usableAssessment =
     rawAssessment &&
-    rawAssessment.course.status !== CourseStatus.ARCHIVED &&
+    isMatchingCourseSource(rawAssessment.course, targetName ?? category.name) &&
     rawAssessment.course.id !== excludeCourseId
       ? rawAssessment
       : null;
 
   const usableGraph =
     rawGraph &&
-    rawGraph.course.status !== CourseStatus.ARCHIVED &&
+    isMatchingCourseSource(rawGraph.course, targetName ?? category.name) &&
     rawGraph.course.id !== excludeCourseId
       ? rawGraph
       : null;
@@ -325,6 +327,7 @@ export async function getCourseSharedBaselineSummary(
       where: { id: courseId, teacherId },
       select: {
         id: true,
+        name: true,
         questionCategoryId: true,
         currentPublishedSyllabusStructureId: true,
         currentPublishedAssessmentSchemeId: true,
@@ -342,9 +345,10 @@ export async function getCourseSharedBaselineSummary(
         course.questionCategoryId,
         schoolId,
         course.id,
+        course.name,
       ),
       prisma.courseSyllabus.findFirst({
-        where: { courseId: course.id },
+        where: { courseId: course.id, quarantinedAt: null },
         orderBy: [{ versionNumber: "desc" }, { createdAt: "desc" }],
         select: {
           id: true,
@@ -546,6 +550,9 @@ export async function importSharedSyllabusToCourse(
         select: {
           id: true,
           courseId: true,
+          course: {
+            select: { name: true, status: true, questionCategoryId: true },
+          },
           versionNumber: true,
           structureJson: true,
           syllabus: {
@@ -575,7 +582,9 @@ export async function importSharedSyllabusToCourse(
     !baseline ||
     baseline.schoolId !== schoolId ||
     !sourceStructure ||
-    sourceStructure.courseId === course.id
+    sourceStructure.courseId === course.id ||
+    sourceStructure.course.questionCategoryId !== course.questionCategoryId ||
+    !isMatchingCourseSource(sourceStructure.course, course.name)
   ) {
     throw new CourseOperationError("同校尚未发布可复用的正式教学大纲。", 409);
   }
@@ -746,6 +755,9 @@ export async function importSharedAssessmentSchemeToCourse(
         select: {
           id: true,
           courseId: true,
+          course: {
+            select: { name: true, status: true, questionCategoryId: true },
+          },
           versionNumber: true,
           structureJson: true,
         },
@@ -757,7 +769,9 @@ export async function importSharedAssessmentSchemeToCourse(
     !baseline ||
     baseline.schoolId !== schoolId ||
     !sourceScheme ||
-    sourceScheme.courseId === course.id
+    sourceScheme.courseId === course.id ||
+    sourceScheme.course.questionCategoryId !== course.questionCategoryId ||
+    !isMatchingCourseSource(sourceScheme.course, course.name)
   ) {
     throw new CourseOperationError("同校尚未发布可复用的正式考核方案。", 409);
   }
@@ -876,6 +890,7 @@ export async function importSharedKnowledgeGraphToCourse(
         select: { id: true, syllabusId: true },
       },
       syllabi: {
+        where: { quarantinedAt: null },
         orderBy: [{ versionNumber: "desc" }, { createdAt: "desc" }],
         take: 1,
         select: { id: true },
@@ -913,6 +928,9 @@ export async function importSharedKnowledgeGraphToCourse(
         select: {
           id: true,
           courseId: true,
+          course: {
+            select: { name: true, status: true, questionCategoryId: true },
+          },
           versionNumber: true,
           structureJson: true,
         },
@@ -924,7 +942,9 @@ export async function importSharedKnowledgeGraphToCourse(
     !baseline ||
     baseline.schoolId !== schoolId ||
     !sourceGraph ||
-    sourceGraph.courseId === course.id
+    sourceGraph.courseId === course.id ||
+    sourceGraph.course.questionCategoryId !== course.questionCategoryId ||
+    !isMatchingCourseSource(sourceGraph.course, course.name)
   ) {
     throw new CourseOperationError("同校尚未发布可复用的正式知识图谱。", 409);
   }
@@ -1047,54 +1067,6 @@ export async function importSharedKnowledgeGraphToCourse(
 }
 
 /**
- * 首次进入「教学大纲」工作区时，若本课尚未上传任何大纲且同校已有可复用的共享正式大纲，
- * 幂等自动预载为待审核草稿（不自动发布，教师核对后显式发布即可）。
- */
-export async function ensureSharedSyllabusPreloadedForCourse(
-  teacherId: string,
-  courseId: string,
-): Promise<boolean> {
-  try {
-    const course = await prisma.course.findFirst({
-      where: { id: courseId, teacherId },
-      select: {
-        id: true,
-        status: true,
-        questionCategoryId: true,
-        _count: { select: { syllabi: true } },
-      },
-    });
-    if (
-      !course ||
-      course.status === CourseStatus.ARCHIVED ||
-      course._count.syllabi > 0
-    ) {
-      return false;
-    }
-    const baseline = await prisma.courseCategorySharedBaseline.findUnique({
-      where: { questionCategoryId: course.questionCategoryId },
-      select: {
-        latestSyllabusStructure: { select: { id: true, courseId: true } },
-      },
-    });
-    const source = baseline?.latestSyllabusStructure;
-    if (!source || source.courseId === course.id) {
-      return false;
-    }
-    const imported = await importSharedSyllabusToCourse(
-      teacherId,
-      courseId,
-      AUTO_PRELOAD_AUDIT_CONTEXT,
-      { onlyWhenEmpty: true },
-    );
-    return Boolean(imported);
-  } catch (error) {
-    console.error("[shared-syllabus-auto-preload-failed]", error);
-    return false;
-  }
-}
-
-/**
  * 首次进入「考核方案」工作区时，若正式教学大纲已发布、本课尚无考核方案草稿/正式版，
  * 且同校已有可复用共享考核方案，则幂等自动预载为待审核草稿。
  */
@@ -1171,6 +1143,7 @@ export async function ensureSharedKnowledgeGraphPreloadedForCourse(
           select: { id: true, syllabusId: true },
         },
         syllabi: {
+          where: { quarantinedAt: null },
           orderBy: [{ versionNumber: "desc" }, { createdAt: "desc" }],
           take: 1,
           select: { id: true },
@@ -1472,6 +1445,7 @@ export async function propagatePublishedSyllabusToSameSchoolCourses(
         select: {
           id: true,
           name: true,
+          status: true,
           questionCategoryId: true,
           questionCategory: { select: { schoolId: true, isActive: true } },
         },
@@ -1486,6 +1460,7 @@ export async function propagatePublishedSyllabusToSameSchoolCourses(
   });
   if (
     !source ||
+    source.course.status !== CourseStatus.ACTIVE ||
     !source.course.questionCategory.schoolId ||
     !source.course.questionCategory.isActive
   ) {
@@ -1497,7 +1472,8 @@ export async function propagatePublishedSyllabusToSameSchoolCourses(
     where: {
       id: { not: source.courseId },
       questionCategoryId: source.course.questionCategoryId,
-      status: { not: CourseStatus.ARCHIVED },
+      name: { equals: source.course.name, mode: "insensitive" },
+      status: CourseStatus.ACTIVE,
       currentPublishedSyllabusStructureId: { not: null },
       teacher: {
         schoolId,
@@ -1712,6 +1688,7 @@ export async function propagatePublishedAssessmentToSameSchoolCourses(
         select: {
           id: true,
           name: true,
+          status: true,
           questionCategoryId: true,
           questionCategory: { select: { schoolId: true, isActive: true } },
         },
@@ -1726,6 +1703,7 @@ export async function propagatePublishedAssessmentToSameSchoolCourses(
   });
   if (
     !source ||
+    source.course.status !== CourseStatus.ACTIVE ||
     !source.course.questionCategory.schoolId ||
     !source.course.questionCategory.isActive
   ) {
@@ -1744,7 +1722,8 @@ export async function propagatePublishedAssessmentToSameSchoolCourses(
     where: {
       id: { not: source.courseId },
       questionCategoryId: source.course.questionCategoryId,
-      status: { not: CourseStatus.ARCHIVED },
+      name: { equals: source.course.name, mode: "insensitive" },
+      status: CourseStatus.ACTIVE,
       currentPublishedAssessmentSchemeId: { not: null },
       teacher: {
         schoolId,
@@ -2045,6 +2024,7 @@ export async function propagatePublishedKnowledgeGraphToSameSchoolCourses(
         select: {
           id: true,
           name: true,
+          status: true,
           questionCategoryId: true,
           questionCategory: { select: { schoolId: true, isActive: true } },
         },
@@ -2059,6 +2039,7 @@ export async function propagatePublishedKnowledgeGraphToSameSchoolCourses(
   });
   if (
     !source ||
+    source.course.status !== CourseStatus.ACTIVE ||
     !source.course.questionCategory.schoolId ||
     !source.course.questionCategory.isActive
   ) {
@@ -2077,7 +2058,8 @@ export async function propagatePublishedKnowledgeGraphToSameSchoolCourses(
     where: {
       id: { not: source.courseId },
       questionCategoryId: source.course.questionCategoryId,
-      status: { not: CourseStatus.ARCHIVED },
+      name: { equals: source.course.name, mode: "insensitive" },
+      status: CourseStatus.ACTIVE,
       currentPublishedSyllabusStructureId: { not: null },
       currentPublishedKnowledgeGraphVersionId: { not: null },
       teacher: {

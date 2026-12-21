@@ -1,3 +1,5 @@
+import { readHomeReturn } from "@/services/student-experience/home-navigation";
+import { StudentHomeBack } from "@/components/dashboard/student-home-back";
 import { StudentAnalysisReturnLink } from "@/components/dashboard/student-analysis-return-link";
 import { activityHref } from "@/services/student-experience/activity-query";
 import { examTypeLabel } from "@/services/exams/exam-types";
@@ -6,6 +8,7 @@ import { Role } from "@prisma/client";
 import { ClipboardCheck } from "lucide-react";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import { StudentPageHeader } from "@/components/dashboard/student-page-header";
+import { StudentBackLink } from "@/components/dashboard/student-back-link";
 import { StudentCourseReturnLink } from "@/components/dashboard/student-course-return-link";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import {
@@ -71,7 +74,8 @@ export default async function StudentExamsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const student = await requirePageRole(Role.STUDENT);
-  const query = readActivityPageQuery("exams", await searchParams, {
+  const raw = await searchParams;
+  const query = readActivityPageQuery("exams", raw, {
     lenient: true,
   });
   const now = new Date();
@@ -116,7 +120,9 @@ export default async function StudentExamsPage({
         title="我的考试"
         description="按紧急程度排序：进行中 → 可重考 → 待开考 → 待出分 → 已出分 → 已登记 → 已截止。"
         actions={
-          query.analysisReturn ? (
+          readHomeReturn(raw.returnTo) ? (
+            <StudentHomeBack returnTo={raw.returnTo} />
+          ) : query.analysisReturn ? (
             <StudentAnalysisReturnLink href={query.analysisReturn} />
           ) : query.courseId && query.classroomId ? (
             <StudentCourseReturnLink
@@ -124,7 +130,11 @@ export default async function StudentExamsPage({
               classroomId={query.classroomId}
               tab="tasks"
             />
-          ) : undefined
+          ) : (
+            <StudentBackLink href="/student/tasks">
+              返回学习任务
+            </StudentBackLink>
+          )
         }
       />
       {scopedClassroom && (

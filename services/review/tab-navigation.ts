@@ -1,3 +1,4 @@
+import { readHomeReturn } from "@/services/student-experience/home-navigation";
 import { withStudentAnalysisReturn } from "@/services/student-experience/analysis-navigation";
 
 export function reviewTabHref(search: string, view: "wrong" | "favorites") {
@@ -7,6 +8,8 @@ export function reviewTabHref(search: string, view: "wrong" | "favorites") {
     const value = source.get(key);
     if (value) params.set(key, value);
   }
+  const home = readHomeReturn(source.get("returnTo"));
+  if (home) params.set("returnTo", home);
   const courseId = source.get("courseId");
   if (courseId && !["LEGACY", "GENERAL"].includes(courseId)) {
     params.set("courseId", courseId);

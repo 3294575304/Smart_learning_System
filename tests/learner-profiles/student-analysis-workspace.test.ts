@@ -288,7 +288,7 @@ test("learning analysis links restore the classroom and label the course-centre 
     courseId: selected.course.id,
     classroomId: selected.classroom.id,
   };
-  const renderWorkspace = (fromCourseCenter: boolean) =>
+  const renderWorkspace = (fromCourseCenter: boolean, homeReturn?: string) =>
     render(
       React.createElement(StudentAnalysisWorkspace, {
         selected,
@@ -296,15 +296,17 @@ test("learning analysis links restore the classroom and label the course-centre 
         updatedAt: new Date("2026-11-26T00:00:00Z"),
         initialChart: "exam",
         fromCourseCenter,
+        homeReturn,
       }),
     );
   const standard = renderWorkspace(false);
   assert.match(standard, /当前教学班<\/span><a[^>]*>课程学习中心/);
   assert.doesNotMatch(standard, /返回课程学习中心/);
-  assert.match(
-    renderWorkspace(true),
-    /当前教学班<\/span><a[^>]*>.*?返回课程学习中心/,
-  );
+  assert.doesNotMatch(standard, /返回学习主页/);
+  assert.match(renderWorkspace(false, "/student"), /返回学习主页.*?<\/header>/);
+  const fromCenter = renderWorkspace(true);
+  assert.match(fromCenter, /返回课程学习中心.*?<\/header>/);
+  assert.doesNotMatch(fromCenter, /返回学习主页/);
   for (const path of [
     "assignments",
     "exams",

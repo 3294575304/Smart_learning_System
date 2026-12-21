@@ -2,7 +2,8 @@ import { Role } from "@prisma/client";
 import { notFound } from "next/navigation";
 
 import { StudentAttendanceView } from "@/components/attendance/student-attendance-view";
-import { StudentAssignmentListBackLink } from "@/components/assignments/student-assignment-list-back-link";
+import { StudentBackLink } from "@/components/dashboard/student-back-link";
+import { studentTaskHref } from "@/services/student-experience/task-scope";
 import { StudentPageHeader } from "@/components/dashboard/student-page-header";
 import { attendanceSessionIdSchema } from "@/services/attendance/schemas";
 import { getStudentAttendanceSession } from "@/services/attendance/service";
@@ -32,8 +33,12 @@ export default async function StudentAttendanceSessionPage({
   };
   return (
     <section className="space-y-4">
-      <StudentAssignmentListBackLink scope={scope} />
       <StudentPageHeader
+        actions={
+          <StudentBackLink href={studentTaskHref("/student/attendance", scope)}>
+            返回签到与出勤
+          </StudentBackLink>
+        }
         title="课堂签到"
         eyebrow={record.session.course.name}
         description={`${record.session.classroom.name} · 查看本次签到安排、完成签到与查看状态。`}

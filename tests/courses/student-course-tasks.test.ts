@@ -42,6 +42,7 @@ test("课程筛选进入服务层并先校验学生课程归属", async () => {
   );
   assert.match(surveys, /listStudentCourseSurveys\([\s\S]*?courseId\?/u);
   assert.match(surveys, /getStudentCourseContext\(studentId, courseId\)/u);
-  assert.match(access, /status: MembershipStatus\.ACTIVE/u);
+  assert.match(access, /activeCourse\(studentId\)/u);
+  assert.match(access, /activeMembership\(studentId, courseId\)/u);
   assert.match(access, /if \(!course\) throw new ResourceNotFoundError/u);
 });

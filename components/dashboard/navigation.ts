@@ -6,6 +6,7 @@ import {
   BrainCircuit,
   ClipboardCheck,
   ClipboardList,
+  FolderTree,
   Home,
   MapPinned,
   Library,
@@ -35,6 +36,7 @@ export interface NavigationGroup {
 export const NAVIGATION: Record<Role, NavigationGroup[]> = {
   SUPER_ADMIN: [
     {
+      label: "总览",
       items: [
         { href: "/super-admin", label: "超级管理员工作台", icon: ShieldCheck },
         {
@@ -57,21 +59,26 @@ export const NAVIGATION: Record<Role, NavigationGroup[]> = {
   ],
   ADMIN: [
     {
+      label: "总览",
+      items: [{ href: "/admin", label: "平台概览", icon: ShieldCheck }],
+    },
+    {
+      label: "教学与资源治理",
       items: [
-        { href: "/admin", label: "平台概览", icon: ShieldCheck },
         { href: "/admin/users", label: "用户管理", icon: Users },
-        { href: "/admin/questions", label: "共享题库", icon: BookOpenCheck },
+        { href: "/admin/questions", label: "共享题库", icon: Library },
         {
           href: "/admin/question-course-categories",
           label: "课程分类",
-          icon: BookOpenCheck,
+          icon: FolderTree,
+          relatedPaths: ["/admin/course-templates"],
         },
         { href: "/admin/classrooms", label: "班级治理", icon: School },
-        {
-          href: "/admin/course-templates",
-          label: "课程模板",
-          icon: BookOpenCheck,
-        },
+      ],
+    },
+    {
+      label: "平台运维",
+      items: [
         { href: "/admin/audit-logs", label: "审计日志", icon: ScrollText },
         { href: "/admin/announcements", label: "系统公告", icon: Megaphone },
         { href: "/admin/system-config", label: "系统配置", icon: Settings },
@@ -106,6 +113,7 @@ export const NAVIGATION: Record<Role, NavigationGroup[]> = {
   ],
   STUDENT: [
     {
+      label: "总览",
       items: [
         {
           href: "/student",
@@ -136,16 +144,16 @@ export const NAVIGATION: Record<Role, NavigationGroup[]> = {
       label: "练习巩固",
       items: [
         {
-          href: "/student/recommendations",
-          label: "自主练习",
-          icon: Sparkles,
-          relatedPaths: ["/student/practice"],
-        },
-        {
           href: "/student/wrong-questions",
           label: "我的题库",
           relatedPaths: ["/student/question-favorites"],
           icon: NotebookPen,
+        },
+        {
+          href: "/student/recommendations",
+          label: "自主练习",
+          icon: Sparkles,
+          relatedPaths: ["/student/practice"],
         },
       ],
     },

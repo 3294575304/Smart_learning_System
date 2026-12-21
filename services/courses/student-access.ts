@@ -1,3 +1,7 @@
+import {
+  activeCourse,
+  activeMembership,
+} from "@/services/courses/active-enrollment";
 import "server-only";
 
 import { MembershipStatus } from "@prisma/client";
@@ -12,13 +16,7 @@ export async function getStudentCourseContext(
   const course = await prisma.course.findFirst({
     where: {
       id: courseId,
-      classrooms: {
-        some: {
-          memberships: {
-            some: { studentId, status: MembershipStatus.ACTIVE },
-          },
-        },
-      },
+      ...activeCourse(studentId),
     },
     select: { id: true, name: true, courseNo: true, term: true },
   });
@@ -33,10 +31,8 @@ export async function getStudentClassroomContext(
 ) {
   const member = await prisma.classMembership.findFirst({
     where: {
-      studentId,
+      ...activeMembership(studentId, courseId),
       classroomId,
-      status: MembershipStatus.ACTIVE,
-      classroom: courseId ? { courseId } : { courseId: { not: null } },
     },
     select: {
       classroom: {
@@ -102,9 +98,9 @@ export async function listStudentTaskClassrooms(
 ) {
   const memberships = await prisma.classMembership.findMany({
     where: {
-      studentId,
-      ...(options.includeHistory ? {} : { status: MembershipStatus.ACTIVE }),
-      ...(courseId ? { classroom: { courseId } } : {}),
+      ...(options.includeHistory
+        ? { studentId, ...(courseId ? { classroom: { courseId } } : {}) }
+        : activeMembership(studentId, courseId)),
     },
     select: {
       status: true,

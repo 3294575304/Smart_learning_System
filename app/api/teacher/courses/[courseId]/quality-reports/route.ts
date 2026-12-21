@@ -6,6 +6,7 @@ import {
 } from "@/services/quality-reports/schemas";
 import { apiError, apiSuccess } from "@/lib/api-response";
 import { qualityReportApiError } from "@/lib/quality-report-api";
+import { enforceTeacherRateLimit } from "@/lib/teacher-rate-limit";
 import { auditRequestContext } from "@/services/audit/request-context";
 import { requireAuthenticatedUser } from "@/services/auth/authorization";
 import { scheduleBackgroundWorkerWakeup } from "@/services/background-jobs/wakeup";
@@ -59,6 +60,11 @@ export async function POST(request: Request, context: Context) {
   if (!courseId.success) return apiError("课程 ID 格式无效", 400);
   try {
     const teacher = await requireAuthenticatedUser([Role.TEACHER]);
+    const limited = enforceTeacherRateLimit(
+      teacher.id,
+      "quality_report_generate",
+    );
+    if (limited) return limited;
     const requestContext = auditRequestContext(request);
     const contentType = request.headers.get("content-type") ?? "";
     let queued;

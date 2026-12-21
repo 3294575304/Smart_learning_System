@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 
 import { CourseCategoryImportDialog } from "@/components/admin/course-category-import-dialog";
@@ -38,13 +39,21 @@ export function CourseCategoryWorkspace({ initialCategories }: Props) {
         description="维护本校课程目录，课程名称与课程号一一对应；教师开课时按课程号或名称选择课程。"
         title="课程分类"
         actions={
-          <button
-            className="bg-brand hover:bg-brand-strong min-h-11 rounded-lg px-4 text-sm font-medium text-white"
-            onClick={() => setImportOpen(true)}
-            type="button"
-          >
-            一键添加课程分类
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              className="inline-flex min-h-11 items-center rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 transition hover:border-sky-300 hover:bg-sky-50/50 hover:text-sky-800"
+              href="/admin/course-templates"
+            >
+              课程模板
+            </Link>
+            <button
+              className="bg-brand hover:bg-brand-strong min-h-11 rounded-xl px-4 text-sm font-medium text-white"
+              onClick={() => setImportOpen(true)}
+              type="button"
+            >
+              一键添加课程分类
+            </button>
+          </div>
         }
       />
       <QuestionCourseCategoryManager

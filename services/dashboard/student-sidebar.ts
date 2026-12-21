@@ -1,3 +1,4 @@
+import { activeMembership } from "@/services/courses/active-enrollment";
 import "server-only";
 
 import { cache } from "react";
@@ -41,14 +42,7 @@ export async function getStudentSidebarMeta(
   now = new Date(),
 ): Promise<StudentSidebarMeta> {
   const membership = await prisma.classMembership.findFirst({
-    where: {
-      studentId,
-      status: "ACTIVE",
-      classroom: {
-        status: "ACTIVE",
-        course: { status: { not: "ARCHIVED" } },
-      },
-    },
+    where: activeMembership(studentId),
     orderBy: { createdAt: "desc" },
     select: {
       classroom: {

@@ -274,18 +274,41 @@ export function ScoreTrendChart({
                     </text>
                   </g>
                 ))}
+                <defs>
+                  <linearGradient
+                    id={`student-score-area-${tab}`}
+                    x1="0"
+                    x2="0"
+                    y1="0"
+                    y2="1"
+                  >
+                    <stop offset="0%" stopColor="#0ea5e9" stopOpacity="0.28" />
+                    <stop
+                      offset="100%"
+                      stopColor="#0ea5e9"
+                      stopOpacity="0.02"
+                    />
+                  </linearGradient>
+                </defs>
                 <path
                   d={`${path} L${xs[xs.length - 1]},160 L${xs[0]},160 Z`}
-                  fill="#e0f2fe"
-                  fillOpacity="0.65"
+                  fill={`url(#student-score-area-${tab})`}
                 />
                 <path
+                  key={`line-${tab}`}
+                  data-chart-motion="true"
                   d={path}
                   fill="none"
+                  pathLength={1}
                   stroke="#0284c7"
+                  strokeDasharray={1}
                   strokeWidth="2.5"
                   strokeLinejoin="round"
                   strokeLinecap="round"
+                  style={{
+                    animation:
+                      "chartLineDraw 900ms cubic-bezier(0.22, 1, 0.36, 1) both",
+                  }}
                 />
                 {points.map((point, index) => {
                   const labelY = y(point.percentage) - 12;
@@ -338,19 +361,31 @@ export function ScoreTrendChart({
                       )}
                       {isExam ? (
                         <path
+                          data-chart-motion="true"
                           d={`M${xs[index]},${y(point.percentage) - 5} l5,5 l-5,5 l-5,-5 Z`}
                           fill="white"
                           stroke="#0284c7"
                           strokeWidth="2.5"
+                          style={{
+                            transformOrigin: "center",
+                            transformBox: "fill-box",
+                            animation: `chartDotPop 350ms cubic-bezier(0.22, 1, 0.36, 1) ${180 + index * 70}ms both`,
+                          }}
                         />
                       ) : (
                         <circle
+                          data-chart-motion="true"
                           cx={xs[index]}
                           cy={y(point.percentage)}
                           r="4"
                           fill="white"
                           stroke="#0284c7"
                           strokeWidth="2.5"
+                          style={{
+                            transformOrigin: "center",
+                            transformBox: "fill-box",
+                            animation: `chartDotPop 350ms cubic-bezier(0.22, 1, 0.36, 1) ${180 + index * 70}ms both`,
+                          }}
                         />
                       )}
                       <text

@@ -1,3 +1,5 @@
+import { StudentHomeBack } from "@/components/dashboard/student-home-back";
+import { readHomeReturn } from "@/services/student-experience/home-navigation";
 import { StudentAnalysisReturnLink } from "@/components/dashboard/student-analysis-return-link";
 import { SurveyAvailabilityRefresh } from "@/components/course-surveys/survey-availability-refresh";
 import {
@@ -40,7 +42,9 @@ export default async function StudentAttendancePage({
       <SurveyAvailabilityRefresh at={data.nextChangeAt?.toISOString()} />
       <PageHeader
         actions={
-          query.analysisReturn ? (
+          readHomeReturn(raw.returnTo) ? (
+            <StudentHomeBack returnTo={raw.returnTo} />
+          ) : query.analysisReturn ? (
             <StudentAnalysisReturnLink href={query.analysisReturn} />
           ) : courseId ? (
             <StudentCourseReturnLink

@@ -1,7 +1,9 @@
+import { StudentHomeBack } from "@/components/dashboard/student-home-back";
 import { Role } from "@prisma/client";
 
 import { StudentPageHeader } from "@/components/dashboard/student-page-header";
 import { StudentSettingsPanel } from "@/components/dashboard/student-settings-panel";
+import { StudentThemePicker } from "@/components/dashboard/student-theme-picker";
 import { requirePageRole } from "@/services/auth/page-authorization";
 
 const rows = [
@@ -11,7 +13,12 @@ const rows = [
   { key: "role", label: "身份" },
 ] as const;
 
-export default async function StudentSettingsPage() {
+export default async function StudentSettingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ returnTo?: string | string[] }>;
+}) {
+  const raw = await searchParams;
   const student = await requirePageRole(Role.STUDENT);
   const values: Record<(typeof rows)[number]["key"], string> = {
     name: student.displayName ?? "未填写",
@@ -22,9 +29,11 @@ export default async function StudentSettingsPage() {
   return (
     <section className="mx-auto w-full max-w-5xl min-w-0 space-y-4">
       <StudentPageHeader
+        actions={<StudentHomeBack returnTo={raw.returnTo} />}
         title="设置"
-        description="账号信息由学校统一维护；密码、班级在这里自助处理。"
+        description="账号信息由学校统一维护；外观主题、密码与班级在这里自助处理。"
       />
+      <StudentThemePicker />
       <section className="workspace-panel border-border bg-card rounded-lg border p-4">
         <h2 className="text-[13px] font-semibold text-neutral-900">账号信息</h2>
         <dl className="mt-3 grid gap-x-6 gap-y-2 text-xs @min-[32rem]:grid-cols-2">

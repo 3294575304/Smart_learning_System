@@ -2,7 +2,11 @@ import { favoriteQuerySchema } from "@/services/question-favorites/schemas";
 import { wrongQuestionListQuerySchema } from "@/services/wrong-questions/schemas";
 export function reviewReturnUrl(value: string | undefined, favorites = false) {
   const fallback = `/student/wrong-questions?view=${favorites ? "favorites" : "wrong"}`;
-  if (!value?.startsWith("/student/wrong-questions?") || value.includes("\\"))
+  if (
+    typeof value !== "string" ||
+    !value.startsWith("/student/wrong-questions?") ||
+    value.includes("\\")
+  )
     return fallback;
   try {
     const url = new URL(value, "https://review.invalid");
@@ -14,6 +18,13 @@ export function reviewReturnUrl(value: string | undefined, favorites = false) {
     const input = Object.fromEntries(url.searchParams);
     const isFavorites = input.view === "favorites";
     delete input.view;
+    for (const key of [
+      "returnTo",
+      "analysisReturn",
+      "backCourseId",
+      "backClassroomId",
+    ])
+      delete input[key];
     if (isFavorites) {
       if (input.keyword) {
         input.search = input.keyword;
@@ -25,7 +36,7 @@ export function reviewReturnUrl(value: string | undefined, favorites = false) {
       if (!wrongQuestionListQuerySchema.safeParse(input).success)
         return fallback;
     }
-    return `/student/wrong-questions?${url.searchParams}`;
+    return `/student/wrong-questions?${url.searchParams}${/^#wrong-[a-z0-9]+$/i.test(url.hash) ? url.hash : ""}`;
   } catch {
     return fallback;
   }

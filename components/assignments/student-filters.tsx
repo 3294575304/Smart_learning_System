@@ -1,4 +1,6 @@
 "use client";
+import {formatStudentTerm} from "@/services/courses/active-enrollment";
+
 
 import { RotateCcw, Search, X } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -189,7 +191,7 @@ export function StudentAssignmentFilters({
             </option>
             {courses.map((course) => (
               <option key={course.id} value={course.id}>
-                {course.name} · {course.term}
+                {course.name} · {formatStudentTerm(course.term)}
               </option>
             ))}
           </select>

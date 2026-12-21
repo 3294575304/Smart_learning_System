@@ -2,6 +2,7 @@ import { Role } from "@prisma/client";
 import { z } from "zod";
 import { apiError, apiSuccess } from "@/lib/api-response";
 import { recommendationApiError } from "@/lib/recommendation-api";
+import { enforceTeacherRateLimit } from "@/lib/teacher-rate-limit";
 import { requireAuthenticatedUser } from "@/services/auth/authorization";
 import { getTeacherReportingScope } from "@/services/assignment-results/scope";
 import {
@@ -21,6 +22,10 @@ export async function POST(request: Request) {
     const input = schema.safeParse(await request.json().catch(() => null));
     if (!input.success) return apiError("请检查课程及评价方式。", 400);
     const { courseId, mode, action } = input.data;
+    if (action === "diagnose") {
+      const limited = enforceTeacherRateLimit(teacher.id, "ai_diagnosis");
+      if (limited) return limited;
+    }
     await getTeacherReportingScope(
       teacher.id,
       { courseId, section: "ALL" },

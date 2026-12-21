@@ -1,3 +1,4 @@
+import { ReviewContent } from "@/components/wrong-questions/review-content";
 import { StudentBackLink } from "@/components/dashboard/student-back-link";
 import { reviewReturnUrl } from "@/services/review/navigation";
 import { FavoriteButton } from "@/components/question-favorites/favorite-button";
@@ -14,7 +15,13 @@ import { getWrongQuestionDetail } from "@/services/wrong-questions/service";
 
 interface Props {
   params: Promise<{ wrongQuestionId: string }>;
-  searchParams: Promise<{ returnTo?: string }>;
+  searchParams: Promise<{
+    returnTo?: string;
+    mode?: string;
+    queue?: string;
+    run?: string;
+    batch?: string;
+  }>;
 }
 
 function sourceHref(sourceType: string, sourceRecordId: string): string {
@@ -28,7 +35,16 @@ export default async function StudentWrongQuestionDetailPage({
   searchParams,
 }: Props) {
   const student = await requirePageRole(Role.STUDENT);
-  const returnTo = reviewReturnUrl((await searchParams).returnTo, false);
+  const raw = await searchParams;
+  const returnTo = reviewReturnUrl(raw.returnTo, false);
+  const retry = raw.mode === "retry";
+  const queue =
+    typeof raw.queue === "string"
+      ? raw.queue
+          .split(",")
+          .slice(0, 50)
+          .filter((id) => /^c[a-z0-9]{8,50}$/i.test(id))
+      : [];
   try {
     const detail = await getWrongQuestionDetail(
       student.id,
@@ -37,8 +53,7 @@ export default async function StudentWrongQuestionDetailPage({
     return (
       <section className="space-y-6">
         <header>
-          <StudentBackLink href={returnTo}>返回错题本</StudentBackLink>
-          <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
+          <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0">
               <div className="flex flex-wrap gap-2 text-xs">
                 <span className="rounded-full bg-sky-100/70 px-2.5 py-1">
@@ -62,7 +77,7 @@ export default async function StudentWrongQuestionDetailPage({
                 {detail.lastWrongAt.toLocaleString("zh-CN")}
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <FavoriteButton
                 questionId={detail.questionId}
                 source={{ kind: "WRONG_QUESTION", id: detail.id }}
@@ -71,6 +86,7 @@ export default async function StudentWrongQuestionDetailPage({
                 initialIsMastered={detail.isMastered}
                 wrongQuestionId={detail.id}
               />
+              <StudentBackLink href={returnTo}>返回错题本</StudentBackLink>
             </div>
           </div>
         </header>
@@ -78,9 +94,7 @@ export default async function StudentWrongQuestionDetailPage({
         <article className="space-y-5 rounded-xl border bg-white p-5 sm:p-6">
           <section>
             <h2 className="text-sm font-semibold">题目内容</h2>
-            <p className="mt-2 leading-7 whitespace-pre-wrap">
-              {detail.content}
-            </p>
+            <ReviewContent text={detail.content} />
           </section>
           {detail.options.length > 0 ? (
             <ol className="space-y-2">
@@ -91,30 +105,54 @@ export default async function StudentWrongQuestionDetailPage({
               ))}
             </ol>
           ) : null}
-          <dl className="grid gap-4 md:grid-cols-2">
-            <div className="rounded-lg bg-red-50 p-4">
-              <dt className="text-sm font-medium text-red-900">
-                最近一次错误答案
-              </dt>
-              <dd className="mt-2 text-sm whitespace-pre-wrap text-red-950">
-                {detail.recentWrongAnswer}
-              </dd>
-            </div>
-            <div className="rounded-lg bg-emerald-50 p-4">
-              <dt className="text-sm font-medium text-emerald-900">
-                正确 / 参考答案
-              </dt>
-              <dd className="mt-2 text-sm whitespace-pre-wrap text-emerald-950">
-                {detail.correctAnswer}
-              </dd>
-            </div>
-          </dl>
-          <section className="rounded-lg border-l-4 border-blue-300 bg-blue-50 p-4">
-            <h2 className="text-sm font-semibold">答案解析</h2>
-            <p className="mt-2 text-sm leading-6 whitespace-pre-wrap">
-              {detail.explanation}
-            </p>
-          </section>
+          {retry && (
+            <WrongQuestionPractice
+              key={detail.id}
+              question={detail}
+              studentId={student.id}
+              queue={queue}
+              run={
+                typeof raw.run === "string" && /^[a-z0-9]{1,16}$/.test(raw.run)
+                  ? raw.run
+                  : "single"
+              }
+              batch={raw.batch === "1"}
+              returnTo={returnTo}
+            />
+          )}
+          <details open={!retry}>
+            <summary className="cursor-pointer py-2 text-sm font-medium text-sky-800">
+              {retry ? "查看历史错误记录" : "错误记录与答案解析"}
+            </summary>
+            <dl className="grid gap-4 md:grid-cols-2">
+              <div className="rounded-lg bg-red-50 p-4">
+                <dt className="text-sm font-medium text-red-900">
+                  最近一次错误答案
+                </dt>
+                <dd className="mt-2 text-sm whitespace-pre-wrap text-red-950">
+                  {detail.recentWrongAnswer}
+                </dd>
+              </div>
+              {!retry && (
+                <div className="rounded-lg bg-emerald-50 p-4">
+                  <dt className="text-sm font-medium text-emerald-900">
+                    正确 / 参考答案
+                  </dt>
+                  <dd className="mt-2 text-sm whitespace-pre-wrap text-emerald-950">
+                    {detail.correctAnswer}
+                  </dd>
+                </div>
+              )}
+            </dl>
+            {!retry && (
+              <section className="rounded-lg border-l-4 border-blue-300 bg-blue-50 p-4">
+                <h2 className="text-sm font-semibold">答案解析</h2>
+                <p className="mt-2 text-sm leading-6 whitespace-pre-wrap">
+                  {detail.explanation}
+                </p>
+              </section>
+            )}
+          </details>
           <div className="text-muted-foreground flex flex-wrap gap-x-5 gap-y-2 border-t pt-4 text-sm">
             <span>
               知识点：
@@ -130,7 +168,23 @@ export default async function StudentWrongQuestionDetailPage({
             </Link>
           </div>
         </article>
-        <WrongQuestionPractice question={detail} />
+        {!retry && (
+          <div className="study-actions">
+            <Link
+              className="study-btn main"
+              href={
+                detail.type === "PYTHON_PROGRAMMING"
+                  ? sourceHref(detail.sourceType, detail.sourceRecordId)
+                  : "/student/wrong-questions/" +
+                    detail.id +
+                    "?" +
+                    new URLSearchParams({ mode: "retry", returnTo })
+              }
+            >
+              {detail.type === "PYTHON_PROGRAMMING" ? "查看原作答" : "重新练习"}
+            </Link>
+          </div>
+        )}
       </section>
     );
   } catch (error: unknown) {

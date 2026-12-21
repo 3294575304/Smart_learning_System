@@ -2,6 +2,7 @@ import { Role } from "@prisma/client";
 
 import { apiError } from "@/lib/api-response";
 import { gradebookApiError } from "@/lib/gradebook-api";
+import { enforceTeacherRateLimit } from "@/lib/teacher-rate-limit";
 import { auditRequestContext } from "@/services/audit/request-context";
 import { requireAuthenticatedUser } from "@/services/auth/authorization";
 import { exportTeacherGradeWorkbook } from "@/services/gradebook/workbook-export-service";
@@ -23,6 +24,8 @@ export async function GET(request: Request, context: RouteContext) {
   if (!format.success) return apiError("成绩导出格式无效", 400);
   try {
     const teacher = await requireAuthenticatedUser([Role.TEACHER]);
+    const limited = enforceTeacherRateLimit(teacher.id, "gradebook_export");
+    if (limited) return limited;
     const result = await exportTeacherGradeWorkbook(
       teacher.id,
       id.data,

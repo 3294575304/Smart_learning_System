@@ -6,7 +6,11 @@ export const practiceSetQuerySchema = z
     section: z.enum(["ACTIVE", "HISTORY", "TRASH"]).optional(),
     keyword: z.string().trim().max(100).optional(),
     page: z.coerce.number().int().min(1).max(10000).default(1),
-    courseId: z.string().trim().min(1).max(128).optional(),
+    kind: z.enum(["practice", "test", "recommended"]).optional(),
+    courseId: z.preprocess(
+      (v) => (v === "GENERAL" ? undefined : v),
+      z.string().trim().min(1).max(128).optional(),
+    ),
     status: z.enum(["ACTIVE", "COMPLETED", "EXPIRED"]).optional(),
   })
   .strict();
@@ -22,6 +26,8 @@ export interface PracticeSetQuestion {
   judgingStatus?: string | null;
 }
 export interface PracticeSet {
+  kind?: "practice" | "test" | "recommended";
+  batchNumber?: number;
   management?: PracticeManagementView;
   id: string;
   courseId: string | null;

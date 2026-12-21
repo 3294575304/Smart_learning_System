@@ -390,8 +390,11 @@ test("前端新建课程弹窗、引导页与三大工作区均已接入共享�
   assert.match(formSrc, /本校已有共享课程资产/);
   assert.match(onboardingSrc, /sharedAsset/);
 
-  // 三大建设工作区进入时幂等自动预载同校共享草稿，并在第一栏直接展示预载状态与内联同步条
-  assert.match(syllabusPageSrc, /ensureSharedSyllabusPreloadedForCourse/);
+  // 打开大纲页只读取候选，不自动创建文件或草稿
+  assert.doesNotMatch(
+    syllabusPageSrc,
+    /ensureSharedSyllabusPreloadedForCourse|importSharedSyllabusToCourse/,
+  );
   assert.match(syllabusPageSrc, /sharedSyllabus=/);
   assert.doesNotMatch(syllabusPageSrc, /<SharedCourseAssetBanner/);
   assert.match(assessmentPageSrc, /ensureSharedAssessmentPreloadedForCourse/);
@@ -399,14 +402,21 @@ test("前端新建课程弹窗、引导页与三大工作区均已接入共享�
   assert.match(graphPageSrc, /ensureSharedKnowledgeGraphPreloadedForCourse/);
   assert.match(graphPageSrc, /sharedBaseline\?\.knowledgeGraph/);
 
-  for (const workspaceSrc of [
-    syllabusCardSrc,
-    assessmentWorkspaceSrc,
-    graphWorkspaceSrc,
-  ]) {
+  assert.match(syllabusCardSrc, /共享大纲已载入 · 待审核发布/);
+  assert.match(syllabusCardSrc, /variant="inline"/);
+  for (const workspaceSrc of [assessmentWorkspaceSrc, graphWorkspaceSrc]) {
     assert.match(workspaceSrc, /同校共享预载 · 待审核发布/);
     assert.match(workspaceSrc, /variant="inline"/);
   }
   assert.match(sharedBaselineServiceSrc, /onlyWhenEmpty/);
   assert.match(sharedBaselineServiceSrc, /localLink/);
+});
+
+test("共享来源必须处于有效状态且与目标课程同名", async () => {
+  const { isMatchingCourseSource: match } =
+    await import("../../services/courses/shared-source");
+  assert.equal(match({ name: "555", status: "ARCHIVED" }, "C语言"), false);
+  assert.equal(match({ name: "C语言", status: "ARCHIVED" }, "C语言"), false);
+  assert.equal(match({ name: "Python", status: "ACTIVE" }, "C语言"), false);
+  assert.equal(match({ name: "Ｃ 语言", status: "ACTIVE" }, "C语言"), true);
 });

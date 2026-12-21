@@ -98,6 +98,7 @@ export async function getTeacherDashboard(
         },
       },
       syllabi: {
+        where: { quarantinedAt: null },
         orderBy: { versionNumber: "desc" },
         take: 1,
         select: {
@@ -164,125 +165,125 @@ export async function getTeacherDashboard(
     gradebooks,
     surveyCount,
   ] = await Promise.all([
-      prisma.assignment.findMany({
-        where: {
-          teacherId,
-          examSessionId: null,
-          classroomId: { in: classroomIds },
-          deletedAt: null,
-          classroom: { teacherId, courseId },
-          status: { notIn: ["ARCHIVED", "REVOKED"] },
-        },
-        orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
-        select: {
-          id: true,
-          title: true,
-          status: true,
-          dueAt: true,
-          updatedAt: true,
-          publishedAt: true,
-          createdAt: true,
-          classroom: { select: { id: true, name: true, status: true } },
-          makeupGrants: {
-            where: {
-              status: "ACTIVE",
-              expiresAt: { gt: new Date() },
-              student: { status: "ACTIVE" },
-            },
-            select: { studentId: true },
+    prisma.assignment.findMany({
+      where: {
+        teacherId,
+        examSessionId: null,
+        classroomId: { in: classroomIds },
+        deletedAt: null,
+        classroom: { teacherId, courseId },
+        status: { notIn: ["ARCHIVED", "REVOKED"] },
+      },
+      orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+      select: {
+        id: true,
+        title: true,
+        status: true,
+        dueAt: true,
+        updatedAt: true,
+        publishedAt: true,
+        createdAt: true,
+        classroom: { select: { id: true, name: true, status: true } },
+        makeupGrants: {
+          where: {
+            status: "ACTIVE",
+            expiresAt: { gt: new Date() },
+            student: { status: "ACTIVE" },
           },
-          submissions: {
-            where: {
-              status: {
-                in: ["SUBMITTED", "PENDING_REVIEW", "GRADED", "PUBLISHED"],
-              },
+          select: { studentId: true },
+        },
+        submissions: {
+          where: {
+            status: {
+              in: ["SUBMITTED", "PENDING_REVIEW", "GRADED", "PUBLISHED"],
             },
-            select: {
-              id: true,
-              attemptNumber: true,
-              submittedAt: true,
-              status: true,
-              studentId: true,
-              score: true,
-              maxScore: true,
-              gradedAt: true,
-              _count: {
-                select: {
-                  answers: {
-                    where: { gradingStatus: "MANUAL_REVIEW_REQUIRED" },
-                  },
+          },
+          select: {
+            id: true,
+            attemptNumber: true,
+            submittedAt: true,
+            status: true,
+            studentId: true,
+            score: true,
+            maxScore: true,
+            gradedAt: true,
+            _count: {
+              select: {
+                answers: {
+                  where: { gradingStatus: "MANUAL_REVIEW_REQUIRED" },
                 },
               },
             },
           },
         },
-      }),
-      prisma.studentCourseConceptMasteryState.findMany({
-        where: { courseId, studentId: { in: studentIds } },
-        select: {
-          studentId: true,
-          revisions: {
-            orderBy: { revisionNumber: "desc" },
-            take: 1,
-            select: {
-              entries: {
-                where: { conceptId: { in: conceptIds } },
-                select: {
-                  conceptId: true,
-                  masteryScore: true,
-                  evidenceCount: true,
-                  lastEvidenceAt: true,
-                },
+      },
+    }),
+    prisma.studentCourseConceptMasteryState.findMany({
+      where: { courseId, studentId: { in: studentIds } },
+      select: {
+        studentId: true,
+        revisions: {
+          orderBy: { revisionNumber: "desc" },
+          take: 1,
+          select: {
+            entries: {
+              where: { conceptId: { in: conceptIds } },
+              select: {
+                conceptId: true,
+                masteryScore: true,
+                evidenceCount: true,
+                lastEvidenceAt: true,
               },
             },
           },
         },
-      }),
-      prisma.question.count({
-        where: {
-          ...schoolQuestionAccessWhere(teacherId),
-          deletedAt: null,
-          isAssignmentOnly: false,
-          status: "ACTIVE",
-          questionCategory: { courses: { some: { id: courseId } } },
-        },
-      }),
-      prisma.courseQualityReport.findMany({
-        where: {
-          courseId,
-          course: { teacherId },
-          ...(selectedClassroom ? { classroomId: selectedClassroom.id } : {}),
-        },
-        orderBy: { versionNumber: "desc" },
-        select: {
-          id: true,
-          versionNumber: true,
-          status: true,
-          reviewStatus: true,
-          classroom: { select: { id: true, name: true } },
-        },
-      }),
-      prisma.aIQuestionMappingBatch.findFirst({
-        where: { courseId, course: { teacherId } },
-        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-        select: { status: true },
-      }),
-      prisma.course.findMany({
-        where: {
-          templateId: course.templateId,
-          status: { not: "ARCHIVED" },
-        },
-        distinct: ["teacherId"],
-        select: { teacherId: true },
-      }),
-      prisma.courseGradebook.findMany({
-        where: { courseId, course: { teacherId } },
-        select: { id: true, currentPublicationId: true },
-      }),
-      prisma.courseSurvey.count({
-        where: { courseId, course: { teacherId } },
-      }),
-    ]);
+      },
+    }),
+    prisma.question.count({
+      where: {
+        ...schoolQuestionAccessWhere(teacherId),
+        deletedAt: null,
+        isAssignmentOnly: false,
+        status: "ACTIVE",
+        questionCategory: { courses: { some: { id: courseId } } },
+      },
+    }),
+    prisma.courseQualityReport.findMany({
+      where: {
+        courseId,
+        course: { teacherId },
+        ...(selectedClassroom ? { classroomId: selectedClassroom.id } : {}),
+      },
+      orderBy: { versionNumber: "desc" },
+      select: {
+        id: true,
+        versionNumber: true,
+        status: true,
+        reviewStatus: true,
+        classroom: { select: { id: true, name: true } },
+      },
+    }),
+    prisma.aIQuestionMappingBatch.findFirst({
+      where: { courseId, course: { teacherId } },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      select: { status: true },
+    }),
+    prisma.course.findMany({
+      where: {
+        templateId: course.templateId,
+        status: { not: "ARCHIVED" },
+      },
+      distinct: ["teacherId"],
+      select: { teacherId: true },
+    }),
+    prisma.courseGradebook.findMany({
+      where: { courseId, course: { teacherId } },
+      select: { id: true, currentPublicationId: true },
+    }),
+    prisma.courseSurvey.count({
+      where: { courseId, course: { teacherId } },
+    }),
+  ]);
   const answerCounts = await prisma.studentAnswer.groupBy({
     by: ["submissionId", "isCorrect"],
     where: {

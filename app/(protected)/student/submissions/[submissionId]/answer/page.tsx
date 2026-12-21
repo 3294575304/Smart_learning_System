@@ -1,3 +1,4 @@
+import { readHomeReturn } from "@/services/student-experience/home-navigation";
 import { StudentRevokedAssignment } from "@/components/assignments/student-revoked-assignment";
 import { AssignmentRevokedError } from "@/services/assignments/errors";
 import {
@@ -30,6 +31,7 @@ export default async function AnswerPage({ params, searchParams }: Props) {
   const student = await requirePageRole(Role.STUDENT);
   const { submissionId } = await params;
   const query = await searchParams;
+  const homeReturn = readHomeReturn(query.returnTo);
   const scope = studentTaskScopeSchema.safeParse(query);
   if (!scope.success) notFound();
   try {
@@ -40,9 +42,12 @@ export default async function AnswerPage({ params, searchParams }: Props) {
     await assertAssignmentTaskScope(submission.assignmentId, scope.data);
     if (submission.status !== SubmissionStatus.IN_PROGRESS)
       redirect(
-        studentTaskHref(
-          `/student/submissions/${submissionId}/result`,
-          scope.data,
+        withAssignmentTaskReturn(
+          studentTaskHref(
+            `/student/submissions/${submissionId}/result`,
+            scope.data,
+          ),
+          homeReturn,
         ),
       );
     const resourceFiles = await listAssignmentResourceFiles(
@@ -66,7 +71,8 @@ export default async function AnswerPage({ params, searchParams }: Props) {
         <AnswerSheet
           {...answerSheet}
           exitHref={
-            returnTo
+            homeReturn ??
+            (returnTo
               ? withAssignmentTaskReturn(
                   studentTaskHref(
                     "/student/assignments?status=TODO",
@@ -74,7 +80,7 @@ export default async function AnswerPage({ params, searchParams }: Props) {
                   ),
                   returnTo,
                 )
-              : undefined
+              : undefined)
           }
         />
       );
@@ -95,6 +101,7 @@ export default async function AnswerPage({ params, searchParams }: Props) {
     if (error instanceof AssignmentRevokedError)
       return (
         <StudentRevokedAssignment
+          returnTo={query.returnTo}
           backHref={studentTaskHref("/student/assignments", scope.data)}
         />
       );

@@ -1,5 +1,6 @@
 import { Role } from "@prisma/client";
 
+import { enforceStudentRateLimit } from "@/lib/student-rate-limit";
 import { requireAuthenticatedUser } from "@/services/auth/authorization";
 import { getStudentClassroomContext } from "@/services/courses/student-access";
 import { parseGrowthRange } from "@/services/courses/student-workspace";
@@ -26,6 +27,8 @@ export async function GET(request: Request, context: Context) {
   const range = parseGrowthRange(url.searchParams.get("range") ?? undefined);
   try {
     const student = await requireAuthenticatedUser([Role.STUDENT]);
+    const limited = enforceStudentRateLimit(student.id, "growth_export");
+    if (limited) return limited;
     if (classroomId) {
       await getStudentClassroomContext(student.id, classroomId, path.data);
     }

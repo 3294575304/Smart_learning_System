@@ -4,6 +4,7 @@ import test from "node:test";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { StudentKnowledgeSummary } from "@/components/dashboard/student-knowledge-summary";
+import { StudentHomeLinks } from "@/components/dashboard/student-page-link";
 import { StudentHomeView } from "@/components/dashboard/student-home-view";
 import { StudentHomeInsights } from "@/components/dashboard/student-home-insights";
 import type { StudentHomePulse } from "@/services/dashboard/student-home-pulse";
@@ -190,4 +191,42 @@ test("章节进度保留未评估与真实零分的区别，不把缺少证据�
   assert.match(html, /零分章节：掌握度 0%/u);
   assert.match(html, /部分评估章节：掌握度 70%/u);
   assert.match(html, /已评估 2 \/ 3 章/u);
+});
+
+test("学习主页实际渲染的快捷入口、概览、待办和建议都附带主页来源", () => {
+  const home =
+    "/student?courseId=c123456789012345678901234&classroomId=c223456789012345678901234";
+  const tasks = overview(2);
+  const insights = React.createElement(StudentHomeInsights, {
+    chapters: [],
+    classes: [],
+    now,
+    overview: tasks,
+    pulse: emptyPulse,
+  });
+  const view = React.createElement(StudentHomeView, {
+    name: "测试同学",
+    now,
+    overview: tasks,
+    pulse: emptyPulse,
+    insights,
+  });
+  const html = renderToStaticMarkup(
+    React.createElement(StudentHomeLinks, { home }, view),
+  );
+  const paths = new Set<string>();
+  for (const [, href] of html.matchAll(/<a\s[^>]*href="([^"]+)"/gu)) {
+    const url = new URL(href.replaceAll("&amp;", "&"), "https://localhost");
+    assert.equal(url.searchParams.get("returnTo"), home, href);
+    paths.add(url.pathname);
+  }
+  for (const path of [
+    "tasks",
+    "recommendations",
+    "analytics",
+    "wrong-questions",
+    "assignments/a",
+  ]) {
+    assert.ok(paths.has("/student/" + path), path);
+  }
 });

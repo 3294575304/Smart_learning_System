@@ -123,7 +123,37 @@ export interface ObjectiveUnmetStudentItem {
   wrongSummary: string;
 }
 
+export function objectiveEvidence(
+  formal: number | null | undefined,
+  process: number | null | undefined,
+) {
+  const valid = (score: number | null | undefined) =>
+    score != null && Number.isFinite(score) && score >= 0 ? score : null;
+  const f = valid(formal),
+    p = valid(process);
+  return { formal: f, process: p, blended: f ?? p };
+}
+export function objectiveSources(
+  students: Iterable<string>,
+  code: string,
+  formal: ReadonlyMap<string, Map<string, number>>,
+  process: ReadonlyMap<string, Map<string, number>>,
+) {
+  const counts = { formal: 0, supplement: 0, blended: 0, unassessed: 0 };
+  for (const id of new Set(students)) {
+    const evidence = objectiveEvidence(
+      formal.get(id)?.get(code),
+      process.get(id)?.get(code),
+    );
+    if (evidence.formal !== null) counts.formal++;
+    else if (evidence.process !== null) counts.supplement++;
+    else counts.unassessed++;
+  }
+  counts.blended = counts.formal + counts.supplement;
+  return counts;
+}
 export interface ObjectiveDiagnosticDetail {
+  sourceCounts: ReturnType<typeof objectiveSources>;
   courseWeight: number;
   code: string;
   title: string;

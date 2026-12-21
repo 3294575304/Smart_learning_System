@@ -30,17 +30,25 @@ export function StudentHomeView({
     pulse?.inProgress[0]?.href ?? pulse?.finished[0]?.href ?? "/student/tasks";
 
   return (
-    <section className="workspace-home text-foreground @container min-w-0">
-      <header className="workspace-page-header flex flex-wrap items-end justify-between gap-3">
+    <section className="workspace-home text-foreground @container flex min-w-0 flex-col gap-4">
+      <header
+        className="workspace-page-header !mb-0 flex flex-wrap items-center justify-between gap-4 rounded-[18px] border border-slate-900/[0.075] !px-6 !py-5 shadow-[0_1px_2px_rgba(15,23,42,0.035),0_10px_26px_-16px_rgba(15,23,42,0.12)]"
+        data-chart-motion="true"
+        style={{
+          background:
+            "radial-gradient(circle at 90% 14%, rgba(14, 165, 233, 0.13), transparent 48%), radial-gradient(circle at 10% 94%, rgba(20, 184, 166, 0.10), transparent 44%), #ffffff",
+          animation: "slFadeSlide 380ms cubic-bezier(0.22, 1, 0.36, 1) both",
+        }}
+      >
         <div className="min-w-0">
           <p className="st-kicker">
             {kickerDate(now)}
             {week ? <em>· 第 {week} 周</em> : null}
           </p>
-          <h1 className="min-w-0 text-[26px] leading-tight font-semibold tracking-[-0.02em] [overflow-wrap:anywhere]">
+          <h1 className="min-w-0 text-[25px] leading-tight font-extrabold tracking-[-0.025em] text-slate-900 [overflow-wrap:anywhere]">
             {greeting(now)}，{name}
           </h1>
-          <p className="text-muted-foreground mt-1 text-sm">
+          <p className="mt-1.5 text-[13px] text-slate-500">
             {pendingAssignments.length > 0
               ? `今天还有 ${pendingAssignments.length} 份作业没交`
               : overview.total > 0
@@ -54,17 +62,17 @@ export function StudentHomeView({
         <p className="sr-only">
           先处理临近截止的任务，再看学习进展。首页最多展示 4 项待办。
         </p>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           <StudentPageLink
             href="/student/recommendations"
-            className={`border-border bg-card hover:bg-muted inline-flex min-h-11 items-center gap-1.5 rounded-md border px-3.5 text-sm font-medium text-neutral-800 ${FOCUS_RING}`}
+            className={`inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white/90 px-4 text-xs font-semibold text-slate-700 shadow-xs transition hover:border-sky-300 hover:bg-white hover:text-sky-700 ${FOCUS_RING}`}
           >
             <CalendarClock aria-hidden="true" className="size-3.5" />
             学习计划
           </StudentPageLink>
           <StudentPageLink
             href={continueHref}
-            className={`st-btn-cta bg-brand hover:bg-brand-strong border-brand inline-flex min-h-11 items-center gap-1.5 rounded-md border px-3.5 text-sm font-medium text-white ${FOCUS_RING}`}
+            className={`st-btn-cta inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-brand px-4.5 text-xs font-semibold text-white shadow-[0_6px_16px_-6px_rgba(2,132,199,0.45)] transition hover:-translate-y-0.5 hover:bg-brand-strong ${FOCUS_RING}`}
           >
             <PlayCircle aria-hidden="true" className="size-3.5" />
             继续学习

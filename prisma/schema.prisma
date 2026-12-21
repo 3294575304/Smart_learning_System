@@ -1203,6 +1203,7 @@ model CourseCategorySharedBaseline {
 }
 
 model Course {
+  historicalRecommendations PersonalizedRecommendation[]
   defaultForTeachers                      User[]                    @relation("TeacherDefaultCourse")
   examSessions                            ExamSession[]
   examPaperDrafts                         ExamPaperDraft[]
@@ -1319,6 +1320,7 @@ model CourseFileVersion {
 }
 
 model CourseSyllabus {
+  quarantinedAt        DateTime?
   id                   String   @id @default(cuid())
   courseId             String
   uploadedById         String
@@ -4084,6 +4086,9 @@ model AIAnalysisInsight {
 }
 
 model PersonalizedRecommendation {
+  historicalCourseId String?
+  historicalCourse Course? @relation(fields: [historicalCourseId], references: [id], onDelete: Restrict)
+  @@index([historicalCourseId])
   id                  String               @id @default(cuid())
   studentId           String
   questionId          String

@@ -7,7 +7,6 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 
 import { requestApi } from "@/components/courses/request-api";
-import { CourseCoverPicker } from "@/components/courses/course-cover-picker";
 import { DEFAULT_COURSE_COVER_KEY } from "@/lib/course-covers";
 import {
   createCourseTemplateSchema,
@@ -44,8 +43,6 @@ function CreateCourseTemplateForm({ defaultValues }: CreateProps) {
     register,
     handleSubmit,
     setError,
-    setValue,
-    watch,
     formState: { errors, isSubmitting },
   } = useForm<CreateCourseTemplateInput, unknown, CreateCourseTemplateData>({
     resolver: zodResolver(createCourseTemplateSchema),
@@ -57,8 +54,6 @@ function CreateCourseTemplateForm({ defaultValues }: CreateProps) {
       coverKey: DEFAULT_COURSE_COVER_KEY,
     },
   });
-
-  const coverKey = watch("coverKey") ?? DEFAULT_COURSE_COVER_KEY;
 
   const onSubmit = handleSubmit(async (input) => {
     setServerError(null);
@@ -73,13 +68,7 @@ function CreateCourseTemplateForm({ defaultValues }: CreateProps) {
 
     if (!result.success) {
       setServerError(result.error);
-      for (const field of [
-        "code",
-        "name",
-        "description",
-        "version",
-        "coverKey",
-      ] as const) {
+      for (const field of ["code", "name", "description", "version"] as const) {
         const message = result.fieldErrors?.[field]?.[0];
         if (message) {
           setError(field, { message });
@@ -99,6 +88,7 @@ function CreateCourseTemplateForm({ defaultValues }: CreateProps) {
       onSubmit={onSubmit}
       noValidate
     >
+      <input type="hidden" {...register("coverKey")} />
       <div>
         <label className="text-sm font-medium" htmlFor="template-code">
           <span>
@@ -153,26 +143,6 @@ function CreateCourseTemplateForm({ defaultValues }: CreateProps) {
         ) : null}
       </div>
       <div>
-        <span className="text-sm font-medium">课程封面</span>
-        <input type="hidden" {...register("coverKey")} />
-        <div className="mt-2">
-          <CourseCoverPicker
-            onSelect={(key) =>
-              setValue("coverKey", key, {
-                shouldDirty: true,
-                shouldValidate: true,
-              })
-            }
-            value={coverKey}
-          />
-        </div>
-        {errors.coverKey ? (
-          <p className="text-destructive mt-1 text-sm">
-            {errors.coverKey.message}
-          </p>
-        ) : null}
-      </div>
-      <div>
         <label className="text-sm font-medium" htmlFor="template-description">
           <span>
             模板描述
@@ -220,15 +190,11 @@ function EditCourseTemplateForm({
     register,
     handleSubmit,
     setError,
-    setValue,
-    watch,
     formState: { errors, isSubmitting },
   } = useForm<UpdateCourseTemplateInput, unknown, UpdateCourseTemplateData>({
     resolver: zodResolver(updateCourseTemplateSchema),
     defaultValues,
   });
-
-  const coverKey = watch("coverKey") ?? DEFAULT_COURSE_COVER_KEY;
 
   const onSubmit = handleSubmit(async (input) => {
     if (!templateId) return;
@@ -244,12 +210,7 @@ function EditCourseTemplateForm({
 
     if (!result.success) {
       setServerError(result.error);
-      for (const field of [
-        "name",
-        "description",
-        "version",
-        "coverKey",
-      ] as const) {
+      for (const field of ["name", "description", "version"] as const) {
         const message = result.fieldErrors?.[field]?.[0];
         if (message) {
           setError(field, { message });
@@ -306,26 +267,6 @@ function EditCourseTemplateForm({
         {errors.version ? (
           <p className="text-destructive mt-1 text-sm">
             {errors.version.message}
-          </p>
-        ) : null}
-      </div>
-      <div>
-        <span className="text-sm font-medium">课程封面</span>
-        <input type="hidden" {...register("coverKey")} />
-        <div className="mt-2">
-          <CourseCoverPicker
-            onSelect={(key) =>
-              setValue("coverKey", key, {
-                shouldDirty: true,
-                shouldValidate: true,
-              })
-            }
-            value={coverKey}
-          />
-        </div>
-        {errors.coverKey ? (
-          <p className="text-destructive mt-1 text-sm">
-            {errors.coverKey.message}
           </p>
         ) : null}
       </div>

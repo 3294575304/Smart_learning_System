@@ -9,14 +9,20 @@ test("自主练习先展示筛选结果，再提供生成入口", async () => {
   );
   const groupedResults = page.indexOf("<PracticeSetCenter");
   const generationHeading = page.indexOf('id="generate-practice-heading"');
-  const recommendationGenerator = page.indexOf("<GenerateRecommendationsForm");
+  const center = await readFile(
+    "components/recommendations/course-practice-center.tsx",
+    "utf8",
+  );
   const practiceGenerator = page.indexOf("<CoursePracticeCenter");
 
   assert.ok(groupedResults >= 0 && groupedResults < generationHeading);
   assert.doesNotMatch(page, /<RecommendationCard|查看下一页推荐/);
-  assert.ok(generationHeading < recommendationGenerator);
-  assert.ok(practiceGenerator < recommendationGenerator);
-  assert.match(page, /<details[\s\S]*根据近期答题生成推荐/);
+  assert.ok(generationHeading < practiceGenerator);
+  assert.match(
+    center,
+    /<GenerateRecommendationsForm[\s\S]*?initialClassroomId=\{course.classroomId\}/,
+  );
+  assert.match(center, /<details[\s\S]*根据近期答题生成推荐/);
 });
 
 test("自主练习标题区不重复显示返回学习主页链接", async () => {

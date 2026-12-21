@@ -19,6 +19,8 @@ export interface WrongQuestionListItem {
   recentWrongAnswer: string;
   isMastered: boolean;
   masteredAt: Date | null;
+  sourceCategory: "assignment" | "exam" | "practice" | "recommended";
+  sourceGroup: string;
   sourceType: WrongQuestionSourceType;
   sourceLabel: string;
   sourceRecordId: string;
@@ -39,6 +41,7 @@ export interface WrongQuestionDetail extends WrongQuestionListItem {
 }
 
 export interface WrongQuestionListResult {
+  eligibleIds?: string[];
   summary: {
     total: number;
     unmastered: number;

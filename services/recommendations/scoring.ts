@@ -43,6 +43,10 @@ export function summarizePracticeScores(items: PracticeScoreInput[]) {
   const rawMax = complete
     ? graded.reduce((sum, item) => sum + (item.maxScore ?? 0), 0)
     : null;
+  const correctCount = graded.filter(
+    (item) => (item.score ?? 0) >= (item.maxScore ?? 0),
+  ).length;
+  const wrongCount = graded.length - correctCount;
   return {
     gradedScore: rawScore,
     totalPoints: frozen
@@ -54,6 +58,8 @@ export function summarizePracticeScores(items: PracticeScoreInput[]) {
     percentage: complete ? hundredPointScore(rawScore, rawMax) : null,
     completedCount: items.filter((item) => item.status === "COMPLETED").length,
     gradedCount: graded.length,
+    correctCount,
+    wrongCount,
     pendingCount: items.filter(
       (item) =>
         item.status !== "COMPLETED" &&

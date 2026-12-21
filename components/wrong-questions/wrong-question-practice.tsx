@@ -2,7 +2,8 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { GradingStatus, QuestionType } from "@prisma/client";
-import { useState } from "react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import type { z } from "zod";
 
@@ -37,9 +38,20 @@ function practiceInput(
   return { answer };
 }
 
+const emptyQueue: string[] = [];
 export function WrongQuestionPractice({
   question,
+  studentId,
+  queue = emptyQueue,
+  run = "single",
+  batch = false,
+  returnTo = "/student/wrong-questions",
 }: {
+  studentId?: string;
+  queue?: string[];
+  run?: string;
+  batch?: boolean;
+  returnTo?: string;
   question: WrongQuestionDetail;
 }) {
   const answerableQuestion = {
@@ -63,6 +75,104 @@ export function WrongQuestionPractice({
     defaultValues: practiceInput(createEmptyQuestionAnswer(answerableQuestion)),
   });
 
+  const storageKey = "review-draft:" + studentId + ":" + question.id;
+  const [full, setFull] = useState<string[] | null>(null);
+  const [warning, setWarning] = useState("");
+  const [saved, setSaved] = useState(false);
+  const [completed, setCompleted] = useState<string[]>([]);
+  const ids = batch && !full ? emptyQueue : (full ?? queue);
+  const index = ids.indexOf(question.id);
+  const step = (id: string) =>
+    "/student/wrong-questions/" +
+    encodeURIComponent(id) +
+    "?" +
+    new URLSearchParams({
+      mode: "retry",
+      run,
+      queue: queue.join(","),
+      returnTo,
+      ...(batch ? { batch: "1" } : {}),
+    });
+  const { reset } = form;
+  useEffect(() => {
+    if (!studentId) return;
+    try {
+      const savedQueue = batch
+        ? JSON.parse(
+            sessionStorage.getItem("review-queue:" + studentId + ":" + run) ??
+              "null",
+          )
+        : null;
+      const valid =
+        batch &&
+        Array.isArray(savedQueue) &&
+        savedQueue.every(
+          (id) => typeof id === "string" && /^c[a-z0-9]{8,50}$/i.test(id),
+        ) &&
+        savedQueue.includes(question.id);
+      if (valid) setFull(savedQueue);
+      if (batch && !valid) setWarning("本次队列已失效，请返回错题本重新选择。");
+      const list: string[] = valid ? savedQueue : queue;
+      setCompleted(
+        list.filter(
+          (id) =>
+            sessionStorage.getItem(
+              "review-done:" + run + ":" + studentId + ":" + id,
+            ) === "1",
+        ),
+      );
+      const draft = JSON.parse(sessionStorage.getItem(storageKey) ?? "null");
+      if (
+        draft &&
+        draft.kind === answer.kind &&
+        (draft.kind === "CHOICE"
+          ? Array.isArray(draft.optionIds) &&
+            draft.optionIds.every((id: unknown) =>
+              question.options.some((o) => o.id === id),
+            )
+          : draft.kind === "BOOLEAN"
+            ? typeof draft.value === "boolean"
+            : typeof draft.value === "string")
+      ) {
+        setAnswer(draft);
+        reset(practiceInput(draft));
+        setSaved(true);
+      }
+    } catch {
+      setWarning("无法恢复本标签页的作答，请检查浏览器存储设置。");
+    }
+  }, [
+    run,
+    storageKey,
+    studentId,
+    question.id,
+    question.options,
+    answer.kind,
+    reset,
+    batch,
+    queue,
+  ]);
+  useEffect(() => {
+    if (!warning || !form.formState.isDirty || result) return;
+    function protect(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    function confirmLeave(event: MouseEvent) {
+      if (
+        event.target instanceof Element &&
+        event.target.closest("a") &&
+        !window.confirm("答案未暂存，仍要离开吗？")
+      )
+        event.preventDefault();
+    }
+    window.addEventListener("beforeunload", protect);
+    document.addEventListener("click", confirmLeave, true);
+    return () => {
+      window.removeEventListener("beforeunload", protect);
+      document.removeEventListener("click", confirmLeave, true);
+    };
+  }, [warning, form.formState.isDirty, result]);
   if (question.type === QuestionType.PYTHON_PROGRAMMING) {
     return (
       <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
@@ -81,6 +191,17 @@ export function WrongQuestionPractice({
       return;
     }
     setResult(response.data);
+    setSaved(false);
+    setCompleted((prev) => [...new Set([...prev, question.id])]);
+    try {
+      sessionStorage.removeItem(storageKey);
+      sessionStorage.setItem(
+        "review-done:" + run + ":" + studentId + ":" + question.id,
+        "1",
+      );
+    } catch {
+      setWarning("已判分，浏览器未能更新暂存状态。");
+    }
   }
 
   return (
@@ -98,6 +219,18 @@ export function WrongQuestionPractice({
           disabled={form.formState.isSubmitting}
           onChange={(nextAnswer) => {
             setAnswer(nextAnswer);
+            setResult(null);
+            setCompleted((prev) => prev.filter((id) => id !== question.id));
+            try {
+              sessionStorage.setItem(storageKey, JSON.stringify(nextAnswer));
+              sessionStorage.removeItem(
+                "review-done:" + run + ":" + studentId + ":" + question.id,
+              );
+              setSaved(true);
+            } catch {
+              setSaved(false);
+              setWarning("答案无法暂存，请提交后再切题。");
+            }
             form.setValue("answer", practiceInput(nextAnswer).answer, {
               shouldDirty: true,
               shouldValidate: true,
@@ -115,13 +248,48 @@ export function WrongQuestionPractice({
             {serverError}
           </p>
         ) : null}
-        <button
-          className="rounded-md bg-sky-700 px-4 py-2.5 text-sm font-medium text-white disabled:opacity-50"
-          disabled={form.formState.isSubmitting}
-          type="submit"
-        >
-          {form.formState.isSubmitting ? "正在判分..." : "提交练习"}
-        </button>
+        {warning && <p role="alert">{warning}</p>}
+        {saved && (
+          <p role="status" className="study-meta">
+            草稿已暂存于本标签页
+          </p>
+        )}
+        {ids.length > 1 && completed.length === ids.length && (
+          <p role="status" className="text-emerald-700">
+            本组 {ids.length} 题已全部提交。
+          </p>
+        )}
+        <div className="study-actions">
+          {index >= 0 && ids.length > 1 && (
+            <span className="mr-auto text-sm">
+              第 {index + 1}/{ids.length} 题 · 已提交 {completed.length} 题
+            </span>
+          )}
+          {index > 0 && !form.formState.isSubmitting && (
+            <Link className="study-btn" href={step(ids[index - 1])}>
+              上一题
+            </Link>
+          )}
+          <button
+            className="study-btn main"
+            disabled={form.formState.isSubmitting}
+            type="submit"
+          >
+            {form.formState.isSubmitting ? "正在判分..." : "提交练习"}
+          </button>
+          {index >= 0 && ids.length > 1 && !form.formState.isSubmitting && (
+            <Link
+              className="study-btn"
+              href={ids[index + 1] ? step(ids[index + 1]) : returnTo}
+            >
+              {ids[index + 1]
+                ? "下一题"
+                : completed.length === ids.length
+                  ? "完成巩固"
+                  : "退出巩固"}
+            </Link>
+          )}
+        </div>
       </form>
 
       {result ? (

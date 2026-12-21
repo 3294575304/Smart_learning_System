@@ -5,6 +5,7 @@ import { RotateCcw } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useTransition } from "react";
 
+import { SystemSelect } from "@/components/ui/system-select";
 import type { TeacherResultsOverviewQuery } from "@/services/assignment-results/schemas";
 type Classroom = {
   id: string;
@@ -70,41 +71,39 @@ export function TeacherResultsFilters({
   }
 
   const courseSelectEmpty = courses.length === 0 && !query.courseId;
-  const control = "max-w-full sm:max-w-64";
+  const courseOptions = courseSelectEmpty
+    ? [{ value: "", label: "暂无可选课程", disabled: true }]
+    : [
+        {
+          value: "",
+          label: `全部课程（${courses.length}）`,
+          sublabel: "跨课程总览",
+        },
+        ...courses.map((course) => ({
+          value: course.id,
+          label: `${course.name} · ${course.term}`,
+          sublabel: course.term,
+        })),
+      ];
 
   return (
     <div className="max-w-full min-w-0 space-y-2">
       <form
         aria-busy={pending}
         aria-label="学情分析筛选"
-        className="tt-fbar"
+        className="flex flex-wrap items-center gap-2.5"
         onSubmit={(event) => event.preventDefault()}
       >
-        <label className="max-w-full min-w-0">
-          <span className="sr-only">课程</span>
-          <select
-            className={control}
-            disabled={pending || courseSelectEmpty}
-            name="courseId"
-            onChange={(event) =>
-              navigate({ ...query, courseId: event.currentTarget.value })
-            }
-            value={query.courseId ?? ""}
-          >
-            {courseSelectEmpty ? (
-              <option value="" disabled>
-                暂无可选课程
-              </option>
-            ) : (
-              <option value="">全部课程（{courses.length}）</option>
-            )}
-            {courses.map((course) => (
-              <option key={course.id} value={course.id}>
-                {course.name} · {course.term}
-              </option>
-            ))}
-          </select>
-        </label>
+        <SystemSelect
+          ariaLabel="切换分析课程"
+          disabled={pending || courseSelectEmpty}
+          onChange={(nextCourseId) =>
+            navigate({ ...query, courseId: nextCourseId })
+          }
+          options={courseOptions}
+          prefixLabel="当前课程"
+          value={query.courseId ?? ""}
+        />
         {query.courseId || query.section !== "ALL" ? (
           <button
             className="tt-btn-ghost shrink-0"

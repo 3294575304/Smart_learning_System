@@ -1,3 +1,4 @@
+import {activeMembership} from "@/services/courses/active-enrollment";
 import { assignmentSyncIssue } from "@/services/assignments/category";
 import { createHash, randomUUID } from "node:crypto";
 import {
@@ -2466,12 +2467,12 @@ export async function listStudentPublishedCourseGradeResults(
   });
 }
 
-export async function listStudentCourseEvaluationContexts(studentId: string) {
+export async function listStudentCourseEvaluationContexts(studentId: string,activeOnly=false) {
   const memberships = await prisma.classMembership.findMany({
-    where: {
+    where:activeOnly?activeMembership(studentId): {
       studentId,
       status: MembershipStatus.ACTIVE,
-      classroom: { courseId: { not: null } },
+      classroom: { course: {is:{status:{not:"DRAFT"}}} },
     },
     select: {
       classroom: {

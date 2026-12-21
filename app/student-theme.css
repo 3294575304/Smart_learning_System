@@ -1,17 +1,26 @@
-/* 学生端 · 蓝白绿。保留学习主页、课程、练习和答题页的既有布局。 */
+/* 学生端 · 方案 C+（Bento 现代拼图 + 清透冷灰画布 + 双层柔影）。 */
 [data-shell-role="STUDENT"] {
-  /* 蓝色强调行动，绿色表示达标；危险状态仍保留独立语义色。 */
   --st-action: var(--brand);
   --st-action-ink: var(--brand-strong);
   --st-action-soft: var(--brand-soft);
-  --st-action-line: var(--border);
-  --progress-track: var(--line);
-  background: var(--page);
+  --st-action-line: #fecdd3;
+  --st-canvas: #f3f5f9;
+  --st-line: rgb(15 23 42 / 0.075);
+  --st-shadow-card:
+    0 1px 2px rgb(15 23 42 / 0.035), 0 10px 26px -16px rgb(15 23 42 / 0.12);
+  --st-shadow-hover:
+    0 4px 12px rgb(15 23 42 / 0.05), 0 16px 32px -16px rgb(2 132 199 / 0.22);
+  --progress-track: #e9eff6;
+  background: var(--st-canvas);
   color: var(--ink);
 }
 
-[data-shell-role="STUDENT"] :where(.shadow-sm, .shadow-md) {
-  box-shadow: none;
+#dashboard-main[data-workspace-role="STUDENT"] .workspace-panel {
+  border: 1px solid var(--st-line);
+  border-radius: 18px;
+  background: #ffffff;
+  padding: 20px;
+  box-shadow: var(--st-shadow-card);
 }
 [data-shell-role="STUDENT"] :where(input, textarea) {
   border-color: var(--line);
@@ -130,49 +139,57 @@
    数字统一使用无衬线等宽数字，说明文字保持可读对比度。
    ========================================================================== */
 
-/* 1. 指标行 */
+/* 1. 指标行（方案 C+ 2×2 微光胶囊卡） */
 #dashboard-main[data-workspace-role="STUDENT"] .st-metric {
+  position: relative;
+  overflow: hidden;
   display: flex;
   height: 100%;
   min-width: 0;
   flex-direction: column;
   gap: 3px;
-  padding: 15px 16px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
+  padding: 14px 16px;
+  border: 1px solid var(--st-line);
+  border-radius: 16px;
   background: #fff;
-  transition: border-color 0.15s ease;
+  box-shadow: var(--st-shadow-card);
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms ease;
 }
 #dashboard-main[data-workspace-role="STUDENT"] .st-metric:hover {
-  border-color: var(--line);
+  transform: translateY(-2px);
+  border-color: #bae6fd;
   background: #fff;
+  box-shadow: var(--st-shadow-hover);
 }
 #dashboard-main[data-workspace-role="STUDENT"] .st-metric.is-alert {
-  border-color: var(--st-action-line);
-  background: var(--st-action-soft);
+  border-color: #fecdd3;
+  background: linear-gradient(180deg, #fffafa 0%, #ffffff 100%);
 }
 #dashboard-main[data-workspace-role="STUDENT"] .st-metric.is-alert:hover {
-  border-color: var(--color-sky-400);
+  border-color: #fda4af;
 }
 [data-shell-role="STUDENT"] .st-metric-label {
-  font-size: 11.5px;
-  font-weight: 500;
+  font-size: 12px;
+  font-weight: 600;
   color: var(--ink-soft);
 }
 [data-shell-role="STUDENT"] .st-metric-value {
   display: flex;
   align-items: baseline;
   gap: 3px;
-  margin-top: 2px;
+  margin-top: 4px;
   color: var(--ink);
-  font-size: 30px;
-  font-weight: 600;
+  font-size: 26px;
+  font-weight: 800;
   line-height: 1.15;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
 }
 [data-shell-role="STUDENT"] .st-metric.is-alert .st-metric-value {
-  color: var(--st-action-ink);
+  color: #e11d48;
 }
 [data-shell-role="STUDENT"] .st-metric-unit {
   color: var(--ink-soft);
@@ -191,17 +208,46 @@
   line-height: 1.5;
 }
 
-/* 2. 今日任务 */
+/* 2. 今日任务（圆角柔底行卡 + 左侧状态竖条） */
 [data-shell-role="STUDENT"] .st-agenda {
-  margin-top: 6px;
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 [data-shell-role="STUDENT"] .st-agenda-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 10px;
-  padding: 8px 0;
-  border-top: 1px solid var(--line-soft);
+  gap: 11px;
+  padding: 11px 13px;
+  border: 1px solid transparent;
+  border-radius: 13px;
+  background: #f8fafc;
+  box-shadow: inset 3.5px 0 0 #0284c7;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+[data-shell-role="STUDENT"] .st-agenda-row:hover {
+  border-color: #dbeafe;
+  background: #ffffff;
+  box-shadow:
+    inset 3.5px 0 0 #0284c7,
+    0 6px 16px -10px rgb(2 132 199 / 0.24);
+}
+[data-shell-role="STUDENT"] .st-agenda-row.is-overdue {
+  border-color: #ffe4e6;
+  background: #fffafa;
+  box-shadow: inset 3.5px 0 0 #e11d48;
+}
+[data-shell-role="STUDENT"] .st-agenda-row.is-overdue:hover {
+  border-color: #fecdd3;
+  background: #ffffff;
+}
+[data-shell-role="STUDENT"] .st-agenda-row.is-upcoming {
+  box-shadow: inset 3.5px 0 0 #64748b;
 }
 [data-shell-role="STUDENT"] .st-agenda-main {
   min-width: 0;
@@ -210,8 +256,8 @@
   display: block;
   overflow: hidden;
   color: var(--ink);
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: 13.5px;
+  font-weight: 650;
   line-height: 1.45;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -229,47 +275,58 @@
   margin-top: 2px;
   overflow: hidden;
   color: var(--ink-soft);
-  font-size: 10.5px;
+  font-size: 11.5px;
   line-height: 1.5;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 [data-shell-role="STUDENT"] .st-agenda-when {
   color: var(--ink-soft);
-  font-size: 10.5px;
+  font-size: 11.5px;
+  font-weight: 600;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 [data-shell-role="STUDENT"] .st-agenda-row.is-overdue .st-agenda-when {
-  color: var(--st-action-ink);
-  font-weight: 600;
+  color: #e11d48;
+  font-weight: 650;
 }
 [data-shell-role="STUDENT"] .st-agenda-action {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 24px;
-  padding: 2px 9px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: #fff;
-  color: var(--ink-soft);
-  font-size: 10.5px;
-  font-weight: 500;
+  min-height: 30px;
+  padding: 5px 12px;
+  border: 1px solid #0f172a;
+  border-radius: 9px;
+  background: #0f172a;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
   white-space: nowrap;
+  transition: background-color 150ms ease, opacity 150ms ease;
 }
 [data-shell-role="STUDENT"] .st-agenda-action:hover {
-  border-color: var(--line);
-  background: var(--page);
+  border-color: #1e293b;
+  background: #1e293b;
 }
 [data-shell-role="STUDENT"] .st-agenda-action.is-overdue {
-  border-color: var(--st-action);
-  background: var(--st-action);
+  border-color: #e11d48;
+  background: #e11d48;
   color: #fff;
 }
 [data-shell-role="STUDENT"] .st-agenda-action.is-overdue:hover {
-  border-color: var(--brand-strong);
-  background: var(--brand-strong);
+  border-color: #be123c;
+  background: #be123c;
+}
+[data-shell-role="STUDENT"] .st-agenda-action.is-upcoming {
+  border-color: #cbd5e1;
+  background: #fff;
+  color: #334155;
+}
+[data-shell-role="STUDENT"] .st-agenda-action.is-upcoming:hover {
+  border-color: #94a3b8;
+  background: #f8fafc;
 }
 [data-shell-role="STUDENT"] .st-agenda-action.is-done,
 [data-shell-role="STUDENT"] .st-agenda-action.is-review {
@@ -292,19 +349,21 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 9px 11px;
-  border: 1px dashed var(--line);
-  border-radius: 4px;
-  background: var(--page);
-  font-size: 11px;
+  padding: 11px 14px;
+  border: 1px solid #bae6fd;
+  border-radius: 12px;
+  background: linear-gradient(90deg, #f0f9ff 0%, #f8fafc 100%);
+  font-size: 12px;
+  transition: border-color 160ms ease, background-color 160ms ease;
 }
 [data-shell-role="STUDENT"] .st-resume:hover {
-  border-color: var(--line);
-  background: var(--page);
+  border-color: #38bdf8;
+  background: linear-gradient(90deg, #e0f2fe 0%, #f8fafc 100%);
 }
 [data-shell-role="STUDENT"] .st-resume-label {
   flex: none;
-  color: var(--ink-soft);
+  color: #0369a1;
+  font-weight: 700;
 }
 [data-shell-role="STUDENT"] .st-resume-title {
   min-width: 0;
@@ -485,7 +544,8 @@
 /* 知识掌握卡片标题行的课程选择器：只在多门课时出现，做成与标签同高的小控件 */
 [data-shell-role="STUDENT"] .st-course-select {
   min-width: 0;
-  max-width: 150px;
+  width: 248px;
+  max-width: 100%;
 }
 [data-shell-role="STUDENT"] .st-course-select form,
 [data-shell-role="STUDENT"] .st-course-select label {
@@ -963,30 +1023,80 @@
   }
 }
 
-/* 首页四个独立模块与内页共用的信息层级。 */
+/* 首页四个独立模块与内页共用的信息层级与统一设计规范。 */
+#dashboard-main[data-workspace-role="STUDENT"] {
+  max-width: 1440px;
+  padding: 24px 28px 36px;
+}
+#dashboard-main[data-workspace-role="STUDENT"] > section {
+  min-width: 0;
+}
+#dashboard-main[data-workspace-role="STUDENT"]
+  :where(h1) {
+  font-size: 24px;
+  line-height: 1.3;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+#dashboard-main[data-workspace-role="STUDENT"]
+  :where(
+    section.bg-white.rounded-xl,
+    article.bg-white.rounded-xl,
+    div.bg-white.rounded-xl,
+    section.bg-card.rounded-xl,
+    article.bg-card.rounded-xl,
+    form.bg-white.rounded-xl,
+    details.bg-white.rounded-xl
+  ) {
+  border-color: var(--st-line);
+  border-radius: 16px;
+  box-shadow: var(--st-shadow-card);
+}
+#dashboard-main[data-workspace-role="STUDENT"]
+  :where(article.bg-white.rounded-xl, article.bg-card.rounded-xl) {
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+#dashboard-main[data-workspace-role="STUDENT"]
+  :where(article.bg-white.rounded-xl, article.bg-card.rounded-xl):hover {
+  border-color: #cbd5e1;
+  box-shadow: var(--st-shadow-hover);
+}
+#dashboard-main[data-workspace-role="STUDENT"] .st-activity-card {
+  border: 1px solid var(--st-line);
+  border-radius: 16px;
+  background: #ffffff;
+  padding: 20px;
+  box-shadow: var(--st-shadow-card);
+}
 [data-shell-role="STUDENT"] .st-section-link {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  border-radius: 3px;
-  color: var(--muted-foreground);
-  font-size: 11px;
-  line-height: 1.6;
+  gap: 5px;
+  border-radius: 6px;
+  color: #0369a1;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  transition: color 150ms ease;
 }
 [data-shell-role="STUDENT"] .st-section-link:hover {
-  color: var(--brand);
+  color: #0c4a6e;
 }
 [data-shell-role="STUDENT"] .st-panel-empty {
-  padding: 28px 0;
+  padding: 24px 0;
   color: var(--muted-foreground);
-  font-size: 12px;
-  line-height: 1.8;
+  font-size: 12.5px;
+  line-height: 1.75;
 }
 [data-shell-role="STUDENT"] .st-recent-row {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 18px 0;
+  gap: 12px;
+  padding: 12px 0;
   border-bottom: 1px solid var(--border);
 }
 [data-shell-role="STUDENT"] .st-recent-row:last-child {
@@ -996,37 +1106,39 @@
 [data-shell-role="STUDENT"] .st-recent-date {
   flex-shrink: 0;
   color: var(--muted-foreground);
-  font-size: 11px;
+  font-size: 11.5px;
   font-variant-numeric: tabular-nums;
 }
 [data-shell-role="STUDENT"] .st-recent-score {
   flex-shrink: 0;
-  font-size: 23px;
-  font-weight: 600;
+  font-size: 20px;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 [data-shell-role="STUDENT"] .st-recent-score span {
   color: var(--muted-foreground);
-  font-size: 10px;
-  font-weight: 400;
+  font-size: 11px;
+  font-weight: 500;
 }
 [data-shell-role="STUDENT"] .st-knowledge-course {
-  margin-top: 18px;
-  color: var(--foreground);
+  margin-top: 12px;
+  color: var(--ink-soft);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
 }
 [data-shell-role="STUDENT"] .st-chapter-progress {
   display: grid;
-  gap: 17px;
-  margin-top: 20px;
+  gap: 13px;
+  margin-top: 14px;
 }
 [data-shell-role="STUDENT"] .st-chapter-label {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  font-size: 11px;
+  gap: 10px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink-body);
 }
 [data-shell-role="STUDENT"] .st-chapter-label > span:first-child {
   min-width: 0;
@@ -1037,26 +1149,26 @@
   font-variant-numeric: tabular-nums;
 }
 [data-shell-role="STUDENT"] .st-chapter-track {
-  height: 5px;
-  margin-top: 7px;
+  height: 8px;
+  margin-top: 6px;
   overflow: hidden;
-  border-radius: 2px;
+  border-radius: 9999px;
   background: var(--progress-track);
 }
 [data-shell-role="STUDENT"] .st-chapter-track > span {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--ok);
+  background: linear-gradient(90deg, #14b8a6, #0f766e);
 }
 [data-shell-role="STUDENT"] .st-chapter-track > span.is-weak {
-  background: var(--brand);
+  background: linear-gradient(90deg, #f97316, #e11d48);
 }
 [data-shell-role="STUDENT"] .st-knowledge-note {
-  margin-top: 18px;
+  margin-top: 14px;
   color: var(--muted-foreground);
-  font-size: 11px;
-  line-height: 1.8;
+  font-size: 11.5px;
+  line-height: 1.65;
 }
 [data-shell-role="STUDENT"] .st-wrongbook-cta {
   display: flex;
@@ -1117,3 +1229,174 @@
 }
 
 /* 首次请求与整页恢复时，外层主题先于异步学生布局生效。 */
+
+/* ==========================================================================
+   学生端状态栏 / 标签页 / 抽屉 / 按钮统一平滑动效（对齐教师端动效规范）
+   ========================================================================== */
+@keyframes slStateSwap {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes stDrawerIn {
+  from {
+    opacity: 0.4;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes stBackdropFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+[data-shell-role="STUDENT"]
+  :is(
+    [role="tablist"] button,
+    [role="tablist"] a,
+    [role="tab"],
+    button[aria-pressed],
+    a[aria-current],
+    .st-course-select button
+  ) {
+  transition:
+    background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-shell-role="STUDENT"]
+  :is(
+    [role="tablist"] button,
+    [role="tablist"] a,
+    button[aria-pressed]
+  ):active {
+  transform: scale(0.975);
+}
+
+[data-shell-role="STUDENT"] details[open] > :not(summary) {
+  animation: slStateSwap 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-shell-role="STUDENT"] details[open] > :not(summary),
+  [data-shell-role="STUDENT"] [role="dialog"],
+  [data-shell-role="STUDENT"] [role="dialog"] > div {
+    animation: none !important;
+  }
+}
+
+/* ==========================================================================
+   学生端外观主题（侧边栏 + 顶栏艺术主题，中间内容区始终保持纯净白底）
+   ========================================================================== */
+
+/* 1. 晴空白云（Cloud Breeze） */
+[data-shell-role="STUDENT"][data-student-theme="cloud"] {
+  --brand: #0284c7;
+  --brand-strong: #0369a1;
+  --brand-soft: #e0f2fe;
+}
+[data-shell-role="STUDENT"][data-student-theme="cloud"] .workspace-topbar {
+  background: linear-gradient(90deg, #e3f3fe 0%, #f0f8ff 52%, #e1f2fe 100%) !important;
+  border-bottom-color: rgba(2, 132, 199, 0.16) !important;
+}
+[data-shell-role="STUDENT"][data-student-theme="cloud"] #desktop-sidebar-nav {
+  background: linear-gradient(180deg, #e3f3fe 0%, #f2f9ff 58%, #ffffff 100%) !important;
+  border-right-color: rgba(2, 132, 199, 0.14) !important;
+}
+
+/* 2. 浅樱花涧（Blossom Mist） */
+[data-shell-role="STUDENT"][data-student-theme="blossom"] {
+  --brand: #be185d;
+  --brand-strong: #9d174d;
+  --brand-soft: #fce7f3;
+}
+[data-shell-role="STUDENT"][data-student-theme="blossom"] .workspace-topbar {
+  background: linear-gradient(90deg, #fcebf1 0%, #fff7fa 55%, #fbeaf0 100%) !important;
+  border-bottom-color: rgba(190, 24, 93, 0.14) !important;
+}
+[data-shell-role="STUDENT"][data-student-theme="blossom"] #desktop-sidebar-nav {
+  background: linear-gradient(180deg, #fcebf1 0%, #fff6f9 60%, #ffffff 100%) !important;
+  border-right-color: rgba(190, 24, 93, 0.13) !important;
+}
+[data-shell-role="STUDENT"][data-student-theme="blossom"] #desktop-sidebar-nav a[aria-current="page"] {
+  background: rgba(255, 255, 255, 0.94) !important;
+  color: #be185d !important;
+  box-shadow: inset 0 0 0 1px rgba(190, 24, 93, 0.22) !important;
+}
+
+/* 3. 青瓷书院（Celadon Jade） */
+[data-shell-role="STUDENT"][data-student-theme="celadon"] {
+  --brand: #0f766e;
+  --brand-strong: #115e59;
+  --brand-soft: #ccfbf1;
+}
+[data-shell-role="STUDENT"][data-student-theme="celadon"] .workspace-topbar {
+  background: linear-gradient(90deg, #e2f3ee 0%, #f0faf7 55%, #e5f5f0 100%) !important;
+  border-bottom-color: rgba(15, 118, 110, 0.16) !important;
+}
+[data-shell-role="STUDENT"][data-student-theme="celadon"] #desktop-sidebar-nav {
+  background: linear-gradient(180deg, #e2f3ee 0%, #f1faf7 60%, #fcfdfc 100%) !important;
+  border-right-color: rgba(15, 118, 110, 0.14) !important;
+}
+[data-shell-role="STUDENT"][data-student-theme="celadon"] #desktop-sidebar-nav a[aria-current="page"] {
+  background: rgba(255, 255, 255, 0.92) !important;
+  color: #0f766e !important;
+  box-shadow: inset 0 0 0 1px rgba(15, 118, 110, 0.22) !important;
+}
+
+/* 4. 暖阳书香（Warm Paper） */
+[data-shell-role="STUDENT"][data-student-theme="warm"] {
+  --brand: #b45309;
+  --brand-strong: #92400e;
+  --brand-soft: #fef3c7;
+}
+[data-shell-role="STUDENT"][data-student-theme="warm"] .workspace-topbar {
+  background: linear-gradient(90deg, #f6ecdc 0%, #fcf7ef 55%, #f5ead8 100%) !important;
+  border-bottom-color: rgba(180, 83, 9, 0.15) !important;
+}
+[data-shell-role="STUDENT"][data-student-theme="warm"] #desktop-sidebar-nav {
+  background: linear-gradient(180deg, #f6ecdc 0%, #fbf6ee 60%, #fffdf9 100%) !important;
+  border-right-color: rgba(180, 83, 9, 0.14) !important;
+}
+[data-shell-role="STUDENT"][data-student-theme="warm"] #desktop-sidebar-nav a[aria-current="page"] {
+  background: rgba(255, 255, 255, 0.94) !important;
+  color: #b45309 !important;
+  box-shadow: inset 0 0 0 1px rgba(180, 83, 9, 0.22) !important;
+}
+
+/* 5. 星云紫境（Nebula Indigo） */
+[data-shell-role="STUDENT"][data-student-theme="nebula"] {
+  --brand: #4f46e5;
+  --brand-strong: #4338ca;
+  --brand-soft: #eef2ff;
+}
+[data-shell-role="STUDENT"][data-student-theme="nebula"] .workspace-topbar {
+  background: linear-gradient(90deg, #eaebff 0%, #f5f5ff 55%, #ecebff 100%) !important;
+  border-bottom-color: rgba(79, 70, 229, 0.15) !important;
+}
+[data-shell-role="STUDENT"][data-student-theme="nebula"] #desktop-sidebar-nav {
+  background: linear-gradient(180deg, #eaebff 0%, #f5f5ff 60%, #ffffff 100%) !important;
+  border-right-color: rgba(79, 70, 229, 0.14) !important;
+}
+[data-shell-role="STUDENT"][data-student-theme="nebula"] #desktop-sidebar-nav a[aria-current="page"] {
+  background: rgba(255, 255, 255, 0.94) !important;
+  color: #4f46e5 !important;
+  box-shadow: inset 0 0 0 1px rgba(79, 70, 229, 0.22) !important;
+}

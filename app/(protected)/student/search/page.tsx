@@ -1,3 +1,6 @@
+import { formatStudentTerm } from "@/services/courses/active-enrollment";
+import { activeClassroom } from "@/services/courses/active-enrollment";
+import { StudentHomeBack } from "@/components/dashboard/student-home-back";
 import { Role } from "@prisma/client";
 import { Search } from "lucide-react";
 
@@ -22,16 +25,15 @@ export default async function StudentSearchPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const student = await requirePageRole(Role.STUDENT);
-  const keyword = (firstValue((await searchParams).q) ?? "")
-    .trim()
-    .slice(0, 100);
+  const raw = await searchParams;
+  const keyword = (firstValue(raw.q) ?? "").trim().slice(0, 100);
   const now = new Date();
-  const membership = { studentId: student.id, status: "ACTIVE" as const };
 
   if (!keyword) {
     return (
       <section className="mx-auto w-full max-w-5xl min-w-0 space-y-4">
         <StudentPageHeader
+          actions={<StudentHomeBack returnTo={raw.returnTo} />}
           title="搜索"
           description="输入课程、作业标题或题目关键词，再按回车。"
         />
@@ -45,8 +47,7 @@ export default async function StudentSearchPage({
   const [rooms, assignments, questions] = await Promise.all([
     prisma.classroom.findMany({
       where: {
-        status: "ACTIVE",
-        memberships: { some: membership },
+        ...activeClassroom(student.id),
         OR: [
           { name: { contains: keyword, mode: "insensitive" } },
           { course: { name: { contains: keyword, mode: "insensitive" } } },
@@ -65,7 +66,7 @@ export default async function StudentSearchPage({
         status: "PUBLISHED",
         deletedAt: null,
         publishedAt: { lte: now },
-        classroom: { status: "ACTIVE", memberships: { some: membership } },
+        classroom: activeClassroom(student.id),
         OR: [
           { title: { contains: keyword, mode: "insensitive" } },
           {
@@ -119,6 +120,7 @@ export default async function StudentSearchPage({
   return (
     <section className="mx-auto w-full max-w-5xl min-w-0 space-y-4">
       <StudentPageHeader
+        actions={<StudentHomeBack returnTo={raw.returnTo} />}
         title="搜索结果"
         description={`关键词「${keyword}」命中 ${total} 条：课程 ${rooms.length} · 作业与考试 ${assignments.length} · 题库 ${questions.length}。`}
       />
@@ -150,7 +152,7 @@ export default async function StudentSearchPage({
                   )}
                   <p className="mt-0.5 text-[11px] text-neutral-500">
                     {room.name}
-                    {course?.term ? ` · ${course.term}` : ""}
+                    {course?.term ? ` · ${formatStudentTerm(course.term)}` : ""}
                   </p>
                 </li>
               );

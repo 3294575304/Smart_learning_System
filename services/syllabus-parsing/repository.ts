@@ -15,7 +15,7 @@ export function findCurrentOwnedSyllabus(
   client: DatabaseClient = prisma,
 ) {
   return client.courseSyllabus.findFirst({
-    where: { courseId, course: { teacherId } },
+    where: { quarantinedAt: null, courseId, course: { teacherId } },
     select: {
       id: true,
       courseId: true,
@@ -54,7 +54,11 @@ export function listOwnedCourseParseDrafts(
   client: DatabaseClient = prisma,
 ) {
   return client.syllabusParseDraft.findMany({
-    where: { courseId, course: { teacherId } },
+    where: {
+      syllabus: { quarantinedAt: null },
+      courseId,
+      course: { teacherId },
+    },
     include: {
       syllabus: {
         select: {

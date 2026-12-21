@@ -84,10 +84,9 @@ export interface CourseAssignmentScoreTrendPoint {
   eligibleStudentCount: number;
 }
 
-const FINAL_SCORE_STATUSES = new Set<CourseSubmissionStatus>([
-  "GRADED",
-  "PUBLISHED",
-]);
+export function isFinalSubmission(status: string) {
+  return status === "GRADED" || status === "PUBLISHED";
+}
 
 const SCORE_BANDS = [
   { key: "0-59", label: "0–59", minimum: 0, maximum: 60 },
@@ -181,7 +180,7 @@ export function calculateCourseAssignmentStatistics(
       completedSubmissionCount += 1;
       if (
         examKeys.has(`${assignment.id}:${studentId}`) ||
-        !FINAL_SCORE_STATUSES.has(submission.status) ||
+        !isFinalSubmission(submission.status) ||
         submission.score === null ||
         submission.maxScore === null ||
         submission.maxScore <= 0
@@ -323,7 +322,7 @@ export function calculateCourseAssignmentScoreTrend(input: {
         if (!eligibleStudents?.has(submission.studentId)) continue;
         if (
           examKeys.has(`${assignment.id}:${submission.studentId}`) ||
-          !FINAL_SCORE_STATUSES.has(submission.status) ||
+          !isFinalSubmission(submission.status) ||
           submission.score === null ||
           submission.maxScore === null ||
           submission.maxScore <= 0

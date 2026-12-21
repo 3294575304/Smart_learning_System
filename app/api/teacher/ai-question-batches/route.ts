@@ -1,6 +1,7 @@
 import { Role } from "@prisma/client";
 
 import { apiError, apiSuccess } from "@/lib/api-response";
+import { enforceTeacherRateLimit } from "@/lib/teacher-rate-limit";
 import { aiQuestionErrorResponse } from "@/services/ai-question-generation/errors";
 import {
   listQuestionGenerationBatches,
@@ -23,6 +24,8 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const teacher = await requireAuthenticatedUser([Role.TEACHER]);
+    const limited = enforceTeacherRateLimit(teacher.id, "ai_question_batch");
+    if (limited) return limited;
     if (!request.headers.get("content-type")?.startsWith("multipart/form-data"))
       return apiError("请使用表单提交出题要求", 400);
     const form = await request.formData();

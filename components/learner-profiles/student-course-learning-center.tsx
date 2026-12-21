@@ -404,29 +404,30 @@ function PathColumn({
             <details className="border-line border-t px-4 open:pb-3">
               <summary className="text-brand-strong cursor-pointer py-3 text-sm font-medium">
                 查看{previewCount ? "其余" : "全部"}{" "}
-                {items.length - previewCount} 个知识点
+                {items.length - previewCount} 个知识点（共 {groups.size} 章）
               </summary>
-              {/* 内层不再单独滚动：滚动交给整块「我的学习路径」的列表区，避免双层滚动条。 */}
               <div
                 role="region"
                 aria-label={`${title}章节列表`}
                 tabIndex={0}
-                className="border-line focus-visible:outline-brand mt-1 min-w-0 rounded-md border px-3 pb-1 focus-visible:outline-2 focus-visible:outline-offset-2"
+                className="border-line focus-visible:outline-brand mt-1 max-h-[340px] min-w-0 space-y-2 overflow-y-auto rounded-lg border bg-slate-50/40 p-2 [scrollbar-gutter:stable] focus-visible:outline-2 focus-visible:outline-offset-2"
               >
-                {[...groups].map(([key, { name, rows }]) => (
-                  <section key={key ?? "__unassigned"}>
-                    <h4 className="bg-muted text-ink sticky top-0 z-[1] flex items-center justify-between gap-2 rounded-b-md px-2 py-2 text-xs font-semibold">
-                      <span className="min-w-0 [overflow-wrap:anywhere]">
-                        {name}
-                      </span>
-                      <span className="text-ink-soft shrink-0 font-normal tabular-nums">
+                {[...groups].map(([key, { name, rows }], groupIndex) => (
+                  <details
+                    className="overflow-hidden rounded-lg border border-slate-200/80 bg-white"
+                    key={key ?? "__unassigned"}
+                    open={groupIndex === 0}
+                  >
+                    <summary className="text-ink flex cursor-pointer items-center justify-between gap-2 bg-slate-50/80 px-3 py-2 text-xs font-semibold transition hover:bg-sky-50/60">
+                      <span className="min-w-0 truncate">{name}</span>
+                      <span className="text-ink-soft shrink-0 rounded-full bg-white px-2 py-0.5 text-[11px] font-medium tabular-nums ring-1 ring-slate-200/70">
                         {rows.length} 个
                       </span>
-                    </h4>
-                    <ul className="divide-y">
+                    </summary>
+                    <ul className="divide-y px-3">
                       {rows.map(({ item, index }) => renderItem(item, index))}
                     </ul>
-                  </section>
+                  </details>
                 ))}
               </div>
             </details>

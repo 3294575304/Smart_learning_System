@@ -33,8 +33,8 @@ export function MultiCourseObjectiveOverview({
             <span className="font-medium">
               {warningCourses.length} 门课程存在未达标 OBJ：最薄弱为「
               {topWarning.courseName}」{topWarning.weakestObjective.code}
-              （客观达成 {topWarning.weakestObjective.directIndex?.toFixed(2)}
-              ，距阈值 {topWarning.weakestObjective.delta?.toFixed(2)}）。
+              （客观达成 {topWarning.weakestObjective.directIndex?.toFixed(4)}
+              ，距阈值 {topWarning.weakestObjective.delta?.toFixed(4)}）。
             </span>
           </div>
           <Link
@@ -146,11 +146,11 @@ export function MultiCourseObjectiveOverview({
                             >
                               {weakest.directIndex === null
                                 ? "暂无证据"
-                                : `客观 ${weakest.directIndex.toFixed(2)}`}
+                                : `客观 ${weakest.directIndex.toFixed(4)}`}
                             </span>
                             {weakest.surveyIndex !== null ? (
                               <span className="text-slate-500">
-                                / 自评 {weakest.surveyIndex.toFixed(2)}
+                                / 自评 {weakest.surveyIndex.toFixed(4)}
                               </span>
                             ) : null}
                             {gap && gap.kind === "overconfident" ? (

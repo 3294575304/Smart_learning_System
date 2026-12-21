@@ -59,8 +59,9 @@ test("学生总评只显示一个课程选择框，每个已加入班级独立�
       q: "",
     }),
   );
-  assert.equal((html.match(/<select/g) ?? []).length, 2);
+  assert.equal((html.match(/<select/g) ?? []).length, 1);
   assert.match(html, /name="classroomId"/);
+  assert.match(html, /name="publication"/);
   assert.doesNotMatch(html, /<select[^>]*name="courseId"/);
   assert.match(html, /Python · 一班 · 秋季/);
   assert.match(html, /Python · 二班 · 秋季/);

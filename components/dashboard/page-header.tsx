@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import React, { type ReactNode } from "react";
 
 interface PageHeaderProps {
   title: string;
@@ -18,9 +18,9 @@ export function PageHeader({
 }: PageHeaderProps) {
   return (
     <header
-      className={`flex min-w-0 flex-col gap-4 sm:flex-row sm:items-end sm:justify-between ${variant === "student" ? "border-b pb-3" : ""}`}
+      className={`flex min-w-0 gap-4 ${variant === "student" ? "flex-wrap items-start justify-between border-b pb-3" : "flex-col sm:flex-row sm:items-end sm:justify-between"}`}
     >
-      <div className="min-w-0">
+      <div className={variant === "student" ? "min-w-0 flex-1" : "min-w-0"}>
         {eyebrow ? (
           <p className="text-brand-strong text-xs font-medium tracking-wide">
             {eyebrow}
@@ -34,7 +34,9 @@ export function PageHeader({
         </p>
       </div>
       {actions ? (
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <div
+          className={`flex min-w-0 flex-wrap items-center gap-2 ${variant === "student" ? "ml-auto justify-end" : ""}`}
+        >
           {actions}
         </div>
       ) : null}

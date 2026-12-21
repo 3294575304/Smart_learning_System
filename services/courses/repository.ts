@@ -279,6 +279,7 @@ export function findTeacherCourseSyllabus(
 ): Promise<CourseSyllabusRecord | null> {
   return client.courseSyllabus.findFirst({
     where: {
+      quarantinedAt: null,
       courseId,
       course: { teacherId },
     },

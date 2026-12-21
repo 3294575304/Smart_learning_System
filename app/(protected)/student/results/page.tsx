@@ -1,3 +1,4 @@
+import { StudentHomeBack } from "@/components/dashboard/student-home-back";
 import { StudentAnalysisReturnLink } from "@/components/dashboard/student-analysis-return-link";
 import { readStudentAnalysisReturn } from "@/services/student-experience/analysis-navigation";
 import { Role } from "@prisma/client";
@@ -75,7 +76,9 @@ export default async function StudentResultsPage({ searchParams }: Props) {
               classroomId={courseReturn.classroom.id}
               tab="tasks"
             />
-          ) : undefined
+          ) : (
+            <StudentHomeBack returnTo={raw.returnTo} />
+          )
         }
       />
       <StudentGradeFilters

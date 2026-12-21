@@ -13,10 +13,12 @@ export function announceFavoriteChange(questionId: string, favorited: boolean) {
 export function FavoriteButton({
   questionId,
   source,
+  compact = false,
   initialFavorited,
 }: {
   questionId?: string;
   source: FavoriteSource;
+  compact?: boolean;
   initialFavorited?: boolean;
 }) {
   const sourceKind = source.kind;
@@ -104,19 +106,23 @@ export function FavoriteButton({
   return (
     <div className="shrink-0 text-right">
       <button
+        aria-label={compact ? (favorited ? "取消收藏" : "收藏") : undefined}
+        title={compact ? (favorited ? "取消收藏" : "收藏") : undefined}
         type="button"
         aria-pressed={favorited}
         disabled={pending || !state}
         onClick={() => void toggle()}
-        className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs disabled:opacity-50 ${favorited ? "border-amber-200 bg-amber-50 text-amber-800" : "bg-white text-slate-600"}`}
+        className={`${compact ? "study-btn icon" : ""} inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs disabled:opacity-50 ${favorited ? "border-amber-200 bg-amber-50 text-amber-800" : "bg-white text-slate-600"}`}
       >
         <Bookmark
           className="size-4"
           fill={favorited ? "currentColor" : "none"}
           aria-hidden="true"
         />
-        {pending ? "处理中…" : favorited ? "已收藏" : "收藏"}
-        {favorited && <Check className="size-3" aria-hidden="true" />}
+        {!compact && (pending ? "处理中…" : favorited ? "已收藏" : "收藏")}
+        {!compact && favorited && (
+          <Check className="size-3" aria-hidden="true" />
+        )}
       </button>
       {error && (
         <p role="alert" className="mt-1 max-w-60 text-xs text-red-700">

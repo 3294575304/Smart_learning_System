@@ -1,10 +1,23 @@
 import type { Prisma } from "@prisma/client";
 import React from "react";
 
+import { AnimatedNumber } from "@/components/ui/animated-number";
 import {
   hasCourseGradeOverride,
   presentCourseGradeComponents,
 } from "@/services/gradebook/presentation";
+
+function renderAnimatedMetric(raw: string, fallbackSuffix = "") {
+  const match = raw.trim().match(/^(-?\d+(?:\.\d+)?)\s*(.*)$/);
+  if (!match) return `${raw}${fallbackSuffix}`;
+  const value = Number(match[1]);
+  if (!Number.isFinite(value)) return `${raw}${fallbackSuffix}`;
+  const decimals = match[1].includes(".")
+    ? Math.min(2, match[1].split(".")[1]?.length ?? 0)
+    : 0;
+  const suffix = match[2] || fallbackSuffix;
+  return <AnimatedNumber decimals={decimals} suffix={suffix} value={value} />;
+}
 
 export function CourseGradeBreakdown({
   components,
@@ -29,14 +42,22 @@ export function CourseGradeBreakdown({
           {items.map((item, index) => (
             <li
               className="min-w-0 rounded-xl border border-sky-100 bg-sky-50/50 p-4"
+              data-chart-motion="true"
               key={index}
+              style={{
+                animation: `slFadeSlide 340ms cubic-bezier(0.22, 1, 0.36, 1) ${index * 55}ms both`,
+              }}
             >
               <p className="text-sm font-medium text-slate-700">{item.name}</p>
               <p className="mt-2 text-xl font-semibold text-sky-700 tabular-nums">
                 <span className="mr-1 text-xs font-normal text-slate-500">
                   占总评
                 </span>
-                {item.status === "EXEMPT" ? "0%" : item.actualWeight}
+                {item.status === "EXEMPT" ? (
+                  <AnimatedNumber suffix="%" value={0} />
+                ) : (
+                  renderAnimatedMetric(item.actualWeight)
+                )}
               </p>
               {item.adjustedWeight || item.status === "EXEMPT" ? (
                 <p className="mt-1 text-xs text-slate-500">
@@ -48,7 +69,7 @@ export function CourseGradeBreakdown({
                   <dt className="text-slate-500">当前成绩</dt>
                   <dd className="font-medium text-slate-700 tabular-nums">
                     {item.score !== null
-                      ? `${item.score} 分`
+                      ? renderAnimatedMetric(String(item.score), " 分")
                       : item.status === "EXEMPT"
                         ? "免修 / 不参与"
                         : "成绩未齐"}
@@ -58,7 +79,7 @@ export function CourseGradeBreakdown({
                   <dt className="text-slate-500">折合总评</dt>
                   <dd className="font-medium text-slate-700 tabular-nums">
                     {item.contribution !== null
-                      ? `${item.contribution} 分`
+                      ? renderAnimatedMetric(String(item.contribution), " 分")
                       : "—"}
                   </dd>
                 </div>

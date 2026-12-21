@@ -1,9 +1,12 @@
 "use client";
+import {formatStudentTerm} from "@/services/courses/active-enrollment";
+
 
 import type { Prisma } from "@prisma/client";
 import React, { useState } from "react";
 import { EditorDialog } from "@/components/assignments/editor-dialog";
 import { CourseGradeBreakdown } from "@/components/grades/course-grade-breakdown";
+import { AnimatedNumber } from "@/components/ui/animated-number";
 import { studentEnrollmentStatus } from "@/services/courses/student-enrollment";
 
 interface Props {
@@ -43,6 +46,12 @@ export function StudentCourseEvaluationCard({
     classroom.status,
   );
   const numeric = grade?.status === "SCORED" && grade.score !== null;
+  const numericValue =
+    numeric && grade?.score !== null ? Number(grade.score) : null;
+  const numericDecimals =
+    numeric && grade?.score?.includes(".")
+      ? Math.min(2, grade.score.split(".")[1]?.length ?? 2)
+      : 0;
   const score = grade
     ? grade.status === "SCORED"
       ? (grade.score ?? "尚未录入")
@@ -51,7 +60,13 @@ export function StudentCourseEvaluationCard({
   const button =
     "inline-flex min-h-11 items-center justify-center rounded-lg px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700";
   return (
-    <article className="flex min-w-0 flex-col rounded-xl border border-sky-100 bg-white p-5 shadow-sm">
+    <article
+      className="flex min-w-0 flex-col rounded-xl border border-sky-100 bg-white p-5 shadow-sm"
+      data-chart-motion="true"
+      style={{
+        animation: "slFadeSlide 360ms cubic-bezier(0.22, 1, 0.36, 1) both",
+      }}
+    >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-base font-semibold [overflow-wrap:anywhere] text-slate-950">
@@ -68,7 +83,7 @@ export function StudentCourseEvaluationCard({
         </span>
       </div>
       <p className="mt-2 text-xs [overflow-wrap:anywhere] text-slate-500">
-        {course.term} · {label}
+        {formatStudentTerm(course.term)} · {label}
       </p>
       <div className="my-4 flex items-end justify-between gap-3 border-y border-slate-100 py-4">
         <div>
@@ -76,7 +91,11 @@ export function StudentCourseEvaluationCard({
           <p
             className={`${numeric ? "text-3xl" : "text-xl"} mt-1 font-semibold text-slate-950 tabular-nums`}
           >
-            {score}
+            {numeric && numericValue !== null && Number.isFinite(numericValue) ? (
+              <AnimatedNumber decimals={numericDecimals} value={numericValue} />
+            ) : (
+              score
+            )}
             {numeric && (
               <span className="ml-1 text-sm font-normal text-slate-400">
                 分

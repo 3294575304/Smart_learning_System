@@ -1,6 +1,7 @@
 import { Role } from "@prisma/client";
 import { apiError, apiSuccess } from "@/lib/api-response";
 import { recommendationApiError } from "@/lib/recommendation-api";
+import { enforceTeacherRateLimit } from "@/lib/teacher-rate-limit";
 import { requireAuthenticatedUser } from "@/services/auth/authorization";
 import { resolveTeacherAssistant } from "@/services/course-analytics/teacher-assistant";
 import { teacherAssistantRequestSchema } from "@/services/course-analytics/teacher-assistant-schemas";
@@ -8,6 +9,8 @@ import { teacherAssistantRequestSchema } from "@/services/course-analytics/teach
 export async function POST(request: Request) {
   try {
     const teacher = await requireAuthenticatedUser([Role.TEACHER]);
+    const limited = enforceTeacherRateLimit(teacher.id, "ai_assistant");
+    if (limited) return limited;
     const input = teacherAssistantRequestSchema.safeParse(
       await request.json().catch(() => null),
     );

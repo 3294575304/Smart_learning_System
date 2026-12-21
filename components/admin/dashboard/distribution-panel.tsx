@@ -4,6 +4,7 @@ import {
   SectionError,
   SectionLoading,
 } from "@/components/admin/dashboard/section-state";
+import { AnimatedNumber } from "@/components/ui/animated-number";
 import type {
   DashboardDistributions,
   DistributionItem,
@@ -72,6 +73,10 @@ function DistributionChart<T extends string | number>({
         <>
           <svg
             className="mx-auto my-4 size-36"
+            data-chart-motion="true"
+            style={{
+              animation: "slFadeSlide 420ms cubic-bezier(0.22, 1, 0.36, 1) both",
+            }}
             viewBox="0 0 144 144"
             role="img"
             aria-label={`${title}，合计 ${total}${unit}。${items.map((item) => `${labels[String(item.key)] ?? String(item.key)} ${item.count}${unit}，占 ${Math.round((item.count / total) * 10_000) / 100}%`).join("；")}`}
@@ -120,29 +125,44 @@ function DistributionChart<T extends string | number>({
               合计 · {unit}
             </text>
           </svg>
-          <ul className="space-y-1">
-            {items.map((item) => {
+          <ul className="space-y-2">
+            {items.map((item, itemIndex) => {
               const label = labels[String(item.key)] ?? String(item.key);
               const ratio = Math.round((item.count / total) * 10_000) / 100;
+              const barColor = colors[String(item.key)] ?? "#64748b";
               return (
                 <li
-                  className="flex items-center gap-2 rounded-lg px-1 py-2 text-xs"
+                  className="rounded-lg px-1 py-1 text-xs"
                   key={String(item.key)}
                 >
-                  <span
-                    aria-hidden="true"
-                    className="size-2 shrink-0 rounded-full"
-                    style={{
-                      backgroundColor: colors[String(item.key)] ?? "#64748b",
-                    }}
-                  />
-                  <span className="min-w-0 flex-1 text-slate-600">{label}</span>
-                  <strong className="font-semibold text-slate-900 tabular-nums">
-                    {item.count.toLocaleString("zh-CN")}
-                  </strong>
-                  <span className="w-16 text-right text-slate-500 tabular-nums">
-                    {ratio}%
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span
+                      aria-hidden="true"
+                      className="size-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: barColor }}
+                    />
+                    <span className="min-w-0 flex-1 text-slate-600">
+                      {label}
+                    </span>
+                    <strong className="font-semibold text-slate-900 tabular-nums">
+                      <AnimatedNumber value={item.count} />
+                    </strong>
+                    <span className="w-16 text-right text-slate-500 tabular-nums">
+                      {ratio}%
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-200/75">
+                    <div
+                      className="h-full rounded-full"
+                      data-chart-motion="true"
+                      style={{
+                        width: `${Math.max(item.count > 0 ? 3 : 0, Math.min(100, ratio))}%`,
+                        backgroundColor: barColor,
+                        transformOrigin: "left",
+                        animation: `chartGrowX 540ms cubic-bezier(0.22, 1, 0.36, 1) ${itemIndex * 70}ms both`,
+                      }}
+                    />
+                  </div>
                 </li>
               );
             })}

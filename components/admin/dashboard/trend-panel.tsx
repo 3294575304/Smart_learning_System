@@ -1,5 +1,6 @@
 "use client";
 
+import { AnimatedNumber } from "@/components/ui/animated-number";
 import { RefreshFeedback } from "@/components/ui/refresh-feedback";
 
 import { useId, useState } from "react";
@@ -83,9 +84,9 @@ function TrendChart({
             />
             {item.label}
             <strong className="ml-1 font-semibold text-slate-900 tabular-nums">
-              {points
-                .reduce((sum, point) => sum + point[item.key], 0)
-                .toLocaleString("zh-CN")}
+              <AnimatedNumber
+                value={points.reduce((sum, point) => sum + point[item.key], 0)}
+              />
             </strong>
           </span>
         ))}
@@ -163,6 +164,7 @@ function TrendChart({
                   point[item.key] > 0 ? (
                     <rect
                       key={item.key}
+                      data-chart-motion="true"
                       x={
                         x(index) -
                         groupWidth / 2 +
@@ -174,6 +176,11 @@ function TrendChart({
                       rx={Math.min(3, barWidth / 3)}
                       fill={item.color}
                       opacity={0.9}
+                      style={{
+                        transformBox: "fill-box",
+                        transformOrigin: "bottom",
+                        animation: `chartGrowY 520ms cubic-bezier(0.22, 1, 0.36, 1) ${Math.min(index * 16 + seriesIndex * 35, 320)}ms both`,
+                      }}
                     >
                       <title>{`${point.date} · ${item.label}：${point[item.key]}`}</title>
                     </rect>
@@ -312,11 +319,11 @@ export function TrendPanel({
             key={`publishing-${data.range}`}
             points={data.points}
             series={[
-              { key: "users", label: "新增用户", color: "#4f7fbd" },
+              { key: "users", label: "新增用户", color: "#0284c7" },
               {
                 key: "assignments",
                 label: "发布作业",
-                color: "#bd8545",
+                color: "#d97706",
               },
             ]}
             title="用户与作业发布"
@@ -328,9 +335,9 @@ export function TrendPanel({
               {
                 key: "submissions",
                 label: "作业提交",
-                color: "#358f83",
+                color: "#0d9488",
               },
-              { key: "answers", label: "答题记录", color: "#9672b1" },
+              { key: "answers", label: "答题记录", color: "#6366f1" },
             ]}
             title="提交与答题"
           />

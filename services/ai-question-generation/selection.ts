@@ -1,5 +1,32 @@
 export const maxGenerationObjectives = 20;
 export const maxGenerationConcepts = 200;
+export function resolveGenerationSelection(
+  input: string | undefined,
+  available: ReadonlySet<string>,
+) {
+  const requested = [
+    ...new Set(
+      (input ?? "")
+        .split(",")
+        .map((id) => id.trim())
+        .filter(Boolean),
+    ),
+  ];
+  const valid = requested.filter((id) => available.has(id));
+  if (valid.length > maxGenerationConcepts)
+    return {
+      ids: [],
+      error:
+        "每次最多选择 " + maxGenerationConcepts + " 个知识点，请返回分批选择。",
+    };
+  return {
+    ids: valid,
+    error:
+      requested.length !== valid.length
+        ? "部分知识点已失效，请返回刷新后重新选择。"
+        : null,
+  };
+}
 export const genericGenerationObjectives = [
   { code: "KNOWLEDGE", title: "知识" },
   { code: "ABILITY", title: "能力" },

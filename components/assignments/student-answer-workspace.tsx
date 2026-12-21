@@ -18,11 +18,11 @@ import { AnswerSheetPanel } from "./answer-sheet-panel";
 import { EditorDialog } from "./editor-dialog";
 
 const answerButton =
-  "focus-visible:outline-brand inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50";
-export const answerSecondaryButton = `${answerButton} border border-line bg-card text-brand-strong hover:bg-sky-50`;
-export const answerPrimaryButton = `${answerButton} bg-brand text-white hover:bg-brand-strong`;
+  "focus-visible:outline-brand inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50";
+export const answerSecondaryButton = `${answerButton} border border-slate-200 bg-white text-slate-700 shadow-xs hover:border-sky-300 hover:bg-sky-50/60 hover:text-sky-700`;
+export const answerPrimaryButton = `${answerButton} bg-brand text-white shadow-[0_6px_16px_-6px_rgba(2,132,199,0.48)] hover:bg-brand-strong`;
 export const answerQuestionCard =
-  "border-line bg-card min-w-0 scroll-mt-[calc(var(--dashboard-header-height,4rem)+1rem)] rounded-xl border p-4 shadow-[var(--shadow-card)] sm:p-6";
+  "border-slate-900/[0.08] bg-card min-w-0 scroll-mt-[calc(var(--dashboard-header-height,4rem)+1rem)] rounded-2xl border p-5 shadow-[0_1px_2px_rgba(15,23,42,0.035),0_10px_26px_-16px_rgba(15,23,42,0.12)] sm:p-6";
 
 type Navigator = Omit<
   ComponentProps<typeof AnswerSheetPanel>,
@@ -57,7 +57,7 @@ export function StudentAnswerWorkspace({
 
   return (
     <div className="min-w-0 space-y-4">
-      <header className="border-line bg-card flex min-w-0 flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border px-4 py-3 sm:px-5">
+      <header className="border-slate-900/[0.08] bg-card flex min-w-0 flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl border px-4 py-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.035),0_10px_26px_-16px_rgba(15,23,42,0.12)] sm:px-5">
         {header.leading}
         <div className="min-w-0 flex-1 basis-40">
           <h1 className="text-ink text-lg leading-7 font-semibold [overflow-wrap:anywhere]">
@@ -80,8 +80,11 @@ export function StudentAnswerWorkspace({
               disabled={busy}
               onClick={() => setOpen(true)}
             >
-              <Icon aria-hidden="true" className="size-4" />
-              展开答题卡
+              <Icon aria-hidden="true" className="size-4 text-sky-600" />
+              答题卡
+              <span className="rounded-full bg-sky-50 px-1.5 py-0.5 text-[11px] font-bold text-sky-700 tabular-nums">
+                {navigator.answeredCount ?? 0}/{navigator.questions.length}
+              </span>
             </button>
           )}
         </div>
@@ -154,7 +157,7 @@ export function StudentAnswerFooter({
 }) {
   if (total < 2 && !actions && !note) return null;
   return (
-    <footer className="border-line bg-card rounded-xl border p-3 shadow-[var(--shadow-card)]">
+    <footer className="border-slate-900/[0.08] bg-card rounded-2xl border px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.035),0_10px_26px_-16px_rgba(15,23,42,0.12)]">
       <div className="flex flex-wrap items-center justify-between gap-2">
         {total > 1 && (
           <div className="flex flex-wrap gap-2">

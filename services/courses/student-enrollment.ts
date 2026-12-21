@@ -1,3 +1,4 @@
+import { formatStudentTerm } from "@/services/courses/active-enrollment";
 import { CLASSROOM_STATUS_LABELS } from "@/services/classrooms/presentation";
 
 export interface StudentEnrollmentContext {
@@ -11,13 +12,14 @@ export interface StudentEnrollmentContext {
   classroom: { id: string; name: string; status?: string };
 }
 export function studentEnrollmentLabel(item: StudentEnrollmentContext) {
-  return `${item.course.name} · ${item.classroom.name} · ${item.course.term}`;
+  return `${item.course.name} · ${item.classroom.name} · ${formatStudentTerm(item.course.term)}`;
 }
 
 export function studentEnrollmentStatus(
   courseStatus?: string,
   classroomStatus?: string,
 ) {
+  if (courseStatus === "DRAFT") return { label: "未开放", readOnly: true };
   if (courseStatus === "ARCHIVED" || classroomStatus === "ARCHIVED")
     return { label: "已归档", readOnly: true };
   if (classroomStatus === "COMPLETED" || classroomStatus === "CLOSED")

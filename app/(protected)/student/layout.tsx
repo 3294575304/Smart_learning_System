@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { StudyAssistantLauncher } from "@/components/student-assistant/study-assistant-launcher";
 import { isStudyAssistantPilotStudent } from "@/services/student-assistant/pilot";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
+import { RouteTransition } from "@/components/dashboard/route-transition";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import { getPublicSystemConfig } from "@/services/system-config/service";
 import {
@@ -24,11 +25,6 @@ export default async function StudentLayout({
   ]);
   return (
     <DashboardShell
-      headerAction={
-        isStudyAssistantPilotStudent(user.id) ? (
-          <StudyAssistantLauncher />
-        ) : undefined
-      }
       navBadges={{
         "/student/tasks": overview.counts.assignment,
       }}
@@ -37,7 +33,13 @@ export default async function StudentLayout({
       title="学生工作台"
       user={user}
     >
-      {children}
+      <RouteTransition>{children}</RouteTransition>
+      {isStudyAssistantPilotStudent(user.id) ? (
+        <StudyAssistantLauncher
+          studentId={user.id}
+          studentName={user.displayName ?? "同学"}
+        />
+      ) : null}
     </DashboardShell>
   );
 }
