@@ -1,7 +1,6 @@
 import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 
@@ -264,7 +263,11 @@ export async function buildQualityReportDocx(
       },
     });
   }
-  const temp = await fs.mkdtemp(path.join(os.tmpdir(), "quality-report-"));
+  const tempRoot = path.resolve(process.cwd(), ".data", "tmp");
+  await fs.mkdir(tempRoot, { recursive: true });
+  // Keep the path rooted for Next.js file tracing, even when the suffix is dynamic.
+  const temp = path.join(tempRoot, `quality-report-${randomUUID()}`);
+  await fs.mkdir(temp, { mode: 0o700 });
   const payloadPath = path.join(temp, "payload.json");
   const outputPath = path.join(temp, "report.docx");
   const templatePath = path.join(

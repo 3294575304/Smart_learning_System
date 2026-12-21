@@ -68,6 +68,7 @@ if (-not (Test-Path -LiteralPath $RepoRoot -PathType Container)) {
 
 $nodeExecutable = (Get-Command node.exe -ErrorAction Stop).Source
 $npmExecutable = (Get-Command npm.cmd -ErrorAction Stop).Source
+$machineName = [System.Environment]::MachineName
 $sshExecutable = ""
 if (-not $SkipSandbox) {
   foreach ($path in @($SshKeyPath, $KnownHostsPath)) {
@@ -270,11 +271,11 @@ $config = [ordered]@{
     NEXT_DIST_DIR = $nextRuntimeDirectory
     BACKGROUND_JOB_WORKER_SECRET = $workerSecret
     APPLICATION_INTERNAL_URL = "http://127.0.0.1:$appPort"
-    PROGRAMMING_JUDGE_WORKER_ID = "windows-local-$($env:COMPUTERNAME.ToLowerInvariant())"
+    PROGRAMMING_JUDGE_WORKER_ID = "windows-local-$($machineName.ToLowerInvariant())"
     PROGRAMMING_JUDGE_POLL_INTERVAL_MS = "1000"
     PROGRAMMING_JUDGE_LEASE_DURATION_MS = "30000"
     PROGRAMMING_JUDGE_RECOVERY_INTERVAL_MS = "30000"
-    BACKGROUND_LONG_TASK_WORKER_ID = "windows-local-long-task-$($env:COMPUTERNAME.ToLowerInvariant())"
+    BACKGROUND_LONG_TASK_WORKER_ID = "windows-local-long-task-$($machineName.ToLowerInvariant())"
     BACKGROUND_LONG_TASK_WORKER_POLL_INTERVAL_MS = "2000"
     BACKGROUND_LONG_TASK_WORKER_LEASE_DURATION_MS = "120000"
     BACKGROUND_LONG_TASK_WORKER_RECOVERY_INTERVAL_MS = "30000"
@@ -297,7 +298,7 @@ $currentUser = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
 if ($LASTEXITCODE -ne 0) {
   throw "Unable to restrict the local deployment directory ACL"
 }
-$workspaceToolUser = "$env:COMPUTERNAME\codexsandboxoffline"
+$workspaceToolUser = "$machineName\codexsandboxoffline"
 if (Get-LocalUser -Name "codexsandboxoffline" -ErrorAction SilentlyContinue) {
   & icacls.exe $runtimeRoot /grant:r "${workspaceToolUser}:(OI)(CI)(RX)" | Out-Null
   if ($LASTEXITCODE -ne 0) {

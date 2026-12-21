@@ -29,7 +29,7 @@ export default async function RegisterPage() {
     <SpaceAuthLayout
       platformName={config.platformName}
       title="创建学生账号"
-      description="选择学校，使用名单中的学号与姓名认领账号，开启你的学习旅程。"
+      description="选择学校，填写本人学号和姓名即可注册，无需提前录入名单。"
       entryLabel="学生账号注册"
       announcement={config.platformAnnouncement}
       welcomeLabel="START YOUR JOURNEY"

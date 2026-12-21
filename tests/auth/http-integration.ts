@@ -220,8 +220,16 @@ async function main(): Promise<void> {
         `claim-${claimToken.toLowerCase()}-missing@example.test`,
       ),
     );
-    assert.equal(missingClaim.status, 400);
-    assert.equal((await missingClaim.json()).error, "学号或姓名信息不正确");
+    assert.equal(missingClaim.status, 201);
+    const {
+      data: { userId },
+    } = await missingClaim.json();
+    createdUserIds.push(userId);
+    createdIdentityNos.push(`MISSING${claimToken}`);
+    assert.equal(
+      await prisma.classMembership.count({ where: { studentId: userId } }),
+      0,
+    );
 
     const mismatchNo = await createClaimIdentity("B");
     const mismatchClaim = await register(

@@ -203,13 +203,13 @@ export async function claimStudentAccount(
         false,
       );
       if (!selectedSchool) {
-        throw new StudentClaimError("请选择已录入本人名单的学校", 400, {
-          schoolId: ["请选择已录入本人名单的学校"],
+        throw new StudentClaimError("请选择有效学校", 400, {
+          schoolId: ["请选择有效学校"],
         });
       }
 
       await transaction.$queryRaw`SELECT "id" FROM "StudentIdentity" WHERE "studentNo" = ${input.studentNo} FOR UPDATE`;
-      const identity = await transaction.studentIdentity.findUnique({
+      const existing = await transaction.studentIdentity.findUnique({
         where: { studentNo: input.studentNo },
         include: {
           assignments: {
@@ -228,8 +228,17 @@ export async function claimStudentAccount(
         },
       });
 
+      // 新学号只创建本人身份，不推断班级。并发冲突由唯一约束回滚。
+      const identity = existing ?? {
+        ...(await transaction.studentIdentity.create({
+          data: {
+            studentNo: input.studentNo,
+            name: normalizeStudentName(input.displayName),
+          },
+        })),
+        assignments: [],
+      };
       if (
-        !identity ||
         identity.status === StudentIdentityStatus.DISABLED ||
         normalizeStudentName(identity.name) !==
           normalizeStudentName(input.displayName)
@@ -258,8 +267,15 @@ export async function claimStudentAccount(
           email: ["该邮箱已被注册"],
         });
       }
-      const usernameOwner = await transaction.user.findUnique({
-        where: { username: input.studentNo },
+      const usernameOwner = await transaction.user.findFirst({
+        where: {
+          OR: [
+            { username: input.studentNo },
+            { profile: { studentNo: input.studentNo } },
+            { profile: { teacherNo: input.studentNo } },
+            { email: input.studentNo.toLowerCase() },
+          ],
+        },
         select: { id: true },
       });
       if (usernameOwner) {
@@ -286,22 +302,7 @@ export async function claimStudentAccount(
           schoolId: ["所选学校与学生名册不一致"],
         });
       }
-      const fallbackAdmin = assignedSchoolIds.length
-        ? null
-        : await transaction.user.findFirst({
-            where: {
-              role: Role.ADMIN,
-              status: UserStatus.ACTIVE,
-              schoolId: selectedSchool.id,
-            },
-            orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-            select: { schoolId: true },
-          });
-      const schoolId = assignedSchoolIds[0] ?? fallbackAdmin?.schoolId;
-      if (!schoolId) {
-        throw new StudentClaimError("暂时无法确定所属学校，请联系管理员", 409);
-      }
-
+      const schoolId = selectedSchool.id;
       const user = await transaction.user.create({
         data: {
           email: input.email,
@@ -368,6 +369,21 @@ export async function claimStudentAccount(
         });
       }
 
+      await writeUserAuditLog(transaction, {
+        actorId: user.id,
+        targetId: user.id,
+        action: AuditAction.USER_CREATED,
+        summary: existing ? "学生认领名单并注册" : "学生自主注册",
+        beforeData: null,
+        afterData: {
+          schoolId,
+          displayName: identity.name,
+          email: input.email,
+          role: Role.STUDENT,
+          status: UserStatus.ACTIVE,
+        },
+        context: { ipAddress: null, userAgent: null },
+      });
       await dependencies.beforeCommit?.(transaction);
       return user;
     });

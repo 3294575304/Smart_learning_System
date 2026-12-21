@@ -9,6 +9,10 @@ const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR?.trim() || ".next",
   // Windows static generation can fail when Next.js starts one worker per CPU.
   experimental: { cpus: 2 },
+  // Runtime uploads, backups and temporary reports are private and never part of a build.
+  outputFileTracingExcludes: {
+    "*": ["**/.data/**"],
+  },
   outputFileTracingIncludes: {
     "/super-admin/development-logs": ["./CHANGELOG.md"],
     "/api/teacher/courses/*/syllabus/system-template": [

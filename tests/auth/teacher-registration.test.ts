@@ -159,7 +159,7 @@ test("名录学校首次并发注册只建校一次，重复账号回滚新校",
           confirmPassword: "ClaimPass123",
         }),
       ),
-      /已录入本人名单/,
+      /有效学校/,
     );
     const created = await Promise.all(
       usernames.map((username) =>
@@ -207,5 +207,42 @@ test("名录学校首次并发注册只建校一次，重复账号回滚新校",
     await prisma.school.deleteMany({
       where: { name: { in: [first.name, second.name] } },
     });
+  }
+});
+
+test("无名单学生可直接注册登录，重复学号不能再次注册", async () => {
+  const school = await prisma.school.findFirstOrThrow();
+  const input = registerSchema.parse({
+    schoolId: school.id,
+    studentNo: "00" + randomBytes(6).toString("hex"),
+    displayName: "自主学生",
+    email: randomBytes(8).toString("hex") + "@example.test",
+    password: "ClaimPass123",
+    confirmPassword: "ClaimPass123",
+  });
+  const user = await claimStudentAccount(input);
+  try {
+    assert.equal(user.role, Role.STUDENT);
+    const login = await authenticateLogin({
+      identifier: input.studentNo,
+      password: input.password,
+    });
+    assert.equal(login.status, "authenticated");
+    if (login.status === "authenticated") {
+      assert.equal(login.school.id, school.id);
+      assert.equal(login.user.id, user.id);
+    }
+    assert.equal(
+      await prisma.classMembership.count({ where: { studentId: user.id } }),
+      0,
+    );
+    await assert.rejects(
+      claimStudentAccount({ ...input, email: "other@example.test" }),
+      /已绑定/,
+    );
+  } finally {
+    await prisma.auditLog.deleteMany({ where: { targetId: user.id } });
+    await prisma.studentIdentity.deleteMany({ where: { userId: user.id } });
+    await prisma.user.delete({ where: { id: user.id } });
   }
 });

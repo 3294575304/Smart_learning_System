@@ -22,13 +22,6 @@
       "@/*": ["./*"]
     }
   },
-  "include": [
-    "**/*.ts",
-    "**/*.tsx",
-    ".data/next-development/types/**/*.ts",
-    ".next/types/**/*.ts",
-    "next-env.d.ts",
-    ".data/next-production/types/**/*.ts"
-  ],
+  "include": ["**/*.ts", "**/*.tsx", "next-env.d.ts"],
   "exclude": ["node_modules", "tmp", "scripts/preview-ui.ts"]
 }

@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -28,7 +29,8 @@ export async function probeReportTemplateFigures(
 ): Promise<ReportFigureProbe[]> {
   const root = path.resolve(process.cwd(), ".data", "tmp");
   await fs.mkdir(root, { recursive: true });
-  const temp = await fs.mkdtemp(path.join(root, "report-figures-"));
+  const temp = path.join(root, `report-figures-${randomUUID()}`);
+  await fs.mkdir(temp, { mode: 0o700 });
   try {
     const input = path.join(temp, "template.docx");
     const output = path.join(temp, "figures.json");
@@ -77,7 +79,8 @@ export async function runTemplateTool(
 ): Promise<Buffer> {
   const root = path.resolve(process.cwd(), ".data", "tmp");
   await fs.mkdir(root, { recursive: true });
-  const temp = await fs.mkdtemp(path.join(root, "report-template-"));
+  const temp = path.join(root, `report-template-${randomUUID()}`);
+  await fs.mkdir(temp, { mode: 0o700 });
   try {
     const input = path.join(temp, "template.docx"),
       output = path.join(temp, payload ? "report.docx" : "manifest.json"),
