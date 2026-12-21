@@ -13,7 +13,7 @@ export const sandboxLimitsSchema = z
 export const sandboxExecutionRequestSchema = z
   .object({
     requestId: z.string().uuid(),
-    language: z.literal("PYTHON"),
+    language: z.enum(["PYTHON", "C", "CPP"]),
     sourceCode: z.string().min(1).max(200_000),
     stdin: z.string().max(65_536).default(""),
     networkAccess: z.literal(false),

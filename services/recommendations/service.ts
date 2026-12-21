@@ -1,3 +1,4 @@
+import { judgeLanguage } from "@/services/programming-questions/constants";
 import "server-only";
 import {
   readPracticeManagement,
@@ -223,6 +224,9 @@ function detailFromRecord(
     startedAt: record.startedAt?.toISOString() ?? null,
     completedAt: record.completedAt?.toISOString() ?? null,
     practiceResult: practiceResultFromRecord(record),
+    language: judgeLanguage(
+      record.question.programmingConfigRevisions[0]?.executorRuleVersion ?? "",
+    ),
     starterCode:
       record.question.type === "PYTHON_PROGRAMMING"
         ? (record.question.programmingConfigRevisions[0]?.starterCode ?? "")

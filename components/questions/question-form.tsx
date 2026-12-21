@@ -407,7 +407,7 @@ export function QuestionForm({
                         </span>
                         <span className="mt-0.5 block text-[11px] text-slate-500">
                           {value === "PYTHON_PROGRAMMING"
-                            ? "Python 沙箱用例判题"
+                            ? "Python / C / C++ 沙箱判题"
                             : value === "SHORT_ANSWER"
                               ? "参考要点 · 人工批改"
                               : "标准答案 · 自动判分"}

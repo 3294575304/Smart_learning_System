@@ -56,30 +56,34 @@ export default async function QuestionsPage({
     }
   }
   const showQuestionList =
-    rawParams.view === "manage" ||
-    archivedNotice ||
-    Object.keys(params).some(
-      (key) =>
-        key !== "from" &&
-        key !== "fromCourseId" &&
-        key !== "fromClassroomId" &&
-        key !== "fromKeyword" &&
-        key !== "fromStatus" &&
-        key !== "fromTerm" &&
-        key !== "view" &&
-        key !== "archived",
-    );
-  const questions = await listTeacherQuestions(
-    teacher.id,
-    query,
-    !showQuestionList,
-  );
+    rawParams.view === "workbench"
+      ? false
+      : rawParams.view === "manage" ||
+        archivedNotice ||
+        Object.keys(params).some(
+          (key) =>
+            key !== "from" &&
+            key !== "fromCourseId" &&
+            key !== "fromClassroomId" &&
+            key !== "fromKeyword" &&
+            key !== "fromStatus" &&
+            key !== "fromTerm" &&
+            key !== "view" &&
+            key !== "archived",
+        );
+  const [questions, courseOptions, categories] = await Promise.all([
+    listTeacherQuestions(teacher.id, query, !showQuestionList),
+    listTeacherQuestionCourseOptions(teacher.id, query.courseId),
+    showQuestionList && query.categoryId
+      ? listTeacherQuestionCategoryOptions(teacher.id)
+      : Promise.resolve([]),
+  ]);
   if (!showQuestionList) {
     return (
       <section className="w-full min-w-0 space-y-5">
         <PageHeader
           title="题库管理"
-          description="查看题库规模和题型分布，进入题目列表创建、查找与编辑题目。"
+          description="按课程查看题库规模、题型分布与课程目标覆盖，点击卡片直接进入对应题目列表。"
           actions={
             returnOrigin ? (
               <TeacherBackLink href={returnOrigin.href}>
@@ -89,18 +93,18 @@ export default async function QuestionsPage({
           }
         />
         <QuestionBankWorkbench
+          courses={courseOptions.map((c) => ({
+            id: c.id,
+            name: c.name,
+            term: c.term,
+          }))}
           result={questions}
           returnOriginParams={returnOriginParams}
+          selectedCourseId={query.courseId ?? ""}
         />
       </section>
     );
   }
-  const [courseOptions, categories] = await Promise.all([
-    listTeacherQuestionCourseOptions(teacher.id, query.courseId),
-    query.categoryId
-      ? listTeacherQuestionCategoryOptions(teacher.id)
-      : Promise.resolve([]),
-  ]);
   const selectedCategoryOption = query.categoryId
     ? (categories.find((category) => category.id === query.categoryId) ?? null)
     : null;

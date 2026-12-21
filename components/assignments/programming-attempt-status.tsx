@@ -27,7 +27,7 @@ export function ProgrammingAttemptStatus({
   onComplete,
   displayMaxScore,
   showAttemptReference = true,
-  title = "Python 正式判题",
+  title = "编程题正式判题",
 }: {
   assignmentQuestionId: string;
   attemptId: string;

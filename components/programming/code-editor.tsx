@@ -6,6 +6,7 @@ import {
   historyKeymap,
   indentWithTab,
 } from "@codemirror/commands";
+import { cpp } from "@codemirror/lang-cpp";
 import { python } from "@codemirror/lang-python";
 import {
   bracketMatching,
@@ -183,11 +184,12 @@ const FILL_EDITOR_THEME = EditorView.theme({
 });
 
 export function PythonCodeEditor({
+  language = "PYTHON",
   value,
   onChange,
   disabled = false,
   toolbar,
-  label = "Python 代码",
+  label = "程序代码",
   onRun,
   progress,
   variant = "dark",
@@ -199,6 +201,7 @@ export function PythonCodeEditor({
   onChange: (value: string) => void;
   disabled?: boolean;
   toolbar?: ReactNode;
+  language?: string;
   label?: string;
   /** Ctrl/Cmd + Enter 触发，写代码时比挪鼠标点按钮快得多。 */
   onRun?: () => void;
@@ -255,7 +258,7 @@ export function PythonCodeEditor({
               : TOKEN_COLORS,
           ),
           EditorState.tabSize.of(4),
-          python(),
+          language === "PYTHON" ? python() : cpp(),
           config.editable.of([
             EditorState.readOnly.of(initial.current.disabled),
             EditorView.editable.of(!initial.current.disabled),
@@ -285,7 +288,7 @@ export function PythonCodeEditor({
       editor.destroy();
       view.current = null;
     };
-  }, []);
+  }, [language]);
 
   useEffect(() => {
     const editor = view.current;
@@ -325,7 +328,13 @@ export function PythonCodeEditor({
         <div className="flex min-h-11 flex-wrap items-center justify-between gap-2 bg-[#272727] px-3">
           <div className="flex items-center gap-2 font-mono text-xs text-slate-300">
             <FileCode2 aria-hidden="true" className="size-4 text-[#8ec7aa]" />
-            <span>Python 3</span>
+            <span>
+              {language === "C"
+                ? "C17"
+                : language === "CPP"
+                  ? "C++17"
+                  : "Python 3"}
+            </span>
           </div>
           {toolbar ? (
             <div className="flex flex-wrap items-center gap-2 py-1">
@@ -354,7 +363,11 @@ export function PythonCodeEditor({
         >
           <span className="flex items-center gap-1.5">
             <FileCode2 aria-hidden="true" className="size-3" />
-            Python 3
+            {language === "C"
+              ? "C17"
+              : language === "CPP"
+                ? "C++17"
+                : "Python 3"}
           </span>
           <span className="flex items-center gap-3 text-slate-300">
             <span>UTF-8</span>

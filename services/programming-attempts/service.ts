@@ -1,3 +1,4 @@
+import { judgeLanguage } from "@/services/programming-questions/constants";
 import { assertStudentWorkAccess } from "@/services/assignments/work-access";
 import {
   assertGradingWritable,
@@ -127,7 +128,7 @@ async function createAttemptAndJob(
       })
     : (snapshot?.configRevision ?? null);
   if (!configRevision) {
-    throw new AssignmentOperationError("该 Python 题缺少已冻结判题配置");
+    throw new AssignmentOperationError("该 编程题缺少已冻结判题配置");
   }
   const inputFingerprint = programmingAttemptFingerprint({
     sourceCode: input.sourceCode,
@@ -253,7 +254,7 @@ export async function createPublicProgrammingRun(
       },
       select: { id: true, points: true },
     });
-    if (!question) throw new ResourceNotFoundError("Python 作业题不存在");
+    if (!question) throw new ResourceNotFoundError("编程作业题不存在");
     const answer = await transaction.studentAnswer.upsert({
       where: {
         submissionId_assignmentQuestionId: {
@@ -446,6 +447,7 @@ export async function getProgrammingAttemptPayload(attemptId: string) {
     return {
       attemptId: attempt.id,
       kind: attempt.kind,
+      language: judgeLanguage(config.executorRuleVersion),
       sourceCode: attempt.sourceCode,
       inputFingerprint: attempt.inputFingerprint,
       limits: {
@@ -921,7 +923,7 @@ export async function rejudgeProgrammingAttempt(
       action: AuditAction.PROGRAMMING_ATTEMPT_REJUDGED,
       targetType: AuditTargetType.ASSIGNMENT,
       targetId: previous.assignmentQuestionId,
-      summary: "重新判定 Python 提交",
+      summary: "重新判定 编程提交",
       beforeData: { attemptId: previous.id },
       afterData: { attemptId: created.id, reason },
       context,
@@ -1026,7 +1028,7 @@ export async function revokeProgrammingAttempt(
       action: AuditAction.PROGRAMMING_ATTEMPT_REVOKED,
       targetType: AuditTargetType.ASSIGNMENT,
       targetId: previous.assignmentQuestionId,
-      summary: "撤销 Python 判题结果",
+      summary: "撤销 编程判题结果",
       beforeData: { attemptId: previous.id },
       afterData: { attemptId: revoked.id, reason },
       context,
@@ -1081,7 +1083,7 @@ export async function rejudgeRecommendationProgrammingAttempt(
       action: AuditAction.RECOMMENDATION_PROGRAMMING_ATTEMPT_REJUDGED,
       targetType: AuditTargetType.COURSE,
       targetId: previous.recommendation.courseCycle.courseId,
-      summary: "重新判定推荐 Python 练习",
+      summary: "重新判定推荐 编程练习",
       beforeData: { attemptId: previous.id },
       afterData: { attemptId: created.id, reason },
       context,
@@ -1180,7 +1182,7 @@ export async function revokeRecommendationProgrammingAttempt(
       action: AuditAction.RECOMMENDATION_PROGRAMMING_ATTEMPT_REVOKED,
       targetType: AuditTargetType.COURSE,
       targetId: previous.recommendation.courseCycle.courseId,
-      summary: "撤销推荐 Python 判题结果",
+      summary: "撤销推荐 编程判题结果",
       beforeData: { attemptId: previous.id },
       afterData: { attemptId: revoked.id, reason },
       context,

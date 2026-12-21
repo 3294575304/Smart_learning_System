@@ -1,4 +1,6 @@
 "use client";
+import { createPortal } from "react-dom";
+import { ArrowLeft, History } from "lucide-react";
 import { SurveyAttainmentFields } from "./survey-attainment-fields";
 import {
   manualSurveySchema,
@@ -137,15 +139,19 @@ interface ReportContentProps {
   focusedReportId?: string;
   autoReviewed?: boolean;
   reviewActions: HTMLDivElement | null;
+  guideSlot: HTMLDivElement | null;
 }
 
 export function QualityReportWorkspace({
   backLink,
   ...props
-}: Omit<ReportContentProps, "reviewActions"> & { backLink: React.ReactNode }) {
+}: Omit<ReportContentProps, "reviewActions" | "guideSlot"> & {
+  backLink: React.ReactNode;
+}) {
   const [reviewActions, setReviewActions] = useState<HTMLDivElement | null>(
     null,
   );
+  const [guideSlot, setGuideSlot] = useState<HTMLDivElement | null>(null);
   return (
     <>
       <PageHeader
@@ -154,17 +160,25 @@ export function QualityReportWorkspace({
         actions={
           <>
             <div ref={setReviewActions} className="peer empty:hidden" />
-            <div className="hidden peer-empty:block">{backLink}</div>
+            <div className="hidden flex-wrap items-center gap-2 peer-empty:flex">
+              <div ref={setGuideSlot} className="empty:hidden" />
+              {backLink}
+            </div>
           </>
         }
       />
-      <ReportContent {...props} reviewActions={reviewActions} />
+      <ReportContent
+        {...props}
+        guideSlot={guideSlot}
+        reviewActions={reviewActions}
+      />
     </>
   );
 }
 
 function ReportContent({
   reviewActions,
+  guideSlot,
   courseId,
   classroomId,
   initialGradebookId,
@@ -183,6 +197,7 @@ function ReportContent({
   const [activeClassroomId, setActiveClassroomId] = useState<string>(
     classroomId ?? "ALL",
   );
+  const [historyOrigin, setHistoryOrigin] = useState<{ id: string; filter: string } | null>(null);
   const initializedScope = useRef(false);
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [pendingGenerationId, setPendingGenerationId] = useState<string | null>(
@@ -247,17 +262,20 @@ function ReportContent({
     );
     const report = data.reports.find((report) => report.id === focusedReportId);
     const resolvedScope =
-      !classroomId && report && !report.classroom?.id
-        ? "ALL"
-        : resolveInitialActiveClassroom(
-            classroomId ??
+      report?.classroom?.id &&
+      !overviews.some((item) => item.classroomId === report.classroom?.id)
+        ? "HISTORY"
+        : initialGradebookId || focusedReportId
+          ? resolveInitialActiveClassroom(
               data.gradebooks.find(({ id }) => id === initialGradebookId)
                 ?.classroom.id ??
-              report?.classroom?.id ??
-              undefined,
-            initialGradebookId,
-            overviews,
-          );
+                report?.classroom?.id ??
+                classroomId ??
+                undefined,
+              initialGradebookId,
+              overviews,
+            )
+          : "ALL";
     setActiveClassroomId(resolvedScope);
 
     const matchedOverview = overviews.find(
@@ -666,10 +684,19 @@ function ReportContent({
     }
   }
 
-  const classReports = (workspace?.reports ?? []).filter(
+  const historicalReports = (workspace?.reports ?? []).filter(
     (report) =>
-      activeClassroomId === "ALL" || report.classroom?.id === activeClassroomId,
+      report.classroom?.id &&
+      !overviews.some((item) => item.classroomId === report.classroom?.id),
   );
+  const classReports =
+    activeClassroomId === "HISTORY"
+      ? historicalReports
+      : (workspace?.reports ?? []).filter(
+          (report) =>
+            activeClassroomId === "ALL" ||
+            report.classroom?.id === activeClassroomId,
+        );
   const awaitingReview = (report: ReportItem) =>
     report.status === "SUCCEEDED" && report.reviewStatus === "PENDING_REVIEW";
   const reviewCount = classReports.filter(awaitingReview).length;
@@ -736,6 +763,39 @@ function ReportContent({
       </div>
     );
 
+  const inHistory = activeClassroomId === "HISTORY";
+  const returnId = resolveInitialActiveClassroom(
+    historyOrigin?.id ?? classroomId ?? undefined,
+    undefined,
+    overviews,
+  );
+  const returnClass = overviews.find(item => item.classroomId === returnId);
+  const historyAction = (inHistory || historicalReports.length > 0) && (
+    <button
+      type="button"
+      disabled={busy || surveyBusy || templateBusy}
+      className="ml-auto inline-flex h-9 min-w-0 max-w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-sky-800 transition hover:border-sky-300 hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-sky-600 disabled:opacity-50 sm:max-w-xs"
+      onClick={() => {
+        const origin = historyOrigin;
+        if (inHistory && origin?.id !== returnId) {
+          handleSelectClassroom(returnId);
+        } else {
+          setActiveClassroomId(inHistory ? returnId : "HISTORY");
+          setReportFilter(inHistory ? origin?.filter ?? "ALL" : "ALL");
+          setReviewingReportId(null);
+          resetReview();
+        }
+        setHistoryOrigin(inHistory ? null : { id: activeClassroomId, filter: reportFilter });
+      }}
+    >
+      {inHistory ? <ArrowLeft size={15} aria-hidden /> : <History size={15} aria-hidden />}
+      <span className="truncate">
+        {inHistory ? (returnClass ? "返回 " + returnClass.classroomName : "返回教学班总览") : "历史教学班报告"}
+      </span>
+      {!inHistory && <span className="rounded-full bg-sky-50 px-1.5 tabular-nums">{historicalReports.length}</span>}
+    </button>
+  );
+
   const reportRecordsSection = (
     <section
       id="quality-report-review"
@@ -746,7 +806,9 @@ function ReportContent({
           <h2 className="text-sm font-semibold text-slate-900">
             {activeOverview
               ? `${activeOverview.classroomName} · 生成记录`
-              : "全部教学班 · 生成记录"}
+              : activeClassroomId === "HISTORY"
+                ? "历史教学班 · 生成记录"
+                : "全部教学班 · 生成记录"}
           </h2>
           <p className="mt-0.5 text-xs text-slate-500">
             查看生成进度、逐项核对 AI 分析文字并下载正式文件。
@@ -784,6 +846,7 @@ function ReportContent({
             </button>
           ))}
         </div>
+        {inHistory && historyAction}
       </div>
 
       {focusedReportId &&
@@ -1003,8 +1066,67 @@ function ReportContent({
   const editing =
     activeTab === "records" &&
     classReports.find((r) => r.id === reviewingReportId && awaitingReview(r));
+
+  const guideControl = (
+    <CourseFeatureGuide
+      courseId={courseId}
+      featureKey="quality-report"
+      classroomId={activeOverview?.classroomId}
+      title="教学质量报告"
+      autoShow={workspace.reports.length === 0}
+      steps={[
+        {
+          title: "选择目标教学班（按班隔离数据）",
+          description:
+            "先在教学班总览中筛选目标教学班并点击「进入本班」，即可进入该班专属生成区，避免跨班误选。",
+          targetSelector: '[data-guide-target="qr-classroom-bar"]',
+        },
+        {
+          title: "核对本班成绩与目标达成度（草稿即可生成）",
+          description:
+            "无需先向学生发布成绩，核对本班总评与目标达成度无误后勾选确认即可。",
+          targetSelector: '[data-guide-target="qr-source-section"]',
+        },
+        {
+          title: "查看生成进度、核对初稿并下载正式 DOCX",
+          description:
+            "提交生成后可在「生成记录与审核」页签查看进度、逐项核对 AI 分析文字，确认后下载正式 DOCX（审核意见与签字栏留白）。",
+          targetSelector: '[data-guide-target="qr-records-tab"]',
+        },
+      ]}
+      prerequisites={[
+        {
+          label: reportSyllabusVersion
+            ? `已发布正式教学大纲 v${reportSyllabusVersion}`
+            : "尚未发布正式教学大纲（建议先发布以自动带出课程目标）",
+          ready: Boolean(reportSyllabusVersion),
+          actionLabel: "去配置教学大纲",
+          actionHref: `/teacher/courses/${courseId}/syllabus`,
+        },
+        {
+          label: activeOverview
+            ? activeClassGradebookReady
+              ? activeOverview.publishedVersion
+                ? `${activeOverview.classroomName} 已发布正式成绩 v${activeOverview.publishedVersion}`
+                : `${activeOverview.classroomName} 已有形成性评价草稿，核对后可直接生成`
+              : `${activeOverview.classroomName} 尚未建立形成性评价数据`
+            : readyGradebookCount > 0
+              ? `已有 ${readyGradebookCount} / ${overviews.length} 个教学班具备形成性评价数据`
+              : "暂无教学班形成性评价数据",
+          ready: activeClassGradebookReady,
+          actionLabel: activeOverview
+            ? "前往本班形成性评价数据"
+            : "去配置形成性评价数据",
+          actionHref: activeOverview
+            ? `/teacher/courses/${courseId}/gradebook?classroomId=${encodeURIComponent(activeOverview.classroomId)}`
+            : `/teacher/courses/${courseId}/gradebook`,
+        },
+      ]}
+    />
+  );
   return (
     <>
+      {guideSlot && !editing ? createPortal(guideControl, guideSlot) : null}
       {editing && (
         <ReviewEditor
           key={editing.id}
@@ -1024,74 +1146,24 @@ function ReportContent({
         />
       )}
       <div hidden={Boolean(editing)} className="space-y-4">
-        <CourseFeatureGuide
-          courseId={courseId}
-          featureKey="quality-report"
-          classroomId={
-            activeClassroomId !== "ALL" ? activeClassroomId : undefined
-          }
-          title="教学质量报告"
-          autoShow={workspace.reports.length === 0}
-          steps={[
-            {
-              title: "选择目标教学班（按班隔离数据）",
-              description:
-                "顶部切换栏展示各教学班的形成性评价数据状态，点击单个教学班即可进入该班专属生成区，避免跨班误选。",
-              targetSelector: '[data-guide-target="qr-classroom-bar"]',
-            },
-            {
-              title: "核对本班成绩与目标达成度（草稿即可生成）",
-              description:
-                "无需先向学生发布成绩，核对本班总评与目标达成度无误后勾选确认即可。",
-              targetSelector: '[data-guide-target="qr-source-section"]',
-            },
-            {
-              title: "查看生成进度、核对初稿并下载正式 DOCX",
-              description:
-                "提交生成后可在「生成记录与审核」页签查看进度、逐项核对 AI 分析文字，确认后下载正式 DOCX（审核意见与签字栏留白）。",
-              targetSelector: '[data-guide-target="qr-records-tab"]',
-            },
-          ]}
-          prerequisites={[
-            {
-              label: reportSyllabusVersion
-                ? `已发布正式教学大纲 v${reportSyllabusVersion}`
-                : "尚未发布正式教学大纲（建议先发布以自动带出课程目标）",
-              ready: Boolean(reportSyllabusVersion),
-              actionLabel: "去配置教学大纲",
-              actionHref: `/teacher/courses/${courseId}/syllabus`,
-            },
-            {
-              label: activeOverview
-                ? activeClassGradebookReady
-                  ? activeOverview.publishedVersion
-                    ? `${activeOverview.classroomName} 已发布正式成绩 v${activeOverview.publishedVersion}`
-                    : `${activeOverview.classroomName} 已有形成性评价草稿，核对后可直接生成`
-                  : `${activeOverview.classroomName} 尚未建立形成性评价数据`
-                : readyGradebookCount > 0
-                  ? `已有 ${readyGradebookCount} / ${overviews.length} 个教学班具备形成性评价数据`
-                  : "暂无教学班形成性评价数据",
-              ready: activeClassGradebookReady,
-              actionLabel: activeOverview ? "前往本班形成性评价数据" : "去配置形成性评价数据",
-              actionHref: activeOverview
-                ? `/teacher/courses/${courseId}/gradebook?classroomId=${encodeURIComponent(activeOverview.classroomId)}`
-                : `/teacher/courses/${courseId}/gradebook`,
-            },
-          ]}
-        />
-
-        {/* 全部教学班（总览模式）：只展示各班就绪一览表（不重复展示顶部切换条与底部全量记录） */}
-        {activeClassroomId === "ALL" ? (
-          <ClassroomOverviewTable
-            courseId={courseId}
-            overviews={overviews}
-            onEnterClassroom={handleSelectClassroom}
-          />
+        {activeClassroomId === "HISTORY" ? (
+          reportRecordsSection
+        ) : activeClassroomId === "ALL" ? (
+          <div data-guide-target="qr-classroom-bar">
+            <ClassroomOverviewTable
+              actions={historyAction}
+              courseId={courseId}
+              initialClassroomId={classroomId}
+              overviews={overviews}
+              onEnterClassroom={handleSelectClassroom}
+            />
+          </div>
         ) : (
           <div className="space-y-4">
             {/* 进入单班后才展示顶部班级切换条 */}
             <div data-guide-target="qr-classroom-bar">
               <ClassroomScopeBar
+                actions={historyAction}
                 overviews={overviews}
                 activeClassroomId={activeClassroomId}
                 onSelectClassroom={handleSelectClassroom}
@@ -1224,7 +1296,9 @@ function ReportContent({
                               草稿态（免发布可直接出报告）
                             </StatusBadge>
                           ) : (
-                            <StatusBadge tone="neutral">未建评价数据</StatusBadge>
+                            <StatusBadge tone="neutral">
+                              未建评价数据
+                            </StatusBadge>
                           )}
                         </div>
                         <p className="mt-1 text-xs text-slate-500">
@@ -1288,7 +1362,9 @@ function ReportContent({
                               }
                               className="rounded-lg bg-[#0369a1] px-3.5 py-2 font-semibold text-white hover:bg-[#075985] disabled:opacity-50"
                             >
-                              {busy ? "创建中…" : "创建本班形成性评价数据并录分 →"}
+                              {busy
+                                ? "创建中…"
+                                : "创建本班形成性评价数据并录分 →"}
                             </button>
                           )}
                         </div>
@@ -2211,7 +2287,8 @@ function ReportContent({
             <div className="mt-3 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs text-slate-600">
-                  确认无误后将锁定以下形成性评价数据快照，进入第 2 步配置与生成：
+                  确认无误后将锁定以下形成性评价数据快照，进入第 2
+                  步配置与生成：
                 </p>
                 <span
                   className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${

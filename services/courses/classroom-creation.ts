@@ -42,6 +42,7 @@ export async function createCourseClassroom(
         const duplicate = await transaction.classroom.findFirst({
           where: {
             courseId,
+            status: { not: "ARCHIVED" },
             name: { equals: input.name, mode: "insensitive" },
           },
           select: { id: true },

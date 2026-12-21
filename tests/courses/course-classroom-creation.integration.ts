@@ -121,6 +121,24 @@ test("课程内建班原子绑定、权限、同名冲突、并发与审计", as
       1,
     );
 
+    await prisma.classroom.update({
+      where: { id: first.id },
+      data: { status: "ARCHIVED" },
+    });
+    const replacement = await createCourseClassroom(
+      teacher.id, course.id, firstInput, auditContext,
+    );
+    assert.notEqual(replacement.id, first.id);
+    assert.equal(replacement.name, first.name);
+    assert.equal(
+      (await prisma.classroom.findUniqueOrThrow({ where: { id: first.id } })).status,
+      "ARCHIVED",
+    );
+    await assert.rejects(
+      createCourseClassroom(teacher.id, course.id, firstInput, auditContext),
+      /同名班级/u,
+    );
+
     await prisma.course.update({
       where: { id: course.id },
       data: { status: CourseStatus.ARCHIVED },

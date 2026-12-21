@@ -838,6 +838,8 @@ export function AssessmentSchemeWorkspace({
                           value={component.sourceType ?? ""}
                           onChange={(event) => {
                             mutateStructure((draft) => {
+                              delete draft.components[componentIndex]!
+                                .attendancePercent;
                               const sourceType = event.target.value || null;
                               draft.components[componentIndex]!.sourceType =
                                 sourceType as typeof component.sourceType;
@@ -910,6 +912,9 @@ export function AssessmentSchemeWorkspace({
                               mutateStructure((draft) => {
                                 draft.components[
                                   componentIndex
+                                ]!.attendancePercent = undefined;
+                                draft.components[
+                                  componentIndex
                                 ]!.platformDataMode = event.target.value as
                                   "ASSIGNMENT" | "ATTENDANCE" | "BOTH";
                               });
@@ -945,20 +950,47 @@ export function AssessmentSchemeWorkspace({
 
                     {component.sourceType === "PLATFORM_DATA" ? (
                       <p
-                        className={`mt-2 text-xs md:col-span-2 ${
+                        className={`text-xs md:col-span-2 ${component.platformDataMode === "BOTH" ? "flex items-center md:self-end" : "mt-2"} ${
                           component.type === "REGULAR_PERFORMANCE" &&
                           !component.platformDataMode
                             ? "text-red-700"
                             : "text-slate-500"
                         }`}
                       >
-                        {component.platformDataMode === "ASSIGNMENT"
-                          ? "发布并按此方案建立班级形成性评价数据后，可同步对应类别的已公布平台作业成绩。"
-                          : component.platformDataMode === "ATTENDANCE"
-                            ? "发布并按此方案建立班级形成性评价数据后，可按出勤规则汇总已结束的考勤场次。"
-                            : component.platformDataMode === "BOTH"
-                              ? "发布并按此方案建立班级形成性评价数据后，可同时汇总平台作业成绩与考勤出勤率，两类数据按等权计算。"
-                              : "请选择平台数据具体内容。"}
+                        {component.platformDataMode === "ASSIGNMENT" ? (
+                          "发布并按此方案建立班级形成性评价数据后，可同步对应类别的已公布平台作业成绩。"
+                        ) : component.platformDataMode === "ATTENDANCE" ? (
+                          "发布并按此方案建立班级形成性评价数据后，可按出勤规则汇总已结束的考勤场次。"
+                        ) : component.platformDataMode === "BOTH" ? (
+                          <label className="inline-flex min-h-8 flex-wrap items-center gap-x-1 gap-y-1">
+                            <span>考勤占比</span>
+                            <input
+                              type="number"
+                              min={1}
+                              max={99}
+                              className="h-8 w-16 rounded border px-1"
+                              placeholder="等权"
+                              value={component.attendancePercent ?? ""}
+                              onChange={(event) =>
+                                mutateStructure((draft) => {
+                                  draft.components[
+                                    componentIndex
+                                  ]!.attendancePercent = event.target.value
+                                    ? Number(event.target.value)
+                                    : undefined;
+                                })
+                              }
+                            />
+                            % ·{" "}
+                            {component.attendancePercent === undefined
+                              ? "留空时各成绩项等权"
+                              : "单项平时考试或作业占 " +
+                                (100 - component.attendancePercent) +
+                                "%"}
+                          </label>
+                        ) : (
+                          "请选择平台数据具体内容。"
+                        )}
                       </p>
                     ) : null}
                   </div>

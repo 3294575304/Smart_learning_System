@@ -7,37 +7,49 @@ import type { QuestionListResult } from "@/services/questions/types";
 export function ObjectiveCards({
   courses,
   origin,
+  selectedCourseId = "",
 }: {
   courses: NonNullable<QuestionListResult["objectiveCourses"]>;
   origin: Record<string, string>;
+  selectedCourseId?: string;
 }) {
-  const [id, setId] = useState(origin.fromCourseId ?? "");
-  const active = courses.find((c) => c.id === id) ?? courses[0];
+  const [localId, setLocalId] = useState(origin.fromCourseId ?? "");
+  const active =
+    (selectedCourseId
+      ? courses.find((c) => c.id === selectedCourseId)
+      : courses.find((c) => c.id === localId)) ?? courses[0];
   if (!active)
     return (
       <p className="text-xs text-slate-500">
         正式大纲发布后，此处将显示课程目标和对应题量。
       </p>
     );
+  const showInlineSwitcher = !selectedCourseId && courses.length > 1;
   return (
     <section
       aria-label="课程目标筛选"
       className="space-y-3 border-t border-slate-200 pt-4"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center gap-2.5">
         <h2 className="text-base font-bold text-slate-950">按课程目标筛选</h2>
-        <select
-          aria-label="选择课程目标所属课程"
-          value={active.id}
-          onChange={(event) => setId(event.target.value)}
-          className="max-w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 sm:max-w-md"
-        >
-          {courses.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.label}
-            </option>
-          ))}
-        </select>
+        {showInlineSwitcher ? (
+          <select
+            aria-label="选择课程目标所属课程"
+            value={active.id}
+            onChange={(event) => setLocalId(event.target.value)}
+            className="h-8 max-w-full rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 text-xs font-medium text-slate-700 transition hover:border-sky-300 hover:bg-white focus:border-sky-500 focus:bg-white focus:outline-none sm:max-w-xs"
+          >
+            {courses.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-semibold text-sky-700">
+            {active.label}
+          </span>
+        )}
       </div>
       <div className="grid [grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))] gap-3">
         {active.objectives.map(({ code, title, count }, index) => {

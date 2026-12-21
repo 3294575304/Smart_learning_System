@@ -22,6 +22,7 @@ import {
 } from "@/services/assignments/schemas";
 import {
   listTeacherAssignmentFilterOptions,
+  listTeacherAssignmentOverview,
   listTeacherAssignments,
 } from "@/services/assignments/service";
 import {
@@ -86,19 +87,8 @@ export default async function TeacherAssignmentsPage({ searchParams }: Props) {
   if (!parsed.success) notFound();
   const query = parsed.data;
   if (!Object.keys(rawQuery).length) {
-    const catalog = await listTeacherAssignments(teacher.id, query, "CATALOG");
-    const now = new Date();
-    return (
-      <AssignmentOverview
-        query={query}
-        items={catalog.items.map((a) => ({
-          category: a.category ?? "PRACTICE",
-          status: a.status,
-          displayStatus: assignmentDisplayStatus(a, now),
-          hasPendingSubmission: a.hasPendingSubmission,
-        }))}
-      />
-    );
+    const overviewItems = await listTeacherAssignmentOverview(teacher.id);
+    return <AssignmentOverview query={query} items={overviewItems} />;
   }
   const returnOrigin = resolveTeacherReturnOrigin(rawQuery);
   const otherSection = query.section === "CURRENT" ? "HISTORY" : "CURRENT";
@@ -227,31 +217,33 @@ export default async function TeacherAssignmentsPage({ searchParams }: Props) {
     ...historyCatalog.availableHistoryStatuses,
   ] as AssignmentFilterStatus[];
 
-  return (
-    <section className="w-full min-w-0 space-y-5">
-      <PageHeader
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <TeacherBackLink href="/teacher/assignments">
-              返回作业工作台
+  const header = (
+    <PageHeader
+      actions={
+        <div className="flex flex-wrap items-center gap-2">
+          <TeacherBackLink href="/teacher/assignments" localNavigation>
+            返回作业工作台
+          </TeacherBackLink>
+          <Link className="tt-btn-cta" href="/teacher/assignments/new">
+            <Plus className="h-4 w-4" />
+            创建作业
+          </Link>
+          {returnOrigin ? (
+            <TeacherBackLink href={returnOrigin.href}>
+              {returnOrigin.label}
             </TeacherBackLink>
-            <Link className="tt-btn-cta" href="/teacher/assignments/new">
-              <Plus className="h-4 w-4" />
-              创建作业
-            </Link>
-            {returnOrigin ? (
-              <TeacherBackLink href={returnOrigin.href}>
-                {returnOrigin.label}
-              </TeacherBackLink>
-            ) : null}
-          </div>
-        }
-        description="当前作业用于日常教学；班级结课或关闭后，作业自动转入历史，仍可批改和发布成绩。"
-        title="作业管理"
-      />
+          ) : null}
+        </div>
+      }
+      description="当前作业用于日常教学；班级结课或关闭后，作业自动转入历史，仍可批改和发布成绩。"
+      title="作业管理"
+    />
+  );
 
-      <AssignmentListBrowser
-        initialQuery={effectiveQuery}
+  return (
+    <AssignmentListBrowser
+      header={header}
+      initialQuery={effectiveQuery}
         initialNotice={rawQuery.scopeChanged === "1"}
         options={{
           allClassrooms,
@@ -515,6 +507,5 @@ export default async function TeacherAssignmentsPage({ searchParams }: Props) {
           ) : null
         }
       />
-    </section>
   );
 }

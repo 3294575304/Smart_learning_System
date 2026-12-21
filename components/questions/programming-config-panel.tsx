@@ -16,6 +16,7 @@ interface TestCaseDraft {
 }
 
 interface ConfigDto {
+  language: "PYTHON" | "C" | "CPP";
   revisionNumber: number;
   standardCode: string;
   starterCode: string;
@@ -60,6 +61,7 @@ export function ProgrammingConfigPanel({ questionId }: { questionId: string }) {
   const [success, setSuccess] = useState<string | null>(null);
   const [revision, setRevision] = useState<number | null>(null);
   const [standardCode, setStandardCode] = useState("");
+  const [language, setLanguage] = useState<ConfigDto["language"]>("PYTHON");
   const [starterCode, setStarterCode] = useState("# 在这里编写代码\n");
   const [totalPoints, setTotalPoints] = useState(10);
   const [limits, setLimits] = useState({
@@ -83,6 +85,7 @@ export function ProgrammingConfigPanel({ questionId }: { questionId: string }) {
     if (response.data) {
       setRevision(response.data.revisionNumber);
       setStandardCode(response.data.standardCode);
+      setLanguage(response.data.language ?? "PYTHON");
       setStarterCode(response.data.starterCode);
       setTotalPoints(response.data.totalPoints);
       setLimits(response.data.limits);
@@ -129,6 +132,7 @@ export function ProgrammingConfigPanel({ questionId }: { questionId: string }) {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
+        language,
         standardCode,
         starterCode,
         totalPoints,
@@ -150,7 +154,29 @@ export function ProgrammingConfigPanel({ questionId }: { questionId: string }) {
       <div>
         <h2 className="text-lg font-semibold">编程题判题配置</h2>
         <p className="mt-2 text-sm text-gray-600">
-          执行语言：Python（当前自动判题支持的语言）
+          <label>
+            执行语言{" "}
+            <select
+              className="rounded-md border p-2"
+              value={language}
+              onChange={(e) => {
+                setLanguage(e.target.value as ConfigDto["language"]);
+                if (
+                  starterCode === "# 在这里编写代码\n" ||
+                  starterCode === "// 在这里编写代码\n"
+                )
+                  setStarterCode(
+                    e.target.value === "PYTHON"
+                      ? "# 在这里编写代码\n"
+                      : "// 在这里编写代码\n",
+                  );
+              }}
+            >
+              <option value="PYTHON">Python 3</option>
+              <option value="C">C (C17)</option>
+              <option value="CPP">C++ (C++17)</option>
+            </select>
+          </label>
         </p>
         <p className="text-muted-foreground mt-1 text-sm">
           {revision === null ? "尚无配置修订" : `当前修订 ${revision}`}
