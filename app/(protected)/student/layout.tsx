@@ -5,6 +5,7 @@ import { StudyAssistantLauncher } from "@/components/student-assistant/study-ass
 import { isStudyAssistantPilotStudent } from "@/services/student-assistant/pilot";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import { RouteTransition } from "@/components/dashboard/route-transition";
+import { StudentEntranceCurtain } from "@/components/dashboard/student-entrance-curtain";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import { getPublicSystemConfig } from "@/services/system-config/service";
 import {
@@ -24,22 +25,28 @@ export default async function StudentLayout({
     getStudentTaskOverviewShared(user.id, nowMs),
   ]);
   return (
-    <DashboardShell
-      navBadges={{
-        "/student/tasks": overview.counts.assignment,
-      }}
-      platformAnnouncement={config.platformAnnouncement}
-      platformName={config.platformName}
-      title="学生工作台"
-      user={user}
-    >
-      <RouteTransition>{children}</RouteTransition>
-      {isStudyAssistantPilotStudent(user.id) ? (
-        <StudyAssistantLauncher
-          studentId={user.id}
-          studentName={user.displayName ?? "同学"}
-        />
-      ) : null}
-    </DashboardShell>
+    <>
+      <StudentEntranceCurtain
+        platformName={config.platformName}
+        studentName={user.displayName ?? ""}
+      />
+      <DashboardShell
+        navBadges={{
+          "/student/tasks": overview.counts.assignment,
+        }}
+        platformAnnouncement={config.platformAnnouncement}
+        platformName={config.platformName}
+        title="学生工作台"
+        user={user}
+      >
+        <RouteTransition>{children}</RouteTransition>
+        {isStudyAssistantPilotStudent(user.id) ? (
+          <StudyAssistantLauncher
+            studentId={user.id}
+            studentName={user.displayName ?? "同学"}
+          />
+        ) : null}
+      </DashboardShell>
+    </>
   );
 }
