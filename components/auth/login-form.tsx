@@ -144,6 +144,15 @@ export function LoginForm({
           } catch {
             // Ignore storage access errors.
           }
+        } else if (result.data.redirectTo.startsWith("/student")) {
+          try {
+            window.sessionStorage.setItem(
+              "sl_student_login_entrance_pending",
+              "1",
+            );
+          } catch {
+            // Ignore storage access errors.
+          }
         }
 
         router.push(result.data.redirectTo);
