@@ -55,7 +55,7 @@ export function SchoolIdentity({
       {displayLogoUrl && failedLogoUrl !== displayLogoUrl ? (
         <Image
           alt={`${name}校徽`}
-          className="shrink-0 object-contain"
+          className="shrink-0 object-contain mix-blend-multiply"
           style={{ width: layout.logoSize, height: layout.logoSize }}
           width={128}
           height={128}

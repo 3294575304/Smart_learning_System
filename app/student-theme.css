@@ -1306,6 +1306,17 @@
    学生端外观主题（侧边栏 + 顶栏艺术主题，中间内容区始终保持纯净白底）
    ========================================================================== */
 
+/* 方案 3：彩色主题下左上角校徽区柔和白光渐隐过渡，消除硬白框切边 */
+[data-shell-role="STUDENT"][data-student-theme]:not([data-student-theme="sky"])
+  .workspace-brand-row {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(255, 255, 255, 0.72) 74%,
+    rgba(255, 255, 255, 0) 100%
+  ) !important;
+}
+
 /* 1. 晴空白云（Cloud Breeze） */
 [data-shell-role="STUDENT"][data-student-theme="cloud"] {
   --brand: #0284c7;
