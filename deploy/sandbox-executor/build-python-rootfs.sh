@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+sudo docker pull gcc:14-bookworm
 image="zhixue-python-sandbox:3.10-v1"
 rootfs="/opt/zhixue-python-rootfs-3.10-v1"
 mirror="${UBUNTU_MIRROR:-http://mirrors.cloud.aliyuncs.com/ubuntu}"

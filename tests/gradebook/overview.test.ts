@@ -74,3 +74,13 @@ test("解除关联的班级仍可回看历史，但不能从课程入口新建",
   assert.equal(row.canCreate, false);
   assert.equal(row.primary?.id, "old");
 });
+
+test("评价工作区限定所属课程与教师，保留结课班，排除关闭和归档班", async () => {
+  const { evaluationClassroom } =
+    await import("../../services/gradebook/classroom-scope");
+  assert.deepEqual(evaluationClassroom("t", "c"), {
+    teacherId: "t",
+    courseId: "c",
+    status: { in: ["ACTIVE", "COMPLETED"] },
+  });
+});

@@ -1,4 +1,5 @@
-import {activeMembership} from "@/services/courses/active-enrollment";
+import { evaluationClassroom } from "@/services/gradebook/classroom-scope";
+import { activeMembership } from "@/services/courses/active-enrollment";
 import { assignmentSyncIssue } from "@/services/assignments/category";
 import { createHash, randomUUID } from "node:crypto";
 import {
@@ -606,6 +607,26 @@ export async function createTeacherManualGradeItem(
   });
 }
 
+function platformWeights(structure: Prisma.JsonValue, code: string) {
+  const data = structure as {
+    components?: Array<{
+      code: string;
+      attendancePercent?: number;
+      platformDataMode?: string;
+    }>;
+  };
+  const component = data?.components?.find((c) => c.code === code);
+  const percent = component?.attendancePercent;
+  if (
+    component?.platformDataMode === "BOTH" &&
+    typeof percent === "number" &&
+    percent > 0 &&
+    percent < 100
+  )
+    return { attendance: percent, assignment: 100 - percent, weighted: true };
+  return { attendance: 1, assignment: 1, weighted: false };
+}
+
 export async function syncTeacherPlatformAssignmentGrades(
   teacherId: string,
   gradebookId: string,
@@ -680,6 +701,10 @@ export async function syncTeacherPlatformAssignmentGrades(
           409,
           "ASSIGNMENT_CATEGORY_RULE_REQUIRED",
         );
+      const weights = platformWeights(
+        gradebook.scheme.structureJson,
+        component.code,
+      );
       const componentItems = await transaction.gradeItem.findMany({
         where: {
           gradebookId,
@@ -719,7 +744,20 @@ export async function syncTeacherPlatformAssignmentGrades(
                 item.assignmentId === assignment.id)))
         )
           return false;
-        if (!item.itemWeight.equals(1)) return true;
+        if (
+          weights.weighted &&
+          item.assignmentId &&
+          item.assignmentId !== assignmentId
+        )
+          return true;
+        if (
+          !item.itemWeight.equals(
+            item.sourceType === GradeSourceType.ATTENDANCE
+              ? weights.attendance
+              : weights.assignment,
+          )
+        )
+          return true;
         if (
           item.sourceType === GradeSourceType.ATTENDANCE &&
           component.sourceType === GradeSourceType.PLATFORM_DATA
@@ -787,7 +825,7 @@ export async function syncTeacherPlatformAssignmentGrades(
               assignmentId: assignment.id,
               name: assignment.title,
               maxScore: assignment.totalPoints,
-              itemWeight: new Prisma.Decimal(1),
+              itemWeight: new Prisma.Decimal(weights.assignment),
               sourceType: GradeSourceType.PLATFORM_ASSIGNMENT,
               enabled: true,
             },
@@ -807,7 +845,7 @@ export async function syncTeacherPlatformAssignmentGrades(
             assignmentId: assignment.id,
             name: assignment.title,
             maxScore: assignment.totalPoints,
-            itemWeight: new Prisma.Decimal(1),
+            itemWeight: new Prisma.Decimal(weights.assignment),
             sourceType: GradeSourceType.PLATFORM_ASSIGNMENT,
             enabled: true,
           },
@@ -823,7 +861,7 @@ export async function syncTeacherPlatformAssignmentGrades(
             sourceKey: `assignment:${assignment.id}`,
             name: assignment.title,
             maxScore: assignment.totalPoints,
-            itemWeight: new Prisma.Decimal(1),
+            itemWeight: new Prisma.Decimal(weights.assignment),
             sourceType: GradeSourceType.PLATFORM_ASSIGNMENT,
             sortOrder:
               (await transaction.gradeItem.count({ where: { gradebookId } })) +
@@ -1047,6 +1085,10 @@ export async function syncTeacherAttendanceGrades(
           "CLOSED_ATTENDANCE_REQUIRED",
         );
 
+      const weights = platformWeights(
+        gradebook.scheme.structureJson,
+        component.code,
+      );
       const gradeItemKey = "attendance:summary";
       let gradeItem = await transaction.gradeItem.findUnique({
         where: {
@@ -1057,7 +1099,7 @@ export async function syncTeacherAttendanceGrades(
         gradeItem &&
         (gradeItem.componentId !== componentId ||
           gradeItem.sourceType !== GradeSourceType.ATTENDANCE ||
-          !gradeItem.itemWeight.equals(1))
+          !gradeItem.itemWeight.equals(weights.attendance))
       )
         throw new GradebookOperationError(
           "考勤汇总已绑定到其他考核项目，请核对原形成性评价数据；系统不会自动移动历史成绩。",
@@ -1077,11 +1119,11 @@ export async function syncTeacherAttendanceGrades(
             importedComponentSourceKey(componentId),
           ].includes(item.sourceKey) &&
           (item.sourceType !== GradeSourceType.PLATFORM_ASSIGNMENT ||
-            !item.itemWeight.equals(1)),
+            !item.itemWeight.equals(weights.assignment)),
       );
       if (hasIncompatibleItem)
         throw new GradebookOperationError(
-          "当前考核项目含有非平台作业或非等权成绩项，无法与考勤自动汇总；请核对原形成性评价数据。",
+          "当前考核项目含有非平台作业或权重不匹配的成绩项，无法与考勤自动汇总；请核对原形成性评价数据。",
           409,
           "PLATFORM_DATA_COMPONENT_MIXED",
         );
@@ -1105,7 +1147,7 @@ export async function syncTeacherAttendanceGrades(
             sourceKey: gradeItemKey,
             name: "考勤出勤率",
             maxScore: new Prisma.Decimal(100),
-            itemWeight: new Prisma.Decimal(1),
+            itemWeight: new Prisma.Decimal(weights.attendance),
             sourceType: GradeSourceType.ATTENDANCE,
             sortOrder:
               (await transaction.gradeItem.count({ where: { gradebookId } })) +
@@ -1822,7 +1864,7 @@ export async function getTeacherGradebookWorkspace(
         term: true,
         currentPublishedAssessmentSchemeId: true,
         gradebooks: {
-          where: { classroom: { teacherId } },
+          where: { classroom: evaluationClassroom(teacherId) },
           orderBy: [{ updatedAt: "desc" }],
           select: { id: true, schemeId: true },
         },
@@ -1862,9 +1904,10 @@ export async function getTeacherGradebookWorkspace(
   const publicationMatchesDraft =
     publishedRows.length > 0 &&
     publishedRows.length === activeStudentIds.size &&
-    publishedRows.every(({ studentId, gradeRevisionId }) =>
-      activeStudentIds.has(studentId) &&
-      latestByStudent.get(studentId)?.id === gradeRevisionId,
+    publishedRows.every(
+      ({ studentId, gradeRevisionId }) =>
+        activeStudentIds.has(studentId) &&
+        latestByStudent.get(studentId)?.id === gradeRevisionId,
     );
   return {
     gradebook,
@@ -2010,7 +2053,7 @@ export async function getTeacherCourseGradebookDirectory(
       term: true,
       currentPublishedAssessmentScheme: { select: directorySchemeSelect },
       classrooms: {
-        where: { teacherId },
+        where: evaluationClassroom(teacherId, courseId),
         orderBy: { name: "asc" },
         select: {
           id: true,
@@ -2023,7 +2066,7 @@ export async function getTeacherCourseGradebookDirectory(
         },
       },
       gradebooks: {
-        where: { classroom: { teacherId } },
+        where: { classroom: evaluationClassroom(teacherId, courseId) },
         select: {
           id: true,
           classroom: {
@@ -2305,8 +2348,7 @@ export async function getTeacherGradebookOverview(
   const [classrooms, gradebooks, currentScheme] = await Promise.all([
     prisma.classroom.findMany({
       where: {
-        courseId,
-        teacherId,
+        ...evaluationClassroom(teacherId, courseId),
         ...(classroomId ? { id: classroomId } : {}),
       },
       select: {
@@ -2323,7 +2365,7 @@ export async function getTeacherGradebookOverview(
     prisma.courseGradebook.findMany({
       where: {
         courseId,
-        classroom: { teacherId },
+        classroom: evaluationClassroom(teacherId, courseId),
         ...(classroomId ? { classroomId } : {}),
       },
       select: {
@@ -2467,13 +2509,18 @@ export async function listStudentPublishedCourseGradeResults(
   });
 }
 
-export async function listStudentCourseEvaluationContexts(studentId: string,activeOnly=false) {
+export async function listStudentCourseEvaluationContexts(
+  studentId: string,
+  activeOnly = false,
+) {
   const memberships = await prisma.classMembership.findMany({
-    where:activeOnly?activeMembership(studentId): {
-      studentId,
-      status: MembershipStatus.ACTIVE,
-      classroom: { course: {is:{status:{not:"DRAFT"}}} },
-    },
+    where: activeOnly
+      ? activeMembership(studentId)
+      : {
+          studentId,
+          status: MembershipStatus.ACTIVE,
+          classroom: { course: { is: { status: { not: "DRAFT" } } } },
+        },
     select: {
       classroom: {
         select: {

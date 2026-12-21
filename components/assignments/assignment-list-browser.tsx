@@ -12,6 +12,7 @@ import { ClipboardList, SearchX } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { workspaceNavigationEvent } from "@/lib/workspace-navigation-feedback";
+import { AssignmentOverview } from "./assignment-overview";
 import { AssignmentListFilters } from "./assignment-list-filters";
 import { AssignmentManagementTabs } from "./management-tabs";
 import { EmptyState } from "@/components/dashboard/empty-state";
@@ -29,6 +30,7 @@ import {
 } from "@/services/assignments/list-filter";
 
 interface Props {
+  header?: ReactNode;
   initialQuery: AssignmentListQuery;
   items: Array<AssignmentFilterItem & { card: ReactNode }>;
   sectionItems?: {
@@ -54,6 +56,7 @@ interface Props {
 }
 
 export function AssignmentListBrowser({
+  header,
   initialQuery,
   items,
   sectionItems,
@@ -64,26 +67,80 @@ export function AssignmentListBrowser({
 }: Props) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+  const [overview, setOverview] = useState(false);
   const [query, setQuery] = useState(initialQuery);
   const [notice, setNotice] = useState(initialNotice);
   useEffect(() => {
+    setOverview(false);
     setQuery(initialQuery);
     setNotice(initialNotice);
   }, [initialQuery, initialNotice]);
 
   useEffect(() => {
     function restore() {
+      const params = new URLSearchParams(window.location.search);
+      if (!params.size) {
+        setOverview(true);
+        setNotice(false);
+        return;
+      }
+      if (params.get("view") === "STUDENTS") return;
       const parsed = assignmentListQuerySchema.safeParse(
-        Object.fromEntries(new URLSearchParams(window.location.search)),
+        Object.fromEntries(params),
       );
-      if (parsed.success && parsed.data.section === initialQuery.section) {
+      if (
+        parsed.success &&
+        (sectionItems || parsed.data.section === initialQuery.section)
+      ) {
+        setOverview(false);
         setQuery(parsed.data);
         setNotice(false);
       }
     }
     window.addEventListener("popstate", restore);
     return () => window.removeEventListener("popstate", restore);
-  }, [initialQuery.section]);
+  }, [initialQuery.section, sectionItems]);
+
+  function switchView(event: React.MouseEvent<HTMLElement>) {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    )
+      return;
+    const link = (event.target as Element).closest("a");
+    if (!link) return;
+    const url = new URL(link.href);
+    if (
+      url.origin !== window.location.origin ||
+      url.pathname !== "/teacher/assignments" ||
+      url.hash
+    )
+      return;
+    if (!url.search) {
+      event.preventDefault();
+      window.history.pushState(null, "", url.pathname);
+      setOverview(true);
+      setNotice(false);
+      window.scrollTo(0, 0);
+      return;
+    }
+    if (url.searchParams.get("view") === "STUDENTS") return;
+    const parsed = assignmentListQuerySchema.safeParse(
+      Object.fromEntries(url.searchParams),
+    );
+    if (!parsed.success) return;
+    if (!sectionItems && parsed.data.section !== query.section) return;
+    event.preventDefault();
+    window.history.pushState(null, "", url.pathname + url.search);
+    setOverview(false);
+    setQuery(parsed.data);
+    setNotice(url.searchParams.get("scopeChanged") === "1");
+    window.scrollTo(0, 0);
+  }
 
   const activeItems = sectionItems ? sectionItems[query.section] : items;
   const activeOptions = sectionOptions
@@ -165,8 +222,22 @@ export function AssignmentListBrowser({
     query.status ||
     query.pendingOnly,
   );
+  const overviewQuery = useMemo(
+    () => assignmentListQuerySchema.parse({}),
+    [],
+  );
+  if (overview) {
+    const overviewItems = sectionItems ? sectionItems.CURRENT : items;
+    return (
+      <div onClickCapture={switchView}>
+        <AssignmentOverview items={overviewItems} query={overviewQuery} />
+      </div>
+    );
+  }
+
   return (
-    <>
+    <section className="w-full min-w-0 space-y-5">
+      {header ? <div onClickCapture={switchView}>{header}</div> : null}
       <AssignmentManagementTabs
         view="ASSIGNMENTS"
         section={query.section}
@@ -452,6 +523,6 @@ export function AssignmentListBrowser({
           </div>
         );
       })()}
-    </>
+    </section>
   );
 }

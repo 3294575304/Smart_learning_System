@@ -30,6 +30,7 @@ export const programmingTestCaseInputSchema = z
 
 export const programmingConfigRevisionInputSchema = z
   .object({
+    language: z.enum(["PYTHON", "C", "CPP"]).optional(),
     standardCode: z.string().min(1).max(200_000),
     starterCode: z.string().max(200_000),
     totalPoints: preciseScore,

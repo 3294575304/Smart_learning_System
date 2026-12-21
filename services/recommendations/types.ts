@@ -152,6 +152,7 @@ export interface RecommendationDetailView extends RecommendationListItemView {
   startedAt: string | null;
   completedAt: string | null;
   practiceResult: RecommendationPracticeResultView | null;
+  language?: string;
   starterCode?: string;
   programmingSamples?: Array<{
     name: string;

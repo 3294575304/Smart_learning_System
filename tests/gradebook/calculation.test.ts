@@ -164,3 +164,21 @@ test("正式模板总评覆盖不改写组件计算证据", () => {
   assert.equal(result.effectiveScore?.toFixed(2), "72.00");
   assert.equal(result.componentResults[0]?.score, "80.0000");
 });
+
+test("平时表现按考勤 60% 和月考 40% 汇总", () => {
+  const regular = component(GradeValueStatus.SCORED, 95);
+  regular.name = "平时表现";
+  regular.entries = [
+    { ...regular.entries[0]!, itemName: "签到出勤率", itemWeight: d(60) },
+    {
+      ...regular.entries[0]!,
+      revisionId: "r2",
+      gradeItemId: "i2",
+      itemName: "月考1",
+      score: d(70),
+      itemWeight: d(40),
+    },
+  ];
+  const result = calculateCourseGrade([regular], null);
+  assert.equal(result.calculatedScore?.toFixed(2), "85.00");
+});

@@ -54,3 +54,11 @@ npm run test:sandbox-capabilities
 缺少真实执行器配置或任一探测失败时命令必须失败。2026-08-09 的脱敏报告位于 `docs/evidence/iteration-five-a-sandbox-capabilities-2026-08-09.json`。
 
 短任务如果未采到可靠的 Docker/gVisor CPU、峰值内存或进程样本，对应字段返回 `null`，禁止用 `0` 冒充实测值；墙钟耗时和输出字节仍按执行器观测返回。题型、隐藏用例评分与成绩投影由应用和独立 worker 负责。
+
+## C17 和 C++17
+
+教师在编程题判题配置中选择语言。配置修订和作业快照通过 executorRuleVersion 保存语言，历史 Python 修订继续使用原规则。更新时先部署执行器，再更新判题 worker 和 Web 服务。
+
+执行器使用 SANDBOX_NATIVE_IMAGE 指定本地编译镜像，默认 gcc:14-bookworm。可预先使用 docker pull gcc:14-bookworm 获取镜像。当前演示服务器使用本地构建的 zhixue-gcc:11-v1，包含 GCC 和 G++ 11.4。重新安装服务时需保留此环境变量或预先准备默认镜像。镜像须支持非特权用户运行 gcc、g++、汇编器和链接器。
+
+每个用例在独立的 runsc 容器中编译，编译阶段无测试输入，限制为 512 MiB、12 秒。成功后在新建的断网只读容器内执行二进制程序，沿用题目资源限制。编译失败通过 SYNTAX_ERROR 返回。验收时分别用三种语言运行公开样例和正式提交，再检查编译错误、用例结果和分数。

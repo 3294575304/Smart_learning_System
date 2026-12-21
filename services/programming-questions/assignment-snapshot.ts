@@ -20,7 +20,7 @@ export async function freezeAssignmentProgrammingConfigs(
       });
     if (!revision) {
       throw new AssignmentOperationError(
-        "Python 编程题缺少判题配置，无法发布作业",
+        "编程题缺少判题配置，无法发布作业",
         400,
       );
     }
@@ -29,7 +29,7 @@ export async function freezeAssignmentProgrammingConfigs(
       !assignmentQuestion.points.equals(revision.totalPoints)
     ) {
       throw new AssignmentOperationError(
-        `Python 编程题分值必须等于判题用例总分 ${revision.totalPoints.toFixed(2)}`,
+        `编程题分值必须等于判题用例总分 ${revision.totalPoints.toFixed(2)}`,
         400,
       );
     }

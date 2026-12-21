@@ -1,10 +1,20 @@
+"use client";
+
 import { ObjectiveCards } from "./objective-cards";
 import type { QuestionType } from "@prisma/client";
-import { ArrowRight, FileUp, Pencil, Plus, Sparkles } from "lucide-react";
+import {
+  ArrowRight,
+  FileUp,
+  Loader2,
+  Pencil,
+  Plus,
+  Sparkles,
+} from "lucide-react";
 import Link from "next/link";
-import React from "react";
+import React, { useRef, useState } from "react";
 
 import { AnimatedNumber } from "@/components/ui/animated-number";
+import { SystemSelect } from "@/components/ui/system-select";
 import { QUESTION_TYPE_LABELS } from "@/services/questions/constants";
 import type { QuestionListResult } from "@/services/questions/types";
 
@@ -27,17 +37,89 @@ const TYPE_COLORS: Record<QuestionType, string> = {
 };
 
 export function QuestionBankWorkbench({
-  result,
+  result: initialResult,
   returnOriginParams,
+  courses = [],
+  selectedCourseId: initialCourseId = "",
 }: {
   result: QuestionListResult;
   returnOriginParams: Record<string, string>;
+  courses?: Array<{ id: string; name: string; term?: string }>;
+  selectedCourseId?: string;
 }) {
+  const [selectedCourseId, setSelectedCourseId] = useState(initialCourseId);
+  const [result, setResult] = useState<QuestionListResult>(initialResult);
+  const [loading, setLoading] = useState(false);
+  const [swapTick, setSwapTick] = useState(0);
+  const cacheRef = useRef<Map<string, QuestionListResult>>(
+    new Map([[initialCourseId, initialResult]]),
+  );
+  const abortRef = useRef<AbortController | null>(null);
+
+  async function handleSelectCourse(nextCourseId: string) {
+    if (nextCourseId === selectedCourseId) return;
+    setSelectedCourseId(nextCourseId);
+
+    // 同步 URL，刷新页面仍保留当前所选课程
+    const url = new URL(window.location.href);
+    url.searchParams.set("view", "workbench");
+    if (nextCourseId) url.searchParams.set("courseId", nextCourseId);
+    else url.searchParams.delete("courseId");
+    window.history.replaceState(null, "", `${url.pathname}${url.search}`);
+
+    const cached = cacheRef.current.get(nextCourseId);
+    if (cached) {
+      abortRef.current?.abort();
+      setLoading(false);
+      setResult(cached);
+      setSwapTick((n) => n + 1);
+      return;
+    }
+
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setLoading(true);
+    try {
+      const apiParams = new URLSearchParams({ summaryOnly: "1" });
+      if (nextCourseId) apiParams.set("courseId", nextCourseId);
+      const response = await fetch(
+        `/api/teacher/questions?${apiParams.toString()}`,
+        {
+          method: "GET",
+          signal: controller.signal,
+          headers: { Accept: "application/json" },
+        },
+      );
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const payload = (await response.json()) as {
+        success?: boolean;
+        data?: QuestionListResult;
+      };
+      if (!controller.signal.aborted && payload.success && payload.data) {
+        cacheRef.current.set(nextCourseId, payload.data);
+        setResult(payload.data);
+        setSwapTick((n) => n + 1);
+      }
+    } catch (error) {
+      if ((error as { name?: string })?.name !== "AbortError") {
+        window.location.assign(`${url.pathname}${url.search}`);
+      }
+    } finally {
+      if (!controller.signal.aborted) setLoading(false);
+    }
+  }
+
+  const selectedCourseName = courses.find(
+    (c) => c.id === selectedCourseId,
+  )?.name;
+
   function manageHref(type?: QuestionType, origin?: "AI" | "MANUAL") {
     const params = new URLSearchParams({
       view: "manage",
       ...returnOriginParams,
     });
+    if (selectedCourseId) params.set("courseId", selectedCourseId);
     if (origin) params.set("origin", origin);
     if (type) params.set("type", type);
     return `/teacher/questions?${params.toString()}`;
@@ -69,28 +151,78 @@ export function QuestionBankWorkbench({
 
   return (
     <div className="space-y-4">
-      {/* 顶部一体化卡片：总览 + 高频操作 + 六大题型分类数据汇总 */}
+      {/* 顶部一体化卡片：左上角课程胶囊切换 + 右侧高频操作 + 数据汇总 */}
       <section
         aria-label="题库分类数据汇总"
         className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:px-6"
       >
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-4">
-          <div className="flex flex-wrap items-baseline gap-3">
-            <div>
-              <p className="text-xs font-medium text-slate-500">当前题目数量</p>
-              <p className="mt-1 flex items-baseline gap-1.5 text-3xl font-bold tracking-tight text-slate-950 tabular-nums">
-                <AnimatedNumber value={total} />
-                <span className="text-xs font-medium text-slate-500">
-                  道题目
-                </span>
-              </p>
-            </div>
-            <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-semibold text-sky-700">
-              覆盖 {questionTypes.length} 种题型
-            </span>
-            {total > 0 && minTypeRow ? (
-              <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
-                {minTypeRow.label}仅 {minTypeRow.count} 道 · 建议补充
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+          <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+            {courses.length > 0 ? (
+              courses.length <= 4 ? (
+                <div
+                  aria-label="按课程切换题库工作台"
+                  className="inline-flex flex-wrap items-center gap-1 rounded-xl bg-slate-100/90 p-1"
+                  role="tablist"
+                >
+                  <button
+                    aria-selected={selectedCourseId === ""}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all duration-150 ${
+                      selectedCourseId === ""
+                        ? "bg-white text-sky-800 shadow-xs"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                    onClick={() => void handleSelectCourse("")}
+                    role="tab"
+                    type="button"
+                  >
+                    全部课程
+                  </button>
+                  {courses.map((course) => {
+                    const active = selectedCourseId === course.id;
+                    return (
+                      <button
+                        aria-selected={active}
+                        className={`inline-flex max-w-[180px] items-center gap-1.5 truncate rounded-lg px-3 py-1.5 text-xs font-semibold transition-all duration-150 ${
+                          active
+                            ? "bg-white text-sky-800 shadow-xs"
+                            : "text-slate-600 hover:text-slate-900"
+                        }`}
+                        key={course.id}
+                        onClick={() => void handleSelectCourse(course.id)}
+                        role="tab"
+                        title={course.name}
+                        type="button"
+                      >
+                        <span className="truncate">{course.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="w-56 shrink-0">
+                  <SystemSelect
+                    ariaLabel="按课程切换题库工作台"
+                    disabled={loading}
+                    onChange={(next) => void handleSelectCourse(next)}
+                    options={[
+                      { value: "", label: "全部课程" },
+                      ...courses.map((c) => ({
+                        value: c.id,
+                        label: c.name,
+                        sublabel: c.term,
+                      })),
+                    ]}
+                    prefixLabel="课程"
+                    value={selectedCourseId}
+                  />
+                </div>
+              )
+            ) : null}
+            {loading ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-50 px-2.5 py-1 text-xs font-medium text-sky-700">
+                <Loader2 aria-hidden="true" className="size-3 animate-spin" />
+                切换中…
               </span>
             ) : null}
           </div>
@@ -119,15 +251,36 @@ export function QuestionBankWorkbench({
           </div>
         </div>
 
-        <div>
-          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <h2 className="text-xs font-bold text-slate-800">
-                题库分类数据汇总
-              </h2>
-              <span className="text-xs text-slate-500">
-                · 点击任意分类卡片直接进入对应题目列表
+        <div
+          key={swapTick}
+          className={`space-y-4 transition-all duration-200 ${
+            loading ? "opacity-55" : "opacity-100"
+          }`}
+          style={{
+            animation: "slStateSwap 220ms cubic-bezier(0.22, 1, 0.36, 1) both",
+          }}
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-3">
+            <div className="flex flex-wrap items-baseline gap-2.5">
+              <span className="text-xs font-medium text-slate-500">
+                {selectedCourseName
+                  ? `${selectedCourseName} · 题目总量`
+                  : "全部课程 · 题目总量"}
               </span>
+              <span className="flex items-baseline gap-1 text-3xl font-bold tracking-tight text-slate-950 tabular-nums">
+                <AnimatedNumber value={total} />
+                <span className="text-xs font-medium text-slate-500">
+                  道题目
+                </span>
+              </span>
+              <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-semibold text-sky-700">
+                覆盖 {questionTypes.length} 种题型
+              </span>
+              {total > 0 && minTypeRow ? (
+                <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+                  {minTypeRow.label}仅 {minTypeRow.count} 道 · 建议补充
+                </span>
+              ) : null}
             </div>
             <p className="text-xs text-slate-500 tabular-nums">
               <Link
@@ -182,6 +335,7 @@ export function QuestionBankWorkbench({
           <ObjectiveCards
             courses={result.objectiveCourses ?? []}
             origin={returnOriginParams}
+            selectedCourseId={selectedCourseId}
           />
         </div>
       </section>

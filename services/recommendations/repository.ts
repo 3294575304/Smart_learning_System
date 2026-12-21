@@ -107,6 +107,7 @@ const recommendationViewSelect =
           orderBy: { revisionNumber: "desc" },
           take: 1,
           select: {
+            executorRuleVersion: true,
             starterCode: true,
             testCases: {
               where: { visibility: "PUBLIC" },

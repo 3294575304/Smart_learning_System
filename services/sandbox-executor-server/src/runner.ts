@@ -150,7 +150,7 @@ export class DockerSandboxRunner {
     const containerName = `zhixue-${executionId.replace(/[^a-z0-9]/giu, "")}`;
     const executionRoot = join(this.config.workRoot, executionId);
     const sourcePath = join(executionRoot, "main.py");
-    const startedAt = Date.now();
+    let startedAt = Date.now();
     this.containerNames.set(executionId, containerName);
 
     try {
@@ -162,6 +162,96 @@ export class DockerSandboxRunner {
       });
       await chmod(sourcePath, 0o444);
 
+      const native = request.language !== "PYTHON";
+      const image = native
+        ? process.env.SANDBOX_NATIVE_IMAGE || "gcc:14-bookworm"
+        : this.config.runtimeImage;
+      const output = join(executionRoot, "build");
+      if (native) {
+        await mkdir(output);
+        await chmod(output, 0o777);
+        const cpp = request.language === "CPP";
+        await this.docker([
+          "create",
+          "--name",
+          containerName,
+          "--runtime",
+          this.config.dockerRuntime,
+          "--network",
+          "none",
+          "--read-only",
+          "--cap-drop",
+          "ALL",
+          "--security-opt",
+          "no-new-privileges:true",
+          "--pids-limit",
+          "64",
+          "--memory",
+          "512m",
+          "--memory-swap",
+          "512m",
+          "--cpus",
+          "1",
+          "--ulimit",
+          "cpu=8:9",
+          "--ulimit",
+          "fsize=16777216:16777216",
+          "--tmpfs",
+          "/tmp:rw,noexec,nosuid,nodev,size=67108864",
+          "--mount",
+          "type=bind,src=" + sourcePath + ",dst=/source,readonly",
+          "--mount",
+          "type=bind,src=" + output + ",dst=/build",
+          "--user",
+          "65534:65534",
+          "--label",
+          "zhixue.sandbox=true",
+          "--entrypoint",
+          cpp ? "g++" : "gcc",
+          image,
+          "-x",
+          cpp ? "c++" : "c",
+          cpp ? "-std=c++17" : "-std=c17",
+          "-pipe",
+          "-O1",
+          "-fmax-errors=5",
+          "/source",
+          "-lm",
+          "-o",
+          "/build/main",
+        ]);
+        const build = await this.startAndCapture(executionId, containerName, {
+          ...request,
+          stdin: "",
+          limits: {
+            ...request.limits,
+            wallTimeMs: 12000,
+            processCount: 32,
+            outputBytes: 16384,
+          },
+        });
+        const state = await this.inspectState(containerName);
+        if (this.cancelled.has(executionId))
+          return this.cancelledResult(executionId, Date.now() - startedAt);
+        if (state.ExitCode !== 0 || build.timedOut || build.outputLimited)
+          return {
+            executionId,
+            status: "FAILED",
+            executorVersion: this.config.executorVersion,
+            errorType: build.timedOut
+              ? "TIME_LIMIT"
+              : state.OOMKilled
+                ? "MEMORY_LIMIT"
+                : "SYNTAX_ERROR",
+            exitCode: state.ExitCode ?? build.exitCode,
+            stdout: "",
+            stderr: build.stderr,
+            resourceUsage: null,
+            tests: [],
+          };
+        await this.docker(["rm", "--force", containerName]);
+        startedAt = Date.now();
+      }
       const memory = String(request.limits.memoryBytes);
       const runtimeProcessLimit = request.limits.processCount + 32;
       await this.docker([
@@ -193,7 +283,7 @@ export class DockerSandboxRunner {
         "--tmpfs",
         "/tmp:rw,noexec,nosuid,nodev,size=16777216",
         "--mount",
-        `type=bind,src=${sourcePath},dst=/workspace/main.py,readonly`,
+        `type=bind,src=${native ? join(output, "main") : sourcePath},dst=/workspace/main.py,readonly`,
         "--workdir",
         "/workspace",
         "--hostname",
@@ -209,12 +299,9 @@ export class DockerSandboxRunner {
         "--label",
         "zhixue.sandbox=true",
         "--entrypoint",
-        "python3",
-        this.config.runtimeImage,
-        "-I",
-        "-B",
-        "-S",
-        "/workspace/main.py",
+        ...(native
+          ? ["/workspace/main.py", image]
+          : ["python3", image, "-I", "-B", "-S", "/workspace/main.py"]),
       ]);
 
       if (this.cancelled.has(executionId)) {

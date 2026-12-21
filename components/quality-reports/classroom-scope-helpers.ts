@@ -51,12 +51,9 @@ export function buildClassroomReportOverviews(
   surveys: MinimalSurvey[],
   reports: MinimalReport[],
 ): ClassroomReportOverview[] {
+  // 成绩册可能属于已归档的同名班级。班级列表是唯一可选范围。
   const allClassrooms = Array.from(
-    new Map(
-      [...classrooms, ...gradebooks.map((item) => item.classroom)].map(
-        (item) => [item.id, item],
-      ),
-    ).values(),
+    new Map(classrooms.map((item) => [item.id, item])).values(),
   );
 
   return allClassrooms.map((classroom) => {

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
 import type { ProgrammingConfigRevisionInput } from "@/services/programming-questions/schemas";
-import { PROGRAMMING_JUDGE_RULE_VERSION } from "@/services/programming-questions/constants";
+import { judgeRule } from "@/services/programming-questions/constants";
 
 function sha256(value: unknown) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -29,7 +29,7 @@ export function programmingConfigFingerprints(
       totalPoints: input.totalPoints.toFixed(2),
       limits: input.limits,
       testCasesHash,
-      executorRuleVersion: PROGRAMMING_JUDGE_RULE_VERSION,
+      executorRuleVersion: judgeRule(input.language),
     }),
   };
 }

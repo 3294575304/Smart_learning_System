@@ -5,20 +5,26 @@ import {
   ArrowRight,
   CheckCircle2,
   FileSpreadsheet,
+  Search,
   Upload,
+  X,
 } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { DraggableHorizontalStrip } from "@/components/ui/draggable-horizontal-strip";
 import { withTeacherReturnOrigin } from "@/lib/teacher-return-origin";
 import type { ClassroomReportOverview } from "./classroom-scope-helpers";
 
 export function ClassroomScopeBar({
+  actions,
   overviews,
   activeClassroomId,
   onSelectClassroom,
   disabled = false,
 }: {
+  actions?: ReactNode;
   overviews: ClassroomReportOverview[];
   activeClassroomId: string;
   disabled?: boolean;
@@ -27,100 +33,175 @@ export function ClassroomScopeBar({
   if (!overviews.length) return null;
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-white p-2 shadow-[0_1px_2px_rgb(15_23_42/0.03)]">
-      {overviews.map((item) => {
-        const active = activeClassroomId === item.classroomId;
-        const hasApprovedReport =
-          item.latestReport?.status === "SUCCEEDED" &&
-          item.latestReport.reviewStatus === "APPROVED";
-        const dotClass =
-          hasApprovedReport || item.gradebookState === "PUBLISHED"
-            ? "bg-emerald-500"
-            : item.gradebookState === "DRAFT"
-              ? "bg-sky-500"
-              : "bg-slate-400";
-        const badgeClass =
-          hasApprovedReport || item.gradebookState === "PUBLISHED"
-            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-            : item.gradebookState === "DRAFT"
-              ? "border-sky-200 bg-sky-50 text-sky-700"
-              : "border-slate-200 bg-slate-100 text-slate-600";
-        const badgeLabel = hasApprovedReport
-          ? `已审报告 v${item.latestReport!.classroomVersionNumber ?? item.latestReport!.versionNumber}`
-          : item.gradebookState === "PUBLISHED"
-            ? `形成性评价已发布 v${item.publishedVersion ?? 1}`
-            : item.gradebookState === "DRAFT"
-              ? "形成性评价未发布 · 可出报告"
-              : "待建评价数据";
+    <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-2 shadow-[0_1px_2px_rgb(15_23_42/0.03)]">
+      <DraggableHorizontalStrip
+        ariaLabel="教学班切换"
+        className="flex-1"
+        fadeBg="#ffffff"
+      >
+        {overviews.map((item) => {
+          const active = activeClassroomId === item.classroomId;
+          const hasApprovedReport =
+            item.latestReport?.status === "SUCCEEDED" &&
+            item.latestReport.reviewStatus === "APPROVED";
+          const dotClass =
+            hasApprovedReport || item.gradebookState === "PUBLISHED"
+              ? "bg-emerald-500"
+              : item.gradebookState === "DRAFT"
+                ? "bg-sky-500"
+                : "bg-slate-400";
+          const badgeClass =
+            hasApprovedReport || item.gradebookState === "PUBLISHED"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+              : item.gradebookState === "DRAFT"
+                ? "border-sky-200 bg-sky-50 text-sky-700"
+                : "border-slate-200 bg-slate-100 text-slate-600";
+          const badgeLabel = hasApprovedReport
+            ? `已审报告 v${item.latestReport!.classroomVersionNumber ?? item.latestReport!.versionNumber}`
+            : item.gradebookState === "PUBLISHED"
+              ? `形成性评价已发布 v${item.publishedVersion ?? 1}`
+              : item.gradebookState === "DRAFT"
+                ? "形成性评价未发布 · 可出报告"
+                : "待建评价数据";
 
-        return (
+          return (
+            <button
+              key={item.classroomId}
+              type="button"
+              aria-pressed={active}
+              disabled={disabled}
+              title={item.classroomName}
+              onClick={() => onSelectClassroom(item.classroomId)}
+              className={`inline-flex shrink-0 items-center gap-2 rounded-lg border px-3 py-1.5 text-xs whitespace-nowrap transition disabled:opacity-60 ${
+                active
+                  ? "border-sky-200 bg-[#f0f9ff] font-semibold text-[#0369a1] shadow-[0_1px_2px_rgb(15_23_42/0.05)]"
+                  : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
+              }`}
+            >
+              <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotClass}`} />
+              <span className="max-w-[140px] truncate">{item.classroomName}</span>
+              <span
+                className={`rounded-md border px-1.5 py-0.5 text-[10.5px] font-medium ${badgeClass}`}
+              >
+                {badgeLabel}
+              </span>
+            </button>
+          );
+        })}
+      </DraggableHorizontalStrip>
+
+      <div className="flex shrink-0 items-center gap-1.5">
+        {overviews.length > 1 ? (
           <button
-            key={item.classroomId}
             type="button"
-            aria-pressed={active}
+            aria-pressed={activeClassroomId === "ALL"}
             disabled={disabled}
-            onClick={() => onSelectClassroom(item.classroomId)}
-            className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs transition disabled:opacity-60 ${
-              active
-                ? "border-sky-200 bg-[#f0f9ff] font-semibold text-[#0369a1] shadow-[0_1px_2px_rgb(15_23_42/0.05)]"
-                : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
+            onClick={() => onSelectClassroom("ALL")}
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs whitespace-nowrap transition disabled:opacity-60 ${
+              activeClassroomId === "ALL"
+                ? "border-sky-200 bg-[#f0f9ff] font-semibold text-[#0369a1]"
+                : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50"
             }`}
           >
-            <span className={`h-1.5 w-1.5 rounded-full ${dotClass}`} />
-            <span>{item.classroomName}</span>
-            <span
-              className={`rounded-md border px-1.5 py-0.5 text-[10.5px] font-medium ${badgeClass}`}
-            >
-              {badgeLabel}
-            </span>
+            ← 返回全部教学班（总览）
           </button>
-        );
-      })}
-
-      {overviews.length > 1 ? (
-        <button
-          type="button"
-          aria-pressed={activeClassroomId === "ALL"}
-          disabled={disabled}
-          onClick={() => onSelectClassroom("ALL")}
-          className={`ml-auto inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs transition disabled:opacity-60 ${
-            activeClassroomId === "ALL"
-              ? "border-sky-200 bg-[#f0f9ff] font-semibold text-[#0369a1]"
-              : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50"
-          }`}
-        >
-          ← 返回全部教学班（总览）
-        </button>
-      ) : null}
+        ) : null}
+        {actions}
+      </div>
     </div>
   );
 }
 
 export function ClassroomOverviewTable({
   courseId,
+  actions,
+  initialClassroomId = "",
   overviews,
   onEnterClassroom,
 }: {
   courseId: string;
+  actions?: ReactNode;
+  initialClassroomId?: string;
   overviews: ClassroomReportOverview[];
   onEnterClassroom: (classroomId: string) => void;
 }) {
+  const [selectedId, setSelectedId] = useState(() =>
+    overviews.some((row) => row.classroomId === initialClassroomId)
+      ? initialClassroomId
+      : "",
+  );
+  const [search, setSearch] = useState("");
+  const needle = search.trim().toLowerCase();
+  const visibleOverviews = overviews.filter((row) => {
+    if (selectedId && row.classroomId !== selectedId) return false;
+    if (needle && !row.classroomName.toLowerCase().includes(needle))
+      return false;
+    return true;
+  });
+
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
         <div>
           <h2 className="text-sm font-semibold text-slate-900">
             各教学班形成性评价数据与报告就绪总览
           </h2>
           <p className="mt-0.5 text-xs text-slate-500">
-            按教学班独立关联形成性评价数据与问卷；已有已审报告的可直接下载最新 DOCX，或点击「进入本班」生成新版本与查看历史记录。
+            先筛选或搜索目标教学班，再点击「进入本班」生成新版本或查看历史记录；已有已审报告的可直接下载最新 DOCX。
           </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {overviews.length > 0 ? (
+            <>
+              <select
+                aria-label="按教学班筛选教学质量报告"
+                value={selectedId}
+                onChange={(event) => setSelectedId(event.target.value)}
+                className="min-h-9 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900"
+              >
+                <option value="">全部教学班</option>
+                {overviews.map((row) => (
+                  <option key={row.classroomId} value={row.classroomId}>
+                    {row.classroomName}
+                  </option>
+                ))}
+              </select>
+              <div className="tt-search w-48 sm:w-56">
+                <Search
+                  aria-hidden="true"
+                  className="size-3.5 shrink-0 text-slate-400"
+                />
+                <input
+                  aria-label="搜索教学班"
+                  placeholder="搜索教学班…"
+                  type="search"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                />
+                {search ? (
+                  <button
+                    aria-label="清除搜索"
+                    type="button"
+                    onClick={() => setSearch("")}
+                    className="rounded p-0.5 text-slate-400 hover:text-slate-700"
+                  >
+                    <X aria-hidden="true" className="size-3.5" />
+                  </button>
+                ) : null}
+              </div>
+            </>
+          ) : null}
+          {actions}
         </div>
       </div>
 
       {overviews.length === 0 ? (
         <div className="py-8 text-center text-xs text-slate-500">
           当前课程尚未创建教学班，请先在课程详情中创建班级。
+        </div>
+      ) : visibleOverviews.length === 0 ? (
+        <div className="py-8 text-center text-xs text-slate-500">
+          没有匹配的教学班，请调整筛选或搜索词。
         </div>
       ) : (
         <div className="mt-3 overflow-x-auto">
@@ -135,7 +216,7 @@ export function ClassroomOverviewTable({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {overviews.map((row) => {
+              {visibleOverviews.map((row) => {
                 const gradebookHref = withTeacherReturnOrigin(
                   `/teacher/courses/${courseId}/gradebook?classroomId=${encodeURIComponent(row.classroomId)}`,
                   {

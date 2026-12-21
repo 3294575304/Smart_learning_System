@@ -1,3 +1,4 @@
+import {evaluationClassroom} from "@/services/gradebook/classroom-scope";
 import { scrubSensitiveText } from "@/services/ai/privacy";
 import {
   matchHistoryValues,
@@ -336,7 +337,7 @@ export async function getTeacherQualityReportPlatformSource(
       id: input.gradebookId,
       courseId,
       course: { teacherId },
-      classroom: { teacherId },
+      classroom: evaluationClassroom(teacherId,courseId),
     },
     include: {
       course: {
@@ -1599,7 +1600,7 @@ export async function queuePlatformQualityReport(
       id: parsedInput.gradebookId,
       courseId,
       course: { teacherId },
-      classroom: { teacherId },
+      classroom: evaluationClassroom(teacherId,courseId),
     },
     select: { id: true, currentPublicationId: true },
   });
@@ -2051,7 +2052,8 @@ export async function getTeacherQualityReports(
       where: {
         courseId,
         course: { teacherId },
-        classroom: { teacherId },
+        classroom: evaluationClassroom(teacherId,courseId),
+        ...(classroomId?{classroomId}:{}),
         schemeId: { in: currentScheme ? [currentScheme.id] : [] },
       },
       include: {
@@ -2150,8 +2152,7 @@ export async function getTeacherQualityReports(
     }),
     prisma.classroom.findMany({
       where: {
-        courseId,
-        teacherId,
+        ...evaluationClassroom(teacherId,courseId),
         ...(classroomId ? { id: classroomId } : {}),
       },
       select: { id: true, name: true },
@@ -2160,7 +2161,8 @@ export async function getTeacherQualityReports(
     prisma.courseSurvey.findMany({
       where: {
         courseId,
-        classroom: { teacherId },
+        classroom: evaluationClassroom(teacherId,courseId),
+        ...(classroomId?{classroomId}:{}),
         status: "CLOSED",
         summaryRevisions: { some: {} },
       },

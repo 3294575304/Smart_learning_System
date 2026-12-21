@@ -208,46 +208,45 @@
   line-height: 1.5;
 }
 
-/* 2. 今日任务（圆角柔底行卡 + 左侧状态竖条） */
+/* 2. 今日任务（圆角柔底行卡，无左侧粗竖条） */
 [data-shell-role="STUDENT"] .st-agenda {
-  margin-top: 10px;
+  margin-top: 12px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
 [data-shell-role="STUDENT"] .st-agenda-row {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 11px;
-  padding: 11px 13px;
-  border: 1px solid transparent;
-  border-radius: 13px;
+  column-gap: 12px;
+  row-gap: 4px;
+  padding: 14px 16px;
+  border: 1px solid var(--st-line);
+  border-radius: 12px;
   background: #f8fafc;
-  box-shadow: inset 3.5px 0 0 #0284c7;
   transition:
     background-color 160ms ease,
     border-color 160ms ease,
     box-shadow 160ms ease;
 }
 [data-shell-role="STUDENT"] .st-agenda-row:hover {
-  border-color: #dbeafe;
+  border-color: color-mix(in srgb, var(--brand) 28%, transparent);
   background: #ffffff;
-  box-shadow:
-    inset 3.5px 0 0 #0284c7,
-    0 6px 16px -10px rgb(2 132 199 / 0.24);
+  box-shadow: 0 6px 16px -12px rgb(15 23 42 / 0.14);
 }
 [data-shell-role="STUDENT"] .st-agenda-row.is-overdue {
-  border-color: #ffe4e6;
+  border-color: #fecdd3;
   background: #fffafa;
-  box-shadow: inset 3.5px 0 0 #e11d48;
 }
 [data-shell-role="STUDENT"] .st-agenda-row.is-overdue:hover {
-  border-color: #fecdd3;
+  border-color: #fda4af;
   background: #ffffff;
+  box-shadow: 0 6px 16px -12px rgb(225 29 72 / 0.16);
 }
 [data-shell-role="STUDENT"] .st-agenda-row.is-upcoming {
-  box-shadow: inset 3.5px 0 0 #64748b;
+  border-color: var(--st-line);
+  background: #f8fafc;
 }
 [data-shell-role="STUDENT"] .st-agenda-main {
   min-width: 0;
@@ -295,20 +294,23 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 30px;
-  padding: 5px 12px;
-  border: 1px solid #0f172a;
-  border-radius: 9px;
-  background: #0f172a;
+  min-height: 32px;
+  padding: 5px 14px;
+  border: 1px solid var(--brand);
+  border-radius: 8px;
+  background: var(--brand);
   color: #fff;
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
-  transition: background-color 150ms ease, opacity 150ms ease;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    box-shadow 150ms ease;
 }
 [data-shell-role="STUDENT"] .st-agenda-action:hover {
-  border-color: #1e293b;
-  background: #1e293b;
+  border-color: var(--brand-strong);
+  background: var(--brand-strong);
 }
 [data-shell-role="STUDENT"] .st-agenda-action.is-overdue {
   border-color: #e11d48;
@@ -831,18 +833,6 @@
   font-size: 14px;
   font-weight: 600;
 }
-[data-shell-role="STUDENT"] .st-agenda {
-  margin-top: 0;
-}
-[data-shell-role="STUDENT"] .st-agenda-row {
-  grid-template-columns: 34px minmax(0, 1fr) auto;
-  column-gap: 12px;
-  row-gap: 5px;
-  padding: 19px 0;
-}
-[data-shell-role="STUDENT"] .st-agenda-row:first-child {
-  border-top: 0;
-}
 [data-shell-role="STUDENT"] .st-agenda-symbol {
   grid-column: 1;
   grid-row: 1 / span 2;
@@ -888,8 +878,8 @@
   grid-row: 2;
   justify-self: end;
   min-height: 32px;
-  padding: 5px 12px;
-  font-size: 11px;
+  padding: 5px 14px;
+  font-size: 12px;
 }
 [data-shell-role="STUDENT"] .st-resume {
   min-height: 42px;
