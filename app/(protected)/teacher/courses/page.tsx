@@ -12,7 +12,7 @@ import { requirePageRole } from "@/services/auth/page-authorization";
 import {
   listTeacherQuestionCourseCategories,
   listTeacherCourseTemplates,
-  listTeacherCourses,
+  listTeacherCourseLibrary,
 } from "@/services/courses/service";
 
 const COURSE_STATUS_VALUES = ["ACTIVE", "ARCHIVED"] as const;
@@ -34,7 +34,7 @@ export default async function TeacherCoursesPage({
   const teacher = await requirePageRole(Role.TEACHER);
   const params = await searchParams;
   const [courses, templates, categories] = await Promise.all([
-    listTeacherCourses(teacher.id),
+    listTeacherCourseLibrary(teacher.id),
     listTeacherCourseTemplates(teacher.id),
     listTeacherQuestionCourseCategories(teacher.id),
   ]);
@@ -55,12 +55,14 @@ export default async function TeacherCoursesPage({
   const activeCourseCount = courses.filter(
     (course) => course.status === "ACTIVE",
   ).length;
-  const draftCourseCount = courses.length - activeCourseCount;
+  const archivedCount = courses.filter((c) => c.status === "ARCHIVED").length;
+  const draftCourseCount = courses.length - activeCourseCount - archivedCount;
   const latestCourse = [...courses].sort(
     (left, right) => right.updatedAt.getTime() - left.updatedAt.getTime(),
   )[0];
   const summaryParts = [`共 ${courses.length} 门`];
   if (activeCourseCount > 0) summaryParts.push(`${activeCourseCount} 门进行中`);
+  if (archivedCount > 0) summaryParts.push(`${archivedCount} 门已归档`);
   if (draftCourseCount > 0) summaryParts.push(`${draftCourseCount} 门草稿`);
   if (latestCourse) {
     summaryParts.push(

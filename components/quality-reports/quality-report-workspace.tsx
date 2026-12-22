@@ -132,6 +132,7 @@ interface ReportMetadata {
 }
 
 interface ReportContentProps {
+  archived?: boolean;
   courseId: string;
   classroomId?: string;
   initialGradebookId?: string;
@@ -155,8 +156,8 @@ export function QualityReportWorkspace({
   return (
     <>
       <PageHeader
-        title="教学质量报告"
-        description="汇总课程成绩、目标达成与教学反馈，支持自定义 Word 模板。"
+        title={props.archived ? "历史教学质量报告" : "教学质量报告"}
+        description={props.archived ? "可审核已有初稿。审核通过后，该班最新正式版可用于同一课程分类的历史对比。" : "汇总课程成绩、目标达成与教学反馈，支持自定义 Word 模板。"}
         actions={
           <>
             <div ref={setReviewActions} className="peer empty:hidden" />
@@ -183,11 +184,12 @@ function ReportContent({
   classroomId,
   initialGradebookId,
   focusedReportId,
+  archived = false,
   autoReviewed = false,
 }: ReportContentProps) {
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [activeTab, setActiveTab] = useState<"create" | "records">(
-    focusedReportId ? "records" : "create",
+    archived || focusedReportId ? "records" : "create",
   );
   const tabsId = useId();
   const recordsTabRef = useRef<HTMLButtonElement>(null);
@@ -318,6 +320,31 @@ function ReportContent({
       setError(reason instanceof Error ? reason.message : "报告工作区加载失败"),
     );
   }, [load]);
+
+  // 从另一标签页审核历史报告后，仅更新可选版本，保留正在填写的表单。
+  useEffect(() => {
+    if (archived) return;
+    const controller = new AbortController();
+    async function refreshOptions() {
+      try {
+        const response = await fetch(`/api/teacher/courses/${courseId}/quality-reports`, {
+          cache: "no-store", signal: controller.signal,
+        });
+        if (!response.ok) return;
+        const result = (await response.json()) as ApiEnvelope<Workspace>;
+        const options = result.data?.historyOptions;
+        if (result.success && options && !controller.signal.aborted)
+          setWorkspace(current => current ? {...current, historyOptions: options} : current);
+      } catch {
+        // 网络中断时保留先前加载的选项，提交时服务端仍会校验版本。
+      }
+    }
+    window.addEventListener("focus", refreshOptions);
+    return () => {
+      controller.abort();
+      window.removeEventListener("focus", refreshOptions);
+    };
+  }, [archived, courseId]);
 
   useEffect(() => {
     if (
@@ -770,7 +797,7 @@ function ReportContent({
     overviews,
   );
   const returnClass = overviews.find(item => item.classroomId === returnId);
-  const historyAction = (inHistory || historicalReports.length > 0) && (
+  const historyAction = !archived && (inHistory || historicalReports.length > 0) && (
     <button
       type="button"
       disabled={busy || surveyBusy || templateBusy}
@@ -889,11 +916,11 @@ function ReportContent({
       {!filteredReports.length ? (
         <div className="rounded-[4px] border border-dashed border-slate-200 px-4 py-8 text-center text-xs text-slate-500">
           {reportFilter === "ALL"
-            ? activeOverview
+            ? archived ? "该归档课程暂无报告记录。" : activeOverview
               ? `${activeOverview.classroomName}暂无报告记录。`
               : "暂无教学质量报告记录，请点击上方教学班进入生成。"
             : "没有符合当前状态筛选的报告。"}
-          {activeOverview && reportFilter === "ALL" ? (
+          {!archived && activeOverview && reportFilter === "ALL" ? (
             <button
               type="button"
               className="ms-2 font-medium text-[#0369a1] underline"
@@ -962,11 +989,11 @@ function ReportContent({
                     </p>
                     {report.status === "FAILED" ? (
                       <p className="text-xs text-rose-700">
-                        生成失败，可重新提交触发重试。
+                        {archived ? "报告生成失败。" : "生成失败，可重新提交触发重试。"}
                         <button
                           type="button"
                           onClick={activeOverview ? goToCreate : undefined}
-                          hidden={!activeOverview}
+                          hidden={archived || !activeOverview}
                           className="ms-2 font-medium underline"
                         >
                           返回生成设置
@@ -1126,7 +1153,7 @@ function ReportContent({
   );
   return (
     <>
-      {guideSlot && !editing ? createPortal(guideControl, guideSlot) : null}
+      {guideSlot && !editing && !archived ? createPortal(guideControl, guideSlot) : null}
       {editing && (
         <ReviewEditor
           key={editing.id}
@@ -1146,7 +1173,7 @@ function ReportContent({
         />
       )}
       <div hidden={Boolean(editing)} className="space-y-4">
-        {activeClassroomId === "HISTORY" ? (
+        {archived || activeClassroomId === "HISTORY" ? (
           reportRecordsSection
         ) : activeClassroomId === "ALL" ? (
           <div data-guide-target="qr-classroom-bar">

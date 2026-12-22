@@ -7,6 +7,7 @@ import {
   ArrowUpRight,
   BookOpenCheck,
   CheckCircle2,
+  ChevronDown,
   LoaderCircle,
   RotateCcw,
   Search,
@@ -16,7 +17,7 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 
 import { EditorDialog } from "@/components/assignments/editor-dialog";
 import { AnimatedNumber } from "@/components/ui/animated-number";
@@ -89,6 +90,220 @@ export function filterTeacherCourses(
   });
 }
 
+function ArchivedCourseCard({
+  course,
+  layout = "grid",
+}: {
+  course: TeacherCourseListItem;
+  layout?: "grid" | "single";
+}) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const popRef = useRef<HTMLDivElement>(null);
+  const classrooms = course.libraryClassrooms ?? [];
+  const completedCount = Math.max(
+    0,
+    course.classroomCount - course.activeClassroomCount,
+  );
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    function handleOutside(event: MouseEvent) {
+      if (popRef.current && !popRef.current.contains(event.target as Node)) {
+        setMenuOpen(false);
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setMenuOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [menuOpen]);
+
+  const reportLink = (
+    <Link
+      href={`/teacher/courses/${course.id}/quality-report`}
+      className="shrink-0 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs font-medium text-sky-800 hover:bg-sky-100"
+    >
+      历史教学质量报告
+    </Link>
+  );
+  const footerAction =
+    classrooms.length === 1 ? (
+      <Link
+        className="inline-flex h-9 max-w-[220px] items-center gap-1.5 rounded-[10px] border border-slate-300 bg-white px-3.5 text-[13px] font-semibold text-slate-700 transition-colors hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
+        href={`/teacher/classrooms/${classrooms[0]!.id}`}
+        title={`查看班级 · ${classrooms[0]!.name}`}
+      >
+        <span className="truncate">查看班级 · {classrooms[0]!.name}</span>
+      </Link>
+    ) : classrooms.length > 1 ? (
+      <div className="relative" ref={popRef}>
+        <button
+          aria-expanded={menuOpen}
+          aria-haspopup="menu"
+          className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-slate-300 bg-white px-3.5 text-[13px] font-semibold text-slate-700 transition-colors hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
+          onClick={() => setMenuOpen((open) => !open)}
+          type="button"
+        >
+          <span>查看历史班级（{classrooms.length}）</span>
+          <ChevronDown
+            aria-hidden="true"
+            className={`size-3.5 text-slate-500 transition-transform duration-150 ${menuOpen ? "rotate-180" : ""}`}
+          />
+        </button>
+
+        {menuOpen ? (
+          <div
+            className="absolute bottom-[calc(100%+6px)] left-0 z-30 w-64 rounded-xl border border-slate-200 bg-white p-1.5 shadow-[0_14px_32px_-10px_rgba(15,23,42,0.22)]"
+            role="menu"
+          >
+            <div className="mb-1 border-b border-slate-100 px-2 py-1 text-[11px] font-semibold text-slate-500">
+              选择要查看的历史教学班
+            </div>
+            <div className="max-h-52 space-y-0.5 overflow-y-auto">
+              {classrooms.map((classroom) => (
+                <Link
+                  key={classroom.id}
+                  className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-sky-50 hover:text-sky-700"
+                  href={`/teacher/classrooms/${classroom.id}`}
+                  onClick={() => setMenuOpen(false)}
+                  role="menuitem"
+                  title={classroom.name}
+                >
+                  <span className="truncate">{classroom.name}</span>
+                  <span className="shrink-0 text-[11px] text-slate-400 tabular-nums">
+                    {typeof classroom.studentCount === "number"
+                      ? `${classroom.studentCount}人 →`
+                      : "查看 →"}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          </div>
+        ) : null}
+      </div>
+    ) : (
+      <span className="text-xs text-slate-400">暂无历史班级</span>
+    );
+
+  if (layout === "single") {
+    return (
+      <article
+        className={`tt-course-card relative flex min-w-0 flex-col gap-4 rounded-[14px] border border-slate-200/90 bg-[#FAFBFD] p-5 transition duration-200 hover:border-slate-300 hover:shadow-sm ${menuOpen ? "z-30" : ""}`}
+      >
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:items-center">
+          <div className="min-w-0 space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-100/90 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-600">
+                {course.courseNo}
+              </span>
+              <StatusBadge tone="neutral">已归档</StatusBadge>
+            </div>
+            <div className="flex items-center gap-2 text-slate-700">
+              <BookOpenCheck
+                aria-hidden="true"
+                className="size-4 shrink-0 text-slate-500"
+              />
+              <h3 className="text-[17px] font-bold tracking-tight break-words">
+                {course.name}
+              </h3>
+            </div>
+            <p className="text-xs text-slate-500">
+              {course.term} 学期
+              {course.description ? ` · ${course.description}` : ""}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2 text-xs tabular-nums">
+            <div className="rounded-lg border border-slate-200/70 bg-slate-50/90 px-3 py-2">
+              <div className="text-[11px] text-slate-500">课程班级</div>
+              <strong className="mt-0.5 block text-sm font-bold text-slate-700">
+                {course.classroomCount}
+              </strong>
+            </div>
+            <div className="rounded-lg border border-slate-200/70 bg-slate-50/90 px-3 py-2">
+              <div className="text-[11px] text-slate-500">结课班级</div>
+              <strong className="mt-0.5 block text-sm font-bold text-slate-700">
+                {completedCount}
+              </strong>
+            </div>
+            <div className="rounded-lg border border-slate-200/70 bg-slate-50/90 px-3 py-2">
+              <div className="text-[11px] text-slate-500">学生人次</div>
+              <strong className="mt-0.5 block text-sm font-bold text-slate-700">
+                {course.activeStudentCount}
+              </strong>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+          {footerAction}
+          {reportLink}
+        </div>
+      </article>
+    );
+  }
+
+  return (
+    <article
+      className={`tt-course-card relative flex h-full min-w-0 flex-col rounded-[14px] border border-slate-200/90 bg-[#FAFBFD] p-4.5 transition duration-200 hover:border-slate-300 hover:shadow-sm ${menuOpen ? "z-30" : ""}`}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-100/90 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-600">
+          {course.courseNo}
+        </span>
+        <StatusBadge tone="neutral">已归档</StatusBadge>
+      </div>
+
+      <div className="mt-2.5 flex items-start gap-2 text-slate-700">
+        <BookOpenCheck
+          aria-hidden="true"
+          className="mt-0.5 size-4 shrink-0 text-slate-500"
+        />
+        <h3 className="text-[15px] font-bold tracking-tight break-words">
+          {course.name}
+        </h3>
+      </div>
+      <p className="mt-1 text-xs text-slate-500">
+        {course.term}
+        {course.description ? ` · ${course.description}` : ""}
+      </p>
+
+      <div className="mt-auto grid grid-cols-3 gap-2 pt-3.5 text-xs tabular-nums">
+        <div className="rounded-lg border border-slate-200/70 bg-slate-50/90 px-2.5 py-2">
+          <div className="text-[11px] text-slate-500">课程班级</div>
+          <strong className="mt-0.5 block text-sm font-bold text-slate-700">
+            {course.classroomCount}
+          </strong>
+        </div>
+        <div className="rounded-lg border border-slate-200/70 bg-slate-50/90 px-2.5 py-2">
+          <div className="text-[11px] text-slate-500">结课班级</div>
+          <strong className="mt-0.5 block text-sm font-bold text-slate-700">
+            {completedCount}
+          </strong>
+        </div>
+        <div className="rounded-lg border border-slate-200/70 bg-slate-50/90 px-2.5 py-2">
+          <div className="text-[11px] text-slate-500">学生人次</div>
+          <strong className="mt-0.5 block text-sm font-bold text-slate-700">
+            {course.activeStudentCount}
+          </strong>
+        </div>
+      </div>
+
+      <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+        {footerAction}
+        {reportLink}
+      </div>
+    </article>
+  );
+}
+
 function CourseDeleteAction({
   course,
   onDeleted,
@@ -143,25 +358,25 @@ function CourseDeleteAction({
   return (
     <>
       <button
-        aria-label={`删除课程“${course.name}”`}
+        aria-label={`归档课程“${course.name}”`}
         className="text-muted-foreground hover:bg-destructive/5 hover:text-destructive inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1.5 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
         onClick={openDialog}
-        title={`删除课程“${course.name}”`}
+        title={`归档课程“${course.name}”`}
         type="button"
       >
         <Trash2 className="h-3.5 w-3.5" />
-        <span className="hidden lg:inline">删除</span>
+        <span className="hidden lg:inline">归档</span>
       </button>
 
       <EditorDialog
         open={dialogOpen}
-        title="确认删除课程"
+        title="确认归档课程"
         busy={isDeleting}
         showCloseButton
         onClose={closeDialog}
       >
         <p className="text-muted-foreground mt-2 text-sm">
-          归档后课程将从日常课程管理中移除，名下授课中班级将自动转为「已结课」并停用加入码；历史班级、作业、成绩和其他教学数据会完整保留。
+          归档后课程仍可在「我的课程」的归档列表查看，名下授课中班级将自动转为「已结课」并停用加入码；历史班级、作业、成绩和其他教学数据会完整保留。
         </p>
 
         {hasActiveClassrooms ? (
@@ -258,12 +473,12 @@ function CourseDeleteAction({
                   aria-hidden="true"
                   className="size-4 motion-safe:animate-spin"
                 />
-                删除中...
+                归档中...
               </>
             ) : (
               <>
                 <Trash2 aria-hidden="true" className="size-4" strokeWidth={2} />
-                确认删除
+                确认归档
               </>
             )}
           </button>
@@ -383,8 +598,14 @@ export function TeacherCourseList({
   }
 
   function handleDeleted(result: TeacherCourseDeletionResult) {
-    setCourses((items) => items.filter((course) => course.id !== result.id));
-    setSuccessMessage(`课程“${result.name}”已删除，历史教学数据已保留。`);
+    setCourses((items) =>
+      items.map((c) =>
+        c.id === result.id
+          ? { ...c, status: "ARCHIVED", activeClassroomCount: 0 }
+          : c,
+      ),
+    );
+    setSuccessMessage(`课程“${result.name}”已归档，历史教学数据已保留。`);
   }
 
   return (
@@ -527,154 +748,164 @@ export function TeacherCourseList({
             />
           ) : (
             (() => {
-              const totalClassrooms = courses.reduce(
+              const active = courses.filter((c) => c.status === "ACTIVE");
+              const totalClassrooms = active.reduce(
                 (sum, item) => sum + item.classroomCount,
                 0,
               );
-              const totalActiveClassrooms = courses.reduce(
+              const totalActiveClassrooms = active.reduce(
                 (sum, item) => sum + item.activeClassroomCount,
                 0,
               );
-              const totalStudents = courses.reduce(
+              const totalStudents = active.reduce(
                 (sum, item) => sum + item.activeStudentCount,
                 0,
               );
-              const latestCourse = visibleCourses[0] ?? courses[0] ?? null;
+              const latestCourse =
+                visibleCourses.find((c) => c.status === "ACTIVE") ?? null;
 
               return (
                 <div className="tt-split-b">
                   <div className="tt-split-b-main">
                     {visibleCourses.length === 1 ? (
                       <>
-                        {visibleCourses.map((course) => (
-                          <ClickableCard
-                            as="article"
-                            href={`/teacher/courses/${course.id}`}
-                            className="tt-course-card flex min-w-0 flex-col gap-4 rounded-[14px] border border-slate-200/90 bg-white p-5 transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md"
-                            key={course.id}
-                          >
-                            <div className="grid gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:items-center">
-                              <div className="min-w-0 space-y-2">
-                                <div className="flex flex-wrap items-center gap-2">
+                        {visibleCourses.map((course) =>
+                          course.status === "ARCHIVED" ? (
+                            <ArchivedCourseCard
+                              key={course.id}
+                              course={course}
+                              layout="single"
+                            />
+                          ) : (
+                            <ClickableCard
+                              as="article"
+                              href={`/teacher/courses/${course.id}`}
+                              className="tt-course-card flex min-w-0 flex-col gap-4 rounded-[14px] border border-slate-200/90 bg-white p-5 transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md"
+                              key={course.id}
+                            >
+                              <div className="grid gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:items-center">
+                                <div className="min-w-0 space-y-2">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <Link
+                                      className="flex min-w-0 items-center gap-2 rounded text-slate-900 hover:text-slate-700 focus-visible:outline-2 focus-visible:outline-slate-900"
+                                      href={`/teacher/courses/${course.id}`}
+                                    >
+                                      <BookOpenCheck
+                                        aria-hidden="true"
+                                        className="size-4 shrink-0 text-slate-900"
+                                      />
+                                      <h3 className="text-[17px] font-bold tracking-tight break-words">
+                                        {course.name}
+                                      </h3>
+                                    </Link>
+                                    <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
+                                      {course.courseNo}
+                                    </span>
+                                    <StatusBadge
+                                      tone={COURSE_STATUS_TONES[course.status]}
+                                    >
+                                      {COURSE_STATUS_LABELS[course.status]}
+                                    </StatusBadge>
+                                  </div>
+                                  <p className="text-xs text-slate-500">
+                                    {course.term} 学期
+                                    {course.description
+                                      ? ` · ${course.description}`
+                                      : ""}
+                                  </p>
+                                </div>
+
+                                <div className="grid grid-cols-2 gap-2">
+                                  <div className="flex items-baseline justify-between rounded-[9px] border border-slate-100 bg-slate-50/90 px-3 py-2">
+                                    <span className="text-[11.5px] text-slate-500">
+                                      课程班级
+                                    </span>
+                                    <strong className="text-sm font-bold text-slate-900 tabular-nums">
+                                      {course.classroomCount} 个
+                                    </strong>
+                                  </div>
+                                  <div className="flex items-baseline justify-between rounded-[9px] border border-slate-100 bg-slate-50/90 px-3 py-2">
+                                    <span className="text-[11.5px] text-slate-500">
+                                      开课班级
+                                    </span>
+                                    <strong className="text-sm font-bold text-slate-900 tabular-nums">
+                                      {course.activeClassroomCount} 个
+                                    </strong>
+                                  </div>
+                                  <div className="flex items-baseline justify-between rounded-[9px] border border-slate-100 bg-slate-50/90 px-3 py-2">
+                                    <span className="text-[11.5px] text-slate-500">
+                                      学生人次
+                                    </span>
+                                    <strong className="text-sm font-bold text-slate-900 tabular-nums">
+                                      {course.activeStudentCount} 人
+                                    </strong>
+                                  </div>
+                                  <div className="flex items-baseline justify-between rounded-[9px] border border-slate-100 bg-slate-50/90 px-3 py-2">
+                                    <span className="text-[11.5px] text-slate-500">
+                                      所属学期
+                                    </span>
+                                    <strong className="text-xs font-semibold text-slate-800 tabular-nums">
+                                      {course.term}
+                                    </strong>
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                                <div className="flex flex-wrap items-center gap-1.5">
                                   <Link
-                                    className="flex min-w-0 items-center gap-2 rounded text-slate-900 hover:text-slate-700 focus-visible:outline-2 focus-visible:outline-slate-900"
+                                    className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-white hover:text-slate-900"
+                                    href={shortcutHref(
+                                      `/teacher/courses/${course.id}/classrooms`,
+                                    )}
+                                  >
+                                    班级与名单
+                                  </Link>
+                                  <Link
+                                    className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-white hover:text-slate-900"
+                                    href={shortcutHref(
+                                      `/teacher/courses/${course.id}/syllabus`,
+                                    )}
+                                  >
+                                    教学大纲
+                                  </Link>
+                                  <Link
+                                    className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-white hover:text-slate-900"
+                                    href={shortcutHref(
+                                      `/teacher/questions?courseId=${encodeURIComponent(course.id)}`,
+                                    )}
+                                  >
+                                    课程题库
+                                  </Link>
+                                  <Link
+                                    className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-white hover:text-slate-900"
+                                    href={shortcutHref(
+                                      `/teacher/courses/${course.id}/quality-report`,
+                                    )}
+                                  >
+                                    质量报告
+                                  </Link>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <CourseDeleteAction
+                                    course={course}
+                                    onDeleted={handleDeleted}
+                                  />
+                                  <Link
+                                    className="tt-btn"
                                     href={`/teacher/courses/${course.id}`}
                                   >
-                                    <BookOpenCheck
+                                    进入课程
+                                    <ArrowUpRight
                                       aria-hidden="true"
-                                      className="size-4 shrink-0 text-slate-900"
+                                      className="size-3.5"
                                     />
-                                    <h3 className="text-[17px] font-bold tracking-tight break-words">
-                                      {course.name}
-                                    </h3>
                                   </Link>
-                                  <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
-                                    {course.courseNo}
-                                  </span>
-                                  <StatusBadge
-                                    tone={COURSE_STATUS_TONES[course.status]}
-                                  >
-                                    {COURSE_STATUS_LABELS[course.status]}
-                                  </StatusBadge>
-                                </div>
-                                <p className="text-xs text-slate-500">
-                                  {course.term} 学期
-                                  {course.description
-                                    ? ` · ${course.description}`
-                                    : ""}
-                                </p>
-                              </div>
-
-                              <div className="grid grid-cols-2 gap-2">
-                                <div className="flex items-baseline justify-between rounded-[9px] border border-slate-100 bg-slate-50/90 px-3 py-2">
-                                  <span className="text-[11.5px] text-slate-500">
-                                    课程班级
-                                  </span>
-                                  <strong className="text-sm font-bold text-slate-900 tabular-nums">
-                                    {course.classroomCount} 个
-                                  </strong>
-                                </div>
-                                <div className="flex items-baseline justify-between rounded-[9px] border border-slate-100 bg-slate-50/90 px-3 py-2">
-                                  <span className="text-[11.5px] text-slate-500">
-                                    开课班级
-                                  </span>
-                                  <strong className="text-sm font-bold text-slate-900 tabular-nums">
-                                    {course.activeClassroomCount} 个
-                                  </strong>
-                                </div>
-                                <div className="flex items-baseline justify-between rounded-[9px] border border-slate-100 bg-slate-50/90 px-3 py-2">
-                                  <span className="text-[11.5px] text-slate-500">
-                                    学生人次
-                                  </span>
-                                  <strong className="text-sm font-bold text-slate-900 tabular-nums">
-                                    {course.activeStudentCount} 人
-                                  </strong>
-                                </div>
-                                <div className="flex items-baseline justify-between rounded-[9px] border border-slate-100 bg-slate-50/90 px-3 py-2">
-                                  <span className="text-[11.5px] text-slate-500">
-                                    所属学期
-                                  </span>
-                                  <strong className="text-xs font-semibold text-slate-800 tabular-nums">
-                                    {course.term}
-                                  </strong>
                                 </div>
                               </div>
-                            </div>
-
-                            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <Link
-                                  className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-white hover:text-slate-900"
-                                  href={shortcutHref(
-                                    `/teacher/courses/${course.id}/classrooms`,
-                                  )}
-                                >
-                                  班级与名单
-                                </Link>
-                                <Link
-                                  className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-white hover:text-slate-900"
-                                  href={shortcutHref(
-                                    `/teacher/courses/${course.id}/syllabus`,
-                                  )}
-                                >
-                                  教学大纲
-                                </Link>
-                                <Link
-                                  className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-white hover:text-slate-900"
-                                  href={shortcutHref(
-                                    `/teacher/questions?courseId=${encodeURIComponent(course.id)}`,
-                                  )}
-                                >
-                                  课程题库
-                                </Link>
-                                <Link
-                                  className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-white hover:text-slate-900"
-                                  href={shortcutHref(
-                                    `/teacher/courses/${course.id}/quality-report`,
-                                  )}
-                                >
-                                  质量报告
-                                </Link>
-                              </div>
-                              <div className="flex items-center gap-2">
-                                <CourseDeleteAction
-                                  course={course}
-                                  onDeleted={handleDeleted}
-                                />
-                                <Link
-                                  className="tt-btn"
-                                  href={`/teacher/courses/${course.id}`}
-                                >
-                                  进入课程
-                                  <ArrowUpRight
-                                    aria-hidden="true"
-                                    className="size-3.5"
-                                  />
-                                </Link>
-                              </div>
-                            </div>
-                          </ClickableCard>
-                        ))}
+                            </ClickableCard>
+                          ),
+                        )}
                         {createEntry ? (
                           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-slate-300 bg-white px-4 py-3 text-xs text-slate-500">
                             <div>
@@ -689,92 +920,100 @@ export function TeacherCourseList({
                       </>
                     ) : (
                       <div className="grid auto-rows-fr gap-3.5 md:grid-cols-2">
-                        {visibleCourses.map((course) => (
-                          <ClickableCard
-                            as="article"
-                            href={`/teacher/courses/${course.id}`}
-                            className="tt-course-card flex h-full min-w-0 flex-col rounded-[14px] border border-slate-200/90 bg-white p-4.5 transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md"
-                            key={course.id}
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
-                                {course.courseNo}
-                              </span>
-                              <StatusBadge
-                                tone={COURSE_STATUS_TONES[course.status]}
-                              >
-                                {COURSE_STATUS_LABELS[course.status]}
-                              </StatusBadge>
-                            </div>
+                        {visibleCourses.map((course) =>
+                          course.status === "ARCHIVED" ? (
+                            <ArchivedCourseCard
+                              key={course.id}
+                              course={course}
+                              layout="grid"
+                            />
+                          ) : (
+                            <ClickableCard
+                              as="article"
+                              href={`/teacher/courses/${course.id}`}
+                              className="tt-course-card flex h-full min-w-0 flex-col rounded-[14px] border border-slate-200/90 bg-white p-4.5 transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md"
+                              key={course.id}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
+                                  {course.courseNo}
+                                </span>
+                                <StatusBadge
+                                  tone={COURSE_STATUS_TONES[course.status]}
+                                >
+                                  {COURSE_STATUS_LABELS[course.status]}
+                                </StatusBadge>
+                              </div>
 
-                            <div className="mt-2.5 flex items-start gap-2">
-                              <Link
-                                className="flex min-w-0 items-center gap-2 rounded text-slate-900 hover:text-slate-700 focus-visible:outline-2 focus-visible:outline-slate-900"
-                                href={`/teacher/courses/${course.id}`}
-                              >
-                                <BookOpenCheck
-                                  aria-hidden="true"
-                                  className="size-4 shrink-0 text-slate-900"
-                                />
-                                <h3 className="text-[15px] font-bold tracking-tight break-words">
-                                  {course.name}
-                                </h3>
-                              </Link>
-                            </div>
-                            <p className="mt-1 text-xs text-slate-500">
-                              {course.term}
-                              {course.description
-                                ? ` · ${course.description}`
-                                : ""}
-                            </p>
+                              <div className="mt-2.5 flex items-start gap-2">
+                                <Link
+                                  className="flex min-w-0 items-center gap-2 rounded text-slate-900 hover:text-slate-700 focus-visible:outline-2 focus-visible:outline-slate-900"
+                                  href={`/teacher/courses/${course.id}`}
+                                >
+                                  <BookOpenCheck
+                                    aria-hidden="true"
+                                    className="size-4 shrink-0 text-slate-900"
+                                  />
+                                  <h3 className="text-[15px] font-bold tracking-tight break-words">
+                                    {course.name}
+                                  </h3>
+                                </Link>
+                              </div>
+                              <p className="mt-1 text-xs text-slate-500">
+                                {course.term}
+                                {course.description
+                                  ? ` · ${course.description}`
+                                  : ""}
+                              </p>
 
-                            <div className="mt-auto grid grid-cols-3 gap-2 pt-3.5 text-xs tabular-nums">
-                              <div className="rounded-lg border border-slate-100 bg-slate-50 px-2.5 py-2">
-                                <div className="text-[11px] text-slate-500">
-                                  课程班级
+                              <div className="mt-auto grid grid-cols-3 gap-2 pt-3.5 text-xs tabular-nums">
+                                <div className="rounded-lg border border-slate-100 bg-slate-50 px-2.5 py-2">
+                                  <div className="text-[11px] text-slate-500">
+                                    课程班级
+                                  </div>
+                                  <strong className="mt-0.5 block text-sm font-bold text-slate-900">
+                                    {course.classroomCount}
+                                  </strong>
                                 </div>
-                                <strong className="mt-0.5 block text-sm font-bold text-slate-900">
-                                  {course.classroomCount}
-                                </strong>
-                              </div>
-                              <div className="rounded-lg border border-slate-100 bg-slate-50 px-2.5 py-2">
-                                <div className="text-[11px] text-slate-500">
-                                  开课班级
+                                <div className="rounded-lg border border-slate-100 bg-slate-50 px-2.5 py-2">
+                                  <div className="text-[11px] text-slate-500">
+                                    开课班级
+                                  </div>
+                                  <strong className="mt-0.5 block text-sm font-bold text-slate-900">
+                                    {course.activeClassroomCount}
+                                  </strong>
                                 </div>
-                                <strong className="mt-0.5 block text-sm font-bold text-slate-900">
-                                  {course.activeClassroomCount}
-                                </strong>
-                              </div>
-                              <div className="rounded-lg border border-slate-100 bg-slate-50 px-2.5 py-2">
-                                <div className="text-[11px] text-slate-500">
-                                  学生人次
+                                <div className="rounded-lg border border-slate-100 bg-slate-50 px-2.5 py-2">
+                                  <div className="text-[11px] text-slate-500">
+                                    学生人次
+                                  </div>
+                                  <strong className="mt-0.5 block text-sm font-bold text-slate-900">
+                                    {course.activeStudentCount}
+                                  </strong>
                                 </div>
-                                <strong className="mt-0.5 block text-sm font-bold text-slate-900">
-                                  {course.activeStudentCount}
-                                </strong>
                               </div>
-                            </div>
 
-                            <div className="mt-3.5 flex items-center gap-2 border-t border-slate-100 pt-3">
-                              <Link
-                                className="tt-btn"
-                                href={`/teacher/courses/${course.id}`}
-                              >
-                                进入课程
-                                <ArrowUpRight
-                                  aria-hidden="true"
-                                  className="size-3.5"
-                                />
-                              </Link>
-                              <div className="ml-auto">
-                                <CourseDeleteAction
-                                  course={course}
-                                  onDeleted={handleDeleted}
-                                />
+                              <div className="mt-3.5 flex items-center gap-2 border-t border-slate-100 pt-3">
+                                <Link
+                                  className="tt-btn"
+                                  href={`/teacher/courses/${course.id}`}
+                                >
+                                  进入课程
+                                  <ArrowUpRight
+                                    aria-hidden="true"
+                                    className="size-3.5"
+                                  />
+                                </Link>
+                                <div className="ml-auto">
+                                  <CourseDeleteAction
+                                    course={course}
+                                    onDeleted={handleDeleted}
+                                  />
+                                </div>
                               </div>
-                            </div>
-                          </ClickableCard>
-                        ))}
+                            </ClickableCard>
+                          ),
+                        )}
                       </div>
                     )}
                   </div>
@@ -795,7 +1034,7 @@ export function TeacherCourseList({
                       <div className="tt-side-kpi-grid">
                         <div className="tt-side-kpi">
                           <div className="tt-side-kpi-num">
-                            <AnimatedNumber value={courses.length} />
+                            <AnimatedNumber value={active.length} />
                           </div>
                           <div className="tt-side-kpi-lbl">在授课程</div>
                         </div>

@@ -27,6 +27,12 @@ export default async function QualityReportPage({
   const teacher = await requirePageRole(Role.TEACHER);
   const courseId = courseIdSchema.safeParse((await params).courseId);
   if (!courseId.success) notFound();
+  const course = await prisma.course.findFirst({
+    where: { id: courseId.data, teacherId: teacher.id },
+    select: { status: true },
+  });
+  if (!course) notFound();
+  const archived = course.status === "ARCHIVED";
   const query = await searchParams;
   const classroomIdQuery =
     typeof query.classroomId === "string" ? query.classroomId : undefined;
@@ -91,7 +97,12 @@ export default async function QualityReportPage({
   return (
     <PageContainer width="wide" density="compact">
       <QualityReportWorkspace
-        backLink={<TeacherBackLink href={backHref}>{backLabel}</TeacherBackLink>}
+        archived={archived}
+        backLink={
+          <TeacherBackLink href={archived ? "/teacher/courses?status=ARCHIVED" : backHref}>
+            {archived ? "返回归档课程" : backLabel}
+          </TeacherBackLink>
+        }
         key={`${courseId.data}:${classroom?.id ?? "all"}:${gradebookId.data ?? ""}:${publicationId.data ?? ""}:${reportId.data ?? ""}`}
         courseId={courseId.data}
         classroomId={classroom?.id}

@@ -126,6 +126,12 @@ test("同分类跨课程按班级仅列最高正式版，预览和生成拒绝�
   const wrong = await report(await makeClass(unrelated), 1),
     outside = await report(await makeClass(foreign), 1);
   await report(await makeClass(current, "仅草稿"), 2, false);
+  await prisma.course.update({
+    where: { id: previous.id },
+    data: { status: "ARCHIVED", archivedAt: new Date() },
+  });
+  const archive = await getTeacherQualityReports(teacher.id, previous.id);
+  assert.ok(archive.reports.some(r => r.id === draft.id && r.reviewStatus === "PENDING_REVIEW"));
   const options = (await getTeacherQualityReports(teacher.id, current.id, a.id))
     .historyOptions;
   assert.deepEqual(
@@ -153,4 +159,12 @@ test("同分类跨课程按班级仅列最高正式版，预览和生成拒绝�
       /不可用|更新的正式报告/,
     );
   }
+  await prisma.courseQualityReport.update({
+    where: { id: draft.id },
+    data: { reviewStatus: "APPROVED", reviewedAt: new Date(), reviewedById: teacher.id },
+  });
+  const refreshed = await getTeacherQualityReports(teacher.id, current.id, a.id);
+  assert.ok(refreshed.historyOptions.some(r => r.id === draft.id));
+  assert.ok(!refreshed.historyOptions.some(r => r.id === latest.id));
+  await previewTeacherHistory(teacher.id, current.id, draft.id);
 });

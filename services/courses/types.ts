@@ -54,6 +54,11 @@ export interface TeacherCourseClassroomView {
 }
 
 export interface TeacherCourseListItem {
+  libraryClassrooms?: Array<{
+    id: string;
+    name: string;
+    studentCount?: number;
+  }>;
   id: string;
   template: TeacherCourseTemplateOption;
   questionCategoryId: string;

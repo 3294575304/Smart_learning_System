@@ -37,6 +37,7 @@ import {
   loadCourseTemplates,
   resolveActiveCourseTemplateForSchool,
   loadTeacherClassroomsForCourseLink,
+  loadTeacherCourseLibrary,
   loadTeacherCourses,
   createCourseSyllabusRecord,
   type CourseSyllabusRecord,
@@ -623,6 +624,19 @@ export async function listTeacherCourseTemplates(
 
 export async function listTeacherQuestionCourseCategories(teacherId: string) {
   return listQuestionCourseCategories(teacherId, true);
+}
+
+export async function listTeacherCourseLibrary(
+  teacherId: string,
+): Promise<TeacherCourseListItem[]> {
+  return (await loadTeacherCourseLibrary(teacherId)).map((record) => ({
+    ...courseItemFromRecord(record),
+    libraryClassrooms: record.classrooms.map(({ id, name, _count }) => ({
+      id,
+      name,
+      studentCount: _count.memberships,
+    })),
+  }));
 }
 
 export async function listTeacherCourses(

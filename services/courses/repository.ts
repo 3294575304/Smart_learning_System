@@ -221,6 +221,22 @@ export function teacherCourseManagementWhere(teacherId: string) {
   } satisfies Prisma.CourseWhereInput;
 }
 
+// 仅用于「我的课程」索引，归档课程仍不可进入管理或写入流程。
+export function loadTeacherCourseLibrary(teacherId: string) {
+  return prisma.course.findMany({
+    where: { teacherId },
+    select: {
+      ...teacherCourseSelect,
+      classrooms: {
+        ...teacherCourseSelect.classrooms,
+        where: { ...teacherCourseSelect.classrooms.where, teacherId },
+        select: { ...teacherCourseSelect.classrooms.select, name: true },
+      },
+    },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+  });
+}
+
 export async function loadTeacherCourses(
   teacherId: string,
   client: DatabaseClient = prisma,
