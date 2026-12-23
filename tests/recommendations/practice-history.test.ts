@@ -144,7 +144,7 @@ test("submitted programming review retains both panels with judging details belo
   assert.match(html, /题目说明/);
   assert.match(html, /已提交 · 只读/);
   assert.match(html, /公开检查点/);
-  assert.match(html, /Python 正式判题/);
-  assert.ok(html.indexOf("Python 正式判题") > html.indexOf("已提交 · 只读"));
+  assert.match(html, /编程题正式判题/);
+  assert.ok(html.indexOf("编程题正式判题") > html.indexOf("已提交 · 只读"));
   assert.doesNotMatch(html, /提交本题判题|未保存检测点记录/);
 });

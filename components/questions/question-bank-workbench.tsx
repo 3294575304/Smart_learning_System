@@ -147,6 +147,7 @@ export function QuestionBankWorkbench({
   });
 
   const maxTypeCount = Math.max(1, ...typeRows.map((row) => row.count));
+  const coveredTypeCount = typeRows.filter((row) => row.count > 0).length;
   const minTypeRow = [...typeRows].sort((a, b) => a.count - b.count)[0];
 
   return (
@@ -274,11 +275,13 @@ export function QuestionBankWorkbench({
                 </span>
               </span>
               <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-semibold text-sky-700">
-                覆盖 {questionTypes.length} 种题型
+                已覆盖 {coveredTypeCount}/{questionTypes.length} 种题型
               </span>
               {total > 0 && minTypeRow ? (
                 <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
-                  {minTypeRow.label}仅 {minTypeRow.count} 道 · 建议补充
+                  {minTypeRow.count === 0
+                    ? `${minTypeRow.label}尚未覆盖 · 建议补充`
+                    : `${minTypeRow.label}仅 ${minTypeRow.count} 道 · 建议补充`}
                 </span>
               ) : null}
             </div>

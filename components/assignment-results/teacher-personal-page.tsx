@@ -1,6 +1,7 @@
 import { Role } from "@prisma/client";
 import { notFound, redirect } from "next/navigation";
 import { SubmissionGradingWorkspace } from "@/components/assignment-results/submission-grading-workspace";
+import { prisma } from "@/lib/prisma";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import { ResourceNotFoundError } from "@/services/auth/policy";
 import { getTeacherSubmissionForGrading } from "@/services/assignments/manual-grading";
@@ -71,6 +72,31 @@ export default async function SubmissionGradingPage({
           query.data,
         ),
       );
+    const pendingPeers =
+      submission.status === "PENDING_REVIEW" && submission.canManageGrading
+        ? await prisma.submission.findMany({
+            where: {
+              assignmentId: assignmentId.data,
+              status: "PENDING_REVIEW",
+              id: { not: submission.id },
+            },
+            orderBy: [{ submittedAt: "asc" }, { id: "asc" }],
+            select: { id: true },
+          })
+        : [];
+    const nextPending = pendingPeers[0]
+      ? {
+          href: personalWorkHref(
+            assignmentId.data,
+            pendingPeers[0].id,
+            back.href,
+            query.data.filter,
+            examId,
+            query.data,
+          ),
+          remainingCount: pendingPeers.length,
+        }
+      : null;
     return (
       <SubmissionGradingWorkspace
         key={submission.id}
@@ -78,6 +104,7 @@ export default async function SubmissionGradingPage({
         filters={query.data}
         back={back}
         examId={examId}
+        nextPending={nextPending}
       />
     );
   } catch (error) {

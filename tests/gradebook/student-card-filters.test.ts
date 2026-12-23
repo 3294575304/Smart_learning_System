@@ -49,7 +49,7 @@ test("下拉跳转同时更新课程与状态，只保留已提交的搜索条�
   assert.equal(scoped.searchParams.get("backClassroomId"), "a");
   assert.throws(() => studentGradeFilterHref(contexts, "foreign", "ALL", ""));
 });
-test("学生总评只显示一个课程选择框，每个已加入班级独立成项", () => {
+test("学生总评的状态和搜索保留已选课程与班级", () => {
   const html = render(
     React.createElement(StudentGradeFilters, {
       contexts,
@@ -59,12 +59,12 @@ test("学生总评只显示一个课程选择框，每个已加入班级独立�
       q: "",
     }),
   );
-  assert.equal((html.match(/<select/g) ?? []).length, 1);
+  assert.match(html, /aria-label="成绩状态"/u);
   assert.match(html, /name="classroomId"/);
   assert.match(html, /name="publication"/);
   assert.doesNotMatch(html, /<select[^>]*name="courseId"/);
-  assert.match(html, /Python · 一班 · 秋季/);
-  assert.match(html, /Python · 二班 · 秋季/);
+  assert.match(html, /name="courseId" value="c1"/);
+  assert.match(html, /type="hidden" name="classroomId" value="b"/);
   assert.doesNotMatch(html, /全部教学班/);
 });
 test("课程、教学班、发布状态、关键词组合筛选且计数采用相同范围", () => {

@@ -7,6 +7,10 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import {
+  BatchTrustSummary,
+  candidateNeedsAttention,
+} from "@/components/questions/ai/batch-trust-summary";
+import {
   CandidateReview,
   type Candidate,
 } from "@/components/questions/ai/candidate-review";
@@ -143,7 +147,8 @@ function initialCounts(): Record<QuestionType, number> {
   ) as Record<QuestionType, number>;
 }
 
-type CandidateFilter = "ALL" | "REVIEW" | "CONFIRMED" | "DISCARDED";
+type CandidateFilter =
+  "ALL" | "ATTENTION" | "REVIEW" | "CONFIRMED" | "DISCARDED";
 
 export function AIQuestionWorkspace({
   options,
@@ -515,9 +520,15 @@ export function AIQuestionWorkspace({
   const discardedCount =
     batch?.candidates.filter((item) => item.status === "DISCARDED").length ?? 0;
 
+  const attentionCount =
+    batch?.candidates.filter(candidateNeedsAttention).length ?? 0;
+
   const filteredCandidates = useMemo(() => {
     if (!batch) return [];
     if (candidateFilter === "ALL") return batch.candidates;
+    if (candidateFilter === "ATTENTION") {
+      return batch.candidates.filter(candidateNeedsAttention);
+    }
     return batch.candidates.filter((item) => item.status === candidateFilter);
   }, [batch, candidateFilter]);
 
@@ -703,9 +714,28 @@ export function AIQuestionWorkspace({
 
             <fieldset className="space-y-2">
               <legend className="text-xs font-semibold text-slate-700">
-                考察知识点
+                考查知识点
                 <FieldRequirement optional />
               </legend>
+              {analyticsContext?.courseId === courseId &&
+                initialConceptIds.length > 0 &&
+                mode === "RANGE" && (
+                  <p className="rounded-lg bg-sky-50 px-3 py-2 text-sm leading-6 text-sky-900">
+                    从学情分析带入 {initialConceptIds.length} 个知识点。
+                    {selectedPoints.length
+                      ? "当前选中：" +
+                        selectedPoints
+                          .slice(0, 3)
+                          .map((point) => point.name)
+                          .join("、") +
+                        (selectedPoints.length > 3
+                          ? "等 " + selectedPoints.length + " 项"
+                          : "") +
+                        "。"
+                      : "尚未选中知识点，请核对出题范围。"}
+                    生成后请审核题干、答案与引用资料。
+                  </p>
+                )}
               <div className="flex flex-wrap items-center gap-2">
                 <input
                   type="search"
@@ -1262,12 +1292,28 @@ export function AIQuestionWorkspace({
                 })()
               : null}
 
+            {/* AI 生成可信度与审核摘要 */}
+            {batch.candidates.length > 0 ? (
+              <BatchTrustSummary
+                candidates={batch.candidates}
+                onlyAttention={candidateFilter === "ATTENTION"}
+                onToggleAttention={(next) =>
+                  setCandidateFilter(next ? "ATTENTION" : "ALL")
+                }
+              />
+            ) : null}
+
             {/* 候选题状态筛选胶囊 */}
             {batch.candidates.length > 0 ? (
               <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-100 pb-3">
                 {(
                   [
                     ["ALL", `全部 (${batch.candidates.length})`],
+                    ...(attentionCount > 0
+                      ? ([
+                          ["ATTENTION", `需重点复核 (${attentionCount})`],
+                        ] as const)
+                      : []),
                     ["REVIEW", `待审核 (${pendingReviewCount})`],
                     ["CONFIRMED", `已入库 (${confirmedCount})`],
                     ["DISCARDED", `已丢弃 (${discardedCount})`],

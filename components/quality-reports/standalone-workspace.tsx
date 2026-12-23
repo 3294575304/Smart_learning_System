@@ -30,197 +30,25 @@ import type { TemplateSelection } from "@/services/quality-reports/template-sche
 import { QualityReportTemplatePicker } from "./quality-report-template-picker";
 import { ReportHistoryStep } from "./report-history-step";
 import { ReviewEditor } from "./review-editor";
-import { type ReportItem } from "./quality-report-workspace";
-
-type Preview = {
-  headers: string[];
-  rowCount: number;
-  sheetName: string;
-  sampleRows?: Array<{ rowNumber: number; values: string[] }>;
-};
-type LedgerRow = {
-  rowNumber: number;
-  studentNo: string;
-  displayName: string;
-  status: string;
-  componentScores: Record<string, number | null>;
-  totalScore: number | null;
-  originalTotal: string;
-  totalDelta: number | null;
-  issueKind: "normal" | "fail" | "special" | "issue";
-  issueLabel: string;
-  issueNote: string;
-};
-type GradebookLedger = {
-  totalCount: number;
-  scoredCount: number;
-  specialCount: number;
-  issueCount: number;
-  failCount: number;
-  originalTotalColumn: string | null;
-  duplicateStudentNos: string[];
-  components: Array<{ code: string; name: string; weight: number }>;
-  rows: LedgerRow[];
-};
-type Component = { code: string; name: string; column: string; weight: number };
-type Outcome = {
-  surveyValue?: string;
-  code: string;
-  title: string;
-  description: string;
-  threshold: number;
-  allocations: Record<string, number>;
-};
-type Report = ReportItem & { courseName: string; historyTerm?: string };
-type SourceRef = { page: number; quote?: string; verified?: boolean };
-type SyllabusResult = {
-  fileVersionId: string;
-  checksumSha256: string;
-  fileName: string;
-  courseInfo: {
-    courseName: string | null;
-    courseCode: string | null;
-    credits: number | null;
-    courseNature?: string | null;
-    applicableMajors?: string | null;
-    teachingCollege?: string | null;
-    offeredTerm?: string | null;
-    sourceRefs: SourceRef[];
-  };
-  assessments: Array<{
-    code: string;
-    name: string;
-    weight: number | null;
-    description: string | null;
-    sourceRefs: SourceRef[];
-  }>;
-  objectives: Array<{
-    code: string;
-    title: string;
-    description: string;
-    sourceRefs: SourceRef[];
-  }>;
-  objectiveAssessmentMappings: Array<{
-    objectiveCode: string;
-    assessmentCode: string;
-    allocationRate: number | null;
-  }>;
-  teachingContent: string[];
-  warnings: string[];
-};
-type SyllabusJob = {
-  jobId: string;
-  status: string;
-  progress: number;
-  errorCode: string | null;
-  result: SyllabusResult | null;
-};
-type CalculationPreview = {
-  courseName: string;
-  templateName: string;
-  participantCount: number;
-  excludedCount: number;
-  mean: number | null;
-  distribution: Array<{ label: string; count: number }>;
-  components: Array<{ name: string; mean: number | null; weight: number }>;
-  outcomes: Array<{
-    code: string;
-    title: string;
-    attainmentIndex: number | null;
-    surveyNormalized: number | null;
-    threshold: number;
-    participantCount: number;
-  }>;
-  survey: {
-    responseCount: number | null;
-    eligibleCount: number | null;
-    responseRate: number | null;
-    isSuppressed: boolean;
-    overallMean: number | null;
-    outcomeCount: number;
-    dimensionCount: number;
-  } | null;
-  ledger?: GradebookLedger;
-};
-type Envelope<T> = { success: boolean; data?: T; error?: string };
-
-type CourseInfoForm = {
-  courseName: string;
-  courseNo: string;
-  term: string;
-  teacherName: string;
-  classroomName: string;
-  courseNature: string;
-  credits: string;
-  college: string;
-  major: string;
-  teachingMethodDetails: string;
-  scoringCriteria: string;
-};
-
-const EMPTY_COURSE_INFO: CourseInfoForm = {
-  courseName: "",
-  courseNo: "",
-  term: "",
-  teacherName: "",
-  classroomName: "",
-  courseNature: "",
-  credits: "",
-  college: "",
-  major: "",
-  teachingMethodDetails: "",
-  scoringCriteria: "",
-};
-
-const base = "/api/teacher/quality-reports/standalone";
-const inputClass =
-  "w-full h-9 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-sky-600 focus:outline-none focus:ring-2 focus:ring-sky-500/20";
-const textareaClass =
-  "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-sky-600 focus:outline-none focus:ring-2 focus:ring-sky-500/20";
-const secondaryBtnClass =
-  "inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50 hover:border-slate-300 disabled:opacity-50";
-
-function sourcePages(refs: SourceRef[]): string {
-  const pages = [...new Set(refs.map((ref) => ref.page))];
-  return pages.length ? `第 ${pages.join("、")} 页` : "待核对";
-}
-
-function ColumnSelect({
-  headers,
-  value,
-  onChange,
-  optional = false,
-}: {
-  headers: string[];
-  value: string;
-  onChange: (value: string) => void;
-  optional?: boolean;
-}) {
-  return (
-    <select
-      className={inputClass}
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-      required={!optional}
-    >
-      <option value="">{optional ? "不使用" : "选择成绩列"}</option>
-      {headers.map((header, index) => (
-        <option key={`${index}-${header}`} value={header}>
-          {header || `第 ${index + 1} 列`}
-        </option>
-      ))}
-    </select>
-  );
-}
-
-function splitEqually(count: number): number[] {
-  if (count <= 0) return [];
-  const baseVal = Math.floor(100 / count);
-  const remainder = 100 - baseVal * count;
-  return Array.from({ length: count }, (_, i) =>
-    i < remainder ? baseVal + 1 : baseVal,
-  );
-}
+import { ColumnSelect } from "./standalone-column-select";
+import {
+  EMPTY_COURSE_INFO,
+  sourcePages,
+  splitEqually,
+  STANDALONE_REPORT_BASE as base,
+  standaloneInputClass as inputClass,
+  standaloneSecondaryBtnClass as secondaryBtnClass,
+  standaloneTextareaClass as textareaClass,
+  type CalculationPreview,
+  type Component,
+  type CourseInfoForm,
+  type Envelope,
+  type Outcome,
+  type Preview,
+  type Report,
+  type SyllabusJob,
+  type SyllabusResult,
+} from "./standalone-workspace-types";
 
 export function StandaloneQualityReportWorkspace({
   teacherName,

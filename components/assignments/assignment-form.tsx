@@ -127,6 +127,9 @@ interface AssignmentFormProps {
   defaultDueDays?: number;
   defaultAllowResubmission?: boolean;
   initialClassroomId?: string;
+  initialTitle?: string;
+  initialDescription?: string;
+  initialQuestionIds?: string[];
   returnHref?: string;
   returnLabel?: string;
 }
@@ -171,6 +174,9 @@ export function AssignmentForm({
   defaultDueDays = 7,
   defaultAllowResubmission = false,
   initialClassroomId,
+  initialTitle,
+  initialDescription,
+  initialQuestionIds,
   returnHref,
   returnLabel,
 }: AssignmentFormProps) {
@@ -295,7 +301,7 @@ export function AssignmentForm({
   const [filterType, setFilterType] = useState("");
   const [page, setPage] = useState(1);
   const [showDescription, setShowDescription] = useState(() =>
-    Boolean(assignment?.description?.trim()),
+    Boolean(assignment?.description?.trim() || initialDescription?.trim()),
   );
   const [expandedPreviewIds, setExpandedPreviewIds] = useState<
     Record<string, boolean>
@@ -343,25 +349,37 @@ export function AssignmentForm({
   const available = availableWithoutType.filter(
     (question) => !filterType || question.type === filterType,
   );
-  const [selected, setSelected] = useState<SelectedQuestion[]>(() =>
-    (assignment?.questions ?? []).flatMap((item) => {
-      const source = questions.find(
-        (question) => question.id === item.questionId,
-      );
-      if (assignment?.submissionTask) return [];
-      return [
-        {
-          ...(source ?? {
-            id: item.questionId,
-            title: item.title,
-            type: item.type,
-            questionCategoryId: null,
-          }),
-          points: item.points,
-        },
-      ];
-    }),
-  );
+  const [selected, setSelected] = useState<SelectedQuestion[]>(() => {
+    if (assignment) {
+      return (assignment.questions ?? []).flatMap((item) => {
+        const source = questions.find(
+          (question) => question.id === item.questionId,
+        );
+        if (assignment.submissionTask) return [];
+        return [
+          {
+            ...(source ?? {
+              id: item.questionId,
+              title: item.title,
+              type: item.type,
+              questionCategoryId: null,
+            }),
+            points: item.points,
+          },
+        ];
+      });
+    }
+    if (!initialQuestionIds?.length) return [];
+    const seen = new Set<string>();
+    return initialQuestionIds.flatMap((id) => {
+      if (seen.has(id)) return [];
+      seen.add(id);
+      const source = questions.find((question) => question.id === id);
+      return source
+        ? [{ ...source, points: initialQuestionPoints(source) }]
+        : [];
+    });
+  });
   const [serverError, setServerError] = useState<string | null>(null);
   const [autoOrganize, setAutoOrganize] = useState(
     () => mode === "create" || isAssignmentQuestionOrderOrganized(selected),
@@ -380,8 +398,8 @@ export function AssignmentForm({
     resolver: zodResolver(formSchema),
     defaultValues: {
       category: assignment?.category ?? undefined,
-      title: assignment?.title ?? "",
-      description: assignment?.description ?? "",
+      title: assignment?.title ?? initialTitle ?? "",
+      description: assignment?.description ?? initialDescription ?? "",
       classroomId: defaultClassroomId,
       publishedAt: datetimeLocal(defaultPublishedAt),
       dueAt: datetimeLocal(defaultDueAt),

@@ -48,11 +48,13 @@ export function SubmissionGradingWorkspace({
   filters: initialFilters,
   back,
   examId,
+  nextPending,
 }: {
   initialSubmission: TeacherSubmissionDetail;
   filters: PersonalWorkFilters;
   back: { href: string; label: string };
   examId?: string | null;
+  nextPending?: { href: string; remainingCount: number } | null;
 }) {
   const [activeFilters, setActiveFilters] = useState(initialFilters);
   const [updated, setUpdated] = useState<TeacherSubmissionDetail | null>(null);
@@ -696,6 +698,7 @@ export function SubmissionGradingWorkspace({
                 <CompleteGradingButton
                   assignmentId={submission.assignment.id}
                   submissionId={submission.id}
+                  nextPending={nextPending}
                   {...gradingActions}
                   blockedReason={
                     pending > 0

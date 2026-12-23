@@ -40,7 +40,7 @@ export default async function TeacherPage({ searchParams }: Props) {
         <EmptyState
           icon={BookOpenCheck}
           title="先建立一门课程"
-          description="创建课程班级后，工作台会展示该课程的待办和知识掌握情况。"
+          description="进入课程管理创建课程，再关联班级、添加学生。完成后即可布置作业，跟踪提交和批改进度。"
           action={
             <Link className="tt-btn" href="/teacher/courses">
               进入课程管理
@@ -89,6 +89,7 @@ export default async function TeacherPage({ searchParams }: Props) {
       <TeacherWorkspaceCards
         key={workspace.course.id}
         renderedAt={renderedAt}
+        teacherName={teacher.displayName ?? ""}
         workspace={workspace}
       />
       <TeacherAiPromoToast />

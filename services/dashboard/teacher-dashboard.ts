@@ -6,6 +6,12 @@ import { latestEffectiveSubmissions } from "@/services/assignments/latest-submis
 import { summarizeAssignmentParticipation } from "@/services/dashboard/teacher-assignment-metrics";
 import { prisma } from "@/lib/prisma";
 import { ResourceNotFoundError } from "@/services/auth/policy";
+import {
+  buildTeacherDashboardCacheKey,
+  getCachedTeacherDashboard,
+  isTeacherDashboardCacheEnabled,
+  setCachedTeacherDashboard,
+} from "@/services/dashboard/teacher-dashboard-cache";
 import { getTeacherWorkbenchPreferences } from "./teacher-settings";
 import { groupKnowledgeChapters } from "@/services/knowledge-graph/chapter-groups";
 import {
@@ -32,6 +38,25 @@ export async function getTeacherDashboard(
   input: TeacherDashboardQuery = {},
 ) {
   const query = teacherDashboardQuerySchema.parse(input);
+  const cacheEnabled = isTeacherDashboardCacheEnabled();
+  const cacheKey = cacheEnabled
+    ? buildTeacherDashboardCacheKey(teacherId, query)
+    : "";
+  if (cacheEnabled) {
+    const cached = getCachedTeacherDashboard<TeacherDashboardData>(cacheKey);
+    if (cached) return cached;
+  }
+  const result = await loadTeacherDashboardUncached(teacherId, query);
+  if (cacheEnabled) {
+    setCachedTeacherDashboard(teacherId, cacheKey, result);
+  }
+  return result;
+}
+
+async function loadTeacherDashboardUncached(
+  teacherId: string,
+  query: TeacherDashboardQuery,
+) {
   const { courses, defaultCourseId } =
     await getTeacherWorkbenchPreferences(teacherId);
   const classroomCourse =
@@ -635,5 +660,5 @@ export async function getTeacherDashboard(
 }
 
 export type TeacherDashboardData = Awaited<
-  ReturnType<typeof getTeacherDashboard>
+  ReturnType<typeof loadTeacherDashboardUncached>
 >;

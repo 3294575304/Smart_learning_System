@@ -50,7 +50,7 @@ let membershipToRestore: {
 } | null = null;
 let practiceQuestionId: string | null = null;
 let practiceKnowledgePointId: string | null = null;
-let candidateCategoryId: string | null = null;
+const fixtureRooms: Array<{ id: string; courseId: string | null }> = [];
 const categorizedSeedQuestionIds: string[] = [];
 
 const server = spawn(
@@ -139,6 +139,7 @@ function assertNoAnswerFields(value: unknown): void {
   }
 }
 
+import { createPublishedGraphFixture } from "../helpers/teaching-graph-fixture";
 async function main(): Promise<void> {
   try {
     await waitForServer();
@@ -161,10 +162,18 @@ async function main(): Promise<void> {
     ]);
     const [classroom, otherClass] = await Promise.all([
       prisma.classroom.findFirstOrThrow({
-        where: { teacherId: teacher.id, status: "ACTIVE" },
+        where: {
+          teacherId: teacher.id,
+          status: "ACTIVE",
+          joinCode: "MATH2026",
+        },
       }),
       prisma.classroom.findFirstOrThrow({
-        where: { teacherId: teacherTwo.id, status: "ACTIVE" },
+        where: {
+          teacherId: teacherTwo.id,
+          status: "ACTIVE",
+          joinCode: "MATH-ISO",
+        },
       }),
     ]);
     const categoryKey = randomUUID();
@@ -174,7 +183,51 @@ async function main(): Promise<void> {
         normalizedName: `http-recommendation-${categoryKey}`,
       },
     });
-    candidateCategoryId = category.id;
+    // Recommendations require an active course and questions assigned to that course.
+    const template = await prisma.courseTemplate.findFirstOrThrow({
+      where: { code: "python-programming-v1" },
+    });
+    async function linkRoom(room: typeof classroom) {
+      const course = await prisma.course.create({
+        data: {
+          teacherId: room.teacherId,
+          templateId: template.id,
+          questionCategoryId: category.id,
+          courseNo: randomUUID(),
+          term: "2026-2027-1",
+          name: "推荐测试课程",
+          status: "ACTIVE",
+        },
+      });
+      const graph = await createPublishedGraphFixture(
+        course.id,
+        room.teacherId,
+      );
+      await graph.publishVersion(1, []);
+      fixtureRooms.push({ id: room.id, courseId: room.courseId });
+      await prisma.classroom.update({
+        where: { id: room.id },
+        data: { courseId: course.id },
+      });
+      return course.id;
+    }
+    const courseId = await linkRoom(classroom);
+    const otherCourseId = await linkRoom(otherClass);
+    await prisma.question.create({
+      data: {
+        creatorId: teacherTwo.id,
+        categoryCourseId: otherCourseId,
+        questionCategoryId: category.id,
+        title: "隔离班判断题",
+        content: "一加一等于二",
+        type: QuestionType.TRUE_FALSE,
+        correctBoolean: true,
+        explanation: "1 + 1 = 2。",
+        status: QuestionStatus.ACTIVE,
+        visibility: QuestionVisibility.PRIVATE,
+      },
+    });
+
     const seedCandidates = await prisma.question.findMany({
       where: {
         creatorId: teacher.id,
@@ -189,7 +242,7 @@ async function main(): Promise<void> {
     categorizedSeedQuestionIds.push(...seedCandidates.map(({ id }) => id));
     await prisma.question.updateMany({
       where: { id: { in: categorizedSeedQuestionIds } },
-      data: { questionCategoryId: category.id },
+      data: { questionCategoryId: category.id, categoryCourseId: courseId },
     });
     const [
       teacherCookie,
@@ -378,6 +431,8 @@ async function main(): Promise<void> {
       data: {
         creatorId: teacher.id,
         title: "推荐练习提交测试题",
+        categoryCourseId: courseId,
+        questionCategoryId: category.id,
         content: "请选择正确选项",
         type: QuestionType.SINGLE_CHOICE,
         visibility: QuestionVisibility.PRIVATE,
@@ -831,14 +886,15 @@ async function main(): Promise<void> {
     if (categorizedSeedQuestionIds.length > 0) {
       await prisma.question.updateMany({
         where: { id: { in: categorizedSeedQuestionIds } },
-        data: { questionCategoryId: null },
+        data: { questionCategoryId: null, categoryCourseId: null },
       });
     }
-    if (candidateCategoryId) {
-      await prisma.questionCourseCategory.delete({
-        where: { id: candidateCategoryId },
+    // Keep referenced fixture records until the runner drops its isolated schema.
+    for (const room of fixtureRooms)
+      await prisma.classroom.update({
+        where: { id: room.id },
+        data: { courseId: room.courseId },
       });
-    }
     if (practiceKnowledgePointId) {
       await prisma.knowledgePoint.delete({
         where: { id: practiceKnowledgePointId },

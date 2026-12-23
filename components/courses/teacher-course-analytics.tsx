@@ -383,7 +383,7 @@ export function TeacherCourseAnalyticsView({
                 )}
                 className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700"
               >
-                薄弱章 AI 出题 →
+                自主选择范围出题 →
               </Link>
               <Link
                 href={courseSectionHref("/profiles")}
@@ -400,7 +400,11 @@ export function TeacherCourseAnalyticsView({
             studentCount={data.overview.studentCount}
           />
         </section>
-        <CourseAttentionConcepts concepts={data.attentionConcepts} expanded />
+        <CourseAttentionConcepts
+          scope={{ courseId: data.course.id, section: data.reportingSection }}
+          concepts={data.attentionConcepts}
+          expanded
+        />
       </div>
     </div>
   );

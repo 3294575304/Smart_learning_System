@@ -14,10 +14,9 @@ export function ObjectiveCards({
   selectedCourseId?: string;
 }) {
   const [localId, setLocalId] = useState(origin.fromCourseId ?? "");
-  const active =
-    (selectedCourseId
-      ? courses.find((c) => c.id === selectedCourseId)
-      : courses.find((c) => c.id === localId)) ?? courses[0];
+  const active = selectedCourseId
+    ? courses.find((c) => c.id === selectedCourseId)
+    : (courses.find((c) => c.id === localId) ?? courses[0]);
   if (!active)
     return (
       <p className="text-xs text-slate-500">

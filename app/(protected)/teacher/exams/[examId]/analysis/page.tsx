@@ -1,4 +1,6 @@
+import { Role } from "@prisma/client";
 import { redirect } from "next/navigation";
+import { requirePageRole } from "@/services/auth/page-authorization";
 import {
   examListContext,
   examWorkspaceHref,
@@ -11,6 +13,7 @@ export default async function LegacyExamAnalysisPage({
   params: Promise<{ examId: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  await requirePageRole(Role.TEACHER);
   const { examId } = await params;
   const query = await searchParams;
   redirect(

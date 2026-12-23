@@ -120,6 +120,30 @@ test("作业工作台从完整目录进入原列表，待批改与时间状态�
   assert.ok(html.includes("status=EXPIRED"));
   assert.ok(html.includes("section=HISTORY"));
   assert.ok(html.includes("view=STUDENTS"));
-  assert.ok(html.includes("待批改 1 份"));
+  assert.ok(html.replace(/<[^>]*>/g, "").includes("待批改 1 份"));
+  assert.match(html, /去批改/);
+  assert.match(render([]), /当前无待批改作业/);
+  assert.doesNotMatch(render([]), /去批改|pendingOnly=1/);
   assert.doesNotMatch(render([]), /NaN|Infinity/);
+});
+
+test("教师主导航仅传递课程范围，不带入其他模块的筛选", async () => {
+  const { teacherModuleHref: href } =
+    await import("@/lib/teacher-workbench-course");
+  assert.equal(
+    href("/teacher/questions", "/teacher", "c1"),
+    "/teacher/questions?courseId=c1&view=workbench",
+  );
+  assert.equal(
+    href("/teacher/exams", "/teacher/courses/c2/students", "c1"),
+    "/teacher/exams?courseId=c2",
+  );
+  assert.equal(
+    href("/teacher/results", "/teacher/questions", null),
+    "/teacher/results",
+  );
+  assert.equal(
+    href("/teacher/classrooms", "/teacher", "c1"),
+    "/teacher/classrooms",
+  );
 });

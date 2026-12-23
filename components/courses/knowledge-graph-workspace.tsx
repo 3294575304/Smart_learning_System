@@ -21,6 +21,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -34,11 +35,25 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { SharedKnowledgeGraphSummary } from "@/services/courses/shared-baseline-types";
 import type { GraphQuestionCoverage } from "@/services/question-graph-bindings/types";
-import { KnowledgeGraphCanvas } from "@/components/courses/knowledge-graph-canvas";
 import {
   filterKnowledgeGraph,
   graphChapterMembership,
 } from "@/components/courses/knowledge-graph-filter";
+
+const KnowledgeGraphCanvas = dynamic(
+  () =>
+    import("@/components/courses/knowledge-graph-canvas").then(
+      (mod) => mod.KnowledgeGraphCanvas,
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-[520px] items-center justify-center rounded-xl border border-slate-200 bg-slate-50/70 text-sm text-slate-500">
+        正在加载 3D 知识图谱画布…
+      </div>
+    ),
+  },
+);
 import { requestApi } from "@/components/courses/request-api";
 import {
   presentKnowledgeGraphGeneration,

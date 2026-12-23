@@ -18,14 +18,14 @@ import {
 
 // Only these teaching terms may leave the server. Free text, names and IDs remain local.
 const teachingTerms =
-  /教学质量|质量报告|课程报告|分析报告|形成性评价数据|工作簿|课程总结|课程评价|达成度|考核|结课|形成性评价数据|成绩|分析|统计|报告|生成|整理|建立|导出|查看|核对|同步|和|以及|再/gu;
+  /教学质量|质量报告|课程报告|分析报告|形成性评价数据|工作簿|课程总结|课程评价|达成度|考核|结课|成绩台账|台账|成绩|分析|统计|报告|生成|整理|建立|导出|查看|核对|同步|和|以及|再/gu;
 
 async function identifyIntent(
   teacherId: string,
   text: string,
 ): Promise<EvaluationIntent | null> {
   if (/不要|不用|取消|删除|清空|撤销|跳过审核/u.test(text)) return null;
-  const gradebook = /形成性评价数据|成绩工作簿/u.test(text);
+  const gradebook = /形成性评价数据|成绩工作簿|台账/u.test(text);
   const report = /教学质量|质量报告|分析报告|课程报告/u.test(text);
   if (gradebook && report) return "BOTH";
   if (gradebook) return "GRADEBOOK";

@@ -80,14 +80,19 @@ test("显式合法班级优先，班级卡切换与日常入口携带同一班�
   const links = [...html.matchAll(/href="([^"]+)"/g)].map(
     (m) => new URL(m[1].replaceAll("&amp;", "&"), "http://local"),
   );
+  const analytics = links.filter((url) => url.pathname === "/teacher/results");
+  assert.equal(analytics.length, 1);
+  assert.equal(analytics[0].searchParams.get("courseId"), "course-a");
+  assert.equal(analytics[0].searchParams.has("classroomId"), false);
   const classroomLinks = links.filter(
     (url) =>
+      url.pathname !== "/teacher/results" &&
       url.pathname !== "/teacher/courses/course-a/classrooms" &&
       url.pathname !== "/teacher/courses/course-a/question-mapping" &&
       url.pathname !== "/teacher/questions" &&
       url.pathname !== "/teacher/courses/course-a/content-coverage",
   );
-  assert.equal(classroomLinks.length, 14);
+  assert.equal(classroomLinks.length, 13);
   assert.deepEqual(
     classroomLinks
       .filter(

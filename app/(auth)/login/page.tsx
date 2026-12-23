@@ -7,6 +7,7 @@ import { SpaceAuthLayout } from "@/components/auth/space-auth-layout";
 import styles from "@/components/auth/login-space.module.css";
 import { roleHomePath } from "@/services/auth/authorization";
 import { getCurrentUser } from "@/services/auth/session";
+import { getSSOConfig } from "@/services/auth/sso";
 import { getPublicSystemConfig } from "@/services/system-config/service";
 
 export default async function LoginPage() {
@@ -20,6 +21,7 @@ export default async function LoginPage() {
     );
   }
   const config = await getPublicSystemConfig();
+  const sso = getSSOConfig();
 
   return (
     <SpaceAuthLayout
@@ -42,6 +44,21 @@ export default async function LoginPage() {
           config.allowSelfRegistration && !config.maintenanceMode
         }
       />
+      {sso.ready ? (
+        <div className="mt-4 space-y-3">
+          <div className="flex items-center gap-2 text-xs text-slate-500">
+            <span className="h-px flex-1 bg-slate-200" />
+            <span>或使用校内统一认证</span>
+            <span className="h-px flex-1 bg-slate-200" />
+          </div>
+          <a
+            href="/api/auth/sso/login"
+            className="flex w-full items-center justify-center rounded-xl border border-sky-200 bg-sky-50/70 px-4 py-2.5 text-sm font-semibold text-sky-800 transition hover:border-sky-300 hover:bg-sky-100/80"
+          >
+            {sso.label}
+          </a>
+        </div>
+      ) : null}
     </SpaceAuthLayout>
   );
 }

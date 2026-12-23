@@ -47,6 +47,7 @@ function objectiveText(question: QuestionListItem): string {
 export function QuestionList({
   items,
   courseId = null,
+  returnQuery,
   hasFilters = false,
   scopeLabel = null,
   resetHref = "/teacher/questions?view=manage",
@@ -55,6 +56,7 @@ export function QuestionList({
 }: {
   items: QuestionListItem[];
   courseId?: string | null;
+  returnQuery?: string;
   hasFilters?: boolean;
   scopeLabel?: string | null;
   resetHref?: string;
@@ -70,7 +72,15 @@ export function QuestionList({
               <Link className="tt-btn" href="/teacher/questions/new">
                 创建题目
               </Link>
-              <Link className="tt-btn-ai" href="/teacher/questions/ai">
+              <Link
+                className="tt-btn-ai"
+                href={
+                  courseId
+                    ? "/teacher/questions/ai?courseId=" +
+                      encodeURIComponent(courseId)
+                    : "/teacher/questions/ai"
+                }
+              >
                 AI 出题
               </Link>
               <Link className="tt-btn-line" href={resetHref}>
@@ -119,7 +129,9 @@ export function QuestionList({
     <div className="flex flex-col gap-2.5">
       {items.map((question) => {
         const review = questionContentReview(question.content);
-        const href = `/teacher/questions/${question.id}`;
+        const href =
+          `/teacher/questions/${question.id}` +
+          (returnQuery ? "?" + new URLSearchParams({ returnQuery }) : "");
         const isSelected = selectedSet.has(question.id);
         const stem = compactStemSummary(question.content);
         const visibleTags = question.tags.slice(0, 3);

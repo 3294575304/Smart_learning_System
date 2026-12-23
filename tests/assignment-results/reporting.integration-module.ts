@@ -368,12 +368,18 @@ export async function verifyAssignmentReporting(input: {
       ),
     ResourceNotFoundError,
   );
-  const empty = await listTeacherResultsOverview(
+  const overflowPage = await listTeacherResultsOverview(
     input.teacherId,
     { ...query("ALL"), page: 2 },
     now,
   );
-  assert.equal(empty.items.length, 0);
+  const firstPage = await listTeacherResultsOverview(
+    input.teacherId,
+    query("ALL"),
+    now,
+  );
+  assert.ok(firstPage.items.length > 0);
+  assert.deepEqual(overflowPage.items, firstPage.items);
   const prefixNo = `000${Date.now()}`;
   for (const [index, studentId] of [
     input.studentId,

@@ -2,7 +2,17 @@ import "server-only";
 
 import { prisma } from "@/lib/prisma";
 import { ResourceNotFoundError } from "@/services/auth/policy";
+import { CONCLUSIVE_EVIDENCE_COUNT } from "@/services/learner-profiles/constants";
 import { courseEvaluationNextStep } from "./evaluation-next-step";
+
+export interface TeacherAssistantAlert {
+  id: string;
+  title: string;
+  detail: string;
+  cta: string;
+  href: string;
+  tone: "warning" | "danger";
+}
 
 export function listTeacherAssistantCourses(teacherId: string) {
   return prisma.course.findMany({
@@ -10,6 +20,57 @@ export function listTeacherAssistantCourses(teacherId: string) {
     select: { id: true, name: true, courseNo: true, term: true },
     orderBy: [{ term: "desc" }, { name: "asc" }, { id: "asc" }],
   });
+}
+
+export async function getTeacherAssistantAlerts(
+  teacherId: string,
+): Promise<TeacherAssistantAlert[]> {
+  const [pendingReviewCount, weakMasteryCount] = await Promise.all([
+    prisma.submission.count({
+      where: {
+        status: "PENDING_REVIEW",
+        assignment: {
+          teacherId,
+          deletedAt: null,
+          status: { in: ["PUBLISHED", "CLOSED"] },
+        },
+      },
+    }),
+    prisma.studentCourseConceptMasteryEntry.count({
+      where: {
+        masteryScore: { lt: 60 },
+        evidenceCount: { gte: CONCLUSIVE_EVIDENCE_COUNT },
+        masteryRevision: {
+          state: {
+            course: { teacherId, status: { not: "ARCHIVED" } },
+          },
+        },
+      },
+    }),
+  ]);
+
+  const alerts: TeacherAssistantAlert[] = [];
+  if (pendingReviewCount > 0) {
+    alerts.push({
+      id: "pending-review",
+      title: `${pendingReviewCount} 份作业待批改`,
+      detail: "有已提交作答等待人工评阅",
+      cta: "去批改",
+      href: "/teacher/assignments?section=CURRENT&pendingOnly=1",
+      tone: "warning",
+    });
+  }
+  if (weakMasteryCount > 0) {
+    alerts.push({
+      id: "weak-mastery",
+      title: "检测到偏弱知识点记录",
+      detail: "部分学生在关键知识点上掌握度低于 60%",
+      cta: "看学情",
+      href: "/teacher/results",
+      tone: "danger",
+    });
+  }
+  return alerts;
 }
 
 export async function loadTeacherEvaluationScope(

@@ -106,7 +106,7 @@ test("学生课程学习中心按全课程知识点和评分记录统计", async
   assert.match(courses, /requirePageRole\(Role\.STUDENT\)/u);
   assert.match(courses, /listStudentCourseProgress\(student\.id\)/u);
   assert.match(courses, /id: classroom\.id/u);
-  assert.match(courses, /查看教学班/u);
+  assert.match(courses, /readOnly \? "查看" : "进入"/u);
   // 进入态文案在 aria-label 里按报名状态拼接（进入/查看 + 教学班：课程名）
   assert.match(courses, /教学班：\$\{course\.name\}/u);
   assert.match(courses, /我的学习分析/u);

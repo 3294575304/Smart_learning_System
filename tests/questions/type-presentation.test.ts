@@ -225,7 +225,7 @@ test("programming creation uses a generic type but clearly states the supported 
     }),
   );
   assert.match(html, /aria-pressed="true"[^>]*><span[^>]*>编程题/u);
-  assert.match(html, /Python 沙箱用例判题/u);
+  assert.match(html, /Python \/ C \/ C\+\+ 沙箱判题/u);
   assert.doesNotMatch(
     html,
     /<option[^>]*>C<\/option>|<option[^>]*>Java<\/option>/u,

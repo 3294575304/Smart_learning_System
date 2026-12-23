@@ -14,7 +14,9 @@ const courses = [
     courseId: "python",
     courseName: "Python 程序设计",
     concepts: [{ id: "loop", name: "while循环" }],
-    chapters: [],
+    chapters: [
+      { id: "one", name: "第一章", code: "CH1", conceptIds: ["loop"] },
+    ],
   },
 ];
 const router: AppRouterInstance = {
@@ -45,9 +47,9 @@ function render(
 test("单课程直接输入，主题可选且默认折叠，同课程班级不产生重复课程选择", () => {
   const html = render({ courses: [...courses, ...courses] });
   assert.match(html, /直接输入课程疑问/u);
-  assert.match(html, /自动识别，不限制章节/u);
+  assert.match(html, /限定章节主题（可选，默认自动识别）/u);
   assert.doesNotMatch(html, /<details[^>]*\bopen/u);
-  assert.equal((html.match(/<select/g) ?? []).length, 1);
+  assert.doesNotMatch(html, /aria-label="课程"/u);
   assert.doesNotMatch(html, /先选择上方|先选学习主题/u);
 });
 test("多课程保留切换，图谱进入保留明确主题", () => {
@@ -58,7 +60,7 @@ test("多课程保留切换，图谱进入保留明确主题", () => {
     ],
     initialConceptId: "loop",
   });
-  assert.equal((html.match(/<select/g) ?? []).length, 2);
+  assert.match(html, /aria-label="课程"/u);
   assert.match(html, /当前主题：while循环/u);
-  assert.match(html, /value="KNOWLEDGE_POINT:loop" selected/u);
+  assert.match(html, /关于“while循环”/u);
 });

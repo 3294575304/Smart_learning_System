@@ -83,7 +83,7 @@ test("学情分析按全课统计并保留课程权限与最近作业入口", as
     resultsPage,
     /TeacherCourseAnalyticsView[\s\S]*data=\{analytics\}/u,
   );
-  assert.match(filters, /name="courseId"/u);
+  assert.match(filters, /courseId: nextCourseId/u);
   assert.doesNotMatch(filters, /name="classroomId"/u);
   assert.doesNotMatch(filters, /name="section"/u);
   assert.match(resultsPage, /courseId: firstValue\(rawQuery\.courseId\)/u);
@@ -130,7 +130,10 @@ test("学情分析按全课统计并保留课程权限与最近作业入口", as
     /recentAssignments=\{recentResults\?\.items \?\? \[\]\}/u,
   );
   assert.match(resultsPage, /<h1 className="tt-h1">学情分析<\/h1>/u);
-  assert.doesNotMatch(view, /assignmentParams\.set\("classroomId", classroomId\)/u);
+  assert.doesNotMatch(
+    view,
+    /assignmentParams\.set\("classroomId", classroomId\)/u,
+  );
   assert.match(
     view,
     /new URLSearchParams\(\{ courseId: data\.course\.id \}\)/u,
@@ -154,9 +157,12 @@ test("学情分析按全课统计并保留课程权限与最近作业入口", as
   assert.match(view, /章节掌握度/u);
   assert.match(
     view,
-    /<CourseAttentionConcepts\s+concepts=\{data.attentionConcepts\}\s+expanded/u,
+    /<CourseAttentionConcepts[\s\S]*?concepts=\{data\.attentionConcepts\}\s+expanded/u,
   );
-  assert.doesNotMatch(view, /withClassroomQuery\(courseBase \+ path, classroomId\)/u);
+  assert.doesNotMatch(
+    view,
+    /withClassroomQuery\(courseBase \+ path, classroomId\)/u,
+  );
   assert.match(view, /courseSectionHref\("\/profiles"\)/u);
   assert.match(view, /courseSectionHref\("\/gradebook"\)/u);
   assert.match(view, /courseSectionHref\("\/surveys"\)/u);

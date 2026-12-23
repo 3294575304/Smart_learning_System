@@ -140,6 +140,13 @@ test("考试工作台和场次列表复用目录，期末考试可返回工作�
   const overview = render({}, "", true);
   assert.match(overview, /href="\/teacher\/exams\?type=FINAL"/u);
   assert.doesNotMatch(overview, /返回考试工作台/u);
-  assert.match(overview, /from-brand-strong to-brand/u);
+  assert.match(overview, /暂无即将开始的考试/u);
+  assert.match(overview, /考试类型与数量对比/u);
+  assert.doesNotMatch(overview, /查看安排/u);
+  const future = renderToStaticMarkup(
+    React.createElement(ExamOverview, { exams, now: now - 5000, drafts: 0 }),
+  );
+  assert.match(future, /from-brand-strong to-brand/u);
+  assert.match(future, /查看安排/u);
   assert.match(render(), /返回考试工作台/u);
 });

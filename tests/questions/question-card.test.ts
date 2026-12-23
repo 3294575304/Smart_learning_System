@@ -64,7 +64,11 @@ const base: QuestionListItem = {
   createdAt: new Date("2026-11-15T00:00:00Z"),
   updatedAt: new Date("2026-11-15T00:00:00Z"),
 };
-function render(items: QuestionListItem[], hasFilters = false) {
+function render(
+  items: QuestionListItem[],
+  hasFilters = false,
+  returnQuery?: string,
+) {
   return renderToStaticMarkup(
     React.createElement(
       AppRouterContext.Provider,
@@ -73,6 +77,7 @@ function render(items: QuestionListItem[], hasFilters = false) {
         items,
         courseId: "course",
         hasFilters,
+        returnQuery,
       }),
     ),
   );
@@ -134,4 +139,23 @@ test("草稿、题干核对与空结果继续保留，卡片不增加不存在�
   assert.doesNotMatch(html, /预览题目/u);
   assert.match(render([]), /暂无题目/u);
   assert.match(render([], true), /没有符合条件的题目/u);
+});
+
+test("详情链接完整保留课程、中文检索词、题型和分页", () => {
+  const query = new URLSearchParams({
+    view: "manage",
+    courseId: "course",
+    keyword: "循环 & 判断？".repeat(12),
+    type: "SINGLE_CHOICE",
+    page: "3",
+  }).toString();
+  const markup = render([base], true, query);
+  const href = markup.match(
+    /href="(\/teacher\/questions\/question-card\?returnQuery=[^"]+)"/u,
+  )?.[1];
+  assert.ok(href);
+  assert.equal(
+    new URL(href, "http://local").searchParams.get("returnQuery"),
+    query,
+  );
 });

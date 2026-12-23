@@ -46,6 +46,7 @@ test("签到发布仅通知本班有效学生，开放去重，取消和退班�
       teacherId: teacher.id,
       templateId: template.id,
       questionCategoryId: category.id,
+      status: "ACTIVE",
       courseNo: `ATTEND-${suffix}`,
       term: "2026-2027-1",
       name: "签到通知测试课程",

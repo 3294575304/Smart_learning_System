@@ -504,38 +504,45 @@ async function main(): Promise<void> {
       "HTTP integration checks passed: 400, 401, 403, inactive user, role redirects, and ownership isolation.",
     );
   } finally {
-    if (deactivatedStudentId) {
-      await prisma.user.update({
-        where: { id: deactivatedStudentId },
-        data: { status: UserStatus.ACTIVE },
-      });
+    try {
+      if (deactivatedStudentId) {
+        await prisma.user.update({
+          where: { id: deactivatedStudentId },
+          data: { status: UserStatus.ACTIVE },
+        });
+      }
+      if (createdSessionIds.length > 0) {
+        await prisma.authSession.deleteMany({
+          where: { id: { in: createdSessionIds } },
+        });
+      }
+      if (createdUserIds.length > 0) {
+        await prisma.authSession.deleteMany({
+          where: { userId: { in: createdUserIds } },
+        });
+        await prisma.studentIdentityClassroomAssignment.deleteMany({
+          where: { studentIdentity: { studentNo: { in: createdIdentityNos } } },
+        });
+        await prisma.studentIdentity.deleteMany({
+          where: { studentNo: { in: createdIdentityNos } },
+        });
+        await prisma.classMembership.deleteMany({
+          where: { studentId: { in: createdUserIds } },
+        });
+        // Audit events retain their actor. The isolated runner drops this schema after all suites.
+        await prisma.user.updateMany({
+          where: { id: { in: createdUserIds } },
+          data: { status: UserStatus.INACTIVE },
+        });
+      }
+    } finally {
+      await prisma.$disconnect();
+      server.kill();
+      await Promise.race([
+        once(server, "exit"),
+        new Promise((resolveDelay) => setTimeout(resolveDelay, 2_000)),
+      ]);
     }
-    if (createdSessionIds.length > 0) {
-      await prisma.authSession.deleteMany({
-        where: { id: { in: createdSessionIds } },
-      });
-    }
-    if (createdUserIds.length > 0) {
-      await prisma.authSession.deleteMany({
-        where: { userId: { in: createdUserIds } },
-      });
-      await prisma.studentIdentityClassroomAssignment.deleteMany({
-        where: { studentIdentity: { studentNo: { in: createdIdentityNos } } },
-      });
-      await prisma.studentIdentity.deleteMany({
-        where: { studentNo: { in: createdIdentityNos } },
-      });
-      await prisma.classMembership.deleteMany({
-        where: { studentId: { in: createdUserIds } },
-      });
-      await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } });
-    }
-    await prisma.$disconnect();
-    server.kill();
-    await Promise.race([
-      once(server, "exit"),
-      new Promise((resolveDelay) => setTimeout(resolveDelay, 2_000)),
-    ]);
   }
 }
 

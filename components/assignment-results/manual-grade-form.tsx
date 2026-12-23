@@ -335,49 +335,111 @@ export function ManualGradeForm({
           ) : null}
         </section>
       ) : null}
-      <div className="grid gap-4 md:grid-cols-[12rem_1fr]">
-        <label className="space-y-2">
-          <span className="text-sm font-medium">
-            最终得分（满分
-            <FieldRequirement /> {maxScore}）
-          </span>
-          <input
-            className="w-full rounded-md border bg-white px-3 py-2"
-            max={maxScore}
-            min={0}
-            step="0.01"
-            type="number"
-            {...scoreInput}
-            onChange={(event) => {
-              void scoreInput.onChange(event);
-              onBulkScoreSelectionCleared?.(answerId);
-              removeSelectionNote();
-            }}
-          />
+      <div className="grid gap-4 md:grid-cols-[14rem_1fr]">
+        <div className="space-y-2">
+          <label className="block space-y-2">
+            <span className="text-sm font-medium">
+              最终得分（满分
+              <FieldRequirement /> {maxScore}）
+            </span>
+            <input
+              className="w-full rounded-md border bg-white px-3 py-2"
+              max={maxScore}
+              min={0}
+              step="0.01"
+              type="number"
+              {...scoreInput}
+              onChange={(event) => {
+                void scoreInput.onChange(event);
+                onBulkScoreSelectionCleared?.(answerId);
+                removeSelectionNote();
+              }}
+            />
+          </label>
+          <div className="flex flex-wrap gap-1.5 text-xs">
+            {[
+              { label: `满分 ${maxScore}`, value: maxScore },
+              {
+                label: `良好 ${Math.round(maxScore * 0.8 * 10) / 10}`,
+                value: Math.round(maxScore * 0.8 * 10) / 10,
+              },
+              {
+                label: `及格 ${Math.round(maxScore * 0.6 * 10) / 10}`,
+                value: Math.round(maxScore * 0.6 * 10) / 10,
+              },
+              { label: "0 分", value: 0 },
+            ].map((preset) => (
+              <button
+                key={preset.label}
+                type="button"
+                disabled={mutationBusy}
+                onClick={() => {
+                  form.setValue("score", preset.value, {
+                    shouldDirty: true,
+                    shouldValidate: true,
+                  });
+                  onBulkScoreSelectionCleared?.(answerId);
+                  removeSelectionNote();
+                }}
+                className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 font-medium text-slate-700 transition hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700 disabled:opacity-50"
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
           {form.formState.errors.score?.message ? (
             <p className="text-sm text-red-600">
               {form.formState.errors.score.message}
             </p>
           ) : null}
-        </label>
-        <label className="space-y-2">
-          <span className="text-sm font-medium">
-            教师反馈
-            <FieldRequirement optional />
-          </span>
-          <textarea
-            className="min-h-24 w-full rounded-md border bg-white px-3 py-2"
-            placeholder="可填写解题建议、错误原因或改进方向"
-            {...form.register("feedback", {
-              onChange: () => onBulkScoreSelectionCleared?.(answerId),
-            })}
-          />
+        </div>
+        <div className="space-y-2">
+          <label className="block space-y-2">
+            <span className="text-sm font-medium">
+              教师反馈
+              <FieldRequirement optional />
+            </span>
+            <textarea
+              className="min-h-24 w-full rounded-md border bg-white px-3 py-2"
+              placeholder="可填写解题建议、错误原因或改进方向，或点击下方常用评语快速填充"
+              {...form.register("feedback", {
+                onChange: () => onBulkScoreSelectionCleared?.(answerId),
+              })}
+            />
+          </label>
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <span className="text-slate-500">常用评语：</span>
+            {[
+              "思路清晰，解答完整。",
+              "边界条件处理有遗漏，请补充特殊输入判断。",
+              "核心逻辑有误，建议对照讲义复盘。",
+              "代码结构规范，可进一步优化时间复杂度。",
+            ].map((snippet) => (
+              <button
+                key={snippet}
+                type="button"
+                disabled={mutationBusy}
+                onClick={() => {
+                  const current = (form.getValues("feedback") ?? "").trim();
+                  form.setValue(
+                    "feedback",
+                    current ? `${current}\n${snippet}` : snippet,
+                    { shouldDirty: true },
+                  );
+                  onBulkScoreSelectionCleared?.(answerId);
+                }}
+                className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-slate-700 transition hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700 disabled:opacity-50"
+              >
+                + {snippet.replace(/。$/u, "")}
+              </button>
+            ))}
+          </div>
           {form.formState.errors.feedback?.message ? (
             <p className="text-sm text-red-600">
               {form.formState.errors.feedback.message}
             </p>
           ) : null}
-        </label>
+        </div>
       </div>
       {serverMessage ? (
         <p

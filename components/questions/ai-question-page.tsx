@@ -66,6 +66,8 @@ export async function AIQuestionsPage({
       : initialCourseId && isAnalyticsOrigin(params.from)
         ? `/teacher/results?${analyticsSearchParams({
             courseId: initialCourseId,
+            section: params.section,
+            classroomId: params.classroomId,
           }).toString()}${objectiveCode ? "&obj=" + encodeURIComponent(objectiveCode) : ""}${params.mode === "process" || params.mode === "formal" ? "&mode=" + params.mode : ""}`
         : "/teacher/questions";
   const backLabel =
@@ -94,6 +96,13 @@ export async function AIQuestionsPage({
               </div>
               <p className="mt-1.5 max-w-3xl text-sm leading-6 text-slate-600">
                 根据正式课程内容、题库原题或上传文件生成候选题。逐题核对答案、依据与判题配置，确认后才会加入共享题库。
+              </p>
+              <p className="mt-2 inline-flex flex-wrap items-center gap-1.5 rounded-lg border border-violet-200/70 bg-violet-50/60 px-2.5 py-1 text-xs text-violet-900">
+                <span className="font-semibold">AI 生成依据与边界：</span>
+                <span>
+                  严格限定于当前课程正式知识图谱、教学大纲与指定原题范围；AI
+                  结果仅作备课建议，教师拥有最终审核与修改决定权。
+                </span>
               </p>
             </div>
           </div>

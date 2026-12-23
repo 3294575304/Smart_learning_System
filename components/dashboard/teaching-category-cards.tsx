@@ -60,7 +60,13 @@ export function TeachingCategoryCards({
       "#db2777",
       "#475569",
     ][i];
-    return { ...s, color, start, share, stop: color + " " + start + "% " + offset + "%" };
+    return {
+      ...s,
+      color,
+      start,
+      share,
+      stop: color + " " + start + "% " + offset + "%",
+    };
   });
   return (
     <section className="@container space-y-4">
@@ -86,12 +92,18 @@ export function TeachingCategoryCards({
               <span className="rounded-full bg-sky-50 px-2.5 py-1 text-sky-700">
                 {cards.length} 种类型
               </span>
-              <Link
-                href={focus.href}
-                className="rounded-full bg-amber-50 px-2.5 py-1 text-amber-800 hover:underline"
-              >
-                {focus.label} <AnimatedNumber value={focus.count} /> {unit}
-              </Link>
+              {focus.count > 0 ? (
+                <Link
+                  href={focus.href}
+                  className="rounded-full bg-amber-50 px-2.5 py-1 text-amber-800 hover:underline"
+                >
+                  {focus.label} <AnimatedNumber value={focus.count} /> {unit}
+                </Link>
+              ) : total > 0 ? (
+                <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-700">
+                  {exam ? "暂无即将开考" : "已全部批改"}
+                </span>
+              ) : null}
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -251,16 +263,41 @@ export function TeachingCategoryCards({
               ))}
             </div>
           </div>
-          <Link
-            href={focus.href}
-            className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-linear-to-br from-brand-strong to-brand p-4 text-sm font-semibold text-white! hover:brightness-110"
-          >
-            {exam ? "核对即将开考的场次" : "集中处理待批改作业"}
-            <span className="flex items-center gap-2 rounded-lg bg-white px-3 py-2 text-brand-strong">
-              {exam ? "查看安排" : "去批改"}
-              <ArrowRight className="size-4" />
-            </span>
-          </Link>
+          {focus.count > 0 ? (
+            <Link
+              href={focus.href}
+              className="from-brand-strong to-brand flex flex-wrap items-center justify-between gap-2 rounded-xl bg-linear-to-br p-4 text-sm font-semibold text-white! hover:brightness-110"
+            >
+              <span>
+                {exam ? "核对即将开考的场次" : "集中处理待批改作业"}（
+                <AnimatedNumber value={focus.count} /> {unit}）
+              </span>
+              <span className="text-brand-strong flex items-center gap-2 rounded-lg bg-white px-3 py-2">
+                {exam ? "查看安排" : "去批改"}
+                <ArrowRight className="size-4" />
+              </span>
+            </Link>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs">
+              <div>
+                <p className="font-semibold text-slate-800">
+                  {exam ? "暂无即将开始的考试" : "当前无待批改作业"}
+                </p>
+                <p className="mt-0.5 text-slate-500">
+                  {exam
+                    ? "可以新建考试或复核历史场次成绩"
+                    : "所有已提交作业均已处理完毕"}
+                </p>
+              </div>
+              <Link
+                href={exam ? newHref : allHref}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 font-semibold text-slate-700 transition hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700"
+              >
+                {exam ? "新建考试" : "全部作业"}
+                <ArrowRight className="size-3.5" />
+              </Link>
+            </div>
+          )}
         </section>
         <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
           <div>

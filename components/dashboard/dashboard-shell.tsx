@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
+import { teacherModuleHref } from "@/lib/teacher-workbench-course";
 import { usePathname, useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
@@ -50,6 +51,7 @@ import {
   type NavigationGroup,
 } from "@/components/dashboard/navigation";
 import { NotificationIndicator } from "@/components/notifications/notification-indicator";
+import { TeacherCommandPalette } from "@/components/dashboard/teacher-command-palette";
 import { WorkspaceSearch } from "@/components/dashboard/workspace-search";
 import { NavigationProgress } from "@/components/ui/navigation-progress";
 import { cn } from "@/lib/utils";
@@ -165,11 +167,8 @@ function Breadcrumbs({ pathname }: { pathname: string }) {
             >
               {index > 0 ? <ChevronRight className="h-3 w-3 shrink-0" /> : null}
               {crumb.linkable && !isCurrent ? (
-                pathname.startsWith("/teacher") ? (
-                  <a className={breadcrumbClassName} href={crumb.href}>
-                    {crumb.label}
-                  </a>
-                ) : pathname.startsWith("/student") ? (
+                pathname.startsWith("/teacher") ||
+                pathname.startsWith("/student") ? (
                   <Link
                     className={breadcrumbClassName}
                     href={crumb.href}
@@ -249,6 +248,7 @@ function SidebarNavigation({
   onNavigate?: () => void;
 }) {
   // 全角色侧栏仅裁切可见区域，保留分组和图标的纵向位置。
+  const courseId = useSearchParams().get("courseId");
   const compact = collapsed && !stableLayout;
   return (
     <nav
@@ -295,7 +295,7 @@ function SidebarNavigation({
                       ? "bg-brand-soft text-brand-strong"
                       : "text-muted-foreground hover:bg-muted hover:text-foreground",
                   )}
-                  href={item.href}
+                  href={teacherModuleHref(item.href, pathname, courseId)}
                   key={item.href}
                   onClick={onNavigate}
                   title={collapsed ? accessibleLabel : undefined}
@@ -526,9 +526,7 @@ export function DashboardShell({
       className="bg-background min-h-screen [--dashboard-header-height:calc(3.5rem+1px)]"
       data-shell-role={user.role}
       data-sidebar-collapsed={sidebarCollapsed ? "true" : "false"}
-      data-student-theme={
-        user.role === Role.STUDENT ? studentTheme : undefined
-      }
+      data-student-theme={user.role === Role.STUDENT ? studentTheme : undefined}
       data-workspace-theme={compactWorkspace ? "staff" : undefined}
     >
       {/* 键盘用户可直接跳过整组侧栏导航，不必每页 Tab 穿过全部入口。 */}
@@ -641,6 +639,10 @@ export function DashboardShell({
             <Suspense fallback={null}>
               <WorkspaceSearch action="/student/search" />
             </Suspense>
+          ) : user.role === Role.TEACHER ? (
+            <Suspense fallback={null}>
+              <TeacherCommandPalette teacherId={user.id} />
+            </Suspense>
           ) : null}
 
           <div className="ml-auto flex shrink-0 items-center gap-2">
@@ -664,7 +666,10 @@ export function DashboardShell({
                 onClick={() => setAccountMenuOpen((open) => !open)}
                 type="button"
               >
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-sky-500 to-emerald-500 text-sm font-semibold text-white">
+                <span
+                  data-account-avatar=""
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-sky-500 to-emerald-500 text-sm font-semibold text-white"
+                >
                   {userName.slice(0, 1).toUpperCase()}
                 </span>
                 <span className="max-w-28 truncate text-sm font-medium">
@@ -767,7 +772,7 @@ export function DashboardShell({
         id="desktop-sidebar-nav"
         data-exam-navigation=""
         className={cn(
-          "fixed top-[var(--dashboard-header-height)] bottom-0 left-0 z-30 hidden overflow-hidden border-r border-slate-200 bg-white transition-[width] duration-200 lg:flex lg:flex-col",
+          "workspace-sidebar fixed top-[var(--dashboard-header-height)] bottom-0 left-0 z-30 hidden overflow-hidden border-r border-slate-200 bg-white transition-[width] duration-200 lg:flex lg:flex-col",
           railClass,
         )}
       >

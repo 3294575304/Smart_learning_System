@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import {
@@ -39,14 +40,13 @@ test("模板映射拒绝未知位置、重复位置、漏选占位符及全部�
 });
 
 test("真实 DOCX 跨文本片段、页眉、空白表格填充及压缩包安全验证", async () => {
+  const bundled = path.join(
+    process.env.USERPROFILE ?? "",
+    ".cache/codex-runtimes/codex-primary-runtime/dependencies/python/python.exe",
+  );
   const python =
     process.env.QUALITY_REPORT_PYTHON ||
-    (process.platform === "win32"
-      ? path.join(
-          process.env.USERPROFILE ?? "",
-          ".cache/codex-runtimes/codex-primary-runtime/dependencies/python/python.exe",
-        )
-      : "python");
+    (process.platform === "win32" && existsSync(bundled) ? bundled : "python");
   const result = await promisify(execFile)(
     python,
     ["tests/quality-reports/test-custom-template.py"],

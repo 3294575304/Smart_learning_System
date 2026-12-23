@@ -49,6 +49,8 @@ export default async function QuestionsPage({
     "fromKeyword",
     "fromStatus",
     "fromTerm",
+    "section",
+    "analyticsTab",
   ] as const) {
     const value = rawParams[key];
     if (typeof value === "string" && value.trim()) {
@@ -93,6 +95,7 @@ export default async function QuestionsPage({
           }
         />
         <QuestionBankWorkbench
+          key={query.courseId ?? "all"}
           courses={courseOptions.map((c) => ({
             id: c.id,
             name: c.name,
@@ -135,7 +138,13 @@ export default async function QuestionsPage({
               创建题目
             </Link>
             <TeacherBackLink
-              href={returnOrigin?.href ?? "/teacher/questions?view=workbench"}
+              href={
+                returnOrigin?.href ??
+                (query.courseId
+                  ? "/teacher/questions?view=workbench&courseId=" +
+                    encodeURIComponent(query.courseId)
+                  : "/teacher/questions?view=workbench")
+              }
               reloadDocument={!returnOrigin}
             >
               {returnOrigin?.label ?? "返回题库工作台"}

@@ -17,10 +17,10 @@ test("未配置授课进度仍显示可用自主练习入口与实际题量说�
       initialConceptId: "loop",
     }),
   );
-  assert.match(html, /自主练习不受教师教学进度限制/u);
+  assert.match(html, /定向知识点：循环/u);
   assert.match(html, /按实际可用题目开始练习/u);
   assert.doesNotMatch(html, /教师尚未|教学进度修订/u);
-  assert.match(html, /生成练习（20 题）/u);
+  assert.match(html, /立即生成并开始练习（10 题）/u);
 });
 
 const courses = [
@@ -50,9 +50,9 @@ test("AI 章节入口进入练习中心后只预选对应章节", () => {
       initialChapterId: "ch2",
     }),
   );
-  assert.match(html, /checked=""\/>CH2/u);
-  assert.doesNotMatch(html, /checked=""\/>CH1/u);
-  assert.match(html, /1 个大章节/u);
+  assert.match(html, /aria-pressed="true"[^>]*><span[^>]*><\/span>CH2/u);
+  assert.match(html, /aria-pressed="false"[^>]*><span[^>]*><\/span>CH1/u);
+  assert.match(html, /已选 1 个章节/u);
 });
 test("AI 测试入口预选测试模式与固定测试模板", () => {
   const html = render(
@@ -63,8 +63,8 @@ test("AI 测试入口预选测试模式与固定测试模板", () => {
       initialMode: "TEST",
     }),
   );
-  assert.match(html, /当前知识点：循环/u);
-  assert.match(html, /生成测试（50 题）/u);
+  assert.match(html, /定向知识点：循环/u);
+  assert.match(html, /立即生成并开始测试（50 题）/u);
   assert.doesNotMatch(html, /练习模板/u);
 });
 test("陌生章节不会被当作已确认的练习范围", () => {
@@ -75,10 +75,10 @@ test("陌生章节不会被当作已确认的练习范围", () => {
       initialChapterId: "foreign-chapter",
     }),
   );
-  assert.doesNotMatch(html, /type="checkbox" checked/u);
+  assert.doesNotMatch(html, /aria-pressed="true"[^>]*><span[^>]*><\/span>CH/u);
 });
 
-test("AI 多章节确认入口预选所有章节与模板", () => {
+test("AI 多章节确认入口预选所有章节并允许继续配置题型", () => {
   const html = render(
     React.createElement(CoursePracticeCenter, {
       courses,
@@ -87,7 +87,7 @@ test("AI 多章节确认入口预选所有章节与模板", () => {
       initialTemplate: "TRUE_FALSE10",
     }),
   );
-  assert.match(html, /checked=""\/>CH1/u);
-  assert.match(html, /checked=""\/>CH2/u);
-  assert.match(html, /生成练习（10 题）/u);
+  assert.match(html, /aria-pressed="true"[^>]*><span[^>]*><\/span>CH1/u);
+  assert.match(html, /aria-pressed="true"[^>]*><span[^>]*><\/span>CH2/u);
+  assert.match(html, /已选 2 个章节/u);
 });

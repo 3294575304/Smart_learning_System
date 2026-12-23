@@ -20,6 +20,11 @@ export function TeacherWorkspaceScope({
 
   useEffect(() => {
     document.cookie = `${TEACHER_WORKBENCH_COURSE_COOKIE}=${encodeURIComponent(courseId)}; Path=/teacher; Max-Age=31536000; SameSite=Lax`;
+    const url = new URL(window.location.href);
+    if (url.pathname === "/teacher" && !url.searchParams.has("courseId")) {
+      url.searchParams.set("courseId", courseId);
+      window.history.replaceState(null, "", url);
+    }
   }, [courseId]);
 
   useEffect(() => {
@@ -64,7 +69,10 @@ export function TeacherWorkspaceScope({
         <span className="text-[11px] font-medium whitespace-nowrap text-slate-500">
           {pending ? (
             <span className="inline-flex items-center gap-1 text-sky-700">
-              <LoaderCircle className="size-3 animate-spin" aria-hidden="true" />
+              <LoaderCircle
+                className="size-3 animate-spin"
+                aria-hidden="true"
+              />
               切换中…
             </span>
           ) : (

@@ -82,7 +82,13 @@ export function getQuestionFilterHref(
     }
     params.set("page", "1");
   }
-  for (const key of ["from", "fromCourseId", "fromClassroomId"]) {
+  for (const key of [
+    "from",
+    "fromCourseId",
+    "fromClassroomId",
+    "section",
+    "analyticsTab",
+  ]) {
     const value = currentParams.get(key);
     if (value) params.set(key, value);
   }

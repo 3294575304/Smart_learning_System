@@ -524,14 +524,14 @@ test("教师评价提醒沿台账和报告版本推进，报告终态通知按�
     where: { id: course.id },
     data: { currentPublishedAssessmentSchemeId: scheme.id },
   });
-  assert.equal((await next())?.action?.label, "建立成绩台账");
+  assert.equal((await next())?.action?.label, "建立形成性评价数据");
   const gradebook = await createTeacherCourseGradebook(
     teacher.id,
     course.id,
     classroom.id,
     context,
   );
-  assert.equal((await next())?.action?.label, "核对成绩台账");
+  assert.equal((await next())?.action?.label, "核对形成性评价数据");
   const item = await prisma.gradeItem.findFirstOrThrow({
     where: { gradebookId: gradebook.id },
   });
@@ -570,7 +570,10 @@ test("教师评价提醒沿台账和报告版本推进，报告终态通知按�
     (await next())?.action?.href ?? "",
     new RegExp(`gradebookId=${gradebook.id}`, "u"),
   );
-  assert.equal((await next(otherClassroom.id))?.action?.label, "建立成绩台账");
+  assert.equal(
+    (await next(otherClassroom.id))?.action?.label,
+    "建立形成性评价数据",
+  );
 
   const requestReport = (majorClass: string) =>
     queuePlatformQualityReport(
@@ -583,7 +586,10 @@ test("教师评价提醒沿台账和报告版本推进，报告终态通知按�
   const queuePlan = await reviewPlan("评价一班教学质量分析");
   assert.equal(queuePlan.publicationVersion, 1);
   assert.equal(queuePlan.label, "查看生成进度");
-  assert.equal((await reviewPlan("评价一班成绩台账")).label, "查看成绩台账");
+  assert.equal(
+    (await reviewPlan("评价一班成绩台账")).label,
+    "查看形成性评价数据",
+  );
   assert.equal((await next())?.action?.label, "查看生成进度");
   await deliverQualityReportNotifications();
   assert.equal(

@@ -107,7 +107,7 @@ export default async function QuestionDetailPage({
   const safeReturnQuery =
     typeof returnQuery === "string" &&
     returnQuery.length > 0 &&
-    returnQuery.length <= 500 &&
+    returnQuery.length <= 4096 &&
     !returnQuery.includes("://") &&
     !returnQuery.startsWith("/")
       ? `?${returnQuery}`

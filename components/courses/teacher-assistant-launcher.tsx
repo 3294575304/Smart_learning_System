@@ -23,10 +23,12 @@ import {
   assistantTopics,
   type AssistantTopic,
 } from "@/services/course-analytics/teacher-assistant-catalog";
+import type { TeacherAssistantAlert } from "@/services/course-analytics/evaluation-state";
 
 type Course = { id: string; name: string; courseNo: string; term: string };
 const introKey = "zhixue:teacher-assistant:intro:v1";
 const reportGuideKeyPrefix = "zhixue:teacher-assistant:report-guide:v1:";
+const proactiveBubbleKeyPrefix = "zhixue:teacher-assistant:proactive-bubble:v1:";
 
 const pageTopics = assistantTopics
   .filter((topic) => topic !== "BOTH")
@@ -49,9 +51,11 @@ function currentArea(pathname: string): AssistantTopic {
 }
 
 export function TeacherAssistantLauncher({
+  alerts = [],
   courses,
   teacherId,
 }: {
+  alerts?: TeacherAssistantAlert[];
   courses: Course[];
   teacherId: string;
 }) {
@@ -73,6 +77,7 @@ export function TeacherAssistantLauncher({
   return (
     <AssistantPanel
       key={`${teacherId}:${pathname}:${currentCourse?.id ?? ""}:${classroomId ?? ""}`}
+      alerts={alerts}
       teacherId={teacherId}
       currentCourse={currentCourse}
       classroomId={classroomId}
@@ -82,11 +87,13 @@ export function TeacherAssistantLauncher({
 }
 
 function AssistantPanel({
+  alerts,
   teacherId,
   currentCourse,
   classroomId,
   area,
 }: {
+  alerts: TeacherAssistantAlert[];
   teacherId: string;
   currentCourse?: Course;
   classroomId?: string;
@@ -98,10 +105,34 @@ function AssistantPanel({
   const [open, setOpen] = useState(false);
   const [intro, setIntro] = useState(false);
   const [showWorkbenchGuide, setShowWorkbenchGuide] = useState(false);
-  const [panelHeight, setPanelHeight] = useState(480);
+  const [showProactiveBubble, setShowProactiveBubble] = useState(false);
   const seenIntro = useRef(false);
   const position = useAssistantPosition(teacherId);
   const guideStorageKey = `${reportGuideKeyPrefix}${teacherId}`;
+  const proactiveStorageKey = `${proactiveBubbleKeyPrefix}${teacherId}`;
+
+  useEffect(() => {
+    if (!alerts.length) {
+      setShowProactiveBubble(false);
+      return;
+    }
+    try {
+      setShowProactiveBubble(
+        sessionStorage.getItem(proactiveStorageKey) !== "dismissed",
+      );
+    } catch {
+      setShowProactiveBubble(true);
+    }
+  }, [alerts.length, proactiveStorageKey]);
+
+  function dismissProactiveBubble() {
+    setShowProactiveBubble(false);
+    try {
+      sessionStorage.setItem(proactiveStorageKey, "dismissed");
+    } catch {
+      /* Ignore storage quota errors. */
+    }
+  }
 
   useEffect(() => {
     if (area !== "WORKBENCH") {
@@ -164,16 +195,6 @@ function AssistantPanel({
   }
 
   useEffect(() => {
-    if (!open || !panel.current) return;
-    const measure = () =>
-      setPanelHeight(panel.current?.getBoundingClientRect().height ?? 480);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(panel.current);
-    return () => observer.disconnect();
-  }, [open]);
-
-  useEffect(() => {
     if (open && !intro)
       panel.current
         ?.querySelector<HTMLTextAreaElement>("[data-teacher-assistant-input]")
@@ -190,56 +211,25 @@ function AssistantPanel({
       : dock === "right"
         ? viewport.left + viewport.width - tabWidth
         : point.x;
-  const panelWidth = Math.min(400, Math.max(0, viewport.width - 24));
   const fitsRight =
-    point.x + ASSISTANT_SIZE + 12 + panelWidth <=
-    viewport.left + viewport.width - 12;
-  const fitsLeft = point.x - panelWidth - 12 >= viewport.left + 12;
-  const stacked = !fitsRight && !fitsLeft;
-  const above = Math.max(0, point.y - viewport.top - 24);
-  const below = Math.max(
-    0,
-    viewport.top + viewport.height - point.y - ASSISTANT_SIZE - 24,
-  );
-  const maxHeight = Math.max(
-    64,
-    stacked ? Math.max(above, below) : viewport.height - 24,
-  );
-  const visibleHeight = Math.min(panelHeight, maxHeight);
-  const idealLeft = fitsRight
-    ? point.x + ASSISTANT_SIZE + 12
-    : point.x - panelWidth - 12;
-  const left = Math.max(
-    viewport.left + 12,
-    Math.min(idealLeft, viewport.left + viewport.width - panelWidth - 12),
-  );
-  const top = Math.max(
-    viewport.top + 12,
-    Math.min(
-      stacked
-        ? above >= below
-          ? point.y - visibleHeight - 12
-          : point.y + ASSISTANT_SIZE + 12
-        : point.y + ASSISTANT_SIZE / 2 - visibleHeight / 2,
-      viewport.top + viewport.height - visibleHeight - 12,
-    ),
-  );
+    point.x + ASSISTANT_SIZE + 12 + 340 <= viewport.left + viewport.width - 12;
   return (
     <>
-      <div
-        className="fixed top-0 left-0 z-40"
-        data-teacher-assistant-near-bottom={
-          triggerX > viewport.left + viewport.width - 136 &&
-          point.y > viewport.top + viewport.height - 220
-            ? true
-            : undefined
-        }
-        style={{
-          transform: `translate3d(${triggerX}px, ${point.y}px, 0)`,
-          width: dock ? tabWidth : ASSISTANT_SIZE,
-          height: ASSISTANT_SIZE,
-        }}
-      >
+      {!open ? (
+        <div
+          className="fixed top-0 left-0 z-40"
+          data-teacher-assistant-near-bottom={
+            triggerX > viewport.left + viewport.width - 136 &&
+            point.y > viewport.top + viewport.height - 220
+              ? true
+              : undefined
+          }
+          style={{
+            transform: `translate3d(${triggerX}px, ${point.y}px, 0)`,
+            width: dock ? tabWidth : ASSISTANT_SIZE,
+            height: ASSISTANT_SIZE,
+          }}
+        >
         <button
           type="button"
           ref={trigger}
@@ -300,11 +290,19 @@ function AssistantPanel({
                 >
                   上新
                 </span>
+              ) : alerts.length > 0 && !open ? (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -top-1 -right-1 grid size-5 place-items-center rounded-full bg-rose-500 text-[11px] leading-none font-bold text-white shadow-sm tabular-nums"
+                >
+                  {alerts.length}
+                </span>
               ) : null}
             </>
           )}
         </button>
       </div>
+      ) : null}
       {showWorkbenchGuide && !open ? (
         <aside
           aria-label="智学 AI 助手首次进入工作台引导"
@@ -379,6 +377,58 @@ function AssistantPanel({
             </Link>
           </div>
         </aside>
+      ) : showProactiveBubble && alerts.length > 0 && !open ? (
+        <aside
+          aria-label="教师 AI 助手主动提醒"
+          aria-live="polite"
+          style={{
+            left: Math.max(
+              viewport.left + 12,
+              Math.min(
+                fitsRight
+                  ? point.x + ASSISTANT_SIZE + 14
+                  : point.x - Math.min(288, viewport.width - 24) - 14,
+                viewport.left +
+                  viewport.width -
+                  Math.min(288, viewport.width - 24) -
+                  12,
+              ),
+            ),
+            top: Math.max(
+              viewport.top + 12,
+              Math.min(
+                point.y + ASSISTANT_SIZE / 2 - 52,
+                viewport.top + viewport.height - 120,
+              ),
+            ),
+            width: Math.min(288, Math.max(220, viewport.width - 24)),
+          }}
+          className={`${mascotStyles.guideBubble} fixed z-40 rounded-2xl border border-sky-200/80 bg-white p-3 text-xs shadow-lg`}
+        >
+          <div className="flex items-start justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                dismissProactiveBubble();
+                setOpen(true);
+              }}
+              className="min-w-0 flex-1 text-left"
+            >
+              <p className="font-bold text-sky-800">AI 小助手提醒</p>
+              <p className="mt-0.5 leading-5 text-slate-600">
+                {alerts.map((a) => a.title).join(" · ")}，点我一键处理。
+              </p>
+            </button>
+            <button
+              type="button"
+              aria-label="暂时关闭 AI 主动提醒"
+              onClick={dismissProactiveBubble}
+              className="shrink-0 rounded-md p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+            >
+              <X aria-hidden="true" className="size-3.5" />
+            </button>
+          </div>
+        </aside>
       ) : null}
       <span id={`${panelId}-movement`} className="sr-only">
         点击打开或收起助手，拖到左右边缘可收成标签。聚焦后可用方向键移动，按
@@ -388,18 +438,19 @@ function AssistantPanel({
         {position.status}
       </div>
       {open ? (
-        <section
+        <aside
           id={panelId}
           ref={panel}
           aria-label="教师 AI 助手面板"
           data-teacher-assistant-panel
+          data-chart-motion="true"
+          role="dialog"
           style={{
-            left,
-            top,
-            width: panelWidth,
-            maxHeight,
+            background:
+              "linear-gradient(180deg, #ffffff 0%, #ffffff 55%, #eef6ff 85%, #ddeeff 100%)",
+            animation: "stDrawerIn 240ms cubic-bezier(0.22, 1, 0.36, 1) both",
           }}
-          className="fixed z-40 overflow-y-auto overscroll-contain rounded-2xl border border-violet-100 bg-white p-4 shadow-xl"
+          className="fixed inset-y-3 right-3 z-50 flex w-[400px] max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-[24px] border border-slate-900/[0.08] shadow-[0_24px_60px_-16px_rgba(15,23,42,0.24),0_4px_16px_-4px_rgba(2,132,199,0.12)]"
           onKeyDown={(event) => {
             if (event.key === "Escape") {
               event.stopPropagation();
@@ -407,38 +458,78 @@ function AssistantPanel({
             }
           }}
         >
-          <div className="mb-3 flex items-start justify-between gap-2">
-            <div>
-              <h2 className="font-semibold text-slate-950">教师 AI 助手</h2>
-              <p className="mt-1 text-sm text-slate-600">
-                想找页面、办事项，还是排查问题？直接告诉我。
-              </p>
-            </div>
+          <header className="flex shrink-0 items-center justify-between border-b border-slate-100/80 px-5 py-3.5">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500">
+              <Sparkles aria-hidden="true" className="size-3.5 text-sky-600" />
+              智学教师助手
+            </span>
             <button
               type="button"
               aria-label="收起教师 AI 助手"
               onClick={close}
-              className="flex size-9 shrink-0 items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100"
+              className="inline-flex size-8 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
             >
               <X className="size-4" aria-hidden="true" />
             </button>
+          </header>
+
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-5 py-4">
+            <div className="mb-3">
+              <h2 className="text-base font-semibold tracking-tight text-slate-950">
+                教师 AI 助手
+              </h2>
+              <p className="mt-1 text-xs leading-5 text-slate-600">
+                想找页面、办事项，还是排查问题？直接告诉我。
+              </p>
+            </div>
+            {intro ? <TeacherAssistantIntro onFinish={finishIntro} /> : null}
+            {!intro && alerts.length > 0 ? (
+              <div className="mb-3 space-y-2 rounded-2xl border border-amber-200/80 bg-amber-50/70 p-3 text-xs">
+                <p className="font-bold text-amber-900">
+                  主动教学提醒（{alerts.length} 项）
+                </p>
+                <div className="space-y-1.5">
+                  {alerts.map((alert) => (
+                    <Link
+                      key={alert.id}
+                      href={alert.href}
+                      onClick={close}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-amber-200/60 bg-white px-3 py-2 transition hover:border-sky-300 hover:bg-sky-50/50"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-slate-900">
+                          {alert.title}
+                        </p>
+                        <p className="truncate text-slate-600">
+                          {alert.detail}
+                        </p>
+                      </div>
+                      <span className="inline-flex shrink-0 items-center gap-0.5 font-semibold text-sky-700">
+                        {alert.cta}
+                        <ArrowRight aria-hidden="true" className="size-3.5" />
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            <div hidden={intro} className="flex-1">
+              <TeacherAssistantConversation
+                courseId={currentCourse?.id}
+                courseName={currentCourse?.name}
+                classroomId={classroomId}
+                area={area}
+                onNavigate={close}
+              />
+            </div>
           </div>
-          {intro ? <TeacherAssistantIntro onFinish={finishIntro} /> : null}
-          <div hidden={intro}>
-            <TeacherAssistantConversation
-              courseId={currentCourse?.id}
-              courseName={currentCourse?.name}
-              classroomId={classroomId}
-              area={area}
-              onNavigate={close}
-            />
-          </div>
+
           {!intro ? (
-            <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-100 pt-2">
+            <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 bg-white/70 px-4 py-2.5 backdrop-blur-xs">
               <button
                 type="button"
                 onClick={() => setIntro(true)}
-                className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs text-slate-600 hover:bg-slate-100"
+                className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
               >
                 <CircleHelp className="size-3.5" aria-hidden="true" />
                 使用引导
@@ -446,14 +537,14 @@ function AssistantPanel({
               <button
                 type="button"
                 onClick={position.reset}
-                className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs text-slate-600 hover:bg-slate-100"
+                className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
               >
                 <RotateCcw className="size-3.5" aria-hidden="true" />
                 重置悬浮位置
               </button>
-            </div>
+            </footer>
           ) : null}
-        </section>
+        </aside>
       ) : null}
     </>
   );

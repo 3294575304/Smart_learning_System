@@ -67,16 +67,16 @@
 /* ==========================================================================
    2. 侧栏
    ========================================================================== */
-[data-workspace-theme="staff"] > aside {
+[data-workspace-theme="staff"] .workspace-sidebar {
   background-color: #fff;
   border-right-color: var(--tt-line);
 }
 
-/* 侧栏顶部模块名（教师工作台）：小字、宽字距，作为分组标题的上级 */
-[data-workspace-theme="staff"] > aside > div > div > p.text-muted-foreground {
-  font-size: 10.5px;
+/* 侧栏顶部模块名（教师工作台）：清晰小字、宽字距，作为分组标题的上级 */
+[data-workspace-theme="staff"] .workspace-sidebar-heading {
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.1em;
   color: var(--ink-soft);
 }
 
@@ -84,18 +84,18 @@
 [data-workspace-theme="staff"] aside nav p {
   margin-bottom: 0.375rem;
   padding-inline: 0.75rem;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.08em;
   color: var(--ink-soft);
 }
 
-/* 导航项：行高收到 36px 左右，方角细边 */
+/* 导航项：行高收到 38px 左右，方角细边 */
 [data-workspace-theme="staff"] aside nav a {
   gap: 0.625rem;
-  padding-block: 0.45rem;
+  padding-block: 0.475rem;
   border-radius: 6px;
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 500;
   color: var(--ink-soft);
 }
@@ -141,12 +141,12 @@
 /* ==========================================================================
    3. 顶栏
    ========================================================================== */
-[data-workspace-theme="staff"] > div > header {
+[data-workspace-theme="staff"] .workspace-topbar {
   border-bottom-color: var(--tt-line);
 }
 
 /* 账号胶囊：去掉渐变头像，改实色青绿 */
-[data-workspace-theme="staff"] header button > span.rounded-full {
+[data-workspace-theme="staff"] .workspace-topbar [data-account-avatar] {
   background-image: none;
   background-color: var(--tt-brand);
 }

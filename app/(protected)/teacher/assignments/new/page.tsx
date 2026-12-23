@@ -25,6 +25,23 @@ export default async function NewAssignmentPage({
   const returnOrigin = resolveTeacherReturnOrigin(rawQuery);
   const classroomId = rawQuery.classroomId;
   if (classroomId !== undefined && typeof classroomId !== "string") notFound();
+  const requestedCourseId =
+    typeof rawQuery.courseId === "string" && rawQuery.courseId.trim()
+      ? rawQuery.courseId.trim()
+      : undefined;
+  const requestedConceptIds =
+    typeof rawQuery.conceptIds === "string" && rawQuery.conceptIds.trim()
+      ? rawQuery.conceptIds
+          .split(",")
+          .map((item) => item.trim())
+          .filter(Boolean)
+      : [];
+  const requestedConceptName =
+    typeof rawQuery.conceptName === "string" && rawQuery.conceptName.trim()
+      ? rawQuery.conceptName.trim().slice(0, 60)
+      : undefined;
+  const fromAnalytics =
+    rawQuery.source === "analytics" || requestedConceptIds.length > 0;
   const [options, platformDueDays, preferences, recentDrafts] =
     await Promise.all([
       getTeacherAssignmentEditorOptions(teacher.id),
@@ -34,8 +51,37 @@ export default async function NewAssignmentPage({
     ]);
   const selectedClassroom = classroomId
     ? options.classrooms.find((item) => item.id === classroomId)
-    : null;
+    : requestedCourseId
+      ? (options.classrooms.find(
+          (item) => item.courseId === requestedCourseId,
+        ) ?? null)
+      : null;
   if (classroomId && !selectedClassroom) notFound();
+  const resolvedCourseId =
+    selectedClassroom?.courseId ?? requestedCourseId ?? undefined;
+  const matchedConceptQuestionIds =
+    requestedConceptIds.length > 0 && resolvedCourseId
+      ? options.questions
+          .filter((question) =>
+            question.graphBindings?.some(
+              (binding) =>
+                binding.courseId === resolvedCourseId &&
+                requestedConceptIds.includes(binding.conceptId),
+            ),
+          )
+          .slice(0, 5)
+          .map((question) => question.id)
+      : [];
+  const consolidationTitle = fromAnalytics
+    ? requestedConceptName
+      ? `巩固练习 · ${requestedConceptName}`
+      : "薄弱知识点巩固练习"
+    : undefined;
+  const consolidationDescription = fromAnalytics
+    ? requestedConceptName
+      ? `来自学情分析定向巩固：重点强化「${requestedConceptName}」的掌握度与边界应用。`
+      : "来自学情分析定向巩固：针对班级掌握度偏低的知识点进行专项练习。"
+    : undefined;
   const backHref =
     returnOrigin?.href ??
     (selectedClassroom?.courseId
@@ -126,11 +172,45 @@ export default async function NewAssignmentPage({
               </ul>
             </section>
           )}
+          {fromAnalytics ? (
+            <section
+              aria-label="来自学情分析的定向巩固配置"
+              className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-xs text-emerald-950"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-semibold text-emerald-900">
+                  已从「学情分析」自动带入定向巩固配置
+                  {requestedConceptName ? ` · ${requestedConceptName}` : ""}
+                </p>
+                {matchedConceptQuestionIds.length > 0 ? (
+                  <span className="rounded-full bg-white px-2.5 py-0.5 font-semibold text-emerald-800 ring-1 ring-emerald-200">
+                    已自动预选 {matchedConceptQuestionIds.length} 道关联题
+                  </span>
+                ) : resolvedCourseId && requestedConceptIds.length > 0 ? (
+                  <Link
+                    href={`/teacher/questions/ai?${new URLSearchParams({
+                      courseId: resolvedCourseId,
+                      conceptIds: requestedConceptIds.join(","),
+                    }).toString()}`}
+                    className="rounded-lg bg-white px-2.5 py-1 font-semibold text-violet-700 ring-1 ring-violet-200 transition hover:bg-violet-50"
+                  >
+                    暂无已绑题目 · 去 AI 出题 →
+                  </Link>
+                ) : null}
+              </div>
+              <p className="mt-1 text-emerald-800">
+                已默认预选当前课程授课班级与巩固标题；您可以在下方自由增删题目或修改截止时间后发布。
+              </p>
+            </section>
+          ) : null}
           <div id="assignment-editor" className="scroll-mt-24">
             <AssignmentForm
               defaultDueDays={preferences.assignmentDueDays ?? platformDueDays}
               defaultAllowResubmission={preferences.allowAssignmentResubmission}
               initialClassroomId={selectedClassroom?.id}
+              initialTitle={consolidationTitle}
+              initialDescription={consolidationDescription}
+              initialQuestionIds={matchedConceptQuestionIds}
               mode="create"
               returnHref={backHref}
               returnLabel={backLabel}

@@ -17,6 +17,7 @@ import type {
 export function QuestionListWorkspace({
   items,
   courseId = null,
+  returnQuery,
   hasFilters = false,
   scopeLabel = null,
   total,
@@ -25,6 +26,7 @@ export function QuestionListWorkspace({
 }: {
   items: QuestionListItem[];
   courseId?: string | null;
+  returnQuery?: string;
   hasFilters?: boolean;
   scopeLabel?: string | null;
   total: number;
@@ -175,6 +177,7 @@ export function QuestionListWorkspace({
       ) : null}
 
       <QuestionList
+        returnQuery={returnQuery}
         items={items}
         courseId={courseId}
         hasFilters={hasFilters}

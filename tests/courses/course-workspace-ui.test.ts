@@ -201,22 +201,31 @@ test("方案 H3 + A：多班默认「全部班级」汇总视图 + 右侧课堂�
   );
   // 11 个班级入口 + 全课程学情分析 + 3 个课程级题库入口 + 1 个班级管理入口 + 2 个班级速览快捷入口（导入名单、班级详情）
   assert.equal(links.length, 18);
-  const analyticsLink = links.find(url=>url.pathname==="/teacher/results");
+  const analyticsLink = links.find(
+    (url) => url.pathname === "/teacher/results",
+  );
   assert.ok(analyticsLink);
   assert.equal(analyticsLink.searchParams.get("classroomId"), null);
   const selectedHtml = renderToStaticMarkup(
     React.createElement(CourseWorkspaceNavigation, {
       courseId: "ccourse0000000001",
       initialClassroomId: "cclass0000000002",
-      classrooms: twoClassrooms.map(item => item.id === "class-b" ? {...item, id:"cclass0000000002"} : item),
+      classrooms: twoClassrooms.map((item) =>
+        item.id === "class-b" ? { ...item, id: "cclass0000000002" } : item,
+      ),
     }),
   );
   const selectedLink = [...selectedHtml.matchAll(/href="([^"]+)"/g)]
-    .map(match => new URL(match[1].replaceAll("&amp;", "&"), "http://localhost"))
-    .find(url => url.pathname === "/teacher/results");
+    .map(
+      (match) => new URL(match[1].replaceAll("&amp;", "&"), "http://localhost"),
+    )
+    .find((url) => url.pathname === "/teacher/results");
   assert.ok(selectedLink);
   assert.equal(selectedLink.searchParams.get("classroomId"), null);
-  assert.equal(selectedLink.searchParams.get("fromClassroomId"), "cclass0000000002");
+  assert.equal(
+    selectedLink.searchParams.get("fromClassroomId"),
+    "cclass0000000002",
+  );
   const classroomScopedLinks = links.filter(
     (url) =>
       url.pathname !== "/teacher/results" &&
@@ -380,7 +389,10 @@ test("课程建设集中在原清单，四个工作台分类不重复提供建�
     html,
     /href="\/teacher\/questions\?courseId=course-a&amp;from=course"[\s\S]*题库管理/u,
   );
-  assert.ok(html.indexOf("题目关联") < html.indexOf("题库管理"));
+  assert.ok(
+    html.includes("题目关联") &&
+      html.indexOf("题库管理") < html.indexOf("题目关联"),
+  );
   assert.match(html, /请先创建课程班级/u);
   assert.doesNotMatch(html, /href="\/teacher\/assignments\/new"/u);
   const analyticsLink = [...html.matchAll(/href="([^"]+)"/g)]
@@ -493,9 +505,9 @@ test("课程准备进度随完成情况变化，消除双层套娃折叠并完�
   ]);
   assert.deepEqual(constructionEntries(partial), [
     "syllabus",
+    "classrooms",
     "assessment",
     "graph",
-    "classrooms",
   ]);
   assert.deepEqual(constructionEntries(complete), [
     "syllabus",
@@ -518,13 +530,13 @@ test("课程准备进度随完成情况变化，消除双层套娃折叠并完�
   }
 });
 
-test("未完成项优先排在前面，状态回退后重新排到前面", () => {
+test("准备项保持固定顺序，状态回退后展开并提示处理", () => {
   const graphPending = renderSetup({ graph: null });
   assert.deepEqual(constructionEntries(graphPending), [
-    "graph",
     "syllabus",
     "classrooms",
     "assessment",
+    "graph",
   ]);
   assert.match(graphPending, /待开始/u);
 
@@ -707,9 +719,14 @@ test("课程设置与管理弹窗升级：双 Tab 结构（基础信息/删除�
 });
 
 test("课程卡片的质量报告入口指向现有报告页面", async () => {
-  const source = await readFile("components/courses/teacher-course-list.tsx", "utf8");
+  const source = await readFile(
+    "components/courses/teacher-course-list.tsx",
+    "utf8",
+  );
   assert.ok(source.includes(`/teacher/courses/\${course.id}/quality-report\``));
-  await access("app/(protected)/teacher/courses/[courseId]/quality-report/page.tsx");
+  await access(
+    "app/(protected)/teacher/courses/[courseId]/quality-report/page.tsx",
+  );
 });
 
 test("课程归档联动结课、归档前班级管理核对引导与全链路已归档课程防线校验", async () => {
@@ -860,7 +877,7 @@ test("15 个子模块三波次落地回归：统一返回闭环、4 处真实 Bu
   assert.match(assignmentForm, /selectedByType/u);
   assert.match(assignmentForm, /beforeunload/u);
   assert.match(coverageComp, /hideHeading/u);
-  assert.match(questionsWs, /zhixue:teacher-question-view-mode/u);
+  assert.match(questionsWs, /selectedIds=\{effectiveSelectedIds\}/u);
 });
 
 test("A-D 组全量推进回归：宽幅弹窗审核、SSR 预载、跨页后端检索、批量操作与邻近页面零 window.confirm", async () => {

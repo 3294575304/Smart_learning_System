@@ -21,10 +21,10 @@
   --card-foreground: #0f172a;
   --ink: #0f172a;
   --ink-body: #334155;
-  --ink-soft: #64748b;
-  --ink-muted: #94a3b8;
+  --ink-soft: #475569;
+  --ink-muted: #64748b;
   --muted: #f1f5f9;
-  --muted-foreground: #64748b;
+  --muted-foreground: #475569;
   --secondary: #f1f5f9;
   --secondary-foreground: #0f172a;
   --accent: #f1f5f9;
@@ -1184,5 +1184,18 @@
   #dashboard-main[data-workspace-theme="staff"]
     :where(.tt-btn, .tt-btn-cta, .tt-btn-line):hover {
     transform: none;
+  }
+}
+
+/* 桌面大屏（1280px+）教师端可读性精修：抬升微文字底线并舒展行高，兼顾教室投影与长时间办公 */
+@media (min-width: 1280px) {
+  #dashboard-main[data-workspace-theme="staff"] :where(.text-xs, .text-\[11px\]) {
+    font-size: 0.8125rem;
+    line-height: 1.5;
+  }
+
+  #dashboard-main[data-workspace-theme="staff"] :where(section > h2, section > div > h2) {
+    font-size: 0.9375rem;
+    line-height: 1.45;
   }
 }

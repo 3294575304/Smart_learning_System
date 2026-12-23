@@ -16,6 +16,8 @@ async function main() {
     DATABASE_URL: isolatedDatabaseUrl(base, schema),
     AI_PROVIDER: "mock",
     LOCAL_UPLOAD_ROOT: resolve(".data", "dashboard-tests", schema),
+    SEED_SUPER_ADMIN_PASSWORD:
+      process.env.SEED_SUPER_ADMIN_PASSWORD ?? "DashboardTestSuperAdmin!2026",
   };
   function run(args: string[]) {
     const result = spawnSync(process.execPath, args, {

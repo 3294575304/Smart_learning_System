@@ -6,6 +6,8 @@
     "dev": "next dev",
     "dev:worker": "tsx --conditions=react-server services/background-worker/main.ts",
     "report:dev": "node --env-file=.env --conditions=react-server --import tsx scripts/dev-quality-report.ts",
+    "verify:delivery": "node --env-file=.env --conditions=react-server --import tsx scripts/verify-delivery.ts",
+    "verify:load": "tsx scripts/verify-load.ts",
     "preview:ui": "tsx scripts/preview-ui.ts --production",
     "build": "next build",
     "start": "next start",

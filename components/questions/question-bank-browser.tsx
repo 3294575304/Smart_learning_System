@@ -1,16 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import React, { useTransition } from "react";
 
 import { PageIndex } from "@/components/dashboard/page-index";
 import { TeacherAiPromoToast } from "@/components/dashboard/teacher-ai-promo-toast";
 import { QuestionFilters } from "@/components/questions/question-filters";
 import { QuestionListWorkspace } from "@/components/questions/question-list-workspace";
-import {
-  questionListQuerySchema,
-  type QuestionListQuery,
-} from "@/services/questions/schemas";
+import { type QuestionListQuery } from "@/services/questions/schemas";
 import type { QuestionListResult } from "@/services/questions/types";
 
 type CourseOption = React.ComponentProps<
@@ -59,83 +57,13 @@ export function QuestionBankBrowser({
   legacyScopeLabel?: string;
   returnOriginParams: Record<string, string>;
 }) {
-  const [query, setQuery] = useState<QuestionListQuery>(initialQuery);
-  const [result, setResult] = useState<QuestionListResult>(initialResult);
-  const [loading, setLoading] = useState(false);
-  const abortRef = useRef<AbortController | null>(null);
-
-  useEffect(() => {
-    setQuery(initialQuery);
-    setResult(initialResult);
-  }, [initialQuery, initialResult]);
-
-  const fetchFiltered = useCallback(
-    async (href: string, pushHistory = true) => {
-      const url = new URL(href, window.location.origin);
-      const raw = Object.fromEntries(url.searchParams.entries());
-      if (raw.courseId) delete raw.categoryId;
-      const parsed = questionListQuerySchema.safeParse(raw);
-      const nextQuery = parsed.success
-        ? parsed.data
-        : questionListQuerySchema.parse({});
-
-      setQuery(nextQuery);
-      if (pushHistory) {
-        window.history.replaceState(null, "", `${url.pathname}${url.search}`);
-      }
-
-      abortRef.current?.abort();
-      const controller = new AbortController();
-      abortRef.current = controller;
-      setLoading(true);
-
-      try {
-        const apiParams = new URLSearchParams(url.searchParams);
-        for (const key of ["from", "fromCourseId", "fromClassroomId"]) {
-          apiParams.delete(key);
-        }
-        const response = await fetch(
-          `/api/teacher/questions?${apiParams.toString()}`,
-          {
-            method: "GET",
-            signal: controller.signal,
-            headers: { Accept: "application/json" },
-          },
-        );
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
-        }
-        const payload = (await response.json()) as {
-          success?: boolean;
-          data?: QuestionListResult;
-        };
-        if (!controller.signal.aborted && payload.success && payload.data) {
-          setResult(payload.data);
-        }
-      } catch (error) {
-        if ((error as { name?: string })?.name !== "AbortError") {
-          window.location.assign(href);
-        }
-      } finally {
-        if (!controller.signal.aborted) {
-          setLoading(false);
-        }
-      }
-    },
-    [],
-  );
-
-  useEffect(() => {
-    function onPopState() {
-      void fetchFiltered(window.location.href, false);
-    }
-    window.addEventListener("popstate", onPopState);
-    return () => {
-      window.removeEventListener("popstate", onPopState);
-      abortRef.current?.abort();
-    };
-  }, [fetchFiltered]);
-
+  const query = initialQuery;
+  const result = initialResult;
+  const router = useRouter();
+  const [loading, startTransition] = useTransition();
+  function navigate(href: string) {
+    startTransition(() => router.replace(href, { scroll: false }));
+  }
   const hasFacetFilters = Boolean(
     query.keyword ||
     query.origin ||
@@ -156,6 +84,11 @@ export function QuestionBankBrowser({
   const scopeLabel = !hasFacetFilters
     ? (selectedCourseOption?.name ?? legacyScopeLabel ?? null)
     : null;
+  const pageHref = buildPageHref(
+    query,
+    result.pagination.page,
+    returnOriginParams,
+  );
   const showFilters = hasFilters || result.pagination.total > 0;
 
   const tc = result.typeCounts ?? {};
@@ -183,17 +116,21 @@ export function QuestionBankBrowser({
           query={query}
           typeCounts={result.typeCounts}
           loading={loading}
-          onNavigate={(href) => void fetchFiltered(href, true)}
+          onNavigate={navigate}
         />
       ) : null}
 
       <div className="tt-split-b">
         <div
+          aria-busy={loading}
+          inert={loading}
           className={`tt-split-b-main transition-opacity duration-150 ${
             loading ? "opacity-60" : "opacity-100"
           }`}
         >
           <QuestionListWorkspace
+            key={pageHref}
+            returnQuery={pageHref.slice(pageHref.indexOf("?") + 1)}
             items={result.items}
             courseId={query.courseId}
             hasFilters={hasFilters}
@@ -216,7 +153,7 @@ export function QuestionBankBrowser({
                 const anchor = (event.target as Element).closest("a");
                 if (!anchor) return;
                 event.preventDefault();
-                void fetchFiltered(anchor.href, true);
+                navigate(anchor.pathname + anchor.search);
               }}
             >
               <PageIndex

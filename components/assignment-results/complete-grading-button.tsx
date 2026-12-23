@@ -1,6 +1,7 @@
 "use client";
 import { markTeacherWorkspaceDirty } from "@/components/dashboard/teacher-workspace-refresh";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { EditorDialog } from "@/components/assignments/editor-dialog";
@@ -12,22 +13,25 @@ interface Props extends GradingMutationProps {
   assignmentId: string;
   submissionId: string;
   blockedReason?: string;
+  nextPending?: { href: string; remainingCount: number } | null;
 }
 
 export function CompleteGradingButton({
   assignmentId,
   submissionId,
   blockedReason,
+  nextPending,
   mutationBusy,
   beginMutation,
   endMutation,
   onUpdated,
 }: Props) {
+  const router = useRouter();
   const [pending, setPending] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function complete() {
+  async function complete(goNext = false) {
     if (blockedReason || pending || !beginMutation()) return;
     setPending(true);
     setError(null);
@@ -43,6 +47,9 @@ export function CompleteGradingButton({
       setConfirmOpen(false);
       markTeacherWorkspaceDirty();
       onUpdated(result.data);
+      if (goNext && nextPending?.href) {
+        router.push(nextPending.href);
+      }
     } finally {
       setPending(false);
       endMutation();
@@ -73,7 +80,7 @@ export function CompleteGradingButton({
             {error}
           </p>
         )}
-        <div className="mt-5 flex justify-end gap-3">
+        <div className="mt-5 flex flex-wrap justify-end gap-2.5">
           <button
             type="button"
             className="h-10 rounded-lg border px-4 text-sm"
@@ -84,12 +91,32 @@ export function CompleteGradingButton({
           </button>
           <button
             type="button"
-            className="h-10 rounded-lg bg-sky-700 px-4 text-sm text-white disabled:opacity-50"
+            className={
+              nextPending
+                ? "h-10 rounded-lg border border-sky-200 bg-sky-50 px-4 text-sm font-medium text-sky-800 disabled:opacity-50"
+                : "h-10 rounded-lg bg-sky-700 px-4 text-sm text-white disabled:opacity-50"
+            }
             disabled={mutationBusy || Boolean(blockedReason)}
-            onClick={() => void complete()}
+            onClick={() => void complete(false)}
           >
-            {pending ? "正在核验…" : "确认完成批改"}
+            {pending
+              ? "正在核验…"
+              : nextPending
+                ? "仅完成当前批改"
+                : "确认完成批改"}
           </button>
+          {nextPending ? (
+            <button
+              type="button"
+              className="h-10 rounded-lg bg-sky-700 px-4 text-sm font-medium text-white disabled:opacity-50"
+              disabled={mutationBusy || Boolean(blockedReason)}
+              onClick={() => void complete(true)}
+            >
+              {pending
+                ? "正在核验…"
+                : `完成并批改下一位（剩余 ${nextPending.remainingCount} 人）→`}
+            </button>
+          ) : null}
         </div>
       </EditorDialog>
       {blockedReason ? (

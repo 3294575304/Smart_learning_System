@@ -44,14 +44,16 @@ test("历史和学生作业查询都能通过明确的链接返回当前作业",
     { view: "ASSIGNMENTS", section: "HISTORY" },
     { view: "STUDENTS", section: "ALL" },
   ] as const) {
-    const html = renderToStaticMarkup(
+    const html = renderWithRouter(
       React.createElement(AssignmentManagementTabs, {
         ...source,
         courseId,
         classroomId: "cclass000000000000000001",
       }),
     );
-    const current = html.match(/<a\s+href="([^"]+)"[^>]*>当前作业<\/a>/u);
+    const current = html.match(
+      /<a[^>]*href="([^"]+)"[^>]*><span>当前作业<\/span><\/a>/u,
+    );
     assert.ok(current);
     const url = new URL(current[1].replaceAll("&amp;", "&"), "http://local");
     assert.equal(url.pathname, "/teacher/assignments");
@@ -171,7 +173,7 @@ test("考试管理筛选条收编至统一 tt-fbar 单行卡片，无筛选时�
     }),
   );
   assert.match(empty, /class="tt-fbar"/u);
-  assert.match(empty, /class="tt-search"/u);
+  assert.match(empty, /class="tt-search[^"]*" role="search"/u);
   assert.match(empty, /暂无可选课程/u);
   assert.match(empty, /暂无可选教学班/u);
   assert.doesNotMatch(empty, />重置<\/button>/u);
@@ -216,10 +218,9 @@ test("题库管理筛选条与空态区分无数据与筛选无匹配", () => {
   assert.match(filtersHtml, /class="tt-fbar-card"/u);
   assert.match(filtersHtml, /暂无可选课程/u);
   assert.doesNotMatch(filtersHtml, /aria-label="课程分类"|全部课程分类/u);
-  assert.ok(
-    filtersHtml.indexOf('aria-label="课程"') <
-      filtersHtml.indexOf('aria-label="题型"'),
-  );
+  assert.match(filtersHtml, /aria-label="题型快捷筛选"[^>]*role="tablist"/u);
+  assert.match(filtersHtml, /aria-label="课程"/u);
+  assert.match(filtersHtml, /role="tab"/u);
 
   const emptyNoData = renderToStaticMarkup(
     React.createElement(QuestionList, { items: [], hasFilters: false }),
@@ -257,7 +258,7 @@ test("五个管理模块统一全宽布局与纵向间距，班级管理不再�
     readFile("app/(protected)/teacher/courses/page.tsx", "utf8"),
     readFile("app/(protected)/teacher/classrooms/page.tsx", "utf8"),
     readFile("app/(protected)/teacher/questions/page.tsx", "utf8"),
-    readFile("app/(protected)/teacher/assignments/page.tsx", "utf8"),
+    readFile("components/assignments/assignment-list-browser.tsx", "utf8"),
     readFile("components/exams/exam-list-browser.tsx", "utf8"),
   ]);
 
@@ -290,7 +291,7 @@ test("第一期收口：状态徽标统一采用 StatusBadge，工作台/学情/
     ]);
 
   assert.match(home, /className="tt-btn"/u);
-  assert.match(home, /className="tt-btn-line"/u);
+  assert.match(home, /withTeacherReturnOrigin\(base/u);
   assert.match(results, /className="tt-phead/u);
   assert.match(results, /<TeacherBackLink/u);
   assert.match(results, /<EmptyState/u);
@@ -322,9 +323,9 @@ test("第二、三期收口：学情筛选软刷新、一级页边界齐全、CS
       scopeChanged: false,
     }),
   );
-  assert.match(resultsEmpty, /class="tt-fbar"/u);
+  assert.match(resultsEmpty, /aria-label="切换分析课程"/u);
   assert.match(resultsEmpty, /暂无可选课程/u);
-  assert.match(resultsEmpty, /暂无可选班级/u);
+  assert.doesNotMatch(resultsEmpty, /name="classroomId"/u);
   assert.doesNotMatch(resultsEmpty, />重置<\/button>/u);
 
   for (const route of [
@@ -435,7 +436,7 @@ test("第四期收口：精致层次令牌、语义渐变头、暖感空态、�
     readFile("app/(protected)/teacher/exams/import/page.tsx", "utf8"),
   ]);
 
-  assert.match(appearanceCss, /--radius:\s*6px/u);
+  assert.match(appearanceCss, /--radius:\s*10px/u);
   assert.match(appearanceCss, /\.tt-hero-card/u);
   assert.match(appearanceCss, /\.tt-empty-card/u);
   assert.match(appearanceCss, /\.tt-empty-halo/u);
@@ -445,7 +446,8 @@ test("第四期收口：精致层次令牌、语义渐变头、暖感空态、�
   assert.match(emptyState, /tt-empty-halo/u);
 
   assert.match(backLink, /from "next\/link"/u);
-  assert.match(backLink, /<Link/u);
+  assert.match(backLink, /<NavigationLink/u);
+  assert.match(backLink, /reloadDocument \? "a" : Link/u);
 
   assert.match(aiPage, /tt-hero-card tt-hero-ai/u);
   assert.doesNotMatch(aiPage, /blur-3xl/u);
@@ -480,7 +482,7 @@ test("第五期收口：既有页面全面同步 10px/8px 令牌、题库与作�
     readFile("app/teacher-appearance.css", "utf8"),
     readFile("app/question-cards.css", "utf8"),
     readFile("app/teacher-courses.css", "utf8"),
-    readFile("app/(protected)/teacher/questions/page.tsx", "utf8"),
+    readFile("components/questions/question-bank-browser.tsx", "utf8"),
     readFile("components/questions/question-list.tsx", "utf8"),
     readFile("components/assignments/management-tabs.tsx", "utf8"),
     readFile(
@@ -495,26 +497,26 @@ test("第五期收口：既有页面全面同步 10px/8px 令牌、题库与作�
   assert.match(appearanceCss, /\.tt-btn-ai/u);
   assert.match(appearanceCss, /\.tt-seg-tabs/u);
   assert.match(appearanceCss, /\.tt-underline-tabs/u);
-  assert.match(appearanceCss, /--radius:\s*6px/u);
+  assert.match(appearanceCss, /--radius:\s*10px/u);
   assert.match(
     appearanceCss,
     /\.workspace-search-field\s*\{[^}]*border-radius:\s*4px/u,
   );
-  assert.match(questionCss, /\.tq-card\s*\{[^}]*border-radius:\s*6px/u);
+  assert.match(questionCss, /\.tq-card\s*\{[^}]*border-radius:\s*12px/u);
   assert.match(questionCss, /\.tq-card::before/u);
   assert.match(questionCss, /\.tq-tag-plain/u);
-  assert.match(coursesCss, /\.tc-course-scope\s*\{[^}]*border-radius:\s*6px/u);
+  assert.match(coursesCss, /\.tc-course-scope\s*\{[^}]*border-radius:\s*12px/u);
 
-  assert.match(questionsPage, /tt-btn-ai/u);
+  assert.match(questionsPage, /teacher\/questions\/ai/u);
   assert.match(questionsPage, /<PageIndex/u);
-  assert.match(questionList, /tq-tag-plain/u);
-  assert.match(assignmentsTabs, /<a\b/u);
-  assert.doesNotMatch(assignmentsTabs, /from "next\/link"/u);
+  assert.match(questionList, /question\.type/u);
+  assert.match(assignmentsTabs, /<Link\b/u);
+  assert.match(assignmentsTabs, /from "next\/link"/u);
   assert.match(assignmentsTabs, /tt-seg-tabs tt-underline-tabs/u);
   assert.match(classroomTabs, /tt-seg-tabs tt-underline-tabs/u);
   assert.doesNotMatch(pageIndex, /border-gray-200|ring-blue-500/u);
-  assert.match(workspaceCss, /\.toolbar::before/u);
-  assert.match(workspaceCss, /\.card\s*\{[^}]*border-radius:\s*6px/u);
+  assert.match(workspaceCss, /\.heading::before/u);
+  assert.match(workspaceCss, /\.card\s*\{[^}]*border-radius:\s*14px/u);
 });
 
 test("作业与考试详情闭环统一：四 Tab 共用工作区头卡、分段导航去重、状态与空态收口", async () => {
