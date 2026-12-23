@@ -6,7 +6,7 @@ import {
   Check,
   CheckCircle2,
   ClipboardCheck,
-  Info,
+  Download,
   ListChecks,
   Target,
 } from "lucide-react";
@@ -34,7 +34,12 @@ const summaryClass =
 
 const GAP_PREVIEW_LIMIT = 8;
 
-type CoverageTab = "chapters" | "unbound" | "objectives" | "evidence";
+type CoverageTab =
+  | "chapters"
+  | "unbound"
+  | "objectives"
+  | "evidence"
+  | "scheme";
 
 function StatusTag({ complete, label }: { complete: boolean; label: string }) {
   return (
@@ -92,6 +97,9 @@ export function CourseContentCoverage({
   const [activeTab, setActiveTab] = useState<CoverageTab>(initialTab);
   const [onlyGapChapters, setOnlyGapChapters] = useState(false);
   const [unboundChapterSeed, setUnboundChapterSeed] = useState("");
+  const [selectedClassroomId, setSelectedClassroomId] = useState(
+    () => coverage?.classroomEvidence?.[0]?.classroomId ?? "",
+  );
   const [objGapFilter, setObjGapFilter] = useState<
     "ALL" | "UNMAPPED" | "DERIVED"
   >("ALL");
@@ -154,8 +162,9 @@ export function CourseContentCoverage({
         objectiveRate: baseTotals.objectiveRate ?? null,
       };
     }
-    // 根据本地刚更新的覆盖项计算实时增量
+    // 根据本地刚更新的覆盖项计算实时增量（含 DERIVED -> MANUAL 正式确认变化）
     let mappedDelta = 0;
+    let confirmedDelta = 0;
     let derivedDelta = 0;
     for (const point of coverage?.objectiveGaps ?? []) {
       const next = objectiveOverrides.get(point.conceptId);
@@ -163,6 +172,14 @@ export function CourseContentCoverage({
       const prev = point.objectiveLinks ?? [];
       if (prev.length === 0 && next.length > 0) mappedDelta += 1;
       if (prev.length > 0 && next.length === 0) mappedDelta -= 1;
+      const prevConfirmed = prev.some(
+        (l) => l.source === "MANUAL" && !l.needsReview,
+      );
+      const nextConfirmed = next.some(
+        (l) => l.source === "MANUAL" && !l.needsReview,
+      );
+      if (!prevConfirmed && nextConfirmed) confirmedDelta += 1;
+      if (prevConfirmed && !nextConfirmed) confirmedDelta -= 1;
       const prevDerived = prev.filter((l) => l.source === "DERIVED").length;
       const nextDerived = next.filter((l) => l.source === "DERIVED").length;
       derivedDelta += nextDerived - prevDerived;
@@ -180,7 +197,7 @@ export function CourseContentCoverage({
       mappedConceptCount: mapped,
       confirmedConceptCount: Math.max(
         0,
-        (baseTotals.confirmedConceptCount ?? 0) + Math.max(0, mappedDelta),
+        (baseTotals.confirmedConceptCount ?? 0) + confirmedDelta,
       ),
       derivedLinkCount: derived,
       unmappedConceptCount: Math.max(0, total - mapped),
@@ -210,6 +227,59 @@ export function CourseContentCoverage({
 
   const { totals, chapters, gaps, pointsWithoutEvidence } = coverage;
   const objectives = coverage.objectives ?? [];
+  const classroomEvidence = coverage.classroomEvidence ?? [];
+  const assessmentConsistency = coverage.assessmentConsistency ?? {
+    schemeVersion: null,
+    totalWeightPercent: 0,
+    readyCount: 0,
+    totalCount: 0,
+    items: [],
+  };
+  const activeClassroomEvidence =
+    classroomEvidence.find((c) => c.classroomId === selectedClassroomId) ??
+    classroomEvidence[0] ??
+    null;
+  const assessmentWarnCount = Math.max(
+    0,
+    assessmentConsistency.totalCount - assessmentConsistency.readyCount,
+  );
+  const confirmedObjectiveRate =
+    totals.conceptCount > 0 && objectives.length > 0
+      ? Math.round(
+          (liveObjectiveTotals.confirmedConceptCount / totals.conceptCount) *
+            100,
+        )
+      : null;
+  const maxChapterQuestionCount = Math.max(
+    1,
+    ...chapters.map((ch) => ch.totalQuestionCount ?? 0),
+  );
+  const topQuestionChapter = [...chapters].sort(
+    (a, b) => (b.totalQuestionCount ?? 0) - (a.totalQuestionCount ?? 0),
+  )[0];
+  const totalChapterQuestionRefs = chapters.reduce(
+    (sum, ch) => sum + (ch.totalQuestionCount ?? 0),
+    0,
+  );
+  const topChapterShare =
+    topQuestionChapter && totalChapterQuestionRefs > 0
+      ? Math.round(
+          ((topQuestionChapter.totalQuestionCount ?? 0) /
+            totalChapterQuestionRefs) *
+            100,
+        )
+      : 0;
+  const zeroQuestionChapters =
+    totals.zeroQuestionChapterCount ??
+    chapters.filter((ch) => (ch.totalQuestionCount ?? 0) === 0).length;
+  const gradebookHref = withTeacherReturnOrigin(
+    `/teacher/courses/${courseId}/gradebook`,
+    origin,
+  );
+  const schemeHref = withTeacherReturnOrigin(
+    `/teacher/courses/${courseId}/assessment-scheme`,
+    origin,
+  );
 
   if (!coverage.graphVersion) {
     return (
@@ -398,6 +468,66 @@ export function CourseContentCoverage({
       })
     : chapters;
 
+  function handleExportReport() {
+    if (!coverage) return;
+    const today = new Date().toISOString().slice(0, 10);
+    const lines: string[] = [
+      `# ${coverage.course.name} · 内容覆盖诊断报告`,
+      ``,
+      `- 导出日期：${today}`,
+      `- 正式知识图谱版本：v${coverage.graphVersion ?? "-"}`,
+      `- 知识点基础覆盖率：${totals.bindingRate ?? 0}%（${totals.boundConceptCount}/${totals.conceptCount}）`,
+      `- 题量充足率（≥3题）：${totals.sufficientRate ?? 0}%（${totals.sufficientConceptCount ?? 0}/${totals.conceptCount}）`,
+      `- OBJ 正式确认覆盖率：${confirmedObjectiveRate ?? 0}%（已确认 ${liveObjectiveTotals.confirmedConceptCount} · AI 推断待审 ${liveObjectiveTotals.derivedLinkCount} · 未映射 ${liveObjectiveTotals.unmappedConceptCount}）`,
+      `- 学生评分证据覆盖：${totals.evidenceRate ?? 0}%（${totals.evidencedConceptCount}/${totals.conceptCount}）`,
+      ``,
+      `## 一、各章节覆盖与题量分布`,
+      ``,
+      `| 章节 | 覆盖知识点 | 覆盖率 | 关联题数 | 支撑 OBJ |`,
+      `|---|---:|---:|---:|---|`,
+      ...chapters.map((ch) => {
+        const pct =
+          ch.conceptCount > 0
+            ? Math.round((ch.boundConceptCount / ch.conceptCount) * 100)
+            : 0;
+        const objs = (ch.coveredObjectiveCodes ?? []).join("、") || "—";
+        return `| ${chapterDisplayTitle(ch)} | ${ch.boundConceptCount}/${ch.conceptCount} | ${pct}% | ${ch.totalQuestionCount ?? 0} | ${objs} |`;
+      }),
+      ``,
+      `## 二、尚未绑定题目的知识点（${gaps.length} 个）`,
+      ``,
+      ...(gaps.length
+        ? gaps.map(
+            (g) => `- [${g.code}] ${g.name}（${pointChapterLabel(g)}）`,
+          )
+        : ["- 全部知识点均已绑定题目。"]),
+    ];
+    if (assessmentConsistency.items.length > 0) {
+      lines.push(
+        ``,
+        `## 三、考核方案一致性检查（v${assessmentConsistency.schemeVersion}，权重合计 ${assessmentConsistency.totalWeightPercent}%）`,
+        ``,
+        `| 考核项目 | 权重 | 来源模式 | 诊断状态 | 说明 |`,
+        `|---|---:|---|---|---|`,
+        ...assessmentConsistency.items.map(
+          (item) =>
+            `| ${item.name} | ${item.weightPercent}% | ${item.sourceLabel} | ${item.statusLabel} | ${item.detail} |`,
+        ),
+      );
+    }
+    const blob = new Blob([lines.join("\n")], {
+      type: "text/markdown;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${coverage.course.name}-内容覆盖诊断报告-${today}.md`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
   const actions = (
     <div data-guide-target="coverage-actions" className="flex flex-wrap gap-2">
       <Link className={quietLink} href={objectiveMapHref}>
@@ -408,6 +538,14 @@ export function CourseContentCoverage({
         <ListChecks aria-hidden="true" className="size-3.5" />
         批量关联题目
       </Link>
+      <button
+        className={quietLink}
+        onClick={handleExportReport}
+        type="button"
+      >
+        <Download aria-hidden="true" className="size-3.5" />
+        导出报告
+      </button>
     </div>
   );
 
@@ -443,17 +581,8 @@ export function CourseContentCoverage({
       ) : null}
 
       <Panel>
-        {hideHeading ? (
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-ink-soft text-xs">
-              按课程汇总题目覆盖、OBJ
-              目标映射与评分证据，仅作备课检查提示，不作为教学考核依据。
-            </p>
-            {actions}
-          </div>
-        ) : (
+        {hideHeading ? null : (
           <SectionHeading
-            actions={actions}
             description="按课程汇总题目覆盖、OBJ 目标映射与评分证据，仅作备课检查提示，不作为教学考核依据。"
             icon={
               <ClipboardCheck
@@ -490,83 +619,35 @@ export function CourseContentCoverage({
           </p>
         ) : null}
 
-        {/* 4 环节串联看板 */}
+        {/* 4 维诊断看板（P0 升级：基础覆盖/题量充足 + OBJ 正式确认 + 学生评分覆盖 + 考核方案一致性） */}
         <div
           data-guide-target="coverage-metrics"
-          className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
+          className={`${hideHeading ? "" : "mt-4"} grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4`}
         >
-          <button
-            type="button"
-            onClick={() => setActiveTab("chapters")}
-            className={`rounded-xl border p-4 text-left transition-all ${
-              activeTab === "chapters"
-                ? "border-sky-600 bg-sky-50/40 ring-2 ring-sky-600/15"
-                : "border-line bg-card hover:border-sky-300"
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500">
-              <span className="flex items-center gap-1.5">
-                <span
-                  className={`inline-flex size-5 items-center justify-center rounded text-[11px] font-bold ${
-                    activeTab === "chapters"
-                      ? "bg-sky-700 text-white"
-                      : "bg-slate-200 text-slate-700"
-                  }`}
-                >
-                  1
-                </span>
-                正式知识点
-              </span>
-              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600">
-                {chapters.length} 章
-              </span>
-            </div>
-            <p className="text-ink mt-2 text-2xl font-bold tabular-nums">
-              {totals.conceptCount}
-            </p>
-            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100">
-              <div className="h-full w-full rounded-full bg-slate-500" />
-            </div>
-            <p className="text-ink-soft mt-2 text-xs">
-              当前正式图谱 v{coverage.graphVersion} · 按章看全貌
-            </p>
-          </button>
-
           <button
             type="button"
             onClick={() => setActiveTab("unbound")}
             className={`rounded-xl border p-4 text-left transition-all ${
-              activeTab === "unbound"
+              activeTab === "unbound" || activeTab === "chapters"
                 ? "border-sky-600 bg-sky-50/40 ring-2 ring-sky-600/15"
                 : "border-line bg-card hover:border-sky-300"
             }`}
           >
             <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500">
-              <span className="flex items-center gap-1.5">
-                <span
-                  className={`inline-flex size-5 items-center justify-center rounded text-[11px] font-bold ${
-                    activeTab === "unbound"
-                      ? "bg-sky-700 text-white"
-                      : "bg-slate-200 text-slate-700"
-                  }`}
-                >
-                  2
-                </span>
-                已绑题知识点
-              </span>
+              <span>知识点覆盖 / 题量充足</span>
               <StatusTag
                 complete={missingBindings === 0}
                 label={
                   missingBindings === 0
-                    ? "已达标"
-                    : `待补 ${missingBindings} 个`
+                    ? "已全覆盖"
+                    : `缺题 ${missingBindings} 个`
                 }
               />
             </div>
             <p className="text-ink mt-2 text-2xl font-bold tabular-nums">
-              {totals.boundConceptCount}
-              <span className="text-ink-soft text-base font-medium">
-                /{totals.conceptCount}
+              {totals.bindingRate ?? 0}%
+              <span className="text-ink-soft ml-1.5 text-sm font-medium">
+                ({totals.boundConceptCount}/{totals.conceptCount})
               </span>
             </p>
             <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100">
@@ -575,11 +656,9 @@ export function CourseContentCoverage({
                 style={{ width: `${totals.bindingRate ?? 0}%` }}
               />
             </div>
-            <p className="text-ink-soft mt-2 text-xs">
-              覆盖 {totals.bindingRate ?? 0}% ·{" "}
-              {missingBindings
-                ? `共 ${missingBindings} 个未绑题`
-                : "全部已绑题"}
+            <p className="text-ink-soft mt-2 text-xs tabular-nums">
+              题量充足（≥3题）：{totals.sufficientConceptCount ?? 0} 个（
+              {totals.sufficientRate ?? 0}%）
             </p>
           </button>
 
@@ -593,25 +672,14 @@ export function CourseContentCoverage({
             }`}
           >
             <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500">
-              <span className="flex items-center gap-1.5">
-                <span
-                  className={`inline-flex size-5 items-center justify-center rounded text-[11px] font-bold ${
-                    activeTab === "objectives"
-                      ? "bg-sky-700 text-white"
-                      : "bg-slate-200 text-slate-700"
-                  }`}
-                >
-                  3
-                </span>
-                目标 (OBJ) 映射
-              </span>
+              <span>OBJ 正式确认覆盖率</span>
               {objectives.length > 0 ? (
                 <StatusTag
                   complete={pendingObjCount === 0}
                   label={
                     pendingObjCount === 0
                       ? "已全部确认"
-                      : `待处理 ${pendingObjCount} 个`
+                      : `待审 ${liveObjectiveTotals.derivedLinkCount} 条`
                   }
                 />
               ) : (
@@ -621,20 +689,27 @@ export function CourseContentCoverage({
               )}
             </div>
             <p className="text-ink mt-2 text-2xl font-bold tabular-nums">
-              {liveObjectiveTotals.mappedConceptCount}
-              <span className="text-ink-soft text-base font-medium">
-                /{totals.conceptCount}
+              {objectives.length > 0 ? `${confirmedObjectiveRate ?? 0}%` : "—"}
+              <span className="text-ink-soft ml-1.5 text-sm font-medium">
+                ({liveObjectiveTotals.confirmedConceptCount}/
+                {totals.conceptCount})
               </span>
             </p>
-            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100">
+            <div className="mt-2 flex h-1.5 overflow-hidden rounded-full bg-slate-100">
               <div
-                className={`h-full rounded-full ${pendingObjCount === 0 && objectives.length > 0 ? "bg-emerald-500" : "bg-violet-600"}`}
-                style={{ width: `${liveObjectiveTotals.objectiveRate ?? 0}%` }}
+                className="h-full bg-emerald-500"
+                style={{ width: `${confirmedObjectiveRate ?? 0}%` }}
+              />
+              <div
+                className="h-full bg-amber-400"
+                style={{
+                  width: `${Math.max(0, (liveObjectiveTotals.objectiveRate ?? 0) - (confirmedObjectiveRate ?? 0))}%`,
+                }}
               />
             </div>
-            <p className="text-ink-soft mt-2 text-xs">
+            <p className="text-ink-soft mt-2 text-xs tabular-nums">
               {objectives.length > 0
-                ? `覆盖 ${liveObjectiveTotals.objectiveRate ?? 0}% · 待确认 ${liveObjectiveTotals.derivedLinkCount} · 未映射 ${liveObjectiveTotals.unmappedConceptCount}`
+                ? `已确认 ${liveObjectiveTotals.confirmedConceptCount} · AI 推断 ${liveObjectiveTotals.derivedLinkCount} · 未映射 ${liveObjectiveTotals.unmappedConceptCount}`
                 : "请先在大纲中发布课程目标"}
             </p>
           </button>
@@ -649,32 +724,24 @@ export function CourseContentCoverage({
             }`}
           >
             <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500">
-              <span className="flex items-center gap-1.5">
-                <span
-                  className={`inline-flex size-5 items-center justify-center rounded text-[11px] font-bold ${
-                    activeTab === "evidence"
-                      ? "bg-sky-700 text-white"
-                      : "bg-slate-200 text-slate-700"
-                  }`}
-                >
-                  4
-                </span>
-                有评分证据的知识点
-              </span>
+              <span>学生评分覆盖</span>
               <StatusTag
                 complete={missingEvidence === 0}
                 label={
                   missingEvidence === 0
                     ? "已达标"
-                    : `待补 ${missingEvidence} 个`
+                    : `${totals.evidencedConceptCount}/${totals.conceptCount} 有效`
                 }
               />
             </div>
             <p className="text-ink mt-2 text-2xl font-bold tabular-nums">
-              {totals.evidencedConceptCount}
-              <span className="text-ink-soft text-base font-medium">
-                /{totals.conceptCount}
-              </span>
+              {totals.evidenceRate ?? 0}%
+              {activeClassroomEvidence ? (
+                <span className="text-ink-soft ml-1.5 text-xs font-medium">
+                  ({activeClassroomEvidence.classroomName} ·{" "}
+                  {activeClassroomEvidence.studentCount}人)
+                </span>
+              ) : null}
             </p>
             <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100">
               <div
@@ -682,38 +749,164 @@ export function CourseContentCoverage({
                 style={{ width: `${totals.evidenceRate ?? 0}%` }}
               />
             </div>
-            <p className="text-ink-soft mt-2 text-xs">
-              覆盖 {totals.evidenceRate ?? 0}% · 任一学生已有有效评分
+            <p className="text-ink-soft mt-2 text-xs tabular-nums">
+              {activeClassroomEvidence
+                ? `覆盖 ≥50% 学生的知识点：${activeClassroomEvidence.highCoverageConceptCount} 个`
+                : "任一学生已有有效评分证据"}
+            </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("scheme")}
+            className={`rounded-xl border p-4 text-left transition-all ${
+              activeTab === "scheme"
+                ? "border-sky-600 bg-sky-50/40 ring-2 ring-sky-600/15"
+                : "border-line bg-card hover:border-sky-300"
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500">
+              <span>考核方案一致性</span>
+              {assessmentConsistency.totalCount > 0 ? (
+                <StatusTag
+                  complete={assessmentWarnCount === 0}
+                  label={
+                    assessmentWarnCount === 0
+                      ? "来源齐全"
+                      : `${assessmentWarnCount} 项待核对`
+                  }
+                />
+              ) : (
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500">
+                  未发布方案
+                </span>
+              )}
+            </div>
+            <p className="text-ink mt-2 text-2xl font-bold tabular-nums">
+              {assessmentConsistency.totalCount > 0
+                ? `${assessmentConsistency.readyCount} / ${assessmentConsistency.totalCount}`
+                : "—"}
+            </p>
+            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100">
+              <div
+                className={`h-full rounded-full ${assessmentWarnCount === 0 && assessmentConsistency.totalCount > 0 ? "bg-emerald-500" : "bg-amber-500"}`}
+                style={{
+                  width: `${
+                    assessmentConsistency.totalCount > 0
+                      ? Math.round(
+                          (assessmentConsistency.readyCount /
+                            assessmentConsistency.totalCount) *
+                            100,
+                        )
+                      : 0
+                  }%`,
+                }}
+              />
+            </div>
+            <p className="text-ink-soft mt-2 text-xs tabular-nums">
+              {assessmentConsistency.totalCount > 0
+                ? `权重合计 ${assessmentConsistency.totalWeightPercent}% · 支持人工录入豁免`
+                : "发布正式考核方案后自动核查"}
             </p>
           </button>
         </div>
 
-        <p className="border-line bg-muted/40 text-ink-soft mt-3 flex gap-2 rounded-lg border px-3 py-2 text-xs leading-5">
-          <Info aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-          <span>
-            「有评分证据」指该知识点至少有一名学生在最新掌握度中留下有效评分，
-            <strong className="text-ink-body font-medium">
-              不代表全班均已练习
-            </strong>
-            。按学生核对证据请到
-            <Link
-              className="text-sky-800 underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
-              href={profilesHref}
-            >
-              课程画像
-            </Link>
-            。
-          </span>
-        </p>
+        {/* 优先处理诊断项（轻量单卡收敛） */}
+        {gaps.length > 0 ||
+        liveObjectiveTotals.derivedLinkCount > 0 ||
+        zeroQuestionChapters > 0 ||
+        assessmentWarnCount > 0 ? (
+          <div className="mt-4 rounded-xl border border-amber-200/70 bg-amber-50/40 px-4 py-2.5">
+            <div className="divide-y divide-amber-200/50 text-xs">
+              {gaps.length > 0 ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 py-1.5 first:pt-0 last:pb-0">
+                  <span className="flex items-center gap-1.5 text-slate-700">
+                    <AlertTriangle
+                      aria-hidden="true"
+                      className="size-3.5 shrink-0 text-amber-600"
+                    />
+                    <strong className="font-semibold text-slate-900">
+                      {gaps.length} 个知识点尚未绑定题目
+                    </strong>
+                    {zeroQuestionChapters > 0
+                      ? `（含 ${zeroQuestionChapters} 个零题章节）`
+                      : ""}
+                  </span>
+                  <button
+                    className="inline-flex h-7 items-center gap-1 rounded-lg bg-sky-700 px-2.5 text-xs font-semibold text-white hover:bg-sky-800"
+                    onClick={() => setActiveTab("unbound")}
+                    type="button"
+                  >
+                    去补题 →
+                  </button>
+                </div>
+              ) : null}
+              {liveObjectiveTotals.derivedLinkCount > 0 ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 py-1.5 first:pt-0 last:pb-0">
+                  <span className="text-slate-700">
+                    <strong className="font-semibold text-slate-900">
+                      {liveObjectiveTotals.derivedLinkCount} 条 AI 推断 OBJ
+                      映射待确认
+                    </strong>
+                    （当前正式确认率 {confirmedObjectiveRate ?? 0}%）
+                  </span>
+                  <button
+                    className="inline-flex h-7 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:border-sky-300 hover:text-sky-700"
+                    onClick={() => setActiveTab("objectives")}
+                    type="button"
+                  >
+                    去审核推断 →
+                  </button>
+                </div>
+              ) : null}
+              {topQuestionChapter && topChapterShare >= 50 ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 py-1.5 first:pt-0 last:pb-0">
+                  <span className="text-slate-700">
+                    <strong className="font-semibold text-slate-900">
+                      「{chapterDisplayTitle(topQuestionChapter)}」题量占比达{" "}
+                      {topChapterShare}%（
+                      {topQuestionChapter.totalQuestionCount ?? 0} 题）
+                    </strong>
+                    ，建议均衡补充其余章节
+                  </span>
+                  <button
+                    className="inline-flex h-7 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:border-sky-300 hover:text-sky-700"
+                    onClick={() => setActiveTab("chapters")}
+                    type="button"
+                  >
+                    查看章节分布
+                  </button>
+                </div>
+              ) : null}
+              {assessmentWarnCount > 0 ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 py-1.5 first:pt-0 last:pb-0">
+                  <span className="text-slate-700">
+                    <strong className="font-semibold text-slate-900">
+                      考核方案中有 {assessmentWarnCount} 项数据来源待核对
+                    </strong>
+                    （人工录入项仅核对成绩录入完整度）
+                  </span>
+                  <button
+                    className="inline-flex h-7 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:border-sky-300 hover:text-sky-700"
+                    onClick={() => setActiveTab("scheme")}
+                    type="button"
+                  >
+                    核对考核方案 →
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
 
-        {/* 4-Tab 诊断工作台 */}
-        <div className="border-line mt-4 flex flex-wrap items-center justify-between gap-2 border-b pb-2.5">
+        {/* 5-Tab 诊断工作台 + 右侧快捷入口 */}
+        <div className="border-line mt-5 flex flex-wrap items-center justify-between gap-3 border-b pb-3">
           <div className="flex flex-wrap gap-1.5" role="tablist">
             {(
               [
                 {
                   id: "chapters",
-                  label: "按章节覆盖总览",
+                  label: "章节覆盖与分布",
                   count: `${chapters.length} 章`,
                 },
                 {
@@ -723,13 +916,21 @@ export function CourseContentCoverage({
                 },
                 {
                   id: "objectives",
-                  label: "目标 (OBJ) 映射检查",
+                  label: "OBJ 映射确认",
                   count: String(pendingObjCount),
                 },
                 {
                   id: "evidence",
-                  label: "已绑题但暂无评分证据",
+                  label: "学生评分覆盖",
                   count: String(pointsWithoutEvidence.length),
+                },
+                {
+                  id: "scheme",
+                  label: "考核方案一致性",
+                  count:
+                    assessmentConsistency.totalCount > 0
+                      ? `${assessmentConsistency.readyCount}/${assessmentConsistency.totalCount}`
+                      : "0",
                 },
               ] as const
             ).map((tab) => (
@@ -758,15 +959,184 @@ export function CourseContentCoverage({
               </button>
             ))}
           </div>
-          <span className="text-ink-soft text-xs">
-            点击上方任意环节指标卡可快速切换视图
-          </span>
+          {actions}
         </div>
 
-        {/* Tab 1: 按章节覆盖总览（4列去重设计，彻底消除三排重复进度条） */}
+        {/* Tab 1: 按章节覆盖总览（含覆盖率与题量分布双可视化图 + 章节明细表） */}
         {activeTab === "chapters" ? (
-          <div className="mt-3">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="mt-3 space-y-4">
+            {chapters.length > 0 ? (
+              <div className="grid gap-3 lg:grid-cols-2">
+                <div className="rounded-xl border border-slate-200 bg-white p-4">
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-xs font-bold text-slate-900">
+                        各章节知识点覆盖率
+                      </h3>
+                      <p className="mt-0.5 text-[11px] text-slate-400">
+                        点击缺题章节直达补题
+                      </p>
+                    </div>
+                    {zeroQuestionChapters > 0 ? (
+                      <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700">
+                        {zeroQuestionChapters} 章为 0%
+                      </span>
+                    ) : (
+                      <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                        全章节有题
+                      </span>
+                    )}
+                  </div>
+                  <div className="space-y-1">
+                    {chapters.map((chapter) => {
+                      const title = chapterDisplayTitle(chapter);
+                      const pct =
+                        chapter.conceptCount > 0
+                          ? Math.round(
+                              (chapter.boundConceptCount /
+                                chapter.conceptCount) *
+                                100,
+                            )
+                          : 0;
+                      const hasGap =
+                        chapter.boundConceptCount < chapter.conceptCount;
+                      return (
+                        <button
+                          key={`cov-${chapter.key}`}
+                          type="button"
+                          onClick={() => {
+                            if (hasGap) {
+                              setUnboundChapterSeed(title);
+                              setActiveTab("unbound");
+                            }
+                          }}
+                          title={
+                            hasGap
+                              ? `点击前往「${title}」未绑题知识点补题`
+                              : `${title}已全覆盖`
+                          }
+                          className={`grid w-full grid-cols-[minmax(0,130px)_1fr_46px] items-center gap-2.5 rounded-lg px-2 py-1 text-left text-xs transition-colors ${
+                            hasGap
+                              ? "cursor-pointer hover:bg-sky-50/80"
+                              : "cursor-default"
+                          }`}
+                        >
+                          <span className="truncate text-slate-700">
+                            {title}
+                          </span>
+                          <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+                            <div
+                              className={`h-full rounded-full transition-all duration-300 ${
+                                pct >= 80
+                                  ? "bg-emerald-500"
+                                  : pct >= 40
+                                    ? "bg-amber-500"
+                                    : "bg-rose-500"
+                              }`}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                          <span
+                            className={`text-right font-semibold tabular-nums ${
+                              pct === 0 ? "text-rose-700" : "text-slate-700"
+                            }`}
+                          >
+                            {pct}%
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-white p-4">
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-xs font-bold text-slate-900">
+                        各章节关联题量分布
+                      </h3>
+                      <p className="mt-0.5 text-[11px] text-slate-400">
+                        点击有题章节直达题目关联查看，零题章节直达补题
+                      </p>
+                    </div>
+                    {topChapterShare >= 50 ? (
+                      <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">
+                        分布失衡
+                      </span>
+                    ) : (
+                      <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-700">
+                        共 {totals.totalBoundQuestionCount ?? 0} 题
+                      </span>
+                    )}
+                  </div>
+                  <div className="space-y-1">
+                    {chapters.map((chapter) => {
+                      const title = chapterDisplayTitle(chapter);
+                      const qCount = chapter.totalQuestionCount ?? 0;
+                      const barPct =
+                        qCount > 0
+                          ? Math.max(
+                              4,
+                              Math.round(
+                                (qCount / maxChapterQuestionCount) * 100,
+                              ),
+                            )
+                          : 0;
+                      const rowClass =
+                        "grid w-full grid-cols-[minmax(0,130px)_1fr_52px] items-center gap-2.5 rounded-lg px-2 py-1 text-left text-xs transition-colors hover:bg-sky-50/80";
+                      if (qCount > 0) {
+                        return (
+                          <Link
+                            key={`qty-${chapter.key}`}
+                            href={withTeacherReturnOrigin(
+                              `/teacher/courses/${courseId}/question-mapping?chapter=${encodeURIComponent(chapter.key)}&bound=1`,
+                              origin,
+                            )}
+                            title={`点击查看「${title}」已关联的 ${qCount} 道题目`}
+                            className={rowClass}
+                          >
+                            <span className="truncate text-slate-700">
+                              {title}
+                            </span>
+                            <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+                              <div
+                                className="h-full rounded-full bg-sky-600 transition-all duration-300"
+                                style={{ width: `${barPct}%` }}
+                              />
+                            </div>
+                            <span className="text-right font-semibold tabular-nums text-slate-700">
+                              {qCount} 题
+                            </span>
+                          </Link>
+                        );
+                      }
+                      return (
+                        <button
+                          key={`qty-${chapter.key}`}
+                          type="button"
+                          onClick={() => {
+                            setUnboundChapterSeed(title);
+                            setActiveTab("unbound");
+                          }}
+                          title={`点击为「${title}」补充题目`}
+                          className={`${rowClass} cursor-pointer`}
+                        >
+                          <span className="truncate text-slate-700">
+                            {title}
+                          </span>
+                          <div className="h-2 overflow-hidden rounded-full bg-slate-100" />
+                          <span className="text-right font-semibold tabular-nums text-rose-700">
+                            0 题
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            ) : null}
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-ink-soft text-xs">
                 「评分证据」是「题目覆盖」的子集，仅当某章存在已绑题但尚无学生作答时才高亮差异；OBJ
                 列直接展示本章支撑的课程目标。
@@ -942,35 +1312,48 @@ export function CourseContentCoverage({
                             )}
                           </td>
                           <td className="px-3 py-3 text-right">
-                            {gapParts.length === 0 ? (
-                              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-800">
-                                <CheckCircle2
-                                  aria-hidden="true"
-                                  className="size-3"
-                                />
-                                本章完整
-                              </span>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (missingBind > 0) {
-                                    setUnboundChapterSeed(title);
-                                    setActiveTab("unbound");
-                                  } else if (
-                                    missingObj > 0 ||
-                                    derivedCount > 0
-                                  ) {
-                                    setActiveTab("objectives");
-                                  } else {
-                                    setActiveTab("evidence");
-                                  }
-                                }}
-                                className="border-line bg-card text-ink-body hover:bg-muted inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium"
-                              >
-                                处理（{gapParts.join(" / ")}）→
-                              </button>
-                            )}
+                            <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                              {chapter.boundConceptCount > 0 ? (
+                                <Link
+                                  className="inline-flex items-center rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 transition-colors hover:border-sky-300 hover:text-sky-700"
+                                  href={withTeacherReturnOrigin(
+                                    `/teacher/courses/${courseId}/question-mapping?chapter=${encodeURIComponent(chapter.key)}&bound=1`,
+                                    origin,
+                                  )}
+                                >
+                                  查题
+                                </Link>
+                              ) : null}
+                              {gapParts.length === 0 ? (
+                                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-800">
+                                  <CheckCircle2
+                                    aria-hidden="true"
+                                    className="size-3"
+                                  />
+                                  本章完整
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (missingBind > 0) {
+                                      setUnboundChapterSeed(title);
+                                      setActiveTab("unbound");
+                                    } else if (
+                                      missingObj > 0 ||
+                                      derivedCount > 0
+                                    ) {
+                                      setActiveTab("objectives");
+                                    } else {
+                                      setActiveTab("evidence");
+                                    }
+                                  }}
+                                  className="border-line bg-card text-ink-body hover:bg-muted inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium"
+                                >
+                                  处理（{gapParts.join(" / ")}）→
+                                </button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       );
@@ -1166,30 +1549,260 @@ export function CourseContentCoverage({
           </div>
         ) : null}
 
-        {/* Tab 4: 已绑题但暂无评分证据 */}
+        {/* Tab 4: 学生评分覆盖与暂无评分证据 */}
         {activeTab === "evidence" ? (
-          <div className="mt-3">
-            {pointsWithoutEvidence.length ? (
-              <>
-                <p className="text-ink-soft text-sm">
-                  可查看已绑题目，按教学进度安排作业或练习，并核对已有作答的评分情况。
+          <div className="mt-3 space-y-4">
+            {classroomEvidence.length > 0 && activeClassroomEvidence ? (
+              <div className="rounded-xl border border-slate-200 bg-white p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900">
+                      按教学班查看学生评分覆盖率
+                    </h3>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      区分「任一学生有分」与「全班实际评分覆盖比例」，避免 1
+                      人作答即误判为充分覆盖。
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {classroomEvidence.length > 1 ? (
+                      <select
+                        aria-label="选择教学班"
+                        className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700"
+                        onChange={(event) =>
+                          setSelectedClassroomId(event.target.value)
+                        }
+                        value={activeClassroomEvidence.classroomId}
+                      >
+                        {classroomEvidence.map((cls) => (
+                          <option key={cls.classroomId} value={cls.classroomId}>
+                            {cls.classroomName}（{cls.studentCount} 人）
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
+                        {activeClassroomEvidence.classroomName} ·{" "}
+                        {activeClassroomEvidence.studentCount} 人
+                      </span>
+                    )}
+                    <Link className={quietLink} href={profilesHref}>
+                      查看课程画像 →
+                    </Link>
+                  </div>
+                </div>
+
+                {activeClassroomEvidence.points.length > 0 ? (
+                  <div className="mt-3 overflow-x-auto rounded-lg border border-slate-200">
+                    <table className="w-full border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-slate-50 text-left text-[11px] font-semibold text-slate-500">
+                          <th className="px-3 py-2">知识点</th>
+                          <th className="px-3 py-2">有效评分学生</th>
+                          <th className="px-3 py-2">学生覆盖率</th>
+                          <th className="px-3 py-2">绑定题数</th>
+                          <th className="px-3 py-2">充分度判断</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {activeClassroomEvidence.points
+                          .slice(0, 20)
+                          .map((point) => (
+                            <tr
+                              key={point.conceptId}
+                              className="hover:bg-slate-50/70"
+                            >
+                              <td className="px-3 py-2.5">
+                                <span className="font-medium text-slate-900">
+                                  {point.name}
+                                </span>
+                                <span className="ml-1.5 text-[11px] text-slate-400">
+                                  {point.chapterTitle}
+                                </span>
+                              </td>
+                              <td className="px-3 py-2.5 tabular-nums text-slate-700">
+                                {point.scoredStudentCount} /{" "}
+                                {activeClassroomEvidence.studentCount} 人
+                              </td>
+                              <td className="px-3 py-2.5">
+                                <div className="flex items-center gap-2">
+                                  <div className="h-1.5 w-20 overflow-hidden rounded-full bg-slate-100">
+                                    <div
+                                      className={`h-full rounded-full ${
+                                        point.tier === "SUFFICIENT"
+                                          ? "bg-emerald-500"
+                                          : point.tier === "LOW"
+                                            ? "bg-amber-500"
+                                            : "bg-rose-500"
+                                      }`}
+                                      style={{
+                                        width: `${Math.min(100, point.studentCoverageRate)}%`,
+                                      }}
+                                    />
+                                  </div>
+                                  <span className="font-semibold tabular-nums text-slate-900">
+                                    {point.studentCoverageRate}%
+                                  </span>
+                                </div>
+                              </td>
+                              <td className="px-3 py-2.5 tabular-nums text-slate-600">
+                                {point.questionCount} 题
+                              </td>
+                              <td className="px-3 py-2.5">
+                                <span
+                                  className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                    point.tier === "SUFFICIENT"
+                                      ? "bg-emerald-50 text-emerald-700"
+                                      : point.tier === "LOW"
+                                        ? "bg-amber-50 text-amber-700"
+                                        : point.tier === "SPARSE"
+                                          ? "bg-rose-50 text-rose-700"
+                                          : "bg-slate-100 text-slate-600"
+                                  }`}
+                                >
+                                  {point.tier === "SUFFICIENT"
+                                    ? "证据充分"
+                                    : point.tier === "LOW"
+                                      ? "覆盖偏低"
+                                      : point.tier === "SPARSE"
+                                        ? "样本极少"
+                                        : "暂无评分"}
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p className="mt-3 py-4 text-center text-xs text-slate-500">
+                    本班当前尚未产生已绑题知识点的学生评分记录。
+                  </p>
+                )}
+              </div>
+            ) : null}
+
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900">
+                已绑题但暂无评分证据的知识点（{pointsWithoutEvidence.length}{" "}
+                个）
+              </h3>
+              {pointsWithoutEvidence.length ? (
+                <>
+                  <p className="text-ink-soft mt-1 text-xs">
+                    可查看已绑题目，按教学进度安排作业或练习，并核对已有作答的评分情况。
+                  </p>
+                  <CoveragePointList
+                    points={pointsWithoutEvidence}
+                    courseId={courseId}
+                    mode="view"
+                  />
+                </>
+              ) : (
+                <p className="text-ink-soft py-5 text-center text-sm">
+                  当前没有已绑题但缺少评分证据的知识点。
                 </p>
-                <CoveragePointList
-                  points={pointsWithoutEvidence}
-                  courseId={courseId}
-                  mode="view"
-                />
-              </>
+              )}
+            </div>
+          </div>
+        ) : null}
+
+        {/* Tab 5: 考核方案一致性检查 */}
+        {activeTab === "scheme" ? (
+          <div className="mt-3 space-y-3">
+            {assessmentConsistency.totalCount === 0 ? (
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-6 text-center">
+                <p className="text-sm font-medium text-slate-700">
+                  当前课程尚未发布正式考核方案，暂无法执行来源一致性检查。
+                </p>
+                <Link className={`${quietLink} mt-3`} href={schemeHref}>
+                  前往配置考核方案 →
+                </Link>
+              </div>
             ) : (
-              <p className="text-ink-soft py-6 text-center text-sm">
-                当前没有已绑题但缺少评分证据的知识点。
-              </p>
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50/60 px-4 py-2.5 text-xs text-sky-950">
+                  <span>
+                    已发布考核方案 v{assessmentConsistency.schemeVersion} ·
+                    权重合计{" "}
+                    <strong>{assessmentConsistency.totalWeightPercent}%</strong>
+                    。配置为「人工录入 / 表格导入」的考核项仅检查成绩录入完整度，不要求绑定平台题目。
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <Link className={quietLink} href={schemeHref}>
+                      考核方案设置
+                    </Link>
+                    <Link className={quietLink} href={gradebookHref}>
+                      查看形成性数据 →
+                    </Link>
+                  </div>
+                </div>
+                <div className="overflow-x-auto rounded-xl border border-slate-200">
+                  <table className="w-full border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-slate-50 text-left text-[11px] font-semibold text-slate-500">
+                        <th className="px-3.5 py-2.5">考核项目</th>
+                        <th className="px-3.5 py-2.5">权重</th>
+                        <th className="px-3.5 py-2.5">数据来源模式</th>
+                        <th className="px-3.5 py-2.5">一致性诊断</th>
+                        <th className="px-3.5 py-2.5">核查明细</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {assessmentConsistency.items.map((item) => (
+                        <tr
+                          key={item.componentId}
+                          className="hover:bg-slate-50/70"
+                        >
+                          <td className="px-3.5 py-3 font-semibold text-slate-900">
+                            {item.name}
+                          </td>
+                          <td className="px-3.5 py-3 font-semibold tabular-nums text-slate-700">
+                            {item.weightPercent}%
+                          </td>
+                          <td className="px-3.5 py-3 text-slate-600">
+                            {item.sourceLabel}
+                          </td>
+                          <td className="px-3.5 py-3">
+                            <span
+                              className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                item.status === "OK"
+                                  ? "bg-emerald-50 text-emerald-700"
+                                  : item.status === "MANUAL_OK"
+                                    ? "bg-sky-50 text-sky-700"
+                                    : "bg-amber-50 text-amber-700"
+                              }`}
+                            >
+                              {item.statusLabel}
+                            </span>
+                          </td>
+                          <td className="px-3.5 py-3 text-slate-600">
+                            {item.detail}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
         ) : null}
 
-        {/* 统计口径折叠说明 */}
-        <details className={disclosureClass}>
+        {/* 统计口径折叠说明与轻量化注脚 */}
+        <div className="border-line mt-5 flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-xs text-slate-500">
+          <span>
+            仅作备课检查提示，不作为教学考核依据；「有评分证据」不代表全班均已练习，按学生核对请看
+            <Link
+              className="ml-1 text-sky-700 underline underline-offset-2"
+              href={profilesHref}
+            >
+              课程画像
+            </Link>
+            。
+          </span>
+        </div>
+        <details className="mt-2 pt-1">
           <summary className={summaryClass}>统计口径与数据链路说明</summary>
           <dl className="text-ink-soft mt-2 space-y-2 pb-1 text-xs leading-6">
             <div>

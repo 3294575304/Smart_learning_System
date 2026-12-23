@@ -1,11 +1,21 @@
 "use client";
 
 import type { QuestionType } from "@prisma/client";
-import { ChevronLeft, ChevronRight, Search, X } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Search,
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { EditorDialog } from "@/components/assignments/editor-dialog";
 import { requestAssignmentApi } from "@/components/assignments/request-api";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
@@ -19,8 +29,56 @@ interface QuestionItem {
   id: string;
   title: string;
   type: string;
+  origin?: string;
+  tags?: string[];
   isBound: boolean;
   bindingQuestionId: string;
+  boundConceptIds?: string[];
+  boundChapterKeys?: string[];
+  boundConceptNames?: string[];
+}
+
+interface ChapterOption {
+  key: string;
+  title: string;
+}
+
+interface ConceptOption {
+  conceptId: string;
+  name: string;
+  chapterKey: string;
+  chapterTitle: string;
+}
+
+interface CoverageSummary {
+  totalConcepts: number;
+  coveredConcepts: number;
+  uncoveredConcepts: number;
+  coverageRate: number;
+  totalChapters: number;
+  coveredChapters: number;
+  coveredConceptIds: string[];
+}
+
+type ConfidenceTier = "all" | "high" | "mid" | "low";
+
+const CONFIDENCE_TIER_HINTS: Record<ConfidenceTier, string> = {
+  all: "展示本批全部 AI 推荐候选，支持按置信度分层审核",
+  high: "高置信度（≥90%）支持一键批量勾选确认",
+  mid: "建议复核（70%–89%）可结合匹配依据快速确认",
+  low: "重点审核（＜70%）建议逐题核对或手动改绑",
+};
+
+const ORIGIN_LABELS: Record<string, string> = {
+  AI_GENERATED: "AI 生成",
+  MANUAL: "人工创建",
+  IMPORTED: "批量导入",
+};
+
+function candidateTier(confidence: number): Exclude<ConfidenceTier, "all"> {
+  if (confidence >= 0.9) return "high";
+  if (confidence >= 0.7) return "mid";
+  return "low";
 }
 
 interface Candidate {
@@ -72,12 +130,24 @@ export function BatchMappingPanel({
   totalQuestions,
   questionLimit,
   catalog,
+  chapters = [],
+  concepts = [],
+  coverageSummary,
+  initialChapter = "",
+  initialConceptId = "",
+  initialShowBound = false,
   initialBatch = null,
 }: {
   courseId: string;
   totalQuestions: number;
   questionLimit: number;
   catalog: QuestionItem[];
+  chapters?: ChapterOption[];
+  concepts?: ConceptOption[];
+  coverageSummary?: CoverageSummary;
+  initialChapter?: string;
+  initialConceptId?: string;
+  initialShowBound?: boolean;
   initialBatch?: Batch | null;
 }) {
   const router = useRouter();
@@ -92,26 +162,95 @@ export function BatchMappingPanel({
     "generate" | "confirm" | "dismiss" | null
   >(null);
   const [dismissConfirmOpen, setDismissConfirmOpen] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
-  const [showBound, setShowBound] = useState(false);
+  const [showBound, setShowBound] = useState(
+    () =>
+      initialShowBound ||
+      Boolean(initialChapter || initialConceptId) ||
+      (totalQuestions === 0 && catalog.some((item) => item.isBound)),
+  );
   const [typeFilter, setTypeFilter] = useState("");
+  const [chapterFilter, setChapterFilter] = useState(initialChapter);
+  const [conceptFilter, setConceptFilter] = useState(initialConceptId);
+  const [originFilter, setOriginFilter] = useState("");
+  const [moreFilterOpen, setMoreFilterOpen] = useState(false);
+  const moreFilterRef = useRef<HTMLDivElement>(null);
+  const [confidenceTier, setConfidenceTier] = useState<ConfidenceTier>("all");
   const [keyword, setKeyword] = useState("");
   const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    if (!moreFilterOpen) return;
+    function handleOutside(event: MouseEvent) {
+      if (
+        moreFilterRef.current &&
+        !moreFilterRef.current.contains(event.target as Node)
+      ) {
+        setMoreFilterOpen(false);
+      }
+    }
+    function handleEsc(event: KeyboardEvent) {
+      if (event.key === "Escape") setMoreFilterOpen(false);
+    }
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleEsc);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleEsc);
+    };
+  }, [moreFilterOpen]);
 
   const availableTypes = useMemo(() => {
     const types = new Set(catalog.map((item) => item.type));
     return [...types];
   }, [catalog]);
 
+  const activeMoreFilterCount =
+    (originFilter ? 1 : 0) + (conceptFilter ? 1 : 0);
+
   const scoped = useMemo(() => {
     const q = keyword.trim().toLocaleLowerCase();
     return catalog.filter((item) => {
       if (typeFilter && item.type !== typeFilter) return false;
-      if (q && !item.title.toLocaleLowerCase().includes(q)) return false;
+      if (originFilter && (item.origin ?? "MANUAL") !== originFilter)
+        return false;
+      if (
+        chapterFilter &&
+        !(item.boundChapterKeys ?? []).includes(chapterFilter)
+      )
+        return false;
+      if (
+        conceptFilter &&
+        !(item.boundConceptIds ?? []).includes(conceptFilter)
+      )
+        return false;
+      if (q) {
+        const titleHit = item.title.toLocaleLowerCase().includes(q);
+        const conceptHit = (item.boundConceptNames ?? []).some((name) =>
+          name.toLocaleLowerCase().includes(q),
+        );
+        if (!titleHit && !conceptHit) return false;
+      }
       return true;
     });
-  }, [catalog, keyword, typeFilter]);
+  }, [
+    catalog,
+    chapterFilter,
+    conceptFilter,
+    keyword,
+    originFilter,
+    typeFilter,
+  ]);
+
+  const boundCount = useMemo(
+    () => catalog.filter((item) => item.isBound).length,
+    [catalog],
+  );
+  const unboundCount = catalog.length - boundCount;
+  const boundRate =
+    catalog.length > 0 ? Math.round((boundCount / catalog.length) * 100) : 0;
 
   const visible = useMemo(
     () => scoped.filter((q) => q.isBound === showBound),
@@ -144,6 +283,96 @@ export function BatchMappingPanel({
     }
     return [...map.values()];
   }, [batch]);
+
+  const confidenceCounts = useMemo(() => {
+    let high = 0;
+    let mid = 0;
+    let low = 0;
+    for (const candidates of grouped) {
+      const top = Math.max(...candidates.map((c) => c.confidence));
+      const tier = candidateTier(top);
+      if (tier === "high") high += 1;
+      else if (tier === "mid") mid += 1;
+      else low += 1;
+    }
+    return { all: grouped.length, high, mid, low };
+  }, [grouped]);
+
+  const filteredGrouped = useMemo(() => {
+    if (confidenceTier === "all") return grouped;
+    return grouped.filter((candidates) => {
+      const top = Math.max(...candidates.map((c) => c.confidence));
+      return candidateTier(top) === confidenceTier;
+    });
+  }, [confidenceTier, grouped]);
+
+  const impactPreview = useMemo(() => {
+    if (!batch) {
+      return {
+        questionCount: 0,
+        primaryCount: 0,
+        secondaryCount: 0,
+        lowConfidenceCount: 0,
+        newlyCoveredConcepts: 0,
+        beforeRate: coverageSummary?.coverageRate ?? 0,
+        afterRate: coverageSummary?.coverageRate ?? 0,
+      };
+    }
+    const candidateById = new Map(batch.candidates.map((c) => [c.id, c]));
+    const questionSet = new Set<string>();
+    const existingCovered = new Set(coverageSummary?.coveredConceptIds ?? []);
+    const newlyCovered = new Set<string>();
+    let primaryCount = 0;
+    let secondaryCount = 0;
+    let lowConfidenceCount = 0;
+    for (const [id, type] of Object.entries(selectedCandidates)) {
+      const candidate = candidateById.get(id);
+      if (!candidate) continue;
+      questionSet.add(candidate.questionId);
+      if (type === "PRIMARY") primaryCount += 1;
+      else secondaryCount += 1;
+      if (candidate.confidence < 0.7) lowConfidenceCount += 1;
+      if (!existingCovered.has(candidate.conceptId)) {
+        newlyCovered.add(candidate.conceptId);
+      }
+    }
+    const totalConcepts = coverageSummary?.totalConcepts ?? 0;
+    const beforeCovered = coverageSummary?.coveredConcepts ?? 0;
+    const beforeRate =
+      totalConcepts > 0
+        ? Math.round((beforeCovered / totalConcepts) * 1000) / 10
+        : 0;
+    const afterRate =
+      totalConcepts > 0
+        ? Math.round(
+            ((beforeCovered + newlyCovered.size) / totalConcepts) * 1000,
+          ) / 10
+        : 0;
+    return {
+      questionCount: questionSet.size,
+      primaryCount,
+      secondaryCount,
+      lowConfidenceCount,
+      newlyCoveredConcepts: newlyCovered.size,
+      beforeRate,
+      afterRate,
+    };
+  }, [batch, coverageSummary, selectedCandidates]);
+
+  function selectAllHighConfidence() {
+    if (!batch || batch.status !== "READY") return;
+    setSelectedCandidates((current) => {
+      const next = { ...current };
+      for (const candidates of grouped) {
+        const sorted = [...candidates].sort((a, b) => a.rank - b.rank);
+        const top = sorted[0];
+        if (top && top.confidence >= 0.9) {
+          next[top.id] = "PRIMARY";
+        }
+      }
+      return next;
+    });
+  }
 
   const selectDefaultCandidates = useCallback(
     (value: Batch, mode = matchingMode) => {
@@ -261,7 +490,141 @@ export function BatchMappingPanel({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      {coverageSummary ? (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-xl border border-slate-200 bg-[#FAFBFD] px-4 py-3.5">
+            <div className="text-xs font-medium text-slate-500">
+              题库可关联题目
+            </div>
+            <div className="mt-1.5 flex items-baseline justify-between gap-2">
+              <strong className="text-2xl font-extrabold text-slate-900 tabular-nums">
+                {catalog.length}
+              </strong>
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                待关联 {unboundCount}
+              </span>
+            </div>
+            <p className="mt-1 text-[11.5px] text-slate-500">
+              当前课程题库共享题目
+            </p>
+          </div>
+          <div className="rounded-xl border border-slate-200 bg-[#FAFBFD] px-4 py-3.5">
+            <div className="text-xs font-medium text-slate-500">
+              题目关联完成率
+            </div>
+            <div className="mt-1.5 flex items-baseline justify-between gap-2">
+              <strong className="text-2xl font-extrabold text-slate-900 tabular-nums">
+                {boundCount} / {catalog.length}
+              </strong>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
+                  boundRate >= 90
+                    ? "bg-emerald-50 text-emerald-700"
+                    : boundRate >= 50
+                      ? "bg-amber-50 text-amber-700"
+                      : "bg-slate-100 text-slate-600"
+                }`}
+              >
+                {boundRate}%
+              </span>
+            </div>
+            <p className="mt-1 text-[11.5px] text-slate-500">
+              {unboundCount === 0
+                ? "全部题目已建立知识点绑定"
+                : `还有 ${unboundCount} 道题目待关联`}
+            </p>
+          </div>
+          <div className="rounded-xl border border-slate-200 bg-[#FAFBFD] px-4 py-3.5">
+            <div className="text-xs font-medium text-slate-500">
+              知识点覆盖率
+            </div>
+            <div className="mt-1.5 flex items-baseline justify-between gap-2">
+              <strong className="text-2xl font-extrabold text-slate-900 tabular-nums">
+                {coverageSummary.coveredConcepts} /{" "}
+                {coverageSummary.totalConcepts}
+              </strong>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
+                  coverageSummary.coverageRate >= 80
+                    ? "bg-emerald-50 text-emerald-700"
+                    : coverageSummary.coverageRate >= 40
+                      ? "bg-amber-50 text-amber-700"
+                      : "bg-rose-50 text-rose-700"
+                }`}
+              >
+                {coverageSummary.coverageRate}%
+              </span>
+            </div>
+            <p className="mt-1 text-[11.5px] text-slate-500">
+              已覆盖 {coverageSummary.coveredChapters} /{" "}
+              {coverageSummary.totalChapters} 个章节
+            </p>
+          </div>
+          <div className="rounded-xl border border-slate-200 bg-[#FAFBFD] px-4 py-3.5">
+            <div className="text-xs font-medium text-slate-500">
+              待补充知识点
+            </div>
+            <div className="mt-1.5 flex items-baseline justify-between gap-2">
+              <strong className="text-2xl font-extrabold text-slate-900 tabular-nums">
+                {coverageSummary.uncoveredConcepts}
+              </strong>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                  coverageSummary.uncoveredConcepts === 0
+                    ? "bg-emerald-50 text-emerald-700"
+                    : "bg-amber-50 text-amber-700"
+                }`}
+              >
+                {coverageSummary.uncoveredConcepts === 0 ? "已全覆盖" : "缺题提醒"}
+              </span>
+            </div>
+            <p className="mt-1 text-[11.5px] text-slate-500 tabular-nums">
+              {coverageSummary.uncoveredConcepts === 0
+                ? "所有正式知识点均已覆盖"
+                : `占全部知识点 ${Math.round((coverageSummary.uncoveredConcepts / Math.max(1, coverageSummary.totalConcepts)) * 1000) / 10}%`}
+            </p>
+          </div>
+        </div>
+      ) : null}
+
+      {coverageSummary && coverageSummary.uncoveredConcepts > 0 ? (
+        <div
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs text-amber-950"
+          role="note"
+        >
+          <div className="flex items-center gap-2">
+            <AlertTriangle
+              aria-hidden="true"
+              className="size-4 shrink-0 text-amber-600"
+            />
+            <span>
+              <strong className="font-semibold">诊断提醒：</strong>
+              {unboundCount === 0
+                ? `当前 ${boundCount} 道题目已全部完成关联，但仍有 `
+                : `当前已有 ${boundCount} 道题目完成关联，但仍有 `}
+              <strong className="font-semibold">
+                {coverageSummary.uncoveredConcepts} 个知识点（
+                {Math.round(
+                  (coverageSummary.uncoveredConcepts /
+                    Math.max(1, coverageSummary.totalConcepts)) *
+                    1000,
+                ) / 10}
+                %）
+              </strong>{" "}
+              缺少题目覆盖，建议前往内容覆盖检查定位缺题章节。
+            </span>
+          </div>
+          <Link
+            className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-900 transition-colors hover:bg-amber-100/70"
+            href={`/teacher/courses/${courseId}/content-coverage?open=gaps`}
+          >
+            查看缺题知识点与定向补题
+            <ArrowRight aria-hidden="true" className="size-3.5" />
+          </Link>
+        </div>
+      ) : null}
+
       {successMessage ? (
         <p
           role="status"
@@ -299,7 +662,10 @@ export function BatchMappingPanel({
           选择未绑定题目后，系统会匹配当前课程正式图谱中的知识点。你可以选择每题只绑定最合适的知识点，或绑定所有匹配项；确认前仍可逐项调整主、次知识点。
         </p>
 
-        <div data-guide-target="mapping-filter" className="tt-fbar mt-4">
+        <div
+          data-guide-target="mapping-filter"
+          className="mt-4 flex flex-wrap items-center gap-2"
+        >
           <div className="tt-search min-w-[14rem] flex-1">
             <Search
               aria-hidden="true"
@@ -307,7 +673,7 @@ export function BatchMappingPanel({
             />
             <input
               aria-label="搜索关联题目"
-              placeholder="搜索题目名称"
+              placeholder="搜索题目标题或已关联知识点…"
               value={keyword}
               disabled={pending !== null || batchIsActive}
               onChange={(event) => {
@@ -330,9 +696,31 @@ export function BatchMappingPanel({
               </button>
             ) : null}
           </div>
+
+          {chapters.length > 0 ? (
+            <select
+              aria-label="按章节筛选"
+              className="h-9 rounded-[10px] border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:border-slate-300"
+              disabled={pending !== null || batchIsActive}
+              onChange={(event) => {
+                setChapterFilter(event.target.value);
+                if (event.target.value && !showBound) setShowBound(true);
+                setPage(1);
+              }}
+              value={chapterFilter}
+            >
+              <option value="">全部章节（{chapters.length}章）</option>
+              {chapters.map((chapter) => (
+                <option key={chapter.key} value={chapter.key}>
+                  {chapter.title}
+                </option>
+              ))}
+            </select>
+          ) : null}
+
           <select
             aria-label="按题型筛选"
-            className="min-h-10 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-900"
+            className="h-9 rounded-[10px] border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:border-slate-300"
             disabled={pending !== null || batchIsActive}
             onChange={(event) => {
               setTypeFilter(event.target.value);
@@ -347,6 +735,120 @@ export function BatchMappingPanel({
               </option>
             ))}
           </select>
+
+          <div className="relative" ref={moreFilterRef}>
+            <button
+              aria-expanded={moreFilterOpen}
+              className={`inline-flex h-9 items-center gap-1.5 rounded-[10px] border px-3 text-xs font-semibold transition-colors ${
+                activeMoreFilterCount > 0 || moreFilterOpen
+                  ? "border-sky-300 bg-sky-50 text-sky-700"
+                  : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
+              }`}
+              disabled={pending !== null || batchIsActive}
+              onClick={() => setMoreFilterOpen((open) => !open)}
+              type="button"
+            >
+              <SlidersHorizontal aria-hidden="true" className="size-3.5" />
+              更多筛选
+              {activeMoreFilterCount > 0 ? (
+                <span className="rounded-full bg-sky-600 px-1.5 text-[10px] font-bold text-white">
+                  {activeMoreFilterCount}
+                </span>
+              ) : null}
+              <ChevronDown
+                aria-hidden="true"
+                className={`size-3.5 text-slate-400 transition-transform ${moreFilterOpen ? "rotate-180" : ""}`}
+              />
+            </button>
+
+            {moreFilterOpen ? (
+              <div className="absolute top-[calc(100%+6px)] right-0 z-30 w-72 rounded-xl border border-slate-200 bg-white p-3.5 shadow-[0_16px_36px_-12px_rgba(15,23,42,0.2)]">
+                <div className="space-y-3">
+                  <div>
+                    <div className="mb-1.5 text-[11px] font-semibold text-slate-500">
+                      题目来源
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {[
+                        { value: "", label: "全部" },
+                        { value: "AI_GENERATED", label: "AI 生成" },
+                        { value: "MANUAL", label: "人工创建" },
+                        { value: "IMPORTED", label: "批量导入" },
+                      ].map((opt) => (
+                        <button
+                          key={opt.value || "all"}
+                          className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
+                            originFilter === opt.value
+                              ? "border-sky-300 bg-sky-50 font-semibold text-sky-700"
+                              : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-white"
+                          }`}
+                          onClick={() => {
+                            setOriginFilter(opt.value);
+                            setPage(1);
+                          }}
+                          type="button"
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {concepts.length > 0 ? (
+                    <div>
+                      <label
+                        className="mb-1.5 block text-[11px] font-semibold text-slate-500"
+                        htmlFor="mapping-concept-filter"
+                      >
+                        按已关联知识点定位
+                      </label>
+                      <select
+                        id="mapping-concept-filter"
+                        className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-700"
+                        onChange={(event) => {
+                          setConceptFilter(event.target.value);
+                          if (event.target.value && !showBound)
+                            setShowBound(true);
+                          setPage(1);
+                        }}
+                        value={conceptFilter}
+                      >
+                        <option value="">
+                          全部知识点（{concepts.length}个）
+                        </option>
+                        {concepts.map((concept) => (
+                          <option
+                            key={concept.conceptId}
+                            value={concept.conceptId}
+                          >
+                            {concept.chapterTitle} · {concept.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : null}
+
+                  {activeMoreFilterCount > 0 || chapterFilter ? (
+                    <div className="flex justify-end border-t border-slate-100 pt-2">
+                      <button
+                        className="text-xs font-medium text-sky-700 hover:underline"
+                        onClick={() => {
+                          setOriginFilter("");
+                          setConceptFilter("");
+                          setChapterFilter("");
+                          setPage(1);
+                        }}
+                        type="button"
+                      >
+                        重置扩展筛选
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+          </div>
+
           <div className={SECTION_TABS_LIST} role="group" aria-label="关联状态">
             {[false, true].map((bound) => (
               <button
@@ -373,6 +875,96 @@ export function BatchMappingPanel({
           列表只显示本课程分类下的共享题目；已有绑定可切换“已关联”查看或调整。
         </p>
 
+        {chapterFilter || typeFilter || originFilter || conceptFilter || keyword ? (
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-xs">
+            <span className="text-slate-400">当前筛选：</span>
+            {chapterFilter ? (
+              <button
+                className="inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 font-medium text-sky-700 hover:bg-sky-100"
+                onClick={() => {
+                  setChapterFilter("");
+                  setPage(1);
+                }}
+                type="button"
+              >
+                章节：
+                {chapters.find((c) => c.key === chapterFilter)?.title ??
+                  chapterFilter}
+                <X aria-hidden="true" className="size-3" />
+              </button>
+            ) : null}
+            {typeFilter ? (
+              <button
+                className="inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 font-medium text-sky-700 hover:bg-sky-100"
+                onClick={() => {
+                  setTypeFilter("");
+                  setPage(1);
+                }}
+                type="button"
+              >
+                题型：
+                {QUESTION_TYPE_LABELS[typeFilter as QuestionType] ?? typeFilter}
+                <X aria-hidden="true" className="size-3" />
+              </button>
+            ) : null}
+            {originFilter ? (
+              <button
+                className="inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 font-medium text-sky-700 hover:bg-sky-100"
+                onClick={() => {
+                  setOriginFilter("");
+                  setPage(1);
+                }}
+                type="button"
+              >
+                来源：{ORIGIN_LABELS[originFilter] ?? originFilter}
+                <X aria-hidden="true" className="size-3" />
+              </button>
+            ) : null}
+            {conceptFilter ? (
+              <button
+                className="inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 font-medium text-sky-700 hover:bg-sky-100"
+                onClick={() => {
+                  setConceptFilter("");
+                  setPage(1);
+                }}
+                type="button"
+              >
+                知识点：
+                {concepts.find((c) => c.conceptId === conceptFilter)?.name ??
+                  conceptFilter}
+                <X aria-hidden="true" className="size-3" />
+              </button>
+            ) : null}
+            {keyword ? (
+              <button
+                className="inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 font-medium text-sky-700 hover:bg-sky-100"
+                onClick={() => {
+                  setKeyword("");
+                  setPage(1);
+                }}
+                type="button"
+              >
+                关键词：{keyword}
+                <X aria-hidden="true" className="size-3" />
+              </button>
+            ) : null}
+            <button
+              className="ml-1 font-medium text-slate-500 hover:text-sky-700 hover:underline"
+              onClick={() => {
+                setChapterFilter("");
+                setTypeFilter("");
+                setOriginFilter("");
+                setConceptFilter("");
+                setKeyword("");
+                setPage(1);
+              }}
+              type="button"
+            >
+              清空全部
+            </button>
+          </div>
+        ) : null}
+
         {showBound ? (
           <div className="mt-4 space-y-2">
             {pageQuestions.map((question) => (
@@ -382,10 +974,25 @@ export function BatchMappingPanel({
               >
                 <div className="min-w-0 flex-1">
                   <strong className="text-slate-900">{question.title}</strong>
-                  <p className="mt-1 text-xs text-slate-500">
-                    {QUESTION_TYPE_LABELS[question.type as QuestionType] ??
-                      question.type}
-                  </p>
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                    <span>
+                      {QUESTION_TYPE_LABELS[question.type as QuestionType] ??
+                        question.type}
+                    </span>
+                    {question.origin && ORIGIN_LABELS[question.origin] ? (
+                      <span>· {ORIGIN_LABELS[question.origin]}</span>
+                    ) : null}
+                    {(question.boundConceptNames ?? [])
+                      .slice(0, 3)
+                      .map((name) => (
+                        <span
+                          key={name}
+                          className="rounded-md bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-700"
+                        >
+                          {name}
+                        </span>
+                      ))}
+                  </div>
                 </div>
                 <Link
                   className="tt-btn-line shrink-0"
@@ -399,6 +1006,33 @@ export function BatchMappingPanel({
               <p className="py-6 text-center text-sm text-slate-500">
                 此筛选范围暂无已关联题目。
               </p>
+            ) : null}
+          </div>
+        ) : visible.length === 0 ? (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-5 text-sm">
+            <div>
+              <p className="font-semibold text-slate-800">
+                {unboundCount === 0
+                  ? "当前题库全部题目均已完成知识点关联"
+                  : "当前筛选范围暂无待关联题目"}
+              </p>
+              <p className="mt-0.5 text-xs text-slate-500">
+                {unboundCount === 0
+                  ? "可切换至「已关联」查看或微调绑定，或前往内容覆盖检查为缺题章节补充新题。"
+                  : "可调整筛选条件，或切换「已关联」查看已有绑定。"}
+              </p>
+            </div>
+            {boundCount > 0 ? (
+              <button
+                className="inline-flex h-9 items-center rounded-[10px] border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-700 transition-colors hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700"
+                onClick={() => {
+                  setShowBound(true);
+                  setPage(1);
+                }}
+                type="button"
+              >
+                查看已关联题目（{boundCount}）
+              </button>
             ) : null}
           </div>
         ) : (
@@ -680,8 +1314,83 @@ export function BatchMappingPanel({
               候选已通过严格结构与正式图谱范围校验；确认前可逐项调整主、次知识点。
             </p>
           )}
-          <div className="mt-5 space-y-4">
-            {grouped.map((candidates) => (
+          {batch.status === "READY" && grouped.length > 0 ? (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+              <div
+                className="flex flex-wrap items-center gap-1.5"
+                role="tablist"
+                aria-label="按 AI 置信度分层筛选"
+              >
+                {(
+                  [
+                    {
+                      key: "all" as const,
+                      label: "全部候选",
+                      count: confidenceCounts.all,
+                      dot: null,
+                    },
+                    {
+                      key: "high" as const,
+                      label: "高置信度 ≥90%",
+                      count: confidenceCounts.high,
+                      dot: "bg-emerald-500",
+                    },
+                    {
+                      key: "mid" as const,
+                      label: "建议复核 70–89%",
+                      count: confidenceCounts.mid,
+                      dot: "bg-amber-500",
+                    },
+                    {
+                      key: "low" as const,
+                      label: "重点审核 ＜70%",
+                      count: confidenceCounts.low,
+                      dot: "bg-rose-500",
+                    },
+                  ] as const
+                ).map((tab) => {
+                  const active = confidenceTier === tab.key;
+                  return (
+                    <button
+                      key={tab.key}
+                      aria-selected={active}
+                      className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-all ${
+                        active
+                          ? "border-sky-200 bg-white text-sky-700 shadow-xs"
+                          : "border-transparent bg-transparent text-slate-600 hover:border-slate-200 hover:bg-white hover:text-slate-900"
+                      }`}
+                      onClick={() => setConfidenceTier(tab.key)}
+                      role="tab"
+                      type="button"
+                    >
+                      {tab.dot ? (
+                        <span
+                          aria-hidden="true"
+                          className={`size-[7px] shrink-0 rounded-full ${tab.dot}`}
+                        />
+                      ) : null}
+                      <span>{tab.label}</span>
+                      <span
+                        className={`rounded-full px-1.5 py-0.5 text-[10.5px] font-bold tabular-nums ${
+                          active
+                            ? "bg-sky-50 text-sky-700"
+                            : "bg-slate-200/80 text-slate-600"
+                        }`}
+                      >
+                        {tab.count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <span className="text-xs text-slate-500">
+                {CONFIDENCE_TIER_HINTS[confidenceTier]}
+              </span>
+            </div>
+          ) : null}
+
+          <div className="mt-4 space-y-3.5">
+            {filteredGrouped.map((candidates) => (
               <article
                 className="rounded-xl border border-slate-200 p-4"
                 key={candidates[0]!.questionId}
@@ -695,9 +1404,10 @@ export function BatchMappingPanel({
                 <div className="mt-3 space-y-2">
                   {candidates.map((candidate) => {
                     const selected = selectedCandidates[candidate.id];
+                    const tier = candidateTier(candidate.confidence);
                     return (
                       <div
-                        className="flex flex-wrap items-center gap-3 rounded-lg bg-sky-50/60 p-3 text-sm"
+                        className="flex flex-wrap items-center gap-3 rounded-lg bg-sky-50/50 p-3 text-sm"
                         key={candidate.id}
                       >
                         <input
@@ -718,28 +1428,52 @@ export function BatchMappingPanel({
                           {candidate.publishedNode.code} ·{" "}
                           {candidate.publishedNode.name}
                         </span>
-                        <StatusBadge tone="info">
+                        <StatusBadge
+                          tone={
+                            tier === "high"
+                              ? "success"
+                              : tier === "mid"
+                                ? "warning"
+                                : "danger"
+                          }
+                        >
                           置信度 {Math.round(candidate.confidence * 100)}%
                         </StatusBadge>
                         <span className="text-muted-foreground text-xs">
                           {candidate.reason}
                         </span>
                         {selected ? (
-                          <select
+                          <div
                             aria-label="主次知识点类型"
-                            className="ml-auto rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-800"
-                            onChange={(event) =>
-                              setSelectedCandidates((current) => ({
-                                ...current,
-                                [candidate.id]: event.target.value as
-                                  "PRIMARY" | "SECONDARY",
-                              }))
-                            }
-                            value={selected}
+                            className="ml-auto inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs font-semibold"
+                            role="group"
                           >
-                            <option value="PRIMARY">主知识点</option>
-                            <option value="SECONDARY">次知识点</option>
-                          </select>
+                            {(
+                              [
+                                { value: "PRIMARY" as const, label: "主" },
+                                { value: "SECONDARY" as const, label: "次" },
+                              ] as const
+                            ).map((opt) => (
+                              <button
+                                key={opt.value}
+                                aria-pressed={selected === opt.value}
+                                className={`rounded-md px-2.5 py-0.5 transition-colors ${
+                                  selected === opt.value
+                                    ? "bg-sky-700 text-white"
+                                    : "text-slate-600 hover:bg-slate-100"
+                                }`}
+                                onClick={() =>
+                                  setSelectedCandidates((current) => ({
+                                    ...current,
+                                    [candidate.id]: opt.value,
+                                  }))
+                                }
+                                type="button"
+                              >
+                                {opt.label}
+                              </button>
+                            ))}
+                          </div>
                         ) : null}
                       </div>
                     );
@@ -747,35 +1481,146 @@ export function BatchMappingPanel({
                 </div>
               </article>
             ))}
+            {batch.status === "READY" &&
+            grouped.length > 0 &&
+            filteredGrouped.length === 0 ? (
+              <p className="py-6 text-center text-sm text-slate-500">
+                当前置信度分组暂无候选题目，可切换「全部候选」查看。
+              </p>
+            ) : null}
           </div>
-          <div className="mt-5 flex flex-wrap items-center gap-3">
-            <button
-              className="inline-flex min-h-10 items-center justify-center rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-800 disabled:opacity-50"
-              disabled={
-                pending !== null ||
-                batch.status !== "READY" ||
-                Object.keys(selectedCandidates).length === 0
-              }
-              onClick={() => void confirm()}
-              type="button"
-            >
-              {pending === "confirm"
-                ? "正在确认…"
-                : `确认绑定所选知识点（${Object.keys(selectedCandidates).length} 项）`}
-            </button>
-            {batch.status === "READY" ? (
+
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50/90 px-4 py-3 text-sm text-slate-900">
+            <span className="tabular-nums">
+              已勾选{" "}
+              <strong className="font-bold text-sky-700">
+                {impactPreview.questionCount} 道题
+              </strong>
+              （共 {Object.keys(selectedCandidates).length} 条绑定：主{" "}
+              {impactPreview.primaryCount} · 次 {impactPreview.secondaryCount}）
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {batch.status === "READY" && confidenceCounts.high > 0 ? (
+                <button
+                  className="inline-flex h-9 items-center rounded-[10px] border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:border-sky-300 hover:text-sky-700 disabled:opacity-50"
+                  disabled={pending !== null}
+                  onClick={selectAllHighConfidence}
+                  type="button"
+                >
+                  一键勾选高置信度（{confidenceCounts.high}）
+                </button>
+              ) : null}
+              {batch.status === "READY" ? (
+                <button
+                  className="inline-flex h-9 items-center rounded-[10px] border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-600 transition-colors hover:border-rose-300 hover:text-rose-700 disabled:opacity-50"
+                  disabled={pending !== null}
+                  onClick={() => setDismissConfirmOpen(true)}
+                  type="button"
+                >
+                  放弃本次批次
+                </button>
+              ) : null}
               <button
-                className="tt-btn-line disabled:opacity-50"
-                disabled={pending !== null}
-                onClick={() => setDismissConfirmOpen(true)}
+                className="inline-flex h-9 items-center justify-center rounded-[10px] bg-sky-700 px-4 text-xs font-semibold text-white transition-colors hover:bg-sky-800 disabled:opacity-50"
+                disabled={
+                  pending !== null ||
+                  batch.status !== "READY" ||
+                  Object.keys(selectedCandidates).length === 0
+                }
+                onClick={() => setPreviewOpen(true)}
                 type="button"
               >
-                放弃本次批次
+                {pending === "confirm"
+                  ? "正在确认…"
+                  : `预览影响并确认绑定（${Object.keys(selectedCandidates).length} 项）`}
               </button>
-            ) : null}
+            </div>
           </div>
         </section>
       ) : null}
+
+      <EditorDialog
+        busy={pending === "confirm"}
+        onClose={() => {
+          if (pending !== "confirm") setPreviewOpen(false);
+        }}
+        open={previewOpen}
+        showCloseButton
+        title="确认本次题目关联"
+      >
+        <div className="mt-2 divide-y divide-slate-100 text-sm">
+          <div className="flex items-center justify-between py-2">
+            <span className="text-slate-600">本次处理题目</span>
+            <strong className="font-semibold text-slate-900 tabular-nums">
+              {impactPreview.questionCount} 道
+            </strong>
+          </div>
+          <div className="flex items-center justify-between py-2">
+            <span className="text-slate-600">新增主知识点关联</span>
+            <strong className="font-semibold text-slate-900 tabular-nums">
+              {impactPreview.primaryCount} 条
+            </strong>
+          </div>
+          <div className="flex items-center justify-between py-2">
+            <span className="text-slate-600">新增次知识点关联</span>
+            <strong className="font-semibold text-slate-900 tabular-nums">
+              {impactPreview.secondaryCount} 条
+            </strong>
+          </div>
+          <div className="flex items-center justify-between py-2">
+            <span className="text-slate-600">新增覆盖知识点</span>
+            <strong className="font-semibold text-emerald-700 tabular-nums">
+              +{impactPreview.newlyCoveredConcepts} 个
+            </strong>
+          </div>
+          <div className="flex items-center justify-between py-2">
+            <span className="text-slate-600">含低置信度候选（＜70%）</span>
+            <strong
+              className={`font-semibold tabular-nums ${
+                impactPreview.lowConfidenceCount > 0
+                  ? "text-amber-700"
+                  : "text-slate-700"
+              }`}
+            >
+              {impactPreview.lowConfidenceCount} 条
+            </strong>
+          </div>
+        </div>
+
+        {coverageSummary ? (
+          <div className="mt-3 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-center">
+            <div className="text-xs text-slate-600">
+              预计课程知识点覆盖率变化
+            </div>
+            <div className="mt-1 text-lg font-extrabold text-sky-700 tabular-nums">
+              {impactPreview.beforeRate}% &nbsp;→&nbsp; {impactPreview.afterRate}
+              %
+            </div>
+          </div>
+        ) : null}
+
+        <div className="mt-5 flex justify-end gap-2.5">
+          <button
+            className="inline-flex h-9 items-center rounded-[10px] border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            disabled={pending === "confirm"}
+            onClick={() => setPreviewOpen(false)}
+            type="button"
+          >
+            返回核对
+          </button>
+          <button
+            className="inline-flex h-9 items-center rounded-[10px] bg-sky-700 px-4 text-xs font-semibold text-white hover:bg-sky-800 disabled:opacity-50"
+            disabled={pending === "confirm"}
+            onClick={async () => {
+              setPreviewOpen(false);
+              await confirm();
+            }}
+            type="button"
+          >
+            {pending === "confirm" ? "正在写入…" : "确认写入正式绑定"}
+          </button>
+        </div>
+      </EditorDialog>
       <ConfirmDialog
         busy={pending === "dismiss"}
         cancelLabel="继续核对"

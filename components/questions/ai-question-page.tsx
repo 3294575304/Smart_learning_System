@@ -61,15 +61,19 @@ export async function AIQuestionsPage({
       ? [objectiveCode.trim()]
       : [];
   const backHref =
-    initialCourseId && isAnalyticsOrigin(params.from)
-      ? `/teacher/results?${analyticsSearchParams({
-          courseId: initialCourseId,
-        }).toString()}${objectiveCode ? "&obj=" + encodeURIComponent(objectiveCode) : ""}${params.mode === "process" || params.mode === "formal" ? "&mode=" + params.mode : ""}`
-      : "/teacher/questions";
+    initialCourseId && params.from === "content-coverage"
+      ? `/teacher/courses/${initialCourseId}/content-coverage`
+      : initialCourseId && isAnalyticsOrigin(params.from)
+        ? `/teacher/results?${analyticsSearchParams({
+            courseId: initialCourseId,
+          }).toString()}${objectiveCode ? "&obj=" + encodeURIComponent(objectiveCode) : ""}${params.mode === "process" || params.mode === "formal" ? "&mode=" + params.mode : ""}`
+        : "/teacher/questions";
   const backLabel =
-    initialCourseId && isAnalyticsOrigin(params.from)
-      ? "返回学情分析"
-      : "返回题库";
+    initialCourseId && params.from === "content-coverage"
+      ? "返回内容覆盖检查"
+      : initialCourseId && isAnalyticsOrigin(params.from)
+        ? "返回学情分析"
+        : "返回题库";
 
   return (
     <section className="w-full min-w-0 space-y-5 pb-10">

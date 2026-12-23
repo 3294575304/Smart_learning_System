@@ -45,6 +45,8 @@ export interface CourseFeatureGuideProps {
   prerequisites?: CourseFeaturePrerequisite[];
   /** 是否在首次进入或数据为空时自动展开引导（默认 true）。 */
   autoShow?: boolean;
+  /** 是否内联展示（用于放入页头右侧与返回按钮平行）。 */
+  inline?: boolean;
 }
 
 interface PopoverCoords {
@@ -73,6 +75,7 @@ export function CourseFeatureGuide({
   steps,
   prerequisites = [],
   autoShow = true,
+  inline = false,
 }: CourseFeatureGuideProps) {
   const storageKey = `course-feature-guide-dismissed:${courseId}:${featureKey}`;
   const normalizedSteps = useMemo<CourseFeatureGuideStepObject[]>(
@@ -293,13 +296,21 @@ export function CourseFeatureGuide({
   const isLastStep = safeStepIndex >= normalizedSteps.length - 1;
 
   return (
-    <div className="flex items-center justify-end">
+    <div
+      className={
+        inline
+          ? "inline-flex items-center"
+          : "flex items-center justify-end"
+      }
+    >
       <button
         ref={triggerRef}
         type="button"
         aria-expanded={isOpen}
         onClick={handleOpenToggle}
-        className={`inline-flex items-center gap-1.5 rounded-[4px] border px-2.5 py-1 text-xs font-medium transition ${
+        className={`inline-flex items-center gap-1.5 border text-xs font-medium transition ${
+          inline ? "h-9 rounded-[10px] px-3" : "rounded-[4px] px-2.5 py-1"
+        } ${
           isOpen
             ? "border-[#1b56e8] bg-[#eef4ff] text-[#1b56e8]"
             : "border-slate-200 bg-white text-slate-600 hover:border-[#1b56e8]/40 hover:text-[#1b56e8]"

@@ -109,19 +109,22 @@ test("补题入口携带具体课程和知识点，跳转目标映射与批量�
     /href="\/teacher\/courses\/course-a\/objective-map\?from=course-subpage&amp;fromSubpage=content-coverage"/,
   );
   assert.match(html, /第五章 循环结构/);
-  assert.match(html, /已绑题但暂无评分证据/);
+  assert.match(html, /学生评分覆盖/);
 });
 
-test("四环节看板以「已绑/总数」与文字徽标呈现，并包含 OBJ 目标映射环节", () => {
+test("四维诊断看板区分基础覆盖与题量充足、OBJ正式确认率、学生评分覆盖与考核方案一致性", () => {
   const html = renderCoverage({
     ...emptyCoverage,
     graphVersion: 3,
     totals: {
       conceptCount: 4,
       boundConceptCount: 3,
+      sufficientConceptCount: 2,
+      sufficientRate: 50,
       evidencedConceptCount: 1,
       mappedConceptCount: 3,
       confirmedConceptCount: 2,
+      confirmedObjectiveRate: 50,
       derivedLinkCount: 1,
       unmappedConceptCount: 1,
       bindingRate: 75,
@@ -131,18 +134,17 @@ test("四环节看板以「已绑/总数」与文字徽标呈现，并包含 OBJ
     gaps: [gap(4)],
     objectiveGaps: [gap(4)],
   });
-  assert.match(html, />3<span[^>]*>\/4<\/span>/);
-  assert.match(html, />1<span[^>]*>\/4<\/span>/);
-  assert.match(html, /覆盖 75%/);
-  assert.match(html, /覆盖 25%/);
-  assert.match(html, /待补 1 个/);
-  assert.match(html, /待补 3 个/);
-  assert.match(html, /目标 \(OBJ\) 映射/);
+  assert.match(html, /75%/);
+  assert.match(html, /题量充足（≥3题）：2 个（50%）/);
+  assert.match(html, /OBJ 正式确认覆盖率/);
+  assert.match(html, /已确认 2 · AI 推断 1 · 未映射 1/);
+  assert.match(html, /学生评分覆盖/);
+  assert.match(html, /考核方案一致性/);
   assert.match(html, /有 1 条自动推断目标待确认/);
   assert.match(html, /学生端「按目标看掌握度」仅展示教师已确认映射/);
 });
 
-test("全部知识点都已绑题时给出「已达标」，且默认切到按章节覆盖总览（4列去重表）", () => {
+test("全部知识点都已绑题时给出「已全覆盖」，且默认切到章节覆盖与分布视图", () => {
   const html = renderCoverage({
     ...emptyCoverage,
     graphVersion: 3,
@@ -175,8 +177,10 @@ test("全部知识点都已绑题时给出「已达标」，且默认切到按�
       },
     ],
   });
-  assert.match(html, /已达标/);
+  assert.match(html, /已全覆盖/);
   assert.match(html, /第五章 循环结构/);
+  assert.match(html, /各章节知识点覆盖率/);
+  assert.match(html, /各章节关联题量分布/);
   assert.match(html, /其中 2 个已绑题尚无学生作答/);
   assert.match(html, /OBJ-2/);
   // 只有绑题一根进度条，不再重复三排进度条
@@ -231,7 +235,7 @@ test("open=evidence 时激活无评分证据页签并精确链接到已绑定题
     },
     { open: "evidence" },
   );
-  assert.match(html, /aria-selected="true"[^>]*>已绑题但暂无评分证据/);
+  assert.match(html, /aria-selected="true"[^>]*>学生评分覆盖/);
   assert.match(html, /第五章 循环结构 · 2 道有效题目/);
   assert.match(
     html,

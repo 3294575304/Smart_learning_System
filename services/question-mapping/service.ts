@@ -5,11 +5,13 @@ import {
   AIQuestionMappingBatchStatus,
   AuditAction,
   AuditTargetType,
+  KnowledgeGraphNodeType,
   Prisma,
   QuestionGraphBindingType,
   QuestionStatus,
 } from "@prisma/client";
 
+import { formatChapterTitle } from "@/lib/chapter-label";
 import { prisma } from "@/lib/prisma";
 import { createAIProvider } from "@/services/ai/provider-factory";
 import {
@@ -29,7 +31,11 @@ import { refreshDerivedConceptObjectiveLinksBestEffort } from "@/services/learne
 import { learnerProfileFingerprint } from "@/services/learner-profiles/fingerprint";
 import { QuestionGraphBindingError } from "@/services/question-graph-bindings/errors";
 import { localQuestionConceptCandidates } from "@/services/question-mapping/candidates";
-import { buildMappingQuestionCatalog } from "@/services/question-mapping/question-catalog";
+import {
+  buildMappingQuestionCatalog,
+  type MappingCatalogConceptMeta,
+} from "@/services/question-mapping/question-catalog";
+import { coverageQuestionWhere } from "@/services/question-graph-bindings/question-scope";
 import {
   QUESTION_MAPPING_MODEL,
   QUESTION_MAPPING_JOB_TYPE,
@@ -1027,29 +1033,146 @@ export async function listUnboundTeacherQuestions(
     status: QuestionStatus.ACTIVE,
     isAssignmentOnly: false,
   } satisfies Prisma.QuestionWhereInput;
-  const rows = await prisma.question.findMany({
-    where,
-    orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
-    select: {
-      id: true,
-      title: true,
-      type: true,
-      content: true,
-      correctBoolean: true,
-      referenceAnswer: true,
-      acceptableAnswers: true,
-      isCaseSensitive: true,
-      gradingConfig: true,
-      options: { select: { label: true, content: true, isCorrect: true } },
-      programmingConfigRevisions: {
-        orderBy: { revisionNumber: "desc" },
-        take: 1,
-        select: { configurationHash: true },
+  const [rows, graphVersion] = await Promise.all([
+    prisma.question.findMany({
+      where,
+      orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
+      select: {
+        id: true,
+        title: true,
+        type: true,
+        origin: true,
+        tags: true,
+        content: true,
+        correctBoolean: true,
+        referenceAnswer: true,
+        acceptableAnswers: true,
+        isCaseSensitive: true,
+        gradingConfig: true,
+        options: { select: { label: true, content: true, isCorrect: true } },
+        programmingConfigRevisions: {
+          orderBy: { revisionNumber: "desc" },
+          take: 1,
+          select: { configurationHash: true },
+        },
+        graphBindingSets: {
+          where: { courseId },
+          select: {
+            id: true,
+            bindings: {
+              select: {
+                conceptId: true,
+                bindingType: true,
+              },
+            },
+          },
+        },
       },
-      graphBindingSets: { where: { courseId }, select: { id: true } },
-    },
-  });
-  const catalog = buildMappingQuestionCatalog(rows);
+    }),
+    prisma.publishedKnowledgeGraphVersion.findUnique({
+      where: { id: course.currentPublishedKnowledgeGraphVersionId },
+      select: {
+        nodes: {
+          orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
+          select: {
+            id: true,
+            conceptId: true,
+            nodeType: true,
+            code: true,
+            name: true,
+            sortOrder: true,
+          },
+        },
+        edges: {
+          where: { relationType: "CONTAINS" },
+          select: { fromNodeId: true, toNodeId: true },
+        },
+      },
+    }),
+  ]);
+
+  const nodes = graphVersion?.nodes ?? [];
+  const edges = graphVersion?.edges ?? [];
+  const chapterNodes = nodes
+    .filter((node) => node.nodeType === KnowledgeGraphNodeType.CHAPTER)
+    .sort(
+      (a, b) =>
+        a.sortOrder - b.sortOrder ||
+        a.code.localeCompare(b.code, "zh-CN", { numeric: true }),
+    );
+  const chapterByNodeId = new Map(
+    chapterNodes.map((chapter, index) => [
+      chapter.id,
+      {
+        key: chapter.id,
+        title: formatChapterTitle(chapter.name, index),
+        order: index,
+      },
+    ]),
+  );
+  const nodeById = new Map(nodes.map((node) => [node.id, node]));
+  const chapterByConceptId = new Map<
+    string,
+    { key: string; title: string; order: number }
+  >();
+  for (const edge of edges) {
+    const ch = chapterByNodeId.get(edge.fromNodeId);
+    const target = nodeById.get(edge.toNodeId);
+    if (ch && target?.nodeType === KnowledgeGraphNodeType.KNOWLEDGE_POINT) {
+      chapterByConceptId.set(target.conceptId, ch);
+    }
+  }
+  const conceptNodes = nodes
+    .filter((node) => node.nodeType === KnowledgeGraphNodeType.KNOWLEDGE_POINT)
+    .sort(
+      (a, b) =>
+        (chapterByConceptId.get(a.conceptId)?.order ??
+          Number.MAX_SAFE_INTEGER) -
+          (chapterByConceptId.get(b.conceptId)?.order ??
+            Number.MAX_SAFE_INTEGER) ||
+        a.sortOrder - b.sortOrder ||
+        a.code.localeCompare(b.code, "zh-CN", { numeric: true }),
+    );
+
+  const conceptMetaById = new Map<string, MappingCatalogConceptMeta>();
+  for (const node of conceptNodes) {
+    const ch = chapterByConceptId.get(node.conceptId);
+    conceptMetaById.set(node.conceptId, {
+      conceptId: node.conceptId,
+      name: node.name,
+      chapterKey: ch?.key ?? "unassigned",
+      chapterTitle: ch?.title ?? "未归章",
+    });
+  }
+
+  const conceptIds = conceptNodes.map((node) => node.conceptId);
+  const activeBindings = conceptIds.length
+    ? await prisma.questionKnowledgeGraphBinding.findMany({
+        where: {
+          courseId,
+          conceptId: { in: conceptIds },
+          question: coverageQuestionWhere(course.questionCategoryId),
+        },
+        distinct: ["conceptId"],
+        select: { conceptId: true },
+      })
+    : [];
+  const coveredConceptIds = activeBindings.map((item) => item.conceptId);
+  const coveredConceptSet = new Set(coveredConceptIds);
+  const coveredChapterKeys = new Set(
+    coveredConceptIds
+      .map((id) => chapterByConceptId.get(id)?.key)
+      .filter((key): key is string => Boolean(key)),
+  );
+  const totalConcepts = conceptNodes.length;
+  const coveredConcepts = coveredConceptSet.size;
+  const uncoveredConcepts = Math.max(0, totalConcepts - coveredConcepts);
+  const coverageRate =
+    totalConcepts > 0
+      ? Math.round((coveredConcepts / totalConcepts) * 1000) / 10
+      : 0;
+
+  const catalog = buildMappingQuestionCatalog(rows, conceptMetaById);
   const unbound = catalog.filter((question) => !question.isBound);
   return {
     ready: true as const,
@@ -1058,5 +1181,19 @@ export async function listUnboundTeacherQuestions(
     total: unbound.length,
     catalog,
     limit: 500,
+    chapters: chapterNodes.map((chapter, index) => ({
+      key: chapter.id,
+      title: formatChapterTitle(chapter.name, index),
+    })),
+    concepts: [...conceptMetaById.values()],
+    coverageSummary: {
+      totalConcepts,
+      coveredConcepts,
+      uncoveredConcepts,
+      coverageRate,
+      totalChapters: chapterNodes.length,
+      coveredChapters: coveredChapterKeys.size,
+      coveredConceptIds,
+    },
   };
 }
