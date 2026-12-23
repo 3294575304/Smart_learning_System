@@ -163,6 +163,10 @@ function formatTime(value: Date): string {
   });
 }
 
+function cacheKeyFor(page: number, f: Filters) {
+  return `${page}|${f.status}|${f.type}|${f.priority}`;
+}
+
 export function NotificationCenter({
   homeAction,
   initialResult,
@@ -175,6 +179,9 @@ export function NotificationCenter({
   const requestVersion = useRef(0);
   const heading = useRef<HTMLHeadingElement>(null);
   const removalInFlight = useRef(false);
+  const cacheRef = useRef<Map<string, NotificationListResult>>(
+    new Map([["1|||", initialResult]]),
+  );
   const [result, setResult] = useState(initialResult);
   const [filters, setFilters] = useState<Filters>({
     status: "",
@@ -182,6 +189,8 @@ export function NotificationCenter({
     priority: "",
   });
   const [loading, setLoading] = useState(false);
+  const [listAnimKey, setListAnimKey] = useState(0);
+  const [exitingId, setExitingId] = useState<string | null>(null);
   const [markingAll, setMarkingAll] = useState(false);
   const [pendingReadId, setPendingReadId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -194,18 +203,31 @@ export function NotificationCenter({
   const [removalError, setRemovalError] = useState<string | null>(null);
   const mutating = markingAll || pendingReadId !== null || removing;
   const filtered = Boolean(filters.status || filters.type || filters.priority);
+  const statusIndex =
+    filters.status === "UNREAD" ? 1 : filters.status === "READ" ? 2 : 0;
 
   const load = useCallback(async function load(
     page: number,
     nextFilters: Filters,
     background = false,
+    animateSwap = false,
   ) {
     const version = ++requestVersion.current;
+    const key = cacheKeyFor(page, nextFilters);
+    const cached = cacheRef.current.get(key);
+
     if (!background) {
-      setLoading(true);
       setSelectedIds([]);
       setError(null);
+      if (cached) {
+        // 命中前端缓存：0ms 瞬切 + 阶梯轻入场，随后后台静默校准
+        setResult(cached);
+        if (animateSwap) setListAnimKey((k) => k + 1);
+      } else {
+        setLoading(true);
+      }
     }
+
     const params = new URLSearchParams({ page: String(page), pageSize: "20" });
     if (nextFilters.status) params.set("status", nextFilters.status);
     if (nextFilters.type) params.set("type", nextFilters.type);
@@ -225,14 +247,20 @@ export function NotificationCenter({
         Math.max(1, response.data.pagination.totalPages),
         nextFilters,
         background,
+        animateSwap,
       );
       return;
     }
+    cacheRef.current.set(key, response.data);
     setResult(response.data);
+    if (!background && !cached && animateSwap) {
+      setListAnimKey((k) => k + 1);
+    }
   }, []);
 
   useEffect(() => {
-    void load(1, { status: "", type: "", priority: "" });
+    // 首屏已有服务端渲染数据，静默刷新避免进入页面时闪白框
+    void load(1, { status: "", type: "", priority: "" }, true);
   }, [load]);
 
   useEffect(() => {
@@ -266,9 +294,10 @@ export function NotificationCenter({
     key: Key,
     value: Filters[Key],
   ) {
+    if (filters[key] === value) return;
     const nextFilters = { ...filters, [key]: value };
     setFilters(nextFilters);
-    void load(1, nextFilters);
+    void load(1, nextFilters, false, true);
   }
 
   async function markOneRead(notificationId: string) {
@@ -286,16 +315,22 @@ export function NotificationCenter({
       return;
     }
 
-    setResult((current) => ({
-      ...current,
-      items: current.items.map((item) =>
-        item.id === notificationId ? { ...item, readAt: new Date() } : item,
-      ),
-    }));
+    cacheRef.current.clear();
     window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED_EVENT));
     setMessage("已标记为已读。");
-    if (filters.status === "UNREAD")
-      await load(result.pagination.page, filters);
+    if (filters.status === "UNREAD") {
+      setExitingId(notificationId);
+      await new Promise((resolve) => window.setTimeout(resolve, 180));
+      setExitingId(null);
+      await load(result.pagination.page, filters, true);
+    } else {
+      setResult((current) => ({
+        ...current,
+        items: current.items.map((item) =>
+          item.id === notificationId ? { ...item, readAt: new Date() } : item,
+        ),
+      }));
+    }
     setPendingReadId(null);
   }
 
@@ -315,9 +350,10 @@ export function NotificationCenter({
       setError(response.error);
       return;
     }
+    cacheRef.current.clear();
     setMessage(`已将 ${response.data.updatedCount} 条通知标记为已读。`);
     window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED_EVENT));
-    await load(1, filters);
+    await load(1, filters, true);
     setMarkingAll(false);
   }
 
@@ -338,6 +374,7 @@ export function NotificationCenter({
       },
     );
     if (response.success) {
+      cacheRef.current.clear();
       setRemoval(null);
       setMessage(
         removal.scope === "ALL"
@@ -345,7 +382,11 @@ export function NotificationCenter({
           : `已删除 ${response.data.dismissedCount} 条通知。`,
       );
       window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED_EVENT));
-      await load(removal.scope === "ALL" ? 1 : result.pagination.page, filters);
+      await load(
+        removal.scope === "ALL" ? 1 : result.pagination.page,
+        filters,
+        true,
+      );
       heading.current?.focus();
     } else {
       setRemovalError(response.error);
@@ -473,9 +514,14 @@ export function NotificationCenter({
 
       <div className="flex flex-col gap-2.5 rounded-2xl border border-slate-200/80 bg-white/85 p-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.05)] sm:flex-row sm:items-center">
         <div
-          className="flex items-center gap-1 rounded-xl bg-slate-100/80 p-1"
+          className="relative grid grid-cols-3 rounded-xl bg-slate-100/90 p-1 select-none sm:w-[216px]"
           aria-label="已读状态"
         >
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1 bottom-1 left-1 w-[calc((100%-8px)/3)] rounded-lg bg-white shadow-[0_1px_4px_rgba(15,23,42,0.1),0_0_0_1px_rgba(15,23,42,0.04)] transition-transform duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]"
+            style={{ transform: `translateX(${statusIndex * 100}%)` }}
+          />
           {(
             [
               { value: "", label: "全部" },
@@ -488,9 +534,9 @@ export function NotificationCenter({
               type="button"
               disabled={mutating}
               aria-pressed={filters.status === item.value}
-              className={`flex-1 rounded-lg px-4 py-1.5 text-sm font-medium whitespace-nowrap transition disabled:opacity-50 sm:flex-none ${
+              className={`relative z-10 rounded-lg px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors duration-200 disabled:opacity-50 ${
                 filters.status === item.value
-                  ? "bg-white text-sky-700 shadow-[0_1px_2px_rgba(15,23,42,0.08)] ring-1 ring-slate-200/70"
+                  ? "font-semibold text-sky-700"
                   : "text-slate-600 hover:text-slate-900"
               }`}
               onClick={() => applyFilter("status", item.value)}
@@ -609,7 +655,7 @@ export function NotificationCenter({
               onClick={() => {
                 const reset: Filters = { status: "", type: "", priority: "" };
                 setFilters(reset);
-                void load(1, reset);
+                void load(1, reset, false, true);
               }}
             >
               重置筛选
@@ -617,82 +663,101 @@ export function NotificationCenter({
           )}
         </div>
       </div>
-      {loading ? (
-        <div
-          role="status"
-          className="flex items-center justify-center gap-2 rounded-xl border border-slate-200/80 bg-white p-12 text-slate-500"
-        >
-          <LoaderCircle className="size-5 animate-spin" />
-          正在加载…
-        </div>
-      ) : result.items.length === 0 ? (
-        <div className="rounded-xl border border-slate-200/80 bg-white px-6 py-14 text-center">
-          <Bell className="mx-auto h-9 w-9 text-slate-300" />
-          <h2 className="mt-3 font-semibold text-slate-800">暂无通知</h2>
-          <p className="mt-1 text-sm text-slate-500">
-            试试切换状态或重置筛选。
-          </p>
-        </div>
-      ) : (
-        <div className="space-y-2.5">
-          {result.items.map((item) => {
-            const detailsHref = notificationDetailsHref(item);
-            const unread = item.readAt === null;
-            const typeStyle = TYPE_STYLES[item.type];
-            const TypeIcon = typeStyle.icon;
-            return (
-              <article
-                key={item.id}
-                className={`relative overflow-hidden rounded-xl border shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors ${
-                  unread
-                    ? "border-sky-200/90 bg-sky-50/50"
-                    : "border-slate-200/80 bg-white hover:border-slate-300/90 hover:bg-slate-50/40"
-                }`}
-              >
-                {unread ? (
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-y-0 left-0 w-[3px] bg-sky-500"
-                  />
-                ) : null}
-                <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-2.5 px-4 py-4 pl-[1.125rem] sm:grid-cols-[auto_minmax(0,1fr)_14.5rem] sm:gap-x-4 sm:px-5">
-                  <div className="flex items-start gap-3">
-                    {allowRemoval && (
-                      <label className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center self-start rounded-md transition hover:bg-slate-100 sm:mt-1">
-                        <input
-                          type="checkbox"
-                          aria-label={`选择通知：${item.title}`}
-                          className="size-4 accent-sky-600"
-                          checked={selectedIds.includes(item.id)}
-                          disabled={mutating}
-                          onChange={(event) => {
-                            const checked = event.target.checked;
-                            setSelectedIds((ids) =>
-                              checked
-                                ? [...ids, item.id]
-                                : ids.filter((id) => id !== item.id),
-                            );
-                          }}
-                        />
-                      </label>
-                    )}
-                    <span
-                      aria-hidden="true"
-                      className={`mt-0.5 inline-flex size-10 shrink-0 items-center justify-center rounded-xl ring-1 ${typeStyle.accent}`}
-                    >
-                      <TypeIcon className="size-[18px]" strokeWidth={1.8} />
-                    </span>
-                  </div>
-                  <div className="min-w-0">
-                    <h2
-                      className={`text-[15px] leading-6 break-words ${
-                        unread
-                          ? "font-semibold text-slate-900"
-                          : "font-medium text-slate-700"
-                      }`}
-                    >
-                      {item.title}
-                    </h2>
+
+      {/* 顶部 2px 极细浅蓝流光进度条：切换时保留原列表不塌陷、绝不闪白框 */}
+      <div
+        aria-hidden={!loading}
+        className={`h-[2px] w-full overflow-hidden rounded-full transition-opacity duration-150 ${
+          loading ? "bg-sky-100 opacity-100" : "bg-transparent opacity-0"
+        }`}
+      >
+        {loading ? (
+          <div className="notif-shimmer-bar h-full w-2/5 rounded-full bg-gradient-to-r from-transparent via-sky-500 to-transparent" />
+        ) : null}
+      </div>
+
+      <div
+        className={`transition-opacity duration-200 ${
+          loading ? "opacity-70" : "opacity-100"
+        }`}
+      >
+        {result.items.length === 0 ? (
+          <div
+            key={`empty-${listAnimKey}`}
+            className="notif-card-enter rounded-xl border border-slate-200/80 bg-white px-6 py-14 text-center"
+          >
+            <Bell className="mx-auto h-9 w-9 text-slate-300" />
+            <h2 className="mt-3 font-semibold text-slate-800">暂无通知</h2>
+            <p className="mt-1 text-sm text-slate-500">
+              试试切换状态或重置筛选。
+            </p>
+          </div>
+        ) : (
+          <div key={listAnimKey} className="space-y-2.5">
+            {result.items.map((item, idx) => {
+              const detailsHref = notificationDetailsHref(item);
+              const unread = item.readAt === null;
+              const isExiting = exitingId === item.id;
+              const typeStyle = TYPE_STYLES[item.type];
+              const TypeIcon = typeStyle.icon;
+              return (
+                <article
+                  key={item.id}
+                  style={{
+                    animationDelay: `${Math.min(idx, 8) * 28}ms`,
+                  }}
+                  className={`notif-card-enter relative overflow-hidden rounded-xl border shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-all duration-200 ${
+                    isExiting
+                      ? "translate-x-3 scale-[0.985] opacity-0"
+                      : unread
+                        ? "border-sky-200/80 bg-[#F8FCFF] hover:border-sky-300/90 hover:shadow-[0_4px_14px_-8px_rgba(3,105,161,0.18)]"
+                        : "border-slate-200/80 bg-white hover:border-slate-300/90 hover:bg-slate-50/40"
+                  }`}
+                >
+                  <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-2.5 px-4 py-4 sm:grid-cols-[auto_minmax(0,1fr)_14.5rem] sm:gap-x-4 sm:px-5">
+                    <div className="flex items-start gap-3">
+                      {allowRemoval && (
+                        <label className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center self-start rounded-md transition hover:bg-slate-100 sm:mt-1">
+                          <input
+                            type="checkbox"
+                            aria-label={`选择通知：${item.title}`}
+                            className="size-4 accent-sky-600"
+                            checked={selectedIds.includes(item.id)}
+                            disabled={mutating}
+                            onChange={(event) => {
+                              const checked = event.target.checked;
+                              setSelectedIds((ids) =>
+                                checked
+                                  ? [...ids, item.id]
+                                  : ids.filter((id) => id !== item.id),
+                              );
+                            }}
+                          />
+                        </label>
+                      )}
+                      <span
+                        aria-hidden="true"
+                        className={`mt-0.5 inline-flex size-10 shrink-0 items-center justify-center rounded-xl ring-1 ${typeStyle.accent}`}
+                      >
+                        <TypeIcon className="size-[18px]" strokeWidth={1.8} />
+                      </span>
+                    </div>
+                    <div className="min-w-0">
+                      <h2
+                        className={`flex items-center gap-2 text-[15px] leading-6 break-words ${
+                          unread
+                            ? "font-semibold text-slate-900"
+                            : "font-medium text-slate-700"
+                        }`}
+                      >
+                        {unread ? (
+                          <span
+                            aria-hidden="true"
+                            className="size-[7px] shrink-0 rounded-full bg-sky-600"
+                          />
+                        ) : null}
+                        <span className="min-w-0">{item.title}</span>
+                      </h2>
                     <p className="mt-1 line-clamp-2 text-[13px] leading-6 break-words whitespace-pre-wrap text-slate-600 sm:text-sm">
                       {item.content}
                     </p>
@@ -775,6 +840,7 @@ export function NotificationCenter({
           })}
         </div>
       )}
+      </div>
 
       {result.pagination.totalPages > 1 ? (
         <nav
@@ -790,7 +856,9 @@ export function NotificationCenter({
               aria-label="上一页"
               className="rounded-md border border-slate-200 bg-white p-2 transition hover:bg-slate-50 disabled:opacity-40"
               disabled={loading || mutating || result.pagination.page <= 1}
-              onClick={() => void load(result.pagination.page - 1, filters)}
+              onClick={() =>
+                void load(result.pagination.page - 1, filters, false, true)
+              }
               type="button"
             >
               <ChevronLeft className="h-4 w-4" />
@@ -803,7 +871,9 @@ export function NotificationCenter({
                 mutating ||
                 result.pagination.page >= result.pagination.totalPages
               }
-              onClick={() => void load(result.pagination.page + 1, filters)}
+              onClick={() =>
+                void load(result.pagination.page + 1, filters, false, true)
+              }
               type="button"
             >
               <ChevronRight className="h-4 w-4" />

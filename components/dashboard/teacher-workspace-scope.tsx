@@ -19,7 +19,7 @@ export function TeacherWorkspaceScope({
   const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    document.cookie = `${TEACHER_WORKBENCH_COURSE_COOKIE}=${encodeURIComponent(courseId)}; Path=/teacher; SameSite=Lax`;
+    document.cookie = `${TEACHER_WORKBENCH_COURSE_COOKIE}=${encodeURIComponent(courseId)}; Path=/teacher; Max-Age=31536000; SameSite=Lax`;
   }, [courseId]);
 
   useEffect(() => {
@@ -46,6 +46,14 @@ export function TeacherWorkspaceScope({
   function navigate(nextCourseId: string) {
     setOpen(false);
     if (nextCourseId === courseId) return;
+    // 持久化到数据库（跨设备、跨重新登录生效）并同步写入长期 Cookie
+    document.cookie = `${TEACHER_WORKBENCH_COURSE_COOKIE}=${encodeURIComponent(nextCourseId)}; Path=/teacher; Max-Age=31536000; SameSite=Lax`;
+    void fetch("/api/teacher/settings", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ defaultCourseId: nextCourseId }),
+      keepalive: true,
+    }).catch(() => undefined);
     const params = new URLSearchParams({ courseId: nextCourseId });
     startTransition(() => router.push(`/teacher?${params.toString()}`));
   }
