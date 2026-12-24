@@ -1616,10 +1616,10 @@ export function GradebookWorkspace({
               setError(null);
               setMessage(null);
             }}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 transition hover:border-sky-400 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-100 px-3 py-1.5 text-xs font-medium text-sky-800 transition hover:border-sky-400 hover:bg-sky-200 focus-visible:bg-sky-200 disabled:opacity-50"
           >
             <RefreshCw
-              className={`size-3.5 text-slate-500 ${busy ? "animate-spin" : ""}`}
+              className={`size-3.5 text-sky-700 ${busy ? "animate-spin" : ""}`}
             />
             同步与导入
           </button>
@@ -1635,7 +1635,7 @@ export function GradebookWorkspace({
             </button>
 
             {moreMenuOpen ? (
-              <div className="absolute right-0 z-30 mt-1.5 w-52 rounded-lg border border-slate-200 bg-white py-1 text-xs shadow-lg">
+              <div className="absolute right-0 z-30 mt-1.5 grid w-52 gap-1 rounded-lg border border-slate-200 bg-white p-1 text-xs shadow-lg">
                 {data.students.length > 0 ? (
                   <a
                     href={exportHref}
@@ -1649,7 +1649,7 @@ export function GradebookWorkspace({
                       event.preventDefault();
                       setExportWithoutAttainmentOpen(true);
                     }}
-                    className="block w-full px-3 py-2 text-left text-slate-800 hover:bg-slate-50"
+                    className="block w-full rounded-md bg-green-50 px-2 py-2 text-left text-green-800 hover:bg-green-100 focus-visible:bg-green-100"
                   >
                     {data.currentPublication
                       ? "导出完整成绩单 (.xlsx)"
@@ -1680,18 +1680,16 @@ export function GradebookWorkspace({
                       returnOriginMeta,
                     )}
                     onClick={() => setMoreMenuOpen(false)}
-                    className="block w-full px-3 py-2 text-left text-slate-800 hover:bg-slate-50"
+                    className="block w-full rounded-md bg-purple-50 px-2 py-2 text-left text-purple-800 hover:bg-purple-100 focus-visible:bg-purple-100"
                   >
                     生成教学质量报告
                   </Link>
                 ) : null}
 
-                <div className="my-1 border-t border-slate-100" />
-
                 <Link
                   href={assessmentSchemeHref}
                   onClick={() => setMoreMenuOpen(false)}
-                  className="block w-full px-3 py-2 text-left text-slate-800 hover:bg-slate-50"
+                  className="block w-full rounded-md bg-yellow-50 px-2 py-2 text-left text-yellow-900 hover:bg-yellow-100 focus-visible:bg-yellow-100"
                 >
                   考核方案与目标映射
                 </Link>

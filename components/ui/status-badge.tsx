@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 export type StatusTone =
   "neutral" | "success" | "warning" | "danger" | "info" | "ended";
 const tones = {
-  ended: { icon: CircleCheck, style: "bg-red-50 text-red-700" },
+  ended: { icon: CircleCheck, style: "bg-muted text-muted-foreground" },
   neutral: { icon: CircleDashed, style: "bg-muted text-muted-foreground" },
   success: { icon: CircleCheck, style: "bg-success-soft text-success" },
   warning: { icon: TriangleAlert, style: "bg-warning-soft text-warning" },

@@ -11,7 +11,7 @@ import {
 import { ExamListBrowser } from "@/components/exams/exam-list-browser";
 import type { ExamListItem } from "@/services/exams/list-filter";
 
-test("考试类型分别配色，已结束使用浅红底深红字", () => {
+test("考试类型分别配色，已结束使用灰色", () => {
   for (const [type, color] of [
     ["MIDTERM", "amber"],
     ["REGULAR", "sky"],
@@ -22,7 +22,7 @@ test("考试类型分别配色，已结束使用浅红底深红字", () => {
     );
     assert.ok(html.includes(`bg-${color}-50`));
   }
-  assert.match(render(), /bg-red-50 text-red-700/);
+  assert.match(render(), /bg-muted text-muted-foreground[^>]*><svg[^]*?<span>已结束<\/span>/);
 });
 
 Object.assign(globalThis, { React });
