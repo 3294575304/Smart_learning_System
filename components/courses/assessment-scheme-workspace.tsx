@@ -1275,7 +1275,6 @@ export function AssessmentSchemeWorkspace({
           label: "下一步：生成知识图谱",
           href: `/teacher/courses/${courseId}/knowledge-graph`,
         }}
-        primaryActionFirst
         progressPercent={75}
         secondaryAction={{
           label: "为班级建立新版形成性评价数据",

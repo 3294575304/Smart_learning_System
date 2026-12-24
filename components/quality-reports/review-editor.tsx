@@ -1,8 +1,8 @@
 "use client";
+import { useReportFigures } from "./report-figures";
 import { createPortal } from "react-dom";
 import { useState, useRef, useEffect } from "react";
 import { EditorDialog } from "@/components/assignments/editor-dialog";
-import { courseSummaryCoverage } from "@/services/quality-reports/summary-coverage";
 import type { ReportItem } from "./quality-report-workspace";
 interface Narrative {
   gradeAnalysis: string;
@@ -82,6 +82,7 @@ function qualityAuditValue(value: unknown): QualityAudit | null {
   const issues = record.issues.flatMap((item) => {
     if (!item || typeof item !== "object" || Array.isArray(item)) return [];
     const current = item as Record<string, unknown>;
+    if (current.code === "ATTENDANCE_MISSING") return [];
     if (
       typeof current.code !== "string" ||
       !["ERROR", "WARNING", "INFO"].includes(String(current.severity)) ||
@@ -171,6 +172,11 @@ export function ReviewEditor({
   const base = courseId
     ? `/api/teacher/courses/${courseId}/quality-reports/${report.id}`
     : `/api/teacher/quality-reports/standalone/${report.id}`;
+  const charts = useReportFigures(
+    base,
+    !complete && Boolean(draft),
+    draft?.outcomeDetails.map((item) => item.code) ?? [],
+  );
   const title =
     (report.courseName || "教学质量报告") +
     " · v" +
@@ -313,24 +319,6 @@ export function ReviewEditor({
       setBusy(false);
     }
   };
-  const summaryCheck = (
-    <div className="space-y-2 rounded-lg bg-slate-50 p-3 text-sm">
-      <b>课程总结 · 四项内容核对</b>
-      <div className={row}>
-        {courseSummaryCoverage(draft.courseSummary).map((t) => (
-          <span
-            key={t.label}
-            className={t.covered ? "text-emerald-700" : "text-amber-800"}
-          >
-            {t.covered ? "已提及" : "待补充"} · {t.label}
-          </span>
-        ))}
-      </div>
-      <p className="text-xs text-slate-500">
-        按主题词辅助检查，仍需核实事实、数值和论证。
-      </p>
-    </div>
-  );
   const alerts = (
     <button
       type="button"
@@ -425,7 +413,7 @@ export function ReviewEditor({
           <article className={panel + " space-y-5 sm:px-12"}>
             <h2 className={heading + " text-center"}>{title}</h2>
             <p className="text-center text-sm text-slate-500">
-              以下为待定稿的全部分析正文。固定表格与图表请对照{" "}
+              {charts.status}{" "}
               <a className={link} href={base + "/download?artifact=draft-docx"}>
                 下载 AI 审核稿
               </a>
@@ -444,9 +432,11 @@ export function ReviewEditor({
                     编辑本节
                   </button>
                 </div>
+                {j !== sections.length - 1 && charts.render(j, s.label)}
                 <p className="mt-3 leading-8 break-words whitespace-pre-wrap">
                   {s.value || "待填写"}
                 </p>
+                {j === sections.length - 1 && charts.render(j, s.label)}
               </section>
             ))}
             <div
@@ -596,7 +586,9 @@ export function ReviewEditor({
                 <b>报告正文</b>
                 <span className="ml-auto text-xs text-slate-500">
                   {current.value === current.original
-                    ? "AI 分析初稿"
+                    ? report.aiStatus === "FALLBACK"
+                      ? "基础分析初稿"
+                      : "AI 分析初稿"
                     : "本页暂存"}{" "}
                   · {current.value.length} / {sectionLimit(section)}
                 </span>
@@ -610,7 +602,12 @@ export function ReviewEditor({
                 value={current.value}
                 onChange={(e) => change(e.target.value)}
               />
-              {section === sections.length - 2 && summaryCheck}
+              {charts.notice && (
+                <div className="text-sm text-slate-500" role="status">
+                  {charts.notice}
+                </div>
+              )}
+              {charts.render(section, current.label)}
               <div className={row}>
                 <button
                   className={button}

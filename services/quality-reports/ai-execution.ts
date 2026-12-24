@@ -25,12 +25,10 @@ function inputFor(
   baseline: QualityReportNarrative,
 ): QualityReportAIInput {
   const h = source.history;
-  const identifiers = h
-    ? [
-        source.course.teacherName,
-        ...source.students.flatMap((s) => [s.displayName, s.studentNo]),
-      ]
-    : [];
+  const identifiers = [
+    source.course.teacherName,
+    ...source.students.flatMap((s) => [s.displayName, s.studentNo]),
+  ];
   const clean = (text?: string) =>
     scrubSensitiveText(text ?? "", identifiers, 3000);
   const comparison = h
@@ -67,6 +65,8 @@ function inputFor(
       name: source.course.name,
       courseNo: source.course.courseNo,
       term: source.course.term,
+      teachingMethodDetails: clean(source.course.teachingMethodDetails),
+      scoringCriteria: clean(source.course.scoringCriteria),
     },
     syllabus: source.syllabus,
     statistics: {
@@ -93,6 +93,7 @@ function inputFor(
             computedAttainmentIndex,
             aboveHighCount,
             aboveHighRate,
+            belowBasicRate,
             aboveThresholdCount,
             aboveThresholdRate,
             median,
@@ -117,6 +118,7 @@ function inputFor(
           computedAttainmentIndex,
           aboveHighCount,
           aboveHighRate,
+          belowBasicRate,
           aboveThresholdCount,
           aboveThresholdRate,
           median,
@@ -191,7 +193,7 @@ function validateNarrativeDepth(
       ...narrative.outcomeDetails.map((item) => item.analysis),
     ].join("\n");
     if (/问卷调查值|学生自评|主客观对照|问卷值/u.test(chartProse))
-      issues.push("图1没有对应的学生问卷值，只能分析达成度计算值");
+      issues.push("目标达成情况图没有对应的学生问卷值，只能分析达成度计算值");
   }
   if (
     prose.some((text) =>
@@ -210,10 +212,9 @@ function validateNarrativeDepth(
       issues.push("持续改进措施至少需要 60 个有效字符，写清具体教学安排");
   }
   const maximumLengths = [
-    ["成绩分析", narrative.gradeAnalysis, 220],
+    ["成绩分析", narrative.gradeAnalysis, 380],
     ["课程目标总体分析", narrative.outcomeAnalysis, 320],
     ["学生评价概括", narrative.studentEvaluation, 450],
-    ["课程总结", narrative.courseSummary, input.comparison ? 600 : 700],
     [
       "持续改进措施",
       narrative.improvementMeasures,
@@ -227,8 +228,8 @@ function validateNarrativeDepth(
   if (input.dataAvailability.outcomeAttainmentCount > 0) {
     if (length(narrative.outcomeAnalysis) < 40)
       issues.push("课程目标总体分析至少需要 40 个有效字符");
-    if (!narrative.outcomeAnalysis.includes("图1"))
-      issues.push("课程目标总体分析须对应图1写明目标达成度");
+    if (!/课程目标达成情况图|图\s*\d+/u.test(narrative.outcomeAnalysis))
+      issues.push("课程目标总体分析须引用课程目标达成情况图并写明目标达成度");
     const calculatedCodes = new Set(
       input.statistics.outcomes
         .filter(
@@ -243,6 +244,7 @@ function validateNarrativeDepth(
       if (calculatedCodes.has(detail.code) && length(detail.analysis) < 40)
         issues.push(`课程目标 ${detail.code} 分析至少需要 40 个有效字符`);
       if (
+        calculatedCodes.has(detail.code) &&
         outcome?.aboveHighRate !== null &&
         outcome?.aboveHighRate !== undefined &&
         !detail.analysis.includes(
@@ -258,6 +260,12 @@ function validateNarrativeDepth(
         )
       )
         issues.push(`课程目标 ${detail.code} 分析须写明达到期望值的个体占比`);
+      if (
+        outcome?.belowBasicRate &&
+        calculatedCodes.has(detail.code) &&
+        !detail.analysis.includes(`${(outcome.belowBasicRate * 100).toFixed(2)}%`)
+      )
+        issues.push(`课程目标 ${detail.code} 分析须写明低于0.60的个体占比`);
       if (length(detail.analysis) > 320)
         issues.push(
           `课程目标 ${detail.code} 分析不得超过 320 个有效字符，以保持模板分页稳定`,

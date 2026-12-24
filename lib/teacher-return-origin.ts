@@ -172,6 +172,7 @@ export function resolveTeacherReturnOrigin(
     const filters = new URLSearchParams();
     const keyword = readTextParam(firstParam(searchParams.fromKeyword));
     const status = readAllowedParam(firstParam(searchParams.fromStatus), [
+      "ALL",
       "ACTIVE",
       "ARCHIVED",
     ]);

@@ -640,6 +640,8 @@ test("方案 D 建设清单位于日常功能上方，移除底部双层折叠�
     "components/dashboard/teacher-workspace-cards.tsx",
     "utf8",
   );
+  assert.doesNotMatch(dashboard, /CourseStartGuide|开课指南/u);
+  assert.match(dashboard, /当前暂无/u);
   assert.ok(dashboard.includes("href: `${base}/classrooms`"));
   for (const path of ["classrooms", "students", "teaching-progress"]) {
     await access(`app/(protected)/teacher/courses/[courseId]/${path}/page.tsx`);

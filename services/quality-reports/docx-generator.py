@@ -16,6 +16,7 @@ from lxml import etree
 # 图表绘制与自定义模板共用一套实现，两条路径出的图必须完全一致。
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from chart_render import (  # noqa: E402
+    comparison_charts,
     distribution_chart,
     grouped_outcome_chart,
     scatter_chart,
@@ -181,14 +182,15 @@ def style_table(table, header_rows=1, body_size=10.5, widths=None):
                     )
 
 
-def add_picture(cell, path, width=5.1, heading=None):
+def add_picture(cell, path, width, section, heading=None):
     paragraph = cell.add_paragraph()
     format_paragraph(paragraph, center=True, line=1.0)
     paragraph.paragraph_format.keep_together = True
     if heading:
         add_text(paragraph, heading, bold=True)
         paragraph.add_run().add_break()
-    paragraph.add_run().add_picture(path, width=Inches(width))
+    shape = paragraph.add_run().add_picture(path, width=Inches(width))
+    shape._inline.docPr.set("name", "report:" + section)
 
 
 def add_caption(cell, text, bold=False):
@@ -351,7 +353,7 @@ style_table(table, header_rows=1, widths=[0.85] + [1.07] * len(distribution))
 if statistics.get("participantCount"):
     chart_path = os.path.join(work_dir, "grade-distribution.png")
     distribution_chart(distribution, chart_path, statistics)
-    add_picture(grade_cell, chart_path, 5.55)
+    add_picture(grade_cell, chart_path, 5.55, "distribution")
     add_caption(grade_cell, "图1 总评成绩分布图")
 paragraph = grade_cell.add_paragraph()
 format_paragraph(paragraph, before=3, line=1.5, indent=True)
@@ -466,7 +468,7 @@ if chartable_outcomes:
     ]
     summary_chart = os.path.join(work_dir, "outcome-summary.png")
     grouped_outcome_chart(chartable_outcomes, summary_chart, label_fn=display_number)
-    add_picture(outcome_cell, summary_chart, 5.65)
+    add_picture(outcome_cell, summary_chart, 5.65, "summary")
     comparison_available = any(
         outcome.get("surveyNormalized") is not None for outcome in chartable_outcomes
     )
@@ -487,20 +489,17 @@ paragraph = outcome_cell.add_paragraph()
 format_paragraph(paragraph, line=1.25)
 if any(outcome.get("studentScores") and outcome.get("threshold") is not None for outcome in outcomes):
     add_text(paragraph, "下图展示学生各课程目标的达成情况，横坐标为学生序号，纵坐标为达成度，蓝色实线表示平均达成度，红色虚线表示考核方案中的达成度阈值。")
-prior_means = {row["code"]: row["average"] for row in source.get("history", {}).get("values", [])}
-if any(o["code"] in prior_means and o.get("studentScores") and o.get("threshold") is not None for o in outcomes):
-    add_text(paragraph, "绿色虚线表示上一轮同一课程目标的平均达成度（" + source["history"]["term"] + "），未匹配的目标不绘制该线。")
 details = {item["code"]: item["analysis"] for item in narrative.get("outcomeDetails", [])}
 for index, outcome in enumerate(outcomes, start=3):
     heading = f"课程目标{display_number(outcome['code'])}达成情况分析："
     if outcome.get("studentScores") and outcome.get("threshold") is not None:
         path = os.path.join(work_dir, f"outcome-{index}.png")
         scatter_chart(
-            outcome["code"], outcome["studentScores"], outcome["threshold"], path, label_fn=display_number, previous=prior_means.get(outcome["code"])
+            outcome["code"], outcome["studentScores"], outcome["threshold"], path, label_fn=display_number
         )
         # Word can ignore keepNext within a split outer table row. Keep the
         # heading, picture and caption in one indivisible paragraph instead.
-        add_picture(outcome_cell, path, 5.55, heading=heading)
+        add_picture(outcome_cell, path, 5.55, "outcome:" + outcome["code"], heading=heading)
         add_caption(outcome_cell, f"图{index} 课程目标{display_number(outcome['code'])}达成情况分布", bold=True)
     else:
         paragraph = outcome_cell.add_paragraph()
@@ -523,6 +522,14 @@ add_multiline_text(summary_cell, narrative["courseSummary"])
 paragraph = summary_cell.add_paragraph()
 format_paragraph(paragraph, before=4, line=1.35, keep_next=True)
 add_text(paragraph, "2.持续改进措施：", bold=True)
+for pair in comparison_charts(payload.get("comparison"), work_dir):
+    paragraph = summary_cell.add_paragraph()
+    format_paragraph(paragraph, center=True, line=1.0)
+    paragraph.paragraph_format.keep_together = True
+    for chart in pair:
+        shape = paragraph.add_run().add_picture(chart, width=Inches(2.76))
+        shape._inline.docPr.set("name", "report:comparison")
+    add_caption(summary_cell, "两期课程目标达成情况对比", bold=True)
 add_multiline_text(summary_cell, narrative["improvementMeasures"])
 survey = source.get("survey")
 if survey:

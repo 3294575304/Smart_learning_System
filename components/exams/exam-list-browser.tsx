@@ -60,7 +60,7 @@ const EXAM_STATUS_TONES: Record<
 > = {
   UPCOMING: "info",
   IN_PROGRESS: "success",
-  ENDED: "neutral",
+  ENDED: "ended",
   CANCELLED: "danger",
 };
 

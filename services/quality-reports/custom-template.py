@@ -25,6 +25,7 @@ from lxml import etree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from chart_render import (  # noqa: E402
+    comparison_charts,
     image_size,
     render_spec,
 )
@@ -510,13 +511,14 @@ def fill_section(cell, heading, _field, fields_value):
         for extra in filled[1:]:
             if extra.getparent() is cell:
                 cell.remove(extra)
-        return
+        return filled[0]
     if block:
         # 模板只留了空行（如「2.持续改进措施」），把内容写进第一行，其余保留作行距。
         set_paragraph_text(block[0], fields_value)
-        return
+        return block[0]
     clone = append_paragraph_after(heading, heading)
     set_paragraph_text(clone, fields_value)
+    return clone
 
 
 def fill_outcome(paragraph, fields_value):
@@ -708,7 +710,6 @@ def chart_plan(payload):
                 "attainment": float(attainment),
                 "survey": item.get("survey"),
                 "scores": scores,
-                "previous": item.get("previous"),
                 "threshold": threshold,
             }
         )
@@ -810,7 +811,6 @@ def spec_of(chart, kind, labels):
         "type": "scatter",
         "code": chart["code"],
         "scores": chart["scores"],
-        "previous": chart.get("previous"),
         "threshold": chart["threshold"],
         "label_fn": lambda code: labels.get(str(code), str(code)),
     }
@@ -1126,6 +1126,13 @@ def previous_any_picture(paragraph):
     return None
 
 
+def mark_chart(paragraph, chart):
+    section = chart["kind"]
+    if section == "outcome":
+        section += ":" + str(chart["code"])
+    paragraph.find(".//" + WP + "docPr").set("name", "report:" + section)
+
+
 def place_figures(parts, roots, payload):
     """按本次数据重绘图表并落在模板的图位，返回落位数量。"""
     plan = chart_plan(payload)
@@ -1228,6 +1235,7 @@ def place_figures(parts, roots, payload):
             if anchor["kind"] == "placeholder":
                 cx = DEFAULT_FIGURE_WIDTH
                 replace_with_picture(paragraph, rid, cx, int(cx * height / width), index)
+                picture = paragraph
             else:
                 previous = previous_picture(paragraph)
                 old = extent_of(previous) if previous is not None else None
@@ -1235,9 +1243,11 @@ def place_figures(parts, roots, payload):
                 cy = int(cx * height / width)
                 if previous is not None:
                     replace_with_picture(previous, rid, cx, cy, index)
+                    picture = previous
                 else:
                     picture = picture_paragraph(rid, cx, cy, index)
                     paragraph.addprevious(picture)
+            mark_chart(picture, chart)
             placed_count += 1
             last_paragraph = paragraph
 
@@ -1259,6 +1269,7 @@ def place_figures(parts, roots, payload):
             ensure_png_default(parts)
             cx = DEFAULT_FIGURE_WIDTH
             picture = picture_paragraph(rid, cx, int(cx * height / width), index, like=caption_like)
+            mark_chart(picture, item)
             number += 1
             caption = (
                 deepcopy(caption_like)
@@ -1346,6 +1357,7 @@ def run():
         last_outcome = append_paragraph_after(heading, heading)
         set_paragraph_text(last_outcome, item["analysis"])
     skip = {mapping["slotId"] for _, mapping in outcome_slots}
+    improvement = None
     for mapping in ordered:
         if mapping["slotId"] in skip:
             continue
@@ -1381,12 +1393,14 @@ def run():
         elif kind == "section":
             if mapping["field"] == "BLANK":
                 continue
-            fill_section(*target, value_text(fields, mapping["field"]))
+            paragraph = fill_section(*target, value_text(fields, mapping["field"]))
         else:
             cell = target
             if mapping["field"] == "BLANK":
                 continue
-            write_cell_text(cell, value_text(fields, mapping["field"]))
+            paragraph = write_cell_text(cell, value_text(fields, mapping["field"]))
+        if mapping["field"] == "improvementMeasures" and kind != "table":
+            improvement = target if kind == "label" else paragraph
 
     distribution = tables.get("gradeDistribution")
     if distribution:
@@ -1395,7 +1409,37 @@ def run():
                 fill_distribution(target[0], distribution)
 
     # 图表放在最后：先把文字与表格填好，再按本次数据重绘模板里的图位。
-    place_figures(parts, roots, payload)
+    count = place_figures(parts, roots, payload)
+    if improvement is not None and improvement.getroottree().getroot() is roots["word/document.xml"]:
+        # Some templates put the heading and placeholder in the same paragraph.
+        body = value_text(fields, "improvementMeasures")
+        content = text(improvement)
+        offset = content.find(body) if body else -1
+        if (payload.get("comparison") or {}).get("rows") and offset > 0 and content[:offset].strip():
+            body_paragraph = append_paragraph_after(improvement, improvement)
+            replace_span(improvement, offset, len(content), "")
+            replace_span(body_paragraph, 0, offset, "")
+            improvement = body_paragraph
+        with tempfile.TemporaryDirectory(prefix="qr-compare-") as directory:
+            for pair in comparison_charts(payload.get("comparison"), directory):
+                picture = etree.Element(W + "p")
+                center(picture)
+                for path in pair:
+                    count += 1
+                    with open(path, "rb") as image:
+                        media = add_media(parts, image.read(), count)
+                    rid = add_image_relationship(parts, media)
+                    ensure_png_default(parts)
+                    width, height = image_size(path)
+                    cx = DEFAULT_FIGURE_WIDTH // 2
+                    run = drawing_run(rid, cx, int(cx * height / width), count)
+                    mark_chart(run, {"kind": "comparison"})
+                    picture.append(run)
+                improvement.addprevious(picture)
+                caption = etree.Element(W + "p")
+                set_paragraph_text(caption, "两期课程目标达成情况对比")
+                center(caption)
+                picture.addnext(caption)
 
     for name, root in roots.items():
         line_breaks(root)

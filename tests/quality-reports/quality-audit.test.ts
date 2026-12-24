@@ -261,6 +261,7 @@ test("自动审查阻止 A/B 公式不一致并提示问卷目标映射缺口", 
     buildDeterministicNarrative(input, stats),
   );
   const codes = new Set(audit.issues.map((item) => item.code));
+  assert.ok(!codes.has("ATTENDANCE_MISSING"));
   assert.ok(codes.has("OUTCOME_ATTAINMENT_FORMULA_MISMATCH"));
   assert.ok(codes.has("SURVEY_OUTCOME_MAPPING_INCOMPLETE"));
   assert.equal(audit.status, "INCOMPLETE");

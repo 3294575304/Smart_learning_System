@@ -31,6 +31,7 @@ const historicalValues = z
       .object({
         code: z.string().trim().min(1).max(100),
         average: z.number().min(0).max(1),
+        survey: surveyAttainmentSchema.optional(),
       })
       .strict(),
   )
@@ -378,7 +379,13 @@ export interface QualityReportAIInput {
       change: number;
     }>;
   };
-  course: { name: string; courseNo: string; term: string };
+  course: {
+    name: string;
+    courseNo: string;
+    term: string;
+    teachingMethodDetails?: string;
+    scoringCriteria?: string;
+  };
   statistics: {
     participantCount: number;
     mean: number | null;
@@ -408,6 +415,7 @@ export interface QualityReportAIInput {
       computedAttainmentIndex: number | null;
       aboveHighCount: number;
       aboveHighRate: number | null;
+      belowBasicRate: number | null;
       aboveThresholdCount: number;
       aboveThresholdRate: number | null;
       median: number | null;

@@ -13,8 +13,8 @@ import { withTeacherReturnOrigin } from "@/lib/teacher-return-origin";
 import { ASSIGNMENT_CATEGORY_LABELS } from "@/services/assignments/category";
 import {
   CLASSROOM_PARTICIPATION_BONUS_SOURCE_KEY,
-  importedComponentSourceKey,
 } from "@/services/gradebook/constants";
+import { studentGradeItems } from "@/services/gradebook/student-grade-items";
 import {
   computeLiveGradebookOutcomes,
   computeLiveStudentGrade,
@@ -397,23 +397,14 @@ export function GradebookWorkspace({
   );
 
   // 计算每个考核分项对应的有效成绩项（与后端 calculateStudentGradeInTransaction 口径一致）
-  const effectiveItemsByComponentId = useMemo(() => {
+  const itemsByComponentId = useMemo(() => {
     const map: Record<string, Item[]> = {};
     if (!data) return map;
     for (const component of enabledComponents) {
       const compItems = data.items.filter(
         (item) => item.componentId === component.id && item.enabled,
       );
-      const importKey = importedComponentSourceKey(component.id);
-      const imported = compItems.find((item) => item.sourceKey === importKey);
-      const hasImportedEntry = imported?.entries.some(
-        (entry) =>
-          entry.revisions[0] && entry.revisions[0].status !== "NOT_ENTERED",
-      );
-      map[component.id] =
-        imported && hasImportedEntry
-          ? [imported]
-          : compItems.filter((item) => item.sourceKey !== importKey);
+      map[component.id] = compItems;
     }
     return map;
   }, [data, enabledComponents]);
@@ -468,7 +459,7 @@ export function GradebookWorkspace({
           }
         }
 
-        const items = effectiveItemsByComponentId[comp.id] ?? [];
+        const items = studentGradeItems(itemsByComponentId[comp.id] ?? [], comp.id, student.id);
         if (items.length === 0) {
           const newCompDraft =
             draftEdits[`new-component:${comp.id}:${student.id}`];
@@ -526,7 +517,7 @@ export function GradebookWorkspace({
       });
     }
     return map;
-  }, [data, draftEdits, effectiveItemsByComponentId, enabledComponents]);
+  }, [data, draftEdits, itemsByComponentId, enabledComponents]);
 
   useEffect(() => {
     if (!onReportReadiness) return;
@@ -2232,7 +2223,7 @@ export function GradebookWorkspace({
                       {!itemFilter &&
                         enabledComponents.map((component) => {
                           const compItems =
-                            effectiveItemsByComponentId[component.id] ?? [];
+                            studentGradeItems(itemsByComponentId[component.id] ?? [], component.id, student.id);
                           const compSnap = liveGrade?.components[component.id];
                           const displayScore =
                             compSnap?.status === "COMPLETE" &&
@@ -2952,18 +2943,18 @@ export function GradebookWorkspace({
                       ({ name, count }) => " · " + name + " " + count + " 条",
                     )}
                   </p>
-                  {preview.rosterIssues.map(({ name, missing }) => (
-                    <p role="alert" key={name} className="mt-1 text-rose-700">
-                      「{name}」缺 {missing.length}{" "}
-                      名在读学生的成绩，请补齐后重新上传。
-                      {missing
-                        .map(
-                          ({ studentNo, studentName }) =>
-                            studentNo + " " + studentName,
-                        )
-                        .join("、")}
-                    </p>
-                  ))}
+                  {preview.rosterIssues.length > 0 && (
+                    <details className="mt-2 rounded-lg bg-amber-50 p-3 text-amber-900">
+                      <summary className="cursor-pointer">
+                        部分学生缺少成绩，可先导入已有成绩。未提供的分项保留原值，未录入的不计为零分。查看明细
+                      </summary>
+                      {preview.rosterIssues.map(({ name, missing }) => (
+                        <p key={name} className="mt-1">
+                          {name}缺 {missing.length} 人：{missing.map(({studentNo,studentName}) => studentNo + " " + studentName).join("、")}
+                        </p>
+                      ))}
+                    </details>
+                  )}
                   <GradeImportPreviewTable
                     rows={preview.rows}
                     statusLabel={statusLabel}
@@ -3041,8 +3032,7 @@ export function GradebookWorkspace({
                   disabled={
                     busy ||
                     preview.invalidRows > 0 ||
-                    preview.validRows === 0 ||
-                    preview.rosterIssues.length > 0
+                    preview.validRows === 0
                   }
                   className="rounded-lg bg-[#0369a1] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#075985] disabled:opacity-50"
                   onClick={() => setImportConfirmOpen(true)}
@@ -3128,8 +3118,7 @@ export function GradebookWorkspace({
           if (
             !preview ||
             preview.invalidRows > 0 ||
-            preview.validRows === 0 ||
-            preview.rosterIssues.length > 0
+            preview.validRows === 0
           )
             return;
           await action(`/api/teacher/grade-imports/${preview.id}/execute`);
@@ -3140,7 +3129,7 @@ export function GradebookWorkspace({
           即将导入预览中的 {preview?.validRows}{" "}
           行有效成绩，导入后自动计算总评与课程目标达成度。
         </p>
-        <p>文件包含的分项将改用本次导入的来源计分，原成绩保留在历史记录中。</p>
+        <p>仅对本次提供的学生和分项改用导入成绩，原成绩保留在历史记录中。未提供的成绩保持不变。</p>
       </ConfirmDialog>
     </div>
   );

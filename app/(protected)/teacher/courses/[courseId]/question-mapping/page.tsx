@@ -4,7 +4,6 @@ import { Role } from "@prisma/client";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { CourseFeatureGuide } from "@/components/courses/course-feature-guide";
 import { BatchMappingPanel } from "@/components/question-mapping/batch-mapping-panel";
 import {
   resolveTeacherReturnOrigin,
@@ -107,33 +106,6 @@ export default async function QuestionMappingPage({
         <PageHeader
           actions={
             <div className="flex flex-wrap items-center gap-2">
-              <CourseFeatureGuide
-                inline
-                courseId={courseId}
-                featureKey="question-mapping"
-                title="题目关联"
-                autoShow={!latestBatch}
-                steps={[
-                  {
-                    title: "筛选并勾选尚未绑定知识点的题目",
-                    description:
-                      "可按关键词、章节、题型及更多筛选定位题目，勾选本批需要智能关联的题目。",
-                    targetSelector: '[data-guide-target="mapping-filter"]',
-                  },
-                  {
-                    title: "发起 AI 候选知识点匹配",
-                    description:
-                      "点击「生成全章节 AI 候选」后，后台任务会自动为所选题目推荐最匹配的正式知识点。",
-                    targetSelector: '[data-guide-target="mapping-generate"]',
-                  },
-                  {
-                    title: "按置信度分层核对并预览影响后绑定",
-                    description:
-                      "候选就绪后可按高/中/低置信度分层复核，预览知识点覆盖率变化后再正式写入绑定。",
-                    targetSelector: '[data-guide-target="mapping-select"]',
-                  },
-                ]}
-              />
               <TeacherBackLink href={backHref}>{backLabel}</TeacherBackLink>
             </div>
           }

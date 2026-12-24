@@ -192,7 +192,8 @@ test("课程列表渲染搜索框、状态与学期筛选以及结果摘要", ()
   assert.match(markup, /课程名称、课程号或学期/u);
   assert.match(markup, /课程状态/u);
   assert.match(markup, /aria-label="课程状态"[^>]*role="tablist"/u);
-  assert.match(markup, /aria-selected="true"[^>]*role="tab"[^>]*>全部/u);
+  assert.match(markup, /aria-selected="true"[^>]*role="tab"[^>]*>启用/u);
+  assert.doesNotMatch(markup, /DS-2025-01|（进阶）/u);
   assert.match(markup, /学期/u);
   assert.match(markup, /全部学期/u);
   assert.doesNotMatch(markup, />重置<\/button>/u);

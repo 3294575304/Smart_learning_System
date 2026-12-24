@@ -207,6 +207,8 @@ test("降级报告不含统计处理套话，单项考核不强行比较强弱",
   assert.equal(narrative.gradeComposition, "期末考试 100%");
   assert.doesNotMatch(JSON.stringify(narrative), REPORT_PROCESS_LANGUAGE);
   assert.doesNotMatch(narrative.gradeAnalysis, /最高|最低|相对薄弱/u);
+  assert.match(narrative.gradeAnalysis, /各有1人，各占50\.00%/u);
+  assert.match(narrative.gradeAnalysis, /1名未及格学生.*同类题复测/u);
   assert.equal(narrative.studentEvaluation, "本次未纳入问卷数据。");
 });
 
@@ -463,4 +465,81 @@ test("课程总结按正式大纲核对考核项目和权重", () => {
     ).courseSummary,
     /与正式大纲存在差异/,
   );
+});
+
+test("目标分析区分达标、相对薄弱和不同能力，低分比例不含恰好60分", () => {
+  const input: QualityReportSourceSnapshot = {
+    ...source,
+    outcomes: [
+      {
+        code: "OBJ-1",
+        title: "知识",
+        description: "掌握 Python 语法、列表和字典。",
+        attainmentIndex: 0.75,
+      },
+      {
+        code: "OBJ-2",
+        title: "能力",
+        description: "算法设计与模块开发。",
+        attainmentIndex: 0.75,
+      },
+      {
+        code: "OBJ-3",
+        title: "素养",
+        description: "计算思维和资料检索。",
+        attainmentIndex: 0.82,
+      },
+    ].map((item, index) => ({
+      ...item,
+      threshold: 0.68,
+      participantCount: 4,
+      studentScores: index === 2 ? [80, 80, 84, 84] : [59, 60, 85, 96],
+    })),
+  };
+  const result = buildDeterministicNarrative(
+    input,
+    calculateQualityReportStatistics(input),
+  );
+  assert.match(
+    result.outcomeAnalysis,
+    /课程目标1、课程目标2虽已达标.*相对较低/u,
+  );
+  assert.match(result.outcomeAnalysis, /Python.*算法.*计算思维/u);
+  assert.match(
+    result.outcomeDetails[0].analysis,
+    /低于0\.60的占25\.00%.*列表和字典/u,
+  );
+  assert.match(
+    result.outcomeDetails[1].analysis,
+    /需求分析、算法设计和模块实现/u,
+  );
+  assert.match(result.outcomeDetails[2].analysis, /查阅技术文档/u);
+  assert.doesNotMatch(result.outcomeDetails[2].analysis, /显著进步|低于0\.60/u);
+});
+
+test("只有问卷自评时按学习任务归纳感受和建议，避免把自评写成达标结论", () => {
+  const outcomes = ["掌握基本语法", "独立设计模块"].map((title, i) => ({
+    title,
+    code: "OBJ-" + (i + 1),
+    threshold: null,
+    attainmentIndex: null,
+    participantCount: 0,
+    studentScores: [],
+  }));
+  const survey = manualSurveySnapshot(
+    {
+      outcomes: outcomes.map(({ code }, i) => ({
+        code,
+        attainment: i === 0 ? 0.9 : 0.72,
+      })),
+    },
+    outcomes,
+  );
+  const input = { ...source, outcomes, survey };
+  const text = buildDeterministicNarrative(
+    input,
+    calculateQualityReportStatistics(input),
+  ).studentEvaluation;
+  assert.match(text, /掌握基本语法.*独立设计模块.*\n总体上/u);
+  assert.doesNotMatch(text, /0\.9|0\.72|课程目标已达成|学生普遍认为/u);
 });

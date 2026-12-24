@@ -2,7 +2,6 @@ import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
 import { Role } from "@prisma/client";
 import { notFound } from "next/navigation";
 import { AttendanceWorkspace } from "@/components/courses/attendance-workspace";
-import { CourseFeatureGuide } from "@/components/courses/course-feature-guide";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import { getTeacherCourseAttendance } from "@/services/attendance/service";
@@ -77,44 +76,6 @@ export default async function AttendancePage({
             {returnOrigin?.label ?? "返回课程"}
           </TeacherBackLink>
         }
-      />
-      <CourseFeatureGuide
-        courseId={id.data}
-        featureKey="attendance"
-        classroomId={classroom?.id}
-        title="出勤台账"
-        autoShow={course.linkedClassrooms.length === 0}
-        steps={[
-          {
-            title: "发起课堂签到积累出勤数据",
-            description:
-              "点击「发起课堂签到」进入签到页，签到结束后本班出勤记录会自动汇总至此。",
-            targetSelector: '[data-guide-target="attendance-checkin"]',
-          },
-          {
-            title: "按教学班筛选出勤范围",
-            description:
-              "切换「查看班级」可只看单个教学班的出勤率与历次签到，避免跨班混淆。",
-            targetSelector: '[data-guide-target="attendance-classroom"]',
-          },
-          {
-            title: "切换汇总与明细并纠正状态",
-            description:
-              "在「学生出勤汇总」与「签到场次与明细」之间切换，可对单条记录手动纠正并保留原记录与原因。",
-            targetSelector: '[data-guide-target="attendance-tabs"]',
-          },
-        ]}
-        prerequisites={[
-          {
-            label:
-              course.linkedClassrooms.length > 0
-                ? `已关联 ${course.linkedClassrooms.length} 个教学班`
-                : "尚未关联教学班",
-            ready: course.linkedClassrooms.length > 0,
-            actionLabel: "去创建教学班",
-            actionHref: `/teacher/courses/${id.data}/classrooms`,
-          },
-        ]}
       />
       <AttendanceWorkspace
         key={`${id.data}:${classroom?.id ?? "all"}`}

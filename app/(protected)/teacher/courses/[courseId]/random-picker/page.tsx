@@ -1,6 +1,5 @@
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
-import { CourseFeatureGuide } from "@/components/courses/course-feature-guide";
 import { RandomStudentPicker } from "@/components/courses/random-student-picker";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { Role } from "@prisma/client";
@@ -76,45 +75,6 @@ export default async function RandomPickerPage({
             {returnOrigin?.label ?? "返回课程"}
           </TeacherBackLink>
         }
-      />
-      <CourseFeatureGuide
-        courseId={parsed.data}
-        featureKey="random-picker"
-        classroomId={classroom?.id}
-        title="随机选人"
-        autoShow={!classroom || students.length === 0}
-        steps={[
-          {
-            title: "设置上课班级、抽取人数与投屏",
-            description:
-              "可切换同课程其他授课班、调整单次抽取人数（1/2/3/5 人），并一键开启提示音或全屏投屏。",
-            targetSelector: '[data-guide-target="picker-controls"]',
-          },
-          {
-            title: "点击按钮或按空格键随机抽取",
-            description:
-              "点击「随机抽取」或直接按键盘 Space 键即可开始滚动点名，同一轮内自动防重复。",
-            targetSelector: '[data-guide-target="picker-draw"]',
-          },
-          {
-            title: "查看本轮点名记录与重置",
-            description:
-              "右侧实时记录本轮已抽中同学，刷新页面自动保留进度；抽完或需重抽时可随时重置本轮。",
-            targetSelector: '[data-guide-target="picker-history"]',
-          },
-        ]}
-        prerequisites={[
-          {
-            label: classroom
-              ? `当前班级：${classroom.name}（${students.length} 名在读学生）`
-              : "尚未创建授课中班级",
-            ready: Boolean(classroom) && students.length > 0,
-            actionLabel: classroom ? "去导入本班名单" : "去创建教学班",
-            actionHref: classroom
-              ? `/teacher/courses/${parsed.data}/students?classroomId=${classroom.id}`
-              : `/teacher/courses/${parsed.data}/classrooms`,
-          },
-        ]}
       />
       {!classroom ? (
         <EmptyState

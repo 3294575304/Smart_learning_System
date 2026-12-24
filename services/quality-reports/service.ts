@@ -86,8 +86,8 @@ import {
 } from "@/services/gradebook/live-table-calculation";
 import {
   CLASSROOM_PARTICIPATION_BONUS_SOURCE_KEY,
-  importedComponentSourceKey,
 } from "@/services/gradebook/constants";
+import { studentGradeItems } from "@/services/gradebook/student-grade-items";
 import {
   storedSyllabusParseOutputSchema,
   type SyllabusParseOutput,
@@ -593,7 +593,7 @@ export async function getTeacherQualityReportPlatformSource(
       );
     }
 
-    const effectiveItemsByCompId = new Map<string, typeof items>();
+    const itemsByCompId = new Map<string, typeof items>();
     const bonusItemByCompId = new Map<string, (typeof items)[number]>();
     for (const item of items) {
       if (item.sourceKey === CLASSROOM_PARTICIPATION_BONUS_SOURCE_KEY) {
@@ -604,18 +604,7 @@ export async function getTeacherQualityReportPlatformSource(
       const compItems = items.filter(
         (item) => item.componentId === comp.id && item.enabled,
       );
-      const importKey = importedComponentSourceKey(comp.id);
-      const imported = compItems.find((item) => item.sourceKey === importKey);
-      const hasImportedEntry = imported?.entries.some(
-        (entry) =>
-          entry.revisions[0] && entry.revisions[0].status !== "NOT_ENTERED",
-      );
-      effectiveItemsByCompId.set(
-        comp.id,
-        imported && hasImportedEntry
-          ? [imported]
-          : compItems.filter((item) => item.sourceKey !== importKey),
-      );
+      itemsByCompId.set(comp.id, compItems);
     }
 
     const latestStateByStudent = new Map(
@@ -650,7 +639,7 @@ export async function getTeacherQualityReportPlatformSource(
             bonusByComponentId[comp.id] = pts;
           }
         }
-        const compItems = effectiveItemsByCompId.get(comp.id) ?? [];
+        const compItems = studentGradeItems(itemsByCompId.get(comp.id) ?? [], comp.id, membership.studentId);
         entriesByComponentId[comp.id] = compItems.map((item) => {
           const rev = item.entries.find(
             (e) => e.studentId === membership.studentId,
@@ -1065,7 +1054,7 @@ export async function queueReport(
   const inputFingerprint = backgroundJobFingerprint({
     source,
     templateVersion: QUALITY_REPORT_TEMPLATE_VERSION,
-    ...(source.history ? { promptVersion: QUALITY_REPORT_PROMPT_VERSION } : {}),
+    promptVersion: QUALITY_REPORT_PROMPT_VERSION,
     ruleVersion: QUALITY_REPORT_RULE_VERSION,
     // 重新生成时给指纹掺一个随机值：表上有 (courseId, inputFingerprint) 唯一约束，
     // 不加盐会直接撞唯一键，最终又回到「复用旧版本」。
@@ -1482,7 +1471,16 @@ async function readTeacherHistory(
   );
   if (!parsed.success)
     throw new QualityReportOperationError("历史报告数据不完整，请更换报告。");
-  const values = previousValues(parsed.data);
+  const surveys = new Map(
+    calculateQualityReportStatistics(parsed.data).outcomes.map((item) => [
+      item.code,
+      item.surveyNormalized,
+    ]),
+  );
+  const values = previousValues(parsed.data).map((item) => {
+    const survey = surveys.get(item.code);
+    return survey == null ? item : { ...item, survey };
+  });
   const narrative = prior.reviewedNarrativeJson ?? prior.narrativeSnapshotJson;
   const measures =
     narrative &&

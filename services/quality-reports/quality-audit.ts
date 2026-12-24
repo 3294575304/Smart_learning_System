@@ -348,21 +348,6 @@ export function auditQualityReportDraft(
     }
   }
 
-  if (
-    source.attendance.sessionCount === 0 ||
-    source.attendance.presentRate === null
-  ) {
-    add(
-      "ATTENDANCE_MISSING",
-      "INFO",
-      "ATTENDANCE",
-      "没有可用的出勤汇总",
-      "课程总结无法使用出勤作为独立学习投入证据。",
-      "如本课程使用平台签到，请先关闭签到场次并完成必要纠正。",
-      ["attendance"],
-    );
-  }
-
   if (aiExecution?.fallbackUsed) {
     add(
       "AI_NARRATIVE_FALLBACK",
@@ -393,10 +378,10 @@ export function auditQualityReportDraft(
     );
   }
   const denseSections = [
-    ["成绩分析", narrative.gradeAnalysis, 220],
+    ["成绩分析", narrative.gradeAnalysis, 380],
     ["课程目标总体分析", narrative.outcomeAnalysis, 320],
     ["学生评价概括", narrative.studentEvaluation, 450],
-    ["课程总结", narrative.courseSummary, source.history ? 1200 : 700],
+    ["课程总结", narrative.courseSummary, source.history ? 1200 : 900],
     [
       "持续改进措施",
       narrative.improvementMeasures,

@@ -21,7 +21,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { CourseFeatureGuide } from "@/components/courses/course-feature-guide";
 import { CourseSetupCompletionToast } from "@/components/courses/course-setup-guide-controls";
 import { requestApi } from "@/components/courses/request-api";
 import {
@@ -549,40 +548,6 @@ export function CourseSyllabusReviewPanel({
           </h2>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
-          {structure && current?.status === "SUCCEEDED" ? (
-            <CourseFeatureGuide
-              autoShow
-              courseId={courseId}
-              featureKey="syllabus"
-              steps={[
-                {
-                  title: "解析结果已就绪，优先核对红色待补充项",
-                  description:
-                    "大纲内容已自动整理为 6 个模块。完整解析字段保持清爽白底，仅带红色「待补充」的必填项需优先核对；低频元数据可按需展开查看。",
-                  targetSelector: '[data-guide-target="syllabus-info"]',
-                },
-                {
-                  title: "右侧独立「目录 / 1～6」轨道随时跳节",
-                  description:
-                    "滚动审核长页面时，可直接点击右侧独立悬浮轨道中的 1～6 节号快速跳转，或点顶部「目录」展开完整中文清单，一眼看出哪一节有红色待办（与下方紫色 AI 助手清晰区分）。",
-                  targetSelector: '[data-guide-target="syllabus-side-nav"]',
-                },
-                {
-                  title: "章节知识点默认收起，按需展开审校",
-                  description:
-                    "第 3 节中各章节知识点默认收起以保持视野清爽，点击章节右上角「展开知识点」或顶部「全部展开知识点」即可逐条核对。",
-                  targetSelector: '[data-guide-target="syllabus-chapters"]',
-                },
-                {
-                  title: "一键「去定位」直达缺项并发布生效",
-                  description:
-                    "底部操作栏会汇总剩余待完善项；点击「去定位 →」自动滚至并聚焦首个缺失输入框，全部就绪后点击「发布课程大纲结构」即可生效。",
-                  targetSelector: '[data-guide-target="syllabus-publish-bar"]',
-                },
-              ]}
-              title="大纲审核引导"
-            />
-          ) : null}
           {state &&
           (state.history.length > 1 || state.published.history.length > 0) ? (
             <button
@@ -815,7 +780,6 @@ export function CourseSyllabusReviewPanel({
                   <aside
                     aria-label="右侧大纲进度轨道"
                     className="flex w-12 flex-col items-center gap-1 rounded-[14px] border border-slate-200/90 bg-white/95 px-1.5 py-2 shadow-[0_10px_28px_-10px_rgba(15,23,42,0.18)] backdrop-blur"
-                    data-guide-target="syllabus-side-nav"
                   >
                     <button
                       aria-controls="syllabus-review-navigation"
@@ -878,7 +842,6 @@ export function CourseSyllabusReviewPanel({
 
           <div
             className={`scroll-mt-20 transition-shadow ${highlightedReviewTarget === "syllabus-info" ? "rounded-[8px] ring-2 ring-amber-400" : ""}`}
-            data-guide-target="syllabus-info"
             id="syllabus-info"
           >
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
@@ -1383,7 +1346,6 @@ export function CourseSyllabusReviewPanel({
 
           <div
             className={`scroll-mt-20 transition-shadow ${highlightedReviewTarget === "syllabus-chapters" ? "rounded-[8px] ring-2 ring-amber-400" : ""}`}
-            data-guide-target="syllabus-chapters"
             id="syllabus-chapters"
           >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
@@ -2355,7 +2317,6 @@ export function CourseSyllabusReviewPanel({
 
           <div
             className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-slate-200/90 bg-white/95 px-5 py-3.5 shadow-[0_10px_28px_-14px_rgba(15,23,42,0.22)] backdrop-blur"
-            data-guide-target="syllabus-publish-bar"
           >
             <div className="min-w-0 flex-1 text-sm">
               {unresolvedReviewSections.length > 0 ? (

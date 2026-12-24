@@ -40,11 +40,14 @@ export default async function TeacherCoursesPage({
   ]);
 
   // 筛选条件从链接读回，保证刷新和分享链接能还原同一份结果
-  const initialFilters = {
+  const filters = {
     keyword: readTextParam(params.keyword),
     status: readAllowedParam(params.status, COURSE_STATUS_VALUES),
     term: readTextParam(params.term, 40),
   };
+
+  const initialFilters =
+    params.status || filters.keyword || filters.term ? filters : undefined;
 
   const defaultTemplateId =
     templates.find((template) => template.code === "python-programming-v1")

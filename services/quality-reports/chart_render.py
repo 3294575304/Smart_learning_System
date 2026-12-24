@@ -255,7 +255,50 @@ def normalize_score(value):
     return number / 100 if abs(number) > 1.5 else number
 
 
-def scatter_chart(code, scores, threshold, output, label_fn=None, previous=None):
+def comparison_charts(comparison, directory):
+    """Pair the same objectives in the same order, on identical axes."""
+    rows = (comparison or {}).get("rows", [])
+    for start in range(0, len(rows), 4):
+        group = rows[start:start + 4]
+        pair = []
+        for key, period, accent in [("previous", "上一轮", "#BD514C"), ("current", "本轮", "#E57C2C")]:
+            term = comparison.get(key + "Term") or ""
+            title = period if not term or term == period else f"{period} · {term}"
+            image, draw, width, _ = chart_canvas(title, width=1080, height=740)
+            left, right, bottom = 100, width - 30, 570
+            for tick in range(6):
+                y = bottom - tick * 90
+                draw.line((left, y, right, y), fill="#D8DEE7", width=2)
+                draw.text((left - 10, y), f"{tick / 5:.2f}", anchor="rm", font=chart_font(30, latin=True), fill="#475569")
+            step = (right - left) / len(group)
+            bar = min(144, step * 0.38)
+            for index, item in enumerate(group):
+                center = left + (index + 0.5) * step
+                bars = [(item[key], "#4472C4")]
+                survey = item.get(key + "Survey")
+                if survey is not None:
+                    bars.append((survey, accent))
+                for i, (value, color) in enumerate(bars):
+                    x = center + (i - (len(bars) - 1) / 2) * (bar + 10)
+                    y = bottom - value * 450
+                    if value > 0:
+                        draw.rectangle((x - bar / 2, y, x + bar / 2, bottom), fill=color)
+                    draw.text((x, y - 9), f"{value:.3f}".rstrip("0").rstrip("."), anchor="ms", font=chart_font(32, latin=True), fill="#243449")
+                draw.text((center, bottom + 22), "目标" + item["label"], anchor="ma", font=chart_font(32), fill="#334155")
+            legend = [("达成度计算值", "#4472C4")]
+            if any(row.get(key + "Survey") is not None for row in group):
+                legend.append(("学生问卷调查值", accent))
+            for i, (name, color) in enumerate(legend):
+                x = width / 2 + (i - (len(legend) - 1) / 2) * 380 - 132
+                draw.rectangle((x, 671, x + 34, 705), fill=color)
+                draw.text((x + 48, 688), name, anchor="lm", font=chart_font(32), fill="#334155")
+            path = os.path.join(directory, f"comparison-{start}-{key}.png")
+            image.save(path)
+            pair.append(path)
+        yield pair
+
+
+def scatter_chart(code, scores, threshold, output, label_fn=None):
     """图N：单个课程目标的学生个体达成度分布。"""
     # Student scores are percentages, including the 0–1.5 point range.
     values = [float(value) / 100 for value in scores]
@@ -263,7 +306,7 @@ def scatter_chart(code, scores, threshold, output, label_fn=None, previous=None)
     image, draw, width, height = chart_canvas(
         f"课程目标{_label_of(code, label_fn)}达成情况分析", height=860
     )
-    left, top, right, bottom = 120, 200 if previous is not None else 155, width - 65, height - 158
+    left, top, right, bottom = 120, 155, width - 65, height - 158
     # The points, grid and threshold share one scale; 0.80 must sit on 0.80.
     def y_for(value):
         return bottom - max(0.0, min(1.0, value)) * (bottom - top)
@@ -285,17 +328,12 @@ def scatter_chart(code, scores, threshold, output, label_fn=None, previous=None)
     average = sum(values) / max(len(values), 1)
     draw.line((left, y_for(average), right, y_for(average)), fill="#527ABD", width=4)
     dashed_line(draw, left, right, y_for(expected))
-    if previous is not None:
-        y = y_for(previous)
-        for x in range(left, right, 32):
-            draw.line((x, y, min(x + 15, right), y), fill="#00845B", width=4)
     radius = 8 if len(values) <= 100 else 5
     for index, value in enumerate(values):
         x, y = x_for(index), y_for(value)
         draw.ellipse((x - radius, y - radius, x + radius, y + radius), fill="#7898CB", outline="#527ABD")
     chart_legend(draw, right - 8, 57, [
         (f"平均达成度（{average:.2f}）", "#527ABD", "line"),
-        *([(f"上一轮平均达成度（{previous:.2f}）", "#00845B", "dash")] if previous is not None else []),
         (f"达成度阈值（{expected:.2f}）", "#E33434", "dash"),
     ])
     passed = sum(value >= expected for value in values)
@@ -597,7 +635,6 @@ def render_spec(spec, output):
             spec.get("threshold") if spec.get("threshold") is not None else 0.6,
             output,
             label_fn=spec.get("label_fn"),
-            previous=spec.get("previous"),
         )
         return kind
     if kind == "grouped_bar":

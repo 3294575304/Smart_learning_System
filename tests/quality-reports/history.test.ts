@@ -135,3 +135,24 @@ test("跳过成绩附件后继续读取综合评价和课程总结，排除末�
   assert.equal(data.action, "增加综合实验。");
   assert.deepEqual(data.means, {});
 });
+
+test("两期对比按目标匹配问卷值，不丢零值、不接受超界自评", () => {
+  const row = { code: "CO1", average: 0.76, survey: 0 };
+  assert.deepEqual(matchHistoryValues([{ code: "OBJ-1" }], [row]), [
+    { ...row, code: "OBJ-1" },
+  ]);
+  const upload = {
+    mode: "UPLOAD",
+    term: "2025",
+    problem: "",
+    action: "",
+    values: [row],
+  };
+  assert.ok(historySelectionSchema.safeParse(upload).success);
+  assert.ok(
+    !historySelectionSchema.safeParse({
+      ...upload,
+      values: [{ ...row, survey: 1.1 }],
+    }).success,
+  );
+});

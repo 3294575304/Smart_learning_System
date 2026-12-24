@@ -2,7 +2,6 @@ import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
 import { Role } from "@prisma/client";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/dashboard/page-header";
-import { CourseFeatureGuide } from "@/components/courses/course-feature-guide";
 import { CourseRosterManager } from "@/components/courses/course-roster-manager";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import { ResourceNotFoundError } from "@/services/auth/policy";
@@ -54,44 +53,6 @@ export default async function CourseStudentsPage({
             {returnOrigin?.label ?? "返回课程"}
           </TeacherBackLink>
         }
-      />
-      <CourseFeatureGuide
-        courseId={id.data}
-        featureKey="students"
-        classroomId={classroom?.id}
-        title="学生名单"
-        autoShow={data.items.length === 0}
-        steps={[
-          {
-            title: "选择教学班并批量导入名单",
-            description:
-              "点击「批量导入名单」上传模板文件，系统将按学号自动建号并绑定对应教学班。",
-            targetSelector: '[data-guide-target="roster-import"]',
-          },
-          {
-            title: "零星补录或手动添加学生",
-            description:
-              "如有补选或插班学生，可点击「添加学生」直接按学号与姓名加入本班名单。",
-            targetSelector: '[data-guide-target="roster-add"]',
-          },
-          {
-            title: "筛选核对认领与在读状态",
-            description:
-              "可按班级、待认领/已移出状态或姓名学号快速检索，维护转入与移出记录。",
-            targetSelector: '[data-guide-target="roster-filters"]',
-          },
-        ]}
-        prerequisites={[
-          {
-            label:
-              data.classrooms.length > 0
-                ? `已创建 ${data.classrooms.length} 个教学班`
-                : "尚未创建教学班",
-            ready: data.classrooms.length > 0,
-            actionLabel: "去创建教学班",
-            actionHref: `/teacher/courses/${id.data}/classrooms`,
-          },
-        ]}
       />
       <CourseRosterManager
         key={`${id.data}:${classroom?.id ?? "all"}`}

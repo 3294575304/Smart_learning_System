@@ -490,7 +490,7 @@ function CourseDeleteAction({
 
 export function TeacherCourseList({
   initialCourses,
-  initialFilters = { keyword: "", status: "", term: "" },
+  initialFilters = { keyword: "", status: "ACTIVE", term: "" },
   createEntry,
   emptyAction,
 }: {
@@ -565,12 +565,12 @@ export function TeacherCourseList({
 
   const isFiltered = hasActiveFilterCondition({
     keyword,
-    values: [effectiveStatus, effectiveTerm],
+    values: [effectiveStatus === "ACTIVE" ? "" : effectiveStatus, effectiveTerm],
   });
 
   useListFilterUrlSync({
     keyword: keyword.trim(),
-    status: effectiveStatus,
+    status: effectiveStatus || "ALL",
     term: effectiveTerm,
   });
 
@@ -578,7 +578,7 @@ export function TeacherCourseList({
     return withTeacherReturnOrigin(href, {
       type: "courses",
       keyword: keyword.trim(),
-      status: effectiveStatus,
+      status: effectiveStatus || "ALL",
       term: effectiveTerm,
     });
   }

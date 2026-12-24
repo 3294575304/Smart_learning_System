@@ -57,6 +57,7 @@ test("课程卡片的详情链接与归档按钮使用独立交互区域", () =>
   const markup = renderCourseList(
     React.createElement(TeacherCourseList, {
       initialCourses: [course],
+      initialFilters: { keyword: "", status: "", term: "" },
     }),
   );
 
@@ -131,6 +132,7 @@ test("归档筛选显示历史班级入口，不提供课程管理操作", () =>
 test("多班级归档课程使用统一四层卡片骨架并收敛为历史班级菜单", () => {
   const markup = renderCourseList(
     React.createElement(TeacherCourseList, {
+      initialFilters: { keyword: "", status: "ARCHIVED", term: "" },
       initialCourses: [
         { ...course, status: CourseStatus.ACTIVE, name: "本学年 Python" },
         {

@@ -276,7 +276,7 @@ test("系统模板的空白单元格不会吞掉下一列的计算公式", async
   assert.equal(rows[0]?.components?.[0]?.scoreText, "96.25");
 });
 
-test("切换分项来源要求 97 名在读学生都有有效分项成绩", () => {
+test("部分导入时预览列出缺少成绩的在读学生", () => {
   const roster = Array.from({ length: 97 }, (_, i) => ({
     studentId: String(i),
     studentNo: String(i).padStart(5, "0"),
@@ -300,4 +300,26 @@ test("切换分项来源要求 97 名在读学生都有有效分项成绩", () =
   ]);
   assert.deepEqual(findMissingComponentStudents(roster, rows), []);
   assert.deepEqual(findMissingComponentStudents(roster, []), []);
+});
+
+test("部分导入只覆盖对应学生，未导入者沿用原成绩，无原成绩时保持未录入", async () => {
+  const { studentGradeItems } =
+    await import("../../services/gradebook/student-grade-items");
+  const { importedComponentSourceKey } =
+    await import("../../services/gradebook/constants");
+  const original = { sourceKey: "platform", entries: [] };
+  const summary = {
+    sourceKey: importedComponentSourceKey("exam"),
+    entries: [
+      { studentId: "a", revisions: [{ status: "SCORED" }] },
+      { studentId: "b", revisions: [{ status: "NOT_ENTERED" }] },
+      { studentId: "c", revisions: [{ status: "ABSENT" }] },
+    ],
+  };
+  const items = [original, summary];
+  assert.deepEqual(studentGradeItems(items, "exam", "a"), [summary]);
+  assert.deepEqual(studentGradeItems(items, "exam", "b"), [original]);
+  assert.deepEqual(studentGradeItems(items, "exam", "c"), [summary]);
+  assert.deepEqual(studentGradeItems(items, "exam", "d"), [original]);
+  assert.deepEqual(studentGradeItems([summary], "exam", "d"), []);
 });

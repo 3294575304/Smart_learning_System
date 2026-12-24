@@ -1,7 +1,6 @@
 import { Role } from "@prisma/client";
 import { notFound } from "next/navigation";
 import { CourseContentCoverage } from "@/components/courses/course-content-coverage";
-import { CourseFeatureGuide } from "@/components/courses/course-feature-guide";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
 import { resolveTeacherReturnOrigin } from "@/lib/teacher-return-origin";
@@ -54,43 +53,6 @@ export default async function CourseCoveragePage({
       <PageHeader
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <CourseFeatureGuide
-              inline
-              courseId={courseId}
-              featureKey="content-coverage"
-              title="内容覆盖检查"
-              autoShow={!coverage?.graphVersion}
-              steps={[
-                {
-                  title: "按四维诊断看板查看知识图谱闭环",
-                  description:
-                    "顶部四张卡片汇总题目覆盖与题量充足度、OBJ 正式确认率、学生评分覆盖及考核方案一致性，点击即可切换下方视图。",
-                  targetSelector: '[data-guide-target="coverage-metrics"]',
-                },
-                {
-                  title: "定位缺口知识点并就地补齐",
-                  description:
-                    "在未绑题或 OBJ 映射列表中，可直接新建题目或就地勾选确认目标，并实时同步至知识图谱。",
-                  targetSelector: '[data-guide-target="coverage-gaps"]',
-                },
-                {
-                  title: "批量关联已有题库或打开目标映射矩阵",
-                  description:
-                    "点击页签右侧「知识点—目标映射」或「批量关联题目」，按章节快速完善课程内容闭环。",
-                  targetSelector: '[data-guide-target="coverage-actions"]',
-                },
-              ]}
-              prerequisites={[
-                {
-                  label: coverage?.graphVersion
-                    ? `已发布正式知识图谱 v${coverage.graphVersion}`
-                    : "尚未发布正式知识图谱",
-                  ready: Boolean(coverage?.graphVersion),
-                  actionLabel: "去发布知识图谱",
-                  actionHref: `/teacher/courses/${courseId}/knowledge-graph`,
-                },
-              ]}
-            />
             <TeacherBackLink
               href={returnOrigin?.href ?? `/teacher/courses/${courseId}`}
             >

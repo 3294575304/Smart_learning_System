@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { EditorDialog } from "@/components/assignments/editor-dialog";
 import { AutoResizeTextarea } from "@/components/ui/auto-resize-textarea";
+import { useReportProgress } from "./use-report-progress";
 import { AiTaskProgressCard } from "@/components/ui/ai-task-progress-card";
 import { FileDropzone } from "@/components/ui/file-dropzone";
 import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
@@ -132,6 +133,10 @@ export function StandaloneQualityReportWorkspace({
 
   const historySelectionRef = useRef<HTMLInputElement>(null);
   const [reports, setReports] = useState<Report[]>([]);
+  const pendingReport = reports.find(
+    (item) => item.id === pendingGenerationId,
+  );
+  const generation = useReportProgress(pendingGenerationId, pendingReport);
   const [loading, setLoading] = useState(true);
   const [expandedReviewId, setExpandedReviewId] = useState<string | null>(null);
 
@@ -894,7 +899,7 @@ export function StandaloneQualityReportWorkspace({
             survey={Boolean(manualSurvey || surveyFile)}
             notice={
               step === 4
-                ? "报告初稿生成完成后将自动打开审核工作区。"
+                ? ""
                 : step === 3
                   ? summary.missing
                     ? "请补齐分项成绩或核实特殊状态后重新试算。"
@@ -2586,10 +2591,7 @@ export function StandaloneQualityReportWorkspace({
 
               {step === 4 &&
                 (() => {
-                  const pendingReport = reports.find(
-                    (r) => r.id === pendingGenerationId,
-                  );
-                  if (pendingReport?.status === "SUCCEEDED") {
+                  if (pendingReport?.status === "SUCCEEDED" && generation.ready) {
                     return (
                       <ReviewEditor
                         key={pendingReport.id}
@@ -2650,10 +2652,7 @@ export function StandaloneQualityReportWorkspace({
                     <section className="workspace-panel space-y-4">
                       <AiTaskProgressCard
                         title={`AI 正在生成《${courseInfo.courseName || "教学质量报告"}》${pendingReport ? ` v${pendingReport.versionNumber}` : ""}`}
-                        progress={Math.max(
-                          8,
-                          pendingReport?.backgroundJob?.progress ?? 8,
-                        )}
+                        progress={generation.value}
                         stages={[
                           "读取形成性评价数据",
                           "计算目标达成度",

@@ -1,5 +1,4 @@
 "use client";
-import { createPortal } from "react-dom";
 import { ArrowLeft, History } from "lucide-react";
 import { SurveyAttainmentFields } from "./survey-attainment-fields";
 import {
@@ -26,8 +25,8 @@ import { ReviewEditor } from "./review-editor";
 import { QualityReportTemplatePicker } from "./quality-report-template-picker";
 import type { TemplateSelection } from "@/services/quality-reports/template-schema";
 import { EditorDialog } from "@/components/assignments/editor-dialog";
-import { CourseFeatureGuide } from "@/components/courses/course-feature-guide";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { useReportProgress } from "./use-report-progress";
 import { AiTaskProgressCard } from "@/components/ui/ai-task-progress-card";
 import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
 import { FileDropzone } from "@/components/ui/file-dropzone";
@@ -140,19 +139,17 @@ interface ReportContentProps {
   focusedReportId?: string;
   autoReviewed?: boolean;
   reviewActions: HTMLDivElement | null;
-  guideSlot: HTMLDivElement | null;
 }
 
 export function QualityReportWorkspace({
   backLink,
   ...props
-}: Omit<ReportContentProps, "reviewActions" | "guideSlot"> & {
+}: Omit<ReportContentProps, "reviewActions"> & {
   backLink: React.ReactNode;
 }) {
   const [reviewActions, setReviewActions] = useState<HTMLDivElement | null>(
     null,
   );
-  const [guideSlot, setGuideSlot] = useState<HTMLDivElement | null>(null);
   return (
     <>
       <PageHeader
@@ -162,7 +159,6 @@ export function QualityReportWorkspace({
           <>
             <div ref={setReviewActions} className="peer empty:hidden" />
             <div className="hidden flex-wrap items-center gap-2 peer-empty:flex">
-              <div ref={setGuideSlot} className="empty:hidden" />
               {backLink}
             </div>
           </>
@@ -170,7 +166,6 @@ export function QualityReportWorkspace({
       />
       <ReportContent
         {...props}
-        guideSlot={guideSlot}
         reviewActions={reviewActions}
       />
     </>
@@ -179,7 +174,6 @@ export function QualityReportWorkspace({
 
 function ReportContent({
   reviewActions,
-  guideSlot,
   courseId,
   classroomId,
   initialGradebookId,
@@ -205,6 +199,10 @@ function ReportContent({
   const [pendingGenerationId, setPendingGenerationId] = useState<string | null>(
     null,
   );
+  const pendingReport = workspace?.reports.find(
+    (item) => item.id === pendingGenerationId,
+  );
+  const generation = useReportProgress(pendingGenerationId, pendingReport);
   const [gradeReviewed, setGradeReviewed] = useState(false);
   const [reviewedPublicationId, setReviewedPublicationId] = useState<
     string | null
@@ -1083,77 +1081,12 @@ function ReportContent({
     </section>
   );
 
-  const readyGradebookCount = overviews.filter(
-    (item) => item.gradebookState !== "NONE",
-  ).length;
-  const activeClassGradebookReady = activeOverview
-    ? activeOverview.gradebookState !== "NONE"
-    : readyGradebookCount > 0;
-
   const editing =
     activeTab === "records" &&
     classReports.find((r) => r.id === reviewingReportId && awaitingReview(r));
 
-  const guideControl = (
-    <CourseFeatureGuide
-      courseId={courseId}
-      featureKey="quality-report"
-      classroomId={activeOverview?.classroomId}
-      title="教学质量报告"
-      autoShow={workspace.reports.length === 0}
-      steps={[
-        {
-          title: "选择目标教学班（按班隔离数据）",
-          description:
-            "先在教学班总览中筛选目标教学班并点击「进入本班」，即可进入该班专属生成区，避免跨班误选。",
-          targetSelector: '[data-guide-target="qr-classroom-bar"]',
-        },
-        {
-          title: "核对本班成绩与目标达成度（草稿即可生成）",
-          description:
-            "无需先向学生发布成绩，核对本班总评与目标达成度无误后勾选确认即可。",
-          targetSelector: '[data-guide-target="qr-source-section"]',
-        },
-        {
-          title: "查看生成进度、核对初稿并下载正式 DOCX",
-          description:
-            "提交生成后可在「生成记录与审核」页签查看进度、逐项核对 AI 分析文字，确认后下载正式 DOCX（审核意见与签字栏留白）。",
-          targetSelector: '[data-guide-target="qr-records-tab"]',
-        },
-      ]}
-      prerequisites={[
-        {
-          label: reportSyllabusVersion
-            ? `已发布正式教学大纲 v${reportSyllabusVersion}`
-            : "尚未发布正式教学大纲（建议先发布以自动带出课程目标）",
-          ready: Boolean(reportSyllabusVersion),
-          actionLabel: "去配置教学大纲",
-          actionHref: `/teacher/courses/${courseId}/syllabus`,
-        },
-        {
-          label: activeOverview
-            ? activeClassGradebookReady
-              ? activeOverview.publishedVersion
-                ? `${activeOverview.classroomName} 已发布正式成绩 v${activeOverview.publishedVersion}`
-                : `${activeOverview.classroomName} 已有形成性评价草稿，核对后可直接生成`
-              : `${activeOverview.classroomName} 尚未建立形成性评价数据`
-            : readyGradebookCount > 0
-              ? `已有 ${readyGradebookCount} / ${overviews.length} 个教学班具备形成性评价数据`
-              : "暂无教学班形成性评价数据",
-          ready: activeClassGradebookReady,
-          actionLabel: activeOverview
-            ? "前往本班形成性评价数据"
-            : "去配置形成性评价数据",
-          actionHref: activeOverview
-            ? `/teacher/courses/${courseId}/gradebook?classroomId=${encodeURIComponent(activeOverview.classroomId)}`
-            : `/teacher/courses/${courseId}/gradebook`,
-        },
-      ]}
-    />
-  );
   return (
     <>
-      {guideSlot && !editing && !archived ? createPortal(guideControl, guideSlot) : null}
       {editing && (
         <ReviewEditor
           key={editing.id}
@@ -1285,21 +1218,12 @@ function ReportContent({
                   }
                 }}
                 summary={boundGradebook?.gradeSummary ?? null}
-                basis={
-                  boundGradebook?.currentPublication
-                    ? `按已发布形成性评价数据统计（v${boundGradebook.currentPublication.versionNumber}）`
-                    : "按形成性评价数据当前核对草稿统计（无需发布即可出报告）"
-                }
                 template={Boolean(templateSelection.templateFileVersionId)}
                 survey={surveyMode !== "NONE"}
                 notice={
                   !boundGradebook || !activeBookHasGrades
                     ? "请先在形成性评价数据导入或录入学生成绩。"
-                    : step === 1
-                      ? "核对本班总评与课程目标达成度后，即可进入下一步。"
-                      : step === 2
-                        ? "已锁定当前核对数据，确认模板与问卷后即可生成报告。"
-                        : "报告生成完成后将自动打开审核，确认正文即可下载正式 Word。"
+                    : ""
                 }
               >
                 {step === 1 && activeOverview && (
@@ -1676,7 +1600,7 @@ function ReportContent({
                               <p className="truncate text-sm font-medium text-slate-900">
                                 {templateSelection.templateFileVersionId
                                   ? (templateMeta?.name ?? "自定义 Word 模板")
-                                  : "系统默认 · 2024 版 Word 模板"}
+                                  : "系统默认模板"}
                               </p>
                               {templateJustUpdated ? (
                                 <span className="inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
@@ -2196,10 +2120,7 @@ function ReportContent({
                 )}
                 {step === 3 &&
                   (() => {
-                    const pendingReport = workspace?.reports.find(
-                      (item) => item.id === pendingGenerationId,
-                    );
-                    if (pendingReport?.status === "SUCCEEDED") {
+                    if (pendingReport?.status === "SUCCEEDED" && generation.ready) {
                       return (
                         <ReviewEditor
                           courseId={courseId}
@@ -2259,10 +2180,7 @@ function ReportContent({
                       <section aria-live="polite" className="space-y-4">
                         <AiTaskProgressCard
                           title={`${activeOverview?.classroomName ?? "教学质量报告"} · 完成后将自动进入全文审核`}
-                          progress={Math.max(
-                            12,
-                            pendingReport?.backgroundJob?.progress ?? 12,
-                          )}
+                          progress={generation.value}
                           stages={[
                             "读取形成性评价数据成绩",
                             "核算目标达成度",

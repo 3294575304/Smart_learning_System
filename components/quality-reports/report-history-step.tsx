@@ -113,6 +113,7 @@ export function ReportHistoryStep({
     [term, setTerm] = useState(""),
     [problem, setProblem] = useState(""),
     [plan, setPlan] = useState(""),
+    [surveyValues, setSurveyValues] = useState<Record<string, string>>({}),
     [means, setMeans] = useState<Record<number, string>>({}),
     [systemValues, setSystemValues] = useState<
       { code: string; average: number }[]
@@ -132,8 +133,21 @@ export function ReportHistoryStep({
   );
   const values = outcomes.flatMap((o, i) =>
     scores[i]?.trim()
-      ? [{ code: o.sourceCode ?? o.code, average: Number(scores[i]) }]
+      ? [
+          {
+            code: o.sourceCode ?? o.code,
+            average: Number(scores[i]),
+            ...(mode === "UPLOAD" && surveyValues[o.code]?.trim()
+              ? { survey: Number(surveyValues[o.code]) }
+              : {}),
+          },
+        ]
       : [],
+  );
+  const invalidSurvey = values.some(
+    ({ survey }) =>
+      survey !== undefined &&
+      (!Number.isFinite(survey) || survey < 0 || survey > 1),
   );
   const ready =
     state === "ready" &&
@@ -150,6 +164,7 @@ export function ReportHistoryStep({
     setFilename("");
     sequence.current++;
     setMeans({});
+    setSurveyValues({});
     setSystemValues([]);
     setState("");
     setTerm("");
@@ -319,7 +334,7 @@ export function ReportHistoryStep({
             {mode === "PLATFORM"
               ? "同一课程分类下，每个班级只显示最新正式版。请确认两轮课程目标和评价口径一致。"
               : "请选择上一轮评价口径一致的报告。"}
-            匹配目标的散点图将增加绿色虚线，未匹配的目标不画历史线。
+            两期均有达成度的课程目标将在“持续改进措施”下方展示对比图。
           </p>
           {mode === "PLATFORM" ? (
             options.length ? (
@@ -415,8 +430,34 @@ export function ReportHistoryStep({
                       <span className="shrink-0 font-medium tabular-nums">
                         {scores[i] ? Number(scores[i]).toFixed(4) : "未匹配"}
                       </span>
+                      {mode === "UPLOAD" && scores[i] && (
+                        <label className="flex items-center gap-2 text-xs">
+                          问卷值（选填）
+                          <input
+                            type="number"
+                            step="any"
+                            min="0"
+                            max="1"
+                            aria-label={o.code + " 上一轮问卷值"}
+                            className="w-24 rounded border px-2 py-1"
+                            placeholder="0～1"
+                            value={surveyValues[o.code] ?? ""}
+                            onChange={(event) =>
+                              setSurveyValues({
+                                ...surveyValues,
+                                [o.code]: event.target.value,
+                              })
+                            }
+                          />
+                        </label>
+                      )}
                     </div>
                   ))}
+                  {invalidSurvey && (
+                    <p role="alert" className="text-red-700">
+                      问卷值应在 0 到 1 之间，请修正或留空。
+                    </p>
+                  )}
                 </div>
                 <p className="text-xs text-slate-500">
                   {identified
@@ -458,7 +499,7 @@ export function ReportHistoryStep({
             ref={selectionRef}
             name="historySelection"
             value={
-              ready
+              ready && !invalidSurvey
                 ? JSON.stringify(
                     mode === "PLATFORM"
                       ? {

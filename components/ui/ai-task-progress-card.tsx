@@ -58,8 +58,8 @@ export function AiTaskProgressCard({
         className="relative h-1 w-full rounded-full bg-slate-200"
       >
         <div
-          className="relative h-full rounded-full bg-gradient-to-r from-[#0369a1] via-sky-500 to-sky-400 transition-[width] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
-          style={{ width: `${Math.max(6, clamped)}%` }}
+          className="relative h-full rounded-full bg-gradient-to-r from-[#0369a1] via-sky-500 to-sky-400 transition-[width] duration-150 ease-linear motion-reduce:transition-none"
+          style={{ width: `${clamped}%` }}
         >
           <span
             aria-hidden="true"

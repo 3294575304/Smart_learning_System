@@ -1,3 +1,4 @@
+import { outcomeDetail, outcomeOverview } from "./outcome-overview";
 import { gradeDistribution } from "./grade-summary";
 import { GradeValueStatus } from "@prisma/client";
 
@@ -16,6 +17,7 @@ export type QualityReportOutcomeStatistics =
     computedAttainmentIndex: number | null;
     aboveHighCount: number;
     aboveHighRate: number | null;
+    belowBasicRate: number | null;
     aboveThresholdCount: number;
     aboveThresholdRate: number | null;
     median: number | null;
@@ -149,6 +151,13 @@ export function calculateQualityReportStatistics(
       weightedAverage,
       weightedMaximum,
       computedAttainmentIndex,
+      belowBasicRate: normalizedScores.length
+        ? round(
+            normalizedScores.filter((value) => value < 0.6).length /
+              normalizedScores.length,
+            4,
+          )
+        : null,
       aboveHighCount,
       aboveHighRate: normalizedScores.length
         ? round(aboveHighCount / normalizedScores.length, 4)
@@ -196,18 +205,52 @@ export function calculateQualityReportStatistics(
   };
 }
 
-function buildStudentEvaluation(source: QualityReportSourceSnapshot) {
+function buildStudentEvaluation(
+  source: QualityReportSourceSnapshot,
+  stats: QualityReportStatistics,
+) {
   const survey = source.survey;
   if (!survey) return "本次未纳入问卷数据。";
   if (survey.isSuppressed) return "问卷反馈较少，暂不作总体评价。";
+  const feedback = stats.outcomes.flatMap((item) => {
+    if (item.surveyNormalized == null) return [];
+    const goal = item.description
+      ?.replace(/(?<=[一-龥])\s+(?=[一-龥])/gu, "")
+      .split(/[。；]/u)[0]
+      ?.trim();
+    return [
+      {
+        label: goal && goal.length <= 48 ? goal : item.title,
+        score: item.surveyNormalized,
+      },
+    ];
+  });
+  const high = Math.max(...feedback.map((item) => item.score));
+  const low = Math.min(...feedback.map((item) => item.score));
+  const subjects = (score: number) =>
+    feedback
+      .filter((item) => item.score === score)
+      .slice(0, 2)
+      .map((item) => "“" + item.label + "”")
+      .join("、");
+  const contrast = high - low >= 0.05;
+  const learning = !feedback.length
+    ? ""
+    : contrast
+      ? `从学生自评看，学生对${subjects(high)}相对更有把握。相比之下，${subjects(low)}的自评较低，后续可围绕这一要求了解学生从理解示例到独立完成任务时遇到的困难。`
+      : feedback.length > 1
+        ? `学生对${feedback
+            .slice(0, 3)
+            .map((item) => "“" + item.label + "”")
+            .join("、")}等学习任务的自我评价较为接近，未表现出明显的强弱差异。`
+        : `本次学生自评主要涉及${subjects(high)}，可结合后续课堂反馈进一步了解学生在哪些环节仍需要帮助。`;
+  const followUp = contrast
+    ? "总体上，学生对不同学习任务的把握程度有所差异。可在课堂示范后增加独立练习，请学生说明解决问题的思路，再根据实际完成情况调整讲解和练习的难度。"
+    : "总体上，现有反馈主要反映学生对自身学习情况的判断。后续可结合具体任务，请学生说明哪些环节能够独立完成、哪些环节仍需示范。";
   if (survey.responseRate === null)
-    return (
-      "学生问卷自评达成度为" +
-      survey.outcomes
-        .map((item) => item.code + "（" + item.title + "）" + item.attainment)
-        .join("、") +
-      "。"
-    );
+    return learning
+      ? learning + "\n" + followUp
+      : "尚无可对应课程目标的学生自评。";
   const positive = survey.dimensions.filter(
     (item) => item.count > 0 && item.title && item.mean >= 4,
   );
@@ -215,6 +258,7 @@ function buildStudentEvaluation(source: QualityReportSourceSnapshot) {
     (item) => item.count > 0 && item.title && item.mean < 3,
   );
   const comments = [
+    learning,
     positive.length
       ? `问卷中，学生对${positive.map((item) => item.title).join("、")}的评价较好。`
       : "",
@@ -229,23 +273,24 @@ function buildStudentEvaluation(source: QualityReportSourceSnapshot) {
       : "",
   ].filter(Boolean);
   const overall = survey.overallMean;
-  if (overall !== null) {
-    comments.push(
-      overall >= 4
-        ? "总体上，参与问卷的学生对本课程评价良好。"
+  const conclusion =
+    overall === null
+      ? learning
+        ? followUp
+        : ""
+      : overall >= 4
+        ? "总体上，参与问卷的学生对本课程评价良好。可结合学生提到的学习内容设置综合练习，让学生在新的任务中检验自己的理解，并说明需要进一步支持的环节。"
         : overall >= 3
           ? "总体上，参与问卷的学生对本课程评价尚可，教学内容与学习支持仍有改进空间。"
-          : "总体上，参与问卷的学生对本课程评价偏低，需要进一步了解学习中的困难，调整教学安排。",
-    );
-  }
-  return comments.join("\n") || "问卷已纳入，但未包含可归纳的评价内容。";
+          : "总体上，参与问卷的学生对本课程评价偏低，需要进一步了解学习中的困难，调整教学安排。";
+  const paragraphs = [comments.join(""), conclusion].filter(Boolean);
+  return paragraphs.join("\n") || "问卷已纳入，但未包含可归纳的评价内容。";
 }
 
 export function buildDeterministicNarrative(
   source: QualityReportSourceSnapshot,
   stats: QualityReportStatistics,
 ) {
-  const percent = (value: number) => `${(value * 100).toFixed(2)}%`;
   const ranked = stats.componentMeans
     .filter((item) => item.mean !== null)
     .sort((left, right) => (left.mean ?? 0) - (right.mean ?? 0));
@@ -258,38 +303,55 @@ export function buildDeterministicNarrative(
   const below = evaluated.filter(
     (item) => (item.attainmentIndex ?? 0) < (item.threshold ?? 0),
   );
-  const missing = stats.outcomes.filter(
-    (item) => item.attainmentIndex === null || item.threshold === null,
-  );
   const label = (item: { code: string }) =>
     `课程目标${source.outcomes.findIndex((outcome) => outcome.code === item.code) + 1}`;
-  const outcomeAnalysis = !evaluated.length
-    ? "课程目标达成情况待补充。"
-    : `本课程包含${stats.outcomes.length}个课程目标，达成结果如课程目标达成情况图所示，${evaluated.map(label).join("、")}的达成度分别为${evaluated.map((item) => item.attainmentIndex?.toFixed(2) ?? "—").join("、")}。${
-        below.length
-          ? `${below.map(label).join("、")}低于各自期望值，相关目标要求仍需加强。`
-          : "已计算的课程目标均达到各自期望值，说明班级整体基本达到相应目标要求。"
-      }${missing.length ? `${missing.map(label).join("、")}的达成情况待补充。` : ""}`;
+  const outcomeAnalysis = outcomeOverview(stats.outcomes);
+  const peakCount = Math.max(
+    0,
+    ...stats.distribution.map((bucket) => bucket.count),
+  );
+  const peaks = stats.distribution.filter(
+    (bucket) => bucket.count === peakCount,
+  );
+  const peakLabel = peaks
+    .map((bucket) =>
+      bucket.label === "<60" ? "60分以下" : bucket.label + "分",
+    )
+    .join("、");
+  const distribution =
+    peakCount && peaks.length < stats.distribution.length
+      ? `${peakLabel}${peaks.length > 1 ? "各有" : "有"}${peakCount}人，${peaks.length > 1 ? "各" : ""}占${((peaks[0]?.ratio ?? 0) * 100).toFixed(2)}%。`
+      : "";
+  const borderline =
+    stats.distribution.find((bucket) => bucket.label === "60-69")?.count ?? 0;
+  const failed =
+    stats.distribution.find((bucket) => bucket.label === "<60")?.count ?? 0;
+  const support = [
+    failed ? `${failed}名未及格学生` : "",
+    borderline ? `${borderline}名处于60至69分段的学生` : "",
+  ]
+    .filter(Boolean)
+    .join("和");
   const gradeAnalysis =
     stats.mean === null
       ? "成绩分析待补充。"
-      : `${buildGradeDistributionSummary(stats)}${
-          hasDifference
-            ? `分项考核中，学生在“${strongest.name}”环节的成绩相对较好，“${weakest.name}”环节相对薄弱，后续应加强相关内容的讲解与练习。`
-            : "后续教学可结合各分数段学生的作答情况安排讲评与练习，帮助学生巩固所学内容。"
-        }`;
+      : [
+          buildGradeDistributionSummary(stats),
+          distribution,
+          hasDifference &&
+          Math.abs(Number(strongest.mean) - Number(weakest.mean)) >= 1
+            ? `“${strongest.name}”平均为${strongest.mean?.toFixed(2)}分，“${weakest.name}”平均为${weakest.mean?.toFixed(2)}分。可选取两项考核中要求相近的任务，对照学生的作答步骤，检查差异主要出现在哪个环节。`
+            : "",
+          support
+            ? `针对${support}，可先用短题检查基础概念，再结合错题进行分步讲解，并用同类题复测。`
+            : "",
+          "后续可将基础练习改编为综合任务，让学生独立选择方法、说明依据并检验结果，根据完成过程判断能否将所学知识迁移到新情境。",
+        ].join("");
   const outcomeDetails = stats.outcomes.map((item) => ({
     code: item.code,
-    analysis:
-      item.attainmentIndex === null || item.threshold === null
-        ? `${label(item)}的达成情况待补充。`
-        : `${label(item)}的达成度为${item.attainmentIndex.toFixed(2)}，${item.attainmentIndex >= item.threshold ? "达到" : "未达到"}期望值${item.threshold.toFixed(2)}。${item.aboveHighRate === null ? "" : `个体达成度达到0.80的占${percent(item.aboveHighRate)}，`}${item.aboveThresholdRate === null ? "" : `达到期望值${item.threshold.toFixed(2)}的占${percent(item.aboveThresholdRate)}。`}${
-            item.attainmentIndex >= item.threshold
-              ? `班级整体达到该目标的学习要求，后续可围绕“${item.title}”安排巩固与拓展练习。`
-              : `后续应围绕“${item.title}”安排重点讲解和分步练习，帮助学生逐步达到课程要求。`
-          }`,
+    analysis: outcomeDetail(item, label(item)),
   }));
-  const studentEvaluation = buildStudentEvaluation(source);
+  const studentEvaluation = buildStudentEvaluation(source, stats);
   const assessments = source.syllabus?.assessments;
   const standalone = source.sourceReference.standalone === true;
   const assessmentMatches =
@@ -327,10 +389,17 @@ export function buildDeterministicNarrative(
       : source.survey?.responseRate === null
         ? "已录入问卷达成度，尚缺可用于对照的客观达成度。"
         : "尚无可对应课程目标的学生评价，需补充后比较学习表现与学生感受。";
+  const practiceGoal = evaluated.find((item) =>
+    /综合运用|实际问题|模块开发|工程实践/u.test(item.description ?? ""),
+  );
+  const practiceSummary = practiceGoal
+    ? `围绕${label(practiceGoal)}，可将基础知识的考查延伸到实际问题，重点观察学生能否独立分析任务、选择方法并检验结果。`
+    : "";
   const summary = [
     `教学内容与授课方式：${source.syllabus?.teachingContent?.length ? `${standalone ? "教师提供的教学内容包括" : "正式大纲涵盖"}${source.syllabus.teachingContent.slice(0, 3).join("、")}等内容。` : standalone ? "教学内容待教师补充，并核对其对课程目标的覆盖。" : "需结合正式大纲核对教学内容对课程目标的覆盖。"}${evaluated.length ? "目标评价可用于判断整体学习要求的落实情况；" : "当前目标达成资料尚不完整；"}实际授课方式及其支撑效果仍需教师结合教学实施情况核实。`,
     `考核与评分标准：${standalone ? "考核项目及权重由教师在本次报告中确认。" : assessments?.length ? (assessmentMatches ? "当前考核项目及权重与正式大纲一致。" : "当前考核项目或权重与正式大纲存在差异，需核对后说明。") : "尚缺正式大纲考核信息，不能确认考核一致性。"}${mapped ? "已配置考核项目与课程目标的对应关系。" : "考核与课程目标的对应关系需进一步核实。"}评分标准是否明确、合理，需教师结合实际评分细则与执行情况确认。`,
-    `课程目标达成：${outcomeAnalysis}${hasDifference ? `“${weakest.name}”环节表现相对薄弱，宜结合目标要求检查相关学习困难。` : "后续应结合目标对应的作答情况开展巩固与反馈。"}`,
+    `课程目标达成：${evaluated.length ? `已评价${evaluated.length}项目标，其中${evaluated.length - below.length}项达到期望值。` : "课程目标达成情况待补充。"}${hasDifference ? `“${weakest.name}”环节表现相对薄弱，宜结合目标要求检查相关学习困难。` : "后续应结合目标对应的作答情况开展巩固与反馈。"}`,
+    ...(practiceSummary ? [practiceSummary] : []),
     `达成情况与学生评价比较：${comparison}`,
   ];
   const measures =

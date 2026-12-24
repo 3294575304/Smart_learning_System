@@ -4,7 +4,6 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { CourseCheckInWorkspace } from "@/components/courses/course-check-in-workspace";
-import { CourseFeatureGuide } from "@/components/courses/course-feature-guide";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
 import { PageHeader } from "@/components/dashboard/page-header";
@@ -59,49 +58,6 @@ export default async function CourseCheckInPage({
             {returnOrigin?.label ?? "返回课程"}
           </TeacherBackLink>
         }
-      />
-      <CourseFeatureGuide
-        courseId={parsed.data}
-        featureKey="check-in"
-        classroomId={classroom?.id}
-        title="课堂签到"
-        autoShow={!classroom}
-        steps={[
-          {
-            title: "选择签到验证方式",
-            description:
-              "支持一键直接签到、位置距离核验、数字/字母签到码与九点阵图形四种方式。",
-            targetSelector: '[data-guide-target="checkin-methods"]',
-          },
-          {
-            title: "填写场次名称并发布签到",
-            description:
-              "设置上课时间后点击「发布签到」，系统将在上课前 10 分钟开放、20 分钟后截止。",
-            targetSelector: '[data-guide-target="checkin-publish"]',
-          },
-          {
-            title: "实时查看本次签到与收尾",
-            description:
-              "进行中每 15 秒自动刷新签到名单，结束后记录会自动沉淀到本班出勤台账。",
-            targetSelector: '[data-guide-target="checkin-session"]',
-          },
-        ]}
-        prerequisites={[
-          {
-            label: classroom
-              ? `当前已选教学班：${classroom.name}`
-              : "尚未创建授课中的教学班",
-            ready: Boolean(classroom),
-            actionLabel: "去创建教学班",
-            actionHref: `/teacher/courses/${parsed.data}/classrooms`,
-          },
-          {
-            label: "导入本班学生名单后可准确统计实到与缺勤",
-            ready: Boolean(classroom),
-            actionLabel: "去核对学生名单",
-            actionHref: `/teacher/courses/${parsed.data}/students${classroom ? `?classroomId=${classroom.id}` : ""}`,
-          },
-        ]}
       />
       {classroom ? (
         <CourseCheckInWorkspace

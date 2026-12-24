@@ -140,7 +140,7 @@ export function ReportFlow({
   course: boolean;
   step: number;
   summary: GradeSummary | null;
-  basis: string;
+  basis?: string;
   template: boolean;
   survey: boolean;
   notice: string;
@@ -175,12 +175,12 @@ export function ReportFlow({
         <aside className="order-1 min-w-0 space-y-4 rounded-xl border border-slate-200 bg-white p-4 @min-[980px]:sticky @min-[980px]:top-16 @min-[980px]:order-2 @min-[980px]:max-h-[calc(100dvh-5rem)] @min-[980px]:overflow-y-auto">
           <div>
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-semibold">实时核对</h2>
+              <h2 className="text-base font-semibold">数据核对</h2>
               <span className="rounded bg-emerald-50 px-2 py-1 text-xs text-emerald-700">
                 ● 自动更新
               </span>
             </div>
-            <p className="mt-1 text-xs text-slate-500">{basis}</p>
+            {basis && <p className="mt-1 text-xs text-slate-500">{basis}</p>}
           </div>
           {summary && (
             <div className="grid gap-4 @min-[560px]:grid-cols-2 @min-[980px]:grid-cols-1">

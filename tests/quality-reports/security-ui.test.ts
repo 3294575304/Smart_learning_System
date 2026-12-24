@@ -41,7 +41,14 @@ test("两个入口分别说明成绩来源和导入影响，共用报告审核�
       (name) => readFile("components/quality-reports/" + name + ".tsx", "utf8"),
     ),
   );
-  assert.match(course, /按已发布形成性评价数据统计|按形成性评价数据当前核对草稿统计/u);
+  const flow = await readFile(
+    "components/quality-reports/report-flow.tsx",
+    "utf8",
+  );
+  assert.match(flow, /数据核对/u);
+  assert.doesNotMatch(course, /无需发布即可出报告|确认正文即可下载正式 Word/u);
+  assert.doesNotMatch(editor, /四项内容核对/u);
+  assert.match(course, /boundGradebook\?\.gradeSummary/u);
   assert.match(course, /关联问卷|学生评价|问卷/u);
   assert.ok(standalone.includes("上传成绩文件"));
   assert.match(standalone, /上传数据仅用于本次报告，不影响平台既有成绩/u);

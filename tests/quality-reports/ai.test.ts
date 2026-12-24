@@ -12,6 +12,7 @@ import {
   calculateQualityReportStatistics,
 } from "@/services/quality-reports/calculation";
 import { executeQualityReportNarrative } from "@/services/quality-reports/ai-execution";
+import { buildQualityReportPrompt } from "@/services/quality-reports/prompt";
 import type { QualityReportSourceSnapshot } from "@/services/quality-reports/schemas";
 import type { QualityReportAIInput } from "@/services/quality-reports/schemas";
 
@@ -60,6 +61,17 @@ function provider(responder: (input: unknown) => unknown): AIProvider {
     writeQualityReportNarrative: async (input) => responder(input),
   };
 }
+
+test("课程总结在初稿和重试时均展开学习成果和教学实施，限制无依据归因", () => {
+  for (const error of [undefined, "请补充教学内容"]) {
+    const prompt = buildQualityReportPrompt(error);
+    assert.match(prompt, /段数、顺序和篇幅随材料调整/);
+    assert.doesNotMatch(prompt, /最多900字|用约160至220字|第三段说明/);
+    assert.match(prompt, /回顾学习成果/);
+    assert.match(prompt, /回顾教学实施/);
+    assert.match(prompt, /不从低分推断学习态度/);
+  }
+});
 
 test("报告 AI 只接收去标识化聚合并接受严格结构文字", async () => {
   let serializedInput = "";
@@ -290,11 +302,13 @@ test(
       assert.match(messages, /weightedAverage/u);
       assert.match(messages, /不得编造历年对比/u);
       assert.match(messages, /displayName/u);
-      assert.match(messages, /40-220字/u);
+      assert.match(messages, /最多380字/u);
       assert.match(messages, /学生普遍认为课程的基本概念/u);
       assert.match(messages, /范文仅用于文风参照/u);
       assert.match(messages, /主题标签和提及次数不能证明褒贬/u);
-      assert.match(messages, /数据—图号—目标编号—判断/u);
+      assert.match(messages, /相对弱项与未达标/u);
+      assert.match(messages, /知识类.*能力类.*素养类/u);
+      assert.match(messages, /belowBasicRate/u);
       assert.match(messages, /aboveHighRate/u);
     } finally {
       globalThis.fetch = originalFetch;
@@ -460,7 +474,7 @@ test("AI 成绩分析超出版面预算时重试后降级，不截断教师或�
       attempts += 1;
       return {
         ...(raw as QualityReportAIInput).deterministicBaseline,
-        gradeAnalysis: "成绩证据".repeat(56),
+        gradeAnalysis: "成绩证据".repeat(96),
       };
     }),
     source,

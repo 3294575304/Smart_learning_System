@@ -57,7 +57,7 @@ export function StudentAnswerWorkspace({
 
   return (
     <div className="min-w-0 space-y-4">
-      <header className="border-slate-900/[0.08] bg-card flex min-w-0 flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl border px-4 py-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.035),0_10px_26px_-16px_rgba(15,23,42,0.12)] sm:px-5">
+      <header className="bg-card flex min-w-0 flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl border border-slate-900/[0.08] px-4 py-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.035),0_10px_26px_-16px_rgba(15,23,42,0.12)] sm:px-5">
         {header.leading}
         <div className="min-w-0 flex-1 basis-40">
           <h1 className="text-ink text-lg leading-7 font-semibold [overflow-wrap:anywhere]">
@@ -141,6 +141,7 @@ export function StudentAnswerWorkspace({
 }
 
 export function StudentAnswerFooter({
+  actionsFirst = false,
   current,
   total,
   disabled,
@@ -149,6 +150,7 @@ export function StudentAnswerFooter({
   note,
 }: {
   current: number;
+  actionsFirst?: boolean;
   total: number;
   disabled?: boolean;
   onSelect: (index: number) => void;
@@ -156,11 +158,29 @@ export function StudentAnswerFooter({
   note?: string;
 }) {
   if (total < 2 && !actions && !note) return null;
+  const actionGroup = actions && (
+    <div
+      className={
+        actionsFirst
+          ? "flex min-w-0 flex-wrap gap-2"
+          : "ml-auto flex min-w-0 flex-wrap justify-end gap-2"
+      }
+    >
+      {actions}
+    </div>
+  );
   return (
-    <footer className="border-slate-900/[0.08] bg-card rounded-2xl border px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.035),0_10px_26px_-16px_rgba(15,23,42,0.12)]">
+    <footer className="bg-card rounded-2xl border border-slate-900/[0.08] px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.035),0_10px_26px_-16px_rgba(15,23,42,0.12)]">
       <div className="flex flex-wrap items-center justify-between gap-2">
+        {actionsFirst && actionGroup}
         {total > 1 && (
-          <div className="flex flex-wrap gap-2">
+          <div
+            className={
+              actionsFirst
+                ? "ml-auto flex flex-wrap gap-2"
+                : "flex flex-wrap gap-2"
+            }
+          >
             <button
               className={answerSecondaryButton}
               disabled={disabled || current <= 0}
@@ -181,11 +201,7 @@ export function StudentAnswerFooter({
             </button>
           </div>
         )}
-        {actions && (
-          <div className="ml-auto flex min-w-0 flex-wrap justify-end gap-2">
-            {actions}
-          </div>
-        )}
+        {!actionsFirst && actionGroup}
       </div>
       {note && (
         <p className="text-ink-soft mt-2 text-xs sm:text-right">{note}</p>

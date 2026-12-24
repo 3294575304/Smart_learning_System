@@ -1169,6 +1169,7 @@ export function AnswerSheet({
       >
         {questionContent}
         <StudentAnswerFooter
+          actionsFirst={!exam}
           current={activeQuestionIndex}
           total={totalQuestions}
           disabled={answerCard.disabled}

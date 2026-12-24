@@ -1,7 +1,6 @@
 import { Role } from "@prisma/client";
 import { notFound } from "next/navigation";
 
-import { CourseFeatureGuide } from "@/components/courses/course-feature-guide";
 import {
   CourseProfilesListWorkspace,
   ProfileDirectory,
@@ -114,44 +113,6 @@ export default async function TeacherCourseProfilesPage({
           }
           description="按班级查看在读学生；知识掌握度是本课程的学习画像，证据不足时明确提示。"
           title={`${result.course.name} · 班级画像概览`}
-        />
-        <CourseFeatureGuide
-          courseId={path.data.courseId}
-          featureKey="profiles"
-          classroomId={classroomIdQuery}
-          title="课程画像"
-          autoShow={result.items.length === 0}
-          steps={[
-            {
-              title: "按教学班切换画像范围",
-              description:
-                "选择具体教学班查看本班在读学生的知识掌握度分布与风险预警。",
-              targetSelector: '[data-guide-target="profiles-classroom"]',
-            },
-            {
-              title: "按证据状态筛选关注对象",
-              description:
-                "可单独筛出「证据不足」或「可形成结论」的学生，未评估不会误判为零分。",
-              targetSelector: '[data-guide-target="profiles-evidence"]',
-            },
-            {
-              title: "检索学生并查看详情证据",
-              description:
-                "通过姓名或学号定位学生，点进个人画像即可查看各知识点掌握证据与更新时间。",
-              targetSelector: '[data-guide-target="profiles-filterbar"]',
-            },
-          ]}
-          prerequisites={[
-            {
-              label:
-                result.classrooms.length > 0
-                  ? `已关联 ${result.classrooms.length} 个教学班`
-                  : "尚未创建教学班",
-              ready: result.classrooms.length > 0,
-              actionLabel: "去创建教学班",
-              actionHref: `/teacher/courses/${path.data.courseId}/classrooms`,
-            },
-          ]}
         />
         {"pagination" in result ? (
           <>

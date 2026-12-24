@@ -18,7 +18,6 @@ import { AnimatedNumber } from "@/components/ui/animated-number";
 import { withTeacherReturnOrigin } from "@/lib/teacher-return-origin";
 import type { TeacherDashboardData } from "@/services/dashboard/teacher-dashboard";
 
-import { CourseStartGuide } from "./course-start-guide";
 import { TeacherWorkbenchBrief } from "./teacher-workbench-brief";
 import styles from "./teacher-workspace.module.css";
 import { TEACHER_WORKSPACE_DIRTY } from "./teacher-workspace-refresh";
@@ -269,17 +268,25 @@ export function TeacherWorkspaceCards({
     !workspace.metrics.publishedAssignmentCount &&
     !workspace.todo.length;
 
+  const emptyAssignmentCards = ["近期作业动态", "作业完成与正确率"].map(
+    (title) => (
+      <section
+        key={title}
+        aria-label={title}
+        className={`${styles.card} flex min-w-0 flex-col rounded-xl border bg-white p-4`}
+      >
+        <h2 className={`${styles.heading} font-semibold`}>{title}</h2>
+        <p className="flex flex-1 items-center justify-center py-6 text-sm text-slate-500">
+          当前暂无
+        </p>
+      </section>
+    ),
+  );
+
   return (
     <div className="space-y-3.5">
       {isEmptyCourse ? (
-        <CourseStartGuide
-          courseId={workspace.course.id}
-          courseName={workspace.course.name}
-          classroomCount={workspace.metrics.classroomCount}
-          studentCount={workspace.metrics.studentCount}
-          syllabusReady={workspace.evaluationReadiness.syllabus.ready}
-          fullWidth
-        />
+        <div className="grid gap-3.5 md:grid-cols-2">{emptyAssignmentCards}</div>
       ) : (
         <TeacherWorkbenchBrief
           teacherName={teacherName}
@@ -531,13 +538,9 @@ export function TeacherWorkspaceCards({
 
           {!workspace.metrics.publishedAssignmentCount &&
           !recentAssignments.length ? (
-            <CourseStartGuide
-              courseId={workspace.course.id}
-              courseName={workspace.course.name}
-              classroomCount={workspace.metrics.classroomCount}
-              studentCount={workspace.metrics.studentCount}
-              syllabusReady={workspace.evaluationReadiness.syllabus.ready}
-            />
+            <div className="grid gap-3.5 md:col-span-2 md:grid-cols-2">
+              {emptyAssignmentCards}
+            </div>
           ) : (
             <>
               <section

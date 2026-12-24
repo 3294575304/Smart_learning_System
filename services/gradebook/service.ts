@@ -25,6 +25,7 @@ import {
   importedComponentSourceKey,
   externalComponentSourceKey,
 } from "@/services/gradebook/constants";
+import { studentGradeItems } from "@/services/gradebook/student-grade-items";
 import {
   computeLiveGradebookOutcomes,
   type LiveComponentScoreSnapshot,
@@ -1427,15 +1428,7 @@ export async function calculateStudentGradeInTransaction(
           item.componentId === component.id &&
           item.sourceKey === CLASSROOM_PARTICIPATION_BONUS_SOURCE_KEY,
       )?.entries[0]?.revisions[0];
-      const importKey = importedComponentSourceKey(component.id);
-      const imported = items.find((item) => item.sourceKey === importKey);
-      const importRevision = imported?.entries[0]?.revisions[0];
-      const evidenceItems =
-        imported &&
-        importRevision &&
-        importRevision.status !== GradeValueStatus.NOT_ENTERED
-          ? [imported]
-          : items.filter((item) => item.sourceKey !== importKey);
+      const evidenceItems = studentGradeItems(items, component.id, studentId);
       return {
         componentId: component.id,
         code: component.code,

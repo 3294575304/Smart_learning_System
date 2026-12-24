@@ -52,7 +52,7 @@ export function resolveExamSessionStatus(
   now = new Date(),
 ): { label: string; tone: StatusTone } {
   if (exam.cancelledAt) return { label: "已取消", tone: "danger" };
-  if (exam.endsAt <= now) return { label: "已结束", tone: "neutral" };
+  if (exam.endsAt <= now) return { label: "已结束", tone: "ended" };
   if (exam.startsAt > now) return { label: "未开考", tone: "info" };
   return { label: "考试中", tone: "success" };
 }

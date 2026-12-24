@@ -1,3 +1,4 @@
+import { previousValues } from "./history";
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
@@ -76,6 +77,32 @@ export async function buildQualityReportDocx(
   narrative: QualityReportNarrative,
   options: { reviewed: boolean } = { reviewed: false },
 ): Promise<Buffer> {
+  // Match the frozen averages used by the improvement narrative, including zeroes.
+  const history = source.history;
+  const comparison = history && {
+    previousTerm: history.term,
+    currentTerm: source.course.term,
+    rows: previousValues(source).flatMap(({ code, average }) => {
+      const prior = history.values.find((item) => item.code === code);
+      if (!prior) return [];
+      const index = source.outcomes.findIndex((item) => item.code === code);
+      return [
+        {
+          label: source.reportTemplate
+            ? objectiveCodeText(code, index)
+            : String(index + 1),
+          previousSurvey: prior.survey,
+          currentSurvey:
+            source.survey && !source.survey.isSuppressed
+              ? statistics.outcomes.find((item) => item.code === code)
+                  ?.surveyNormalized
+              : null,
+          previous: prior.average,
+          current: average,
+        },
+      ];
+    }),
+  };
   if (source.reportTemplate) {
     const { readFrozenReportTemplate } = await import("./template-service");
     const template = await readFrozenReportTemplate(
@@ -215,6 +242,7 @@ export async function buildQualityReportDocx(
       };
     });
     return runTemplateTool(template, {
+      comparison,
       fields,
       mappings: source.reportTemplate.mappings,
       tables: {
@@ -252,8 +280,6 @@ export async function buildQualityReportDocx(
             outcome.computedAttainmentIndex ?? outcome.attainmentIndex,
           survey: outcome.surveyNormalized,
           scores: outcome.studentScores ?? [],
-          previous: source.history?.values.find((v) => v.code === outcome.code)
-            ?.average,
           threshold: outcome.threshold,
         })),
         figures: Object.entries(figureTypes).map(([index, type]) => ({
@@ -291,6 +317,7 @@ export async function buildQualityReportDocx(
       payloadPath,
       JSON.stringify({
         source,
+        comparison,
         statistics,
         narrative: normalizeQualityReportNarrative(narrative, source.outcomes),
         reviewed: options.reviewed,

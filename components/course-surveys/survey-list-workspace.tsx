@@ -5,7 +5,6 @@ import { ClipboardCheck, Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import type { ReactNode } from "react";
 
 import { EditorDialog } from "@/components/assignments/editor-dialog";
 import { requestCourseSurveyApi } from "@/components/course-surveys/request";
@@ -74,14 +73,12 @@ export function SurveyListWorkspace({
   classrooms,
   initialSurveys,
   initialClassroomId,
-  guide,
 }: {
   courseId: string;
   courseName?: string;
   classrooms: Array<{ id: string; name: string }>;
   initialSurveys: SurveyItem[];
   initialClassroomId?: string;
-  guide: ReactNode;
 }) {
   const router = useRouter();
   const defaults = useMemo(() => {
@@ -187,7 +184,6 @@ export function SurveyListWorkspace({
             </select>
           </label>
         ) : null}
-        <div className="ml-auto">{guide}</div>
       </div>
       <div className="tt-fbar-card">
         <div className="flex flex-wrap items-center justify-between gap-3">

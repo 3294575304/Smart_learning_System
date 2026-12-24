@@ -26,6 +26,7 @@ import {
   GRADE_TEMPLATE_MAX_BYTES,
   GRADE_TEMPLATE_VERSION,
   externalComponentSourceKey,
+  importedComponentSourceKey,
 } from "@/services/gradebook/constants";
 import { GradebookOperationError } from "@/services/gradebook/errors";
 import {
@@ -1232,37 +1233,17 @@ export async function executeTeacherGradeImport(
           rows.some(({ row }) => Array.isArray(row.rawRow))
         ) {
           throw new GradebookOperationError(
-            "请重新上传旧版预览，核对整班名单后确认。",
+            "请重新上传旧版预览，核对学生名单后确认。",
             409,
             "GRADE_IMPORT_PREVIEW_OUTDATED",
           );
         }
-        const activeRoster = await transaction.classMembership.findMany({
+        const activeCount = await transaction.classMembership.count({
           where: {
             classroomId: batch.classroomId,
             status: MembershipStatus.ACTIVE,
           },
-          select: { studentId: true },
         });
-        if (
-          findMissingComponentStudents(
-            activeRoster.map(({ studentId }) => ({
-              studentId,
-              studentNo: "",
-              studentName: "",
-            })),
-            rows.map(({ row, components }) => ({
-              matchedStudentId: row.matchedStudentId,
-              components,
-            })),
-          ).length > 0
-        ) {
-          throw new GradebookOperationError(
-            "分项成绩未覆盖全班在读名单，请重新上传并核对预览。",
-            409,
-            "GRADE_IMPORT_ROSTER_INCOMPLETE",
-          );
-        }
         const { schemeId } =
           await transaction.courseGradebook.findUniqueOrThrow({
             where: { id: batch.gradebookId },
@@ -1289,16 +1270,36 @@ export async function executeTeacherGradeImport(
         }
         const itemIds = new Map<string, string>();
         for (const component of componentTargets) {
-          const sourceKey = externalComponentSourceKey(component.id);
-          await transaction.gradeItem.updateMany({
-            where: {
-              gradebookId: batch.gradebookId,
-              componentId: component.id,
-              enabled: true,
-              sourceKey: { not: sourceKey },
-            },
-            data: { enabled: false },
-          });
+          const partial =
+            rows.filter(({ components }) =>
+              components.some((entry) => entry.componentId === component.id),
+            ).length < activeCount;
+          const sourceKey = partial
+            ? importedComponentSourceKey(component.id)
+            : externalComponentSourceKey(component.id);
+          if (partial) {
+            // Retain the underlying items. A previously disabled summary belongs
+            // to an older source selection and must never supply omitted scores.
+            await transaction.gradeItem.updateMany({
+              where: {
+                gradebookId: batch.gradebookId,
+                componentId: component.id,
+                sourceKey,
+                enabled: false,
+              },
+              data: { sourceKey: "retired-import:" + randomUUID() },
+            });
+          } else {
+            await transaction.gradeItem.updateMany({
+              where: {
+                gradebookId: batch.gradebookId,
+                componentId: component.id,
+                enabled: true,
+                sourceKey: { not: sourceKey },
+              },
+              data: { enabled: false },
+            });
+          }
           const item = await transaction.gradeItem.upsert({
             where: {
               gradebookId_sourceKey: {

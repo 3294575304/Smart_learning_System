@@ -324,8 +324,8 @@ test("四个建设工作区均已修复关键轮询、脏状态、刷新、统�
   assert.match(syllabusReview, /联动总占比/u);
   assert.match(syllabusReview, /去定位/u);
   assert.match(syllabusReview, /id="syllabus-review-navigation"/u);
-  assert.match(syllabusReview, /CourseFeatureGuide/u);
-  assert.match(syllabusReview, /data-guide-target="syllabus-side-nav"/u);
+  assert.doesNotMatch(syllabusReview, /CourseFeatureGuide/u);
+  assert.doesNotMatch(syllabusReview, /data-guide-target="syllabus-side-nav"/u);
   assert.doesNotMatch(
     syllabusReview,
     /sticky top-\[calc\(var\(--dashboard-header-height/u,

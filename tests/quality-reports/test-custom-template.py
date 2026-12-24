@@ -138,6 +138,8 @@ with tempfile.TemporaryDirectory(dir=root) as temp:
         media = [name for name in result.namelist() if "qr-figure" in name]
         assert len(media) == 4, media
         document = result.read("word/document.xml")
+        for section in (b"distribution", b"summary", b"outcome:OBJ-1.1", b"outcome:OBJ-2.1"):
+            assert b"report:" + section in document
         assert b"qr-figure" not in document  # 图片走关系引用，不内联进 XML
         # 旧图仍留在包里但已不被任何 blip 引用，正文不会显示上一届的图。
         rels = result.read("word/_rels/document.xml.rels").decode()
@@ -184,3 +186,27 @@ with tempfile.TemporaryDirectory(dir=root) as temp:
         ["分段", *labels], ["人数", *map(str, counts)], ["比例", *ratios],
     ]
     assert len(report.inline_shapes) == 1
+
+# The comparison belongs to the improvement section even without other chart slots.
+with tempfile.TemporaryDirectory(dir=root) as temp:
+    template = Path(temp) / "template.docx"
+    output = Path(temp) / "out.docx"
+    payload = Path(temp) / "payload.json"
+    doc = Document()
+    doc.add_paragraph("2.持续改进措施：{{持续改进措施}}")
+    doc.save(template)
+    _, roots = custom.load(template)
+    slots, _ = custom.discover(roots)
+    for rows in ([], [{"label":"1.1", "previous":0, "current":0.75, "currentSurvey":0.87}]):
+        payload.write_text(json.dumps({
+            "fields":{"improvementMeasures":"分步训练"},
+            "mappings":[{"slotId":slots[0]["id"],"field":"improvementMeasures"}],
+            "comparison":{"previousTerm":"2025", "currentTerm":"2026", "rows":rows},
+        }),encoding="utf-8")
+        sys.argv = ["custom", "render", str(template), str(output), str(payload)]
+        custom.run()
+        with zipfile.ZipFile(output) as result:
+            xml = result.read("word/document.xml").decode()
+            assert xml.count("report:comparison") == 2 * int(bool(rows))
+            if rows:
+                assert xml.index("2.持续改进措施：") < xml.index("report:comparison") < xml.index("两期课程目标达成情况对比") < xml.index("分步训练")

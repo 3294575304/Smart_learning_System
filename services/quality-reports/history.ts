@@ -227,7 +227,7 @@ export function extractHistory(text: string) {
 
 export function matchHistoryValues(
   targets: readonly { code: string }[],
-  values: readonly { code: string; average: number }[],
+  values: readonly { code: string; average: number; survey?: number }[],
 ) {
   const key = (code: string) =>
     code
@@ -245,7 +245,7 @@ export function matchHistoryValues(
       targets.filter((t) => key(t.code) === normalized).length !== 1
     )
       return [];
-    return [{ code, average: candidates[0].average }];
+    return [{ ...candidates[0], code }];
   });
 }
 
