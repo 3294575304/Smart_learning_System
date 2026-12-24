@@ -237,7 +237,7 @@ function buildStudentEvaluation(
   const learning = !feedback.length
     ? ""
     : contrast
-      ? `从学生自评看，学生对${subjects(high)}相对更有把握。相比之下，${subjects(low)}的自评较低，后续可围绕这一要求了解学生从理解示例到独立完成任务时遇到的困难。`
+      ? `从学生自评看，学生对${subjects(high)}相对更有把握。相比之下，${subjects(low)}的自评较低，学生对独立完成这类任务的把握相对有限。`
       : feedback.length > 1
         ? `学生对${feedback
             .slice(0, 3)
@@ -245,8 +245,8 @@ function buildStudentEvaluation(
             .join("、")}等学习任务的自我评价较为接近，未表现出明显的强弱差异。`
         : `本次学生自评主要涉及${subjects(high)}，可结合后续课堂反馈进一步了解学生在哪些环节仍需要帮助。`;
   const followUp = contrast
-    ? "总体上，学生对不同学习任务的把握程度有所差异。可在课堂示范后增加独立练习，请学生说明解决问题的思路，再根据实际完成情况调整讲解和练习的难度。"
-    : "总体上，现有反馈主要反映学生对自身学习情况的判断。后续可结合具体任务，请学生说明哪些环节能够独立完成、哪些环节仍需示范。";
+    ? "总体上，学生对各项学习要求的信心并不均衡，自评相对较低的内容是学生感到把握不足的方面。"
+    : "总体上，问卷反映了学生对自身学习情况的判断。";
   if (survey.responseRate === null)
     return learning
       ? learning + "\n" + followUp
@@ -279,7 +279,7 @@ function buildStudentEvaluation(
         ? followUp
         : ""
       : overall >= 4
-        ? "总体上，参与问卷的学生对本课程评价良好。可结合学生提到的学习内容设置综合练习，让学生在新的任务中检验自己的理解，并说明需要进一步支持的环节。"
+        ? "总体上，参与问卷的学生对本课程评价良好。"
         : overall >= 3
           ? "总体上，参与问卷的学生对本课程评价尚可，教学内容与学习支持仍有改进空间。"
           : "总体上，参与问卷的学生对本课程评价偏低，需要进一步了解学习中的困难，调整教学安排。";
@@ -340,12 +340,11 @@ export function buildDeterministicNarrative(
           distribution,
           hasDifference &&
           Math.abs(Number(strongest.mean) - Number(weakest.mean)) >= 1
-            ? `“${strongest.name}”平均为${strongest.mean?.toFixed(2)}分，“${weakest.name}”平均为${weakest.mean?.toFixed(2)}分。可选取两项考核中要求相近的任务，对照学生的作答步骤，检查差异主要出现在哪个环节。`
+            ? `“${strongest.name}”平均为${strongest.mean?.toFixed(2)}分，“${weakest.name}”平均为${weakest.mean?.toFixed(2)}分。学生在不同考核环节中的表现并不均衡。`
             : "",
           support
-            ? `针对${support}，可先用短题检查基础概念，再结合错题进行分步讲解，并用同类题复测。`
+            ? `班级中有${support}，这部分学生的表现与班级整体水平应分别看待。`
             : "",
-          "后续可将基础练习改编为综合任务，让学生独立选择方法、说明依据并检验结果，根据完成过程判断能否将所学知识迁移到新情境。",
         ].join("");
   const outcomeDetails = stats.outcomes.map((item) => ({
     code: item.code,
@@ -376,32 +375,101 @@ export function buildDeterministicNarrative(
             item.attainmentIndex !== null && item.surveyNormalized !== null,
         )
       : [];
+  const direction = (sign: number) =>
+    comparable
+      .filter(
+        (item) =>
+          Math.sign(
+            Math.round((item.surveyNormalized ?? 0) * 100) -
+              Math.round((item.attainmentIndex ?? 0) * 100),
+          ) === sign,
+      )
+      .map(label)
+      .join("、");
+  const higher = direction(1);
+  const lower = direction(-1);
   const comparison = comparable.length
-    ? comparable
-        .map(
-          (item) =>
-            `${label(item)}客观达成度${item.attainmentIndex?.toFixed(2)}、学生自评${item.surveyNormalized?.toFixed(2)}`,
-        )
-        .join("；") +
-      "。自评反映学生的学习感受，应结合目标要求与具体作答解释差异，不能直接视为客观掌握水平。"
-    : source.survey?.isSuppressed
-      ? "问卷反馈较少，暂不开展目标达成与学生评价的比较。"
-      : source.survey?.responseRate === null
-        ? "已录入问卷达成度，尚缺可用于对照的客观达成度。"
-        : "尚无可对应课程目标的学生评价，需补充后比较学习表现与学生感受。";
-  const practiceGoal = evaluated.find((item) =>
-    /综合运用|实际问题|模块开发|工程实践/u.test(item.description ?? ""),
-  );
-  const practiceSummary = practiceGoal
-    ? `围绕${label(practiceGoal)}，可将基础知识的考查延伸到实际问题，重点观察学生能否独立分析任务、选择方法并检验结果。`
+    ? "对照学生自评与考核结果，" +
+      ([
+        higher && `学生对${higher}的自评高于实际达成度`,
+        lower && `${lower}的实际达成度高于学生自评`,
+      ]
+        .filter(Boolean)
+        .join("，") || "各项可比目标的自评与实际达成度基本一致") +
+      "。"
     : "";
+  const topics =
+    source.syllabus?.teachingContent
+      ?.flatMap((line) => line.split(/[、，,；;]/u))
+      .map((t) => t.trim())
+      .filter(Boolean) ?? [];
+  const content = topics.length
+    ? `本学期课程${standalone ? "内容" : "大纲"}涵盖${topics.slice(0, 3).join("、")}等内容。`
+    : "";
+  const assessment =
+    !standalone && assessments?.length
+      ? assessmentMatches
+        ? "考核项目及权重与正式大纲一致。"
+        : "考核项目或权重与正式大纲存在差异。"
+      : "";
+  const attainment = evaluated.length
+    ? below.length
+      ? `${below.map(label).join("、")}的达成度低于期望值。`
+      : `${evaluated.length === stats.outcomes.length ? "本课程各项目标" : "已评价的课程目标"}均达到期望值。`
+    : "";
+  const goalText = (item: QualityReportOutcomeStatistics) => {
+    const clause = item.description?.split(/[。；;]/u)[0]?.trim();
+    return clause && clause.length <= 80 ? clause : item.title;
+  };
+  const ordered = [...evaluated].sort(
+    (a, b) => Number(a.attainmentIndex) - Number(b.attainmentIndex),
+  );
+  const lowest = ordered[0];
+  const highest = ordered.at(-1);
+  const tiedGoals = (value: number | null) =>
+    ordered
+      .filter(
+        (item) =>
+          Number(item.attainmentIndex).toFixed(2) === Number(value).toFixed(2),
+      )
+      .slice(0, 3)
+      .map((item) => "“" + goalText(item) + "”")
+      .join("、");
+  const learning =
+    lowest &&
+    highest &&
+    Number(lowest.attainmentIndex).toFixed(2) !==
+      Number(highest.attainmentIndex).toFixed(2)
+      ? `从学习成果看，学生在${tiedGoals(highest.attainmentIndex)}方面的表现相对突出。相比之下，${tiedGoals(lowest.attainmentIndex)}方面的表现相对较弱。`
+      : lowest
+        ? `本课程对学生的要求包括${ordered
+            .slice(0, 3)
+            .map((item) => "“" + goalText(item) + "”")
+            .join("、")}。`
+        : "";
+  const material = (value: string | undefined) => {
+    const sentence = value
+      ?.split(/[。；\n]/u)
+      .find((part) => part.trim().length > 0)
+      ?.trim();
+    return sentence &&
+      sentence.length <= 160 &&
+      !/待补充|待核实|^(无|暂无)$/u.test(sentence)
+      ? sentence + "。"
+      : "";
+  };
   const summary = [
-    `教学内容与授课方式：${source.syllabus?.teachingContent?.length ? `${standalone ? "教师提供的教学内容包括" : "正式大纲涵盖"}${source.syllabus.teachingContent.slice(0, 3).join("、")}等内容。` : standalone ? "教学内容待教师补充，并核对其对课程目标的覆盖。" : "需结合正式大纲核对教学内容对课程目标的覆盖。"}${evaluated.length ? "目标评价可用于判断整体学习要求的落实情况；" : "当前目标达成资料尚不完整；"}实际授课方式及其支撑效果仍需教师结合教学实施情况核实。`,
-    `考核与评分标准：${standalone ? "考核项目及权重由教师在本次报告中确认。" : assessments?.length ? (assessmentMatches ? "当前考核项目及权重与正式大纲一致。" : "当前考核项目或权重与正式大纲存在差异，需核对后说明。") : "尚缺正式大纲考核信息，不能确认考核一致性。"}${mapped ? "已配置考核项目与课程目标的对应关系。" : "考核与课程目标的对应关系需进一步核实。"}评分标准是否明确、合理，需教师结合实际评分细则与执行情况确认。`,
-    `课程目标达成：${evaluated.length ? `已评价${evaluated.length}项目标，其中${evaluated.length - below.length}项达到期望值。` : "课程目标达成情况待补充。"}${hasDifference ? `“${weakest.name}”环节表现相对薄弱，宜结合目标要求检查相关学习困难。` : "后续应结合目标对应的作答情况开展巩固与反馈。"}`,
-    ...(practiceSummary ? [practiceSummary] : []),
-    `达成情况与学生评价比较：${comparison}`,
-  ];
+    content + assessment + (mapped ? "课程考核覆盖了各项课程目标。" : ""),
+    material(source.course.scoringCriteria),
+    (attainment ||
+      (stats.mean !== null ? buildGradeDistributionSummary(stats) : "")) +
+      (hasDifference
+        ? `从各环节的平均成绩看，学生在“${strongest.name}”中的表现优于“${weakest.name}”。`
+        : ""),
+    learning,
+    material(source.course.teachingMethodDetails),
+    comparison,
+  ].filter(Boolean);
   const measures =
     stats.mean === null && !evaluated.length
       ? []
@@ -410,8 +478,10 @@ export function buildDeterministicNarrative(
             ? `针对“${weakest.name}”环节，整理学生作答中的典型问题，安排专题讲评和由易到难的练习。讲评后让学生独立订正，并及时反馈仍未解决的问题。`
             : "结合学生作答中的典型问题安排讲评，将基础练习与综合任务衔接，帮助学生在独立完成任务的过程中巩固课程知识。",
           below.length
-            ? `围绕${below.map(label).join("、")}对应的学习内容，细化练习步骤，增加示范与独立练习的衔接，帮助学生逐步达到课程要求。`
-            : "结合课程目标设计递进任务，在基础练习之后增加知识综合运用的机会，并根据学生完成情况调整讲解重点。",
+            ? `围绕${below.slice(0, 3).map(goalText).join("、")}，细化练习步骤，增加示范与独立练习的衔接，帮助学生逐步达到课程要求。`
+            : lowest
+              ? `围绕“${goalText(lowest)}”设计递进任务，先让学生说明处理思路，再独立完成同类任务，结合两次表现反馈具体困难。`
+              : "结合课程目标设计递进任务，在基础练习之后增加知识综合运用的机会，并根据学生完成情况调整讲解重点。",
           "根据学生不同的学习基础提供分层练习和答疑辅导，及时回应学习中的疑问，帮助学生形成适合自己的学习方法。",
         ];
   return normalizeQualityReportNarrative(

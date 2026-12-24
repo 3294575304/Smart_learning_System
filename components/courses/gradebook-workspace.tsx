@@ -24,11 +24,12 @@ import {
 } from "@/services/gradebook/live-table-calculation";
 import { correctGradeEntrySchema } from "@/services/gradebook/schemas";
 import {
-  CheckSquare,
   ChevronDown,
   Download,
+  FileSpreadsheet,
+  FileText,
   HelpCircle,
-  Pencil,
+  Network,
   Plus,
   RefreshCw,
   Search,
@@ -120,15 +121,10 @@ export function GradebookWorkspace({
   const [abnormalOnly, setAbnormalOnly] = useState(initialAbnormalOnly);
   const [page, setPage] = useState(1);
 
-  // 无按钮丝滑原地编辑 & 批量编辑状态
-  const [batchEdit, setBatchEdit] = useState(false);
   const [activeInlineCell, setActiveInlineCell] = useState<{
     studentId: string;
     colKey: string;
   } | null>(null);
-  const [openBatchStatusMenuKey, setOpenBatchStatusMenuKey] = useState<
-    string | null
-  >(null);
   const [draftEdits, setDraftEdits] = useState<Record<string, DraftCellEdit>>(
     {},
   );
@@ -199,9 +195,6 @@ export function GradebookWorkspace({
         !event.target.closest("[data-cell-trigger]")
       ) {
         setActiveInlineCell(null);
-      }
-      if (!event.target.closest("[data-batch-status-wrap]")) {
-        setOpenBatchStatusMenuKey(null);
       }
     };
     document.addEventListener("pointerdown", handlePointerDown);
@@ -711,7 +704,6 @@ export function GradebookWorkspace({
     setDraftEdits({});
     setAuditReason("");
     setActiveInlineCell(null);
-    setOpenBatchStatusMenuKey(null);
   }
 
   async function commitDraftEdits(silent = false): Promise<boolean> {
@@ -811,8 +803,6 @@ export function GradebookWorkspace({
       setDraftEdits({});
       setAuditReason("");
       setActiveInlineCell(null);
-      setBatchEdit(false);
-      setOpenBatchStatusMenuKey(null);
       await load();
       if (!silent) {
         setMessage(
@@ -852,8 +842,7 @@ export function GradebookWorkspace({
       setNewItemName("");
       setNewItemMaxScore("100");
       await load();
-      setBatchEdit(true);
-      setMessage("已新增成绩项并开启批量录入，可直接填写学生分数。");
+      setMessage("已新增成绩项，点击分数即可录入。");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "新增成绩项失败。");
     } finally {
@@ -1323,11 +1312,10 @@ export function GradebookWorkspace({
     const curScore = draft ? draft.score : (persistedScore ?? "");
 
     const isSingleEditing =
-      !batchEdit &&
       activeInlineCell?.studentId === student.id &&
       activeInlineCell.colKey === colKey;
 
-    if (!batchEdit && !isSingleEditing) {
+    if (!isSingleEditing) {
       return (
         <button
           type="button"
@@ -1373,13 +1361,10 @@ export function GradebookWorkspace({
             : (persistedScore ?? "60")
           : "";
       stageDraftEdit(targetType, targetId, student.id, nextStatus, nextScore);
-      setOpenBatchStatusMenuKey(null);
-      if (!batchEdit) {
-        if (nextStatus !== "SCORED") {
-          setActiveInlineCell(null);
-        } else {
-          pendingFocusInputIdRef.current = inputId;
-        }
+      if (nextStatus !== "SCORED") {
+        setActiveInlineCell(null);
+      } else {
+        pendingFocusInputIdRef.current = inputId;
       }
     };
 
@@ -1392,17 +1377,7 @@ export function GradebookWorkspace({
       if (event.key === "Enter") {
         event.preventDefault();
         if (nextStudentId) {
-          if (batchEdit) {
-            const nextEl = document.getElementById(
-              `grade-inp-${nextStudentId}-${colKey}`,
-            ) as HTMLInputElement | null;
-            if (nextEl) {
-              nextEl.focus();
-              nextEl.select();
-            }
-          } else {
-            startInlineCell(nextStudentId, colKey);
-          }
+          startInlineCell(nextStudentId, colKey);
         } else {
           setActiveInlineCell(null);
         }
@@ -1428,42 +1403,8 @@ export function GradebookWorkspace({
       </div>
     );
 
-    if (isSingleEditing) {
-      return (
-        <div data-inline-editor className="relative -mx-2 inline-block">
-          {curStatus === "SCORED" ? (
-            <input
-              id={inputId}
-              type="number"
-              min="0"
-              max={maxScore}
-              step="any"
-              value={curScore}
-              placeholder={`0-${maxScore}`}
-              onChange={(e) => handleScoreInput(e.target.value)}
-              onKeyDown={handleKeyDown}
-              className="h-7 w-16 rounded-md border border-sky-600 bg-white px-2 text-xs font-semibold text-slate-900 tabular-nums shadow-sm ring-2 ring-sky-600/15 focus:outline-none"
-            />
-          ) : (
-            <div className="inline-flex h-7 w-16 items-center rounded-md border border-sky-600 bg-white px-2 text-xs font-semibold text-amber-700 ring-2 ring-sky-600/15">
-              {statusLabel(curStatus)}
-            </div>
-          )}
-          {statusPillBar}
-        </div>
-      );
-    }
-
-    const batchMenuOpen = openBatchStatusMenuKey === draftKey;
     return (
-      <div
-        data-batch-status-wrap
-        className={`relative -mx-2 inline-flex h-7 w-20 items-center rounded-md border transition focus-within:border-sky-600 focus-within:bg-white focus-within:ring-2 focus-within:ring-sky-600/15 ${
-          isDirty
-            ? "border-sky-500 bg-sky-50/40"
-            : "border-slate-200 bg-slate-50/70"
-        }`}
-      >
+      <div data-inline-editor className="relative -mx-2 inline-block">
         {curStatus === "SCORED" ? (
           <input
             id={inputId}
@@ -1472,33 +1413,17 @@ export function GradebookWorkspace({
             max={maxScore}
             step="any"
             value={curScore}
-            placeholder="—"
+            placeholder={`0-${maxScore}`}
             onChange={(e) => handleScoreInput(e.target.value)}
             onKeyDown={handleKeyDown}
-            className="w-full min-w-0 bg-transparent pr-0.5 pl-2 text-xs font-medium text-slate-900 tabular-nums focus:outline-none"
+            className="h-7 w-16 rounded-md border border-sky-600 bg-white px-2 text-xs font-semibold text-slate-900 tabular-nums shadow-sm ring-2 ring-sky-600/15 focus:outline-none"
           />
         ) : (
-          <button
-            type="button"
-            onClick={() =>
-              setOpenBatchStatusMenuKey(batchMenuOpen ? null : draftKey)
-            }
-            className="w-full pr-0.5 pl-2 text-left text-xs font-medium text-amber-700"
-          >
+          <div className="inline-flex h-7 w-16 items-center rounded-md border border-sky-600 bg-white px-2 text-xs font-semibold text-amber-700 ring-2 ring-sky-600/15">
             {statusLabel(curStatus)}
-          </button>
+          </div>
         )}
-        <button
-          type="button"
-          aria-label="切换特殊状态"
-          onClick={() =>
-            setOpenBatchStatusMenuKey(batchMenuOpen ? null : draftKey)
-          }
-          className="flex h-full shrink-0 items-center border-l border-slate-200/80 px-1 text-slate-400 hover:text-slate-700"
-        >
-          <ChevronDown className="size-3" />
-        </button>
-        {batchMenuOpen ? statusPillBar : null}
+        {statusPillBar}
       </div>
     );
   }
@@ -1606,36 +1531,19 @@ export function GradebookWorkspace({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            disabled={busy}
-            aria-haspopup="dialog"
-            onClick={() => {
-              sourcesDialogRef.current?.showModal();
-              setSourcesDialogOpen(true);
-              setError(null);
-              setMessage(null);
-            }}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-100 px-3 py-1.5 text-xs font-medium text-sky-800 transition hover:border-sky-400 hover:bg-sky-200 focus-visible:bg-sky-200 disabled:opacity-50"
-          >
-            <RefreshCw
-              className={`size-3.5 text-sky-700 ${busy ? "animate-spin" : ""}`}
-            />
-            同步与导入
-          </button>
-
           <div className="relative" data-more-dropdown>
             <button
               type="button"
               onClick={() => setMoreMenuOpen((open) => !open)}
               className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:border-sky-400"
             >
+              <Download aria-hidden="true" className="size-3.5" />
               导出与更多
               <ChevronDown className="size-3.5 text-slate-400" />
             </button>
 
             {moreMenuOpen ? (
-              <div className="absolute right-0 z-30 mt-1.5 grid w-52 gap-1 rounded-lg border border-slate-200 bg-white p-1 text-xs shadow-lg">
+              <div className="absolute right-0 z-30 mt-1.5 grid w-60 max-w-[calc(100vw-2rem)] gap-1 rounded-lg border border-slate-200 bg-white p-1 text-xs shadow-lg">
                 {data.students.length > 0 ? (
                   <a
                     href={exportHref}
@@ -1649,14 +1557,22 @@ export function GradebookWorkspace({
                       event.preventDefault();
                       setExportWithoutAttainmentOpen(true);
                     }}
-                    className="block w-full rounded-md bg-green-50 px-2 py-2 text-left text-green-800 hover:bg-green-100 focus-visible:bg-green-100"
+                    className="flex w-full items-center gap-2 rounded-md bg-green-50 p-2 text-left text-green-800 hover:bg-green-100 focus-visible:bg-green-100"
                   >
+                    <FileSpreadsheet
+                      aria-hidden="true"
+                      className="size-4 shrink-0"
+                    />
                     {data.currentPublication
                       ? "导出完整成绩单 (.xlsx)"
                       : "导出核对成绩单 · 草稿 (.xlsx)"}
                   </a>
                 ) : (
-                  <span className="block px-3 py-2 text-slate-400">
+                  <span className="flex items-center gap-2 p-2 text-slate-400">
+                    <FileSpreadsheet
+                      aria-hidden="true"
+                      className="size-4 shrink-0"
+                    />
                     暂无学生成绩可导出
                   </span>
                 )}
@@ -1680,8 +1596,9 @@ export function GradebookWorkspace({
                       returnOriginMeta,
                     )}
                     onClick={() => setMoreMenuOpen(false)}
-                    className="block w-full rounded-md bg-purple-50 px-2 py-2 text-left text-purple-800 hover:bg-purple-100 focus-visible:bg-purple-100"
+                    className="flex w-full items-center gap-2 rounded-md bg-purple-50 p-2 text-left text-purple-800 hover:bg-purple-100 focus-visible:bg-purple-100"
                   >
+                    <FileText aria-hidden="true" className="size-4 shrink-0" />
                     生成教学质量报告
                   </Link>
                 ) : null}
@@ -1689,8 +1606,9 @@ export function GradebookWorkspace({
                 <Link
                   href={assessmentSchemeHref}
                   onClick={() => setMoreMenuOpen(false)}
-                  className="block w-full rounded-md bg-yellow-50 px-2 py-2 text-left text-yellow-900 hover:bg-yellow-100 focus-visible:bg-yellow-100"
+                  className="flex w-full items-center gap-2 rounded-md bg-yellow-50 p-2 text-left text-yellow-900 hover:bg-yellow-100 focus-visible:bg-yellow-100"
                 >
+                  <Network aria-hidden="true" className="size-4 shrink-0" />
                   考核方案与目标映射
                 </Link>
               </div>
@@ -1816,8 +1734,7 @@ export function GradebookWorkspace({
 
       {/* 3. 一体化成绩与目标达成度实时主表 */}
       <section className="overflow-visible rounded-xl border border-slate-200 bg-white">
-        {/* 单行工具栏 */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-2.5">
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-2.5">
           <div className="flex flex-wrap items-center gap-1.5">
             <div
               role="tablist"
@@ -1887,7 +1804,26 @@ export function GradebookWorkspace({
             ) : null}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-xs">
+          <button
+            type="button"
+            disabled={busy}
+            aria-haspopup="dialog"
+            onClick={() => {
+              sourcesDialogRef.current?.showModal();
+              setSourcesDialogOpen(true);
+              setError(null);
+              setMessage(null);
+            }}
+            className="ml-auto inline-flex shrink-0 items-center gap-2 rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-sky-800 focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 disabled:opacity-50"
+          >
+            <RefreshCw
+              aria-hidden="true"
+              className={`size-4 ${busy ? "animate-spin" : ""}`}
+            />
+            同步与导入
+          </button>
+
+          <div className="flex w-full flex-wrap items-center gap-2 text-xs">
             <span className="mr-1 hidden text-slate-500 tabular-nums lg:inline">
               {data.students.length} 人 · 均分{" "}
               <strong className="font-semibold text-slate-800">
@@ -1912,32 +1848,6 @@ export function GradebookWorkspace({
                 {showOutcomeCols ? "收起目标列" : "展开目标列"}
               </button>
             ) : null}
-
-            <button
-              type="button"
-              onClick={() => {
-                setBatchEdit((v) => !v);
-                setActiveInlineCell(null);
-                setOpenBatchStatusMenuKey(null);
-              }}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-medium transition ${
-                batchEdit
-                  ? "border-sky-600 bg-sky-50 font-semibold text-sky-800"
-                  : "border-slate-200 bg-white text-slate-700 hover:border-sky-400"
-              }`}
-            >
-              {batchEdit ? (
-                <>
-                  <CheckSquare className="size-3.5" />
-                  <span>结束批量录入</span>
-                </>
-              ) : (
-                <>
-                  <Pencil className="size-3.5" />
-                  <span>批量编辑</span>
-                </>
-              )}
-            </button>
 
             <div className="group relative inline-flex items-center gap-1">
               <button

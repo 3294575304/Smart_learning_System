@@ -208,7 +208,8 @@ test("降级报告不含统计处理套话，单项考核不强行比较强弱",
   assert.doesNotMatch(JSON.stringify(narrative), REPORT_PROCESS_LANGUAGE);
   assert.doesNotMatch(narrative.gradeAnalysis, /最高|最低|相对薄弱/u);
   assert.match(narrative.gradeAnalysis, /各有1人，各占50\.00%/u);
-  assert.match(narrative.gradeAnalysis, /1名未及格学生.*同类题复测/u);
+  assert.match(narrative.gradeAnalysis, /1名未及格学生/u);
+  assert.doesNotMatch(narrative.gradeAnalysis, /同类题复测/u);
   assert.equal(narrative.studentEvaluation, "本次未纳入问卷数据。");
 });
 
@@ -411,23 +412,62 @@ test("按模板 A/B 口径计算目标统计并关联归一化学生自评", () 
   assert.equal(outcome?.surveyNormalized, 0.9);
 });
 
-test("课程总结覆盖四项教学反思，缺少依据时不宣称一致或有效", () => {
+test("课程总结缺少实施依据时省略核对提示，不宣称一致或有效", () => {
   const narrative = buildDeterministicNarrative(
     source,
     calculateQualityReportStatistics(source),
   );
-  assert.equal(narrative.courseSummary.split("\n").length, 4);
-  for (const heading of [
-    "教学内容与授课方式",
-    "考核与评分标准",
-    "课程目标达成",
-    "达成情况与学生评价比较",
-  ]) {
-    assert.ok(narrative.courseSummary.includes(heading));
-  }
-  assert.match(narrative.courseSummary, /不能确认考核一致性/);
-  assert.match(narrative.courseSummary, /尚无可对应课程目标的学生评价/);
+  assert.doesNotMatch(
+    narrative.courseSummary,
+    /考核与评分标准：|教学内容与授课方式：|需进一步核实|与正式大纲一致|尚无可对应/u,
+  );
   assert.ok(narrative.courseSummary.length <= 700);
+});
+
+test("外语课和艺术课使用本课目标与教学记录，不套用编程课文案", () => {
+  for (const [name, concept, task, method] of [
+    [
+      "大学英语",
+      "掌握英语语法",
+      "辨析词典中近义词的语境差异",
+      "通过原文对读比较不同译法",
+    ],
+    [
+      "色彩基础",
+      "理解冷暖对比",
+      "分析画面的空间层次",
+      "以写生作品互评讨论冷暖变化",
+    ],
+  ] as const) {
+    const sample = {
+      ...source,
+      course: { ...source.course, name, teachingMethodDetails: method },
+      outcomes: [
+        {
+          code: "A",
+          title: "课程目标一",
+          description: concept + "，" + task,
+          threshold: 0.68,
+          attainmentIndex: 0.75,
+          participantCount: 2,
+          studentScores: [60, 90],
+        },
+      ],
+    };
+    const draft = buildDeterministicNarrative(
+      sample,
+      calculateQualityReportStatistics(sample),
+    );
+    const section = draft.outcomeDetails[0]?.analysis ?? "";
+    assert.ok(section.includes(concept) && section.includes(task));
+    assert.ok(draft.courseSummary.includes(method));
+    assert.ok(draft.improvementMeasures.includes(task));
+    assert.doesNotMatch(
+      JSON.stringify(draft),
+      /程序设计|Python|模块开发|按键查找|数据结构/u,
+    );
+    assert.doesNotMatch(section, /建议|练习|布置/u);
+  }
 });
 
 test("课程总结按正式大纲核对考核项目和权重", () => {
@@ -511,9 +551,13 @@ test("目标分析区分达标、相对薄弱和不同能力，低分比例不�
   );
   assert.match(
     result.outcomeDetails[1].analysis,
-    /需求分析、算法设计和模块实现/u,
+    /算法设计与模块开发.*实际需求/u,
   );
-  assert.match(result.outcomeDetails[2].analysis, /查阅技术文档/u);
+  assert.match(result.outcomeDetails[2].analysis, /计算思维.*资料检索/u);
+  assert.doesNotMatch(
+    JSON.stringify(result.outcomeDetails),
+    /可让学生|分步任务|建议安排/u,
+  );
   assert.doesNotMatch(result.outcomeDetails[2].analysis, /显著进步|低于0\.60/u);
 });
 

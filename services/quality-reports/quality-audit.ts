@@ -349,12 +349,17 @@ export function auditQualityReportDraft(
   }
 
   if (aiExecution?.fallbackUsed) {
+    const partial = aiExecution.errorCode === "AI_NARRATIVE_PARTIAL";
     add(
       "AI_NARRATIVE_FALLBACK",
       "WARNING",
       "AI_NARRATIVE",
-      "AI 分析未成功，已使用确定性基础文字",
-      `AI 生成未通过或不可用（${aiExecution.errorCode ?? "未知原因"}），当前文字不会编造数据，但分析深度有限。`,
+      partial
+        ? "部分章节已保留 AI 分析，其他章节采用基础文字"
+        : "AI 分析未成功，已使用确定性基础文字",
+      partial
+        ? "部分内容未通过校验，已保留通过校验的章节和目标分析。"
+        : `AI 生成未通过或不可用（${aiExecution.errorCode ?? "未知原因"}），当前文字不会编造数据，但分析深度有限。`,
       "教师应逐项补充分析；也可检查 AI 配置后生成新报告版本。",
       ["narrative"],
     );

@@ -303,8 +303,12 @@ test(
       assert.match(messages, /不得编造历年对比/u);
       assert.match(messages, /displayName/u);
       assert.match(messages, /最多380字/u);
-      assert.match(messages, /学生普遍认为课程的基本概念/u);
-      assert.match(messages, /范文仅用于文风参照/u);
+      assert.match(messages, /用本学科的术语/u);
+      assert.match(messages, /只有本班相应问卷内容支持/u);
+      assert.doesNotMatch(
+        buildQualityReportPrompt(),
+        /Python|编程|算法设计|模块开发/u,
+      );
       assert.match(messages, /主题标签和提及次数不能证明褒贬/u);
       assert.match(messages, /相对弱项与未达标/u);
       assert.match(messages, /知识类.*能力类.*素养类/u);
@@ -315,6 +319,53 @@ test(
     }
   },
 );
+
+test("经济学报告的无效目标与总结不影响其余目标，百分比允许省略末尾零", async () => {
+  const sample = {
+    ...source,
+    course: { ...source.course, name: "微观经济学", courseNo: "ECON" },
+    outcomes: [
+      "理解需求弹性，分析价格变化对销售收入的影响",
+      "解释边际成本与供给的关系",
+    ].map((description, index) => ({
+      code: "E" + index,
+      title: "经济分析",
+      description,
+      threshold: 0.68,
+      attainmentIndex: 0.72,
+      participantCount: 2,
+      studentScores: [65, 80],
+    })),
+  };
+  const stats = calculateQualityReportStatistics(sample);
+  const draft = buildDeterministicNarrative(sample, stats);
+  const analysis =
+    "课程目标1中有50％的学生达到0.80，50%的学生达到期望值0.68。需求弹性既描述需求量对价格变化的敏感程度，也是判断销售收入变化方向的依据。";
+  const result = await executeQualityReportNarrative(
+    provider((input) => ({
+      ...(input as QualityReportAIInput).deterministicBaseline,
+      outcomeDetails: [
+        { code: "E0", analysis },
+        { code: "E1", analysis: "" },
+      ],
+      courseSummary: "教学实施记录待补充。",
+    })),
+    sample,
+    stats,
+    draft,
+  );
+  assert.equal(result.errorCode, "AI_NARRATIVE_PARTIAL");
+  assert.equal(result.output.outcomeDetails[0]?.analysis, analysis);
+  assert.equal(
+    result.output.outcomeDetails[1]?.analysis,
+    draft.outcomeDetails[1]?.analysis,
+  );
+  assert.match(result.output.courseSummary, /需求弹性/);
+  assert.doesNotMatch(
+    JSON.stringify(result.output),
+    /教学实施记录待补充|Python|编程|模块开发/u,
+  );
+});
 
 test("机械化正文触发重写，持续失败时返回不含套话的基础报告", async () => {
   let attempts = 0;

@@ -1,7 +1,6 @@
 import { scrubSensitiveText } from "@/services/ai/privacy";
 import { previousValues, comparisonParts } from "./history";
-import { ZodError } from "zod";
-import { courseSummaryCoverage } from "./summary-coverage";
+import { z, ZodError } from "zod";
 
 import type { AIProvider } from "@/services/ai/provider";
 import type { QualityReportStatistics } from "@/services/quality-reports/calculation";
@@ -157,129 +156,126 @@ function inputFor(
       outcomeAnalysis: baseline.outcomeAnalysis,
       outcomeDetails: baseline.outcomeDetails,
       studentEvaluation: baseline.studentEvaluation,
-      courseSummary: baseline.courseSummary,
+      courseSummary: clean(baseline.courseSummary),
       improvementMeasures: baseline.improvementMeasures,
     },
   };
 }
 
-function validateNarrativeDepth(
-  narrative: ReturnType<typeof qualityReportNarrativeSchema.parse>,
+function checkSection(
+  key: keyof typeof qualityReportNarrativeSchema.shape,
+  text: string,
   input: QualityReportAIInput,
+  code?: string,
 ) {
-  const length = (value: string) => value.replace(/\s+/gu, "").length;
-  const issues: string[] = [];
-  for (const topic of courseSummaryCoverage(narrative.courseSummary, {
-    hasSyllabus: Boolean(input.syllabus?.publishedStructureId),
-  })) {
-    if (!topic.covered)
-      issues.push(
-        `课程总结缺少主题：${topic.label}；资料不足时明确说明待补充，不编造结论`,
-      );
-  }
-  const prose = [
-    narrative.gradeAnalysis,
-    narrative.outcomeAnalysis,
-    ...narrative.outcomeDetails.map((item) => item.analysis),
-    narrative.studentEvaluation,
-    narrative.courseSummary,
-    narrative.improvementMeasures,
-  ];
-  if (
-    !input.statistics.outcomes.some((item) => item.surveyNormalized !== null)
-  ) {
-    const chartProse = [
-      narrative.outcomeAnalysis,
-      ...narrative.outcomeDetails.map((item) => item.analysis),
-    ].join("\n");
-    if (/问卷调查值|学生自评|主客观对照|问卷值/u.test(chartProse))
-      issues.push("目标达成情况图没有对应的学生问卷值，只能分析达成度计算值");
-  }
-  if (
-    prose.some((text) =>
-      REPORT_PROCESS_LANGUAGE.test(text.replace(/\s+/gu, "")),
+  const size = text.replace(/\s+/gu, "").length;
+  if (REPORT_PROCESS_LANGUAGE.test(text.replace(/\s+/gu, "")))
+    throw new Error(
+      "删除统计处理过程和机械化复核套话，改写为教师对教学与学习情况的自然总结",
+    );
+  const hasGrades = input.statistics.participantCount > 0;
+  if (key === "courseSummary") {
+    if (hasGrades && size < 60) throw new Error("课程总结至少需要60个有效字符");
+    if (hasGrades && !/目标|达成|考核|评分|大纲|学习成果/u.test(text))
+      throw new Error("请结合本课程的目标或考核表现具体总结学习成果");
+    if (
+      input.dataAvailability.outcomeAttainmentCount &&
+      /待补充|需.{0,12}核实|教学实施记录不足/u.test(text)
     )
-  )
-    issues.push(
-      "删除统计处理过程、模板说明和机械化复核套话，改写为教师对教学与学习情况的自然总结",
-    );
-  if (input.statistics.participantCount > 0) {
-    if (length(narrative.gradeAnalysis) < 40)
-      issues.push("成绩分析至少需要 40 个有效字符，简洁说明成绩表现");
-    if (length(narrative.courseSummary) < 60)
-      issues.push("课程总结至少需要 60 个有效字符，说明教学情况");
-    if (length(narrative.improvementMeasures) < 60)
-      issues.push("持续改进措施至少需要 60 个有效字符，写清具体教学安排");
-  }
-  const maximumLengths = [
-    ["成绩分析", narrative.gradeAnalysis, 380],
-    ["课程目标总体分析", narrative.outcomeAnalysis, 320],
-    ["学生评价概括", narrative.studentEvaluation, 450],
-    [
-      "持续改进措施",
-      narrative.improvementMeasures,
-      input.comparison ? 1000 : 700,
-    ],
-  ] as const;
-  for (const [label, value, maximum] of maximumLengths) {
-    if (length(value) > maximum)
-      issues.push(`${label}不得超过 ${maximum} 个有效字符，以保持模板分页稳定`);
-  }
-  if (input.dataAvailability.outcomeAttainmentCount > 0) {
-    if (length(narrative.outcomeAnalysis) < 40)
-      issues.push("课程目标总体分析至少需要 40 个有效字符");
-    if (!/课程目标达成情况图|图\s*\d+/u.test(narrative.outcomeAnalysis))
-      issues.push("课程目标总体分析须引用课程目标达成情况图并写明目标达成度");
-    const calculatedCodes = new Set(
-      input.statistics.outcomes
-        .filter(
-          (item) => item.attainmentIndex !== null && item.threshold !== null,
-        )
-        .map((item) => item.code),
-    );
-    for (const detail of narrative.outcomeDetails) {
-      const outcome = input.statistics.outcomes.find(
-        (item) => item.code === detail.code,
+      throw new Error(
+        "课程总结省略无依据内容，直接分析已有学习成果，不写待补充或核实提示",
       );
-      if (calculatedCodes.has(detail.code) && length(detail.analysis) < 40)
-        issues.push(`课程目标 ${detail.code} 分析至少需要 40 个有效字符`);
-      if (
-        calculatedCodes.has(detail.code) &&
-        outcome?.aboveHighRate !== null &&
-        outcome?.aboveHighRate !== undefined &&
-        !detail.analysis.includes(
-          `${(outcome.aboveHighRate * 100).toFixed(2)}%`,
-        )
-      )
-        issues.push(`课程目标 ${detail.code} 分析须写明达到0.80的个体占比`);
-      if (
-        outcome?.aboveThresholdRate !== null &&
-        outcome?.aboveThresholdRate !== undefined &&
-        !detail.analysis.includes(
-          `${(outcome.aboveThresholdRate * 100).toFixed(2)}%`,
-        )
-      )
-        issues.push(`课程目标 ${detail.code} 分析须写明达到期望值的个体占比`);
-      if (
-        outcome?.belowBasicRate &&
-        calculatedCodes.has(detail.code) &&
-        !detail.analysis.includes(`${(outcome.belowBasicRate * 100).toFixed(2)}%`)
-      )
-        issues.push(`课程目标 ${detail.code} 分析须写明低于0.60的个体占比`);
-      if (length(detail.analysis) > 320)
-        issues.push(
-          `课程目标 ${detail.code} 分析不得超过 320 个有效字符，以保持模板分页稳定`,
+  }
+  if (key === "gradeAnalysis" && ((hasGrades && size < 40) || size > 380))
+    throw new Error("有成绩时成绩分析写40至380字");
+  if (
+    key === "studentEvaluation" &&
+    (size > 450 ||
+      (input.survey?.dimensions.length &&
+        !input.survey.isSuppressed &&
+        size < 40))
+  )
+    throw new Error("学生评价有分项反馈时写40至450字");
+  if (key === "improvementMeasures") {
+    if ((hasGrades && size < 60) || (!input.comparison && size > 700))
+      throw new Error("请按要求写清持续改进措施");
+    if (input.comparison) {
+      if (input.comparison && !comparisonParts(text))
+        throw new Error(
+          "对比报告须按【落实与成效】【本轮问题】【改进方向】分段填写，每段至少15字",
         );
+      const plan = input.comparison?.previousPlan ?? "";
+      const draft = text.replace(/\s/g, "");
+      if (
+        plan
+          .replace(/\s/g, "")
+          .split(/[。；]/u)
+          .some((line) => line.length >= 24 && draft.includes(line))
+      )
+        throw new Error("请结合本轮目标和观察概括改进效果，不得照搬上一轮计划");
+      if (
+        draft.length > 1000 ||
+        draft.length < 60 ||
+        REPORT_PROCESS_LANGUAGE.test(draft) ||
+        /(?:复核|核查|核对|统计)(?:个体未达标情况|平均达成度|达标人数|评分记录)|避免班级均值掩盖|尚待授课教师核实/u.test(
+          draft,
+        )
+      )
+        throw new Error(
+          "持续改进须在60至1000字内，写课堂任务、学生练习和教师反馈，不写数据核查或填表提示",
+        );
+      const next = comparisonParts(text)?.next ?? "";
+      if (
+        !/课堂|练习|案例|作业|实验|讲评|示范|实践|训练|讨论|项目|教学|任务|演示|辅导|实训|设计/u.test(
+          next,
+        )
+      )
+        throw new Error("请具体写出下一轮教学任务");
     }
   }
+  if (key !== "outcomeAnalysis" && key !== "outcomeDetails") return;
+  const outcomes = input.statistics.outcomes;
+  const outcome = outcomes.find((o) => o.code === code);
   if (
-    input.survey &&
-    !input.survey.isSuppressed &&
-    input.survey.dimensions.length > 0 &&
-    length(narrative.studentEvaluation) < 40
+    !(outcome
+      ? outcome.surveyNormalized !== null
+      : outcomes.some((o) => o.surveyNormalized !== null)) &&
+    /问卷调查值|学生自评|主客观对照|问卷值/u.test(text)
   )
-    issues.push("学生评价概括至少需要 40 个有效字符");
-  if (issues.length) throw new Error(issues.join("；"));
+    throw new Error("目标图没有对应学生问卷值，不能编造自评");
+  if (key === "outcomeAnalysis") {
+    if (
+      input.dataAvailability.outcomeAttainmentCount &&
+      (size < 40 || !/课程目标达成情况图|图\s*\d+/u.test(text))
+    )
+      throw new Error("总体分析须引用课程目标达成情况图，说明达成情况");
+    return;
+  }
+  if (
+    !outcome ||
+    outcome.attainmentIndex === null ||
+    outcome.threshold === null
+  )
+    return;
+  if (
+    size < 40 ||
+    /可让学生|建议安排|可先用分步任务|建议将综合任务/u.test(text)
+  )
+    throw new Error("请分析学习表现与能力差距，练习安排写入持续改进措施");
+  const percentages = Array.from(
+    text.matchAll(/(\d+(?:\.\d+)?)\s*[%％]/gu),
+    (match) => Number(match[1]),
+  );
+  for (const rate of [
+    outcome.aboveHighRate,
+    outcome.aboveThresholdRate,
+    outcome.belowBasicRate || null,
+  ]) {
+    if (rate != null && !percentages.includes(Number((rate * 100).toFixed(2))))
+      throw new Error(
+        "请保留该目标达到0.80、达到期望值及低于0.60的实际占比（零低分可略）",
+      );
+  }
 }
 
 export async function executeQualityReportNarrative(
@@ -298,7 +294,17 @@ export async function executeQualityReportNarrative(
     };
   }
   const input = inputFor(source, statistics, baseline);
-  let acceptedComparison: string | undefined;
+  const retained = {
+    ...baseline,
+    outcomeDetails: baseline.outcomeDetails.map((item) => ({ ...item })),
+  };
+  const sections = [
+    "gradeAnalysis",
+    "outcomeAnalysis",
+    "studentEvaluation",
+    "courseSummary",
+    "improvementMeasures",
+  ] as const;
   let validationError: string | undefined;
   for (
     let attempt = 0;
@@ -318,68 +324,66 @@ export async function executeQualityReportNarrative(
         validationError,
       });
       const payload = typeof raw === "string" ? JSON.parse(raw) : raw;
-      // 各章节独立校验，避免成绩分析格式异常导致合格的教学改进正文被丢弃。
-      if (input.comparison) {
-        const enhanced = qualityReportNarrativeSchema
-          .pick({ improvementMeasures: true })
-          .strip()
-          .parse(payload);
-        if (input.comparison && !comparisonParts(enhanced.improvementMeasures))
-          throw new Error(
-            "对比报告须按【落实与成效】【本轮问题】【改进方向】分段填写，每段至少15字",
-          );
-        const plan = input.comparison?.previousPlan ?? "";
-        const draft = enhanced.improvementMeasures.replace(/\s/g, "");
+      // 独立解析并保留各次通过校验的章节。单个目标有误时仅回退对应目标。
+      const errors: string[] = [];
+      const shape = qualityReportNarrativeSchema.shape;
+      const data = z.record(z.string(), z.unknown()).parse(payload);
+      if (Object.keys(data).some((key) => !Object.hasOwn(shape, key)))
+        throw new Error("请仅返回约定的报告字段");
+      for (const key of sections) {
         if (
-          plan
-            .replace(/\s/g, "")
-            .split(/[。；]/u)
-            .some((line) => line.length >= 24 && draft.includes(line))
+          key === "studentEvaluation" &&
+          (!source.survey || source.survey.isSuppressed)
         )
-          throw new Error(
-            "请结合本轮目标和观察概括改进效果，不得照搬上一轮计划",
+          continue;
+        try {
+          const text = shape[key].parse(data[key]);
+          checkSection(key, text, input);
+          retained[key] = text;
+        } catch (error) {
+          errors.push(
+            key +
+              "：" +
+              (error instanceof ZodError
+                ? "缺少有效正文"
+                : error instanceof Error
+                  ? error.message
+                  : "输出无效"),
           );
-        if (
-          draft.length > 1000 ||
-          draft.length < 60 ||
-          REPORT_PROCESS_LANGUAGE.test(draft) ||
-          /(?:复核|核查|核对|统计)(?:个体未达标情况|平均达成度|达标人数|评分记录)|避免班级均值掩盖|尚待授课教师核实/u.test(
-            draft,
-          )
-        )
-          throw new Error(
-            "持续改进须在60至1000字内，写课堂任务、学生练习和教师反馈，不写数据核查或填表提示",
-          );
-        const next = comparisonParts(enhanced.improvementMeasures)?.next ?? "";
-        if (
-          !/课堂|练习|案例|作业|实验|讲评|示范|实践|训练|讨论|项目|教学|任务|演示|辅导|实训|设计/u.test(
-            next,
-          )
-        )
-          throw new Error("请具体写出下一轮教学任务");
-        acceptedComparison = normalizeQualityReportNarrative(
-          { ...baseline, ...enhanced },
-          source.outcomes,
-        ).improvementMeasures;
+        }
       }
-      const enhanced = qualityReportNarrativeSchema.parse(payload);
-      if (!source.survey || source.survey.isSuppressed)
-        enhanced.studentEvaluation = baseline.studentEvaluation;
-      const expectedCodes = statistics.outcomes.map((item) => item.code).sort();
-      const returnedCodes = enhanced.outcomeDetails
-        .map((item) => item.code)
-        .sort();
-      if (
-        expectedCodes.length !== returnedCodes.length ||
-        expectedCodes.some((code, index) => code !== returnedCodes[index])
-      )
-        throw new Error("课程目标分析代码与正式统计范围不一致");
-      validateNarrativeDepth(enhanced, input);
+      const details = z
+        .array(z.unknown())
+        .max(30)
+        .parse(data.outcomeDetails)
+        .map((item) => shape.outcomeDetails.element.safeParse(item));
+      if (details.some((item) => !item.success))
+        errors.push("目标分析格式错误");
+      if (details.length !== retained.outcomeDetails.length)
+        errors.push("课程目标数量不符");
+      for (const target of retained.outcomeDetails) {
+        const matches = details.flatMap((item) =>
+          item.success && item.data.code === target.code ? [item.data] : [],
+        );
+        const item = matches[0];
+        if (!item || matches.length !== 1) {
+          errors.push(target.code + "缺少分析或重复");
+          continue;
+        }
+        try {
+          checkSection("outcomeDetails", item.analysis, input, item.code);
+          target.analysis = item.analysis;
+        } catch (error) {
+          errors.push(
+            target.code +
+              "：" +
+              (error instanceof Error ? error.message : "输出无效"),
+          );
+        }
+      }
+      if (errors.length) throw new Error(errors.join("；"));
       return {
-        output: normalizeQualityReportNarrative(
-          { ...baseline, ...enhanced },
-          source.outcomes,
-        ),
+        output: normalizeQualityReportNarrative(retained, source.outcomes),
         fallbackUsed: false,
         provider: provider.name,
         model: provider.model,
@@ -396,13 +400,16 @@ export async function executeQualityReportNarrative(
       clearTimeout(timer);
     }
   }
+  const partial =
+    sections.some((key) => retained[key] !== baseline[key]) ||
+    retained.outcomeDetails.some(
+      (item, i) => item.analysis !== baseline.outcomeDetails[i]?.analysis,
+    );
   return {
-    output: acceptedComparison
-      ? { ...baseline, improvementMeasures: acceptedComparison }
-      : baseline,
+    output: normalizeQualityReportNarrative(retained, source.outcomes),
     fallbackUsed: true,
     provider: provider.name,
     model: provider.model,
-    errorCode: "AI_NARRATIVE_INVALID",
+    errorCode: partial ? "AI_NARRATIVE_PARTIAL" : "AI_NARRATIVE_INVALID",
   };
 }
