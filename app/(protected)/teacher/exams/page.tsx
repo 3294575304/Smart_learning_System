@@ -30,6 +30,7 @@ export default async function TeacherExamsPage({
     keyword: query.keyword,
     status: query.status === "" ? undefined : query.status,
     type: query.type === "" ? undefined : query.type,
+    pendingOnly: query.pendingOnly,
   });
   if (!scope.success) notFound();
   const now = new Date();
@@ -120,7 +121,14 @@ export default async function TeacherExamsPage({
           startsAt: exam.startsAt,
           endsAt: exam.endsAt,
           cancelledAt: exam.cancelledAt,
-          assignments: exam.assignments,
+          pendingWorkCount: exam.assignments.reduce(
+            (sum, item) => sum + item._count.submissions,
+            0,
+          ),
+          assignments: exam.assignments.map((item) => ({
+            id: item.id,
+            classroom: item.classroom,
+          })),
         }))}
         allDrafts={drafts.map((draft) => ({
           id: draft.id,

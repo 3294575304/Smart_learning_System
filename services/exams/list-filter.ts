@@ -10,6 +10,7 @@ export interface ExamListItem {
   startsAt: Date;
   endsAt: Date;
   cancelledAt: Date | null;
+  pendingWorkCount?: number;
   assignments: Array<{ id: string; classroom: { id: string; name: string } }>;
 }
 
@@ -47,7 +48,8 @@ export function filterExamItems<T extends ExamListItem>(
         )) &&
       (!keyword || exam.title.toLocaleLowerCase().includes(keyword)) &&
       (!scope.type || exam.type === scope.type) &&
-      (!scope.status || examListStatus(exam, now) === scope.status),
+      (!scope.status || examListStatus(exam, now) === scope.status) &&
+      (!scope.pendingOnly || (exam.pendingWorkCount ?? 0) > 0),
   );
 }
 

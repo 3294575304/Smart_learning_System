@@ -221,13 +221,13 @@ export default async function TeacherAssignmentsPage({ searchParams }: Props) {
     <PageHeader
       actions={
         <div className="flex flex-wrap items-center gap-2">
-          <TeacherBackLink href="/teacher/assignments" localNavigation>
-            返回作业工作台
-          </TeacherBackLink>
           <Link className="tt-btn-cta" href="/teacher/assignments/new">
             <Plus className="h-4 w-4" />
             创建作业
           </Link>
+          <TeacherBackLink href="/teacher/assignments" localNavigation>
+            返回作业工作台
+          </TeacherBackLink>
           {returnOrigin ? (
             <TeacherBackLink href={returnOrigin.href}>
               {returnOrigin.label}

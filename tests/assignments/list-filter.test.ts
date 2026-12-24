@@ -118,8 +118,8 @@ test("作业工作台从完整目录进入原列表，待批改与时间状态�
   assert.ok(html.includes("96.2%"));
   assert.ok(html.includes("pendingOnly=1"));
   assert.ok(html.includes("status=EXPIRED"));
-  assert.ok(html.includes("section=HISTORY"));
-  assert.ok(html.includes("view=STUDENTS"));
+  assert.ok(!html.includes("section=HISTORY"));
+  assert.ok(!html.includes("view=STUDENTS"));
   assert.ok(html.replace(/<[^>]*>/g, "").includes("待批改 1 份"));
   assert.match(html, /去批改/);
   assert.match(render([]), /当前无待批改作业/);

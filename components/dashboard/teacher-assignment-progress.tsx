@@ -1,6 +1,9 @@
 "use client";
 
+import { ArrowRight, BarChart3 } from "lucide-react";
+import Link from "next/link";
 import { AnimatedNumber } from "@/components/ui/animated-number";
+import { withTeacherReturnOrigin } from "@/lib/teacher-return-origin";
 import {
   summarizeAssignmentRates,
   summarizeAssignmentRatesByClass,
@@ -124,8 +127,31 @@ export function TeacherAssignmentProgress({
       </div>
 
       {!assignmentCount ? (
-        <div className="mt-3 flex min-h-40 flex-1 items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50 text-xs text-slate-500">
-          当前课程暂无已发布作业
+        <div className="mt-3 flex min-h-40 flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-5 text-center">
+          <span
+            aria-hidden="true"
+            className="grid size-9 place-items-center rounded-full bg-violet-50 text-violet-700"
+          >
+            <BarChart3 className="size-4" />
+          </span>
+          <p className="mt-2.5 text-sm font-semibold text-slate-900">
+            暂无统计数据
+          </p>
+          <p className="mt-1 text-xs text-slate-500">
+            学生提交后自动计算完成率与正确率
+          </p>
+          <Link
+            className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-sky-700 shadow-2xs transition hover:border-sky-300 hover:bg-sky-50"
+            href={withTeacherReturnOrigin(
+              workspace.metrics.questionCount > 0
+                ? `/teacher/assignments/new?courseId=${encodeURIComponent(workspace.course.id)}`
+                : `/teacher/questions?courseId=${encodeURIComponent(workspace.course.id)}`,
+              { type: "workbench", courseId: workspace.course.id },
+            )}
+          >
+            {workspace.metrics.questionCount > 0 ? "去布置作业" : "去题库备题"}
+            <ArrowRight aria-hidden="true" className="size-3.5" />
+          </Link>
         </div>
       ) : (
         <div className="mt-3 grid flex-1 grid-cols-2 gap-2.5">

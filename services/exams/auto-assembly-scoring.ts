@@ -85,3 +85,104 @@ export function applyExamTypeSubtotals<
     points: scores.get(question) ?? 0,
   }));
 }
+
+/**
+ * 整数配分：按题型权重将整数目标总分分配到每道题（每题至少 1 分、无小数），
+ * 合计精确等于 Math.round(target)。
+ */
+export function distributeIntegerExamPoints<T extends { type: QuestionType }>(
+  questions: T[],
+  weights: Record<QuestionType, number>,
+  target = AUTO_EXAM_TOTAL_POINTS,
+): number[] {
+  const n = questions.length;
+  if (!n) return [];
+  const goal = Math.round(target);
+  if (!Number.isFinite(target) || goal < n) {
+    throw new Error(`整数配分目标总分须至少为 ${n} 分`);
+  }
+  const totalWeight = questions.reduce(
+    (sum, item) => sum + Math.max(1, weights[item.type] ?? 1),
+    0,
+  );
+  const raw = questions.map((item, index) => {
+    const exact = (goal * Math.max(1, weights[item.type] ?? 1)) / totalWeight;
+    const base = Math.max(1, Math.floor(exact));
+    return { index, base, remainder: exact - Math.floor(exact) };
+  });
+  let diff = goal - raw.reduce((sum, item) => sum + item.base, 0);
+  if (diff > 0) {
+    for (const item of [...raw].sort(
+      (a, b) => b.remainder - a.remainder || a.index - b.index,
+    )) {
+      if (diff <= 0) break;
+      item.base += 1;
+      diff -= 1;
+    }
+  } else if (diff < 0) {
+    for (const item of [...raw].sort(
+      (a, b) => a.remainder - b.remainder || b.index - a.index,
+    )) {
+      if (diff >= 0) break;
+      if (item.base > 1) {
+        item.base -= 1;
+        diff += 1;
+      }
+    }
+  }
+  return raw.map((item) => item.base);
+}
+
+/** 整数全卷均分：每题为整数分，余数顺次 +1，合计精确等于 Math.round(target)。 */
+export function distributeIntegerEvenPoints(
+  count: number,
+  target = AUTO_EXAM_TOTAL_POINTS,
+): number[] {
+  if (!count) return [];
+  const goal = Math.round(target);
+  if (!Number.isFinite(target) || goal < count) {
+    throw new Error(`整数均分目标总分须至少为 ${count} 分`);
+  }
+  const base = Math.floor(goal / count);
+  const rem = goal - base * count;
+  return Array.from({ length: count }, (_, i) => base + (i < rem ? 1 : 0));
+}
+
+/** 整数各题型等额：各题型尽量平分整数总分，题型内部再整数均分。 */
+export function distributeIntegerByTypePoints<T extends { type: QuestionType }>(
+  questions: T[],
+  target = AUTO_EXAM_TOTAL_POINTS,
+): number[] {
+  const n = questions.length;
+  if (!n) return [];
+  const goal = Math.round(target);
+  if (!Number.isFinite(target) || goal < n) {
+    throw new Error(`整数配分目标总分须至少为 ${n} 分`);
+  }
+  const groups = [...groupQuestionsByType(questions)];
+  const typeCount = groups.length;
+  const subtotals = groups.map(([, group]) =>
+    Math.max(group.length, Math.floor(goal / typeCount)),
+  );
+  let diff = goal - subtotals.reduce((sum, val) => sum + val, 0);
+  let idx = 0;
+  while (diff > 0) {
+    subtotals[idx % typeCount] += 1;
+    diff -= 1;
+    idx += 1;
+  }
+  idx = typeCount - 1;
+  while (diff < 0) {
+    if (subtotals[idx] > groups[idx][1].length) {
+      subtotals[idx] -= 1;
+      diff += 1;
+    }
+    idx = (idx - 1 + typeCount) % typeCount;
+  }
+  const scoreMap = new Map<T, number>();
+  groups.forEach(([, group], groupIdx) => {
+    const pts = distributeIntegerEvenPoints(group.length, subtotals[groupIdx]);
+    group.forEach((item, i) => scoreMap.set(item, pts[i]));
+  });
+  return questions.map((item) => scoreMap.get(item) ?? 1);
+}

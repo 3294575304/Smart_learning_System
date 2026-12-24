@@ -2,6 +2,7 @@
 
 import { RotateCcw, Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { SegmentedTabs } from "@/components/ui/segmented-tabs";
 
 import { examTypeLabels } from "@/services/exams/exam-types";
 import {
@@ -38,6 +39,7 @@ export function ExamListFilters({
     classroomId: scope.classroomId ?? "",
     status: scope.status ?? "",
     type: scope.type ?? "",
+    pendingOnly: Boolean(scope.pendingOnly),
   };
 
   const returnOriginFrom = searchParams?.get("from") ?? "";
@@ -61,7 +63,8 @@ export function ExamListFilters({
     selection.courseId ||
     selection.classroomId ||
     selection.status ||
-    selection.type,
+    selection.type ||
+    selection.pendingOnly,
   );
   const resetParams = new URLSearchParams();
   appendReturnOrigin(resetParams);
@@ -76,6 +79,7 @@ export function ExamListFilters({
       classroomId: string;
       status: string;
       type: string;
+      pendingOnly: boolean;
     }>,
   ) {
     const nextKeyword =
@@ -92,6 +96,10 @@ export function ExamListFilters({
       overrides.status !== undefined ? overrides.status : selection.status;
     const nextType =
       overrides.type !== undefined ? overrides.type : selection.type;
+    const nextPendingOnly =
+      overrides.pendingOnly !== undefined
+        ? overrides.pendingOnly
+        : selection.pendingOnly;
 
     if (
       overrides.courseId !== undefined ||
@@ -110,6 +118,7 @@ export function ExamListFilters({
     if (nextClassroomId) query.set("classroomId", nextClassroomId);
     if (nextStatus) query.set("status", nextStatus);
     if (nextType) query.set("type", nextType);
+    if (nextPendingOnly) query.set("pendingOnly", "1");
 
     onNavigate(query.size ? `/teacher/exams?${query}` : "/teacher/exams");
   }
@@ -145,30 +154,21 @@ export function ExamListFilters({
         <input name="fromCourseId" type="hidden" value={fromCourseId} />
       ) : null}
 
-      <div aria-label="考试状态快捷筛选" className="tt-tabs" role="tablist">
-        {(
-          [
-            { value: "", label: "全部" },
-            {
-              value: "IN_PROGRESS",
-              label: teacherExamStatusLabels.IN_PROGRESS,
-            },
-            { value: "UPCOMING", label: teacherExamStatusLabels.UPCOMING },
-            { value: "ENDED", label: teacherExamStatusLabels.ENDED },
-          ] as const
-        ).map((tab) => (
-          <button
-            key={tab.value || "ALL"}
-            type="button"
-            role="tab"
-            aria-selected={selection.status === tab.value}
-            className="tt-tab"
-            onClick={() => navigate({ status: tab.value })}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      <SegmentedTabs
+        ariaLabel="考试状态快捷筛选"
+        items={[
+          { value: "", label: "全部" },
+          {
+            value: "IN_PROGRESS",
+            label: teacherExamStatusLabels.IN_PROGRESS,
+          },
+          { value: "UPCOMING", label: teacherExamStatusLabels.UPCOMING },
+          { value: "ENDED", label: teacherExamStatusLabels.ENDED },
+        ]}
+        onChange={(next) => navigate({ status: next })}
+        size="sm"
+        value={selection.status}
+      />
 
       <div className="ms-auto flex flex-1 flex-wrap items-center justify-end gap-2">
         <div className="tt-search w-full sm:w-56 sm:flex-none" role="search">
@@ -286,6 +286,19 @@ export function ExamListFilters({
             ))}
           </select>
         </label>
+
+        <button
+          aria-pressed={selection.pendingOnly}
+          className={`inline-flex h-9 shrink-0 items-center rounded-lg border px-3 text-xs font-medium transition-colors ${
+            selection.pendingOnly
+              ? "border-sky-300 bg-sky-50 text-sky-800"
+              : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+          }`}
+          onClick={() => navigate({ pendingOnly: !selection.pendingOnly })}
+          type="button"
+        >
+          仅看待阅卷/待公布
+        </button>
 
         {hasFilters ? (
           <button

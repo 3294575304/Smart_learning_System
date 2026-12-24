@@ -298,7 +298,14 @@ export function CourseContentCoverage({
           <p className="text-ink-soft text-sm">当前还没有正式知识图谱版本。</p>
           <Link
             className={quietLink}
-            href={`/teacher/courses/${courseId}/knowledge-graph`}
+            href={withTeacherReturnOrigin(
+              `/teacher/courses/${courseId}/knowledge-graph`,
+              {
+                type: "course-subpage",
+                courseId,
+                subpage: "content-coverage",
+              },
+            )}
           >
             前往知识图谱
             <ArrowRight aria-hidden="true" className="size-3.5" />
@@ -327,7 +334,14 @@ export function CourseContentCoverage({
           </p>
           <Link
             className={quietLink}
-            href={`/teacher/courses/${courseId}/knowledge-graph`}
+            href={withTeacherReturnOrigin(
+              `/teacher/courses/${courseId}/knowledge-graph`,
+              {
+                type: "course-subpage",
+                courseId,
+                subpage: "content-coverage",
+              },
+            )}
           >
             前往知识图谱
             <ArrowRight aria-hidden="true" className="size-3.5" />

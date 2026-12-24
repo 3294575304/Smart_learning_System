@@ -2,18 +2,12 @@
 
 import { ObjectiveCards } from "./objective-cards";
 import type { QuestionType } from "@prisma/client";
-import {
-  ArrowRight,
-  FileUp,
-  Loader2,
-  Pencil,
-  Plus,
-  Sparkles,
-} from "lucide-react";
+import { ArrowRight, Loader2, Pencil, Plus, Sparkles } from "lucide-react";
 import Link from "next/link";
 import React, { useRef, useState } from "react";
 
 import { AnimatedNumber } from "@/components/ui/animated-number";
+import { SegmentedTabs } from "@/components/ui/segmented-tabs";
 import { SystemSelect } from "@/components/ui/system-select";
 import { QUESTION_TYPE_LABELS } from "@/services/questions/constants";
 import type { QuestionListResult } from "@/services/questions/types";
@@ -161,45 +155,24 @@ export function QuestionBankWorkbench({
           <div className="flex min-w-0 flex-wrap items-center gap-2.5">
             {courses.length > 0 ? (
               courses.length <= 4 ? (
-                <div
-                  aria-label="按课程切换题库工作台"
-                  className="inline-flex flex-wrap items-center gap-1 rounded-xl bg-slate-100/90 p-1"
-                  role="tablist"
-                >
-                  <button
-                    aria-selected={selectedCourseId === ""}
-                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all duration-150 ${
-                      selectedCourseId === ""
-                        ? "bg-white text-sky-800 shadow-xs"
-                        : "text-slate-600 hover:text-slate-900"
-                    }`}
-                    onClick={() => void handleSelectCourse("")}
-                    role="tab"
-                    type="button"
-                  >
-                    全部课程
-                  </button>
-                  {courses.map((course) => {
-                    const active = selectedCourseId === course.id;
-                    return (
-                      <button
-                        aria-selected={active}
-                        className={`inline-flex max-w-[180px] items-center gap-1.5 truncate rounded-lg px-3 py-1.5 text-xs font-semibold transition-all duration-150 ${
-                          active
-                            ? "bg-white text-sky-800 shadow-xs"
-                            : "text-slate-600 hover:text-slate-900"
-                        }`}
-                        key={course.id}
-                        onClick={() => void handleSelectCourse(course.id)}
-                        role="tab"
-                        title={course.name}
-                        type="button"
-                      >
-                        <span className="truncate">{course.name}</span>
-                      </button>
-                    );
-                  })}
-                </div>
+                <SegmentedTabs
+                  ariaLabel="按课程切换题库工作台"
+                  items={[
+                    { value: "", label: "全部课程" },
+                    ...courses.map((course) => ({
+                      value: course.id,
+                      label: (
+                        <span className="max-w-[160px] truncate">
+                          {course.name}
+                        </span>
+                      ),
+                      title: course.name,
+                    })),
+                  ]}
+                  onChange={(next) => void handleSelectCourse(next)}
+                  size="sm"
+                  value={selectedCourseId}
+                />
               ) : (
                 <div className="w-56 shrink-0">
                   <SystemSelect
@@ -229,21 +202,13 @@ export function QuestionBankWorkbench({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Link className="tt-btn-line" href="/teacher/questions/import">
-              <FileUp className="size-3.5" aria-hidden="true" />
-              批量导入
-            </Link>
-            <Link className="tt-btn-line" href={manageHref()}>
-              <Pencil className="size-3.5" aria-hidden="true" />
-              创建 / 编辑题目
-            </Link>
             <Link className="tt-btn-ai" href="/teacher/questions/ai">
               <Sparkles className="size-3.5" aria-hidden="true" />
               AI 出题
             </Link>
             <Link className="tt-btn-cta" href="/teacher/questions/new">
               <Plus className="size-3.5" aria-hidden="true" />
-              创建题目
+              添加题目
             </Link>
             <Link className="tt-btn-line" href={manageHref()}>
               查看全部题目{" "}

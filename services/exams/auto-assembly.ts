@@ -22,22 +22,23 @@ export async function autoAssembleExamQuestions(
       currentPublishedKnowledgeGraphVersionId: true,
     },
   });
-  if (
-    !course?.questionCategoryId ||
-    !course.currentPublishedKnowledgeGraphVersionId
-  )
-    throw new ResourceNotFoundError("课程或正式知识图谱不存在");
+  if (!course?.questionCategoryId)
+    throw new ResourceNotFoundError("课程或题库分类不存在");
 
-  const currentNodes = await prisma.publishedKnowledgeGraphNode.findMany({
-    where: {
-      graphVersionId: course.currentPublishedKnowledgeGraphVersionId,
-      nodeType: "KNOWLEDGE_POINT",
-      conceptId: { in: input.conceptIds },
-    },
-    select: { conceptId: true },
-  });
-  if (currentNodes.length !== input.conceptIds.length)
-    throw new AssignmentOperationError("所选知识点已变化，请刷新页面", 409);
+  if (input.conceptIds.length > 0) {
+    if (!course.currentPublishedKnowledgeGraphVersionId)
+      throw new ResourceNotFoundError("课程正式知识图谱不存在");
+    const currentNodes = await prisma.publishedKnowledgeGraphNode.findMany({
+      where: {
+        graphVersionId: course.currentPublishedKnowledgeGraphVersionId,
+        nodeType: "KNOWLEDGE_POINT",
+        conceptId: { in: input.conceptIds },
+      },
+      select: { conceptId: true },
+    });
+    if (currentNodes.length !== input.conceptIds.length)
+      throw new AssignmentOperationError("所选知识点已变化，请刷新页面", 409);
+  }
 
   const eligible = await listEligibleExamQuestions(teacherId, {
     courseId: input.courseId,
@@ -46,32 +47,44 @@ export async function autoAssembleExamQuestions(
   const objectivesByQuestion = new Map(
     eligible.map((item) => [item.id, item.objectiveCodes]),
   );
+  const objectiveSet = new Set(input.objectiveCodes);
   const eligibleIds = eligible
     .filter(
-      (item) => !item.blocked && !input.excludeQuestionIds.includes(item.id),
+      (item) =>
+        !item.blocked &&
+        !input.excludeQuestionIds.includes(item.id) &&
+        (objectiveSet.size === 0 ||
+          item.objectiveCodes.some((code) => objectiveSet.has(code))),
     )
     .map((item) => item.id);
   const [questions, existing] = await Promise.all([
     prisma.question.findMany({
       where: {
         id: { in: eligibleIds },
-        graphBindings: {
-          some: {
-            courseId: input.courseId,
-            conceptId: { in: input.conceptIds },
-          },
-        },
+        ...(input.conceptIds.length > 0
+          ? {
+              graphBindings: {
+                some: {
+                  courseId: input.courseId,
+                  conceptId: { in: input.conceptIds },
+                },
+              },
+            }
+          : {}),
       },
       include: {
         options: true,
         examImages: true,
-        graphBindings: {
-          where: {
-            courseId: input.courseId,
-            conceptId: { in: input.conceptIds },
-          },
-          select: { conceptId: true },
-        },
+        graphBindings:
+          input.conceptIds.length > 0
+            ? {
+                where: {
+                  courseId: input.courseId,
+                  conceptId: { in: input.conceptIds },
+                },
+                select: { conceptId: true },
+              }
+            : false,
       },
       orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
     }),
@@ -83,15 +96,22 @@ export async function autoAssembleExamQuestions(
       include: { options: true, examImages: true },
     }),
   ]);
+  const balanceTargets =
+    input.conceptIds.length > 0 ? input.conceptIds : input.objectiveCodes;
   const result = selectExamAssemblyCandidates(
     questions.map((question) => ({
       id: question.id,
       title: question.title,
       type: question.type,
       hash: examQuestionHash(question),
-      conceptIds: question.graphBindings.map((binding) => binding.conceptId),
+      conceptIds:
+        input.conceptIds.length > 0 && Array.isArray(question.graphBindings)
+          ? question.graphBindings.map((binding) => binding.conceptId)
+          : (objectivesByQuestion.get(question.id) ?? []).filter((code) =>
+              objectiveSet.has(code),
+            ),
     })),
-    input.conceptIds,
+    balanceTargets,
     input.counts,
     new Set(existing.map(examQuestionHash)),
   );

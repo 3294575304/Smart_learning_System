@@ -11,6 +11,7 @@ import {
 import { useRouter, useSearchParams } from "next/navigation";
 import React, { useEffect, useId, useState } from "react";
 import { workspaceNavigationEvent } from "@/lib/workspace-navigation-feedback";
+import { SegmentedTabs } from "@/components/ui/segmented-tabs";
 
 import type { QuestionListQuery } from "@/services/questions/schemas";
 
@@ -243,54 +244,40 @@ export function QuestionFilters({
     <fieldset aria-label="题库搜索与筛选" className="min-w-0 space-y-2.5">
       <div className="tt-fbar-card">
         <div className="tt-fbar">
-          <div aria-label="题型快捷筛选" className="tt-tabs" role="tablist">
-            {(
-              [
-                { value: "", label: "全部", count: totalTypeCount },
-                {
-                  value: "SINGLE_CHOICE",
-                  label: "单选",
-                  count: typeCounts?.SINGLE_CHOICE ?? null,
-                },
-                {
-                  value: "MULTIPLE_CHOICE",
-                  label: "多选",
-                  count: typeCounts?.MULTIPLE_CHOICE ?? null,
-                },
-                {
-                  value: "TRUE_FALSE",
-                  label: "判断",
-                  count: typeCounts?.TRUE_FALSE ?? null,
-                },
-                {
-                  value: "FILL_BLANK",
-                  label: "填空",
-                  count: typeCounts?.FILL_BLANK ?? null,
-                },
-                {
-                  value: "PYTHON_PROGRAMMING",
-                  label: "编程",
-                  count: typeCounts?.PYTHON_PROGRAMMING ?? null,
-                },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.value || "ALL"}
-                type="button"
-                role="tab"
-                aria-selected={activeType === tab.value}
-                className="tt-tab"
-                onClick={() => update("type", tab.value)}
-              >
-                {tab.label}
-                {typeof tab.count === "number" ? (
-                  <span className="ml-1 text-[11px] tabular-nums opacity-70">
-                    {tab.count}
-                  </span>
-                ) : null}
-              </button>
-            ))}
-          </div>
+          <SegmentedTabs
+            ariaLabel="题型快捷筛选"
+            items={[
+              { value: "", label: "全部", count: totalTypeCount },
+              {
+                value: "SINGLE_CHOICE",
+                label: "单选",
+                count: typeCounts?.SINGLE_CHOICE ?? null,
+              },
+              {
+                value: "MULTIPLE_CHOICE",
+                label: "多选",
+                count: typeCounts?.MULTIPLE_CHOICE ?? null,
+              },
+              {
+                value: "TRUE_FALSE",
+                label: "判断",
+                count: typeCounts?.TRUE_FALSE ?? null,
+              },
+              {
+                value: "FILL_BLANK",
+                label: "填空",
+                count: typeCounts?.FILL_BLANK ?? null,
+              },
+              {
+                value: "PYTHON_PROGRAMMING",
+                label: "编程",
+                count: typeCounts?.PYTHON_PROGRAMMING ?? null,
+              },
+            ]}
+            onChange={(next) => update("type", next)}
+            size="sm"
+            value={activeType}
+          />
 
           <div className="ms-auto flex flex-1 flex-wrap items-center justify-end gap-2">
             <form

@@ -76,14 +76,6 @@ export async function TeacherStudentAssignmentsView({
       <PageHeader
         actions={
           <>
-            <TeacherBackLink href="/teacher/assignments">
-              返回作业工作台
-            </TeacherBackLink>
-            {analyticsBackHref && (
-              <TeacherBackLink href={analyticsBackHref}>
-                返回学情分析
-              </TeacherBackLink>
-            )}
             <Link
               className="tt-btn-cta flex items-center gap-2 rounded-md bg-sky-700 px-4 py-2 text-sm font-medium text-white transition hover:bg-sky-800"
               href="/teacher/assignments/new"
@@ -91,6 +83,14 @@ export async function TeacherStudentAssignmentsView({
               <Plus className="h-4 w-4" />
               创建作业
             </Link>
+            <TeacherBackLink href="/teacher/assignments" prefetch>
+              返回作业工作台
+            </TeacherBackLink>
+            {analyticsBackHref && (
+              <TeacherBackLink href={analyticsBackHref}>
+                返回学情分析
+              </TeacherBackLink>
+            )}
           </>
         }
         description="按姓名或学号查询学生作业。"

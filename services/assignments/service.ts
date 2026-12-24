@@ -61,7 +61,11 @@ import {
   AssignmentOperationError,
   AssignmentRevokedError,
 } from "@/services/assignments/errors";
-import { gradeAnswer, savedAnswerInput } from "@/services/assignments/grading";
+import {
+  canAutoPublishSubmission,
+  gradeAnswer,
+  savedAnswerInput,
+} from "@/services/assignments/grading";
 import { runAssignmentSerializable } from "@/services/assignments/transactions";
 import { notifyWorkspace } from "@/services/dashboard/workspace-events";
 import {
@@ -86,7 +90,11 @@ import { freezeAssignmentQuestionConcepts } from "@/services/concept-mastery/ass
 import { freezeAssignmentProgrammingConfigs } from "@/services/programming-questions/assignment-snapshot";
 import { createFormalProgrammingAttempt } from "@/services/programming-attempts/service";
 import { appendAssessmentLearningEventsAndProjectEvidence } from "@/services/learning-events/assessment";
-import { notifyAssignmentPublished } from "@/services/notifications/events/assignment";
+import { recalculateStudentCourseConceptMastery } from "@/services/concept-mastery/service";
+import {
+  notifyAssignmentGradesPublished,
+  notifyAssignmentPublished,
+} from "@/services/notifications/events/assignment";
 
 const teacherAssignmentInclude = {
   _count: {
@@ -172,6 +180,7 @@ function teacherView(
     classroom: assignment.classroom,
     totalPoints: assignment.totalPoints.toNumber(),
     allowResubmission: assignment.allowResubmission,
+    autoPublishOnGraded: assignment.autoPublishOnGraded,
     allowAttachments: assignment.allowAttachments,
     submissionTask:
       assignment.submissionTask as TeacherAssignmentView["submissionTask"],
@@ -688,26 +697,37 @@ export async function listTeacherAssignmentOverview(teacherId: string) {
       ],
     },
     select: {
+      id: true,
       category: true,
       status: true,
       publishedAt: true,
       dueAt: true,
-      submissions: {
-        where: {
-          status: {
-            in: [SubmissionStatus.SUBMITTED, SubmissionStatus.PENDING_REVIEW],
-          },
-        },
-        select: { id: true },
-        take: 1,
-      },
     },
   });
+  const pendingAssignmentIds = assignments.length
+    ? new Set(
+        (
+          await prisma.submission.findMany({
+            where: {
+              assignmentId: { in: assignments.map((item) => item.id) },
+              status: {
+                in: [
+                  SubmissionStatus.SUBMITTED,
+                  SubmissionStatus.PENDING_REVIEW,
+                ],
+              },
+            },
+            distinct: ["assignmentId"],
+            select: { assignmentId: true },
+          })
+        ).map((item) => item.assignmentId),
+      )
+    : new Set<string>();
   return assignments.map((assignment) => ({
     category: assignment.category ?? ("PRACTICE" as const),
     status: assignment.status,
     displayStatus: assignmentDisplayStatus(assignment, now),
-    hasPendingSubmission: assignment.submissions.length > 0,
+    hasPendingSubmission: pendingAssignmentIds.has(assignment.id),
   }));
 }
 
@@ -1038,6 +1058,7 @@ export async function createDraftInTransaction(
       title: input.title,
       description: input.description || null,
       allowResubmission: input.allowResubmission,
+      autoPublishOnGraded: input.autoPublishOnGraded ?? false,
       allowAttachments: input.allowAttachments ?? false,
       submissionTask: input.submissionTask ?? Prisma.DbNull,
       publishedAt: input.publishedAt,
@@ -1069,6 +1090,7 @@ export async function copyHistoricalAssignment(
   assignmentId: string,
   requestId: string,
   classroomId?: string,
+  options?: { preserveTitle?: boolean },
 ) {
   const id =
     "c" +
@@ -1119,9 +1141,12 @@ export async function copyHistoricalAssignment(
       {
         category: source.category,
         classroomId: targetId,
-        title: `${source.title.slice(0, 116)}（副本）`,
+        title: options?.preserveTitle
+          ? source.title
+          : `${source.title.slice(0, 116)}（副本）`,
         description: source.description ?? "",
         allowResubmission: source.allowResubmission,
+        autoPublishOnGraded: source.autoPublishOnGraded,
         allowAttachments: source.allowAttachments,
         submissionTask: task,
         objectiveCodes: source.courseObjectives.map(
@@ -1145,10 +1170,17 @@ export async function copyRevokedAssignment(
   teacherId: string,
   assignmentId: string,
   requestId: string,
+  options?: { preserveTitle?: boolean },
 ) {
   return {
     action: "COPY_REVOKED" as const,
-    ...(await copyHistoricalAssignment(teacherId, assignmentId, requestId)),
+    ...(await copyHistoricalAssignment(
+      teacherId,
+      assignmentId,
+      requestId,
+      undefined,
+      options,
+    )),
   };
 }
 
@@ -1188,6 +1220,7 @@ export async function updateDraftAssignment(
         title: input.title,
         description: input.description || null,
         allowResubmission: input.allowResubmission,
+        autoPublishOnGraded: input.autoPublishOnGraded ?? false,
         allowAttachments: input.allowAttachments ?? false,
         submissionTask: input.submissionTask ?? Prisma.DbNull,
         publishedAt: input.publishedAt,
@@ -1254,6 +1287,7 @@ export async function updateDraftAssignmentBatch(
           title: input.title,
           description: input.description || null,
           allowResubmission: input.allowResubmission,
+          autoPublishOnGraded: input.autoPublishOnGraded ?? false,
           allowAttachments: input.allowAttachments ?? false,
           submissionTask: input.submissionTask ?? Prisma.DbNull,
           publishedAt: input.publishedAt,
@@ -2190,6 +2224,7 @@ export async function submitStudentAssignment(
       let earned = new Prisma.Decimal(0);
       let requiresManualReview = false;
       const answerIds: string[] = [];
+      const answerStatuses: GradingStatus[] = [];
       for (const question of submission.assignment.questions) {
         const currentAnswer = answerMap.get(question.id);
         const savedInput = savedAnswerInput(
@@ -2211,6 +2246,7 @@ export async function submitStudentAssignment(
           savedInput,
         );
         if (result.score !== null) earned = earned.add(result.score);
+        answerStatuses.push(result.gradingStatus);
         if (result.gradingStatus === GradingStatus.MANUAL_REVIEW_REQUIRED) {
           requiresManualReview = true;
         }
@@ -2270,14 +2306,26 @@ export async function submitStudentAssignment(
       const percentage = maxScore.gt(0)
         ? earned.div(maxScore).mul(100).toDecimalPlaces(2)
         : new Prisma.Decimal(0);
+      const shouldAutoPublish =
+        !requiresManualReview &&
+        canAutoPublishSubmission({
+          autoPublishOnGraded: submission.assignment.autoPublishOnGraded,
+          isExam: Boolean(submission.assignment.examSessionId),
+          questionTypes: submission.assignment.questions.map(
+            (q) => q.typeSnapshot,
+          ),
+          answerStatuses,
+        });
       await transaction.submission.update({
         where: { id: submissionId },
         data: {
           status: requiresManualReview
             ? SubmissionStatus.PENDING_REVIEW
-            : SubmissionStatus.GRADED,
+            : shouldAutoPublish
+              ? SubmissionStatus.PUBLISHED
+              : SubmissionStatus.GRADED,
           gradedAt: requiresManualReview ? null : now,
-          publishedAt: null,
+          publishedAt: shouldAutoPublish ? now : null,
           score: earned,
           maxScore,
           percentage,
@@ -2287,6 +2335,26 @@ export async function submitStudentAssignment(
         transaction,
         answerIds,
       );
+      if (shouldAutoPublish) {
+        await notifyAssignmentGradesPublished(
+          [
+            {
+              recipientId: studentId,
+              submissionId,
+              assignmentTitle: submission.assignment.title,
+              isExam: false,
+            },
+          ],
+          transaction,
+        );
+        if (submission.assignment.classroom.courseId) {
+          await recalculateStudentCourseConceptMastery(
+            transaction,
+            studentId,
+            submission.assignment.classroom.courseId,
+          );
+        }
+      }
       return submission.assignment.teacherId;
     },
     "提交状态已发生变化，请刷新后重试",

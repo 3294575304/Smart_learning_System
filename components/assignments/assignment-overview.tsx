@@ -1,6 +1,5 @@
 import React from "react";
 import { TeachingCategoryCards } from "@/components/dashboard/teaching-category-cards";
-import Link from "next/link";
 import {
   ASSIGNMENT_FILTER_LABELS,
   assignmentStatusOptions,
@@ -161,22 +160,7 @@ export function AssignmentOverview({
         href: assignmentListHref({ ...query, pendingOnly: true }),
       }}
       newHref="/teacher/assignments/new"
-      actions={
-        <>
-          <Link
-            className="tt-btn-line"
-            href="/teacher/assignments?section=HISTORY"
-          >
-            历史作业
-          </Link>
-          <Link
-            className="tt-btn-line"
-            href="/teacher/assignments?view=STUDENTS"
-          >
-            按学生查询
-          </Link>
-        </>
-      }
+      actions={null}
     />
   );
 }

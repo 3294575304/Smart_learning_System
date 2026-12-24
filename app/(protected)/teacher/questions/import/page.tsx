@@ -3,14 +3,21 @@ import { Role } from "@prisma/client";
 import { BookOpenCheck, Sparkles } from "lucide-react";
 
 import { TeacherQuestionFileImport } from "@/components/admin/admin-question-file-import";
+import { QuestionCreateModeTabs } from "@/components/questions/question-create-mode-tabs";
+import { resolveTeacherReturnOrigin } from "@/lib/teacher-return-origin";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import {
   listQuestionImportCourses,
   listTeacherImportObjectiveCourses,
 } from "@/services/question-import/courses";
 
-export default async function TeacherQuestionImportPage() {
+export default async function TeacherQuestionImportPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const teacher = await requirePageRole(Role.TEACHER);
+  const returnOrigin = resolveTeacherReturnOrigin(await searchParams);
   const [courses, objectiveCourses] = await Promise.all([
     listQuestionImportCourses(teacher.id),
     listTeacherImportObjectiveCourses(teacher.id),
@@ -38,9 +45,12 @@ export default async function TeacherQuestionImportPage() {
               </p>
             </div>
           </div>
-          <TeacherBackLink href="/teacher/questions">返回题库</TeacherBackLink>
+          <TeacherBackLink href={returnOrigin?.href ?? "/teacher/questions"}>
+            {returnOrigin?.label ?? "返回题库"}
+          </TeacherBackLink>
         </div>
       </header>
+      <QuestionCreateModeTabs active="import" />
       <TeacherQuestionFileImport
         courses={courses}
         objectiveCourses={objectiveCourses}

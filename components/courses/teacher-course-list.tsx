@@ -21,6 +21,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 
 import { EditorDialog } from "@/components/assignments/editor-dialog";
 import { AnimatedNumber } from "@/components/ui/animated-number";
+import { SegmentedTabs } from "@/components/ui/segmented-tabs";
 import { requestApi } from "@/components/courses/request-api";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { TeacherAiPromoToast } from "@/components/dashboard/teacher-ai-promo-toast";
@@ -633,21 +634,17 @@ export function TeacherCourseList({
             aria-label="课程搜索与筛选"
             className="tc-course-filters tt-fbar"
           >
-            <div aria-label="课程状态" className="tt-tabs" role="tablist">
-              {statusTabs.map((tab) => (
-                <button
-                  aria-selected={effectiveStatus === tab.value}
-                  className="tt-tab"
-                  key={tab.value || "all"}
-                  onClick={() => setStatus(tab.value)}
-                  role="tab"
-                  type="button"
-                >
-                  {tab.label}
-                  <em>{tab.count}</em>
-                </button>
-              ))}
-            </div>
+            <SegmentedTabs
+              ariaLabel="课程状态"
+              items={statusTabs.map((tab) => ({
+                value: tab.value,
+                label: tab.label,
+                count: tab.count,
+              }))}
+              onChange={(next) => setStatus(next)}
+              size="sm"
+              value={effectiveStatus}
+            />
 
             <div className="tt-search" role="search">
               <Search

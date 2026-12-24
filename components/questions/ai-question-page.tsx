@@ -5,17 +5,22 @@ import { notFound } from "next/navigation";
 
 import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
 import { AIQuestionWorkspace } from "@/components/questions/ai-question-workspace";
+import { QuestionCreateModeTabs } from "@/components/questions/question-create-mode-tabs";
 import {
   analyticsSearchParams,
   isAnalyticsOrigin,
 } from "@/lib/analytics-origin";
+import { resolveTeacherReturnOrigin } from "@/lib/teacher-return-origin";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import {
   listGenerationOptions,
   listQuestionGenerationBatches,
 } from "@/services/ai-question-generation/service";
 
-export type AIQuestionSearchParams = {
+export type AIQuestionSearchParams = Record<
+  string,
+  string | string[] | undefined
+> & {
   courseId?: string;
   batchId?: string;
   mode?: string;
@@ -39,6 +44,7 @@ export async function AIQuestionsPage({
     listQuestionGenerationBatches(teacher.id),
   ]);
   const params = await searchParams;
+  const returnOrigin = resolveTeacherReturnOrigin(params);
   const { courseId, batchId, objectiveCode, conceptIds } = params;
   const initialCourse = options.courses.find(
     (course) => course.id === courseId,
@@ -69,13 +75,13 @@ export async function AIQuestionsPage({
             section: params.section,
             classroomId: params.classroomId,
           }).toString()}${objectiveCode ? "&obj=" + encodeURIComponent(objectiveCode) : ""}${params.mode === "process" || params.mode === "formal" ? "&mode=" + params.mode : ""}`
-        : "/teacher/questions";
+        : (returnOrigin?.href ?? "/teacher/questions");
   const backLabel =
     initialCourseId && params.from === "content-coverage"
       ? "返回内容覆盖检查"
       : initialCourseId && isAnalyticsOrigin(params.from)
         ? "返回学情分析"
-        : "返回题库";
+        : (returnOrigin?.label ?? "返回题库");
 
   return (
     <section className="w-full min-w-0 space-y-5 pb-10">
@@ -109,6 +115,7 @@ export async function AIQuestionsPage({
           <TeacherBackLink href={backHref}>{backLabel}</TeacherBackLink>
         </div>
       </header>
+      {stage === "requirements" ? <QuestionCreateModeTabs active="ai" /> : null}
       {selectionError ? (
         <p
           role="alert"

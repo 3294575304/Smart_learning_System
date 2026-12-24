@@ -141,16 +141,37 @@ export function TeacherClassroomList({
     return () => window.clearTimeout(timer);
   }, [bindNotice]);
 
-  // 关联课程选项来自当前数据，避免出现永远匹配不到的空选项
+  // 关联课程选项来自当前数据，带学期与归档标记并按最新学期优先排序，避免同名跨学期课程歧义
   const courseOptions = useMemo<ListFilterOption[]>(() => {
-    const byId = new Map<string, string>();
+    const byId = new Map<
+      string,
+      { name: string; term: string; archived: boolean }
+    >();
     for (const classroom of classrooms) {
-      if (classroom.course)
-        byId.set(classroom.course.id, classroom.course.name);
+      if (classroom.course) {
+        byId.set(classroom.course.id, {
+          name: classroom.course.name,
+          term: classroom.course.term?.trim() ?? "",
+          archived: classroom.course.status === "ARCHIVED",
+        });
+      }
     }
-    return [...byId]
-      .sort((left, right) => left[1].localeCompare(right[1], "zh-CN"))
-      .map(([value, label]) => ({ value, label }));
+    return [...byId.entries()]
+      .sort(([, left], [, right]) => {
+        if (left.archived !== right.archived) return left.archived ? 1 : -1;
+        if (left.term !== right.term) {
+          return right.term.localeCompare(left.term, "zh-CN", {
+            numeric: true,
+          });
+        }
+        return left.name.localeCompare(right.name, "zh-CN");
+      })
+      .map(([value, item]) => ({
+        value,
+        label: `${item.name}${item.term ? ` · ${item.term}` : ""}${
+          item.archived ? "（已归档）" : ""
+        }`,
+      }));
   }, [classrooms]);
 
   const hasUnboundClassrooms = useMemo(

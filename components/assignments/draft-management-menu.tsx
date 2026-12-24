@@ -1,11 +1,17 @@
 "use client";
 
 import { FieldRequirement } from "@/components/ui/field-requirement";
-import { Ellipsis } from "lucide-react";
+import { Ellipsis, RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { assignmentDraftAction } from "@/services/assignments/draft-action";
 import { EditorDialog } from "./editor-dialog";
 import { requestAssignmentApi } from "./request-api";
+
+type MenuAction =
+  | NonNullable<ReturnType<typeof assignmentDraftAction>>
+  | "REVOKE"
+  | "REPUBLISH"
+  | "COPY_REVOKED";
 
 export function DraftManagementMenu({
   id,
@@ -29,37 +35,49 @@ export function DraftManagementMenu({
   const trigger = useRef<HTMLElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const inFlight = useRef(false);
+  const [selectedAction, setSelectedAction] = useState<MenuAction>(action);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const copyRequest = useRef<string | null>(null);
-  const labels = {
+  const labels: Record<MenuAction, string> = {
     DELETE_DRAFT: "删除草稿",
     CANCEL_SCHEDULE: "取消预约",
-    REVOKE: "撤销误发",
-    COPY_REVOKED: "复制为草稿",
+    REVOKE: "撤销作业",
+    REPUBLISH: "修改重发",
+    COPY_REVOKED: "复制重发",
   };
-  const descriptions = {
+  const descriptions: Record<MenuAction, string> = {
     DELETE_DRAFT: "确认后，这份草稿将从作业管理移除。",
-    CANCEL_SCHEDULE:
-      "确认后，原预约和通知将失效。作业会退回草稿，可编辑后重新发布。",
-    REVOKE:
-      "本班学生将收到站内通知。确认后这份作业会立即从作业管理删除，不进入历史作业；已有作答与评分快照仅保留在数据库中供追溯。",
-    COPY_REVOKED:
-      "将在本班新建草稿。题库题以当前可用版本复制，请核对题目、附件和时间后再发布。",
+    CANCEL_SCHEDULE: "原预约与通知将失效，作业退回草稿可修改后重新发布。",
+    REVOKE: "原作业将转为已撤销，学生收到通知且无法继续提交；历史记录保留供追溯。",
+    REPUBLISH:
+      "原作业将撤销并生成一份可编辑草稿。修改并重新发布后，已提交学生须重新完成，新作业完成进度清零。",
+    COPY_REVOKED: "将在本班生成一份新草稿，核对题目与时间后即可重新发布。",
   };
-  const success = {
+  const success: Record<MenuAction, string> = {
     DELETE_DRAFT: "草稿已删除。",
     CANCEL_SCHEDULE: "预约已取消，作业已退回草稿。",
-    REVOKE: "作业已撤销并删除。",
+    REVOKE: "作业已撤销。",
+    REPUBLISH: "已生成草稿，正在跳转编辑页…",
     COPY_REVOKED: "草稿已创建。",
   };
-  const label = labels[action];
+  const label = labels[selectedAction];
   useEffect(() => {
     if (done) closeButton.current?.focus();
   }, [done]);
+
+  function openDialog(nextAction: MenuAction) {
+    if (menu.current) menu.current.open = false;
+    trigger.current?.focus();
+    setSelectedAction(nextAction);
+    setDone(false);
+    setReason("");
+    setError(null);
+    setOpen(true);
+  }
 
   function close() {
     if (inFlight.current) return;
@@ -77,28 +95,44 @@ export function DraftManagementMenu({
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(
-          action === "COPY_REVOKED"
+          selectedAction === "COPY_REVOKED"
             ? {
-                action,
+                action: selectedAction,
                 requestId: (copyRequest.current ??= crypto.randomUUID()),
               }
-            : {
-                action,
-                expectedUpdatedAt: updatedAt,
-                ...(action === "REVOKE" ? { reason: reason.trim() } : {}),
-              },
+            : selectedAction === "REPUBLISH"
+              ? {
+                  action: selectedAction,
+                  expectedUpdatedAt: updatedAt,
+                  requestId: (copyRequest.current ??= crypto.randomUUID()),
+                }
+              : {
+                  action: selectedAction,
+                  expectedUpdatedAt: updatedAt,
+                  ...(selectedAction === "REVOKE"
+                    ? { reason: reason.trim() }
+                    : {}),
+                },
         ),
       },
     );
     inFlight.current = false;
     setBusy(false);
     if (!result.success) setError(result.error);
-    else if (action === "COPY_REVOKED" && result.data.assignmentId)
+    else if (
+      (selectedAction === "COPY_REVOKED" || selectedAction === "REPUBLISH") &&
+      result.data.assignmentId
+    )
       window.location.assign(
         `/teacher/assignments/${result.data.assignmentId}/edit`,
       );
     else setDone(true);
   }
+  const isDangerAction =
+    selectedAction === "DELETE_DRAFT" ||
+    selectedAction === "CANCEL_SCHEDULE" ||
+    selectedAction === "REVOKE";
+
   return (
     <>
       <details
@@ -119,24 +153,31 @@ export function DraftManagementMenu({
           ref={trigger}
           aria-label={`更多操作：${title}`}
           title="更多操作"
-          className="inline-flex size-8 cursor-pointer list-none items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-slate-900 [&::-webkit-details-marker]:hidden"
+          className="inline-flex size-8 cursor-pointer list-none items-center justify-center rounded-lg border border-transparent bg-transparent text-slate-500 transition-colors hover:border-slate-200 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-slate-900 [&::-webkit-details-marker]:hidden"
         >
           <Ellipsis aria-hidden="true" className="size-4" />
         </summary>
-        <div className="absolute end-0 top-full z-10 mt-1 w-32 rounded-xl border bg-white p-1 shadow-md">
+        <div className="absolute end-0 top-full z-20 mt-1 w-36 rounded-xl border border-slate-200 bg-white p-1 shadow-lg">
+          {action === "REVOKE" ? (
+            <button
+              type="button"
+              className="flex min-h-9 w-full items-center gap-2 rounded-lg px-3 text-start text-sm font-medium text-slate-700 hover:bg-sky-50 hover:text-sky-800 focus-visible:outline-2 focus-visible:outline-sky-700"
+              onClick={() => openDialog("REPUBLISH")}
+            >
+              <RotateCcw aria-hidden="true" className="size-3.5" />
+              修改重发
+            </button>
+          ) : null}
           <button
             type="button"
-            className="min-h-10 w-full rounded-lg px-3 text-start text-sm text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-red-700"
-            onClick={() => {
-              if (menu.current) menu.current.open = false;
-              trigger.current?.focus();
-              setDone(false);
-              setReason("");
-              setError(null);
-              setOpen(true);
-            }}
+            className={`min-h-9 w-full rounded-lg px-3 text-start text-sm font-medium ${
+              action === "COPY_REVOKED"
+                ? "text-sky-700 hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-sky-700"
+                : "text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-red-700"
+            }`}
+            onClick={() => openDialog(action)}
           >
-            {label}
+            {labels[action]}
           </button>
         </div>
       </details>
@@ -148,20 +189,20 @@ export function DraftManagementMenu({
           </dd>
           <dt className="text-slate-600">教学班</dt>
           <dd className="min-w-0 [overflow-wrap:anywhere]">{classroom}</dd>
-          {action === "REVOKE" && (
+          {(selectedAction === "REVOKE" || selectedAction === "REPUBLISH") && (
             <>
-              <dt className="text-slate-600">已有有效提交</dt>
+              <dt className="text-slate-600">已有提交</dt>
               <dd>{submissionCount ?? 0} 人</dd>
             </>
           )}
         </dl>
         <p role="status" className="mt-4 text-sm leading-6 text-slate-700">
-          {done ? success[action] : descriptions[action]}
+          {done ? success[selectedAction] : descriptions[selectedAction]}
         </p>
-        {action === "REVOKE" && !done && (
+        {selectedAction === "REVOKE" && !done && (
           <label className="mt-4 block space-y-1 text-sm">
             <span>
-              撤销原因（仅用于审计）
+              撤销原因（选填）
               <FieldRequirement optional />
             </span>
             <textarea
@@ -193,9 +234,17 @@ export function DraftManagementMenu({
               type="button"
               onClick={confirm}
               disabled={busy}
-              className="h-10 rounded-xl bg-red-700 px-4 text-sm font-medium text-white hover:bg-red-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-800 disabled:opacity-60"
+              className={`h-10 rounded-xl px-4 text-sm font-medium text-white disabled:opacity-60 ${
+                isDangerAction
+                  ? "bg-red-700 hover:bg-red-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-800"
+                  : "bg-sky-700 hover:bg-sky-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
+              }`}
             >
-              {busy ? "处理中…" : `确认${label}`}
+              {busy
+                ? "处理中…"
+                : selectedAction === "REPUBLISH"
+                  ? "确认并去修改"
+                  : `确认${label}`}
             </button>
           )}
         </div>

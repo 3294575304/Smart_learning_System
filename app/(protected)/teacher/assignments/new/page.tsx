@@ -107,7 +107,7 @@ export default async function NewAssignmentPage({
             <TeacherBackLink href={backHref}>{backLabel}</TeacherBackLink>
           </div>
         }
-        description="按步骤填写基本信息、选择题目并预览作业，确认后发布给学生。"
+        description="按「基本信息 → 作业选题 → 核对并发布」三步完成作业创建与发布。"
         title="创建作业"
       />
       {options.classrooms.length === 0 ? (

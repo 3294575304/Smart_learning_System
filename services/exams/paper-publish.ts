@@ -284,6 +284,7 @@ export async function publishPaperDraft(
         allowedSwitches: draft.allowedSwitches,
         allowedAttempts: draft.allowedAttempts,
         autoSubmitOnExit: draft.autoSubmitOnExit,
+        autoPublishOnGraded: input.autoPublishOnGraded,
         questions: selected.map(({ questionId, points, objectiveCode }) => ({
           questionId,
           points,

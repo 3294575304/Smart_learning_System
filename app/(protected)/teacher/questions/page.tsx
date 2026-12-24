@@ -1,5 +1,5 @@
 import { Role } from "@prisma/client";
-import { FileUp, Plus, Sparkles } from "lucide-react";
+import { Plus, Sparkles } from "lucide-react";
 import Link from "next/link";
 
 import { PageHeader } from "@/components/dashboard/page-header";
@@ -125,17 +125,13 @@ export default async function QuestionsPage({
       <PageHeader
         actions={
           <div className="flex flex-wrap gap-2">
-            <Link className="tt-btn-line" href="/teacher/questions/import">
-              <FileUp className="h-4 w-4" />
-              批量导入
-            </Link>
             <Link className="tt-btn-ai" href="/teacher/questions/ai">
               <Sparkles className="h-4 w-4" />
               AI 出题
             </Link>
             <Link className="tt-btn-cta" href="/teacher/questions/new">
               <Plus className="h-4 w-4" />
-              创建题目
+              添加题目
             </Link>
             <TeacherBackLink
               href={

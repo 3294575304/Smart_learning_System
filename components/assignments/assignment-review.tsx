@@ -4,6 +4,16 @@ import type { AssignmentCategory } from "@prisma/client";
 import { QUESTION_TYPE_LABELS } from "@/services/questions/constants";
 import type { QuestionType } from "@prisma/client";
 
+const SECTION_CN_NUMERALS = ["一", "二", "三", "四", "五", "六", "七", "八"];
+const TYPE_ORDER: QuestionType[] = [
+  "SINGLE_CHOICE",
+  "MULTIPLE_CHOICE",
+  "TRUE_FALSE",
+  "FILL_BLANK",
+  "SHORT_ANSWER",
+  "PYTHON_PROGRAMMING",
+];
+
 interface AssignmentReviewProps {
   title: string;
   category: AssignmentCategory;
@@ -13,6 +23,7 @@ interface AssignmentReviewProps {
   publishedAt: string;
   dueAt: string;
   allowResubmission: boolean;
+  autoPublishOnGraded?: boolean;
   allowAttachments: boolean;
   task?: { prompt: string; referenceAnswer?: string; points: number };
   resources: Array<{ id: string; name: string }>;
@@ -31,76 +42,143 @@ interface AssignmentReviewProps {
 
 export function AssignmentReview(props: AssignmentReviewProps) {
   const formatDate = (value: string) => value.replace("T", " ");
+  const hasShortAnswer = props.questions.some((q) => q.type === "SHORT_ANSWER");
+  const publishPolicyLabel = (props.autoPublishOnGraded ?? true)
+    ? props.task || hasShortAnswer
+      ? "已开启自动发布（含简答题/任务题，须教师人工审阅后再发布）"
+      : "批改完成自动发布（客观题/自动判题）"
+    : "人工确认后手动发布";
+
+  // 按题型分组形成整卷结构预览（与考试端第 3 步对齐）
+  const groupedSections = TYPE_ORDER.map((type) => {
+    const items = props.questions.filter((q) => q.type === type);
+    const pointsSum =
+      Math.round(items.reduce((sum, item) => sum + item.points, 0) * 100) / 100;
+    return { type, items, pointsSum };
+  }).filter((section) => section.items.length > 0);
+
+  let runningIndex = 0;
+
   return (
     <section aria-label="作业发布预览" className="space-y-4">
-      <div className="workspace-panel space-y-4">
+      {/* 上方紧凑三列作业安排核对卡 */}
+      <div className="workspace-panel space-y-4 p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold">基本信息与发布设置</h2>
+          <div className="flex items-start gap-2.5">
+            <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-sky-50 text-[11px] font-semibold text-sky-700 ring-1 ring-sky-200">
+              3
+            </span>
+            <div>
+              <h2 className="font-semibold text-slate-950">作业安排核对</h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                请确认基本信息、发布时间与自动发布规则。
+              </p>
+            </div>
+          </div>
           <button
             className="tt-btn-line"
             type="button"
             onClick={props.onEditBasic}
           >
-            修改基本信息
+            修改作业安排
           </button>
         </div>
-        <h3 className="text-xl font-semibold break-words">{props.title}</h3>
-        <dl className="grid gap-4 text-sm sm:grid-cols-2">
+
+        <dl className="grid gap-x-6 gap-y-3 border-t border-slate-100 pt-3 text-sm sm:grid-cols-2 xl:grid-cols-3">
           {[
+            ["作业名称", props.title || "未填写"],
             ["作业类别", ASSIGNMENT_CATEGORY_LABELS[props.category]],
-            ["课程", props.course],
-            ["发布班级", props.classrooms.join("、")],
+            ["所属课程", props.course],
+            ["发布班级", props.classrooms.join("、") || "未选择"],
+            [
+              "时间窗口",
+              `${formatDate(props.publishedAt)} 至 ${formatDate(props.dueAt)}`,
+            ],
             ["作业形式", props.task ? "直接布置任务" : "题库组卷"],
-            ["发布时间", formatDate(props.publishedAt)],
-            ["截止时间", formatDate(props.dueAt)],
             [
               "重复提交",
-              props.allowResubmission ? "允许，独立保留每次记录" : "不允许",
+              props.allowResubmission ? "允许（独立保留每次记录）" : "不允许",
             ],
-            ["总分", `${props.totalPoints} 分`],
+            ["成绩发布", publishPolicyLabel],
+            ["满分分值", `${props.totalPoints} 分`],
           ].map(([label, value]) => (
             <div key={label} className="min-w-0">
-              <dt className="text-slate-500">{label}</dt>
-              <dd className="mt-1 font-medium break-words">{value}</dd>
+              <dt className="text-xs text-slate-500">{label}</dt>
+              <dd className="mt-0.5 font-medium break-words text-slate-900">
+                {value}
+              </dd>
             </div>
           ))}
         </dl>
-        {props.description && (
-          <div className="border-t pt-4">
-            <h3 className="text-sm font-medium">作业说明</h3>
-            <p className="mt-2 text-sm break-words whitespace-pre-wrap">
+
+        {props.description ? (
+          <div className="border-t border-slate-100 pt-3">
+            <h3 className="text-xs font-medium text-slate-500">作业说明</h3>
+            <p className="mt-1 text-sm break-words whitespace-pre-wrap text-slate-700">
               {props.description}
             </p>
           </div>
-        )}
+        ) : null}
       </div>
-      <div className="workspace-panel space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold">
-            {props.task
-              ? "任务预览"
-              : `题目预览（${props.questions.length} 道）`}
-          </h2>
-          <button
-            className="tt-btn-line"
-            type="button"
-            onClick={props.onEditQuestions}
-          >
-            {props.task ? "修改任务" : "修改题目与配分"}
-          </button>
+
+      {/* 下方按题型分大题的整卷预览（与创建考试 Step 3 对齐） */}
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+        <div
+          className="border-b border-slate-100 px-5 py-4"
+          style={{
+            background:
+              "linear-gradient(135deg, #f8fbff 0%, #ffffff 70%)",
+          }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="truncate text-base font-bold text-slate-950">
+                {props.title || "未命名作业"}
+              </h2>
+              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 tabular-nums">
+                {props.task ? (
+                  <span>直接布置任务 · 满分 {props.totalPoints} 分</span>
+                ) : (
+                  <>
+                    <span>共 {props.questions.length} 题</span>
+                    <span>满分 {props.totalPoints} 分</span>
+                    {groupedSections.map((sec) => (
+                      <span
+                        key={sec.type}
+                        className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-700"
+                      >
+                        {QUESTION_TYPE_LABELS[sec.type]} {sec.items.length} 题（
+                        {sec.pointsSum} 分）
+                      </span>
+                    ))}
+                  </>
+                )}
+              </div>
+            </div>
+            <button
+              className="tt-btn-line shrink-0"
+              type="button"
+              onClick={props.onEditQuestions}
+            >
+              {props.task ? "修改任务内容" : "修改题目与配分"}
+            </button>
+          </div>
         </div>
+
         {props.task ? (
-          <div className="space-y-4 text-sm">
-            <p className="break-words whitespace-pre-wrap">
+          <div className="space-y-4 p-5 text-sm">
+            <p className="leading-7 break-words whitespace-pre-wrap text-slate-800">
               {props.task.prompt}
             </p>
-            <p>
+            <p className="text-xs text-slate-500">
               学生附件：{props.allowAttachments ? "允许上传" : "不允许上传"}
             </p>
-            {props.resources.length > 0 && (
+            {props.resources.length > 0 ? (
               <div>
-                <h3 className="font-medium">教师附件</h3>
-                <ul className="mt-2 space-y-1">
+                <h3 className="text-xs font-semibold text-slate-600">
+                  教师附件
+                </h3>
+                <ul className="mt-1.5 space-y-1 text-sm text-slate-700">
                   {props.resources.map((file) => (
                     <li key={file.id} className="break-words">
                       {file.name}
@@ -108,50 +186,78 @@ export function AssignmentReview(props: AssignmentReviewProps) {
                   ))}
                 </ul>
               </div>
-            )}
-            {props.task.referenceAnswer && (
-              <details className="rounded-lg border p-3">
-                <summary>评分参考（仅教师可见）</summary>
-                <p className="mt-2 break-words whitespace-pre-wrap">
+            ) : null}
+            {props.task.referenceAnswer ? (
+              <details className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+                <summary className="cursor-pointer text-xs font-medium text-slate-700">
+                  评分参考（仅教师可见）
+                </summary>
+                <p className="mt-2 text-sm break-words whitespace-pre-wrap text-slate-700">
                   {props.task.referenceAnswer}
                 </p>
               </details>
-            )}
+            ) : null}
           </div>
         ) : (
-          <ol className="space-y-3">
-            {props.questions.map((question, index) => (
-              <li
-                key={question.id}
-                className="rounded-xl border border-slate-200 p-4"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <h3 className="min-w-0 font-medium break-words">
-                    {index + 1}. {question.title}
+          <div className="divide-y divide-slate-100">
+            {groupedSections.map((section, sectionIdx) => (
+              <div key={section.type} className="p-5">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-bold text-slate-900">
+                    {SECTION_CN_NUMERALS[sectionIdx] ?? sectionIdx + 1}、
+                    {QUESTION_TYPE_LABELS[section.type]}
                   </h3>
-                  <span className="shrink-0 text-sm text-slate-500">
-                    {QUESTION_TYPE_LABELS[question.type]} · {question.points} 分
+                  <span className="text-xs text-slate-500 tabular-nums">
+                    共 {section.items.length} 题，合计 {section.pointsSum} 分
                   </span>
                 </div>
-                <p className="mt-3 text-sm leading-7 break-words whitespace-pre-wrap">
-                  {question.content ||
-                    "暂无题干内容，请返回选题页查看题目详情。"}
-                </p>
-                {question.options && question.options.length > 0 && (
-                  <ul className="mt-2 space-y-2 text-sm">
-                    {question.options.map((option) => (
+                <ol className="space-y-4">
+                  {section.items.map((question) => {
+                    runningIndex += 1;
+                    return (
                       <li
-                        key={option.label}
-                        className="break-words whitespace-pre-wrap"
+                        key={question.id}
+                        className="rounded-lg border border-slate-100 bg-slate-50/40 px-4 py-3"
                       >
-                        {option.label}. {option.content}
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <p className="min-w-0 text-sm font-medium break-words text-slate-900">
+                            <span className="mr-1.5 font-semibold text-sky-700 tabular-nums">
+                              {runningIndex}.
+                            </span>
+                            {question.title}
+                          </p>
+                          <span className="shrink-0 rounded-md bg-white px-2 py-0.5 text-xs font-semibold text-slate-600 ring-1 ring-slate-200 tabular-nums">
+                            {question.points} 分
+                          </span>
+                        </div>
+                        {question.content &&
+                        question.content.trim() !== question.title.trim() ? (
+                          <p className="mt-2 text-sm leading-6 break-words whitespace-pre-wrap text-slate-700">
+                            {question.content}
+                          </p>
+                        ) : null}
+                        {question.options && question.options.length > 0 ? (
+                          <ul className="mt-2.5 grid gap-1.5 text-sm text-slate-700 sm:grid-cols-2">
+                            {question.options.map((option) => (
+                              <li
+                                key={option.label}
+                                className="break-words whitespace-pre-wrap"
+                              >
+                                <span className="font-semibold text-slate-800">
+                                  {option.label}.
+                                </span>{" "}
+                                {option.content}
+                              </li>
+                            ))}
+                          </ul>
+                        ) : null}
                       </li>
-                    ))}
-                  </ul>
-                )}
-              </li>
+                    );
+                  })}
+                </ol>
+              </div>
             ))}
-          </ol>
+          </div>
         )}
       </div>
     </section>

@@ -7,6 +7,7 @@ import { maxExamConcepts } from "./concept-selection";
 export const examAttemptRulesSchema = z.object({
   autoSubmitOnExit: z.boolean().default(false),
   allowedAttempts: z.number().int().min(1).max(maxExamAttempts).default(1),
+  autoPublishOnGraded: z.boolean().default(false),
 });
 
 export const teacherExamStatusLabels = {
@@ -23,6 +24,12 @@ export const teacherExamListSchema = z.object({
   keyword: z.string().trim().max(120).optional(),
   status: z.enum(["UPCOMING", "IN_PROGRESS", "ENDED", "CANCELLED"]).optional(),
   type: z.nativeEnum(ExamType).optional(),
+  pendingOnly: z
+    .preprocess(
+      (value) => value === "1" || value === "true" || value === true,
+      z.boolean(),
+    )
+    .optional(),
 });
 
 export type TeacherExamListScope = z.infer<typeof teacherExamListSchema>;
@@ -78,6 +85,16 @@ export const examQuestionQuerySchema = z.object({
   questionType: z.nativeEnum(QuestionType).optional(),
   objectiveCode: z.string().trim().min(1).max(50).optional(),
   conceptId: z.string().cuid().optional(),
+  conceptIds: z
+    .string()
+    .transform((raw) =>
+      raw
+        .split(",")
+        .map((item) => item.trim())
+        .filter(Boolean),
+    )
+    .pipe(z.array(z.string().cuid()).max(200))
+    .optional(),
 });
 export const examAutoAssembleSchema = z
   .object({
@@ -85,15 +102,24 @@ export const examAutoAssembleSchema = z
     startsAt: z.coerce.date(),
     conceptIds: z
       .array(z.string().cuid())
-      .min(1)
       .max(maxExamConcepts, `最多选择 ${maxExamConcepts} 个知识点`)
-      .refine((ids) => new Set(ids).size === ids.length),
+      .refine((ids) => new Set(ids).size === ids.length)
+      .default([]),
+    objectiveCodes: z
+      .array(z.string().trim().min(1).max(50))
+      .max(30, "最多选择 30 个课程目标")
+      .refine((codes) => new Set(codes).size === codes.length)
+      .default([]),
     counts: z.record(
       z.nativeEnum(QuestionType),
       z.number().int().min(0).max(200),
     ),
     excludeQuestionIds: z.array(z.string().cuid()).max(200),
   })
+  .refine(
+    (value) => value.conceptIds.length > 0 || value.objectiveCodes.length > 0,
+    { path: ["conceptIds"], message: "请至少选择 1 个知识点或课程目标" },
+  )
   .refine(
     (value) => {
       const total = Object.values(value.counts).reduce(

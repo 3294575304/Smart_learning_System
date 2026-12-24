@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 
 import { QuestionDetailWorkbench } from "@/components/questions/question-detail-workbench";
 import { prisma } from "@/lib/prisma";
+import { resolveTeacherReturnOrigin } from "@/lib/teacher-return-origin";
 import { assignmentIdSchema } from "@/services/assignments/schemas";
 import { ResourceNotFoundError } from "@/services/auth/authorization";
 import { requirePageRole } from "@/services/auth/page-authorization";
@@ -18,15 +19,7 @@ import {
 
 interface QuestionDetailPageProps {
   params: Promise<{ questionId: string }>;
-  searchParams: Promise<{
-    courseId?: string;
-    bindingKeyword?: string | string[];
-    from?: string | string[];
-    assignmentId?: string | string[];
-    classroomId?: string | string[];
-    returnQuery?: string | string[];
-    mode?: string | string[];
-  }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
 export default async function QuestionDetailPage({
@@ -94,15 +87,12 @@ export default async function QuestionDetailPage({
           ? { label: "参考答案", value: question.answer.value }
           : undefined;
 
-  const {
-    courseId: initialCourseId,
-    bindingKeyword,
-    from,
-    assignmentId,
-    classroomId,
-    returnQuery,
-    mode,
-  } = await searchParams;
+  const rawSearch = await searchParams;
+  const returnOrigin = resolveTeacherReturnOrigin(rawSearch);
+  const initialCourseId =
+    typeof rawSearch.courseId === "string" ? rawSearch.courseId : undefined;
+  const { bindingKeyword, from, assignmentId, classroomId, returnQuery, mode } =
+    rawSearch;
 
   const safeReturnQuery =
     typeof returnQuery === "string" &&
@@ -129,7 +119,7 @@ export default async function QuestionDetailPage({
         ? `/teacher/assignments/${editId.data}/edit`
         : coverageCourse
           ? `/teacher/courses/${coverageCourse.id}/content-coverage?open=gaps&limit=all#course-content-coverage`
-          : `/teacher/questions${safeReturnQuery}`;
+          : (returnOrigin?.href ?? `/teacher/questions${safeReturnQuery}`);
   const backLabel = examPreview
     ? "返回新建考试"
     : createPreview
@@ -138,7 +128,7 @@ export default async function QuestionDetailPage({
         ? "返回编辑作业"
         : coverageCourse
           ? "返回内容覆盖检查"
-          : "返回题库";
+          : (returnOrigin?.label ?? "返回题库");
 
   const preferredObjectiveCourse =
     objectiveCourses.find((course) => course.courseId === initialCourseId) ??

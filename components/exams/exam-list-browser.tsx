@@ -23,7 +23,6 @@ import {
   ClipboardList,
   Plus,
   SearchX,
-  Upload,
 } from "lucide-react";
 import { CancelExamButton } from "@/components/exams/cancel-button";
 import {
@@ -167,8 +166,11 @@ export function ExamListBrowser({
   const fromCourse = courses.find((course) => course.id === scope.fromCourseId);
   const listQuery = new URLSearchParams();
   for (const [key, value] of Object.entries(scope)) {
-    if (value && (key !== "fromCourseId" || fromCourse))
+    if (key === "pendingOnly") {
+      if (value) listQuery.set("pendingOnly", "1");
+    } else if (typeof value === "string" && value && (key !== "fromCourseId" || fromCourse)) {
       listQuery.set(key, value);
+    }
   }
   const classrooms = courses.flatMap((course) =>
     course.classrooms.map((classroom) => ({
@@ -199,7 +201,9 @@ export function ExamListBrowser({
   const importPaperHref = createContextParams.size
     ? `/teacher/exams/import?${createContextParams.toString()}`
     : "/teacher/exams/import";
-  const hasFacetFilters = Boolean(scope.keyword || scope.status || scope.type);
+  const hasFacetFilters = Boolean(
+    scope.keyword || scope.status || scope.type || scope.pendingOnly,
+  );
   const hasScopeFilters = Boolean(scope.courseId || scope.classroomId);
   const hasFilters = hasFacetFilters || hasScopeFilters;
   const selectedCourse = scope.courseId
@@ -259,9 +263,6 @@ export function ExamListBrowser({
         navigate(url.pathname + url.search);
       }}
     >
-      <div data-exam-overview>
-        <TeacherBackLink href="/teacher/exams">返回考试工作台</TeacherBackLink>
-      </div>
       {entryContext && createdTitle ? (
         <div
           role="status"
@@ -279,21 +280,15 @@ export function ExamListBrowser({
           <p className="tt-sub">{summaryLine}</p>
         </div>
         <div className="tt-phead-act flex-wrap">
-          <Link
-            prefetch={false}
-            className="tt-btn-line"
-            href="/teacher/exams/drafts"
-          >
-            试卷草稿箱（{drafts.length}）
-          </Link>
-          <Link prefetch={false} className="tt-btn-line" href={importPaperHref}>
-            <Upload aria-hidden="true" className="size-4" />
-            上传试卷
-          </Link>
           <Link prefetch={false} className="tt-btn-cta" href={newExamHref}>
             <Plus aria-hidden="true" className="size-4" />
             新建考试
           </Link>
+          <span data-exam-overview className="inline-flex">
+            <TeacherBackLink href="/teacher/exams">
+              返回考试工作台
+            </TeacherBackLink>
+          </span>
           {entryContext && returnLink ? (
             returnLink
           ) : fromCourse ? (

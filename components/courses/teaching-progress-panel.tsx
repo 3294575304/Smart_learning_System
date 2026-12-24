@@ -8,6 +8,8 @@ import { useState } from "react";
 
 interface Props {
   courseId: string;
+  backHref?: string;
+  backLabel?: string;
   data: {
     readOnly?: boolean;
     classroomId?: string | null;
@@ -52,7 +54,13 @@ interface Props {
   };
 }
 
-export function TeachingProgressPanel({ courseId, data, policy }: Props) {
+export function TeachingProgressPanel({
+  courseId,
+  backHref,
+  backLabel,
+  data,
+  policy,
+}: Props) {
   const [conceptIds, setConceptIds] = useState(
     data.revision?.concepts.map((item) => item.conceptId) ?? [],
   );
@@ -161,27 +169,29 @@ export function TeachingProgressPanel({ courseId, data, policy }: Props) {
     <div className="space-y-6">
       <section className="overflow-hidden rounded-2xl border bg-white">
         <header className="border-b bg-sky-50/60 p-6">
-          <TeacherBackLink href={`/teacher/courses/${courseId}`}>
-            返回课程
-          </TeacherBackLink>
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
-            <div>
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0">
               <h1 className="text-2xl font-semibold">教学进度</h1>
               <p className="mt-2 text-sm text-slate-600">
                 按章节记录已授内容，自动推荐遵循所选班级的进度；自主练习可选择未授章节。
               </p>
             </div>
-            <span className="rounded-xl bg-white px-5 py-3 text-sm">
-              已授{" "}
-              <strong className="text-xl text-sky-700">
-                {
-                  conceptIds.filter((id) =>
-                    points.some((node) => node.conceptId === id),
-                  ).length
-                }
-              </strong>{" "}
-              / {points.length} 个知识点
-            </span>
+            <div className="flex shrink-0 flex-wrap items-center gap-3">
+              <span className="rounded-xl bg-white px-4 py-2 text-sm">
+                已授{" "}
+                <strong className="text-lg text-sky-700 tabular-nums">
+                  {
+                    conceptIds.filter((id) =>
+                      points.some((node) => node.conceptId === id),
+                    ).length
+                  }
+                </strong>{" "}
+                / {points.length} 个知识点
+              </span>
+              <TeacherBackLink href={backHref ?? `/teacher/courses/${courseId}`}>
+                {backLabel ?? "返回课程"}
+              </TeacherBackLink>
+            </div>
           </div>
           <nav className="mt-5 flex flex-wrap gap-2" aria-label="班级教学进度">
             <Link

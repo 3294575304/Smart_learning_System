@@ -959,7 +959,7 @@ test("A-D 组全量推进回归：宽幅弹窗审核、SSR 预载、跨页后端
   assert.match(gradebookPage, /getTeacherCourseGradebookDirectory/u);
   assert.match(gradebookPage, /initialData=/u);
   assert.match(gradebooksWs, /aria-label="按班级筛选形成性评价数据"/u);
-  assert.match(assignmentForm, /role="tablist"/u);
+  assert.match(assignmentForm, /role="tablist"|<SegmentedTabs/u);
   assert.match(assignmentForm, /questionTab/u);
 
   // B 组：画像与通知跨页后端检索、出勤 SSR + 筛选分页、考试分页、签到名单搜索、覆盖自检章节筛选

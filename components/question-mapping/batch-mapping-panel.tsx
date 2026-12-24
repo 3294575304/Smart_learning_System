@@ -23,6 +23,7 @@ import {
   sectionTabClass,
 } from "@/components/ui/section-tabs";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { withTeacherReturnOrigin } from "@/lib/teacher-return-origin";
 import { QUESTION_TYPE_LABELS } from "@/services/questions/constants";
 
 interface QuestionItem {
@@ -617,7 +618,14 @@ export function BatchMappingPanel({
           </div>
           <Link
             className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-900 transition-colors hover:bg-amber-100/70"
-            href={`/teacher/courses/${courseId}/content-coverage?open=gaps`}
+            href={withTeacherReturnOrigin(
+              `/teacher/courses/${courseId}/content-coverage?open=gaps`,
+              {
+                type: "course-subpage",
+                courseId,
+                subpage: "question-mapping",
+              },
+            )}
           >
             查看缺题知识点与定向补题
             <ArrowRight aria-hidden="true" className="size-3.5" />
@@ -996,7 +1004,14 @@ export function BatchMappingPanel({
                 </div>
                 <Link
                   className="tt-btn-line shrink-0"
-                  href={`/teacher/questions/${question.bindingQuestionId}?courseId=${courseId}`}
+                  href={withTeacherReturnOrigin(
+                    `/teacher/questions/${question.bindingQuestionId}?courseId=${courseId}`,
+                    {
+                      type: "course-subpage",
+                      courseId,
+                      subpage: "question-mapping",
+                    },
+                  )}
                 >
                   查看与修改关联
                 </Link>

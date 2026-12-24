@@ -22,7 +22,7 @@ export function examListContext(value: unknown): string {
   if (!parsed.success) return "";
   const query = new URLSearchParams();
   for (const [key, entry] of Object.entries(parsed.data))
-    if (entry) query.set(key, entry);
+    if (entry) query.set(key, typeof entry === "boolean" ? "1" : entry);
   return query.toString();
 }
 

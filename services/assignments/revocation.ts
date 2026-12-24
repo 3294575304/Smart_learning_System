@@ -26,6 +26,14 @@ export const copyRevokedAssignmentSchema = z
   })
   .strict();
 
+export const republishAssignmentSchema = z
+  .object({
+    action: z.literal("REPUBLISH"),
+    expectedUpdatedAt: z.string().datetime(),
+    requestId: z.string().uuid(),
+  })
+  .strict();
+
 export function revokeAssignment(
   teacherId: string,
   assignmentId: string,

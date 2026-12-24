@@ -736,6 +736,7 @@ export function PaperDraftEditor({
   const [autoSubmitOnExit, setAutoSubmitOnExit] = useState(
     initial.autoSubmitOnExit,
   );
+  const [autoPublishOnGraded, setAutoPublishOnGraded] = useState(true);
   const [classroomIds, setClassroomIds] = useState(initial.classroomIds);
   const [busy, setBusy] = useState(false);
   const [confirmReviewAll, setConfirmReviewAll] = useState(false);
@@ -880,6 +881,7 @@ export function PaperDraftEditor({
         allowedSwitches: draft.allowedSwitches,
         allowedAttempts: draft.allowedAttempts,
         autoSubmitOnExit: draft.autoSubmitOnExit,
+        autoPublishOnGraded,
         classroomIds: draft.classroomIds,
         questions: draft.questions.map((row) => ({
           questionId: row.id,
@@ -904,6 +906,7 @@ export function PaperDraftEditor({
         expectedRevision: publication.revision,
         requestId: publication.exam.requestId,
         labelUnmappedBankQuestions,
+        autoPublishOnGraded,
       });
       router.replace("/teacher/exams");
       router.refresh();
@@ -1049,6 +1052,26 @@ export function PaperDraftEditor({
               setAutoSubmitOnExit={setAutoSubmitOnExit}
               fieldClass="mt-1 w-full rounded border p-2"
             />
+            <div className="rounded-lg border border-slate-200/90 bg-slate-50/70 px-3.5 py-2.5 sm:col-span-2">
+              <label className="flex cursor-pointer items-start gap-2.5 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 size-4 shrink-0 accent-sky-700"
+                  checked={autoPublishOnGraded}
+                  onChange={(event) =>
+                    setAutoPublishOnGraded(event.target.checked)
+                  }
+                />
+                <span className="min-w-0">
+                  <span className="block font-medium text-slate-900">
+                    批改完成自动发布
+                  </span>
+                  <span className="block text-xs text-slate-500">
+                    仅客观题/自动判题生效，简答题仍须人工审阅
+                  </span>
+                </span>
+              </label>
+            </div>
             <fieldset className="sm:col-span-2">
               <legend className="text-sm">
                 参加班级

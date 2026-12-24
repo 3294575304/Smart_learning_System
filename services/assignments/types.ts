@@ -36,6 +36,7 @@ export interface TeacherAssignmentView {
   classroom: { id: string; name: string; status: ClassroomStatus };
   totalPoints: number;
   allowResubmission: boolean;
+  autoPublishOnGraded?: boolean;
   publishedAt: Date | null;
   dueAt: Date | null;
   objectiveCodes?: string[];

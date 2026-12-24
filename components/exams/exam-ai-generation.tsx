@@ -1,6 +1,7 @@
 "use client";
 
 import { QuestionType } from "@prisma/client";
+import { Sparkles } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   CandidateReview,
@@ -259,40 +260,40 @@ export function ExamAIGeneration({
     setConfirming(false);
   }
 
+  if (total === 0 && batchIds.length === 0) return null;
+
   return (
     <div
       id="exam-ai-review"
-      className="space-y-3 rounded-lg border border-violet-200 bg-violet-50/40 p-4"
+      className="space-y-3 rounded-xl border border-slate-200 bg-white p-3.5"
     >
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <button
           type="button"
-          className="rounded bg-violet-700 px-3 py-2 text-sm text-white disabled:opacity-50"
-          disabled={busy}
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-violet-200 bg-violet-50 px-3.5 text-xs font-semibold text-violet-700 transition-colors hover:border-violet-300 hover:bg-violet-100/80 disabled:opacity-50"
+          disabled={busy || total === 0}
           onClick={() => void generate()}
         >
+          <Sparkles aria-hidden="true" className="size-3.5" />
           {busy
             ? `正在提交 ${submitted}/${planned} 批…`
             : shortages.length
-              ? `AI 补足缺少的 ${total} 道题`
-              : `AI 生成 ${total} 道候选题`}
+              ? `AI 补齐缺口（${total} 题）`
+              : `AI 生成候选题（${total} 题）`}
         </button>
-        <span className="text-xs text-slate-600">
-          新题先列入本次组卷的待审核区；核对入库后才计入试卷，考试不会自动发布。
-        </span>
+        {reviewCount > 0 ? (
+          <button
+            type="button"
+            className="tt-btn h-9 px-3.5 text-xs disabled:opacity-50"
+            disabled={!canConfirmAll || busy || confirming}
+            onClick={() => setConfirmAllOpen(true)}
+          >
+            {confirming
+              ? "正在核对并组卷…"
+              : `一键全部核对并组卷（${reviewCount} 题）`}
+          </button>
+        ) : null}
       </div>
-      {reviewCount > 0 && (
-        <button
-          type="button"
-          className="rounded bg-sky-700 px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
-          disabled={!canConfirmAll || busy || confirming}
-          onClick={() => setConfirmAllOpen(true)}
-        >
-          {confirming
-            ? "正在核对并组卷…"
-            : `一键全部核对并组卷（${reviewCount} 题）`}
-        </button>
-      )}
       {reviewCount > 0 && !canConfirmAll && (
         <p className="text-xs text-slate-600">
           {Object.values(editingIds).some(Boolean)

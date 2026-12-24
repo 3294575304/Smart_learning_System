@@ -8,6 +8,8 @@ import { QuestionText } from "@/components/assignments/question-text";
 import { StatusChip, type StatusChipTone } from "@/components/ui/status-chip";
 import { SubmissionAttachments } from "@/components/assignments/submission-attachments";
 import { requestAssignmentApi } from "@/components/assignments/request-api";
+import { markTeacherWorkspaceDirty } from "@/components/dashboard/teacher-workspace-refresh";
+import { toast } from "@/components/ui/toast";
 import { ManualGradeForm } from "./manual-grade-form";
 import { CompleteGradingButton } from "./complete-grading-button";
 import { ProgrammingAttemptActions } from "./programming-attempt-actions";
@@ -59,6 +61,8 @@ export function SubmissionGradingWorkspace({
   const [activeFilters, setActiveFilters] = useState(initialFilters);
   const [updated, setUpdated] = useState<TeacherSubmissionDetail | null>(null);
   const [mutationBusy, setMutationBusy] = useState(false);
+  const [publishingResults, setPublishingResults] = useState(false);
+  const [publishError, setPublishError] = useState<string | null>(null);
   const [bulkScoreBusy, setBulkScoreBusy] = useState(false);
   const [bulkScoreProgress, setBulkScoreProgress] = useState<string | null>(
     null,
@@ -94,6 +98,61 @@ export function SubmissionGradingWorkspace({
     outcome: answerOutcome(q.answer),
     answered: q.answer?.hasStudentAnswer ?? false,
   }));
+  const isManualFocusQuestion = (q: (typeof questions)[number]) =>
+    q.type === "SHORT_ANSWER" ||
+    q.outcome === "PENDING_REVIEW" ||
+    q.outcome === "PENDING_JUDGE" ||
+    q.outcome === "JUDGE_ERROR";
+  const manualFocusQuestions = questions.filter(isManualFocusQuestion);
+  const autoFocusQuestions = questions.filter((q) => !isManualFocusQuestion(q));
+  const hasManualFocusToggle =
+    manualFocusQuestions.length > 0 && autoFocusQuestions.length > 0;
+  const [onlyManual, setOnlyManual] = useState(
+    () =>
+      initialSubmission.status === "PENDING_REVIEW" &&
+      initialSubmission.canManageGrading &&
+      hasManualFocusToggle &&
+      !initialFilters.questionType &&
+      !initialFilters.answerStatus &&
+      initialFilters.filter === "ALL",
+  );
+  const autoEarnedTotal = autoFocusQuestions.reduce(
+    (sum, q) => sum + (q.answer?.finalScore ?? 0),
+    0,
+  );
+  const autoMaxTotal = autoFocusQuestions.reduce(
+    (sum, q) => sum + q.maxScore,
+    0,
+  );
+
+  async function publishAssignmentNow() {
+    if (publishingResults || mutationBusy) return;
+    setPublishingResults(true);
+    setPublishError(null);
+    try {
+      const response = await requestAssignmentApi<{
+        publishedAt: string | null;
+      }>(`/api/teacher/assignments/${submission.assignment.id}/publish-results`, {
+        method: "POST",
+      });
+      if (!response.success) {
+        setPublishError(response.error);
+        return;
+      }
+      setUpdated({
+        ...submission,
+        status: "PUBLISHED",
+        publishedAt: response.data.publishedAt
+          ? new Date(response.data.publishedAt)
+          : new Date(),
+        snapshotAt: Date.now(),
+      });
+      markTeacherWorkspaceDirty();
+      toast("success", "已公布本班成绩。");
+    } finally {
+      setPublishingResults(false);
+    }
+  }
   const count = (value: string) =>
     questions.filter((q) => q.outcome === value).length;
   const pending =
@@ -256,7 +315,8 @@ export function SubmissionGradingWorkspace({
       (!activeFilters.questionType || q.type === activeFilters.questionType) &&
       (!activeFilters.answerStatus ||
         q.answered === (activeFilters.answerStatus === "ANSWERED")) &&
-      matchesAnswerOutcome(q.outcome, activeFilters.filter),
+      matchesAnswerOutcome(q.outcome, activeFilters.filter) &&
+      (!onlyManual || isManualFocusQuestion(q)),
   );
   return (
     <section className="min-w-0 space-y-5">
@@ -499,7 +559,36 @@ export function SubmissionGradingWorkspace({
           ))}
         </nav>
       )}
-      {shown.length > 0 && shown.length !== questions.length && (
+      {hasManualFocusToggle && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/75 px-4 py-2.5 text-sm">
+          <label className="flex cursor-pointer items-center gap-2 font-medium text-slate-800">
+            <input
+              type="checkbox"
+              className="size-4 accent-sky-700"
+              checked={onlyManual}
+              onChange={(event) => setOnlyManual(event.target.checked)}
+            />
+            仅看待人工批改（{manualFocusQuestions.length} 题）
+          </label>
+          {onlyManual ? (
+            <div className="flex items-center gap-2 text-xs text-slate-600">
+              <span>
+                已折叠 {autoFocusQuestions.length} 道自动批改题（
+                {Number(autoEarnedTotal.toFixed(2))} /{" "}
+                {Number(autoMaxTotal.toFixed(2))} 分）
+              </span>
+              <button
+                type="button"
+                className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                onClick={() => setOnlyManual(false)}
+              >
+                展开
+              </button>
+            </div>
+          ) : null}
+        </div>
+      )}
+      {shown.length > 0 && shown.length !== questions.length && !onlyManual && (
         <div className="flex flex-wrap items-center gap-3 text-sm text-slate-600">
           <span role="status">
             显示 {shown.length} / {questions.length} 题
@@ -686,6 +775,31 @@ export function SubmissionGradingWorkspace({
               );
             })}
           </div>
+          {submission.status === "GRADED" &&
+            !nextPending &&
+            submission.canManageGrading &&
+            !examId && (
+              <footer className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 px-5 py-3.5">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-emerald-900">
+                    本份已批改完成
+                  </p>
+                  {publishError ? (
+                    <p role="alert" className="mt-0.5 text-xs text-red-700">
+                      {publishError}
+                    </p>
+                  ) : null}
+                </div>
+                <button
+                  type="button"
+                  disabled={publishingResults || mutationBusy}
+                  onClick={() => void publishAssignmentNow()}
+                  className="inline-flex h-9 items-center rounded-lg bg-emerald-700 px-4 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
+                >
+                  {publishingResults ? "公布中…" : "立即公布本班成绩"}
+                </button>
+              </footer>
+            )}
           {submission.status === "PENDING_REVIEW" &&
             submission.canManageGrading && (
               <footer className="border-line bg-card flex flex-wrap items-center justify-between gap-4 rounded-xl border p-5 shadow-[var(--shadow-card)]">

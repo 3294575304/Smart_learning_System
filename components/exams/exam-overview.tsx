@@ -1,5 +1,4 @@
 import React from "react";
-import Link from "next/link";
 import { CalendarDays, Timer, GraduationCap } from "lucide-react";
 import { TeachingCategoryCards } from "@/components/dashboard/teaching-category-cards";
 import { examTypeLabel } from "@/services/exams/exam-types";
@@ -10,11 +9,10 @@ import {
 export function ExamOverview({
   exams,
   now,
-  drafts,
 }: {
   exams: Pick<ExamListItem, "type" | "startsAt" | "endsAt" | "cancelledAt">[];
   now: number;
-  drafts: number;
+  drafts?: number;
 }) {
   const records = exams.map((item) => ({
     type: item.type,
@@ -68,16 +66,7 @@ export function ExamOverview({
       statuses={statuses.filter((s) => s.label !== "已取消" || s.count)}
       focus={statuses[1]}
       newHref="/teacher/exams/new"
-      actions={
-        <>
-          <Link className="tt-btn-line" href="/teacher/exams/drafts">
-            试卷草稿箱 ({drafts})
-          </Link>
-          <Link className="tt-btn-line" href="/teacher/exams/import">
-            上传试卷
-          </Link>
-        </>
-      }
+      actions={null}
     />
   );
 }

@@ -2997,6 +2997,7 @@ model Assignment {
   status              AssignmentStatus        @default(DRAFT)
   totalPoints         Decimal                 @default(0) @db.Decimal(10, 2)
   allowResubmission   Boolean                 @default(false)
+  autoPublishOnGraded Boolean                 @default(false)
   publishedAt         DateTime?
   dueAt               DateTime?
   closedAt            DateTime?
@@ -3034,10 +3035,11 @@ model ExamSession {
   title              String
   startsAt           DateTime
   endsAt             DateTime
-  allowedSwitches    Int                    @default(2)
-  autoSubmitOnExit   Boolean                @default(false)
-  allowedAttempts    Int                    @default(1)
-  cancelledAt        DateTime?
+  allowedSwitches     Int                    @default(2)
+  autoSubmitOnExit    Boolean                @default(false)
+  allowedAttempts     Int                    @default(1)
+  autoPublishOnGraded Boolean                @default(false)
+  cancelledAt         DateTime?
   createdAt          DateTime               @default(now())
   updatedAt          DateTime               @updatedAt
   assignments        Assignment[]

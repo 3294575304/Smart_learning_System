@@ -1,5 +1,5 @@
 import "server-only";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   AuditAction,
   AuditTargetType,
@@ -8,6 +8,7 @@ import {
 } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { AssignmentOperationError } from "@/services/assignments/errors";
+import { canAutoPublishExamSession } from "@/services/assignments/grading";
 import {
   createDraftInTransaction,
   publishInTransaction,
@@ -38,9 +39,14 @@ import {
 
 type ExamSessionInput = Omit<
   ExamCreateInput,
-  "allowedAttempts" | "autoSubmitOnExit"
+  "allowedAttempts" | "autoSubmitOnExit" | "autoPublishOnGraded"
 > &
-  Partial<Pick<ExamCreateInput, "allowedAttempts" | "autoSubmitOnExit">>;
+  Partial<
+    Pick<
+      ExamCreateInput,
+      "allowedAttempts" | "autoSubmitOnExit" | "autoPublishOnGraded"
+    >
+  >;
 
 async function ownedCourse(teacherId: string, courseId: string) {
   const course = await prisma.course.findFirst({
@@ -113,6 +119,7 @@ export async function listEligibleExamQuestions(
     questionType?: string;
     objectiveCode?: string;
     conceptId?: string;
+    conceptIds?: string[];
   },
 ) {
   const course = await ownedCourse(teacherId, input.courseId);
@@ -128,6 +135,12 @@ export async function listEligibleExamQuestions(
     )
       throw new ResourceNotFoundError("课程目标不存在");
   }
+  const filterConceptIds =
+    input.conceptIds && input.conceptIds.length > 0
+      ? input.conceptIds
+      : input.conceptId
+        ? [input.conceptId]
+        : [];
   const [questions, uses] = await Promise.all([
     prisma.question.findMany({
       where: {
@@ -149,10 +162,13 @@ export async function listEligibleExamQuestions(
               },
             }
           : {}),
-        ...(input.conceptId
+        ...(filterConceptIds.length > 0
           ? {
               graphBindings: {
-                some: { courseId: input.courseId, conceptId: input.conceptId },
+                some: {
+                  courseId: input.courseId,
+                  conceptId: { in: filterConceptIds },
+                },
               },
             }
           : {}),
@@ -183,6 +199,10 @@ export async function listEligibleExamQuestions(
     return {
       id: question.id,
       title: question.title,
+      content: question.content,
+      options: [...question.options]
+        .sort((a, b) => a.sortOrder - b.sortOrder)
+        .map(({ label, content }) => ({ label, content })),
       type: question.type,
       objectiveCodes: syllabusStructureId
         ? question.courseObjectiveMappings.map(
@@ -200,10 +220,16 @@ export async function createExamSessionInTransaction(
   input: ExamSessionInput,
   context: AuditRequestContext = { ipAddress: null, userAgent: null },
 ) {
-  const { autoSubmitOnExit, allowedAttempts, ...examInput } = input;
+  const {
+    autoSubmitOnExit,
+    allowedAttempts,
+    autoPublishOnGraded,
+    ...examInput
+  } = input;
   const rules = examAttemptRulesSchema.parse({
     autoSubmitOnExit,
     allowedAttempts,
+    autoPublishOnGraded,
   });
   const course = await ownedCourse(teacherId, input.courseId);
   const requestFingerprint = createHash("sha256")
@@ -211,7 +237,11 @@ export async function createExamSessionInTransaction(
       JSON.stringify({
         teacherId,
         ...examInput,
-        ...(rules.autoSubmitOnExit || rules.allowedAttempts !== 1 ? rules : {}),
+        ...(rules.autoSubmitOnExit ||
+        rules.allowedAttempts !== 1 ||
+        rules.autoPublishOnGraded
+          ? rules
+          : {}),
         classroomIds: [...input.classroomIds].sort(),
       }),
     )
@@ -360,6 +390,10 @@ export async function createExamSessionInTransaction(
       },
     },
   });
+  const enableExamAutoPublish = canAutoPublishExamSession({
+    autoPublishOnGraded: rules.autoPublishOnGraded,
+    questionTypes: questions.map((question) => question.type),
+  });
   for (const classroomId of [...input.classroomIds].sort()) {
     const assignmentId = await createDraftInTransaction(tx, teacherId, {
       title: input.title,
@@ -368,6 +402,7 @@ export async function createExamSessionInTransaction(
       publishedAt: input.startsAt,
       dueAt: input.endsAt,
       allowResubmission: rules.allowedAttempts > 1,
+      autoPublishOnGraded: rules.autoPublishOnGraded,
       allowAttachments: false,
       questions: input.questions.map((item, index) => ({
         ...item,
@@ -379,6 +414,18 @@ export async function createExamSessionInTransaction(
       data: { examSessionId: session.id },
     });
     await publishInTransaction(tx, teacherId, assignmentId);
+    if (enableExamAutoPublish) {
+      await tx.examResultPublication.create({
+        data: {
+          assignmentId,
+          mode: "WHEN_READY",
+          scheduledAt: null,
+          revision: randomUUID(),
+          completedAt: null,
+          checkedAt: null,
+        },
+      });
+    }
     const snapshots = await tx.assignmentQuestion.findMany({
       where: { assignmentId },
       select: { id: true, questionId: true },
@@ -497,7 +544,17 @@ export async function listTeacherExams(
       course: { select: { name: true } },
       assignments: {
         where: { deletedAt: null, ...(classroomId ? { classroomId } : {}) },
-        select: { id: true, classroom: { select: { id: true, name: true } } },
+        select: {
+          id: true,
+          classroom: { select: { id: true, name: true } },
+          _count: {
+            select: {
+              submissions: {
+                where: { status: { in: ["PENDING_REVIEW", "GRADED"] } },
+              },
+            },
+          },
+        },
       },
     },
     orderBy: { startsAt: "desc" },

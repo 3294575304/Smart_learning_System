@@ -7,6 +7,7 @@ import {
 import { z } from "zod";
 import {
   copyRevokedAssignmentSchema,
+  republishAssignmentSchema,
   revokeAssignment,
   revokeAssignmentSchema,
 } from "@/services/assignments/revocation";
@@ -90,6 +91,7 @@ export async function POST(request: Request, context: Context) {
         assignmentDraftActionSchema,
         revokeAssignmentSchema,
         copyRevokedAssignmentSchema,
+        republishAssignmentSchema,
         z
           .object({
             action: z.literal("COPY_HISTORY"),
@@ -101,28 +103,48 @@ export async function POST(request: Request, context: Context) {
       .safeParse(await request.json().catch(() => null));
     if (!id.success || !input.success) return apiError("作业操作参数无效", 400);
     const audit = auditRequestContext(request);
-    const result =
-      input.data.action === "REVOKE"
-        ? await revokeAssignment(teacher.id, id.data, input.data, audit)
-        : input.data.action === "COPY_REVOKED"
-          ? await copyRevokedAssignment(
-              teacher.id,
-              id.data,
-              input.data.requestId,
-            )
-          : input.data.action === "COPY_HISTORY"
-            ? await copyHistoricalAssignment(
-                teacher.id,
-                id.data,
-                input.data.requestId,
-                input.data.classroomId,
-              )
-            : await manageAssignmentDraft(
-                teacher.id,
-                id.data,
-                input.data,
-                audit,
-              );
+    let result: unknown;
+    if (input.data.action === "REVOKE") {
+      result = await revokeAssignment(teacher.id, id.data, input.data, audit);
+    } else if (input.data.action === "REPUBLISH") {
+      await revokeAssignment(
+        teacher.id,
+        id.data,
+        {
+          action: "REVOKE",
+          expectedUpdatedAt: input.data.expectedUpdatedAt,
+          reason: "修改重发",
+        },
+        audit,
+      );
+      const copied = await copyRevokedAssignment(
+        teacher.id,
+        id.data,
+        input.data.requestId,
+        { preserveTitle: true },
+      );
+      result = { action: "REPUBLISH" as const, assignmentId: copied.assignmentId };
+    } else if (input.data.action === "COPY_REVOKED") {
+      result = await copyRevokedAssignment(
+        teacher.id,
+        id.data,
+        input.data.requestId,
+      );
+    } else if (input.data.action === "COPY_HISTORY") {
+      result = await copyHistoricalAssignment(
+        teacher.id,
+        id.data,
+        input.data.requestId,
+        input.data.classroomId,
+      );
+    } else {
+      result = await manageAssignmentDraft(
+        teacher.id,
+        id.data,
+        input.data,
+        audit,
+      );
+    }
     revalidatePath("/teacher/assignments");
     revalidatePath(`/teacher/assignments/${id.data}`);
     return apiSuccess(result);

@@ -105,11 +105,23 @@ export function AssignmentListCard({
     <ClickableCard
       as="article"
       href={`/teacher/assignments/${assignment.id}`}
-      className="bg-card relative overflow-hidden rounded-[14px] border border-slate-200/90 px-5 py-4 transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-[0_10px_24px_-14px_rgb(15_23_42/0.12)]"
+      className="bg-card relative rounded-[14px] border border-slate-200/90 px-5 py-4 transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-[0_10px_24px_-14px_rgb(15_23_42/0.12)]"
     >
+      {draftAction ? (
+        <div className="absolute top-3 right-3.5 z-10">
+          <DraftManagementMenu
+            id={assignment.id}
+            title={assignment.title}
+            classroom={assignment.classroom.name}
+            action={draftAction}
+            submissionCount={assignment.revocableSubmissionCount}
+            updatedAt={assignment.updatedAt.toISOString()}
+          />
+        </div>
+      ) : null}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0 flex-1 basis-64">
-          <h2 className="flex min-w-0 flex-wrap items-center gap-2 font-semibold">
+          <h2 className="flex min-w-0 flex-wrap items-center gap-2 pr-9 font-semibold">
             <Link
               prefetch={false}
               className="max-w-full min-w-0 text-[15px] font-bold [overflow-wrap:anywhere] text-slate-900 transition-colors hover:text-slate-700"
@@ -194,11 +206,19 @@ export function AssignmentListCard({
               aria-hidden="true"
               className="size-3.5 shrink-0 text-slate-400"
             />
-            <span>
-              发布：{formatAssessmentDateTime(assignment.publishedAt)}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>截止：{formatAssessmentDateTime(assignment.dueAt)}</span>
+            {assignment.status === AssignmentStatus.REVOKED ? (
+              <span>已撤销 · 学生无法继续作答，可在右上角菜单复制重发</span>
+            ) : assignment.status === AssignmentStatus.DRAFT ? (
+              <span>草稿 · 尚未发布给学生</span>
+            ) : (
+              <>
+                <span>
+                  发布 {formatAssessmentDateTime(assignment.publishedAt)}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>截止 {formatAssessmentDateTime(assignment.dueAt)}</span>
+              </>
+            )}
           </p>
         </div>
 
@@ -304,16 +324,6 @@ export function AssignmentListCard({
                 </span>
               </Link>
             </>
-          ) : null}
-          {draftAction ? (
-            <DraftManagementMenu
-              id={assignment.id}
-              title={assignment.title}
-              classroom={assignment.classroom.name}
-              action={draftAction}
-              submissionCount={assignment.revocableSubmissionCount}
-              updatedAt={assignment.updatedAt.toISOString()}
-            />
           ) : null}
         </div>
       </div>

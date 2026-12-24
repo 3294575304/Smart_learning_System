@@ -128,6 +128,39 @@ export function TeacherWorkspaceCards({
 
   const quickLinks = [
     {
+      label: "课堂签到",
+      accent: {
+        background: "#ecfeff",
+        borderColor: "#a5f3fc",
+        color: "#0e7490",
+      },
+      description: "点名与出勤汇总",
+      href: `${base}/check-in`,
+      icon: CalendarCheck,
+    },
+    {
+      label: "课程通知",
+      accent: {
+        background: "#fff1f2",
+        borderColor: "#ffe4e6",
+        color: "#be123c",
+      },
+      description: "发布公告与提醒",
+      href: `${base}/announcements`,
+      icon: Megaphone,
+    },
+    {
+      label: "课程题库",
+      accent: {
+        background: "#ecfdf5",
+        borderColor: "#d1fae5",
+        color: "#047857",
+      },
+      description: "建题与 AI 出题",
+      href: `/teacher/questions?courseId=${encodeURIComponent(workspace.course.id)}`,
+      icon: BookOpenCheck,
+    },
+    {
       label: "作业管理",
       accent: {
         background: "#eff6ff",
@@ -159,39 +192,6 @@ export function TeacherWorkspaceCards({
       description: "掌握度与薄弱诊断",
       href: `/teacher/results?courseId=${encodeURIComponent(workspace.course.id)}`,
       icon: BarChart3,
-    },
-    {
-      label: "课程题库",
-      accent: {
-        background: "#ecfdf5",
-        borderColor: "#d1fae5",
-        color: "#047857",
-      },
-      description: "建题与 AI 出题",
-      href: `/teacher/questions?courseId=${encodeURIComponent(workspace.course.id)}`,
-      icon: BookOpenCheck,
-    },
-    {
-      label: "课堂签到",
-      accent: {
-        background: "#ecfeff",
-        borderColor: "#a5f3fc",
-        color: "#0e7490",
-      },
-      description: "点名与出勤汇总",
-      href: `${base}/check-in`,
-      icon: CalendarCheck,
-    },
-    {
-      label: "课程通知",
-      accent: {
-        background: "#fff1f2",
-        borderColor: "#ffe4e6",
-        color: "#be123c",
-      },
-      description: "发布公告与提醒",
-      href: `${base}/announcements`,
-      icon: Megaphone,
     },
   ];
 
@@ -268,20 +268,55 @@ export function TeacherWorkspaceCards({
     !workspace.metrics.publishedAssignmentCount &&
     !workspace.todo.length;
 
-  const emptyAssignmentCards = ["近期作业动态", "作业完成与正确率"].map(
-    (title) => (
-      <section
-        key={title}
-        aria-label={title}
-        className={`${styles.card} flex min-w-0 flex-col rounded-xl border bg-white p-4`}
-      >
-        <h2 className={`${styles.heading} font-semibold`}>{title}</h2>
-        <p className="flex flex-1 items-center justify-center py-6 text-sm text-slate-500">
-          当前暂无
-        </p>
-      </section>
-    ),
-  );
+  const newAssignmentHref = `/teacher/assignments/new?courseId=${encodeURIComponent(workspace.course.id)}`;
+  const courseQuestionsHref = `/teacher/questions?courseId=${encodeURIComponent(workspace.course.id)}`;
+  const hasQuestions = workspace.metrics.questionCount > 0;
+
+  const emptyAssignmentCards = [
+    {
+      title: "近期作业动态",
+      heading: "当前暂无作业动态",
+      detail: "发布作业后将在此展示提交进度",
+      cta: "创建作业",
+      href: newAssignmentHref,
+      icon: ClipboardList,
+      iconClass: "bg-sky-50 text-sky-700",
+    },
+    {
+      title: "作业完成与正确率",
+      heading: "当前暂无统计数据",
+      detail: "学生提交后自动计算完成率与正确率",
+      cta: hasQuestions ? "去布置作业" : "去题库备题",
+      href: hasQuestions ? newAssignmentHref : courseQuestionsHref,
+      icon: BarChart3,
+      iconClass: "bg-violet-50 text-violet-700",
+    },
+  ].map(({ title, heading, detail, cta, href, icon: Icon, iconClass }) => (
+    <section
+      key={title}
+      aria-label={title}
+      className={`${styles.card} flex min-w-0 flex-col rounded-xl border bg-white p-3.5 sm:p-4`}
+    >
+      <h2 className={`${styles.heading} font-semibold`}>{title}</h2>
+      <div className="mt-3 flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-5 text-center">
+        <span
+          aria-hidden="true"
+          className={`grid size-9 place-items-center rounded-full ${iconClass}`}
+        >
+          <Icon className="size-4" />
+        </span>
+        <p className="mt-2.5 text-sm font-semibold text-slate-900">{heading}</p>
+        <p className="mt-1 text-xs text-slate-500">{detail}</p>
+        <Link
+          className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-sky-700 shadow-2xs transition hover:border-sky-300 hover:bg-sky-50"
+          href={withTeacherReturnOrigin(href, workbenchOrigin)}
+        >
+          {cta}
+          <ArrowRight aria-hidden="true" className="size-3.5" />
+        </Link>
+      </div>
+    </section>
+  ));
 
   return (
     <div className="space-y-3.5">
@@ -416,9 +451,6 @@ export function TeacherWorkspaceCards({
             >
               快捷入口
             </h2>
-            <span className="rounded-md bg-sky-50 px-2 py-0.5 text-xs font-semibold text-sky-700">
-              6 项日常
-            </span>
           </div>
           <div
             aria-label="快捷入口列表"
@@ -461,11 +493,8 @@ export function TeacherWorkspaceCards({
               id="evaluation-loop-title"
               className={`${styles.heading} font-semibold`}
             >
-              评价闭环入口
+              课程评价入口
             </h2>
-            <span className="rounded-md bg-sky-50 px-2 py-0.5 text-xs font-semibold text-sky-700">
-              点击直达
-            </span>
           </div>
           <div className="mt-3 grid flex-1 grid-cols-2 gap-2">
             {evaluationItems.map((item) => (

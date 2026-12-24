@@ -29,7 +29,10 @@ import {
 import { needsProgrammingScoreReview } from "@/services/programming-attempts/review-policy";
 import { prisma } from "@/lib/prisma";
 import { AssignmentOperationError } from "@/services/assignments/errors";
+import { canAutoPublishSubmission } from "@/services/assignments/grading";
 import { runAssignmentSerializable } from "@/services/assignments/transactions";
+import { recalculateStudentCourseConceptMastery } from "@/services/concept-mastery/service";
+import { notifyAssignmentGradesPublished } from "@/services/notifications/events/assignment";
 import {
   writeGovernanceAuditLog,
   writeTeachingAuditLog,
@@ -477,7 +480,16 @@ async function recomputeSubmission(
   const submission = await transaction.submission.findUniqueOrThrow({
     where: { id: submissionId },
     include: {
-      assignment: { select: { totalPoints: true } },
+      assignment: {
+        select: {
+          title: true,
+          totalPoints: true,
+          examSessionId: true,
+          autoPublishOnGraded: true,
+          classroom: { select: { courseId: true } },
+          questions: { select: { typeSnapshot: true } },
+        },
+      },
       answers: { select: { score: true, gradingStatus: true } },
     },
   });
@@ -490,22 +502,52 @@ async function recomputeSubmission(
       answer.gradingStatus === GradingStatus.UNGRADED ||
       answer.gradingStatus === GradingStatus.MANUAL_REVIEW_REQUIRED,
   );
+  const shouldAutoPublish =
+    !unfinished &&
+    canAutoPublishSubmission({
+      autoPublishOnGraded: submission.assignment.autoPublishOnGraded,
+      isExam: Boolean(submission.assignment.examSessionId),
+      questionTypes: submission.assignment.questions.map((q) => q.typeSnapshot),
+      answerStatuses: submission.answers.map((a) => a.gradingStatus),
+    });
   const maxScore = submission.assignment.totalPoints;
   await transaction.submission.update({
     where: { id: submissionId },
     data: {
       status: unfinished
         ? SubmissionStatus.PENDING_REVIEW
-        : SubmissionStatus.GRADED,
+        : shouldAutoPublish
+          ? SubmissionStatus.PUBLISHED
+          : SubmissionStatus.GRADED,
       score: earned,
       maxScore,
       percentage: maxScore.gt(0)
         ? earned.div(maxScore).mul(100).toDecimalPlaces(2)
         : 0,
       gradedAt: unfinished ? null : gradedAt,
-      publishedAt: null,
+      publishedAt: shouldAutoPublish ? gradedAt : null,
     },
   });
+  if (shouldAutoPublish) {
+    await notifyAssignmentGradesPublished(
+      [
+        {
+          recipientId: submission.studentId,
+          submissionId,
+          assignmentTitle: submission.assignment.title,
+          isExam: false,
+        },
+      ],
+      transaction,
+    );
+    if (submission.assignment.classroom.courseId) {
+      await recalculateStudentCourseConceptMastery(
+        transaction,
+        submission.studentId,
+        submission.assignment.classroom.courseId,
+      );
+    }
+  }
 }
 
 async function projectJudgeResult(

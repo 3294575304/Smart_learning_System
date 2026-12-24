@@ -4,7 +4,9 @@ import { notFound } from "next/navigation";
 import { getCoverageQuestionContext } from "@/services/courses/content-coverage";
 import { graphConceptQuestionsPathSchema } from "@/services/question-graph-bindings/schemas";
 
+import { QuestionCreateModeTabs } from "@/components/questions/question-create-mode-tabs";
 import { QuestionForm } from "@/components/questions/question-form";
+import { resolveTeacherReturnOrigin } from "@/lib/teacher-return-origin";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import {
   listKnowledgePointOptions,
@@ -18,6 +20,7 @@ export default async function NewQuestionPage({
 }) {
   const teacher = await requirePageRole(Role.TEACHER);
   const params = await searchParams;
+  const returnOrigin = resolveTeacherReturnOrigin(params);
   const fromCoverage = params.conceptId !== undefined;
   const scope = graphConceptQuestionsPathSchema.safeParse(params);
   if (fromCoverage && !scope.success) notFound();
@@ -60,7 +63,7 @@ export default async function NewQuestionPage({
       <header className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4">
         <div className="min-w-0">
           <h1 className="text-xl font-bold tracking-tight text-slate-900">
-            创建题目
+            添加题目
           </h1>
           <p className="mt-1 text-sm text-slate-600">
             {context
@@ -72,12 +75,15 @@ export default async function NewQuestionPage({
           href={
             coverageCourseId
               ? `/teacher/courses/${coverageCourseId}/content-coverage`
-              : "/teacher/questions"
+              : (returnOrigin?.href ?? "/teacher/questions")
           }
         >
-          {coverageCourseId ? "返回内容覆盖检查" : "返回题库"}
+          {coverageCourseId
+            ? "返回内容覆盖检查"
+            : (returnOrigin?.label ?? "返回题库")}
         </TeacherBackLink>
       </header>
+      {!context ? <QuestionCreateModeTabs active="manual" /> : null}
 
       <QuestionForm
         categories={categories}

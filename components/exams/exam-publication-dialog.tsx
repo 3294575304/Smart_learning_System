@@ -30,7 +30,7 @@ export function ExamPublicationDialog({
   return (
     <EditorDialog
       open={Boolean(exam)}
-      title="核对考试并发布"
+      title="确认发布考试"
       busy={busy}
       onClose={onClose}
     >
@@ -83,11 +83,19 @@ export function ExamPublicationDialog({
               <dd>{exam.allowedAttempts} 次</dd>
             </div>
             <div>
-              <dt>考试期间退出</dt>
+              <dt className="text-slate-600">考试期间退出</dt>
               <dd>
                 {exam.autoSubmitOnExit
                   ? "自动交卷并计 1 次"
                   : "保留作答，可继续考试"}
+              </dd>
+            </div>
+            <div className="min-w-0 sm:col-span-2">
+              <dt className="text-slate-600">成绩发布</dt>
+              <dd>
+                {exam.autoPublishOnGraded
+                  ? "批改完成自动发布（仅适用于可自动批改内容；含简答题时须人工审阅后再发布）"
+                  : "人工确认后手动发布"}
               </dd>
             </div>
           </dl>
@@ -128,7 +136,7 @@ export function ExamPublicationDialog({
               onClick={onConfirm}
               className="tt-btn-cta min-h-10 rounded-lg bg-sky-700 px-4 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
             >
-              {busy ? "正在发布…" : "确认发布考试"}
+              {busy ? "发布中…" : "确认发布考试"}
             </button>
           </div>
         </>

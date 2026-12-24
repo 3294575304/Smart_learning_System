@@ -33,6 +33,7 @@ export const assignmentUpsertSchema = z
     publishedAt: z.coerce.date().optional(),
     dueAt: z.coerce.date().optional(),
     allowResubmission: z.boolean().default(false),
+    autoPublishOnGraded: z.boolean().optional(),
     allowAttachments: z.boolean().optional(),
     submissionTask: assignmentTaskSchema.optional(),
     questions: z.array(assignmentQuestionSchema).max(200),
