@@ -392,8 +392,10 @@ export function RandomStudentPicker({
                   <div className="mt-4 flex flex-wrap justify-center gap-3">
                     {displayedStudents.map((student, idx) => (
                       <div
-                        className="min-w-[9.5rem] rounded-xl border border-sky-200 bg-white px-4 py-3 shadow-xs"
-                        key={`${student.id}-${idx}`}
+                        className={`min-w-[9.5rem] rounded-xl border border-sky-200 bg-white px-4 py-3 shadow-xs transition-all ${
+                          !isDrawing ? "sl-pop-check" : ""
+                        }`}
+                        key={`${student.id}-${idx}-${isDrawing ? "roll" : "done"}`}
                       >
                         <p
                           className={`${styles.name} text-2xl font-bold ${isDrawing ? "motion-safe:animate-pulse" : ""}`}

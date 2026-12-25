@@ -283,6 +283,9 @@ export function CourseSetupChecklist({
       {section !== "questions" ? (
         <section
           aria-labelledby="course-setup-title"
+          data-course-ready-bar={
+            embedded && isComplete && !progress.archived ? "true" : undefined
+          }
           className={
             embedded
               ? "border-t border-slate-100 bg-slate-50/75 px-5 py-3"

@@ -954,7 +954,10 @@ export function CourseObjectiveWorkbench({
                   />
                 </div>
 
-                <div className="min-h-0 flex-1 overflow-y-auto p-5">
+                <div
+                  key={`${selectedObj.code}-${detailTab}`}
+                  className="sl-fade-slide min-h-0 flex-1 overflow-y-auto p-5"
+                >
                   <section
                     className="flex flex-col justify-between space-y-4"
                     hidden={detailTab !== "trend"}
@@ -1527,7 +1530,7 @@ export function CourseObjectiveWorkbench({
             {assessmentDrawerOpen ? (
               <div
                 aria-modal="true"
-                className="fixed inset-0 z-50 flex justify-end bg-slate-900/35"
+                className="sl-route-fade fixed inset-0 z-50 flex justify-end bg-slate-900/35 backdrop-blur-[2px]"
                 onClick={(event) => {
                   if (event.target === event.currentTarget) {
                     setAssessmentDrawerOpen(false);
@@ -1535,7 +1538,7 @@ export function CourseObjectiveWorkbench({
                 }}
                 role="dialog"
               >
-                <div className="flex h-full w-full max-w-md flex-col gap-4 overflow-y-auto bg-white p-6 shadow-2xl">
+                <div className="sl-drawer-in flex h-full w-full max-w-md flex-col gap-4 overflow-y-auto bg-white p-6 shadow-2xl">
                   <div className="flex items-start justify-between gap-3 border-b border-slate-200 pb-3">
                     <div>
                       <h3 className="text-base font-bold text-slate-900">

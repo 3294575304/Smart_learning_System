@@ -121,7 +121,7 @@ export function CourseEmptyOnboarding({
       className="space-y-5"
       data-course-onboarding="true"
     >
-      <section className="tt-onboarding-hero overflow-hidden rounded-[20px] border border-sky-200/80 bg-white shadow-[0_18px_40px_-28px_rgb(15_23_42/0.18)]">
+      <section className="tt-onboarding-hero tt-onboarding-expand overflow-hidden rounded-[20px] border border-sky-200/80 bg-white shadow-[0_18px_40px_-28px_rgb(15_23_42/0.18)]">
         {/* 浅蓝白学术风格顶栏 + 圆环进度卡 */}
         <div
           className="relative flex flex-wrap items-center justify-between gap-5 border-b border-sky-100/90 px-6 py-6 sm:px-7"
@@ -238,7 +238,7 @@ export function CourseEmptyOnboarding({
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {STEP_META.map((meta) => {
+            {STEP_META.map((meta, idx) => {
               const step = stepById.get(meta.id);
               const state: SetupStepState = step?.state ?? "pending";
               const StepIcon = meta.icon;
@@ -256,7 +256,8 @@ export function CourseEmptyOnboarding({
               return (
                 <article
                   key={meta.id}
-                  className={`group relative flex flex-col justify-between gap-4 overflow-hidden rounded-2xl border p-4 transition-all duration-200 ${
+                  style={{ animationDelay: `${idx * 45}ms` }}
+                  className={`tt-onboarding-card-rise group relative flex flex-col justify-between gap-4 overflow-hidden rounded-2xl border p-4 transition-all duration-200 ${
                     isFocus
                       ? "tt-onboarding-spotlight -translate-y-0.5 border-sky-400 bg-gradient-to-b from-sky-50/90 via-white to-white shadow-[0_14px_30px_-18px_rgb(3_105_161/0.42),0_0_0_3px_rgb(56_189_248/0.14)]"
                       : isDone

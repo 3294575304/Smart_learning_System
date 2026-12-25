@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { EditorDialog } from "@/components/assignments/editor-dialog";
+import { AnimatedNumber } from "@/components/ui/animated-number";
 import {
   AttendanceStatusButton,
   AttendanceStatusOptions,
@@ -807,10 +808,48 @@ export function CourseCheckInWorkspace({
                   </dd>
                 </div>
               </dl>
-              <p className="mt-3 text-sm font-medium text-slate-800 tabular-nums">
-                应到 {currentSession.records.length} 人 · 已签到 {signedCount}{" "}
-                人 · 待签到 {pendingCount} 人
-              </p>
+              <div className="mt-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-medium text-slate-800 tabular-nums">
+                  <span className="inline-flex items-center gap-2">
+                    {currentSession.status === "OPEN" ? (
+                      <span
+                        aria-hidden="true"
+                        className="sl-live-dot inline-block size-2 rounded-full bg-emerald-500"
+                      />
+                    ) : null}
+                    <span>
+                      应到 {currentSession.records.length} 人 · 已签到{" "}
+                      <strong className="text-sky-700">
+                        <AnimatedNumber value={signedCount} />
+                      </strong>{" "}
+                      人 · 待签到 {pendingCount} 人
+                    </span>
+                  </span>
+                  {currentSession.records.length > 0 ? (
+                    <span className="text-xs font-semibold text-sky-700">
+                      {Math.round(
+                        (signedCount / currentSession.records.length) * 100,
+                      )}
+                      %
+                    </span>
+                  ) : null}
+                </div>
+                {currentSession.records.length > 0 ? (
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-sky-600 to-emerald-500 transition-[width] duration-300 ease-out"
+                      style={{
+                        width: `${Math.min(
+                          100,
+                          Math.round(
+                            (signedCount / currentSession.records.length) * 100,
+                          ),
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                ) : null}
+              </div>
             </div>
 
             {(currentSession.signInMethod === "CODE" ||

@@ -21,7 +21,7 @@ export function TeacherBackLink({
   prefetch?: boolean;
 }) {
   const className =
-    "inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 transition-colors hover:border-sky-200 hover:bg-sky-50/70 hover:text-sky-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 sm:min-h-9";
+    "group inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 transition-all duration-150 hover:border-sky-300 hover:bg-sky-50/70 hover:text-sky-800 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 sm:min-h-9";
   const handleClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
     if (
       !event.ctrlKey &&
@@ -54,7 +54,10 @@ export function TeacherBackLink({
       className={className}
       onClick={handleClick}
     >
-      <ArrowLeft aria-hidden="true" className="size-4" />
+      <ArrowLeft
+        aria-hidden="true"
+        className="size-4 transition-transform duration-150 group-hover:-translate-x-0.5"
+      />
       <span>{children}</span>
     </NavigationLink>
   );

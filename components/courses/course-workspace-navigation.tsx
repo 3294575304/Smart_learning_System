@@ -23,8 +23,9 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { withClassroomQuery } from "@/lib/course-classroom";
+import { rememberCourseEntryKind } from "@/lib/course-entry-transition";
 import { withTeacherReturnOrigin } from "@/lib/teacher-return-origin";
 
 const COLLAPSED_CLASSROOM_LIMIT = 5;
@@ -215,6 +216,11 @@ export function CourseWorkspaceNavigation({
   totalStudentCount?: number;
 }) {
   const query = useSearchParams();
+
+  useEffect(() => {
+    rememberCourseEntryKind(courseId, "ready");
+  }, [courseId]);
+
   const supportsAllScope = classrooms.length > 1;
   const resolvedTotalStudents =
     typeof totalStudentCount === "number"
@@ -375,7 +381,8 @@ export function CourseWorkspaceNavigation({
       {/* 方案 A：支持「全部班级」与单班自由切换（≥2 班自动展示全部班级，单班无冗余） */}
       <section
         aria-label="授课班级切换"
-        className="bg-card flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-slate-200/90 px-4 py-3 shadow-[var(--shadow-card)]"
+        style={{ animationDelay: "55ms" }}
+        className="bg-card tt-ws-col-in flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-slate-200/90 px-4 py-3 shadow-[var(--shadow-card)]"
       >
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
           <span className="shrink-0 text-xs font-semibold text-slate-600">

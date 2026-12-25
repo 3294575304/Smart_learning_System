@@ -1,5 +1,7 @@
 "use client";
 
+import { TaskProgressStrip } from "@/components/ui/task-progress-strip";
+
 import { ChevronDown, Sparkles } from "lucide-react";
 import { useRouter } from "next/navigation";
 
@@ -477,6 +479,14 @@ export function CourseReviewSummary({ summaries }: { summaries: Summary }) {
                         : `按设置生成 · ${counts[course.courseId] ?? 10} 题`}
                     </button>
                   </div>
+                  {pendingCourseId === course.courseId ? (
+                    <TaskProgressStrip
+                      className="mt-3"
+                      hint="正在按所选章节、知识点与题型筛选巩固题目，请稍候。"
+                      label="正在生成本课专项复习练习…"
+                      tone="brand"
+                    />
+                  ) : null}
                   {feedback[course.courseId] ? (
                     <p
                       className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900"

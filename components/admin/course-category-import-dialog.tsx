@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { AdminCourseCategory } from "@/components/admin/question-course-category-manager";
 import { requestApi } from "@/components/courses/request-api";
 import { FileDropzone } from "@/components/ui/file-dropzone";
+import { TaskProgressStrip } from "@/components/ui/task-progress-strip";
 import { normalizeCourseNo } from "@/lib/course-no";
 import type {
   CourseCategoryImportAction,
@@ -395,18 +396,22 @@ export function CourseCategoryImportDialog({
               title="将教学计划表拖拽到此处，或点击选择文件"
             />
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              className="bg-brand hover:bg-brand-strong min-h-11 rounded-lg px-4 text-sm font-medium text-white disabled:opacity-60"
-              disabled={busy || !file}
-              type="submit"
-            >
-              {busy ? "正在识别课程清单…" : "开始识别"}
-            </button>
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                className="bg-brand hover:bg-brand-strong min-h-11 rounded-lg px-4 text-sm font-medium text-white disabled:opacity-60"
+                disabled={busy || !file}
+                type="submit"
+              >
+                {busy ? "正在识别课程清单…" : "开始识别"}
+              </button>
+            </div>
             {busy ? (
-              <span className="text-muted-foreground text-sm" role="status">
-                正在读取表格并调用 AI，通常需要数秒，请勿关闭窗口。
-              </span>
+              <TaskProgressStrip
+                hint="正在读取教学计划表并调用 AI 识别课程号与名称，通常需要数秒，请勿关闭窗口。"
+                label="AI 正在识别课程清单…"
+                tone="ai"
+              />
             ) : null}
           </div>
         </form>

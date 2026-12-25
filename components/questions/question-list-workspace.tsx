@@ -117,7 +117,7 @@ export function QuestionListWorkspace({
           </div>
 
           {effectiveSelectedIds.length > 0 ? (
-            <div className="inline-flex flex-wrap items-center gap-2 rounded-lg bg-slate-900 px-2.5 py-1 text-xs text-white shadow-sm">
+            <div className="sl-dock-spring inline-flex flex-wrap items-center gap-2 rounded-lg bg-slate-900 px-2.5 py-1 text-xs text-white shadow-md">
               <span className="tabular-nums">
                 已选 <strong>{effectiveSelectedIds.length}</strong> 道
               </span>

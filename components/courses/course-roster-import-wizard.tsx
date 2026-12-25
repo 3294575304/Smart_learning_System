@@ -21,6 +21,7 @@ import { requestApi } from "@/components/courses/request-api";
 import { CourseSetupCompletionToast } from "@/components/courses/course-setup-guide-controls";
 import { RosterImportMappingForm } from "@/components/courses/roster-import-mapping-form";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { TaskProgressStrip } from "@/components/ui/task-progress-strip";
 import { FileDropzone } from "@/components/ui/file-dropzone";
 import {
   EXECUTION_ACTION_LABELS,
@@ -1264,17 +1265,12 @@ export function CourseRosterImportWizard({
           </div>
 
           {isExecuting ? (
-            <div
-              className="rounded-xl border border-sky-200 bg-[#f8fbff] p-6 text-center"
-              role="status"
-            >
-              <RefreshCw className="mx-auto h-8 w-8 animate-spin text-[#0369a1]" />
-              <p className="mt-3 font-semibold text-blue-950">
-                正在正式导入学生名单
-              </p>
-              <p className="mt-1 text-sm text-slate-600">
-                系统正在事务内匹配已有账号、注册新学生账号并加入班级，请勿重复提交或关闭页面。
-              </p>
+            <div className="space-y-3 rounded-xl border border-sky-200 bg-[#f8fbff] p-5">
+              <TaskProgressStrip
+                hint="系统正在事务内匹配已有账号、批量注册新学生账号并加入班级，请勿重复提交或关闭页面。"
+                label="正在正式导入学生名单与初始化账号…"
+                tone="brand"
+              />
             </div>
           ) : execution && preview ? (
             <>

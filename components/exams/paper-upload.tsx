@@ -1,6 +1,7 @@
 "use client";
 
 import { FieldRequirement } from "@/components/ui/field-requirement";
+import { TaskProgressStrip } from "@/components/ui/task-progress-strip";
 import { FileDropzone } from "@/components/ui/file-dropzone";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -182,25 +183,12 @@ export function PaperUpload({
           </span>
         </label>
         {busy && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="border-border bg-muted/40 rounded-lg border px-3 py-2"
-          >
-            <div className="flex items-center justify-between text-xs">
-              <span>正在上传…</span>
-              <span className="tabular-nums">{progress}%</span>
-            </div>
-            <div className="bg-border mt-1.5 h-1.5 overflow-hidden rounded-full">
-              <div
-                className="ui-job-progress bg-brand h-full rounded-full"
-                style={{ width: `${progress}%` }}
-              />
-            </div>
-            <p className="text-muted-foreground mt-1.5 text-xs">
-              上传期间请勿关闭页面。
-            </p>
-          </div>
+          <TaskProgressStrip
+            hint="上传完成后将在后台自动 AI 解析（约 1–3 分钟），上传期间请勿关闭页面。"
+            label="正在上传试卷并启动 AI 解析…"
+            progress={progress}
+            tone="ai"
+          />
         )}
         {error && (
           <p className="text-sm text-red-700" role="alert">

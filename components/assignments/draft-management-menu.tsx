@@ -157,7 +157,7 @@ export function DraftManagementMenu({
         >
           <Ellipsis aria-hidden="true" className="size-4" />
         </summary>
-        <div className="absolute end-0 top-full z-20 mt-1 w-36 rounded-xl border border-slate-200 bg-white p-1 shadow-lg">
+        <div className="sl-pop-menu absolute end-0 top-full z-30 mt-1 w-36 rounded-xl border border-slate-200 bg-white p-1 shadow-lg">
           {action === "REVOKE" ? (
             <button
               type="button"

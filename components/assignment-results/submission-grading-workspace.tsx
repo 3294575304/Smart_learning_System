@@ -622,7 +622,10 @@ export function SubmissionGradingWorkspace({
               )}
             </div>
           )}
-          <div className="min-w-0 space-y-4">
+          <div
+            key={`${submission.id}-${onlyManual ? "manual" : "all"}`}
+            className="sl-fade-slide min-w-0 space-y-4"
+          >
             {shown.map((q) => {
               const answer = q.answer;
               const manual = q.type === "SHORT_ANSWER";

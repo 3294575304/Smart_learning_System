@@ -1154,8 +1154,9 @@ export function ExamForm({
           </ol>
           {activeStep === 0 && (
             <section
+              key="exam-step-0"
               id="exam-schedule"
-              className="border-border bg-card grid scroll-mt-24 gap-4 rounded-xl border p-5 sm:grid-cols-2 xl:grid-cols-3"
+              className="border-border bg-card sl-fade-slide grid scroll-mt-24 gap-4 rounded-xl border p-5 sm:grid-cols-2 xl:grid-cols-3"
             >
               <div className="flex items-start gap-3 sm:col-span-2 xl:col-span-3">
                 <span className="grid size-6 shrink-0 place-items-center rounded-full bg-sky-50 text-[11px] font-semibold text-sky-700 ring-1 ring-sky-200">
@@ -1427,7 +1428,7 @@ export function ExamForm({
             </section>
           )}
           {activeStep === 1 && (
-            <>
+            <div key="exam-step-1" className="sl-fade-slide space-y-4">
               <section
                 id="exam-questions"
                 className="border-border bg-card scroll-mt-24 space-y-4 rounded-xl border p-5"
@@ -2225,11 +2226,12 @@ export function ExamForm({
                   ))}
                 </ol>
               </section>
-            </>
+            </div>
           )}
           {activeStep === 2 && (
             <section
-              className="bg-card space-y-5 rounded-xl border p-5"
+              key="exam-review"
+              className="bg-card sl-fade-slide space-y-5 rounded-xl border p-5"
               aria-labelledby="exam-review-title"
             >
               <h2 id="exam-review-title" className="font-semibold">

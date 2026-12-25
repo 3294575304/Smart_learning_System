@@ -5,8 +5,10 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
+  ChevronDown,
   ClipboardCheck,
   Download,
+  Info,
   ListChecks,
   Target,
 } from "lucide-react";
@@ -27,10 +29,6 @@ import type { CourseObjectiveMap } from "@/services/learner-profiles/concept-obj
 
 const quietLink =
   "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border border-line bg-card px-3 text-xs font-medium text-ink-body transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700";
-
-const disclosureClass = "border-line mt-4 border-t pt-3";
-const summaryClass =
-  "cursor-pointer select-none py-1 text-sm font-medium text-ink-body hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700";
 
 const GAP_PREVIEW_LIMIT = 8;
 
@@ -97,6 +95,7 @@ export function CourseContentCoverage({
   const [activeTab, setActiveTab] = useState<CoverageTab>(initialTab);
   const [onlyGapChapters, setOnlyGapChapters] = useState(false);
   const [unboundChapterSeed, setUnboundChapterSeed] = useState("");
+  const [methodologyOpen, setMethodologyOpen] = useState(false);
   const [selectedClassroomId, setSelectedClassroomId] = useState(
     () => coverage?.classroomEvidence?.[0]?.classroomId ?? "",
   );
@@ -432,9 +431,6 @@ export function CourseContentCoverage({
 
   const missingBindings = totals.conceptCount - totals.boundConceptCount;
   const missingEvidence = totals.conceptCount - totals.evidencedConceptCount;
-  const topGaps = gaps.slice(0, GAP_PREVIEW_LIMIT);
-  const visibleGaps = showAllGaps ? gaps : topGaps;
-  const remainingGaps = showAllGaps ? 0 : gaps.length - topGaps.length;
 
   const pendingObjConcepts = effectiveObjectiveGaps.filter((point) => {
     const links = point.objectiveLinks ?? [];
@@ -1382,7 +1378,7 @@ export function CourseContentCoverage({
         {/* Tab 2: 未绑题知识点 */}
         {activeTab === "unbound" ? (
           <div data-guide-target="coverage-gaps" className="mt-3">
-            {topGaps.length ? (
+            {gaps.length ? (
               <>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <h3 className="text-ink text-sm font-medium">
@@ -1397,23 +1393,12 @@ export function CourseContentCoverage({
                 </div>
                 <CoveragePointList
                   key={`unbound-${unboundChapterSeed}`}
-                  points={visibleGaps}
+                  points={gaps}
                   courseId={courseId}
                   mode="create"
                   initialChapter={unboundChapterSeed}
+                  pageSize={showAllGaps ? 0 : GAP_PREVIEW_LIMIT}
                 />
-                {!showAllGaps && remainingGaps > 0 ? (
-                  <details className={disclosureClass}>
-                    <summary className={summaryClass}>
-                      查看其余 {remainingGaps} 个未绑题知识点
-                    </summary>
-                    <CoveragePointList
-                      points={gaps.slice(topGaps.length)}
-                      courseId={courseId}
-                      mode="create"
-                    />
-                  </details>
-                ) : null}
               </>
             ) : (
               <p className="text-ink-soft py-6 text-center text-sm">
@@ -1710,6 +1695,7 @@ export function CourseContentCoverage({
                     points={pointsWithoutEvidence}
                     courseId={courseId}
                     mode="view"
+                    pageSize={showAllGaps ? 0 : GAP_PREVIEW_LIMIT}
                   />
                 </>
               ) : (
@@ -1804,51 +1790,100 @@ export function CourseContentCoverage({
         ) : null}
 
         {/* 统计口径折叠说明与轻量化注脚 */}
-        <div className="border-line mt-5 flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-xs text-slate-500">
-          <span>
-            仅作备课检查提示，不作为教学考核依据；「有评分证据」不代表全班均已练习，按学生核对请看
-            <Link
-              className="ml-1 text-sky-700 underline underline-offset-2"
-              href={profilesHref}
+        <div className="border-line mt-5 border-t pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+            <span>
+              仅作备课检查提示，不作为教学考核依据；「有评分证据」不代表全班均已练习，按学生核对请看
+              <Link
+                className="ml-1 text-sky-700 underline underline-offset-2"
+                href={profilesHref}
+              >
+                课程画像
+              </Link>
+              。
+            </span>
+            <button
+              aria-controls="coverage-methodology-panel"
+              aria-expanded={methodologyOpen}
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 ${
+                methodologyOpen
+                  ? "border-sky-200 bg-sky-50 text-sky-800"
+                  : "border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:bg-slate-100 hover:text-slate-800"
+              }`}
+              onClick={() => setMethodologyOpen((open) => !open)}
+              type="button"
             >
-              课程画像
-            </Link>
-            。
-          </span>
+              <Info aria-hidden="true" className="size-3.5" />
+              统计口径与数据链路说明
+              <ChevronDown
+                aria-hidden="true"
+                className={`size-3.5 transition-transform duration-200 ${
+                  methodologyOpen ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+          </div>
+          <div
+            aria-hidden={!methodologyOpen}
+            className={`grid transition-[grid-template-rows,opacity] duration-250 ease-out ${
+              methodologyOpen
+                ? "mt-3 grid-rows-[1fr] opacity-100"
+                : "grid-rows-[0fr] opacity-0"
+            }`}
+            id="coverage-methodology-panel"
+          >
+            <div className="overflow-hidden">
+              <dl className="grid gap-3 rounded-xl border border-slate-200/80 bg-slate-50/80 p-3.5 text-xs leading-5 text-slate-600 sm:grid-cols-2">
+                <div className="rounded-lg border border-slate-200/70 bg-white p-3">
+                  <dt className="flex items-center gap-1.5 font-semibold text-slate-800">
+                    <span className="inline-flex size-4.5 items-center justify-center rounded-full bg-sky-100 text-[11px] font-bold text-sky-800">
+                      1
+                    </span>
+                    正式知识点
+                  </dt>
+                  <dd className="mt-1.5 text-slate-600">
+                    以当前正式发布的课程图谱为准。各项覆盖率均以正式图谱中的知识点总数为分母。
+                  </dd>
+                </div>
+                <div className="rounded-lg border border-slate-200/70 bg-white p-3">
+                  <dt className="flex items-center gap-1.5 font-semibold text-slate-800">
+                    <span className="inline-flex size-4.5 items-center justify-center rounded-full bg-sky-100 text-[11px] font-bold text-sky-800">
+                      2
+                    </span>
+                    已绑题知识点
+                  </dt>
+                  <dd className="mt-1.5 text-slate-600">
+                    至少绑定一道启用、未删除且属于本课程题库分类的有效题目。完成绑定后即计入覆盖，题目是否已布置单独判断。
+                  </dd>
+                </div>
+                <div className="rounded-lg border border-slate-200/70 bg-white p-3">
+                  <dt className="flex items-center gap-1.5 font-semibold text-slate-800">
+                    <span className="inline-flex size-4.5 items-center justify-center rounded-full bg-sky-100 text-[11px] font-bold text-sky-800">
+                      3
+                    </span>
+                    目标 (OBJ) 映射
+                  </dt>
+                  <dd className="mt-1.5 text-slate-600">
+                    绑题、修改题目目标或发布新图谱时系统自动刷新推断候选（≥2
+                    题且占比
+                    ≥50%），绝不覆盖教师已确认或手动指定的映射；仅教师已确认映射用于学生端「按目标看掌握度」，课程目标达成度仍由考核方案分项权重确定性计算。
+                  </dd>
+                </div>
+                <div className="rounded-lg border border-slate-200/70 bg-white p-3">
+                  <dt className="flex items-center gap-1.5 font-semibold text-slate-800">
+                    <span className="inline-flex size-4.5 items-center justify-center rounded-full bg-sky-100 text-[11px] font-bold text-sky-800">
+                      4
+                    </span>
+                    有评分证据的知识点
+                  </dt>
+                  <dd className="mt-1.5 text-slate-600">
+                    任一学生在本课程的最新掌握度记录中已有该知识点的有效评分证据。评分证据随作答评分及掌握度更新，用于衡量覆盖范围，学生个人的掌握情况请查看课程画像。
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          </div>
         </div>
-        <details className="mt-2 pt-1">
-          <summary className={summaryClass}>统计口径与数据链路说明</summary>
-          <dl className="text-ink-soft mt-2 space-y-2 pb-1 text-xs leading-6">
-            <div>
-              <dt className="text-ink-body font-medium">1. 正式知识点</dt>
-              <dd>
-                以当前正式发布的课程图谱为准。各项覆盖率均以正式图谱中的知识点总数为分母。
-              </dd>
-            </div>
-            <div>
-              <dt className="text-ink-body font-medium">2. 已绑题知识点</dt>
-              <dd>
-                至少绑定一道启用、未删除且属于本课程题库分类的有效题目。完成绑定后即计入覆盖，题目是否已布置单独判断。
-              </dd>
-            </div>
-            <div>
-              <dt className="text-ink-body font-medium">3. 目标 (OBJ) 映射</dt>
-              <dd>
-                绑题、修改题目目标或发布新图谱时系统自动刷新推断候选（≥2
-                题且占比
-                ≥50%），绝不覆盖教师已确认或手动指定的映射；仅教师已确认映射用于学生端「按目标看掌握度」，课程目标达成度仍由考核方案分项权重确定性计算。
-              </dd>
-            </div>
-            <div>
-              <dt className="text-ink-body font-medium">
-                4. 有评分证据的知识点
-              </dt>
-              <dd>
-                任一学生在本课程的最新掌握度记录中已有该知识点的有效评分证据。评分证据随作答评分及掌握度更新，用于衡量覆盖范围，学生个人的掌握情况请查看课程画像。
-              </dd>
-            </div>
-          </dl>
-        </details>
       </Panel>
     </div>
   );

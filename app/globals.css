@@ -374,6 +374,15 @@ html:has([data-roster-import-preview]) {
   }
 }
 
+@keyframes slShimmerSweep {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(320%);
+  }
+}
+
 /* 教师工作区统一密度：不改变学生端、编辑器和表格的数据语义。 */
 #dashboard-main[data-workspace-role="TEACHER"] {
   padding-top: 1.25rem;

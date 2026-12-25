@@ -376,8 +376,18 @@ export function QuestionFilters({
             ) : null}
           </div>
         </div>
-        <div hidden={!advancedOpen} id={advancedId} className="tt-fbar-extra">
-          <div className="grid max-w-5xl gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div
+          id={advancedId}
+          aria-hidden={!advancedOpen}
+          className={`grid transition-[grid-template-rows,opacity] duration-250 ease-out motion-reduce:transition-none ${
+            advancedOpen
+              ? "grid-rows-[1fr] opacity-100"
+              : "pointer-events-none grid-rows-[0fr] opacity-0"
+          }`}
+        >
+          <div className="overflow-hidden">
+            <div className="tt-fbar-extra">
+              <div className="grid max-w-5xl gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <label className="space-y-1">
               <span className="text-xs font-medium text-slate-600">
                 题目来源
@@ -472,6 +482,8 @@ export function QuestionFilters({
                 </select>
               )}
             </label>
+              </div>
+            </div>
           </div>
         </div>
       </div>

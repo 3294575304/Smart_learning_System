@@ -18,6 +18,7 @@ import { ActionToast } from "@/components/ui/action-toast";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FieldRequirement } from "@/components/ui/field-requirement";
 import { FileDropzone } from "@/components/ui/file-dropzone";
+import { TaskProgressStrip } from "@/components/ui/task-progress-strip";
 import {
   IMPORT_TYPE_OPTIONS,
   issuesForImportQuestion,
@@ -531,7 +532,7 @@ export function QuestionFileImport({
 
       {/* 第 1 步：未解析时显示标准 FileDropzone，解析后自动折叠为单行摘要条 */}
       {!preview && !finishedResult && !asyncJob ? (
-        <div className="rounded-[6px] border border-slate-200 bg-white p-4">
+        <div className="space-y-3 rounded-[6px] border border-slate-200 bg-white p-4">
           <FileDropzone
             accept=".doc,.docx,.pdf,.txt,.json"
             disabled={parsing}
@@ -546,6 +547,13 @@ export function QuestionFileImport({
               if (file) handleSelectFile(file);
             }}
           />
+          {parsing ? (
+            <TaskProgressStrip
+              hint="正在拆分题干、识别题型与答案并校验重复项，大文件约需 10–30 秒，请勿关闭页面。"
+              label="正在解析题库文件…"
+              tone="brand"
+            />
+          ) : null}
         </div>
       ) : null}
 

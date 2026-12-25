@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/section-tabs";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { withTeacherReturnOrigin } from "@/lib/teacher-return-origin";
+import { TaskProgressStrip } from "@/components/ui/task-progress-strip";
 import { QUESTION_TYPE_LABELS } from "@/services/questions/constants";
 
 interface QuestionItem {
@@ -1185,20 +1186,31 @@ export function BatchMappingPanel({
                 此范围暂无待关联题目，可切换“已关联”查看已有绑定，或调整题型与搜索条件。
               </p>
             )}
-            <div className="mt-4 flex flex-wrap items-center gap-3">
-              <button
-                data-guide-target="mapping-generate"
-                className="tt-btn disabled:opacity-50"
-                disabled={
-                  pending !== null || batchIsActive || !selectedQuestions.length
-                }
-                onClick={() => void generate()}
-                type="button"
-              >
-                {pending === "generate"
-                  ? "正在生成…"
-                  : `生成全章节 AI 候选（${selectedQuestions.length} 道）`}
-              </button>
+            <div className="mt-4 space-y-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  data-guide-target="mapping-generate"
+                  className="tt-btn disabled:opacity-50"
+                  disabled={
+                    pending !== null ||
+                    batchIsActive ||
+                    !selectedQuestions.length
+                  }
+                  onClick={() => void generate()}
+                  type="button"
+                >
+                  {pending === "generate"
+                    ? "正在生成…"
+                    : `生成全章节 AI 候选（${selectedQuestions.length} 道）`}
+                </button>
+              </div>
+              {pending === "generate" ? (
+                <TaskProgressStrip
+                  hint="正在结合题干语义与正式知识图谱节点计算匹配置信度，请稍候。"
+                  label={`正在为 ${selectedQuestions.length} 道题生成 AI 知识点候选…`}
+                  tone="ai"
+                />
+              ) : null}
             </div>
           </>
         )}

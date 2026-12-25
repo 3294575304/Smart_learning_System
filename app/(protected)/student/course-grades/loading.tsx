@@ -1,5 +1,5 @@
+import { StudentPageLoading } from "@/components/feedback/student-page-loading";
+
 export default function Loading() {
-  return (
-    <div className="rounded-xl border bg-white p-6">正在加载课程正式成绩…</div>
-  );
+  return <StudentPageLoading title="课程正式成绩" variant="ledger" />;
 }

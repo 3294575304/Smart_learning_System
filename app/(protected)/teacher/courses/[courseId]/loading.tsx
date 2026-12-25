@@ -1,5 +1,5 @@
-import { RouteLoading } from "@/components/feedback/route-loading";
+import { CourseDetailLoadingShell } from "@/components/courses/course-detail-loading-shell";
 
 export default function TeacherCourseDetailLoading() {
-  return <RouteLoading />;
+  return <CourseDetailLoadingShell />;
 }

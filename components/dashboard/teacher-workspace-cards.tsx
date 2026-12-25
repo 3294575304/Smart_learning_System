@@ -465,7 +465,7 @@ export function TeacherWorkspaceCards({
                   className={`${styles.shortcut} group flex min-w-0 items-center gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/40 px-2.5 py-2.5 transition hover:border-sky-300 hover:bg-sky-50/50 focus-visible:outline-2 focus-visible:outline-sky-600`}
                 >
                   <span
-                    className={`${styles.shortcutIcon} shrink-0 rounded-lg border p-1.5`}
+                    className={`${styles.shortcutIcon} shrink-0 rounded-lg border p-1.5 transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:scale-110`}
                     style={accent}
                   >
                     <Icon aria-hidden="true" className="size-4" />

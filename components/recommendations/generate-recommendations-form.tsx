@@ -1,5 +1,7 @@
 "use client";
 
+import { TaskProgressStrip } from "@/components/ui/task-progress-strip";
+
 import { useRouter } from "next/navigation";
 import { useState, useRef } from "react";
 
@@ -106,6 +108,14 @@ export function GenerateRecommendationsForm({
           {pending ? "正在生成…" : "生成新推荐"}
         </button>
       </div>
+      {pending ? (
+        <TaskProgressStrip
+          className="mt-3 max-w-xl"
+          hint="系统正在分析近期错题与知识点掌握度，为您匹配最合适的巩固练习。"
+          label="正在生成个性化练习推荐…"
+          tone="ai"
+        />
+      ) : null}
       {classrooms.length === 0 ? (
         <p className="mt-2 text-sm text-amber-700" role="status">
           加入开放中的班级后才能生成推荐练习。

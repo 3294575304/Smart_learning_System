@@ -120,10 +120,18 @@ export function ExamMonitorPanel({
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold text-slate-900">考生状态</h2>
-          <p className="mt-1 text-xs leading-5 text-slate-500 tabular-nums">
-            上次更新 {time(monitor.checkedAt)} · 允许切屏{" "}
-            {monitor.allowedSwitches} 次{monitor.live && " · 每 5 秒刷新"}
-            <RefreshFeedback active={busy} className="ms-2" />
+          <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs leading-5 text-slate-500 tabular-nums">
+            {monitor.live ? (
+              <span
+                aria-hidden="true"
+                className="sl-live-dot inline-block size-2 rounded-full bg-emerald-500"
+              />
+            ) : null}
+            <span>
+              上次更新 {time(monitor.checkedAt)} · 允许切屏{" "}
+              {monitor.allowedSwitches} 次{monitor.live && " · 每 5 秒刷新"}
+            </span>
+            <RefreshFeedback active={busy} className="ms-1" />
           </p>
         </div>
         <button

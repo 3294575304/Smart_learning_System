@@ -797,6 +797,104 @@
   }
 }
 
+@keyframes ttOnboardingExpandIn {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ttOnboardingCardRise {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ttWsExpandIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ttWsColSlide {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ttEmeraldSweep {
+  0% {
+    transform: translateX(-120%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(340%) skewX(-18deg);
+  }
+}
+
+@keyframes ttEmeraldSoftGlow {
+  0% {
+    background-color: #f0fdf4;
+    box-shadow: 0 0 0 0 rgb(16 185 129 / 0);
+  }
+  40% {
+    background-color: #ecfdf5;
+    box-shadow: 0 0 0 3px rgb(16 185 129 / 0.12);
+  }
+  100% {
+    background-color: #f8fafc;
+    box-shadow: 0 0 0 0 rgb(16 185 129 / 0);
+  }
+}
+
+@keyframes ttLaunchRingDraw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes ttLaunchCheckPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes ttLaunchBarFill {
+  from {
+    width: 0;
+  }
+  to {
+    width: 100%;
+  }
+}
+
 [data-workspace-theme="staff"] .tt-stepper-morph {
   animation: ttStepperMorphIn 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
@@ -805,10 +903,73 @@
   animation: ttStepperContentIn 0.36s cubic-bezier(0.22, 1, 0.36, 1) 0.05s both;
 }
 
+[data-workspace-theme="staff"] .tt-onboarding-expand {
+  transform-origin: top center;
+  animation: ttOnboardingExpandIn 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+[data-workspace-theme="staff"] .tt-onboarding-card-rise {
+  animation: ttOnboardingCardRise 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+[data-workspace-theme="staff"] .tt-ws-expand {
+  animation: ttWsExpandIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+[data-workspace-theme="staff"] .tt-ws-col-in {
+  animation: ttWsColSlide 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+[data-workspace-theme="staff"] .tt-launch-ring {
+  animation: ttLaunchRingDraw 0.62s cubic-bezier(0.22, 1, 0.36, 1) 0.08s forwards;
+}
+
+[data-workspace-theme="staff"] .tt-launch-check {
+  opacity: 0;
+  animation: ttLaunchCheckPop 0.36s cubic-bezier(0.34, 1.56, 0.64, 1) 0.42s
+    forwards;
+}
+
+[data-workspace-theme="staff"] .tt-launch-bar {
+  animation: ttLaunchBarFill 0.95s cubic-bezier(0.22, 1, 0.36, 1) 0.2s forwards;
+}
+
+[data-workspace-theme="staff"] .tt-grad-sheen {
+  position: relative;
+  overflow: hidden;
+  animation: ttEmeraldSoftGlow 1.05s cubic-bezier(0.22, 1, 0.36, 1) 0.12s 1 both;
+}
+
+[data-workspace-theme="staff"] .tt-grad-sheen::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 32%;
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgb(16 185 129 / 0.16),
+    transparent
+  );
+  animation: ttEmeraldSweep 0.9s ease-out 0.16s 1 both;
+  pointer-events: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   [data-workspace-theme="staff"] .tt-onboarding-spotlight,
   [data-workspace-theme="staff"] .tt-stepper-morph,
-  [data-workspace-theme="staff"] .tt-stepper-content-in {
+  [data-workspace-theme="staff"] .tt-stepper-content-in,
+  [data-workspace-theme="staff"] .tt-onboarding-expand,
+  [data-workspace-theme="staff"] .tt-onboarding-card-rise,
+  [data-workspace-theme="staff"] .tt-ws-expand,
+  [data-workspace-theme="staff"] .tt-ws-col-in,
+  [data-workspace-theme="staff"] .tt-launch-ring,
+  [data-workspace-theme="staff"] .tt-launch-check,
+  [data-workspace-theme="staff"] .tt-launch-bar,
+  [data-workspace-theme="staff"] .tt-grad-sheen,
+  [data-workspace-theme="staff"] .tt-grad-sheen::after {
     animation: none;
   }
   [data-workspace-theme="staff"] .tt-onboarding-spotlight {
@@ -1279,8 +1440,116 @@
   transform: scale(0.975);
 }
 
+@keyframes slDrawerSlideIn {
+  from {
+    opacity: 0.7;
+    transform: translateX(32px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes slPopCheck {
+  0% {
+    opacity: 0.5;
+    transform: scale(0.72);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes slLivePulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(16 185 129 / 0.45);
+  }
+  50% {
+    box-shadow: 0 0 0 7px rgb(16 185 129 / 0);
+  }
+}
+
+@keyframes slWarnPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(245 158 11 / 0.45);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgb(245 158 11 / 0);
+  }
+}
+
+@keyframes slPopMenu {
+  from {
+    opacity: 0;
+    transform: scale(0.94) translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes slDockSpring {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes slShimmerSweep {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(320%);
+  }
+}
+
+[data-workspace-theme="staff"] .sl-drawer-in {
+  animation: slDrawerSlideIn 260ms var(--ease-expo) both;
+}
+
+[data-workspace-theme="staff"] .sl-pop-check {
+  animation: slPopCheck 260ms var(--ease-expo) both;
+}
+
+[data-workspace-theme="staff"] .sl-live-dot {
+  animation: slLivePulse 1.8s ease-in-out infinite;
+}
+
+[data-workspace-theme="staff"] .sl-warn-dot {
+  animation: slWarnPulse 1.6s ease-in-out infinite;
+}
+
+[data-workspace-theme="staff"] .sl-pop-menu {
+  transform-origin: top right;
+  animation: slPopMenu 180ms var(--ease-expo) both;
+}
+
+[data-workspace-theme="staff"] .sl-dock-spring {
+  animation: slDockSpring 260ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   [data-workspace-theme="staff"] .sl-fade-slide,
+  [data-workspace-theme="staff"] .sl-drawer-in,
+  [data-workspace-theme="staff"] .sl-pop-check,
+  [data-workspace-theme="staff"] .sl-live-dot,
+  [data-workspace-theme="staff"] .sl-warn-dot,
+  [data-workspace-theme="staff"] .sl-pop-menu,
+  [data-workspace-theme="staff"] .sl-dock-spring,
   [data-workspace-theme="staff"] [role="dialog"] {
     animation: none;
   }

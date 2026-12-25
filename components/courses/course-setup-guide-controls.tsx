@@ -12,10 +12,28 @@ import {
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import {
+  markCourseJustGraduated,
+  rememberCourseEntryKind,
+  type CourseEntryKind,
+} from "@/lib/course-entry-transition";
 import type {
   CourseSetupProgress,
   CourseSetupStep,
 } from "@/services/courses/setup-progress";
+
+export function CourseEntryKindSync({
+  courseId,
+  kind,
+}: {
+  courseId: string;
+  kind: CourseEntryKind;
+}) {
+  useEffect(() => {
+    rememberCourseEntryKind(courseId, kind);
+  }, [courseId, kind]);
+  return null;
+}
 
 const STEP_NUMBERS: Record<string, number> = {
   syllabus: 1,
@@ -285,6 +303,14 @@ export function CourseSetupCompletionToast({
               className={action === primaryAction ? "tt-btn" : "tt-btn-line"}
               href={action.href}
               key={action.href}
+              onClick={() => {
+                const match = action.href.match(
+                  /^\/teacher\/courses\/([^/?#]+)$/u,
+                );
+                if (match?.[1] && progressPercent >= 100) {
+                  markCourseJustGraduated(match[1]);
+                }
+              }}
             >
               {action.label}
               {action === primaryAction ? (
@@ -357,6 +383,10 @@ export function CourseSetupSubpageStepper({
   const allCompleted = completedCount >= totalCount;
   const showNextBanner =
     currentStep?.state === "complete" && (Boolean(nextStep) || allCompleted);
+
+  useEffect(() => {
+    rememberCourseEntryKind(courseId, allCompleted ? "ready" : "onboarding");
+  }, [courseId, allCompleted]);
 
   return (
     <nav
@@ -493,6 +523,11 @@ export function CourseSetupSubpageStepper({
                 ? `/teacher/courses/${courseId}`
                 : (nextStep?.href ?? `/teacher/courses/${courseId}`)
             }
+            onClick={() => {
+              if (allCompleted) {
+                markCourseJustGraduated(courseId);
+              }
+            }}
             className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-emerald-700 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-800"
           >
             <span>

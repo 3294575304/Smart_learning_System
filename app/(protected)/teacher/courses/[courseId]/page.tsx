@@ -4,6 +4,8 @@ import { BookOpen, Calendar, School, Users } from "lucide-react";
 import { notFound } from "next/navigation";
 
 import { CourseEmptyOnboarding } from "@/components/courses/course-empty-onboarding";
+import { CourseLaunchCeremony } from "@/components/courses/course-launch-ceremony";
+import { CourseEntryKindSync } from "@/components/courses/course-setup-guide-controls";
 import { CourseSettingsDialog } from "@/components/courses/course-settings-dialog";
 import { CourseSetupChecklist } from "@/components/courses/course-setup-checklist";
 import { CourseWorkspaceNavigation } from "@/components/courses/course-workspace-navigation";
@@ -126,6 +128,7 @@ export default async function TeacherCourseDetailPage({
             description={`${course.courseNo} · ${course.term}`}
             title={course.name}
           />
+          <CourseEntryKindSync courseId={course.id} kind="onboarding" />
           <CourseEmptyOnboarding
             courseId={course.id}
             courseName={course.name}
@@ -134,7 +137,8 @@ export default async function TeacherCourseDetailPage({
         </>
       ) : (
         <>
-          <header className="tt-hero-card tt-hero-assignment overflow-hidden">
+          <CourseLaunchCeremony courseId={course.id} courseName={course.name} />
+          <header className="tt-hero-card tt-hero-assignment tt-ws-expand overflow-hidden">
             <div className="px-5 py-4">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0 flex-1 basis-64">

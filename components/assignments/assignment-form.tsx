@@ -1174,7 +1174,8 @@ export function AssignmentForm({
           }
         >
           <div
-            className={`workspace-panel min-w-0 space-y-4 ${wizard && step === 1 ? "p-5" : ""}`}
+            key={wizard ? `step-${step}` : "edit-mode"}
+            className={`workspace-panel sl-fade-slide min-w-0 space-y-4 ${wizard && step === 1 ? "p-5" : ""}`}
           >
             <section
               aria-labelledby="assignment-basic-heading"
