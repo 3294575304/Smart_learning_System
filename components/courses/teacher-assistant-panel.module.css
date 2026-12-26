@@ -1,0 +1,50 @@
+.panel[data-teacher-assistant-panel] {
+  container: teacher-assistant / size;
+  background: linear-gradient(180deg, #fff 35%, #f5f7ff);
+}
+
+/* 跟随面板实际高度调整密度，软键盘弹出时也留出阅读回复的空间。 */
+.panel > * {
+  --assistant-inset: clamp(14px, 5cqw, 22px);
+  --assistant-section: clamp(12px, 6cqh - 32px, 32px);
+  --assistant-gap: clamp(8px, 2cqh - 7px, 14px);
+  --assistant-padding: clamp(10px, 4cqh - 22px, 16px);
+}
+
+.header {
+  padding: clamp(12px, 4cqh - 16px, 26px) var(--assistant-inset);
+  background:
+    radial-gradient(ellipse at 90% 0%, #e1eaff, transparent 70%),
+    linear-gradient(120deg, #f5f7ff, #f6f3ff);
+  border-bottom: 1px solid #e8ecfa;
+}
+
+.panel textarea[data-teacher-assistant-input] {
+  height: clamp(72px, 22cqh - 84px, 160px);
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+/* 焦点框由整个输入区绘制，避免教师主题再给文本域加一层描边。 */
+.panel[data-teacher-assistant-panel]
+  textarea[data-teacher-assistant-input]:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+@container teacher-assistant (height < 560px) {
+  .header {
+    padding-block: 6px;
+  }
+
+  .panel textarea[data-teacher-assistant-input] {
+    height: 48px;
+  }
+
+  .panel > footer {
+    padding-block: 2px;
+  }
+}

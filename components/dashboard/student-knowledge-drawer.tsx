@@ -49,22 +49,24 @@ export function StudentKnowledgeDrawer({
       {open ? (
         <div
           aria-modal="true"
-          className="fixed inset-0 z-50 flex justify-end bg-slate-900/30 backdrop-blur-[2px]"
+          aria-label="全部章节与知识点明细"
+          data-dialog-backdrop=""
+          className="fixed inset-0 z-50 flex justify-end"
           onClick={(event) => {
             if (event.target === event.currentTarget) setOpen(false);
           }}
           role="dialog"
-          style={{ animation: "stBackdropFade 180ms ease-out both" }}
         >
           <div
-            className="flex h-full w-[460px] max-w-[92vw] flex-col bg-white shadow-[-12px_0_36px_rgba(15,23,42,0.16)]"
-            style={{
-              animation: "stDrawerIn 240ms cubic-bezier(0.22, 1, 0.36, 1) both",
-            }}
+            data-dialog-panel="right"
+            className="flex h-full w-[460px] max-w-[92vw] flex-col border-l"
           >
-            <header className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
+            <header
+              data-dialog-header=""
+              className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4"
+            >
               <div className="min-w-0">
-                <h3 className="truncate text-[15px] font-bold text-slate-900">
+                <h3 className="text-base font-semibold [overflow-wrap:anywhere]">
                   {courseName
                     ? `${courseName} · 全部章节与知识点明细`
                     : "全部章节与知识点明细"}

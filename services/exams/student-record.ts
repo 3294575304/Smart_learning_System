@@ -92,17 +92,16 @@ export async function getStudentExamRecord(
   const { submissions, examPublication, ...record } = row;
   const membership = row.classroom.memberships[0] ?? null;
   const membershipStatus = membership?.status ?? "ACTIVE";
-  const latest = latestEffectiveAttempt(submissions);
+  const published = submissions.filter(
+    (attempt) => attempt.status === "PUBLISHED",
+  );
   const reports = await availableStudentExamReports(studentId, [
     {
       id: row.id,
       classroomId: row.classroomId,
       endsAt: row.examSession.endsAt,
-      hasPublishedScore: submissions.some(
-        (attempt) =>
-          attempt.status === "PUBLISHED" &&
-          attempt.score !== null &&
-          attempt.maxScore !== null,
+      hasPublishedScore: published.some(
+        (attempt) => attempt.score !== null && attempt.maxScore !== null,
       ),
     },
   ]);
@@ -134,10 +133,10 @@ export async function getStudentExamRecord(
     switchGroups.map((group) => [group.submissionId, group._count._all]),
   );
   // 教师反馈按题统计：记录页据此标记「哪次答卷有反馈」。
-  const feedbackRows = submissions.length
+  const feedbackRows = published.length
     ? await prisma.studentAnswer.findMany({
         where: {
-          submissionId: { in: submissions.map((attempt) => attempt.id) },
+          submissionId: { in: published.map((attempt) => attempt.id) },
           teacherFeedback: { not: null },
         },
         select: { submissionId: true, teacherFeedback: true },
@@ -153,6 +152,8 @@ export async function getStudentExamRecord(
   }
   const attempts = submissions.map((attempt) => ({
     ...attempt,
+    score: attempt.status === "PUBLISHED" ? attempt.score : null,
+    maxScore: attempt.status === "PUBLISHED" ? attempt.maxScore : null,
     switchCount: switchByAttempt.get(attempt.id) ?? 0,
     feedbackCount: feedbackByAttempt.get(attempt.id) ?? 0,
     elapsedMinutes: Math.max(
@@ -163,6 +164,7 @@ export async function getStudentExamRecord(
       ),
     ),
   }));
+  const latest = latestEffectiveAttempt(attempts);
   return {
     ...record,
     canViewReport: reports.has(row.id),

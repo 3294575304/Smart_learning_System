@@ -1,7 +1,7 @@
 import React from "react";
 import { ExamAttemptBadge } from "@/components/exams/exam-attempt-badge";
 
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, CircleCheck } from "lucide-react";
 
 import { StudentPageLink } from "./student-page-link";
 import { FOCUS_RING } from "./ui-focus";
@@ -93,7 +93,7 @@ export function StudentHomeAgenda({
   return (
     <section
       aria-labelledby="student-agenda-heading"
-      className="workspace-panel st-home-panel st-agenda-panel flex h-full min-w-0 flex-col"
+      className="workspace-panel st-home-panel st-agenda-panel min-w-0"
     >
       <header className="st-panel-header flex items-center justify-between gap-3">
         <h2 id="student-agenda-heading">今日任务</h2>
@@ -115,15 +115,19 @@ export function StudentHomeAgenda({
                   <Icon />
                 </span>
                 <div className="st-agenda-main">
-                  <StudentPageLink
-                    className={`st-agenda-title ${FOCUS_RING}`}
-                    href={row.href}
-                  >
-                    {row.item.title}
-                  </StudentPageLink>
-                  {row.item.kind === "exam" && (
-                    <ExamAttemptBadge remaining={row.item.remainingAttempts} />
-                  )}
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <StudentPageLink
+                      className={`st-agenda-title ${FOCUS_RING}`}
+                      href={row.href}
+                    >
+                      {row.item.title}
+                    </StudentPageLink>
+                    {row.item.kind === "exam" && (
+                      <ExamAttemptBadge
+                        remaining={row.item.remainingAttempts}
+                      />
+                    )}
+                  </div>
                   <p className="st-agenda-meta">{row.meta}</p>
                 </div>
                 <p className="st-agenda-when">{row.when}</p>
@@ -138,13 +142,14 @@ export function StudentHomeAgenda({
           })}
         </ul>
       ) : (
-        <div className="st-panel-empty">
-          <p>今天没有待办</p>
-          <p className="mt-2">
-            可以到「自主练习」按推荐练一组，或复习历史错题。
-          </p>
+        <div className="st-agenda-empty">
+          <CircleCheck aria-hidden="true" className="size-5 text-emerald-600" />
+          <div>
+            <p className="st-agenda-title">今天没有待办</p>
+            <p className="st-agenda-meta">练一组新题，或复习错题。</p>
+          </div>
           <StudentPageLink
-            className={`st-section-link mt-3 ${FOCUS_RING}`}
+            className={`st-section-link ${FOCUS_RING}`}
             href="/student/recommendations"
           >
             进入自主练习
@@ -153,22 +158,20 @@ export function StudentHomeAgenda({
         </div>
       )}
       {draft ? (
-        <div className="mt-auto pt-4">
-          <StudentPageLink
-            className={`st-resume ${FOCUS_RING}`}
-            href={draft.href}
-          >
-            <span className="st-resume-label">上次做到</span>
-            <span className="st-resume-title">
-              {draft.title}
-              {draft.total > 0 ? ` · 第 ${next} 题` : ""}
-            </span>
-            <span className="st-resume-action">
-              接着做
-              <ArrowRight aria-hidden="true" className="size-3.5" />
-            </span>
-          </StudentPageLink>
-        </div>
+        <StudentPageLink
+          className={`st-resume ${FOCUS_RING}`}
+          href={draft.href}
+        >
+          <span className="st-resume-label">上次做到</span>
+          <span className="st-resume-title">
+            {draft.title}
+            {draft.total > 0 ? ` · 第 ${next} 题` : ""}
+          </span>
+          <span className="st-resume-action">
+            接着做
+            <ArrowRight aria-hidden="true" className="size-3.5" />
+          </span>
+        </StudentPageLink>
       ) : null}
     </section>
   );

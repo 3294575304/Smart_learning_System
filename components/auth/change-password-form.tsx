@@ -79,7 +79,7 @@ export function ChangePasswordForm({ onCancel }: ChangePasswordFormProps) {
         >
           密码已修改，其他设备上的登录会话已退出。
         </p>
-        <div className="flex justify-end">
+        <div data-dialog-actions="" className="flex justify-end">
           <button
             className="rounded-lg bg-sky-700 px-4 py-2 text-sm font-medium text-white transition hover:bg-sky-800"
             onClick={onCancel}
@@ -184,7 +184,7 @@ export function ChangePasswordForm({ onCancel }: ChangePasswordFormProps) {
         </p>
       ) : null}
 
-      <div className="flex justify-end gap-2 pt-1">
+      <div data-dialog-actions="" className="flex justify-end gap-2 pt-1">
         <button
           className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
           disabled={isPending}

@@ -47,6 +47,7 @@ export function EditorDialog({
     <dialog
       ref={ref}
       id={dialogId}
+      data-dialog-panel={placement}
       aria-labelledby={titleId}
       className={
         "overflow-y-auto overscroll-contain border-slate-200/90 bg-white p-5 text-slate-800 shadow-xl backdrop:bg-slate-900/30 sm:p-6 " +
@@ -60,7 +61,10 @@ export function EditorDialog({
       }}
       onClose={onAfterClose}
     >
-      <div className="flex items-center justify-between gap-3">
+      <div
+        data-dialog-header=""
+        className="flex items-center justify-between gap-3"
+      >
         <h2
           ref={heading}
           tabIndex={-1}

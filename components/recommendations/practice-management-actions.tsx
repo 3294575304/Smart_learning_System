@@ -237,17 +237,18 @@ export function PracticeManagementActions({
       )}
       <dialog
         ref={dialog}
+        data-dialog-panel="center"
         aria-labelledby={dialogTitle}
         onCancel={(event) => {
           event.preventDefault();
           close();
         }}
-        className="m-auto w-[calc(100%_-_2rem)] max-w-md rounded-2xl border p-0 shadow-xl backdrop:bg-sky-100/70"
+        className="m-auto w-[calc(100%_-_2rem)] max-w-md rounded-xl border p-5"
       >
         <form
           data-validate-required=""
           onSubmit={(event) => void submit(event)}
-          className="space-y-4 p-5"
+          className="space-y-4"
           aria-busy={busy}
         >
           <h2 id={dialogTitle} className="text-lg font-semibold">
@@ -304,7 +305,7 @@ export function PracticeManagementActions({
               {error}
             </p>
           ) : null}
-          <div className="flex justify-end gap-2">
+          <div data-dialog-actions="" className="flex justify-end gap-2">
             <button
               type="button"
               disabled={busy}

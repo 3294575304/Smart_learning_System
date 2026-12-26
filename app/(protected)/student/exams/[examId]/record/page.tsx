@@ -64,6 +64,16 @@ export default async function StudentExamRecordPage({
   const special = record.specialStatusLabel;
   const canContinue =
     !record.readOnly && !closed && record.remainingAttempts > 0;
+  const answerHref = (submissionId: string) =>
+    studentTaskHref(
+      `/student/submissions/${submissionId}/result?${new URLSearchParams({ source: "exam", returnTo: back })}`,
+      scopeValue,
+    );
+  const resultHref = record.canViewReport
+    ? examReportHref(exam.id, scopeValue, back)
+    : record.submission?.status === "PUBLISHED"
+      ? answerHref(record.submission.id)
+      : null;
 
   return (
     <section className="space-y-5">
@@ -161,10 +171,7 @@ export default async function StudentExamRecordPage({
                       {attempt.status !== "IN_PROGRESS" && (
                         <Link
                           className={examActionClass}
-                          href={studentTaskHref(
-                            `/student/submissions/${attempt.id}/result?${new URLSearchParams({ source: "exam", returnTo: back })}`,
-                            scopeValue,
-                          )}
+                          href={answerHref(attempt.id)}
                         >
                           查看答卷
                         </Link>
@@ -247,31 +254,11 @@ export default async function StudentExamRecordPage({
               尚无已提交的答卷。
             </p>
           )}
-          <div className="mt-4 flex flex-wrap gap-2">
-            {record.canViewReport && (
-              <Link
-                className={examActionClass}
-                href={examReportHref(exam.id, scopeValue, back)}
-              >
-                查看成绩与答卷
-              </Link>
-            )}
-            {record.submission &&
-              (!record.canViewReport ||
-                record.submission.status !== "PUBLISHED") && (
-                <Link
-                  className={examActionClass}
-                  href={studentTaskHref(
-                    `/student/submissions/${record.submission.id}/result?${new URLSearchParams({ source: "exam", returnTo: back })}`,
-                    scopeValue,
-                  )}
-                >
-                  {record.submission.status === "PUBLISHED"
-                    ? "查看答卷与反馈"
-                    : "查看交卷回执"}
-                </Link>
-              )}
-          </div>
+          {resultHref && (
+            <Link className={`mt-4 ${examActionClass}`} href={resultHref}>
+              {record.canViewReport ? "查看成绩与答卷" : "查看答卷与反馈"}
+            </Link>
+          )}
         </section>
       </div>
     </section>

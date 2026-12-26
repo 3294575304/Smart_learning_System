@@ -3,6 +3,7 @@ import { QuestionText } from "@/components/assignments/question-text";
 import { PracticeHistoryQuestion } from "./practice-history-question";
 import { PracticeChoiceReview } from "./practice-choice-review";
 import { StudentBackLink } from "@/components/dashboard/student-back-link";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
 import { studentScoreLabel } from "@/services/recommendations/scoring";
 import { FavoriteButton } from "@/components/question-favorites/favorite-button";
@@ -217,6 +218,7 @@ export function RecommendationPractice({
         : (recommendation.starterCode ?? ""),
   );
   const [programmingPending, setProgrammingPending] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const form = useForm<
     z.input<typeof clientPracticeFormSchema>,
     unknown,
@@ -270,13 +272,6 @@ export function RecommendationPractice({
         : { kind: "TEXT" as const, value: "" });
 
   async function submit(input: ClientPracticeFormData) {
-    if (
-      !window.confirm(
-        "确认提交当前题目？空白文字答案记 0 分。提交后更新学习记录，答案不可修改。",
-      )
-    ) {
-      return;
-    }
     setServerError(null);
     const payload: RecommendationPracticeSubmitData = {
       idempotencyKey,
@@ -475,7 +470,7 @@ export function RecommendationPractice({
       ) : (
         <form
           className="min-w-0 space-y-5"
-          onSubmit={form.handleSubmit(submit)}
+          onSubmit={form.handleSubmit(() => setConfirming(true))}
         >
           <article className={questionClass}>
             {embedded ? (
@@ -550,6 +545,20 @@ export function RecommendationPractice({
                   : "提交当前题"}
             </button>
           </div>
+          <ConfirmDialog
+            open={confirming}
+            title="确认提交当前题目？"
+            confirmLabel="提交本题"
+            cancelLabel="继续作答"
+            busy={submitting || Boolean(batchBusy)}
+            onCancel={() => setConfirming(false)}
+            onConfirm={() => {
+              setConfirming(false);
+              void form.handleSubmit(submit)();
+            }}
+          >
+            空白文字答案记 0 分。提交后会更新学习记录，答案不可修改。
+          </ConfirmDialog>
         </form>
       )}
     </section>

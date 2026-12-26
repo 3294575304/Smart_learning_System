@@ -2,7 +2,6 @@ import {
   StudentActivityFilters,
   StudentActivityPagination,
   activityCardClass,
-  activityActionClass,
 } from "@/components/dashboard/student-activity-list";
 import {
   readActivityPage,
@@ -140,9 +139,7 @@ export default async function StudentSurveysPage({
                 {survey._count.questions} 题 · 截止{" "}
                 {survey.dueAt.toLocaleString("zh-CN")}
               </p>
-              <span
-                className={`${activityActionClass} mt-4 gap-1.5 group-hover:bg-sky-100`}
-              >
+              <span className="st-section-link mt-3 group-hover:underline">
                 {survey.submittedAt
                   ? "查看完成状态"
                   : survey.isOpen
@@ -150,7 +147,7 @@ export default async function StudentSurveysPage({
                     : survey.availability === "SCHEDULED"
                       ? "查看开放安排"
                       : "查看详情"}
-                <ArrowRight aria-hidden="true" className="size-4" />
+                <ArrowRight aria-hidden="true" className="size-3.5" />
               </span>
             </Link>
           ))}

@@ -2,6 +2,7 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { AssistantPanelActiveContext } from "./practice-panel-context";
 import { requestApi } from "@/components/courses/request-api";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type {
   LearningConversationList,
   LearningConversationDetail,
@@ -26,6 +27,7 @@ export function LearningConversationHistory({
   const [open, setOpen] = useState(false);
   const [result, setResult] = useState<LearningConversationList | null>(null);
   const [busy, setBusy] = useState(false);
+  const [deleting, setDeleting] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   useEffect(() => {
@@ -86,19 +88,16 @@ export function LearningConversationHistory({
         ?.scrollIntoView({ behavior: "smooth", block: "start" });
     } else setError(response.error);
   }
-  async function remove(id: string) {
-    if (
-      !window.confirm(
-        "删除这段 AI 对话？删除后无法恢复，已单独保存的学习反思会保留。",
-      )
-    )
-      return;
+  async function remove() {
+    if (!deleting || busy || pending) return;
+    const id = deleting;
     setBusy(true);
     setError("");
     const response = await requestApi<{ deleted: boolean }>(
       `${base}/conversations/${encodeURIComponent(id)}`,
       { method: "DELETE" },
     );
+    setDeleting(null);
     setBusy(false);
     if (!response.success) {
       setError(response.error);
@@ -173,13 +172,25 @@ export function LearningConversationHistory({
                   type="button"
                   disabled={busy || pending}
                   className="text-xs text-slate-500 disabled:opacity-50"
-                  onClick={() => void remove(item.id)}
+                  onClick={() => setDeleting(item.id)}
                 >
                   删除
                 </button>
               </article>
             ))}
           </div>
+          <ConfirmDialog
+            open={deleting !== null}
+            title="删除这段 AI 对话？"
+            tone="danger"
+            confirmLabel="删除对话"
+            cancelLabel="取消"
+            busy={busy || pending}
+            onCancel={() => setDeleting(null)}
+            onConfirm={() => void remove()}
+          >
+            删除后无法恢复，已单独保存的学习反思会保留。
+          </ConfirmDialog>
           {result?.nextPage && (
             <button
               type="button"

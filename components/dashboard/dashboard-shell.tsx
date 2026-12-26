@@ -500,7 +500,7 @@ export function DashboardShell({
       if (event.key === "Tab") {
         const controls = Array.from(
           dialog?.querySelectorAll<HTMLElement>(
-            "input:not(:disabled), button:not(:disabled)",
+            'input:not(:disabled), button:not(:disabled):not([tabindex="-1"])',
           ) ?? [],
         );
         const edge = event.shiftKey ? controls[0] : controls.at(-1);
@@ -685,6 +685,7 @@ export function DashboardShell({
               {accountMenuOpen ? (
                 <div
                   aria-label="账号菜单"
+                  data-dialog-panel="menu"
                   className="absolute top-[calc(100%+0.5rem)] right-0 z-50 w-64 rounded-xl border border-sky-100 bg-white p-3 text-slate-900 shadow-xl"
                   role="dialog"
                 >
@@ -813,6 +814,7 @@ export function DashboardShell({
         <div ref={menuDialogRef} className="fixed inset-0 z-50 lg:hidden">
           <button
             aria-label="关闭菜单"
+            data-dialog-backdrop=""
             className="absolute inset-0 bg-sky-950/20"
             onClick={() => setMobileMenuOpen(false)}
             type="button"
@@ -983,12 +985,20 @@ export function DashboardShell({
         >
           <button
             aria-label="关闭加入班级窗口"
+            data-dialog-backdrop=""
             className="absolute inset-0 bg-sky-950/25 backdrop-blur-[1px]"
             onClick={() => setJoinClassroomDialogOpen(false)}
+            tabIndex={-1}
             type="button"
           />
-          <section className="relative w-full max-w-md rounded-2xl border border-sky-100 bg-white p-5 shadow-2xl sm:p-6">
-            <div className="flex items-start justify-between gap-4">
+          <section
+            data-dialog-panel="center"
+            className="relative w-full max-w-md border"
+          >
+            <div
+              data-dialog-header=""
+              className="flex items-start justify-between gap-4"
+            >
               <div>
                 <h2 className="text-lg font-semibold text-slate-950">
                   加入班级

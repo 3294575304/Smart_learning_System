@@ -143,13 +143,20 @@ function BindEmailDialog({
     >
       <button
         aria-label="关闭绑定邮箱窗口"
+        data-dialog-backdrop=""
         className="fixed inset-0 bg-sky-950/30 backdrop-blur-[1px]"
         onClick={close}
         tabIndex={-1}
         type="button"
       />
-      <section className="relative my-auto w-full max-w-md rounded-2xl border border-sky-100 bg-white p-5 shadow-2xl sm:p-6">
-        <div className="flex items-start justify-between gap-4">
+      <section
+        data-dialog-panel="center"
+        className="relative my-auto w-full max-w-md rounded-2xl border border-sky-100 bg-white p-5 shadow-2xl sm:p-6"
+      >
+        <div
+          data-dialog-header=""
+          className="flex items-start justify-between gap-4"
+        >
           <div>
             <h2
               className="text-lg font-semibold text-slate-950"
@@ -181,7 +188,7 @@ function BindEmailDialog({
             >
               登录邮箱已更新为 {savedEmail}。
             </p>
-            <div className="flex justify-end">
+            <div data-dialog-actions="" className="flex justify-end">
               <button
                 className="rounded-lg bg-sky-700 px-4 py-2 text-sm font-medium text-white transition hover:bg-sky-800"
                 onClick={close}
@@ -259,7 +266,7 @@ function BindEmailDialog({
               </p>
             ) : null}
 
-            <div className="flex justify-end gap-2 pt-1">
+            <div data-dialog-actions="" className="flex justify-end gap-2 pt-1">
               <button
                 className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
                 disabled={isSubmitting}

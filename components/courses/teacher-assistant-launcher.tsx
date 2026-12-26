@@ -16,6 +16,7 @@ import { TeacherAssistantConversation } from "./teacher-assistant-conversation";
 import { TeacherAssistantIntro } from "./teacher-assistant-intro";
 import { TeacherAssistantMascot } from "./teacher-assistant-mascot";
 import mascotStyles from "./teacher-assistant-mascot.module.css";
+import styles from "./teacher-assistant-panel.module.css";
 import { ASSISTANT_SIZE, useAssistantPosition } from "./use-assistant-position";
 import { useTeacherAssistantVisibility } from "./teacher-assistant-preferences";
 import {
@@ -28,7 +29,8 @@ import type { TeacherAssistantAlert } from "@/services/course-analytics/evaluati
 type Course = { id: string; name: string; courseNo: string; term: string };
 const introKey = "zhixue:teacher-assistant:intro:v1";
 const reportGuideKeyPrefix = "zhixue:teacher-assistant:report-guide:v1:";
-const proactiveBubbleKeyPrefix = "zhixue:teacher-assistant:proactive-bubble:v1:";
+const proactiveBubbleKeyPrefix =
+  "zhixue:teacher-assistant:proactive-bubble:v1:";
 
 const pageTopics = assistantTopics
   .filter((topic) => topic !== "BOTH")
@@ -230,78 +232,78 @@ function AssistantPanel({
             height: ASSISTANT_SIZE,
           }}
         >
-        <button
-          type="button"
-          ref={trigger}
-          data-teacher-assistant-mascot
-          data-dragging={position.dragging || undefined}
-          aria-label="教师 AI 助手"
-          aria-expanded={open}
-          aria-controls={panelId}
-          aria-describedby={`${panelId}-movement`}
-          title={
-            dock
-              ? "展开教师 AI 助手，也可拖出边缘"
-              : "教师 AI 助手 · 点击提问，拖动换位置"
-          }
-          className={`relative flex h-full w-full touch-none items-center justify-center border select-none focus-visible:outline-2 focus-visible:outline-violet-700 ${
-            dock
-              ? `${mascotStyles.dockButton} cursor-pointer border-transparent text-white hover:opacity-95 focus-visible:-outline-offset-2 ${dock === "left" ? "rounded-e-xl border-s-0" : "rounded-s-xl border-e-0"}`
-              : `${mascotStyles.orbButton} ${position.dragging ? "cursor-grabbing border-white ring-4 ring-indigo-300/60" : `${mascotStyles.float} cursor-grab border-white/60`} rounded-full p-[3px] focus-visible:outline-offset-2`
-          }`}
-          onPointerDown={position.onPointerDown}
-          onPointerMove={position.onPointerMove}
-          onPointerUp={(event) => {
-            if (position.onPointerUp(event)) toggle();
-          }}
-          onPointerCancel={position.onPointerCancel}
-          onLostPointerCapture={position.onLostPointerCapture}
-          onClick={(event) => {
-            if (!position.consumeClick(event.detail)) toggle();
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Escape" && open) {
-              event.stopPropagation();
-              close();
-            } else position.onKeyDown(event);
-          }}
-        >
-          {!dock && !position.dragging && !open ? (
-            <span aria-hidden="true" className={mascotStyles.pulseRing} />
-          ) : null}
-          {dock ? (
-            <span className="flex flex-col items-center gap-0.5">
-              {dock === "left" ? (
-                <ChevronRight className="size-3.5" aria-hidden="true" />
-              ) : (
-                <ChevronLeft className="size-3.5" aria-hidden="true" />
-              )}
-              <span aria-hidden="true" className="text-[10px] font-semibold">
-                AI
+          <button
+            type="button"
+            ref={trigger}
+            data-teacher-assistant-mascot
+            data-dragging={position.dragging || undefined}
+            aria-label="教师 AI 助手"
+            aria-expanded={open}
+            aria-controls={panelId}
+            aria-describedby={`${panelId}-movement`}
+            title={
+              dock
+                ? "展开教师 AI 助手，也可拖出边缘"
+                : "教师 AI 助手 · 点击提问，拖动换位置"
+            }
+            className={`relative flex h-full w-full touch-none items-center justify-center border select-none focus-visible:outline-2 focus-visible:outline-violet-700 ${
+              dock
+                ? `${mascotStyles.dockButton} cursor-pointer border-transparent text-white hover:opacity-95 focus-visible:-outline-offset-2 ${dock === "left" ? "rounded-e-xl border-s-0" : "rounded-s-xl border-e-0"}`
+                : `${mascotStyles.orbButton} ${position.dragging ? "cursor-grabbing border-white ring-4 ring-indigo-300/60" : `${mascotStyles.float} cursor-grab border-white/60`} rounded-full p-[3px] focus-visible:outline-offset-2`
+            }`}
+            onPointerDown={position.onPointerDown}
+            onPointerMove={position.onPointerMove}
+            onPointerUp={(event) => {
+              if (position.onPointerUp(event)) toggle();
+            }}
+            onPointerCancel={position.onPointerCancel}
+            onLostPointerCapture={position.onLostPointerCapture}
+            onClick={(event) => {
+              if (!position.consumeClick(event.detail)) toggle();
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && open) {
+                event.stopPropagation();
+                close();
+              } else position.onKeyDown(event);
+            }}
+          >
+            {!dock && !position.dragging && !open ? (
+              <span aria-hidden="true" className={mascotStyles.pulseRing} />
+            ) : null}
+            {dock ? (
+              <span className="flex flex-col items-center gap-0.5">
+                {dock === "left" ? (
+                  <ChevronRight className="size-3.5" aria-hidden="true" />
+                ) : (
+                  <ChevronLeft className="size-3.5" aria-hidden="true" />
+                )}
+                <span aria-hidden="true" className="text-[10px] font-semibold">
+                  AI
+                </span>
               </span>
-            </span>
-          ) : (
-            <>
-              <TeacherAssistantMascot greeting={open && intro} />
-              {showWorkbenchGuide && !open ? (
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute -top-1.5 -right-1 rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] leading-none font-bold text-white shadow-sm"
-                >
-                  上新
-                </span>
-              ) : alerts.length > 0 && !open ? (
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute -top-1 -right-1 grid size-5 place-items-center rounded-full bg-rose-500 text-[11px] leading-none font-bold text-white shadow-sm tabular-nums"
-                >
-                  {alerts.length}
-                </span>
-              ) : null}
-            </>
-          )}
-        </button>
-      </div>
+            ) : (
+              <>
+                <TeacherAssistantMascot greeting={open && intro} />
+                {showWorkbenchGuide && !open ? (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -top-1.5 -right-1 rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] leading-none font-bold text-white shadow-sm"
+                  >
+                    上新
+                  </span>
+                ) : alerts.length > 0 && !open ? (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -top-1 -right-1 grid size-5 place-items-center rounded-full bg-rose-500 text-[11px] leading-none font-bold text-white tabular-nums shadow-sm"
+                  >
+                    {alerts.length}
+                  </span>
+                ) : null}
+              </>
+            )}
+          </button>
+        </div>
       ) : null}
       {showWorkbenchGuide && !open ? (
         <aside
@@ -446,11 +448,11 @@ function AssistantPanel({
           data-chart-motion="true"
           role="dialog"
           style={{
-            background:
-              "linear-gradient(180deg, #ffffff 0%, #ffffff 55%, #eef6ff 85%, #ddeeff 100%)",
-            animation: "stDrawerIn 240ms cubic-bezier(0.22, 1, 0.36, 1) both",
+            top: viewport.top + 12,
+            height: viewport.height - 24,
+            maxWidth: viewport.width - 24,
           }}
-          className="fixed inset-y-3 right-3 z-50 flex w-[400px] max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-[24px] border border-slate-900/[0.08] shadow-[0_24px_60px_-16px_rgba(15,23,42,0.24),0_4px_16px_-4px_rgba(2,132,199,0.12)]"
+          className={`${styles.panel} fixed right-3 z-50 flex w-[432px] flex-col overflow-hidden rounded-[24px] border border-slate-900/[0.08] shadow-[0_24px_60px_-16px_rgba(15,23,42,0.24),0_4px_16px_-4px_rgba(2,132,199,0.12)] motion-safe:animate-[stDrawerIn_240ms_var(--ease-expo)_both]`}
           onKeyDown={(event) => {
             if (event.key === "Escape") {
               event.stopPropagation();
@@ -458,74 +460,48 @@ function AssistantPanel({
             }
           }}
         >
-          <header className="flex shrink-0 items-center justify-between border-b border-slate-100/80 px-5 py-3.5">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500">
-              <Sparkles aria-hidden="true" className="size-3.5 text-sky-600" />
-              智学教师助手
-            </span>
+          <header
+            className={`${styles.header} flex shrink-0 items-center gap-3`}
+          >
+            <TeacherAssistantMascot />
+            <div className="min-w-0 flex-1">
+              <h2 className="text-lg font-bold text-slate-950">智学教师助手</h2>
+              <p
+                className="mt-0.5 truncate text-[13px] text-slate-600"
+                title={currentCourse?.name}
+              >
+                {currentCourse
+                  ? `当前课程 · ${currentCourse.name}`
+                  : "找页面、办事项、排查问题"}
+              </p>
+            </div>
             <button
               type="button"
               aria-label="收起教师 AI 助手"
               onClick={close}
-              className="inline-flex size-8 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
+              className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-white/70 text-slate-600 transition hover:bg-white hover:text-slate-900"
             >
               <X className="size-4" aria-hidden="true" />
             </button>
           </header>
 
-          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-5 py-4">
-            <div className="mb-3">
-              <h2 className="text-base font-semibold tracking-tight text-slate-950">
-                教师 AI 助手
-              </h2>
-              <p className="mt-1 text-xs leading-5 text-slate-600">
-                想找页面、办事项，还是排查问题？直接告诉我。
-              </p>
+          {intro ? (
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5">
+              <TeacherAssistantIntro onFinish={finishIntro} />
             </div>
-            {intro ? <TeacherAssistantIntro onFinish={finishIntro} /> : null}
-            {!intro && alerts.length > 0 ? (
-              <div className="mb-3 space-y-2 rounded-2xl border border-amber-200/80 bg-amber-50/70 p-3 text-xs">
-                <p className="font-bold text-amber-900">
-                  主动教学提醒（{alerts.length} 项）
-                </p>
-                <div className="space-y-1.5">
-                  {alerts.map((alert) => (
-                    <Link
-                      key={alert.id}
-                      href={alert.href}
-                      onClick={close}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-amber-200/60 bg-white px-3 py-2 transition hover:border-sky-300 hover:bg-sky-50/50"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate font-semibold text-slate-900">
-                          {alert.title}
-                        </p>
-                        <p className="truncate text-slate-600">
-                          {alert.detail}
-                        </p>
-                      </div>
-                      <span className="inline-flex shrink-0 items-center gap-0.5 font-semibold text-sky-700">
-                        {alert.cta}
-                        <ArrowRight aria-hidden="true" className="size-3.5" />
-                      </span>
-                    </Link>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-            <div hidden={intro} className="flex-1">
-              <TeacherAssistantConversation
-                courseId={currentCourse?.id}
-                courseName={currentCourse?.name}
-                classroomId={classroomId}
-                area={area}
-                onNavigate={close}
-              />
-            </div>
+          ) : null}
+          <div hidden={intro} className="min-h-0 flex-1">
+            <TeacherAssistantConversation
+              alerts={alerts}
+              courseId={currentCourse?.id}
+              classroomId={classroomId}
+              area={area}
+              onNavigate={close}
+            />
           </div>
 
           {!intro ? (
-            <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 bg-white/70 px-4 py-2.5 backdrop-blur-xs">
+            <footer className="flex shrink-0 flex-wrap items-center justify-between gap-1 px-3 py-2">
               <button
                 type="button"
                 onClick={() => setIntro(true)}

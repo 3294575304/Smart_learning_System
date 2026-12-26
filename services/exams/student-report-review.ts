@@ -17,6 +17,22 @@ export const examReviewStatuses = {
   UNANSWERED: "未作答",
 } as const;
 export type ExamReviewStatus = keyof typeof examReviewStatuses;
+
+export function summarizeExamPaper(
+  paper: ReadonlyArray<{ status: ExamReviewStatus | "CORRECT" | "PENDING" }>,
+) {
+  if (!paper.length) return null;
+  const unanswered = paper.filter(
+    ({ status }) => status === "UNANSWERED",
+  ).length;
+  return {
+    answered: paper.length - unanswered,
+    unanswered,
+    fullCredit: paper.filter(({ status }) => status === "CORRECT").length,
+    partialCredit: paper.filter(({ status }) => status === "PARTIAL").length,
+  };
+}
+
 const statusSchema = z.enum(["INCORRECT", "PARTIAL", "UNANSWERED"]);
 const positiveInteger = z
   .string()

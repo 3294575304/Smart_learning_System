@@ -1,10 +1,12 @@
 "use client";
 
 import { FieldRequirement } from "@/components/ui/field-requirement";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { CourseSurveyMode, CourseSurveyQuestionType } from "@prisma/client";
 import { useState } from "react";
 
 import { requestCourseSurveyApi } from "@/components/course-surveys/request";
+import { cn } from "@/lib/utils";
 import { COURSE_SURVEY_LIKERT_LABELS } from "@/services/course-surveys/constants";
 
 interface Question {
@@ -28,10 +30,12 @@ export function StudentSurveyForm({
 }) {
   const [answers, setAnswers] = useState<Record<string, number | string>>({});
   const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submittedAt, setSubmittedAt] = useState<Date | null>(null);
 
-  async function submit() {
+  function requestSubmit() {
+    if (busy) return;
     const missing = questions.some(
       (question) =>
         question.required &&
@@ -41,9 +45,13 @@ export function StudentSurveyForm({
       setError("请完成所有必答题。");
       return;
     }
-    if (!window.confirm("问卷提交后不能修改，确认提交吗？")) return;
-    setBusy(true);
     setError(null);
+    setConfirming(true);
+  }
+
+  async function submit() {
+    if (busy) return;
+    setBusy(true);
     try {
       const result = await requestCourseSurveyApi<{
         submittedAt: string;
@@ -69,6 +77,7 @@ export function StudentSurveyForm({
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "提交失败，请重试。");
     } finally {
+      setConfirming(false);
       setBusy(false);
     }
   }
@@ -90,7 +99,7 @@ export function StudentSurveyForm({
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        void submit();
+        requestSubmit();
       }}
     >
       <div className="rounded-md bg-blue-50 p-4 text-sm text-blue-800">
@@ -101,7 +110,7 @@ export function StudentSurveyForm({
       </div>
       {questions.map((question) => (
         <section
-          className="space-y-3 rounded-xl border bg-white p-5"
+          className="space-y-3 rounded-xl border bg-white p-3 sm:p-4"
           data-required-group=""
           key={question.id}
         >
@@ -117,10 +126,20 @@ export function StudentSurveyForm({
             ) : null}
           </div>
           {question.type === "LIKERT_5" ? (
-            <div className="grid gap-2 sm:grid-cols-5">
+            <div
+              role="radiogroup"
+              aria-label={question.prompt}
+              className="grid max-w-xl grid-cols-[1.4fr_1fr_1fr_1fr_1.2fr] gap-1 sm:grid-cols-5 sm:gap-2"
+            >
               {COURSE_SURVEY_LIKERT_LABELS.map((label, index) => (
                 <label
-                  className={`cursor-pointer rounded-md border p-3 text-center text-sm ${answers[question.id] === index + 1 ? "border-sky-600 bg-sky-700 text-white" : "hover:bg-sky-50/70"}`}
+                  className={cn(
+                    "flex min-h-11 cursor-pointer flex-col items-center rounded-md border py-1.5 text-center text-xs text-balance transition-colors sm:min-h-9 sm:flex-row sm:justify-center sm:gap-1.5 sm:text-[13px]",
+                    "has-focus-visible:outline-brand has-focus-visible:outline-2 has-focus-visible:outline-offset-2",
+                    answers[question.id] === index + 1
+                      ? "border-brand bg-brand text-white"
+                      : "text-ink-body hover:border-brand hover:bg-brand-soft",
+                  )}
                   key={label}
                 >
                   <input
@@ -133,8 +152,10 @@ export function StudentSurveyForm({
                       setAnswers({ ...answers, [question.id]: index + 1 })
                     }
                   />
-                  {index + 1}
-                  <span className="mt-1 block text-xs">{label}</span>
+                  <span className="font-semibold tabular-nums">
+                    {index + 1}
+                  </span>
+                  <span>{label}</span>
                 </label>
               ))}
             </div>
@@ -162,12 +183,23 @@ export function StudentSurveyForm({
         </p>
       ) : null}
       <button
-        className="st-btn-cta rounded-md bg-sky-700 px-5 py-2.5 text-sm font-medium text-white disabled:opacity-50"
+        className="st-btn-cta min-h-10 rounded-md bg-sky-700 px-4 py-1.5 text-sm font-medium text-white disabled:opacity-50 sm:min-h-9"
         disabled={busy}
         type="submit"
       >
         {busy ? "提交中…" : "提交问卷"}
       </button>
+      <ConfirmDialog
+        open={confirming}
+        title="确认提交问卷？"
+        confirmLabel="提交问卷"
+        busy={busy}
+        busyLabel="提交中…"
+        onCancel={() => setConfirming(false)}
+        onConfirm={() => void submit()}
+      >
+        本问卷不计入课程成绩。每人只能提交一次，提交后不能修改。
+      </ConfirmDialog>
     </form>
   );
 }

@@ -67,13 +67,20 @@ export function ChangePasswordDialog({
     >
       <button
         aria-label="关闭修改密码窗口"
+        data-dialog-backdrop=""
         className="fixed inset-0 bg-sky-950/30 backdrop-blur-[1px]"
         onClick={onClose}
         tabIndex={-1}
         type="button"
       />
-      <section className="relative my-auto w-full max-w-md rounded-2xl border border-sky-100 bg-white p-5 shadow-2xl sm:p-6">
-        <div className="flex items-start justify-between gap-4">
+      <section
+        data-dialog-panel="center"
+        className="relative my-auto w-full max-w-md rounded-2xl border border-sky-100 bg-white p-5 shadow-2xl sm:p-6"
+      >
+        <div
+          data-dialog-header=""
+          className="flex items-start justify-between gap-4"
+        >
           <div>
             <h2
               className="text-lg font-semibold text-slate-950"

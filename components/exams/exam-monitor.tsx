@@ -551,11 +551,12 @@ export function ExamMonitor({
       {showFullscreenGate && (
         <div
           aria-labelledby="exam-fullscreen-gate-title"
+          data-dialog-backdrop=""
           aria-modal="true"
           className="fixed inset-0 z-50 flex items-center justify-center bg-sky-950/25 p-4 backdrop-blur-[1px]"
           role="dialog"
         >
-          <div className="w-full max-w-md rounded-2xl border border-sky-200 bg-white p-6 text-slate-900 shadow-lg">
+          <div data-dialog-panel="center" className="w-full max-w-md border">
             <h2
               className="text-lg font-semibold"
               id="exam-fullscreen-gate-title"
@@ -575,7 +576,7 @@ export function ExamMonitor({
                 ? "离开作答页会自动交卷。"
                 : "退出时保留已保存的作答。"}
             </p>
-            <div className="mt-5 flex flex-wrap gap-2">
+            <div data-dialog-actions="" className="mt-5 flex flex-wrap gap-2">
               <button
                 className="min-h-11 rounded-lg bg-sky-700 px-4 text-sm font-medium text-white hover:bg-sky-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
                 onClick={() => void toggleFullscreen()}

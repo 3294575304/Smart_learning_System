@@ -107,7 +107,7 @@ export function StudentExamNotice({
             </li>
           </ul>
         </section>
-        <div className="mt-5 flex justify-end">
+        <div data-dialog-actions="" className="mt-5 flex justify-end">
           <button
             type="button"
             className="min-h-11 rounded-lg bg-sky-700 px-4 text-sm font-semibold text-white hover:bg-sky-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 active:bg-sky-900"

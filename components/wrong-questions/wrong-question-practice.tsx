@@ -3,7 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { GradingStatus, QuestionType } from "@prisma/client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import type { z } from "zod";
 
@@ -13,6 +13,7 @@ import {
   type QuestionAnswerState,
 } from "@/components/assignments/question-answer-input";
 import { MasteryToggleButton } from "@/components/wrong-questions/mastery-toggle-button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { practiceWrongQuestionRequest } from "@/lib/api/wrong-questions";
 import {
   wrongQuestionPracticeSchema,
@@ -78,6 +79,10 @@ export function WrongQuestionPractice({
   const storageKey = "review-draft:" + studentId + ":" + question.id;
   const [full, setFull] = useState<string[] | null>(null);
   const [warning, setWarning] = useState("");
+  const [pendingLink, setPendingLink] = useState<HTMLAnchorElement | null>(
+    null,
+  );
+  const approvedLink = useRef<HTMLAnchorElement | null>(null);
   const [saved, setSaved] = useState(false);
   const [completed, setCompleted] = useState<string[]>([]);
   const ids = batch && !full ? emptyQueue : (full ?? queue);
@@ -160,11 +165,26 @@ export function WrongQuestionPractice({
     }
     function confirmLeave(event: MouseEvent) {
       if (
-        event.target instanceof Element &&
-        event.target.closest("a") &&
-        !window.confirm("答案未暂存，仍要离开吗？")
+        !(event.target instanceof Element) ||
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        event.altKey
       )
-        event.preventDefault();
+        return;
+      const link = event.target.closest("a");
+      if (
+        !link?.href ||
+        link === approvedLink.current ||
+        link.hasAttribute("download") ||
+        link.target === "_blank"
+      )
+        return;
+      event.preventDefault();
+      event.stopPropagation();
+      setPendingLink(link);
     }
     window.addEventListener("beforeunload", protect);
     document.addEventListener("click", confirmLeave, true);
@@ -292,6 +312,28 @@ export function WrongQuestionPractice({
         </div>
       </form>
 
+      <ConfirmDialog
+        open={pendingLink !== null}
+        title="答案未暂存，仍要离开吗？"
+        tone="warning"
+        confirmLabel="仍要离开"
+        cancelLabel="继续作答"
+        busy={false}
+        onCancel={() => setPendingLink(null)}
+        onConfirm={() => {
+          setPendingLink(null);
+          if (!pendingLink?.isConnected) return;
+          // 让原链接继续处理路由和返回位置，只放行这一次点击。
+          approvedLink.current = pendingLink;
+          try {
+            pendingLink.click();
+          } finally {
+            approvedLink.current = null;
+          }
+        }}
+      >
+        离开后可能丢失本题的作答。可以返回并先提交练习。
+      </ConfirmDialog>
       {result ? (
         <div
           className={

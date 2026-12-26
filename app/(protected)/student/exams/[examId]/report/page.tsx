@@ -18,6 +18,7 @@ import { requirePageRole } from "@/services/auth/page-authorization";
 
 import { AssignmentOperationError } from "@/services/assignments/errors";
 import { getStudentExamReport } from "@/services/exams/student-report";
+import { summarizeExamPaper } from "@/services/exams/student-report-review";
 import { listPublishedExamScores } from "@/services/course-analytics/exam-scores";
 import { QUESTION_TYPE_LABELS } from "@/services/questions/constants";
 import { StatusChip } from "@/components/ui/status-chip";
@@ -112,13 +113,7 @@ export default async function StudentExamReportPage({
     );
   }
 
-  // 只读（已退课）学生不再展示班级聚合信息，结论句也不能透露班均差。
-  const gap =
-    !record.readOnly &&
-    report.classAverage !== null &&
-    report.percentage !== null
-      ? Math.round((report.percentage - report.classAverage) * 10) / 10
-      : null;
+  const summary = summarizeExamPaper(report.paper);
   const weakest = report.concepts
     .filter((item) => item.ownRate !== null && item.ownRate < 100)
     .sort((left, right) => (left.ownRate ?? 0) - (right.ownRate ?? 0))
@@ -128,10 +123,7 @@ export default async function StudentExamReportPage({
     report.percentage === null
       ? "本次成绩已发布"
       : `本次百分制 ${report.percentage}%`,
-    gap === null ? "" : `，比班均${gap >= 0 ? "高" : "低"} ${Math.abs(gap)} 分`,
-    weakest.length
-      ? `；本场得分率较低的知识点为「${weakest.join("」「")}」。`
-      : "。",
+    weakest.length ? `。建议优先复习「${weakest.join("」「")}」。` : "。",
   ].join("");
 
   // 本班历次考试走势：只读学生不看班级聚合，但仍可看自己的历史。
@@ -178,12 +170,10 @@ export default async function StudentExamReportPage({
       {record.readOnly && (
         <p className="text-warn bg-warn-soft rounded-xl border border-amber-200 px-4 py-3 text-sm">
           你已退出「{record.classroom.name}
-          」，这份报告仅保留你的个人成绩与答卷； 班级均分与位次不再展示。
+          」，仍可查看本次个人成绩与答卷。
         </p>
       )}
-      <section
-        className={`grid gap-3 ${record.readOnly ? "" : "sm:grid-cols-3"}`}
-      >
+      <section className={`grid gap-3 ${summary ? "sm:grid-cols-3" : ""}`}>
         <div className={examPanelClass}>
           <p className="text-sm text-slate-600">我的成绩</p>
           <p className="mt-2 text-3xl font-semibold">
@@ -191,26 +181,24 @@ export default async function StudentExamReportPage({
           </p>
           <p className="text-sm">百分制 {show(report.percentage)}</p>
         </div>
-        {!record.readOnly && (
+        {summary && (
           <>
             <div className={examPanelClass}>
-              <p className="text-sm text-slate-600">班级均分</p>
+              <p className="text-sm text-slate-600">作答题数</p>
               <p className="mt-2 text-3xl font-semibold">
-                {report.classAverage === null
-                  ? "样本不足"
-                  : show(report.classAverage)}
+                {summary.answered} / {report.paper.length}
               </p>
-              <p className="text-xs text-slate-500">至少 5 人公布成绩后显示</p>
+              <p className="text-sm">未作答 {summary.unanswered} 题</p>
             </div>
             <div className={examPanelClass}>
-              <p className="text-sm text-slate-600">班级位置</p>
+              <p className="text-sm text-slate-600">满分题数</p>
               <p className="mt-2 text-3xl font-semibold">
-                {report.rankBand === null
-                  ? "样本不足"
-                  : `前 ${report.rankBand}%`}
+                {summary.fullCredit} 题
               </p>
-              <p className="text-xs text-slate-500">
-                至少 10 人公布成绩后显示区间
+              <p className="text-sm">
+                部分得分 {summary.partialCredit} 题
+                {report.pendingQuestions > 0 &&
+                  ` · 待批改 ${report.pendingQuestions} 题`}
               </p>
             </div>
           </>

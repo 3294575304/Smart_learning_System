@@ -487,7 +487,10 @@ export function NotificationCenter({
               {removalError}
             </p>
           )}
-          <div className="mt-5 flex flex-wrap justify-end gap-2">
+          <div
+            data-dialog-actions=""
+            className="mt-5 flex flex-wrap justify-end gap-2"
+          >
             <button
               type="button"
               disabled={removing}
@@ -758,88 +761,88 @@ export function NotificationCenter({
                         ) : null}
                         <span className="min-w-0">{item.title}</span>
                       </h2>
-                    <p className="mt-1 line-clamp-2 text-[13px] leading-6 break-words whitespace-pre-wrap text-slate-600 sm:text-sm">
-                      {item.content}
-                    </p>
-                    <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-                      <span
-                        className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] leading-4 font-medium ${
-                          unread
-                            ? "bg-sky-700 text-white"
-                            : "bg-slate-100 text-slate-600 ring-1 ring-slate-200/70 ring-inset"
-                        }`}
-                      >
+                      <p className="mt-1 line-clamp-2 text-[13px] leading-6 break-words whitespace-pre-wrap text-slate-600 sm:text-sm">
+                        {item.content}
+                      </p>
+                      <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
                         <span
-                          aria-hidden="true"
-                          className={`size-1.5 rounded-full ${unread ? "bg-white/90" : "bg-slate-400"}`}
-                        />
-                        {unread ? "未读" : "已读"}
-                      </span>
-                      <span className={`${PILL_BASE} ${typeStyle.pill}`}>
-                        {TYPE_LABELS[item.type]}
-                      </span>
-                      {item.priority !== NotificationPriority.NORMAL ? (
-                        <span
-                          className={`${PILL_BASE} ${PRIORITY_STYLES[item.priority]}`}
+                          className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] leading-4 font-medium ${
+                            unread
+                              ? "bg-sky-700 text-white"
+                              : "bg-slate-100 text-slate-600 ring-1 ring-slate-200/70 ring-inset"
+                          }`}
                         >
-                          {PRIORITY_LABELS[item.priority]}
+                          <span
+                            aria-hidden="true"
+                            className={`size-1.5 rounded-full ${unread ? "bg-white/90" : "bg-slate-400"}`}
+                          />
+                          {unread ? "未读" : "已读"}
                         </span>
+                        <span className={`${PILL_BASE} ${typeStyle.pill}`}>
+                          {TYPE_LABELS[item.type]}
+                        </span>
+                        {item.priority !== NotificationPriority.NORMAL ? (
+                          <span
+                            className={`${PILL_BASE} ${PRIORITY_STYLES[item.priority]}`}
+                          >
+                            {PRIORITY_LABELS[item.priority]}
+                          </span>
+                        ) : null}
+                        <span className="inline-flex items-center gap-1 text-slate-500">
+                          <Clock aria-hidden="true" className="size-3.5" />
+                          <span className="tabular-nums">
+                            {formatTime(item.createdAt)}
+                          </span>
+                        </span>
+                      </div>
+                    </div>
+                    <div className="col-span-2 flex w-full flex-wrap items-center gap-2 sm:col-span-1 sm:w-[14.5rem] sm:flex-nowrap sm:justify-end sm:self-center">
+                      {detailsHref ? (
+                        <NotificationLink
+                          href={detailsHref}
+                          label="查看详情"
+                          className={ACTION_LINK}
+                          onClick={
+                            unread ? () => void markOneRead(item.id) : undefined
+                          }
+                        />
+                      ) : (
+                        <span
+                          aria-disabled="true"
+                          aria-label={item.actionMessage ?? "签到暂不可查看"}
+                          title={item.actionMessage}
+                          className={`${ACTION_BUTTON} cursor-not-allowed opacity-50`}
+                        >
+                          签到不可用
+                        </span>
+                      )}
+                      {unread ? (
+                        <button
+                          aria-label={`将“${item.title}”标记为已读`}
+                          className={ACTION_BUTTON}
+                          disabled={loading || mutating}
+                          onClick={() => void markOneRead(item.id)}
+                          title="只标记此通知为已读"
+                          type="button"
+                        >
+                          {pendingReadId === item.id ? (
+                            <LoaderCircle
+                              aria-hidden="true"
+                              className="size-4 animate-spin"
+                            />
+                          ) : (
+                            <Check aria-hidden="true" className="size-4" />
+                          )}
+                          标记已读
+                        </button>
                       ) : null}
-                      <span className="inline-flex items-center gap-1 text-slate-500">
-                        <Clock aria-hidden="true" className="size-3.5" />
-                        <span className="tabular-nums">
-                          {formatTime(item.createdAt)}
-                        </span>
-                      </span>
                     </div>
                   </div>
-                  <div className="col-span-2 flex w-full flex-wrap items-center gap-2 sm:col-span-1 sm:w-[14.5rem] sm:flex-nowrap sm:justify-end sm:self-center">
-                    {detailsHref ? (
-                      <NotificationLink
-                        href={detailsHref}
-                        label="查看详情"
-                        className={ACTION_LINK}
-                        onClick={
-                          unread ? () => void markOneRead(item.id) : undefined
-                        }
-                      />
-                    ) : (
-                      <span
-                        aria-disabled="true"
-                        aria-label={item.actionMessage ?? "签到暂不可查看"}
-                        title={item.actionMessage}
-                        className={`${ACTION_BUTTON} cursor-not-allowed opacity-50`}
-                      >
-                        签到不可用
-                      </span>
-                    )}
-                    {unread ? (
-                      <button
-                        aria-label={`将“${item.title}”标记为已读`}
-                        className={ACTION_BUTTON}
-                        disabled={loading || mutating}
-                        onClick={() => void markOneRead(item.id)}
-                        title="只标记此通知为已读"
-                        type="button"
-                      >
-                        {pendingReadId === item.id ? (
-                          <LoaderCircle
-                            aria-hidden="true"
-                            className="size-4 animate-spin"
-                          />
-                        ) : (
-                          <Check aria-hidden="true" className="size-4" />
-                        )}
-                        标记已读
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      )}
+                </article>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {result.pagination.totalPages > 1 ? (

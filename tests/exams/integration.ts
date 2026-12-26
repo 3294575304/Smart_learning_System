@@ -45,6 +45,7 @@ import {
   publishDueExamResults,
   setExamResultPublication,
 } from "@/services/exams/result-management";
+import { getStudentExamRecord } from "@/services/exams/student-record";
 import { getStudentExamReport } from "@/services/exams/student-report";
 import { paperDraftQuestionSchema } from "@/services/exams/paper-schemas";
 import {
@@ -657,6 +658,22 @@ async function main() {
     (await getStudentSubmissionResult(timedStudent.id, timed.id)).isPublished,
     false,
   );
+  await prisma.studentAnswer.update({
+    where: {
+      submissionId_assignmentQuestionId: {
+        submissionId: manual.id,
+        assignmentQuestionId: liveQuestion.id,
+      },
+    },
+    data: { teacherFeedback: "作答正确" },
+  });
+  const readManualRecord = () =>
+    getStudentExamRecord(manualStudent.id, live.id, { classroomId: second.id });
+  const pendingRecord = await readManualRecord();
+  assert.equal(pendingRecord.attempts[0].score, null);
+  assert.equal(pendingRecord.attempts[0].maxScore, null);
+  assert.equal(pendingRecord.attempts[0].feedbackCount, 0);
+  assert.equal(pendingRecord.submission?.score, null);
   await setExamResultPublication(
     teacher.id,
     secondLive.id,
@@ -665,6 +682,10 @@ async function main() {
   );
   assert.equal(await publishDueExamResults(), 2);
   assert.equal(await publishDueExamResults(), 0);
+  const publishedRecord = await readManualRecord();
+  assert.equal(publishedRecord.attempts[0].score?.toNumber(), 100);
+  assert.equal(publishedRecord.attempts[0].feedbackCount, 1);
+  assert.equal(publishedRecord.canViewReport, true);
   console.log(
     "Exam receipt reasons, accepted answer count and status ownership passed",
   );

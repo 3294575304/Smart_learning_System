@@ -7,6 +7,7 @@ import { StudentKnowledgeSummary } from "@/components/dashboard/student-knowledg
 import { StudentHomeLinks } from "@/components/dashboard/student-page-link";
 import { StudentHomeView } from "@/components/dashboard/student-home-view";
 import { StudentHomeInsights } from "@/components/dashboard/student-home-insights";
+import { StudentWrongBookCard } from "@/components/dashboard/student-wrong-book-card";
 import type { StudentHomePulse } from "@/services/dashboard/student-home-pulse";
 import type { StudentTaskOverview } from "@/services/dashboard/student-task-overview";
 
@@ -106,7 +107,26 @@ test("无待办时给出可执行的下一步，而不是空白卡片", () => {
   assert.match(html, /今天没有待办/u);
   assert.match(html, /自主练习/u);
   assert.match(html, /没有待交作业/u);
+  assert.match(html, /查看错题本/u);
+  assert.match(html, /尚未开始复习/u);
+  assert.doesNotMatch(html, />开始复习/u);
   assert.doesNotMatch(html, /st-agenda-row/u);
+});
+
+test("错题本标题保留复习入口，摘要只展示一次近七天新增数", () => {
+  const html = renderToStaticMarkup(
+    React.createElement(StudentWrongBookCard, {
+      now,
+      open: 12,
+      newInWeek: 4,
+      lastReviewedAt: new Date("2026-11-13T09:00:00+08:00"),
+    }),
+  );
+  const header = html.split("</header>")[0];
+  assert.match(header, /href="\/student\/wrong-questions"[^>]*>开始复习/u);
+  assert.match(html.replace(/<[^>]*>/gu, ""), /12道待复习/u);
+  assert.equal(html.split("近 7 天新增 4 道").length - 1, 1);
+  assert.match(html, /上次复习 2 天前/u);
 });
 
 test("首页与任务中心只消费同一聚合服务，首页不再加载旧图表数据", async () => {

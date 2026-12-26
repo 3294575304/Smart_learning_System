@@ -124,7 +124,10 @@ export function StartAttemptButton({
               {error}
             </p>
           )}
-          <div className="mt-5 flex flex-wrap justify-end gap-2">
+          <div
+            data-dialog-actions=""
+            className="mt-5 flex flex-wrap justify-end gap-2"
+          >
             <button
               type="button"
               disabled={pending}

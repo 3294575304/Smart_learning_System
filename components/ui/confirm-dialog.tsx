@@ -72,6 +72,8 @@ export function ConfirmDialog({
   return (
     <dialog
       ref={ref}
+      data-dialog-panel="center"
+      data-dialog-tone={tone}
       aria-labelledby={titleId}
       aria-describedby={bodyId}
       onCancel={(event) => {
@@ -132,7 +134,10 @@ export function ConfirmDialog({
           </div>
         </div>
       )}
-      <div className="mt-5 flex flex-wrap justify-end gap-2.5 border-t border-slate-100 pt-4">
+      <div
+        data-dialog-actions=""
+        className="mt-5 flex flex-wrap justify-end gap-2.5 border-t border-slate-100 pt-4"
+      >
         <button
           type="button"
           disabled={busy}

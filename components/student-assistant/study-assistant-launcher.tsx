@@ -207,14 +207,10 @@ function FloatingStudentAssistant({
       {open ? (
         <aside
           aria-label="智学 AI 伴学助手"
-          className="fixed inset-y-3 right-3 z-50 flex w-[400px] max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-[24px] border border-slate-900/[0.08] shadow-[0_24px_60px_-16px_rgba(15,23,42,0.24),0_4px_16px_-4px_rgba(2,132,199,0.12)]"
+          className="fixed inset-y-3 right-3 z-50 flex w-[400px] max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden border"
           data-chart-motion="true"
+          data-dialog-panel="assistant"
           role="dialog"
-          style={{
-            background:
-              "linear-gradient(180deg, #ffffff 0%, #ffffff 50%, #ebf5ff 80%, #d8ecff 100%)",
-            animation: "stDrawerIn 240ms cubic-bezier(0.22, 1, 0.36, 1) both",
-          }}
         >
           {/* 极简顶部控制栏 */}
           <header className="flex shrink-0 items-center justify-between px-4 pt-3.5 pb-1">
@@ -266,7 +262,9 @@ function FloatingStudentAssistant({
                     <button
                       className="rounded-full border border-white/90 bg-white/95 px-4 py-2 text-left text-[13px] font-medium text-slate-800 shadow-[0_2px_10px_-4px_rgba(15,23,42,0.12)] transition hover:-translate-y-0.5 hover:border-sky-200 hover:bg-white hover:text-sky-800 hover:shadow-[0_6px_16px_-6px_rgba(2,132,199,0.22)]"
                       key={pill.label}
-                      onClick={() => void ask(pill.action, pill.query, pill.label)}
+                      onClick={() =>
+                        void ask(pill.action, pill.query, pill.label)
+                      }
                       type="button"
                     >
                       {pill.label}

@@ -11,7 +11,10 @@ import type {
   FavoriteList,
   FavoriteView,
 } from "@/services/question-favorites/schemas";
-import { announceFavoriteChange } from "./favorite-button";
+import {
+  announceFavoriteChange,
+  FavoriteRemovalDialog,
+} from "./favorite-button";
 import { FavoritePracticeButton } from "./favorite-practice-button";
 import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
 function FavoriteRow({
@@ -24,6 +27,7 @@ function FavoriteRow({
   returnTo: string;
 }) {
   const [editing, setEditing] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [note, setNote] = useState(item.note);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -48,16 +52,13 @@ function FavoriteRow({
     onChange();
   }
   async function remove() {
-    if (
-      item.note &&
-      !window.confirm("取消收藏会删除这条个人备注，确定继续吗？")
-    )
-      return;
+    if (busy) return;
     setBusy(true);
     const response = await requestApi<unknown>(
       `/api/student/question-favorites/${encodeURIComponent(item.questionId)}`,
       { method: "DELETE" },
     );
+    setConfirming(false);
     setBusy(false);
     if (!response.success) {
       setError(response.error);
@@ -119,12 +120,19 @@ function FavoriteRow({
             disabled={busy}
             type="button"
             className="text-xs text-slate-500"
-            onClick={() => void remove()}
+            onClick={() => (item.note ? setConfirming(true) : void remove())}
           >
             取消收藏
           </button>
         </div>
       </div>
+      {confirming && (
+        <FavoriteRemovalDialog
+          busy={busy}
+          onCancel={() => setConfirming(false)}
+          onConfirm={() => void remove()}
+        />
+      )}
       {!editing && item.note && (
         <p className="rounded-lg bg-amber-50/70 px-3 py-2 text-xs leading-6 whitespace-pre-wrap text-slate-600">
           我的备注：{item.note}
@@ -315,7 +323,7 @@ export function FavoriteCenter({ enabled }: { enabled: boolean }) {
             <SlidersHorizontal aria-hidden="true" className="size-3.5" />
             更多筛选
             {Number(Boolean(chapter)) + Number(Boolean(point)) > 0 ? (
-              <span className="rounded-full bg-sky-600 px-1.5 py-0.2 text-[10px] font-bold text-white tabular-nums">
+              <span className="py-0.2 rounded-full bg-sky-600 px-1.5 text-[10px] font-bold text-white tabular-nums">
                 {Number(Boolean(chapter)) + Number(Boolean(point))}
               </span>
             ) : null}
@@ -366,7 +374,8 @@ export function FavoriteCenter({ enabled }: { enabled: boolean }) {
           <div
             className="space-y-2.5 rounded-xl border border-slate-100 bg-slate-50/70 p-3"
             style={{
-              animation: "slStateSwap 190ms cubic-bezier(0.22, 1, 0.36, 1) both",
+              animation:
+                "slStateSwap 190ms cubic-bezier(0.22, 1, 0.36, 1) both",
             }}
           >
             {!course ? (
@@ -442,28 +451,30 @@ export function FavoriteCenter({ enabled }: { enabled: boolean }) {
                     >
                       全部知识点
                     </button>
-                    {(result?.knowledgePoints ?? []).slice(0, 16).map((item) => {
-                      const active = point === item.id;
-                      return (
-                        <button
-                          aria-pressed={active}
-                          className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
-                            active
-                              ? "bg-sky-600 text-white"
-                              : "bg-white text-slate-600 ring-1 ring-slate-200 hover:text-slate-900"
-                          }`}
-                          disabled={busy}
-                          key={item.id}
-                          onClick={() => {
-                            setPage(1);
-                            setPoint(item.id);
-                          }}
-                          type="button"
-                        >
-                          {item.name}
-                        </button>
-                      );
-                    })}
+                    {(result?.knowledgePoints ?? [])
+                      .slice(0, 16)
+                      .map((item) => {
+                        const active = point === item.id;
+                        return (
+                          <button
+                            aria-pressed={active}
+                            className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
+                              active
+                                ? "bg-sky-600 text-white"
+                                : "bg-white text-slate-600 ring-1 ring-slate-200 hover:text-slate-900"
+                            }`}
+                            disabled={busy}
+                            key={item.id}
+                            onClick={() => {
+                              setPage(1);
+                              setPoint(item.id);
+                            }}
+                            type="button"
+                          >
+                            {item.name}
+                          </button>
+                        );
+                      })}
                   </div>
                 ) : null}
               </>
@@ -570,11 +581,7 @@ export function FavoriteCenter({ enabled }: { enabled: boolean }) {
         ) : null}
       </div>
       {busy && !result ? (
-        <div
-          aria-label="正在加载收藏"
-          className="space-y-2.5"
-          role="status"
-        >
+        <div aria-label="正在加载收藏" className="space-y-2.5" role="status">
           {[0, 1, 2].map((i) => (
             <div
               className="space-y-2 rounded-2xl border border-slate-900/[0.08] bg-white p-5"

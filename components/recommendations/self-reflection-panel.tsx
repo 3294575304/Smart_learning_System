@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { requestApi } from "@/components/courses/request-api";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
 
 interface Reflection {
@@ -42,6 +43,7 @@ export function SelfReflectionPanel({
   const [text, setText] = useState("");
   const [records, setRecords] = useState(initialReflections);
   const [pending, setPending] = useState(false);
+  const [deleting, setDeleting] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   async function create() {
     setPending(true);
@@ -87,14 +89,16 @@ export function SelfReflectionPanel({
       );
     else setError(response.error);
   }
-  async function remove(id: string) {
-    if (pending || !window.confirm("确定删除这份学习反思吗？")) return;
+  async function remove() {
+    if (pending || !deleting) return;
+    const id = deleting;
     setPending(true);
     setError(null);
     const response = await requestApi<{ deleted: boolean }>(
       `/api/student/courses/${encodeURIComponent(courseId)}/self-reflections/${encodeURIComponent(id)}`,
       { method: "DELETE" },
     );
+    setDeleting(null);
     setPending(false);
     if (response.success)
       setRecords((current) => current.filter((item) => item.id !== id));
@@ -168,7 +172,7 @@ export function SelfReflectionPanel({
               <button
                 disabled={pending}
                 className="text-red-700 disabled:opacity-50"
-                onClick={() => void remove(record.id)}
+                onClick={() => setDeleting(record.id)}
                 type="button"
               >
                 删除
@@ -218,6 +222,18 @@ export function SelfReflectionPanel({
           </article>
         ))}
       </div>
+      <ConfirmDialog
+        open={deleting !== null}
+        title="删除这份学习反思？"
+        tone="danger"
+        confirmLabel="删除反思"
+        cancelLabel="取消"
+        busy={pending}
+        onCancel={() => setDeleting(null)}
+        onConfirm={() => void remove()}
+      >
+        删除后将无法在学习反思记录中查看这份内容。
+      </ConfirmDialog>
     </section>
   );
 }

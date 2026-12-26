@@ -1,0 +1,146 @@
+/* 共享弹窗也会出现在教师端。仅在学生工作台内将蓝色工具类映射到当前外观。 */
+[data-shell-role="STUDENT"] [data-dialog-panel] {
+  --color-sky-50: color-mix(in srgb, var(--brand-soft) 50%, white);
+  --color-sky-100: var(--brand-soft);
+  --color-sky-200: color-mix(in srgb, var(--brand) 20%, white);
+  --color-sky-300: color-mix(in srgb, var(--brand) 42%, white);
+  --color-sky-500: var(--brand);
+  --color-sky-600: var(--brand);
+  --color-sky-700: var(--brand-strong);
+  --color-sky-800: var(--brand-strong);
+  --color-sky-900: color-mix(in srgb, var(--brand-strong) 82%, var(--ink));
+  border-color: var(--border);
+  background: var(--card);
+  box-shadow: var(--shadow-raised);
+  color: var(--ink-body);
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+
+[data-shell-role="STUDENT"] dialog[data-dialog-panel]::backdrop,
+[data-shell-role="STUDENT"] [data-dialog-backdrop] {
+  background: rgb(15 23 42 / 32%);
+  backdrop-filter: blur(2px);
+}
+
+[data-shell-role="STUDENT"] [data-dialog-panel="center"] {
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  border-radius: 12px;
+  padding: 20px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+[data-shell-role="STUDENT"] [data-dialog-panel="center"] h2,
+#dashboard-main[data-workspace-role="STUDENT"]
+  :is([data-dialog-panel="center"], [data-dialog-header])
+  h2,
+[data-shell-role="STUDENT"] [data-dialog-header] > div > h3 {
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: normal;
+}
+/* 覆盖设置卡片和页头对其内部小字号的限制。 */
+#dashboard-main[data-workspace-role="STUDENT"]
+  [data-dialog-panel="center"]
+  .text-sm {
+  font-size: 14px;
+  line-height: 1.6;
+}
+[data-shell-role="STUDENT"] [data-dialog-header] {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 14px;
+}
+[data-shell-role="STUDENT"] [data-dialog-header] > button {
+  min-width: 36px;
+  min-height: 36px;
+  border-radius: 8px;
+  color: var(--ink-soft);
+}
+[data-shell-role="STUDENT"] [data-dialog-header] > button:hover:enabled {
+  background: var(--color-sky-50);
+  color: var(--brand-strong);
+}
+
+[data-shell-role="STUDENT"] [data-dialog-actions] {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+[data-shell-role="STUDENT"] [data-dialog-actions] > button,
+[data-shell-role="STUDENT"] [data-dialog-panel="center"] button[type="submit"] {
+  min-height: 40px;
+  border-radius: 8px;
+  box-shadow: none;
+}
+[data-shell-role="STUDENT"] [data-dialog-panel="center"] input {
+  min-height: 40px;
+  border-radius: 8px;
+}
+[data-shell-role="STUDENT"] [data-dialog-actions] > button {
+  padding: 8px 16px;
+  font-size: 14px;
+  font-weight: 500;
+}
+[data-shell-role="STUDENT"]
+  [data-dialog-actions]
+  > button.border:not(.bg-rose-50) {
+  background: var(--card);
+  border-color: var(--border);
+  color: var(--ink-body);
+}
+[data-shell-role="STUDENT"]
+  [data-dialog-actions]
+  > button.border:not(.bg-rose-50):hover:enabled {
+  background: var(--surface);
+}
+[data-shell-role="STUDENT"] [data-dialog-panel="right"] {
+  box-shadow: -12px 0 36px rgb(15 23 42 / 12%);
+}
+[data-shell-role="STUDENT"] [data-dialog-panel="right"] .study-btn.main {
+  background: var(--brand);
+  border-color: var(--brand);
+}
+[data-shell-role="STUDENT"] [data-dialog-panel="right"] .study-btn.main:hover {
+  background: var(--brand-strong);
+}
+[data-shell-role="STUDENT"] [data-dialog-panel="menu"] {
+  border-radius: 12px;
+}
+[data-shell-role="STUDENT"] [data-dialog-panel="assistant"] {
+  border-radius: 16px;
+  background: linear-gradient(var(--card) 50%, var(--brand-soft));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-shell-role="STUDENT"] [data-dialog-backdrop] {
+    animation: stBackdropFade var(--motion-base) var(--motion-ease);
+  }
+  [data-shell-role="STUDENT"] [data-dialog-panel="center"]:not(dialog),
+  [data-shell-role="STUDENT"] [data-dialog-panel="menu"] {
+    animation: uiDialogEnter var(--motion-base) var(--motion-ease);
+  }
+  [data-shell-role="STUDENT"]
+    :is([data-dialog-panel="right"], [data-dialog-panel="assistant"]) {
+    animation: stDrawerIn 240ms var(--motion-ease);
+  }
+}
+
+@media (max-width: 639px) {
+  [data-shell-role="STUDENT"] [data-dialog-panel="center"] {
+    padding: 16px;
+  }
+  [data-shell-role="STUDENT"] [data-dialog-actions] > button {
+    flex: 1 1 auto;
+    min-height: 44px;
+    padding-inline: 12px;
+  }
+}

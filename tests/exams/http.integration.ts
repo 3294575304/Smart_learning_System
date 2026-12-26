@@ -805,12 +805,33 @@ async function main() {
       /status=AWAITING/,
     );
     const recordBeforePublish = await (await studentPage(recordHref)).text();
-    assert.match(recordBeforePublish, /查看交卷回执/);
-    assert.doesNotMatch(recordBeforePublish, /查看成绩与答卷/);
+    assert.match(recordBeforePublish, /等待教师公布成绩/);
+    assert.doesNotMatch(recordBeforePublish, /查看交卷回执|查看成绩与答卷/);
+    // 路由过渡的 Suspense 占位也会输出交卷记录，只检查一份列表。
+    const attemptList = recordBeforePublish.match(
+      /交卷记录<\/h2>[\s\S]*?<\/ol>/,
+    )?.[0];
+    assert.ok(attemptList);
+    assert.doesNotMatch(attemptList.replace(/<[^>]+>/g, ""), /\d+\s*\/\s*100/);
+    const answerLinks = [
+      ...attemptList.matchAll(/href="([^"]+)"[^>]*>查看答卷<\/a>/g),
+    ];
+    assert.equal(answerLinks.length, 1);
+    const pendingAnswer = new URL(
+      answerLinks[0][1].replaceAll("&amp;", "&"),
+      base,
+    );
+    assert.equal(
+      pendingAnswer.pathname,
+      `/student/submissions/${attempt.id}/result`,
+    );
+    assert.equal(pendingAnswer.searchParams.get("source"), "exam");
     const singleQuestionPath = `/student/submissions/${attempt.id}/result?question=1&${studentExamScope}`;
     const hiddenQuestion = await studentPage(singleQuestionPath);
     assert.doesNotMatch(await hiddenQuestion.text(), /<h2[^>]*>答案解析<\/h2>/);
-    const receiptBeforePublication = await (await studentResult()).text();
+    const receiptBeforePublication = await (
+      await studentPage(pendingAnswer.pathname + pendingAnswer.search)
+    ).text();
     assert.match(receiptBeforePublication, /答题卡/);
     assert.match(receiptBeforePublication, /id="exam-question-1"/);
     assert.doesNotMatch(
@@ -825,7 +846,11 @@ async function main() {
     assert.equal(await publishDueExamResults(), 1);
     const reportPage = await studentPage(reportPath);
     assert.equal(reportPage.status, 200);
-    assert.match(await reportPage.text(), /我的成绩/);
+    const reportHtml = await reportPage.text();
+    assert.match(reportHtml, /我的成绩/);
+    assert.match(reportHtml, /作答题数/);
+    assert.match(reportHtml, /满分题数/);
+    assert.doesNotMatch(reportHtml, /班级均分|班级位置|比班均/);
     const singleQuestion = await studentPage(singleQuestionPath);
     assert.equal(singleQuestion.status, 200);
     const singleQuestionHtml = await singleQuestion.text();

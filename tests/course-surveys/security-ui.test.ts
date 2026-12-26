@@ -41,5 +41,7 @@ test("教师和学生页面明确问卷不计分、匿名保护与提交二次�
   assert.match(editor, /不计入成绩/u);
   assert.match(editor, /小样本/u);
   assert.match(student, /不计入课程成绩/u);
-  assert.match(student, /window\.confirm/u);
+  assert.match(student, /<ConfirmDialog\s+open=\{confirming\}/u);
+  assert.match(student, /onConfirm=\{\(\) => void submit\(\)\}/u);
+  assert.doesNotMatch(student, /window\.confirm/u);
 });

@@ -20,6 +20,7 @@ import "./teacher-courses.css";
 import "./workspace-select-menu.css";
 import "./question-cards.css";
 import "./card-radius.css";
+import "./student-dialogs.css";
 
 const teacherInter = Inter({
   subsets: ["latin"],

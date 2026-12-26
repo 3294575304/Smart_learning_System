@@ -11,6 +11,7 @@ import {
   examReviewAnchor,
   examReviewPage,
   readExamReviewQuery,
+  summarizeExamPaper,
   type ExamReviewStatus,
 } from "@/services/exams/student-report-review";
 
@@ -20,6 +21,20 @@ const scope = {
 };
 const examId = "cm00000000000000000000003";
 const assignmentId = "cm00000000000000000000004";
+
+test("整卷统计区分未作答、待批改和已得满分的题目", () => {
+  assert.deepEqual(
+    summarizeExamPaper([
+      { status: "CORRECT" },
+      { status: "INCORRECT" },
+      { status: "PARTIAL" },
+      { status: "PENDING" },
+      { status: "UNANSWERED" },
+    ]),
+    { answered: 4, unanswered: 1, fullCredit: 1, partialCredit: 1 },
+  );
+  assert.equal(summarizeExamPaper([]), null);
+});
 
 test("错题按组合条件筛选，每页八题，历史页码自动收紧", () => {
   const wrong: {

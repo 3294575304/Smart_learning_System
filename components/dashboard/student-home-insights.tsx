@@ -383,22 +383,13 @@ export function StudentHomeInsights({
         </StudentPageLink>
       </div>
 
-      {/* 样式 2（2+2 紧致一屏版）：第一行「今日任务 + 错题本」，第二行「课程知识掌握（含环形图+抽屉明细） + 成绩走势与最近学习」 */}
-      <div className="space-y-4">
-        <div className="workspace-home-columns grid items-stretch gap-4 @min-[48rem]:grid-cols-[minmax(0,1.4fr)_minmax(260px,1fr)]">
+      {/* 两列各自按内容排布，任务条数变化时不拉高错题本。 */}
+      <div className="workspace-home-columns grid">
+        <div className="workspace-home-column">
           <StudentHomeAgenda now={now} overview={overview} pulse={pulse} />
-          <StudentWrongBookCard
-            lastReviewedAt={pulse.wrongBook.lastReviewedAt}
-            newInWeek={pulse.wrongBook.newInWeek}
-            now={now}
-            open={pulse.wrongBook.open}
-          />
-        </div>
-
-        <div className="workspace-home-columns grid items-stretch gap-4 @min-[48rem]:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
           <section
             aria-label="课程知识掌握"
-            className="workspace-panel st-home-panel st-knowledge-card flex h-full min-w-0 flex-col"
+            className="workspace-panel st-home-panel st-knowledge-card flex min-w-0 flex-col"
           >
             {knowledgeError ? (
               <p className="bg-muted/65 rounded-md px-3 py-2 text-xs leading-5 text-neutral-600">
@@ -440,7 +431,14 @@ export function StudentHomeInsights({
               />
             )}
           </section>
-
+        </div>
+        <div className="workspace-home-column">
+          <StudentWrongBookCard
+            lastReviewedAt={pulse.wrongBook.lastReviewedAt}
+            newInWeek={pulse.wrongBook.newInWeek}
+            now={now}
+            open={pulse.wrongBook.open}
+          />
           <StudentHomeTrendRecent
             scope={
               selected

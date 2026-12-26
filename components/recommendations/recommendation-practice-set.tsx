@@ -1,6 +1,7 @@
 "use client";
 import { summarizePracticeScores } from "@/services/recommendations/scoring";
 import { PracticeManagementActions } from "./practice-management-actions";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { PracticeHistoryQuestion } from "./practice-history-question";
 import { canAnswerPractice } from "@/services/practice-sets/types";
 import { useSearchParams } from "next/navigation";
@@ -132,6 +133,9 @@ export function RecommendationPracticeSet({
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   const [batchBusy, setBatchBusy] = useState(false);
+  const [confirmation, setConfirmation] = useState<
+    "submit" | "overwrite" | null
+  >(null);
   const [submittingItems, setSubmittingItems] = useState<
     Record<string, boolean>
   >({});
@@ -184,7 +188,17 @@ export function RecommendationPracticeSet({
     },
     [setDrafts],
   );
-  async function submitAll() {
+  const blankCount =
+    confirmation === "submit"
+      ? pending.filter(
+          (q) =>
+            !practiceAnswerRequired(q.type) &&
+            !practiceDraftFilled(drafts[q.id]) &&
+            !cache[q.id]?.programmingAttempt,
+        ).length
+      : 0;
+  async function submitAll(confirmed = false) {
+    if (confirmed) setConfirmation(null);
     if (
       readOnly ||
       working ||
@@ -212,18 +226,10 @@ export function RecommendationPracticeSet({
       );
       return;
     }
-    const blank = pending.filter(
-      (q) =>
-        !practiceAnswerRequired(q.type) &&
-        !practiceDraftFilled(drafts[q.id]) &&
-        !cache[q.id]?.programmingAttempt,
-    );
-    if (
-      !window.confirm(
-        `确认提交剩余 ${pending.length} 道题？${blank.length ? `其中 ${blank.length} 道空白题按 0 分提交。` : ""}提交后答案不可修改；编程题异步判题，不计入正式课程成绩。`,
-      )
-    )
+    if (!confirmed) {
+      setConfirmation("submit");
       return;
+    }
     setBatchBusy(true);
     setBatchProgress(0);
     setBatchTotal(pending.length);
@@ -556,11 +562,17 @@ export function RecommendationPracticeSet({
               ✓ 练习已完成
             </span>
             <span className="text-2xl font-extrabold tracking-tight text-sky-800 tabular-nums">
-              {scoring.percentage} <span className="text-xs font-semibold">分</span>
+              {scoring.percentage}{" "}
+              <span className="text-xs font-semibold">分</span>
             </span>
             <span className="text-xs font-medium text-slate-600 tabular-nums">
-              答对 <strong className="text-emerald-700">{scoring.correctCount}</strong> 题 · 错误{" "}
-              <strong className="text-amber-700">{scoring.wrongCount}</strong> 题
+              答对{" "}
+              <strong className="text-emerald-700">
+                {scoring.correctCount}
+              </strong>{" "}
+              题 · 错误{" "}
+              <strong className="text-amber-700">{scoring.wrongCount}</strong>{" "}
+              题
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -721,10 +733,7 @@ export function RecommendationPracticeSet({
                 type="button"
                 disabled={working || !pending.length}
                 className={secondaryClass}
-                onClick={() => {
-                  if (window.confirm("用当前答案覆盖账号草稿并退出？"))
-                    void draft.saveAndExit(saveSnapshot, true);
-                }}
+                onClick={() => setConfirmation("overwrite")}
               >
                 覆盖并保存退出
               </button>
@@ -742,6 +751,40 @@ export function RecommendationPracticeSet({
         </div>
       )}
 
+      {confirmation === "overwrite" && draft.conflict && pending.length > 0 && (
+        <ConfirmDialog
+          open
+          title="覆盖账号草稿并退出？"
+          tone="warning"
+          confirmLabel="覆盖并退出"
+          cancelLabel="取消"
+          busy={working}
+          onCancel={() => setConfirmation(null)}
+          onConfirm={() => {
+            setConfirmation(null);
+            void draft.saveAndExit(saveSnapshot, true);
+          }}
+        >
+          当前答案将替换账号中已保存的草稿，保存成功后退出练习。
+        </ConfirmDialog>
+      )}
+      {confirmation === "submit" && pending.length > 0 && (
+        <ConfirmDialog
+          open
+          title={`确认提交剩余 ${pending.length} 道题？`}
+          tone={blankCount ? "warning" : "info"}
+          confirmLabel="提交整卷"
+          cancelLabel="继续作答"
+          busy={working}
+          onCancel={() => setConfirmation(null)}
+          onConfirm={() => void submitAll(true)}
+        >
+          {blankCount > 0 && <p>其中 {blankCount} 道空白题按 0 分提交。</p>}
+          <p>
+            提交后答案不可修改。编程题异步判题，本次练习不计入正式课程成绩。
+          </p>
+        </ConfirmDialog>
+      )}
       <StudentAnswerFooter
         current={index}
         total={questions.length}

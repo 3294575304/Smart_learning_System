@@ -34,6 +34,7 @@ import {
   answerSecondaryButton,
 } from "./student-answer-workspace";
 import { StatusChip, type StatusChipTone } from "@/components/ui/status-chip";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { cn } from "@/lib/utils";
 
 import { SubmissionAttachments } from "@/components/assignments/submission-attachments";
@@ -250,6 +251,7 @@ export function AnswerSheet({
   );
   const [attachmentOperations, setAttachmentOperations] = useState(0);
   const attachmentPending = attachmentOperations > 0;
+  const [assignmentConfirmation, setAssignmentConfirmation] = useState(false);
   const [examConfirmation, setExamConfirmation] = useState(false);
   const [examExitConfirmation, setExamExitConfirmation] = useState(false);
   const [examSubmitError, setExamSubmitError] = useState<string | null>(null);
@@ -567,13 +569,6 @@ export function AnswerSheet({
       draftDecisionRef.current
     )
       return;
-    if (action === "submit" && !exam) {
-      const blank = submission.questions.filter((question) =>
-        isBlankAnswer(answers[question.id]),
-      ).length;
-      const confirmation = `${blank ? `还有 ${blank} 题未作答。` : ""}确认提交作业？提交后本次答案将不能修改。`;
-      if (!window.confirm(confirmation)) return;
-    }
     if (exam && action === "submit") setExamSubmitError(null);
     finalActionRef.current = action;
     setFinalAction(action);
@@ -991,6 +986,31 @@ export function AnswerSheet({
         </div>
       )}
 
+      {!exam && (
+        <ConfirmDialog
+          open={assignmentConfirmation && !workLocked}
+          title="确认提交作业？"
+          tone={answeredCount < totalQuestions ? "warning" : "info"}
+          confirmLabel="提交作业"
+          cancelLabel="继续作答"
+          busy={Boolean(finalAction) || attachmentPending}
+          busyLabel="提交中…"
+          onCancel={() => setAssignmentConfirmation(false)}
+          onConfirm={() => void finish("submit")}
+        >
+          <p>
+            {answeredCount < totalQuestions
+              ? `还有 ${totalQuestions - answeredCount} 题未作答。`
+              : "所有题目均已作答。"}
+            提交后本次答案将不能修改。
+          </p>
+          {saveState === "failed" && saveError && (
+            <p role="alert" className="text-rose-800">
+              {saveError}
+            </p>
+          )}
+        </ConfirmDialog>
+      )}
       {exam && (
         <EditorDialog
           open={examConfirmation && !workLocked}
@@ -1037,7 +1057,10 @@ export function AnswerSheet({
               {saveError}
             </p>
           )}
-          <div className="mt-4 flex flex-wrap justify-end gap-2">
+          <div
+            data-dialog-actions=""
+            className="mt-4 flex flex-wrap justify-end gap-2"
+          >
             <button
               type="button"
               disabled={Boolean(finalAction)}
@@ -1075,7 +1098,10 @@ export function AnswerSheet({
               {examSubmitError || saveError}。请检查网络后重试。
             </p>
           )}
-          <div className="mt-4 flex flex-wrap justify-end gap-2">
+          <div
+            data-dialog-actions=""
+            className="mt-4 flex flex-wrap justify-end gap-2"
+          >
             <button
               type="button"
               className={answerSecondaryButton}
@@ -1200,7 +1226,7 @@ export function AnswerSheet({
                     if (exam) {
                       setExamSubmitError(null);
                       setExamConfirmation(true);
-                    } else void finish("submit");
+                    } else setAssignmentConfirmation(true);
                   }}
                   type="button"
                 >
