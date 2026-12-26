@@ -1,3 +1,4 @@
+import { TaskEntryCard } from "@/components/dashboard/task-entry-card";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
@@ -229,4 +230,21 @@ test("学习主页实际渲染的快捷入口、概览、待办和建议都附�
   ]) {
     assert.ok(paths.has("/student/" + path), path);
   }
+});
+
+test("任务入口优先显示待办，无待办时展示记录且不放大零值", () => {
+  const card = (count: number, completed?: number) =>
+    renderToStaticMarkup(
+      React.createElement(TaskEntryCard, {
+        kind: "assignment",
+        label: "课程作业",
+        href: "/student/assignments",
+        count,
+        completed,
+      }),
+    );
+  assert.match(card(2, 8), /<strong>2<\/strong>项待办/u);
+  assert.match(card(0, 8), /<strong>8<\/strong>份已提交/u);
+  assert.match(card(0), /暂无待办/u);
+  assert.doesNotMatch(card(0, 0), /<strong>0/u);
 });

@@ -4,8 +4,8 @@ import { DIMENSION_REGISTRY } from "@/services/learner-profiles/dimension-regist
 import type { RadarMetrics } from "@/services/learner-profiles/radar";
 import styles from "./radar.module.css";
 
-function point(i: number, r: number) {
-  const angle = (i * Math.PI) / 3;
+function point(i: number, r: number, count: number) {
+  const angle = (2 * i * Math.PI) / count;
   return [
     250 + Math.round(Math.sin(angle) * r * 100) / 100,
     200 - Math.round(Math.cos(angle) * r * 100) / 100,
@@ -13,12 +13,14 @@ function point(i: number, r: number) {
 }
 export function ProfileRadar({
   metrics: m,
+  studentView = false,
   dimensions,
 }: {
   metrics: RadarMetrics;
+  studentView?: boolean;
   dimensions: Record<string, unknown>;
 }) {
-  const [selected, select] = useState(1);
+  const [selected, select] = useState(studentView ? 0 : 1);
   function snapshot(key: string, field: string, label: string, note: string) {
     const source = dimensions[key];
     const raw =
@@ -27,7 +29,7 @@ export function ProfileRadar({
         : null;
     const card = DIMENSION_REGISTRY.find((d) => d.key === key)?.build(
       source,
-      false,
+      studentView,
     );
     return {
       label,
@@ -43,14 +45,18 @@ export function ProfileRadar({
       "知识掌握度",
       "取证据充足的知识点掌握度均值，未评估知识点不计零分。",
     ),
-    {
-      label: "OBJ 达成度",
-      value: m.obj,
-      detail: m.objectives.length + " 个课程目标有评分依据",
-      note:
-        "已公布的过程性评价按目标汇总后等权平均，不含问卷自评。" +
-        m.objectives.map((o) => o.code + " " + o.value + "%").join("　"),
-    },
+    ...(studentView
+      ? []
+      : [
+          {
+            label: "OBJ 达成度",
+            value: m.obj,
+            detail: m.objectives.length + " 个课程目标有评分依据",
+            note:
+              "已公布的过程性评价按目标汇总后等权平均，不含问卷自评。" +
+              m.objectives.map((o) => o.code + " " + o.value + "%").join("　"),
+          },
+        ]),
     snapshot(
       "programming",
       "passRate",
@@ -81,7 +87,9 @@ export function ProfileRadar({
     ),
   ];
   const points = axes.map(({ value }, i) =>
-    value === null ? null : point(i, Math.min(100, Math.max(0, value)) * 1.32),
+    value === null
+      ? null
+      : point(i, Math.min(100, Math.max(0, value)) * 1.32, axes.length),
   );
   const current = axes[selected];
   const format = (v: number | null) => (v === null ? "证据不足" : v + "%");
@@ -96,7 +104,9 @@ export function ProfileRadar({
           {[5, 4, 3, 2, 1].map((n) => (
             <polygon
               key={n}
-              points={axes.map((_, i) => point(i, n * 26.4)).join(" ")}
+              points={axes
+                .map((_, i) => point(i, n * 26.4, axes.length))
+                .join(" ")}
               fill={n % 2 ? "#f5f9fc" : "white"}
               stroke="#d6e2ec"
             />
@@ -106,8 +116,8 @@ export function ProfileRadar({
               key={a.label}
               x1="250"
               y1="200"
-              x2={point(i, 132)[0]}
-              y2={point(i, 132)[1]}
+              x2={point(i, 132, axes.length)[0]}
+              y2={point(i, 132, axes.length)[1]}
               stroke="#cfdee9"
             />
           ))}
@@ -120,7 +130,7 @@ export function ProfileRadar({
               />
             )}
             {points.map((p, i) => {
-              const next = points[(i + 1) % 6];
+              const next = points[(i + 1) % axes.length];
               return p && next ? (
                 <line
                   key={i}
@@ -161,7 +171,11 @@ export function ProfileRadar({
             </text>
           ))}
           {axes.map((a, i) => {
-            const [x, y] = point(i, i % 3 ? 210 : 170);
+            const [x, y] = point(
+              i,
+              studentView ? (i === 0 ? 170 : 183) : i % 3 ? 210 : 170,
+              axes.length,
+            );
             return (
               <g
                 key={a.label}

@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   summarizeRadar,
   readRadarMetrics,
+  readStudentRadarMetrics,
 } from "../../services/learner-profiles/radar";
 import { prisma } from "../../lib/prisma";
 test("缺少评分留空，真实零分保留", () => {
@@ -72,4 +73,9 @@ test("作业排除考试和未公布成绩，重交不重复计分", async (t) =
   stub(prisma.conceptObjectiveLink, "findMany", async () => []);
   const result = await readRadarMetrics("t", "c", "s");
   assert.deepEqual([result.score, result.timely, result.obj], [60, 66.67, 80]);
+  const student = await readStudentRadarMetrics("s", "c", "room");
+  assert.deepEqual(
+    [student.score, student.timely, student.obj, student.objectives],
+    [60, 66.67, null, []],
+  );
 });

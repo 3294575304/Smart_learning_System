@@ -60,7 +60,7 @@ export default async function CourseCoveragePage({
             </TeacherBackLink>
           </div>
         }
-        description="核查正式知识图谱的题目覆盖、课程目标（OBJ）映射、学生评分覆盖与考核方案一致性。"
+        description="核查正式知识图谱的题目覆盖、课程目标（OBJ）映射与学生评分覆盖。"
         title={`${coverage?.course.name ?? "课程"} · 内容覆盖检查`}
       />
       <CourseContentCoverage

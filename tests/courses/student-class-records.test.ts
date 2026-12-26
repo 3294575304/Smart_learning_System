@@ -2,13 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-/**
- * 课程任务页右栏「课程记录」的入口组合。
- *
- * 「我的考试」必须与「我的作业」完全同构：同一个 StudentPageLink、同一个
- * tile 样式、同样的 `?courseId&classroomId` 作用域，且目标页能回到课程任务。
- */
-test("课程记录右栏新增我的考试，并与我的作业保持同一跳转与样式", async () => {
+test("左侧课程记录中的考试与作业共用卡片和教学班范围", async () => {
   const [learningCenter, examsPage, joinButton, courseFilters] =
     await Promise.all([
       readFile(
@@ -41,10 +35,12 @@ test("课程记录右栏新增我的考试，并与我的作业保持同一跳�
       ),
     ]);
 
-  // 入口按「作业 → 考试 → 签到 → 问卷 → 总评」顺序排列
-  const order = ["我的作业", "我的考试", "签到与出勤", "课程问卷", "课程总评"];
+  // 入口按「签到 → 作业 → 考试 → 问卷 → 总评」顺序排列
+  const order = ["签到与出勤", "我的作业", "我的考试", "课程问卷", "课程总评"];
   const positions = order.map((label) =>
-    learningCenter.indexOf(`label: "${label}"`),
+    learningCenter.indexOf(
+      label === "课程总评" ? "<b>课程总评</b>" : `label: "${label}"`,
+    ),
   );
   assert.equal(
     positions.every((index) => index > 0),
@@ -54,17 +50,20 @@ test("课程记录右栏新增我的考试，并与我的作业保持同一跳�
   assert.deepEqual(
     [...positions].sort((left, right) => left - right),
     positions,
-    "入口顺序应为作业、考试、签到、问卷、总评",
+    "入口顺序应为签到、作业、考试、问卷、总评",
   );
 
-  // 与「我的作业」同构：同一作用域参数、同一个 tile 样式与链接组件
+  // 两个入口共用当前教学班参数和卡片组件。
   assert.match(learningCenter, /href: `\/student\/assignments\?\$\{scoped\}`/u);
   assert.match(learningCenter, /href: `\/student\/exams\?\$\{scoped\}`/u);
   assert.match(
     learningCenter,
-    /<StudentPageLink key=\{href\} href=\{href\} className=\{tile\}>/u,
+    /<TaskEntryCard\s+key=\{href\}\s+href=\{href\}[\s\S]*?kind=\{kind\}/u,
   );
-
+  assert.ok(
+    learningCenter.indexOf('aria-label="课程记录入口"') <
+      learningCenter.indexOf("<StudentHomeTasks "),
+  );
   // 目标页能返回课程任务列表（与作业页同一套 StudentCourseReturnLink）
   assert.match(examsPage, /<StudentCourseReturnLink/u);
   assert.match(examsPage, /tab="tasks"/u);

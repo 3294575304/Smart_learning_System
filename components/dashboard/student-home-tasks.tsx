@@ -241,25 +241,31 @@ export function StudentHomeTasks({
         ，共 {items.length} 项，显示 {Math.min(items.length, 5)} 项。
       </div>
       {!dashboard && (scope || overview.total > 0) && (
-        <div className="mt-3">
+        <div className={scope && !overview.total ? "my-auto" : "mt-3"}>
           {items.length ? (
             <StudentTaskList
               items={items.slice(0, 5)}
               priorityId={overview.pendingItems[0]?.id}
+              layout={scope ? "workspace" : "compact"}
               showContext={!scope}
             />
           ) : (
-            <div className="bg-muted/65 rounded-xl p-3">
+            <div
+              className={scope ? "st-task-empty" : "bg-muted/65 rounded-xl p-3"}
+            >
               <div className="flex items-start gap-2">
                 <CheckCircle2
                   aria-hidden="true"
                   className="mt-0.5 size-5 shrink-0 text-emerald-700"
                 />
                 <p className="text-ink text-sm font-medium">
-                  {overview.total === 0
-                    ? "本课程暂无待办：作业、考试、签到、问卷都已处理完"
-                    : "此类暂无待办"}
+                  {overview.total === 0 ? "本课程暂无待办" : "此类暂无待办"}
                 </p>
+                {scope && !overview.total && (
+                  <p className="text-ink-soft text-xs">
+                    可以回顾学习记录，或做一组练习。
+                  </p>
+                )}
               </div>
               {/*
                 带课程上下文时，空态原来只有一行"暂无待办"就结束了：

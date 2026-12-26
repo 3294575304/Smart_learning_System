@@ -368,7 +368,7 @@ export function TeacherCourseAnalyticsView({
         </div>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.75fr)_minmax(320px,1fr)]">
+      <div className="grid items-stretch gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(320px,1fr)]">
         <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.02)]">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">

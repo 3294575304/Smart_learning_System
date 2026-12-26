@@ -3,7 +3,6 @@ import { ExamAttemptBadge } from "@/components/exams/exam-attempt-badge";
 import {
   ArrowUpRight,
   CalendarCheck,
-  Clock3,
   ClipboardCheck,
   ClipboardList,
 } from "lucide-react";
@@ -128,7 +127,11 @@ export function StudentTaskList({
   const workspace = layout === "workspace";
   return (
     <ul
-      className={cn("divide-y divide-neutral-200", workspace && "@container")}
+      className={
+        workspace
+          ? "st-agenda divide-y divide-slate-100"
+          : "divide-y divide-neutral-200"
+      }
     >
       {items.map((item) => {
         const presentation = STUDENT_TASK_PRESENTATION[item.kind];
@@ -137,21 +140,32 @@ export function StudentTaskList({
         return (
           <li
             key={item.id}
+
             className={cn(
               "min-w-0 gap-3 py-4",
               workspace
-                ? "grid grid-cols-[auto_minmax(0,1fr)] items-start px-4 sm:px-5 @min-[26rem]:grid-cols-[auto_minmax(0,1fr)_auto] @min-[26rem]:items-center"
+                ? "grid grid-cols-[auto_minmax(0,1fr)] items-start gap-y-2"
                 : "flex flex-wrap items-center first:pt-0 last:pb-0",
             )}
           >
-            <span
-              className={cn(
-                "flex size-10 shrink-0 items-center justify-center rounded-xl",
-                presentation.color,
-              )}
-            >
-              <Icon aria-hidden="true" className="size-5" />
-            </span>
+            {workspace ? (
+              <TaskDate
+                date={
+                  item.kind === "exam" && item.opensAt
+                    ? item.opensAt
+                    : item.dueAt
+                }
+              />
+            ) : (
+              <span
+                className={cn(
+                  "flex size-10 shrink-0 items-center justify-center rounded-xl",
+                  presentation.color,
+                )}
+              >
+                <Icon aria-hidden="true" className="size-5" />
+              </span>
+            )}
             <div className={cn("min-w-0", !workspace && "flex-1 basis-40")}>
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <p
@@ -176,11 +190,6 @@ export function StudentTaskList({
                 {item.kind === "exam" && (
                   <ExamAttemptBadge remaining={item.remainingAttempts} />
                 )}
-                {workspace && priority && items.length > 1 && (
-                  <span className="bg-brand/10 text-brand-strong rounded-full px-2 py-0.5 text-xs font-medium">
-                    优先处理
-                  </span>
-                )}
               </div>
               <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs leading-5 [overflow-wrap:anywhere] text-neutral-600">
                 {showContext && (
@@ -189,15 +198,14 @@ export function StudentTaskList({
                     <span aria-hidden="true">·</span>
                   </>
                 )}
-                <span className="inline-flex items-center gap-1 font-medium whitespace-nowrap text-neutral-700">
-                  {workspace && (
-                    <Clock3 aria-hidden="true" className="size-3.5" />
-                  )}
+                <span className="inline-flex flex-wrap items-center gap-1 font-medium text-neutral-700">
                   {item.kind === "exam" && item.opensAt ? (
                     <>
                       开考{" "}
                       <time dateTime={item.opensAt.toISOString()}>
-                        {studentTaskDate(item.opensAt)}
+                        {workspace
+                          ? clock.format(item.opensAt)
+                          : studentTaskDate(item.opensAt)}
                       </time>
                       {item.windowMinutes !== undefined &&
                         ` · 限时 ${item.windowMinutes} 分钟`}
@@ -206,7 +214,9 @@ export function StudentTaskList({
                     <>
                       {item.kind === "attendance" ? "结束签到" : "截止"}{" "}
                       <time dateTime={item.dueAt.toISOString()}>
-                        {studentTaskDate(item.dueAt)}
+                        {workspace
+                          ? clock.format(item.dueAt)
+                          : studentTaskDate(item.dueAt)}
                       </time>
                     </>
                   )}
@@ -220,8 +230,7 @@ export function StudentTaskList({
               className={cn(
                 "inline-flex min-h-10 shrink-0 items-center gap-1 rounded-md border px-3 py-2 text-sm font-medium transition-colors",
                 FOCUS_RING,
-                workspace &&
-                  "col-start-2 justify-self-start @min-[26rem]:col-start-3 @min-[26rem]:justify-self-end",
+                workspace && "col-start-2 justify-self-end",
                 workspace && priority
                   ? "border-brand bg-brand hover:border-brand-strong hover:bg-brand-strong text-white"
                   : "text-brand border-neutral-300 hover:border-neutral-400 hover:bg-neutral-200",
@@ -234,5 +243,24 @@ export function StudentTaskList({
         );
       })}
     </ul>
+  );
+}
+
+const clock = new Intl.DateTimeFormat("zh-CN", {
+  timeZone: "Asia/Shanghai",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+function TaskDate({ date }: { date: Date }) {
+  const parts = new Intl.DateTimeFormat("zh-CN", {
+    timeZone: "Asia/Shanghai",
+    month: "numeric",
+    day: "2-digit",
+  }).formatToParts(date);
+  return (
+    <time className="st-date" dateTime={date.toISOString()}>
+      {parts.find((p) => p.type === "month")?.value} 月
+      <b>{parts.find((p) => p.type === "day")?.value}</b>
+    </time>
   );
 }

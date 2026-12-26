@@ -78,7 +78,11 @@ test("学生课程学习中心按全课程知识点和评分记录统计", async
   assert.match(tabs, /课程学习中心页面导航/u);
   // 章节掌握视图已上移到学习中心页面，view 组件只负责路径与趋势
   assert.match(page, /我的知识掌握/u);
-  assert.match(page, /GrowthKnowledgeTabs/u);
+  assert.match(page, /location\.section !== "profile" && \(\s*<Suspense/u);
+  assert.match(page, /<LearnerProfileDetail\s+radar=\{radar\}/u);
+  assert.doesNotMatch(page, /五个维度分别取自/u);
+  assert.match(page, /aria-labelledby="course-chapter-matrix"/u);
+  assert.doesNotMatch(page, /GrowthKnowledgeTabs|ObjectiveMasteryGrid/u);
   assert.match(view, /我的学习路径/u);
   assert.match(view, /优先巩固/u);
   // 前置知识点缺口随「优先巩固」合并进本周计划，断言目标同步迁移，语义不变
@@ -124,5 +128,19 @@ test("学生课程学习中心按全课程知识点和评分记录统计", async
     NAVIGATION.STUDENT.flatMap((group) => group.items).some(
       (item) => item.href === "/student/courses" && item.label === "我的课程",
     ),
+  );
+});
+
+test("学生画像隐藏版本说明，教师仍可查阅", async () => {
+  const detail = await readFile(
+    new URL(
+      "../../components/learner-profiles/profile-detail.tsx",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  assert.match(
+    detail,
+    /!studentView && \(\s*<details[^>]*>\s*<summary[^>]*>数据与版本说明/u,
   );
 });

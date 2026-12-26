@@ -75,9 +75,9 @@ export const activityStatusOptions: Record<
 };
 export const activityKindLabels = {
   ALL: "全部类型",
-  exam: "课程考试",
-  assignment: "课程作业",
   attendance: "课堂签到",
+  assignment: "课程作业",
+  exam: "课程考试",
   survey: "课程问卷",
 };
 const querySchema = studentTaskScopeSchema.extend({

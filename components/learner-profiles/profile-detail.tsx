@@ -159,6 +159,7 @@ export function LearnerProfileDetail({
         />
         {radar ? (
           <ProfileRadar
+            studentView={studentView}
             metrics={radar}
             dimensions={{
               objectiveMastery: dimensions.objectiveMastery,
@@ -170,6 +171,12 @@ export function LearnerProfileDetail({
           <p className="text-ink-body mt-3 max-w-[70ch] text-sm leading-6">
             {profile.summary}
           </p>
+        )}
+        {studentView && radar && (
+          <div className="flex flex-wrap gap-x-5">
+            {cardAction("objectiveMastery")}
+            {cardAction("attendance")}
+          </div>
         )}
         <div className="mt-4 space-y-4">
           {DIMENSION_GROUPS.slice(radar ? 1 : 0).map((group) => (
@@ -396,15 +403,17 @@ export function LearnerProfileDetail({
         </Panel>
       )}
 
-      <details className="text-ink-soft text-xs">
-        <summary className="cursor-pointer">数据与版本说明</summary>
-        <p className="mt-2 break-all">
-          规则版本 {profile.ruleVersion} · 图谱版本{" "}
-          {profile.graphVersion?.versionNumber ?? "无"} · 快照修订{" "}
-          {profile.revisionNumber}。v2 起活跃度、自我反思与编程判题纳入画像，
-          历史快照的口径与指纹不同，不能与 v2 直接比较。
-        </p>
-      </details>
+      {!studentView && (
+        <details className="text-ink-soft text-xs">
+          <summary className="cursor-pointer">数据与版本说明</summary>
+          <p className="mt-2 break-all">
+            规则版本 {profile.ruleVersion} · 图谱版本{" "}
+            {profile.graphVersion?.versionNumber ?? "无"} · 快照修订{" "}
+            {profile.revisionNumber}。v2 起活跃度、自我反思与编程判题纳入画像，
+            历史快照的口径与指纹不同，不能与 v2 直接比较。
+          </p>
+        </details>
+      )}
     </div>
   );
 }
