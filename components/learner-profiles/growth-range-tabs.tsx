@@ -1,6 +1,7 @@
 "use client";
 
 import { Download } from "lucide-react";
+import { useCourseHref } from "@/components/dashboard/student-page-link";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
@@ -25,7 +26,9 @@ export function GrowthRangeTabs({
   panels: Record<StudentGrowthRange, ReactNode>;
 }) {
   const range = parseGrowthRange(useSearchParams().get("range"));
-  const base = studentCourseTabHref(courseId, classroomId, "growth", "trends");
+  const base = useCourseHref(
+    studentCourseTabHref(courseId, classroomId, "growth", "trends"),
+  );
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">

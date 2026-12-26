@@ -1,4 +1,5 @@
 "use client";
+import { moveTabFocus } from "@/components/ui/tab-list-keys";
 
 import type { QuestionType } from "@prisma/client";
 import {
@@ -1345,7 +1346,7 @@ export function BatchMappingPanel({
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
               <div
                 className="flex flex-wrap items-center gap-1.5"
-                role="tablist"
+                role="tablist" onKeyDown={moveTabFocus}
                 aria-label="按 AI 置信度分层筛选"
               >
                 {(
@@ -1381,6 +1382,7 @@ export function BatchMappingPanel({
                     <button
                       key={tab.key}
                       aria-selected={active}
+                      tabIndex={active ? 0 : -1}
                       className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-all ${
                         active
                           ? "border-sky-200 bg-white text-sky-700 shadow-xs"

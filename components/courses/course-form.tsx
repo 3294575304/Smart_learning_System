@@ -1,4 +1,5 @@
 "use client";
+import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
 
 import { FieldRequirement } from "@/components/ui/field-requirement";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -635,7 +636,8 @@ function EditCourseForm({
               {...register("name")}
               className={inputClass}
               id="course-name"
-              placeholder="如 Python 程序设计"
+              placeholder="如 Python 程序设计（Tab 补全）"
+onKeyDown={event=>completePlaceholderExampleOnTab(event,example=>setValue("name",example,{shouldValidate:true,shouldDirty:true}))}
             />
             {errors.name ? (
               <p className="text-destructive mt-1 text-xs">

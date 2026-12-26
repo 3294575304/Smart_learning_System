@@ -1,3 +1,4 @@
+import { assignmentTaskReturn } from "@/services/student-experience/activity-query";
 import { StudentHomeBack } from "@/components/dashboard/student-home-back";
 import { readHomeReturn } from "@/services/student-experience/home-navigation";
 import { StudentAnalysisReturnLink } from "@/components/dashboard/student-analysis-return-link";
@@ -30,6 +31,7 @@ export default async function StudentAttendancePage({
   const student = await requirePageRole(Role.STUDENT);
   const raw = await searchParams;
   const query = readActivityPageQuery("attendance", raw);
+  const taskBack = assignmentTaskReturn(raw.returnTo, query);
   const { courseId, classroomId } = query;
   const data = await readActivityPage(() =>
     loadActivityAttendance(student.id, query),
@@ -44,6 +46,8 @@ export default async function StudentAttendancePage({
         actions={
           readHomeReturn(raw.returnTo) ? (
             <StudentHomeBack returnTo={raw.returnTo} />
+          ) : taskBack ? (
+            <StudentBackLink href={taskBack}>返回学习任务</StudentBackLink>
           ) : query.analysisReturn ? (
             <StudentAnalysisReturnLink href={query.analysisReturn} />
           ) : courseId ? (

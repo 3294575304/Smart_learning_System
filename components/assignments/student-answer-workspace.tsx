@@ -31,7 +31,7 @@ type Navigator = Omit<
 type WorkspaceHeader = {
   title: string;
   details: ReactNode;
-  leading?: ReactNode;
+  exitAction?: ReactNode;
   actions?: ReactNode;
   status?: ReactNode;
 };
@@ -57,8 +57,7 @@ export function StudentAnswerWorkspace({
 
   return (
     <div className="min-w-0 space-y-4">
-      <header className="bg-card flex min-w-0 flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl border border-slate-900/[0.08] px-4 py-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.035),0_10px_26px_-16px_rgba(15,23,42,0.12)] sm:px-5">
-        {header.leading}
+      <header className="bg-card flex min-w-0 flex-wrap items-start gap-x-4 gap-y-3 rounded-2xl border border-slate-900/[0.08] px-4 py-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.035),0_10px_26px_-16px_rgba(15,23,42,0.12)] sm:px-5">
         <div className="min-w-0 flex-1 basis-40">
           <h1 className="text-ink text-lg leading-7 font-semibold [overflow-wrap:anywhere]">
             {header.title}
@@ -67,7 +66,7 @@ export function StudentAnswerWorkspace({
             {header.details}
           </div>
         </div>
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
           {header.actions}
           {navigator.questions.length > 0 && (
             <button
@@ -87,6 +86,7 @@ export function StudentAnswerWorkspace({
               </span>
             </button>
           )}
+          {header.exitAction}
         </div>
         {header.status}
       </header>

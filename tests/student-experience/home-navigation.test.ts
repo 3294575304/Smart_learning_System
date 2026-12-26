@@ -3,12 +3,14 @@ import test from "node:test";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
+  CourseOriginProvider,
   StudentHomeLinks,
   StudentPageLink,
 } from "@/components/dashboard/student-page-link";
 import { StudentHomeBack } from "@/components/dashboard/student-home-back";
 import { PageHeader } from "@/components/dashboard/page-header";
 import {
+  courseOriginParams,
   readHomeReturn,
   withHomeReturn,
 } from "@/services/student-experience/home-navigation";
@@ -77,7 +79,7 @@ test("主页链接带来源，其他页面不改写，返回操作在学生页�
   assert.ok(header.includes(home.replace("&", "&amp;")));
 });
 
-test("直接打开、侧栏和其他来源不显示返回学习主页", () => {
+test("直接打开或无效来源时安全返回学习主页", () => {
   for (const returnTo of [
     undefined,
     "",
@@ -85,9 +87,42 @@ test("直接打开、侧栏和其他来源不显示返回学习主页", () => {
     "//example.com",
     ["/student"],
   ]) {
-    assert.equal(
+    assert.match(
       renderToStaticMarkup(React.createElement(StudentHomeBack, { returnTo })),
-      "",
+      /href="\/student"/u,
     );
   }
+});
+
+test("课程内切换栏目、打开图谱保留有效来源，其他链接不受影响", () => {
+  for (const [key, value] of [
+    ["returnTo", home],
+    ["analysisReturn", "/student/analytics"],
+  ]) {
+    const suffix = courseOriginParams({ [key]: value }).toString();
+    for (const href of [
+      "/student/courses/a/learning-center?tab=tasks",
+      "/student/courses/a/knowledge-graph?classroomId=x",
+      "/student/tasks",
+    ]) {
+      const content = renderToStaticMarkup(
+        React.createElement(
+          CourseOriginProvider,
+          { suffix },
+          React.createElement(StudentPageLink, { href }, "打开"),
+        ),
+      );
+      assert.equal(
+        content.includes(key + "=" + encodeURIComponent(value)),
+        href !== "/student/tasks",
+      );
+    }
+  }
+  assert.equal(
+    courseOriginParams({
+      returnTo: "//example.com",
+      analysisReturn: "/student/tasks",
+    }).size,
+    0,
+  );
 });

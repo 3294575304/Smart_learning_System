@@ -1,4 +1,5 @@
 "use client";
+import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
 
 import { FieldRequirement } from "@/components/ui/field-requirement";
 import {
@@ -1853,7 +1854,14 @@ export function CourseSyllabusReviewPanel({
                       <input
                         aria-label="考核类型"
                         className={inputClass}
-                        placeholder="如 期末考试"
+                        placeholder="如 期末考试（Tab 补全）"
+                        onKeyDown={(event) =>
+                          completePlaceholderExampleOnTab(event, (example) =>
+                            change((d) => {
+                              d.assessments[index]!.type = example;
+                            }),
+                          )
+                        }
                         value={assessment.type}
                         onChange={(e) =>
                           change((d) => {

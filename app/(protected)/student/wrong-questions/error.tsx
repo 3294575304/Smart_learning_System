@@ -1,12 +1,5 @@
 "use client";
-
-import { RouteError } from "@/components/feedback/route-error";
-
-export default function WrongQuestionsError({
-  reset,
-}: {
-  error: Error & { digest?: string };
-  reset: () => void;
-}) {
-  return <RouteError reset={reset} />;
+import { StudentPageError } from "@/components/feedback/student-page-error";
+export default function ErrorState({ reset }: { reset: () => void }) {
+  return <StudentPageError title="我的题库暂时无法加载" onRetry={reset} />;
 }

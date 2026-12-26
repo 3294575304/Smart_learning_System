@@ -5,10 +5,16 @@ import { ArrowRight } from "lucide-react";
 import { StudentJoinClassroomButton } from "@/components/classrooms/student-join-classroom-button";
 import { StudentCourseFilters } from "@/components/courses/student-course-filters";
 import { StudentPageLink } from "@/components/dashboard/student-page-link";
+import {
+  StudentCourseGradeTrigger,
+  type StudentPublishedGradePayload,
+} from "@/components/grades/student-course-grade-modal";
 import { AnimatedNumber } from "@/components/ui/animated-number";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import { studentEnrollmentStatus } from "@/services/courses/student-enrollment";
 import { listStudentCourseProgress } from "@/services/dashboard/student-course-progress";
+import { listStudentPublishedCourseGradeResults } from "@/services/gradebook/service";
+import { listCoursePublicSchemeWeights } from "@/services/gradebook/student-scheme-weights";
 
 const MONOGRAM_TONES = [
   { bg: "bg-sky-100/90 text-sky-700", bar: "from-sky-500 to-teal-500" },
@@ -42,7 +48,24 @@ export default async function StudentCoursesPage({
 }) {
   const raw = await searchParams;
   const student = await requirePageRole(Role.STUDENT);
-  const enrollments = await listStudentCourseProgress(student.id);
+  const [enrollments, publishedGrades] = await Promise.all([
+    listStudentCourseProgress(student.id),
+    listStudentPublishedCourseGradeResults(student.id),
+  ]);
+  const schemeWeightsMap = await listCoursePublicSchemeWeights(
+    enrollments.map(({ course }) => course.id),
+  );
+  const gradeByClassroom = new Map<string, StudentPublishedGradePayload>();
+  for (const item of publishedGrades) {
+    gradeByClassroom.set(item.classroom.id, {
+      score: item.result.effectiveScore?.toFixed(2) ?? null,
+      status: item.result.effectiveStatus,
+      publishedAt: item.publication.publishedAt.toISOString(),
+      version: item.publication.versionNumber,
+      components: item.result.componentResultsJson,
+      snapshot: item.result.inputSnapshotJson,
+    });
+  }
   const courses = enrollments.map(
     ({ course, classroom, assignmentProgress }, index) => {
       const { readOnly, label } = studentEnrollmentStatus(
@@ -57,6 +80,8 @@ export default async function StudentCoursesPage({
         courseId: course.id,
         classroomId: classroom.id,
       });
+      const publishedGrade = gradeByClassroom.get(classroom.id) ?? null;
+      const schemeComponents = schemeWeightsMap.get(course.id) ?? [];
       return {
         id: classroom.id,
         courseId: course.id,
@@ -136,12 +161,22 @@ export default async function StudentCoursesPage({
                 )}
               </div>
 
-              <StudentPageLink
-                href={`/student/analytics?${query}`}
-                className="relative z-20 mt-2 inline-flex min-h-8 w-fit items-center rounded text-xs font-medium text-sky-700 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600"
-              >
-                我的学习分析
-              </StudentPageLink>
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
+                <StudentPageLink
+                  href={`/student/analytics?${query}`}
+                  className="relative z-20 inline-flex min-h-7 w-fit items-center rounded text-xs font-medium text-sky-700 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600"
+                >
+                  我的学习分析
+                </StudentPageLink>
+                <StudentCourseGradeTrigger
+                  variant="pill"
+                  courseName={course.name}
+                  classroomName={classroom.name}
+                  publishedGrade={publishedGrade}
+                  schemeComponents={schemeComponents}
+                  analyticsHref={`/student/analytics?${query}`}
+                />
+              </div>
             </div>
           </article>
         ),
@@ -157,6 +192,9 @@ export default async function StudentCoursesPage({
       .map(({ course }) => course.id),
   ).size;
   const activeCount = courses.filter(({ readOnly }) => !readOnly).length;
+  const publishedGradeCount = enrollments.filter(({ classroom }) =>
+    gradeByClassroom.has(classroom.id),
+  ).length;
 
   return (
     <section className="st-courses-page text-foreground @container mx-auto max-w-7xl min-w-0 space-y-5">
@@ -169,6 +207,16 @@ export default async function StudentCoursesPage({
             <AnimatedNumber value={activeCourseCount} /> 门在学课程 · 共{" "}
             <AnimatedNumber value={courses.length} /> 个教学班 ·{" "}
             <AnimatedNumber value={activeCount} /> 个学习中
+            {publishedGradeCount > 0 ? (
+              <>
+                {" "}
+                ·{" "}
+                <strong className="font-semibold text-sky-700">
+                  已发布总评 <AnimatedNumber value={publishedGradeCount} /> /{" "}
+                  {courses.length} 门
+                </strong>
+              </>
+            ) : null}
           </p>
         </div>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">

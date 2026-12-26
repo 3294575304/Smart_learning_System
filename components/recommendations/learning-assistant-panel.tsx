@@ -1,4 +1,5 @@
 "use client";
+import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
 
 import Link from "next/link";
 import { useStudentAssistantAvailability } from "@/components/student-assistant/use-availability";
@@ -688,11 +689,9 @@ function LearningAssistantContent({
                 value={text}
                 disabled={pending}
                 onChange={(event) => setText(event.target.value)}
-                placeholder={
-                  topicName
-                    ? `关于“${topicName}”，你想了解什么？也可以贴出简短 Python 代码。`
-                    : "直接输入课程疑问，也可以贴出简短代码，例如：为什么 range(5) 不包含 5？"
-                }
+                onKeyDown={event=>completePlaceholderExampleOnTab(event,setText)}
+placeholder={topicName ? `例如：请举例讲解“${topicName}”（Tab 补全）` : "例如：为什么 range(5) 不包含 5？（Tab 补全）"}
+title="输入课程疑问，也可以粘贴代码"
               />
             </label>
             <div className="flex items-center justify-between gap-3">

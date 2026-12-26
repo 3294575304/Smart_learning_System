@@ -1,4 +1,5 @@
 "use client";
+import { moveTabFocus } from "@/components/ui/tab-list-keys";
 
 import { FieldRequirement } from "@/components/ui/field-requirement";
 import { TaskProgressStrip } from "@/components/ui/task-progress-strip";
@@ -1261,11 +1262,12 @@ export function KnowledgeGraphWorkspace({
                 <div
                   aria-label="节点抽屉子标签切换"
                   className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4"
-                  role="tablist"
+                  role="tablist" onKeyDown={moveTabFocus}
                 >
                   <div className="flex items-center gap-5">
                     <button
                       aria-selected={drawerTab === "props"}
+                      tabIndex={drawerTab === "props" ? 0 : -1}
                       className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-2.5 text-xs transition-colors ${
                         drawerTab === "props"
                           ? "bg-brand-soft text-brand-strong font-semibold"
@@ -1280,6 +1282,7 @@ export function KnowledgeGraphWorkspace({
                     {selectedNode.type === "KNOWLEDGE_POINT" ? (
                       <button
                         aria-selected={drawerTab === "questions"}
+                        tabIndex={drawerTab === "questions" ? 0 : -1}
                         className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-2.5 text-xs transition-colors ${
                           drawerTab === "questions"
                             ? "bg-brand-soft text-brand-strong font-semibold"
@@ -1692,10 +1695,11 @@ export function KnowledgeGraphWorkspace({
               <div
                 aria-label="图谱下方辅助管理面板"
                 className="flex flex-wrap items-center gap-2"
-                role="tablist"
+                role="tablist" onKeyDown={moveTabFocus}
               >
                 <button
                   aria-selected={belowPanelOpen && belowTab === "edges"}
+                  tabIndex={belowTab === "edges" ? 0 : -1}
                   className={`inline-flex items-center gap-1.5 rounded-[7px] border px-3 py-1.5 text-xs font-medium transition-colors ${
                     belowPanelOpen && belowTab === "edges"
                       ? "border-sky-300 bg-sky-50 font-semibold text-sky-800"
@@ -1718,6 +1722,7 @@ export function KnowledgeGraphWorkspace({
                 </button>
                 <button
                   aria-selected={belowPanelOpen && belowTab === "history"}
+                  tabIndex={belowTab === "history" ? 0 : -1}
                   className={`inline-flex items-center gap-1.5 rounded-[7px] border px-3 py-1.5 text-xs font-medium transition-colors ${
                     belowPanelOpen && belowTab === "history"
                       ? "border-sky-300 bg-sky-50 font-semibold text-sky-800"

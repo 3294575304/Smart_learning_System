@@ -127,7 +127,6 @@ export default async function StudentRecommendationsPage({
                 <StudentAnalysisReturnLink href={analysisReturn} />
               ) : (
                 <StudentCourseReturnLink
-                  hideFallback
                   courseId={initialCourseId}
                   classroomId={initialClassroomId}
                 />

@@ -121,12 +121,18 @@ export const NAVIGATION: Record<Role, NavigationGroup[]> = {
           icon: Home,
           relatedPaths: ["/student/search"],
         },
+        { href: "/student/analytics", label: "学习分析", icon: BrainCircuit },
       ],
     },
     {
       label: "课程学习",
       items: [
-        { href: "/student/courses", label: "我的课程", icon: Library },
+        {
+          href: "/student/courses",
+          label: "我的课程",
+          icon: Library,
+          relatedPaths: ["/student/course-grades", "/student/results"],
+        },
         {
           href: "/student/tasks",
           label: "学习任务",
@@ -155,18 +161,6 @@ export const NAVIGATION: Record<Role, NavigationGroup[]> = {
           icon: Sparkles,
           relatedPaths: ["/student/practice"],
         },
-      ],
-    },
-    {
-      label: "学习反馈",
-      items: [
-        {
-          href: "/student/course-grades",
-          label: "课程总评",
-          icon: BarChart3,
-          relatedPaths: ["/student/results"],
-        },
-        { href: "/student/analytics", label: "学习分析", icon: BrainCircuit },
       ],
     },
   ],

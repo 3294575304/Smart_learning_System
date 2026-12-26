@@ -77,7 +77,7 @@ export default async function StudentWrongQuestionDetailPage({
                 {detail.lastWrongAt.toLocaleString("zh-CN")}
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
               <FavoriteButton
                 questionId={detail.questionId}
                 source={{ kind: "WRONG_QUESTION", id: detail.id }}

@@ -1,4 +1,5 @@
 "use client";
+import { moveTabFocus } from "@/components/ui/tab-list-keys";
 
 import {
   AlertTriangle,
@@ -742,7 +743,7 @@ export function CourseContentCoverage({
         ) : null}
 
         <div className="border-line mt-5 flex flex-wrap items-center justify-between gap-3 border-b pb-3">
-          <div className="flex flex-wrap gap-1.5" role="tablist">
+          <div className="flex flex-wrap gap-1.5" role="tablist" onKeyDown={moveTabFocus}>
             {(
               [
                 {
@@ -772,6 +773,7 @@ export function CourseContentCoverage({
                 type="button"
                 role="tab"
                 aria-selected={activeTab === tab.id}
+                tabIndex={activeTab === tab.id ? 0 : -1}
                 onClick={() => setActiveTab(tab.id)}
                 className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
                   activeTab === tab.id

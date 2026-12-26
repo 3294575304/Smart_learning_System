@@ -1,4 +1,6 @@
 "use client";
+import { StudentBackLink } from "@/components/dashboard/student-back-link";
+import { studentTaskHref } from "@/services/student-experience/task-scope";
 
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { useRouter } from "next/navigation";
@@ -516,6 +518,15 @@ export function ExamMonitor({
   if (!ownsAttempt && initial.state === "WORKING" && !closed) {
     return (
       <section className="space-y-4">
+        {tab === "blocked" && (
+          <div className="flex justify-end">
+            <StudentBackLink
+              href={studentTaskHref("/student/exams", answerSheet.scope ?? {})}
+            >
+              返回我的考试
+            </StudentBackLink>
+          </div>
+        )}
         {banner}
         <div className="space-y-3 rounded-lg border border-sky-200 bg-white p-5">
           <p role="status">

@@ -27,6 +27,7 @@ import {
   ProgrammingAnswerLayout,
 } from "@/components/assignments/student-answer-workspace";
 import { questionTypeLabel } from "@/components/recommendations/recommendation-presenters";
+import { publishStudentAiQuestionContext } from "@/components/student-assistant/assistant-events";
 import {
   submitRecommendationPracticeRequest,
   submitRecommendationProgrammingRequest,
@@ -262,6 +263,40 @@ export function RecommendationPractice({
     onSubmissionStateChange?.(recommendation.id, submitting);
     return () => onSubmissionStateChange?.(recommendation.id, false);
   }, [onSubmissionStateChange, recommendation.id, submitting]);
+
+  useEffect(() => {
+    const isDone = Boolean(
+      result ||
+      recommendation.practiceResult ||
+      recommendation.status === RecommendationStatus.COMPLETED,
+    );
+    publishStudentAiQuestionContext({
+      id: recommendation.id,
+      source: "practice",
+      conceptName: recommendation.knowledgePoints[0]?.name,
+      questionTypeLabel: questionTypeLabel(recommendation.type),
+      title: recommendation.title,
+      content: recommendation.content,
+      options: recommendation.options.map((opt) => ({
+        label: opt.label,
+        content: opt.content,
+      })),
+      isSubmitted: isDone,
+    });
+    return () => {
+      publishStudentAiQuestionContext(null);
+    };
+  }, [
+    recommendation.id,
+    recommendation.title,
+    recommendation.content,
+    recommendation.type,
+    recommendation.knowledgePoints,
+    recommendation.options,
+    recommendation.status,
+    recommendation.practiceResult,
+    result,
+  ]);
   const watchedAnswer =
     form.watch("answer") ??
     (recommendation.type === QuestionType.SINGLE_CHOICE ||

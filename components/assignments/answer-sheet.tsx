@@ -1143,7 +1143,7 @@ export function AnswerSheet({
               )}
             </>
           ),
-          leading: (
+          exitAction: (
             <button
               className={answerSecondaryButton}
               disabled={Boolean(finalAction) || attachmentPending}

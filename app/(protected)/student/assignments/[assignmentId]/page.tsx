@@ -114,7 +114,7 @@ export default async function StudentAssignmentPage({
               ) : null}
             </div>
           </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
             {homeReturn ? (
               <StudentHomeBack returnTo={homeReturn} />
             ) : returnTo ? (

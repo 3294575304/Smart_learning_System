@@ -1,4 +1,5 @@
 "use client";
+import { moveTabFocus } from "@/components/ui/tab-list-keys";
 import { DraggableHorizontalStrip } from "@/components/ui/draggable-horizontal-strip";
 import type { GradeSummary } from "@/services/quality-reports/grade-summary";
 
@@ -1738,7 +1739,7 @@ export function GradebookWorkspace({
         <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-2.5">
           <div className="flex flex-wrap items-center gap-1.5">
             <div
-              role="tablist"
+              role="tablist" onKeyDown={moveTabFocus}
               aria-label="筛选成绩考核项目"
               className="flex items-center gap-1 overflow-x-auto rounded-lg bg-slate-100 p-0.5 text-xs"
             >
@@ -1746,6 +1747,7 @@ export function GradebookWorkspace({
                 type="button"
                 role="tab"
                 aria-selected={itemFilter === ""}
+                tabIndex={itemFilter === "" ? 0 : -1}
                 onClick={() => {
                   setItemFilter("");
                   setAddingItemOpen(false);
@@ -1768,6 +1770,7 @@ export function GradebookWorkspace({
                     type="button"
                     role="tab"
                     aria-selected={active}
+                    tabIndex={active ? 0 : -1}
                     onClick={() => {
                       setItemFilter(component.id);
                       setAddingItemOpen(false);

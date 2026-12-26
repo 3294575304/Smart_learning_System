@@ -1,4 +1,5 @@
 "use client";
+import { moveTabFocus } from "@/components/ui/tab-list-keys";
 
 import { ArrowRight } from "lucide-react";
 import React, { useState } from "react";
@@ -256,10 +257,11 @@ export function StudentHomeTrendRecent({
           {hasPractice ? (
             <div
               className="inline-flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-semibold"
-              role="tablist"
+              role="tablist" onKeyDown={moveTabFocus}
             >
               <button
                 aria-selected={chartMode === "score"}
+                tabIndex={chartMode === "score" ? 0 : -1}
                 className={`rounded-md px-2 py-0.5 transition ${
                   chartMode === "score"
                     ? "bg-white text-sky-700 shadow-xs"
@@ -273,6 +275,7 @@ export function StudentHomeTrendRecent({
               </button>
               <button
                 aria-selected={chartMode === "practice"}
+                tabIndex={chartMode === "practice" ? 0 : -1}
                 className={`rounded-md px-2 py-0.5 transition ${
                   chartMode === "practice"
                     ? "bg-white text-sky-700 shadow-xs"

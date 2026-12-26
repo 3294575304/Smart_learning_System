@@ -3,7 +3,6 @@ import { readHomeReturn } from "@/services/student-experience/home-navigation";
 import { StudentBackLink } from "./student-back-link";
 
 export function StudentHomeBack({ returnTo }: { returnTo?: unknown }) {
-  const href = readHomeReturn(returnTo);
-  if (!href) return null;
+  const href = readHomeReturn(returnTo) ?? "/student";
   return <StudentBackLink href={href}>返回学习主页</StudentBackLink>;
 }

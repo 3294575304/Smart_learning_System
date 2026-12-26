@@ -1,13 +1,9 @@
 import { StudentHomeBack } from "@/components/dashboard/student-home-back";
 import { readHomeReturn } from "@/services/student-experience/home-navigation";
 import { CheckCircle2 } from "lucide-react";
-import Link from "next/link";
 
 import { StudentSurveyListBackLink } from "@/components/course-surveys/student-survey-list-back-link";
-import {
-  studentTaskScopeSchema,
-  studentTaskHref,
-} from "@/services/student-experience/task-scope";
+import { studentTaskScopeSchema } from "@/services/student-experience/task-scope";
 import { SurveyAvailabilityRefresh } from "@/components/course-surveys/survey-availability-refresh";
 import { StatusChip } from "@/components/ui/status-chip";
 import { Role } from "@prisma/client";
@@ -102,12 +98,6 @@ export default async function StudentSurveyPage({
                   ? "匿名问卷：教师端只能看到汇总结果，无法把你的回答关联到个人。"
                   : "实名问卷：教师可以看到你本人的提交记录。"}
               </p>
-              <Link
-                className="text-brand-strong border-line hover:bg-muted inline-flex min-h-10 items-center rounded-lg border px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
-                href={studentTaskHref("/student/surveys", scope.data)}
-              >
-                返回问卷列表
-              </Link>
             </div>
           </section>
         ) : !survey.isOpen ? (

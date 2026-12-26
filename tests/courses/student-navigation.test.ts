@@ -54,14 +54,14 @@ test("学生共享路径使用学生名称，课程任务采用任务名称", ()
   }
 });
 
-test("课程总评与成绩详情路径只选中课程总评，首页不会同时选中", () => {
+test("课程总评与成绩详情路径归入我的课程高亮，首页不会同时选中", () => {
   const items = NAVIGATION.STUDENT.flatMap((group) => group.items);
   for (const pathname of ["/student/results", "/student/course-grades"]) {
     assert.deepEqual(
       items
         .filter((item) => isNavigationItemActive(pathname, item))
         .map((item) => item.href),
-      ["/student/course-grades"],
+      ["/student/courses"],
     );
   }
   assert.equal(

@@ -8,6 +8,7 @@ test("旧考试默认一次，且保留退出续答", () => {
   assert.deepEqual(examAttemptRulesSchema.parse({}), {
     allowedAttempts: 1,
     autoSubmitOnExit: false,
+    autoPublishOnGraded: false,
   });
   for (const allowedAttempts of [0, 1.5, 21])
     assert.equal(

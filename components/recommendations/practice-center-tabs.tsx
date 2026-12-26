@@ -1,7 +1,8 @@
 "use client";
 
-import { BookOpen, SlidersHorizontal, MessageCircle, Sparkles } from "lucide-react";
+import { BookOpen, SlidersHorizontal, Sparkles } from "lucide-react";
 import { AssistantPanelActiveContext } from "./practice-panel-context";
+import { openStudentAiAssistant } from "@/components/student-assistant/assistant-events";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, useTransition, type ReactNode } from "react";
 
@@ -101,14 +102,12 @@ export function PracticeCenterTabs({
               [
                 ["recommended", "我的练习"],
                 ["generate", "生成练习"],
-                ["assistant", "AI 课程答疑"],
               ] as const
             ).map(([value, label]) => {
               const active = view === value;
               const Icon = {
                 recommended: BookOpen,
                 generate: SlidersHorizontal,
-                assistant: MessageCircle,
               }[value];
               return (
                 <button
@@ -133,12 +132,13 @@ export function PracticeCenterTabs({
                     )
                       return;
                     event.preventDefault();
-                    const order = [
-                      "recommended",
-                      "generate",
-                      "assistant",
-                    ] as const;
-                    const index = order.indexOf(view);
+                    const order = ["recommended", "generate"] as const;
+                    const index = Math.max(
+                      0,
+                      order.indexOf(
+                        view === "generate" ? "generate" : "recommended",
+                      ),
+                    );
                     const next =
                       event.key === "Home"
                         ? order[0]
@@ -161,16 +161,33 @@ export function PracticeCenterTabs({
               );
             })}
           </div>
-          {view !== "generate" ? (
+          <div className="flex flex-wrap items-center gap-2">
             <button
-              className="bg-brand hover:bg-brand-strong inline-flex h-9 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold text-white shadow-[0_6px_14px_-6px_rgba(2,132,199,0.5)] transition hover:-translate-y-0.5"
-              onClick={() => selectView("generate")}
+              id="practice-tab-assistant"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-sky-200 bg-gradient-to-r from-sky-50 to-indigo-50/70 px-3.5 text-xs font-semibold text-sky-800 transition hover:border-sky-300 hover:shadow-xs"
+              onClick={() => {
+                const cid = searchParams.get("courseId") ?? undefined;
+                openStudentAiAssistant({
+                  courseId: cid && cid !== "GENERAL" ? cid : undefined,
+                  expand: false,
+                });
+              }}
               type="button"
             >
-              <Sparkles aria-hidden="true" className="size-3.5" />
-              一键生成新练习
+              <Sparkles aria-hidden="true" className="size-3.5 text-sky-600" />
+              AI 答疑
             </button>
-          ) : null}
+            {view !== "generate" ? (
+              <button
+                className="bg-brand hover:bg-brand-strong inline-flex h-9 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold text-white shadow-[0_6px_14px_-6px_rgba(2,132,199,0.5)] transition hover:-translate-y-0.5"
+                onClick={() => selectView("generate")}
+                type="button"
+              >
+                <Sparkles aria-hidden="true" className="size-3.5" />
+                一键生成新练习
+              </button>
+            ) : null}
+          </div>
         </div>
         {pending ? (
           <div

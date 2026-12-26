@@ -29,6 +29,7 @@ export default async function NewExamLayout({
       {children}
       <ExamCreateShell courses={options.publicationCourses} drafts={drafts}>
         <ExamForm
+          teacherId={teacher.id}
           courses={options.publicationCourses}
           classrooms={options.classrooms}
           conceptGroups={options.courses}

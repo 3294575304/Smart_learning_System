@@ -35,7 +35,7 @@ export default async function FavoriteDetailPage({
               {favorite.knowledgePoints.map((item) => item.name).join(" · ")}
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
             <FavoriteButton
               questionId={favorite.questionId}
               source={favorite.source}

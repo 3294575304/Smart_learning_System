@@ -1,6 +1,7 @@
+import { StudentBackLink } from "@/components/dashboard/student-back-link";
 import { StudentHomeBack } from "@/components/dashboard/student-home-back";
 import { StudentAnalysisReturnLink } from "@/components/dashboard/student-analysis-return-link";
-import { ArrowLeft, Sparkles } from "lucide-react";
+import { Sparkles } from "lucide-react";
 import { readStudentAnalysisReturn } from "@/services/student-experience/analysis-navigation";
 import { StudentCourseReturnLink } from "@/components/dashboard/student-course-return-link";
 import Link from "next/link";
@@ -92,7 +93,6 @@ export default async function StudentWrongQuestionsPage({
     <StudentHomeBack returnTo={homeReturn} />
   ) : (
     <StudentCourseReturnLink
-      hideFallback
       courseId={_backCourseId}
       classroomId={_backClassroomId}
     />
@@ -137,18 +137,16 @@ export default async function StudentWrongQuestionsPage({
       >
         <PageHeader
           actions={
-            <div className="flex flex-wrap items-center gap-2">
-              {!favorites && showQuestionList ? (
-                <Link
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 shadow-xs transition hover:border-sky-300 hover:bg-sky-50/60 hover:text-sky-700"
-                  href="/student/wrong-questions"
-                >
-                  <ArrowLeft aria-hidden="true" className="size-3.5" />
-                  返回题库概览
-                </Link>
-              ) : null}
-              {returnAction}
-            </div>
+            !favorites &&
+            showQuestionList &&
+            !analysisReturn &&
+            !(_backCourseId && _backClassroomId) ? (
+              <StudentBackLink href="/student/wrong-questions">
+                返回题库概览
+              </StudentBackLink>
+            ) : (
+              returnAction
+            )
           }
           description="集中沉淀错题与收藏题目，按题型统计概览并进入列表逐题巩固。"
           title={

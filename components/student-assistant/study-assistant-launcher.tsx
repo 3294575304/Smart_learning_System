@@ -3,22 +3,43 @@
 import {
   ArrowRight,
   ArrowUp,
+  BookOpen,
   CalendarClock,
-  Globe,
-  RotateCcw,
+  Check,
+  Clock,
+  History,
+  Maximize2,
+  Minimize2,
+  Plus,
   Sparkles,
   X,
 } from "lucide-react";
-import { usePathname } from "next/navigation";
-import React, { useEffect, useRef, useState } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { requestApi } from "@/components/courses/request-api";
 import { useAssistantPosition } from "@/components/courses/use-assistant-position";
 import { StudentPageLink } from "@/components/dashboard/student-page-link";
+import { requestLearningAnswer } from "@/components/recommendations/learning-assistant-request";
 import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
 import { studentTaskDate } from "@/services/dashboard/student-task-overview";
+import type {
+  LearningAssistantReply,
+  LearningConversationDetail,
+  LearningConversationSummary,
+} from "@/services/learning-assistant/schemas";
 import type { StudyAssistantReply } from "@/services/student-assistant/rules";
-import { useStudentAssistantAvailability } from "./use-availability";
+import {
+  getStudentAiQuestionContext,
+  OPEN_STUDENT_AI_EVENT,
+  subscribeStudentAiQuestionContext,
+  type OpenStudentAiDetail,
+  type StudentAiQuestionContext,
+} from "./assistant-events";
+import {
+  useStudentAssistantSession,
+  type StudentAssistantCourseOption,
+} from "./use-availability";
 
 const PAGE_LABELS: Record<string, string> = {
   "/student": "学习主页",
@@ -34,35 +55,79 @@ const PAGE_LABELS: Record<string, string> = {
   "/student/analytics": "学习分析",
 };
 
-const SUGGESTION_PILLS = [
-  {
-    label: "查看我今天有哪些待办任务",
-    action: "today" as const,
-    query: "",
-  },
-  {
-    label: "快速定位错题本与我的收藏",
-    action: "find" as const,
-    query: "错题",
-  },
-  {
-    label: "去生成一组针对性巩固练习",
-    action: "find" as const,
-    query: "自主练习",
-  },
-  {
-    label: "查看我的课程总评与成绩构成",
-    action: "find" as const,
-    query: "成绩",
-  },
-];
-
 function pageLabelFor(pathname: string): string {
+  if (/^\/student\/courses\/[^/]+\/knowledge-graph/u.test(pathname)) {
+    return "知识图谱";
+  }
+  if (/^\/student\/courses\/[^/]+\/learning-center/u.test(pathname)) {
+    return "课程学习中心";
+  }
+  if (/^\/student\/submissions\/[^/]+/u.test(pathname)) {
+    return "作业答卷";
+  }
   if (PAGE_LABELS[pathname]) return PAGE_LABELS[pathname];
   const matched = Object.entries(PAGE_LABELS).find(
     ([prefix]) => prefix !== "/student" && pathname.startsWith(`${prefix}/`),
   );
   return matched ? matched[1] : "智学课堂";
+}
+
+function sceneSuggestionsFor(pathname: string, courseName?: string): string[] {
+  const prefix = courseName ? `结合《${courseName}》，` : "";
+  if (pathname.startsWith("/student/wrong-questions")) {
+    return [
+      `${prefix}帮我梳理近期高频错题的常见易错点`,
+      `${prefix}如何针对错题举一反三并避免再错？`,
+      `${prefix}请给我一套 20 分钟的错题巩固复习步骤`,
+    ];
+  }
+  if (/knowledge-graph/u.test(pathname)) {
+    return [
+      `${prefix}帮我串联核心知识点之间的前置依赖关系`,
+      `${prefix}哪些核心概念最容易在考试中综合考查？`,
+      `${prefix}用通俗例子帮我理解当前课程的重难点`,
+    ];
+  }
+  if (pathname.startsWith("/student/analytics")) {
+    return [
+      `${prefix}根据我最近的学习表现，应该优先补强哪些章节？`,
+      `${prefix}帮我制定一份本周 3 天的提分复习计划`,
+      `${prefix}如何把薄弱知识点转化为稳定的考试得分？`,
+    ];
+  }
+  if (pathname.startsWith("/student/recommendations")) {
+    return [
+      `${prefix}帮我讲解本课程最常考的核心概念与思路`,
+      `${prefix}做编程/计算题时怎么快速拆解题意与边界条件？`,
+      `${prefix}帮我总结一份考前高频易错点自查清单`,
+    ];
+  }
+  return [
+    `${prefix}帮我梳理当前课程的核心知识框架`,
+    `${prefix}最近复习效率不高，给我一份高效学习建议`,
+    `${prefix}请用一个生活化例子讲清本课程的关键难点`,
+  ];
+}
+
+function extractCourseIdFromPath(pathname: string): string | undefined {
+  const match = pathname.match(/^\/student\/courses\/([^/]+)/u);
+  return match?.[1];
+}
+
+interface ChatTurn {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  observation?: string;
+  advice?: string[];
+  practiceUrl?: string;
+  savedReflection?: boolean;
+}
+
+interface SavedReflectionItem {
+  id: string;
+  summary: string;
+  createdAt: string;
 }
 
 function FourPointStar({ className }: { className?: string }) {
@@ -96,13 +161,15 @@ export function StudyAssistantLauncher({
   studentName?: string;
 }) {
   const pathname = usePathname();
-  // 正式考试作答页及考试进行期间自动隐藏锁闭
-  const isExamTakingPage = /^\/student\/exams\/[^/]+/u.test(pathname);
-  const available = useStudentAssistantAvailability(!isExamTakingPage);
+  // 正式考试页、正式作答页及考试进行期间自动隐藏并彻底卸载 AI 助手
+  const isExamOrAnswerPage =
+    /^\/student\/exams\/[^/]+/u.test(pathname) ||
+    /^\/student\/submissions\/[^/]+\/answer/u.test(pathname);
+  const { available, courses } = useStudentAssistantSession(!isExamOrAnswerPage);
   if (!available) return null;
   return (
     <FloatingStudentAssistant
-      key={pathname}
+      courses={courses}
       pathname={pathname}
       studentId={studentId}
       studentName={studentName}
@@ -114,44 +181,313 @@ function FloatingStudentAssistant({
   pathname,
   studentId,
   studentName,
+  courses,
 }: {
   pathname: string;
   studentId: string;
   studentName: string;
+  courses: StudentAssistantCourseOption[];
 }) {
+  const searchParams = useSearchParams();
   const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+  const [questionCtx, setQuestionCtx] =
+    useState<StudentAiQuestionContext | null>(() =>
+      getStudentAiQuestionContext(),
+    );
+  const [contextLinked, setContextLinked] = useState(true);
+
+  useEffect(() => {
+    setQuestionCtx(getStudentAiQuestionContext());
+    return subscribeStudentAiQuestionContext((next) => {
+      setQuestionCtx(next);
+      if (next) setContextLinked(true);
+    });
+  }, [pathname]);
+
+  const activeQuestion = contextLinked ? questionCtx : null;
+
+  const detectedCourseId = useMemo(() => {
+    if (
+      questionCtx?.courseId &&
+      courses.some((c) => c.id === questionCtx.courseId)
+    ) {
+      return questionCtx.courseId;
+    }
+    const fromPath = extractCourseIdFromPath(pathname);
+    if (fromPath && courses.some((c) => c.id === fromPath)) return fromPath;
+    const fromQuery = searchParams.get("courseId");
+    if (fromQuery && courses.some((c) => c.id === fromQuery)) return fromQuery;
+    return courses[0]?.id ?? "";
+  }, [questionCtx?.courseId, pathname, searchParams, courses]);
+
+  const [selectedCourseId, setSelectedCourseId] = useState(detectedCourseId);
+  useEffect(() => {
+    if (detectedCourseId) setSelectedCourseId(detectedCourseId);
+  }, [detectedCourseId]);
+
+  const selectedCourse = useMemo(
+    () => courses.find((c) => c.id === selectedCourseId) ?? null,
+    [courses, selectedCourseId],
+  );
+
+  // Conversation state (preserved seamlessly across Drawer <-> Wide Workbench)
+  const [conversationId, setConversationId] = useState<string | undefined>();
+  const [turns, setTurns] = useState<ChatTurn[]>([]);
+  const [streamingPreview, setStreamingPreview] = useState("");
+  const [todayReply, setTodayReply] = useState<StudyAssistantReply | null>(
+    null,
+  );
   const [text, setText] = useState("");
-  const [lastPrompt, setLastPrompt] = useState("");
-  const [reply, setReply] = useState<StudyAssistantReply>();
-  const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const [savingReflectionId, setSavingReflectionId] = useState<string | null>(
+    null,
+  );
+  const [toastMsg, setToastMsg] = useState("");
+
+  // History & Reflections
+  const [historyItems, setHistoryItems] = useState<
+    LearningConversationSummary[]
+  >([]);
+  const [reflections, setReflections] = useState<SavedReflectionItem[]>([]);
+  const [loadingSidebar, setLoadingSidebar] = useState(false);
+
   const active = useRef<AbortController | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const drag = useAssistantPosition(`student:${studentId}`);
   const { layout, dragging } = drag;
 
-  useEffect(() => () => active.current?.abort(), []);
+  const showNotice = useCallback((message: string) => {
+    setToastMsg(message);
+    window.setTimeout(() => {
+      setToastMsg((prev) => (prev === message ? "" : prev));
+    }, 2400);
+  }, []);
+
+  const loadCourseSidebarData = useCallback(async (courseId: string) => {
+    if (!courseId) return;
+    setLoadingSidebar(true);
+    const [convRes, refRes] = await Promise.all([
+      requestApi<{ items: LearningConversationSummary[] }>(
+        `/api/student/courses/${courseId}/learning-assistant?page=1`,
+        { cache: "no-store" },
+      ),
+      requestApi<SavedReflectionItem[]>(
+        `/api/student/courses/${courseId}/self-reflections`,
+        { cache: "no-store" },
+      ),
+    ]);
+    setLoadingSidebar(false);
+    if (convRes.success && Array.isArray(convRes.data.items)) {
+      setHistoryItems(convRes.data.items);
+    }
+    if (refRes.success && Array.isArray(refRes.data)) {
+      setReflections(refRes.data);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!open || !selectedCourseId) return;
+    void loadCourseSidebarData(selectedCourseId);
+  }, [open, selectedCourseId, loadCourseSidebarData]);
+
+  useEffect(() => {
+    return () => active.current?.abort();
+  }, []);
+
+  useEffect(() => {
+    if (!scrollRef.current) return;
+    scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+  }, [turns, streamingPreview, todayReply, pending]);
+
+  const sendCourseQuestion = useCallback(
+    async (question: string, overrideCourseId?: string) => {
+      const trimmed = question.trim();
+      if (!trimmed || trimmed.length < 2) {
+        setError("请输入至少 2 个字的问题内容。");
+        return;
+      }
+      const targetCourseId = overrideCourseId ?? selectedCourseId;
+      if (!targetCourseId) {
+        // Fallback to study guide navigation when student has no enrolled course yet
+        setPending(true);
+        setError("");
+        const result = await requestApi<StudyAssistantReply>(
+          "/api/student/study-assistant",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "find", text: trimmed.slice(0, 120) }),
+          },
+        );
+        setPending(false);
+        if (result.success) setTodayReply(result.data);
+        else setError(result.error);
+        return;
+      }
+
+      active.current?.abort();
+      const controller = new AbortController();
+      active.current = controller;
+
+      const userTurn: ChatTurn = {
+        id: `u-${Date.now()}`,
+        role: "user",
+        content: trimmed,
+      };
+      const recentHistory = turns.slice(-6).map((item) => ({
+        role: item.role,
+        content: item.content,
+      }));
+
+      setTurns((prev) => [...prev, userTurn]);
+      setTodayReply(null);
+      setText("");
+      setError("");
+      setStreamingPreview("");
+      setPending(true);
+
+      const buildPayloadText = (rawQuestion: string): string => {
+        if (!activeQuestion) return rawQuestion;
+        const lines: string[] = [
+          `【当前页面题目上下文】`,
+          `标题：${activeQuestion.title}`,
+        ];
+        if (activeQuestion.questionTypeLabel || activeQuestion.conceptName) {
+          lines.push(
+            `题型与知识点：${[activeQuestion.questionTypeLabel, activeQuestion.conceptName].filter(Boolean).join(" · ")}`,
+          );
+        }
+        lines.push(`题干：${activeQuestion.content.slice(0, 750)}`);
+        if (activeQuestion.options && activeQuestion.options.length > 0) {
+          lines.push(
+            `选项：${activeQuestion.options
+              .map((o) => `${o.label}. ${o.content}`)
+              .join("；")
+              .slice(0, 420)}`,
+          );
+        }
+        if (activeQuestion.recentWrongAnswer) {
+          lines.push(
+            `学生曾错答：${activeQuestion.recentWrongAnswer.slice(0, 180)}`,
+          );
+        }
+        if (activeQuestion.source === "practice" && !activeQuestion.isSubmitted) {
+          lines.push(
+            `引导要求：本题尚未提交，请优先分步拆解题意与核心原理，启发学生自己得出答案。`,
+          );
+        }
+        lines.push(`【学生提问】${rawQuestion}`);
+        return lines.join("\n").slice(0, 1980);
+      };
+
+      try {
+        const reply: LearningAssistantReply = await requestLearningAnswer(
+          `/api/student/courses/${targetCourseId}/learning-assistant`,
+          {
+            topic: { kind: "COURSE", id: targetCourseId },
+            conversationId,
+            text: buildPayloadText(trimmed),
+            phase: "QUESTION",
+            history: recentHistory,
+          },
+          controller.signal,
+          (event) => {
+            if (event.type === "preview") {
+              setStreamingPreview(event.text);
+            }
+          },
+        );
+        if (controller.signal.aborted) return;
+        active.current = null;
+        setPending(false);
+        setStreamingPreview("");
+        if (reply.conversationId) setConversationId(reply.conversationId);
+        setTurns((prev) => [
+          ...prev,
+          {
+            id: `a-${Date.now()}`,
+            role: "assistant",
+            content: reply.answer,
+            observation: reply.learningObservation || undefined,
+            advice: reply.advice?.length ? reply.advice : undefined,
+            practiceUrl: reply.practiceSuggestion?.practiceUrl,
+          },
+        ]);
+        void loadCourseSidebarData(targetCourseId);
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        active.current = null;
+        setPending(false);
+        setStreamingPreview("");
+        const message =
+          err instanceof Error ? err.message : "学习助手暂时无法回答，请稍后重试";
+        if (message.includes("考试作答期间")) {
+          setOpen(false);
+          setExpanded(false);
+          return;
+        }
+        setError(message);
+      }
+    },
+    [
+      selectedCourseId,
+      conversationId,
+      turns,
+      loadCourseSidebarData,
+      activeQuestion,
+    ],
+  );
+
+  // Listen to global open events (e.g., PracticeCenterTabs "✦ AI 答疑" button) & Alt+A shortcut
+  useEffect(() => {
+    const onOpenEvent = (event: Event) => {
+      const detail = (event as CustomEvent<OpenStudentAiDetail>).detail ?? {};
+      if (detail.courseId && courses.some((c) => c.id === detail.courseId)) {
+        setSelectedCourseId(detail.courseId);
+      }
+      setOpen(true);
+      if (typeof detail.expand === "boolean") setExpanded(detail.expand);
+      setShowHistory(false);
+      if (detail.prompt) {
+        void sendCourseQuestion(detail.prompt, detail.courseId);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.altKey && event.key.toLowerCase() === "a") {
+        event.preventDefault();
+        setOpen((prev) => !prev);
+      } else if (event.key === "Escape" && open) {
+        setOpen(false);
+      }
+    };
+    window.addEventListener(OPEN_STUDENT_AI_EVENT, onOpenEvent);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener(OPEN_STUDENT_AI_EVENT, onOpenEvent);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [courses, open, sendCourseQuestion]);
+
   useEffect(() => {
     if (!open) return;
     const timer = window.setTimeout(() => inputRef.current?.focus(), 140);
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.clearTimeout(timer);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open]);
+    return () => window.clearTimeout(timer);
+  }, [open, expanded]);
 
-  function resetChat() {
+  function startNewChat() {
     active.current?.abort();
     active.current = null;
     setPending(false);
-    setReply(undefined);
-    setLastPrompt("");
+    setStreamingPreview("");
+    setConversationId(undefined);
+    setTurns([]);
+    setTodayReply(null);
     setError("");
-    setText("");
+    setShowHistory(false);
   }
 
   function close() {
@@ -159,306 +495,670 @@ function FloatingStudentAssistant({
     active.current = null;
     setPending(false);
     setOpen(false);
+    setExpanded(false);
+    setShowHistory(false);
   }
 
-  async function ask(
-    action: "find" | "today",
-    query = text,
-    displayLabel?: string,
-  ) {
+  async function askTodayTasks() {
     active.current?.abort();
     const controller = new AbortController();
     active.current = controller;
     setPending(true);
-    setReply(undefined);
     setError("");
-    setLastPrompt(
-      displayLabel ?? (action === "today" ? "查看今天有哪些待办任务" : query),
-    );
+    setTodayReply(null);
     const result = await requestApi<StudyAssistantReply>(
       "/api/student/study-assistant",
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(
-          action === "today" ? { action } : { action, text: query },
-        ),
+        body: JSON.stringify({ action: "today" }),
         signal: controller.signal,
       },
     );
     if (controller.signal.aborted) return;
     active.current = null;
     setPending(false);
-    setText("");
-    if (result.success) setReply(result.data);
+    if (result.success) setTodayReply(result.data);
     else if (result.code === "EXAM_IN_PROGRESS") close();
     else setError(result.error);
   }
 
+  async function loadConversation(id: string) {
+    if (!selectedCourseId) return;
+    setShowHistory(false);
+    setPending(true);
+    setError("");
+    setTodayReply(null);
+    const res = await requestApi<LearningConversationDetail>(
+      `/api/student/courses/${selectedCourseId}/learning-assistant/conversations/${id}`,
+      { cache: "no-store" },
+    );
+    setPending(false);
+    if (res.success) {
+      setConversationId(res.data.id);
+      const restored: ChatTurn[] = [];
+      for (const item of res.data.turns) {
+        restored.push({
+          id: `${item.requestId}-u`,
+          role: "user",
+          content: item.question,
+        });
+        restored.push({
+          id: `${item.requestId}-a`,
+          role: "assistant",
+          content: item.reply.answer,
+          observation: item.reply.learningObservation || undefined,
+          advice: item.reply.advice?.length ? item.reply.advice : undefined,
+          practiceUrl: item.reply.practiceSuggestion?.practiceUrl,
+        });
+      }
+      setTurns(restored);
+    } else {
+      setError(res.error);
+    }
+  }
+
+  async function saveTurnAsReflection(turn: ChatTurn) {
+    if (!selectedCourseId || turn.savedReflection || savingReflectionId) return;
+    setSavingReflectionId(turn.id);
+    const res = await requestApi<SavedReflectionItem>(
+      `/api/student/courses/${selectedCourseId}/self-reflections`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: turn.content.slice(0, 3800),
+        }),
+      },
+    );
+    setSavingReflectionId(null);
+    if (res.success) {
+      setTurns((prev) =>
+        prev.map((item) =>
+          item.id === turn.id ? { ...item, savedReflection: true } : item,
+        ),
+      );
+      showNotice("已保存到「我的学习反思」");
+      void loadCourseSidebarData(selectedCourseId);
+    } else {
+      setError(res.error);
+    }
+  }
+
   const areaLabel = pageLabelFor(pathname);
-  const hasConversation = Boolean(lastPrompt || pending || reply || error);
+  const suggestions = useMemo(() => {
+    if (activeQuestion) {
+      const shortTitle =
+        activeQuestion.title.length > 18
+          ? `${activeQuestion.title.slice(0, 18)}…`
+          : activeQuestion.title;
+      if (activeQuestion.source === "wrong-question" || activeQuestion.isSubmitted) {
+        return [
+          `帮我分析「${shortTitle}」这道题为什么容易做错`,
+          `讲解这道题背后的核心知识点${activeQuestion.conceptName ? `（${activeQuestion.conceptName}）` : ""}`,
+          `用类似思路再给我出一道巩固变形例题`,
+        ];
+      }
+      return [
+        `帮我拆解「${shortTitle}」的题意和解题思路（先不直接给答案）`,
+        `讲解这道题涉及的核心知识点${activeQuestion.conceptName ? `（${activeQuestion.conceptName}）` : ""}`,
+        `用更简单的例子解释题干里的代码或概念`,
+      ];
+    }
+    return sceneSuggestionsFor(pathname, selectedCourse?.name);
+  }, [activeQuestion, pathname, selectedCourse?.name]);
+  const hasConversation = Boolean(
+    turns.length > 0 || pending || streamingPreview || todayReply || error,
+  );
   const posStyle = layout
     ? { left: `${layout.position.x}px`, top: `${layout.position.y}px` }
     : { right: "24px", bottom: "24px" };
 
   return (
     <>
-      {/* 展开态：右侧通高沉浸式柔光侧边面板（无遮挡悬浮球重叠） */}
+      {open && expanded ? (
+        <div
+          aria-hidden="true"
+          className="fixed inset-0 z-40 bg-slate-900/25 backdrop-blur-[2px]"
+          onClick={close}
+        />
+      ) : null}
+
       {open ? (
         <aside
-          aria-label="智学 AI 伴学助手"
-          className="fixed inset-y-3 right-3 z-50 flex w-[400px] max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden border"
-          data-chart-motion="true"
-          data-dialog-panel="assistant"
+          aria-label="智学 AI 学习助手"
+          className={`fixed z-50 flex flex-col overflow-hidden border border-slate-200/90 bg-white transition-all duration-250 ease-out ${
+            expanded
+              ? "inset-y-6 left-1/2 w-[min(1040px,calc(100vw-2.5rem))] -translate-x-1/2 rounded-[22px] shadow-[0_24px_64px_-12px_rgba(15,23,42,0.22)]"
+              : "inset-y-3 right-3 w-[440px] max-w-[calc(100vw-1.5rem)] rounded-[22px] shadow-[0_24px_60px_-16px_rgba(15,23,42,0.22),0_4px_16px_-4px_rgba(2,132,199,0.12)]"
+          }`}
           role="dialog"
         >
-          {/* 极简顶部控制栏 */}
-          <header className="flex shrink-0 items-center justify-between px-4 pt-3.5 pb-1">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400">
-              <Sparkles aria-hidden="true" className="size-3.5 text-sky-500" />
-              智学伴学
-            </span>
+          {/* 顶部标题栏：模式切换 + 历史 + 展开大窗 + 关闭 */}
+          <header className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200/80 bg-gradient-to-b from-white to-slate-50/80 px-4 py-3">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-sky-600 to-indigo-600 text-white shadow-xs">
+                <Sparkles aria-hidden="true" className="size-3.5" />
+              </span>
+              <span className="truncate text-sm font-bold text-slate-900">
+                AI 学习助手
+              </span>
+              <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-700">
+                {expanded ? "大窗工作台" : "侧边抽屉"}
+              </span>
+            </div>
+
             <div className="flex items-center gap-1">
-              {hasConversation ? (
+              {!expanded ? (
                 <button
-                  aria-label="新对话"
-                  className="inline-flex size-8 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
-                  onClick={resetChat}
-                  title="开始新对话"
+                  aria-pressed={showHistory}
+                  className={`inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold transition ${
+                    showHistory
+                      ? "bg-sky-50 text-sky-700"
+                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                  }`}
+                  onClick={() => setShowHistory((prev) => !prev)}
+                  title="查看历史对话与学习反思"
                   type="button"
                 >
-                  <RotateCcw aria-hidden="true" className="size-4" />
+                  <History aria-hidden="true" className="size-3.5" />
+                  历史
                 </button>
               ) : null}
               <button
-                aria-label="收起 AI 伴学助手"
-                className="inline-flex size-8 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
-                onClick={close}
-                title="收起"
+                className="inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+                onClick={() => {
+                  setExpanded((prev) => !prev);
+                  setShowHistory(false);
+                }}
+                title={expanded ? "收起为侧边抽屉" : "展开双栏大窗工作台"}
                 type="button"
               >
-                <X aria-hidden="true" className="size-4.5" />
+                {expanded ? (
+                  <>
+                    <Minimize2 aria-hidden="true" className="size-3.5" />
+                    收起
+                  </>
+                ) : (
+                  <>
+                    <Maximize2 aria-hidden="true" className="size-3.5" />
+                    展开大窗
+                  </>
+                )}
+              </button>
+              <button
+                aria-label="收起 AI 学习助手"
+                className="inline-flex size-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
+                onClick={close}
+                title="关闭 (Esc)"
+                type="button"
+              >
+                <X aria-hidden="true" className="size-4" />
               </button>
             </div>
           </header>
 
-          {/* 主内容区：欢迎态居中星标问候 / 对话态清晰消息流 */}
-          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 pb-3">
-            {!hasConversation ? (
-              <div className="flex flex-1 flex-col justify-between pt-8">
-                <div className="my-auto flex flex-col items-center px-2 text-center">
-                  <FourPointStar className="size-10 drop-shadow-[0_4px_12px_rgba(2,132,199,0.28)]" />
-                  <h2 className="mt-4 text-[21px] font-semibold tracking-[-0.02em] text-slate-900">
-                    {studentName}，你好！想聊点什么？
-                  </h2>
-                  <p className="mt-1.5 text-xs text-slate-500">
-                    查待办、找功能或进入课程分步答疑，一句话就能直达
+          {/* 主体：大窗模式下左右双栏，抽屉模式下按需切换历史/对话 */}
+          <div className="flex min-h-0 flex-1 overflow-hidden">
+            {expanded || showHistory ? (
+              <div
+                className={`flex shrink-0 flex-col overflow-y-auto border-r border-slate-200/80 bg-slate-50/80 p-3 ${
+                  expanded ? "w-[256px]" : "w-full border-r-0"
+                }`}
+              >
+                <button
+                  className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-sky-600 px-3 text-xs font-semibold text-white shadow-xs transition hover:bg-sky-700"
+                  onClick={startNewChat}
+                  type="button"
+                >
+                  <Plus aria-hidden="true" className="size-3.5" />
+                  新建对话
+                </button>
+
+                <div className="mt-4 mb-1.5 px-1 text-[11px] font-bold tracking-wide text-slate-400">
+                  课程历史对话
+                </div>
+                {loadingSidebar ? (
+                  <p className="px-2 py-2 text-xs text-slate-400">
+                    正在同步记录…
                   </p>
+                ) : historyItems.length > 0 ? (
+                  <ul className="space-y-1">
+                    {historyItems.slice(0, 10).map((item) => (
+                      <li key={item.id}>
+                        <button
+                          className={`w-full rounded-lg border px-2.5 py-2 text-left text-xs transition ${
+                            conversationId === item.id
+                              ? "border-sky-200 bg-white font-semibold text-sky-800 shadow-xs"
+                              : "border-transparent text-slate-600 hover:border-slate-200 hover:bg-white hover:text-slate-900"
+                          }`}
+                          onClick={() => void loadConversation(item.id)}
+                          type="button"
+                        >
+                          <div className="truncate">{item.title}</div>
+                          <div className="mt-0.5 flex items-center gap-1 text-[11px] font-normal text-slate-400">
+                            <Clock aria-hidden="true" className="size-3" />
+                            {item.topic.name} · {item.turnCount} 轮
+                          </div>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="px-2 py-2 text-xs text-slate-400">
+                    暂无历史对话，发一条提问即可自动保存。
+                  </p>
+                )}
+
+                <div className="mt-4 mb-1.5 px-1 text-[11px] font-bold tracking-wide text-slate-400">
+                  已保存的学习反思 ({reflections.length})
+                </div>
+                {reflections.length > 0 ? (
+                  <ul className="space-y-1.5">
+                    {reflections.slice(0, 6).map((refItem) => (
+                      <li
+                        key={refItem.id}
+                        className="rounded-lg border border-slate-200/80 bg-white px-2.5 py-2 text-xs text-slate-700"
+                      >
+                        <p className="line-clamp-2 font-medium">
+                          {refItem.summary}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="px-2 py-2 text-xs text-slate-400">
+                    答疑后点击「整理为学习反思」即可保存在这里。
+                  </p>
+                )}
+              </div>
+            ) : null}
+
+            {/* 右侧 / 主对话区 */}
+            {expanded || !showHistory ? (
+              <div className="flex min-w-0 flex-1 flex-col bg-white">
+                {/* 场景感知上下文条 + 课程切换 */}
+                <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-sky-100 bg-sky-50/75 px-4 py-2 text-xs">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-sky-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-sky-700">
+                      <BookOpen aria-hidden="true" className="size-3" />
+                      {areaLabel}
+                    </span>
+                    {courses.length > 0 ? (
+                      <select
+                        aria-label="选择答疑课程"
+                        className="max-w-[190px] truncate rounded-md border border-sky-200/90 bg-white px-2 py-0.5 text-xs font-semibold text-slate-800 focus:border-sky-500 focus:outline-none"
+                        onChange={(event) => {
+                          setSelectedCourseId(event.target.value);
+                          setConversationId(undefined);
+                          setTurns([]);
+                          setTodayReply(null);
+                        }}
+                        value={selectedCourseId}
+                      >
+                        {courses.map((course) => (
+                          <option key={course.id} value={course.id}>
+                            {course.name}
+                            {course.archived ? "（已归档）" : ""}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <span className="truncate text-slate-600">
+                        自由伴学模式
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-0.5 text-[11.5px] font-semibold text-sky-700 transition hover:bg-sky-100/80"
+                    onClick={() => void askTodayTasks()}
+                    type="button"
+                  >
+                    <CalendarClock aria-hidden="true" className="size-3" />
+                    今日待办
+                  </button>
                 </div>
 
-                {/* 浮白胶囊建议条（叠放在输入框上方） */}
-                <div className="mt-6 flex flex-col items-start gap-2">
-                  {SUGGESTION_PILLS.map((pill) => (
+                {/* 题目级实时感知条（在练习/错题页自动亮起） */}
+                {questionCtx ? (
+                  <div className="flex shrink-0 items-center justify-between gap-2 border-b border-indigo-100 bg-indigo-50/70 px-4 py-2 text-xs">
+                    <div className="flex min-w-0 items-center gap-1.5 text-indigo-950">
+                      <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[11px] font-bold text-indigo-700 shadow-[0_1px_2px_rgba(15,23,42,0.05)]">
+                        {contextLinked ? "🎯 已识别当前题目" : "已解除题目关联"}
+                      </span>
+                      <span
+                        className={`truncate font-medium ${
+                          contextLinked
+                            ? "text-indigo-900"
+                            : "text-slate-400 line-through"
+                        }`}
+                        title={questionCtx.title}
+                      >
+                        {questionCtx.title}
+                      </span>
+                    </div>
                     <button
-                      className="rounded-full border border-white/90 bg-white/95 px-4 py-2 text-left text-[13px] font-medium text-slate-800 shadow-[0_2px_10px_-4px_rgba(15,23,42,0.12)] transition hover:-translate-y-0.5 hover:border-sky-200 hover:bg-white hover:text-sky-800 hover:shadow-[0_6px_16px_-6px_rgba(2,132,199,0.22)]"
-                      key={pill.label}
-                      onClick={() =>
-                        void ask(pill.action, pill.query, pill.label)
-                      }
+                      className="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100/80"
+                      onClick={() => setContextLinked((prev) => !prev)}
                       type="button"
                     >
-                      {pill.label}
+                      {contextLinked ? "解除关联" : "重新关联"}
                     </button>
-                  ))}
+                  </div>
+                ) : null}
+
+                {/* 消息流 */}
+                <div
+                  ref={scrollRef}
+                  className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4 [scrollbar-color:#cbd5e1_transparent] [scrollbar-width:thin]"
+                >
+                  {!hasConversation ? (
+                    <div className="flex h-full flex-col justify-between pt-3">
+                      <div className="my-auto flex flex-col items-center px-2 text-center">
+                        <FourPointStar className="size-9 drop-shadow-[0_4px_12px_rgba(2,132,199,0.26)]" />
+                        <h2 className="mt-3 text-[18px] font-bold tracking-[-0.02em] text-slate-900">
+                          {studentName}，你好！有什么学习问题？
+                        </h2>
+                        <p className="mt-1 text-xs text-slate-500">
+                          已自动识别当前学习场景，支持深度课程答疑、今日待办与学习反思整理
+                        </p>
+
+                        <div className="mt-5 w-full space-y-2 text-left">
+                          <div className="text-[11px] font-semibold text-slate-400">
+                            {activeQuestion
+                              ? "你可能想问（已关联当前页面题目）"
+                              : `你可能想问（已按「${areaLabel}」推荐）`}
+                          </div>
+                          {suggestions.map((item) => (
+                            <button
+                              key={item}
+                              className="flex w-full items-center justify-between gap-2 rounded-xl border border-slate-200/90 bg-slate-50/75 px-3.5 py-2.5 text-left text-[12.5px] font-medium text-slate-700 transition hover:border-sky-300 hover:bg-sky-50/60 hover:text-sky-800"
+                              onClick={() => void sendCourseQuestion(item)}
+                              type="button"
+                            >
+                              <span className="min-w-0 flex-1">{item}</span>
+                              <ArrowRight
+                                aria-hidden="true"
+                                className="size-3.5 shrink-0 text-slate-400"
+                              />
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      {turns.map((turn) => (
+                        <div
+                          key={turn.id}
+                          className={`flex ${
+                            turn.role === "user"
+                              ? "justify-end"
+                              : "justify-start"
+                          }`}
+                        >
+                          {turn.role === "user" ? (
+                            <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-sky-600 px-3.5 py-2.5 text-[13px] font-medium whitespace-pre-wrap text-white shadow-xs">
+                              {turn.content}
+                            </div>
+                          ) : (
+                            <div className="w-full rounded-2xl rounded-bl-sm border border-slate-200/90 bg-slate-50/80 p-3.5 text-[13px] leading-6 text-slate-800">
+                              <div className="whitespace-pre-wrap">
+                                {turn.content}
+                              </div>
+                              {turn.observation ? (
+                                <p className="mt-2 rounded-lg bg-sky-50/90 px-2.5 py-1.5 text-xs text-sky-900">
+                                  {turn.observation}
+                                </p>
+                              ) : null}
+                              {turn.advice && turn.advice.length > 0 ? (
+                                <ul className="mt-2 list-disc space-y-1 pl-4 text-xs text-slate-600">
+                                  {turn.advice.map((tip) => (
+                                    <li key={tip}>{tip}</li>
+                                  ))}
+                                </ul>
+                              ) : null}
+                              <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-dashed border-slate-200 pt-2.5">
+                                {selectedCourseId ? (
+                                  <button
+                                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11.5px] font-semibold transition ${
+                                      turn.savedReflection
+                                        ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                        : "border-slate-200 bg-white text-slate-600 hover:border-sky-300 hover:text-sky-700"
+                                    }`}
+                                    disabled={
+                                      turn.savedReflection ||
+                                      savingReflectionId === turn.id
+                                    }
+                                    onClick={() =>
+                                      void saveTurnAsReflection(turn)
+                                    }
+                                    type="button"
+                                  >
+                                    {turn.savedReflection ? (
+                                      <>
+                                        <Check
+                                          aria-hidden="true"
+                                          className="size-3"
+                                        />
+                                        已存为学习反思
+                                      </>
+                                    ) : savingReflectionId === turn.id ? (
+                                      "正在保存…"
+                                    ) : (
+                                      "✨ 整理为学习反思"
+                                    )}
+                                  </button>
+                                ) : null}
+                                <StudentPageLink
+                                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11.5px] font-semibold text-slate-600 transition hover:border-sky-300 hover:text-sky-700"
+                                  href={
+                                    turn.practiceUrl ??
+                                    `/student/recommendations?view=generate${selectedCourseId ? `&courseId=${selectedCourseId}` : ""}`
+                                  }
+                                  onClick={close}
+                                >
+                                  ⚡ 生成同类练习
+                                </StudentPageLink>
+                                <button
+                                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11.5px] font-semibold text-slate-600 transition hover:border-sky-300 hover:text-sky-700"
+                                  onClick={() =>
+                                    void sendCourseQuestion(
+                                      "请换一个更通俗简单的例子帮我再讲一遍刚才的内容",
+                                    )
+                                  }
+                                  type="button"
+                                >
+                                  换个例子解释
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+
+                      {streamingPreview ? (
+                        <div className="w-full rounded-2xl rounded-bl-sm border border-sky-200/80 bg-sky-50/40 p-3.5 text-[13px] leading-6 whitespace-pre-wrap text-slate-800">
+                          {streamingPreview}
+                        </div>
+                      ) : null}
+
+                      {pending && !streamingPreview ? (
+                        <div
+                          className="flex items-center gap-2 rounded-2xl border border-slate-200/80 bg-slate-50 px-4 py-3 text-xs font-medium text-sky-700"
+                          role="status"
+                        >
+                          <Sparkles
+                            aria-hidden="true"
+                            className="size-3.5 animate-pulse"
+                          />
+                          正在结合课程知识为你整理回答…
+                        </div>
+                      ) : null}
+
+                      {todayReply?.kind === "today" ? (
+                        <div className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50/85 p-4">
+                          <p className="flex items-center gap-1.5 text-[13px] font-bold text-slate-900">
+                            <CalendarClock
+                              aria-hidden="true"
+                              className="size-4 text-sky-600"
+                            />
+                            {todayReply.total
+                              ? `今天有 ${todayReply.total} 项任务截止`
+                              : "今天没有待处理的截止事项"}
+                          </p>
+                          {todayReply.items.length > 0 ? (
+                            <ul className="divide-y divide-slate-200/70">
+                              {todayReply.items.map((item) => (
+                                <li
+                                  className="flex items-center justify-between gap-2 py-2"
+                                  key={item.id}
+                                >
+                                  <div className="min-w-0 flex-1">
+                                    <p className="truncate text-xs font-semibold text-slate-800">
+                                      {item.title}
+                                    </p>
+                                    <p className="mt-0.5 truncate text-[11px] text-slate-500">
+                                      {[
+                                        item.courseName,
+                                        studentTaskDate(new Date(item.dueAt)),
+                                      ]
+                                        .filter(Boolean)
+                                        .join(" · ")}
+                                    </p>
+                                  </div>
+                                  <StudentPageLink
+                                    className="shrink-0 rounded-lg border border-sky-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-sky-700 hover:bg-sky-50"
+                                    href={item.href}
+                                    onClick={close}
+                                  >
+                                    {item.action}
+                                  </StudentPageLink>
+                                </li>
+                              ))}
+                            </ul>
+                          ) : null}
+                          <StudentPageLink
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-sky-700 hover:underline"
+                            href="/student/tasks"
+                            onClick={close}
+                          >
+                            查看全部学习任务
+                            <ArrowRight aria-hidden="true" className="size-3" />
+                          </StudentPageLink>
+                        </div>
+                      ) : null}
+
+                      {todayReply?.kind === "navigation" ? (
+                        <div className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50/85 p-4">
+                          <p className="text-[13px] leading-6 text-slate-700">
+                            {todayReply.message}
+                          </p>
+                          <div className="flex flex-wrap gap-2">
+                            {todayReply.links.map((link) => (
+                              <StudentPageLink
+                                className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-white px-2.5 py-1 text-xs font-semibold text-sky-700 hover:bg-sky-50"
+                                href={link.href}
+                                key={link.href}
+                                onClick={close}
+                              >
+                                {link.label}
+                                <ArrowRight
+                                  aria-hidden="true"
+                                  className="size-3"
+                                />
+                              </StudentPageLink>
+                            ))}
+                          </div>
+                        </div>
+                      ) : null}
+
+                      {error ? (
+                        <div
+                          className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700"
+                          role="alert"
+                        >
+                          {error}
+                        </div>
+                      ) : null}
+                    </>
+                  )}
+                </div>
+
+                {toastMsg ? (
+                  <div className="mx-4 mb-2 rounded-lg bg-slate-900 px-3 py-1.5 text-center text-xs font-medium text-white">
+                    {toastMsg}
+                  </div>
+                ) : null}
+
+                {/* 底部输入框 */}
+                <div className="shrink-0 border-t border-slate-200/80 bg-white px-3.5 py-3">
+                  <div className="mb-1.5 flex items-center justify-between px-1 text-[11px] text-slate-400">
+                    <span>对话自动保存 · 快捷键 Alt + A 随时唤起</span>
+                    {hasConversation ? (
+                      <button
+                        className="font-semibold text-sky-700 hover:underline"
+                        onClick={startNewChat}
+                        type="button"
+                      >
+                        ＋ 新对话
+                      </button>
+                    ) : null}
+                  </div>
+                  <form
+                    className="flex items-end gap-2 rounded-2xl border border-slate-300/90 bg-slate-50/70 px-3 py-2 transition focus-within:border-sky-500 focus-within:bg-white"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      if (text.trim()) void sendCourseQuestion(text);
+                    }}
+                  >
+                    <textarea
+                      aria-label="输入你的学习问题或粘贴代码"
+                      className="max-h-24 min-h-[24px] flex-1 resize-none bg-transparent text-[13px] leading-6 text-slate-900 placeholder:text-slate-400 focus:outline-none"
+                      maxLength={2000}
+                      onChange={(event) => setText(event.target.value)}
+                      onKeyDown={(event) => {
+                        if(event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)return;
+if (event.key === "Tab") {
+                          completePlaceholderExampleOnTab(event, setText);
+                          return;
+                        }
+                        if (event.key === "Enter" && !event.shiftKey) {
+                          event.preventDefault();
+                          if (text.trim() && !pending) {
+                            void sendCourseQuestion(text);
+                          }
+                        }
+                      }}
+                      placeholder="例如：请举例讲解本章重点（Tab 补全）"
+title="输入学习问题或粘贴代码，回车发送，Shift + 回车换行"
+                      ref={inputRef}
+                      rows={1}
+                      value={text}
+                    />
+                    <button
+                      aria-label="发送"
+                      className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-sky-600 text-white shadow-xs transition hover:bg-sky-700 disabled:bg-slate-200 disabled:text-slate-400"
+                      disabled={!text.trim() || pending}
+                      type="submit"
+                    >
+                      <ArrowUp aria-hidden="true" className="size-4" />
+                    </button>
+                  </form>
                 </div>
               </div>
-            ) : (
-              <div aria-busy={pending} className="space-y-3 pt-3">
-                {lastPrompt ? (
-                  <div className="flex justify-end">
-                    <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-sky-600 px-3.5 py-2.5 text-[13px] font-medium text-white shadow-xs">
-                      {lastPrompt}
-                    </div>
-                  </div>
-                ) : null}
-
-                {pending ? (
-                  <div
-                    className="flex items-center gap-2 rounded-2xl border border-white/80 bg-white/90 px-4 py-3 text-xs font-medium text-sky-700 shadow-xs"
-                    role="status"
-                  >
-                    <Sparkles
-                      aria-hidden="true"
-                      className="size-3.5 animate-pulse"
-                    />
-                    正在为你整理结果…
-                  </div>
-                ) : null}
-
-                {error ? (
-                  <div
-                    className="rounded-2xl border border-rose-200 bg-rose-50/95 px-4 py-3 text-xs text-rose-700"
-                    role="alert"
-                  >
-                    {error}
-                  </div>
-                ) : null}
-
-                {reply?.kind === "navigation" ? (
-                  <div
-                    className="space-y-2.5 rounded-2xl border border-white/90 bg-white/95 p-4 shadow-[0_4px_16px_-8px_rgba(15,23,42,0.12)]"
-                    style={{
-                      animation:
-                        "slStateSwap 200ms cubic-bezier(0.22, 1, 0.36, 1) both",
-                    }}
-                  >
-                    <p
-                      className="text-[13px] leading-6 text-slate-700"
-                      role="status"
-                    >
-                      {reply.message}
-                    </p>
-                    <div className="flex flex-wrap gap-2 pt-1">
-                      {reply.links.map((link) => (
-                        <StudentPageLink
-                          className="inline-flex items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-800 transition hover:bg-sky-100"
-                          href={link.href}
-                          key={link.href}
-                          onClick={close}
-                        >
-                          {link.label}
-                          <ArrowRight aria-hidden="true" className="size-3" />
-                        </StudentPageLink>
-                      ))}
-                    </div>
-                  </div>
-                ) : null}
-
-                {reply?.kind === "today" ? (
-                  <div
-                    className="space-y-2.5 rounded-2xl border border-white/90 bg-white/95 p-4 shadow-[0_4px_16px_-8px_rgba(15,23,42,0.12)]"
-                    style={{
-                      animation:
-                        "slStateSwap 200ms cubic-bezier(0.22, 1, 0.36, 1) both",
-                    }}
-                  >
-                    <p
-                      className="flex items-center gap-1.5 text-[13px] font-bold text-slate-900"
-                      role="status"
-                    >
-                      <CalendarClock
-                        aria-hidden="true"
-                        className="size-4 text-sky-600"
-                      />
-                      {reply.total
-                        ? `今天有 ${reply.total} 项任务截止`
-                        : "今天没有待处理的截止事项"}
-                    </p>
-                    {reply.items.length > 0 ? (
-                      <ul className="divide-y divide-slate-100">
-                        {reply.items.map((item) => (
-                          <li
-                            className="flex items-center justify-between gap-2 py-2.5"
-                            key={item.id}
-                          >
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate text-xs font-semibold text-slate-800">
-                                {item.title}
-                              </p>
-                              <p className="mt-0.5 truncate text-[11px] text-slate-500">
-                                {[
-                                  item.courseName,
-                                  studentTaskDate(new Date(item.dueAt)),
-                                ]
-                                  .filter(Boolean)
-                                  .join(" · ")}
-                              </p>
-                            </div>
-                            <StudentPageLink
-                              className="shrink-0 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700 hover:bg-sky-100"
-                              href={item.href}
-                              onClick={close}
-                            >
-                              {item.action}
-                            </StudentPageLink>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : null}
-                    <StudentPageLink
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-sky-700 hover:underline"
-                      href="/student/tasks"
-                      onClick={close}
-                    >
-                      查看全部学习任务
-                      <ArrowRight aria-hidden="true" className="size-3" />
-                    </StudentPageLink>
-                  </div>
-                ) : null}
-              </div>
-            )}
-          </div>
-
-          {/* 底部悬浮白色输入卡片（还原参考图结构） */}
-          <div className="shrink-0 px-3.5 pb-3.5">
-            <form
-              className="rounded-[20px] border border-white/95 bg-white/95 p-3 shadow-[0_8px_28px_-10px_rgba(15,23,42,0.16)]"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (text.trim()) void ask("find", text.trim(), text.trim());
-              }}
-            >
-              <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-slate-100 pb-2 text-xs text-slate-600">
-                <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
-                  <Globe
-                    aria-hidden="true"
-                    className="size-3.5 shrink-0 text-slate-500"
-                  />
-                  <span className="truncate">当前位于“{areaLabel}”</span>
-                </span>
-                <StudentPageLink
-                  className="inline-flex shrink-0 items-center gap-0.5 font-semibold text-sky-700 hover:text-sky-800 hover:underline"
-                  href="/student/recommendations?view=assistant"
-                  onClick={close}
-                >
-                  课程答疑
-                  <ArrowRight aria-hidden="true" className="size-3" />
-                </StudentPageLink>
-              </div>
-              <div className="flex items-center gap-2">
-                <input
-                  aria-label="输入功能名称或学习疑问"
-                  className="h-9 min-w-0 flex-1 bg-transparent px-1 text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none"
-                  maxLength={120}
-                  onChange={(event) => setText(event.target.value)}
-                  onKeyDown={(event) =>
-                    completePlaceholderExampleOnTab(event, setText)
-                  }
-                  placeholder="输入想找的功能、待办或课程问题..."
-                  ref={inputRef}
-                  value={text}
-                />
-                <button
-                  aria-label="发送"
-                  className="inline-flex size-8.5 shrink-0 items-center justify-center rounded-full bg-sky-600 text-white shadow-xs transition hover:bg-sky-700 disabled:bg-slate-200 disabled:text-slate-400"
-                  disabled={!text.trim() || pending}
-                  type="submit"
-                >
-                  <ArrowUp aria-hidden="true" className="size-4" />
-                </button>
-              </div>
-            </form>
+            ) : null}
           </div>
         </aside>
       ) : null}
 
-      {/* 收起态：可拖拽右下角悬浮球（展开后自动隐藏避免遮挡弹窗） */}
+      {/* 收起态：可拖拽右下角悬浮球 */}
       {!open ? (
         <div className="fixed z-50" style={posStyle}>
           <button
             aria-expanded={open}
             aria-haspopup="dialog"
-            aria-label="打开 AI 伴学小助手"
+            aria-label="打开 AI 学习助手"
             className={`group relative flex size-14 shrink-0 flex-col items-center justify-center rounded-full border-2 border-white/90 text-white shadow-[0_12px_28px_-8px_rgba(2,132,199,0.6),0_0_0_4px_rgba(14,165,233,0.16)] transition hover:-translate-y-0.5 hover:scale-105 hover:shadow-[0_16px_32px_-8px_rgba(2,132,199,0.7),0_0_0_6px_rgba(14,165,233,0.22)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 ${
               dragging ? "scale-105 cursor-grabbing" : "cursor-grab"
             }`}
@@ -474,17 +1174,17 @@ function FloatingStudentAssistant({
             onPointerUp={drag.onPointerUp}
             style={{
               background:
-                "radial-gradient(circle at 30% 25%, #38bdf8 0%, #0284c7 55%, #0369a1 100%)",
+                "radial-gradient(circle at 30% 25%, #38bdf8 0%, #0284c7 55%, #4f46e5 100%)",
               touchAction: "none",
             }}
-            title="AI 伴学小助手（可拖动位置）"
+            title="AI 学习助手（可拖动位置 · Alt+A）"
             type="button"
           >
             <span
               aria-hidden="true"
               className="pointer-events-none absolute right-[66px] rounded-full bg-slate-900 px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-white opacity-0 shadow-md transition-opacity duration-150 group-hover:opacity-100"
             >
-              AI 伴学助手
+              AI 学习助手 · {areaLabel}
             </span>
             <span
               aria-hidden="true"
