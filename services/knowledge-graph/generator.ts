@@ -16,7 +16,7 @@ export function deterministicGraph(
       key: courseKey,
       conceptKey: courseKey,
       type: "COURSE",
-      code: syllabus.courseInfo.courseCode!,
+      code: syllabus.courseInfo.courseCode?.trim() || "COURSE",
       name: syllabus.courseInfo.courseName!,
       description: syllabus.courseInfo.description,
       importance: null,
@@ -100,11 +100,17 @@ export function deterministicGraph(
       });
     });
   }
+  // An imported syllabus may collapse two concepts into one point. Keep the
+  // original evidence intact and omit only unusable edges from the new draft.
+  const seenPrerequisites = new Set<string>();
   for (const relation of syllabus.prerequisites) {
     const from = `syllabus:kp:${safe(relation.fromKnowledgePointCode)}`;
     const to = `syllabus:kp:${safe(relation.toKnowledgePointCode)}`;
+    const key = `prerequisite:${from}:${to}`;
+    if (from === to || seenPrerequisites.has(key)) continue;
+    seenPrerequisites.add(key);
     edges.push({
-      key: `prerequisite:${from}:${to}`,
+      key,
       type: "PREREQUISITE",
       from,
       to,
@@ -113,6 +119,13 @@ export function deterministicGraph(
       sourceRefs: relation.sourceRefs,
       confidence: null,
     });
+  }
+  // Root identity uses courseId. Keep a graph-only code distinct from chapter and point codes.
+  const childCodes = new Set(
+    nodes.slice(1).map((node) => node.code.toUpperCase()),
+  );
+  for (let i = 1; childCodes.has(nodes[0].code.toUpperCase()); i++) {
+    nodes[0].code = "COURSE-" + i;
   }
   const result = { nodes, edges };
   validateKnowledgeGraph(result);

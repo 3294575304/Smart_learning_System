@@ -1,5 +1,5 @@
-import { RouteLoading } from "@/components/feedback/route-loading";
+import { TeacherPageSkeleton } from "@/components/feedback/teacher-page-skeleton";
 
 export default function Loading() {
-  return <RouteLoading />;
+  return <TeacherPageSkeleton label="正在载入成绩统计…" variant="analytics" />;
 }

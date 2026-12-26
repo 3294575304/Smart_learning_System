@@ -259,63 +259,126 @@ export async function TeacherResultsContent({
           />
         ) : null}
 
-        <dl className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-5">
-          <div className="bg-card rounded-xl border border-slate-200 p-4">
-            <dt className="text-muted-foreground text-xs">班级平均分</dt>
-            <dd className="mt-1.5 text-2xl font-semibold text-sky-800 tabular-nums">
-              {scoreText(
-                results.summary.averageScore,
-                results.assignment.totalPoints,
-              )}
-            </dd>
-            <p className="text-muted-foreground mt-1.5 text-xs tabular-nums">
-              已完成批改 {results.summary.finalizedCount} 人
-            </p>
-          </div>
-          <div className="bg-card rounded-xl border border-slate-200 p-4">
-            <dt className="text-muted-foreground text-xs">最高分</dt>
-            <dd className="mt-1.5 text-2xl font-semibold text-slate-900 tabular-nums">
-              {scoreText(
-                results.summary.highestScore,
-                results.assignment.totalPoints,
-              )}
-            </dd>
-          </div>
-          <div className="bg-card rounded-xl border border-slate-200 p-4">
-            <dt className="text-muted-foreground text-xs">最低分</dt>
-            <dd className="mt-1.5 text-2xl font-semibold text-slate-900 tabular-nums">
-              {scoreText(
-                results.summary.lowestScore,
-                results.assignment.totalPoints,
-              )}
-            </dd>
-          </div>
-          <div className="bg-card rounded-xl border border-slate-200 p-4">
-            <dt className="text-muted-foreground text-xs">提交人数</dt>
-            <dd className="mt-1.5 text-2xl font-semibold text-emerald-700 tabular-nums">
-              {results.summary.submittedCount}
-            </dd>
-            <p className="text-muted-foreground mt-1.5 text-xs tabular-nums">
-              班级共 {results.summary.studentCount} 人
-            </p>
-          </div>
-          <div className="bg-card rounded-xl border border-slate-200 p-4">
-            <dt className="text-muted-foreground text-xs">未提交人数</dt>
-            <dd className="mt-1.5 text-2xl font-semibold text-slate-900 tabular-nums">
-              {results.summary.unsubmittedCount}
-            </dd>
-            <p className="text-muted-foreground mt-1.5 text-xs">
-              作答中仍按未提交计
-            </p>
-          </div>
-        </dl>
+        {(() => {
+          const totalDist = results.distribution.reduce(
+            (sum, b) => sum + b.count,
+            0,
+          );
+          const failCount = results.distribution
+            .filter((b) => /0[-–]59|不及格|below/iu.test(`${b.key} ${b.label}`))
+            .reduce((sum, b) => sum + b.count, 0);
+          const passCount = Math.max(0, totalDist - failCount);
+          const excellentCount = results.distribution
+            .filter((b) => /90/u.test(`${b.key} ${b.label}`))
+            .reduce((sum, b) => sum + b.count, 0);
+          const passRate =
+            totalDist > 0 ? `${((passCount / totalDist) * 100).toFixed(1)}%` : "—";
+          const excellentRate =
+            totalDist > 0
+              ? `${((excellentCount / totalDist) * 100).toFixed(1)}%`
+              : "—";
+          const highNorm = hundredPointScore(
+            results.summary.highestScore,
+            results.assignment.totalPoints,
+          );
+          const lowNorm = hundredPointScore(
+            results.summary.lowestScore,
+            results.assignment.totalPoints,
+          );
+          const spread =
+            highNorm !== null && lowNorm !== null
+              ? (highNorm - lowNorm).toFixed(1)
+              : null;
+          const submitRate =
+            results.summary.studentCount > 0
+              ? `${((results.summary.submittedCount / results.summary.studentCount) * 100).toFixed(0)}%`
+              : "0%";
 
-        <div className="grid gap-5 lg:grid-cols-2">
+          return (
+            <dl className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-5">
+              <div className="bg-card rounded-xl border border-slate-200 p-4">
+                <dt className="text-muted-foreground text-xs">班级平均分</dt>
+                <dd className="mt-1.5 text-2xl font-semibold text-sky-800 tabular-nums">
+                  {scoreText(
+                    results.summary.averageScore,
+                    results.assignment.totalPoints,
+                  )}
+                </dd>
+                <p className="text-muted-foreground mt-1.5 text-xs tabular-nums">
+                  已完成批改 {results.summary.finalizedCount} 人
+                </p>
+              </div>
+              <div className="bg-card rounded-xl border border-slate-200 p-4">
+                <dt className="text-muted-foreground text-xs">
+                  及格率（≥60 分）
+                </dt>
+                <dd className="mt-1.5 text-2xl font-semibold text-emerald-700 tabular-nums">
+                  {passRate}
+                </dd>
+                <p className="text-muted-foreground mt-1.5 text-xs tabular-nums">
+                  {totalDist > 0
+                    ? `${passCount} / ${totalDist} 人及格 · ${failCount} 人待提升`
+                    : "待完成批改后统计"}
+                </p>
+              </div>
+              <div className="bg-card rounded-xl border border-slate-200 p-4">
+                <dt className="text-muted-foreground text-xs">
+                  优秀率（≥90 分）
+                </dt>
+                <dd className="mt-1.5 text-2xl font-semibold text-sky-700 tabular-nums">
+                  {excellentRate}
+                </dd>
+                <p className="text-muted-foreground mt-1.5 text-xs tabular-nums">
+                  {totalDist > 0
+                    ? `${excellentCount} / ${totalDist} 人达到优秀`
+                    : "待完成批改后统计"}
+                </p>
+              </div>
+              <div className="bg-card rounded-xl border border-slate-200 p-4">
+                <dt className="text-muted-foreground text-xs">
+                  最高分 / 最低分
+                </dt>
+                <dd className="mt-1.5 text-2xl font-semibold text-slate-900 tabular-nums">
+                  {highNorm === null ? "—" : highNorm.toFixed(0)}
+                  <span className="mx-1 text-base font-normal text-slate-400">
+                    /
+                  </span>
+                  {lowNorm === null ? "—" : lowNorm.toFixed(0)}
+                </dd>
+                <p className="text-muted-foreground mt-1.5 text-xs tabular-nums">
+                  {spread !== null ? `首尾极差 ${spread} 分` : "暂无有效成绩"}
+                </p>
+              </div>
+              <div className="bg-card rounded-xl border border-slate-200 p-4">
+                <dt className="text-muted-foreground text-xs">
+                  提交与批改进度
+                </dt>
+                <dd className="mt-1.5 text-2xl font-semibold text-emerald-700 tabular-nums">
+                  {results.summary.submittedCount}
+                  <span className="ml-1 text-sm font-normal text-slate-400">
+                    / {results.summary.studentCount}
+                  </span>
+                </dd>
+                <p className="text-muted-foreground mt-1.5 text-xs tabular-nums">
+                  提交率 {submitRate} · 未提交{" "}
+                  {results.summary.unsubmittedCount} 人
+                </p>
+              </div>
+            </dl>
+          );
+        })()}
+
+        <div className="grid items-stretch gap-5 lg:grid-cols-2">
           <ScoreDistribution buckets={results.distribution} />
-          <section className="bg-card rounded-xl border border-slate-200 p-5">
-            <h2 className="font-semibold text-slate-900">高频错题</h2>
+          <section className="bg-card flex flex-col gap-3.5 rounded-xl border border-slate-200 p-5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="font-semibold text-slate-900">高频错题 TOP 5</h2>
+              <span className="text-muted-foreground text-xs">
+                按错误人数降序
+              </span>
+            </div>
             {results.frequentWrongQuestions.length === 0 ? (
-              <div className="mt-4">
+              <div className="mt-1">
                 <EmptyState
                   compact
                   description="完成批改且出现错误作答后，将按错误人数自动汇总高频错题。"
@@ -324,31 +387,66 @@ export async function TeacherResultsContent({
                 />
               </div>
             ) : (
-              <ol className="mt-4 space-y-3">
-                {results.frequentWrongQuestions.map((question) => (
-                  <li
-                    className="rounded-lg border p-3"
-                    key={question.assignmentQuestionId}
+              <>
+                <ol className="space-y-2.5">
+                  {results.frequentWrongQuestions.map((question, index) => {
+                    const errorRate =
+                      question.accuracy === null
+                        ? null
+                        : Math.max(0, Math.min(100, 100 - question.accuracy));
+                    const isTopThree = index < 3;
+                    return (
+                      <li
+                        className="flex items-center gap-3 rounded-lg border border-slate-200/85 bg-white px-3 py-2.5 transition-colors hover:border-slate-300"
+                        key={question.assignmentQuestionId}
+                      >
+                        <span
+                          className={`grid size-6 shrink-0 place-items-center rounded-md text-xs font-bold tabular-nums ${
+                            isTopThree
+                              ? "border border-rose-200 bg-rose-50 text-rose-700"
+                              : "bg-slate-100 text-slate-600"
+                          }`}
+                        >
+                          {String(index + 1).padStart(2, "0")}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p
+                            className="truncate text-sm font-medium text-slate-900"
+                            title={`${question.sortOrder}. ${question.title}`}
+                          >
+                            {question.sortOrder}. {question.title}
+                          </p>
+                          <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-100">
+                            <div
+                              className="h-full rounded-full bg-rose-500"
+                              style={{ width: `${errorRate ?? 0}%` }}
+                            />
+                          </div>
+                        </div>
+                        <div className="shrink-0 text-right tabular-nums">
+                          <p className="text-xs font-semibold text-rose-700">
+                            错 {question.wrongCount} 人
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            错误率 {accuracyText(errorRate)}
+                          </p>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
+                <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-xs text-slate-500">
+                  <span>
+                    共汇总 {results.frequentWrongQuestions.length} 道高频错题，建议结合典型错解讲评
+                  </span>
+                  <Link
+                    className="font-semibold text-sky-700 hover:underline"
+                    href={examWorkspaceHref(`${base}/submissions`, listContext)}
                   >
-                    <div className="flex items-start justify-between gap-3">
-                      <p className="text-sm font-medium">
-                        {question.sortOrder}. {question.title}
-                      </p>
-                      <span className="shrink-0 text-sm font-semibold text-red-700">
-                        错 {question.wrongCount} 人
-                      </span>
-                    </div>
-                    <p className="text-muted-foreground mt-1 text-xs">
-                      错误率{" "}
-                      {accuracyText(
-                        question.accuracy === null
-                          ? null
-                          : 100 - question.accuracy,
-                      )}
-                    </p>
-                  </li>
-                ))}
-              </ol>
+                    {examSessionId ? "去答卷与批改讲评 →" : "去提交与批改讲评 →"}
+                  </Link>
+                </div>
+              </>
             )}
           </section>
         </div>

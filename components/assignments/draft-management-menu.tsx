@@ -1,7 +1,7 @@
 "use client";
 
 import { FieldRequirement } from "@/components/ui/field-requirement";
-import { Ellipsis, RotateCcw } from "lucide-react";
+import { RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { assignmentDraftAction } from "@/services/assignments/draft-action";
 import { EditorDialog } from "./editor-dialog";
@@ -52,7 +52,8 @@ export function DraftManagementMenu({
   const descriptions: Record<MenuAction, string> = {
     DELETE_DRAFT: "确认后，这份草稿将从作业管理移除。",
     CANCEL_SCHEDULE: "原预约与通知将失效，作业退回草稿可修改后重新发布。",
-    REVOKE: "原作业将转为已撤销，学生收到通知且无法继续提交；历史记录保留供追溯。",
+    REVOKE:
+      "原作业将转为已撤销，学生收到通知且无法继续提交；历史记录保留供追溯。",
     REPUBLISH:
       "原作业将撤销并生成一份可编辑草稿。修改并重新发布后，已提交学生须重新完成，新作业完成进度清零。",
     COPY_REVOKED: "将在本班生成一份新草稿，核对题目与时间后即可重新发布。",
@@ -137,7 +138,7 @@ export function DraftManagementMenu({
     <>
       <details
         ref={menu}
-        className="relative"
+        className="group/more relative"
         onBlur={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget))
             event.currentTarget.open = false;
@@ -153,9 +154,17 @@ export function DraftManagementMenu({
           ref={trigger}
           aria-label={`更多操作：${title}`}
           title="更多操作"
-          className="inline-flex size-8 cursor-pointer list-none items-center justify-center rounded-lg border border-transparent bg-transparent text-slate-500 transition-colors hover:border-slate-200 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-slate-900 [&::-webkit-details-marker]:hidden"
+          className="inline-flex h-[42px] w-11 cursor-pointer list-none items-center justify-center rounded-lg border-0! bg-transparent! p-0 shadow-none! focus-visible:outline-2 focus-visible:-outline-offset-4! focus-visible:outline-sky-700 [&::-webkit-details-marker]:hidden"
         >
-          <Ellipsis aria-hidden="true" className="size-4" />
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 22 6"
+            className="h-[6px] w-[22px] fill-current text-[#006fb5]! transition-colors group-open/more:text-[#003c82]! group-hover/more:text-[#003c82]!"
+          >
+            <circle cx="3" cy="3" r="2.25" />
+            <circle cx="11" cy="3" r="2.25" />
+            <circle cx="19" cy="3" r="2.25" />
+          </svg>
         </summary>
         <div className="sl-pop-menu absolute end-0 top-full z-30 mt-1 w-36 rounded-xl border border-slate-200 bg-white p-1 shadow-lg">
           {action === "REVOKE" ? (

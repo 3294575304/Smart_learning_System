@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/dashboard/page-header";
 import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
 import { Role } from "@prisma/client";
 import { notFound, redirect } from "next/navigation";
@@ -34,13 +35,16 @@ export default async function EditAssignmentPage({ params }: Props) {
     );
     const isBatch = draftMembers.length > 1;
     return (
-      <section className="space-y-6">
-        <div>
-          <TeacherBackLink href="/teacher/assignments">
-            返回作业管理
-          </TeacherBackLink>
-          <h1 className="mt-2 text-2xl font-semibold">编辑作业草稿</h1>
-        </div>
+      <section className="w-full min-w-0 space-y-5">
+        <PageHeader
+          actions={
+            <TeacherBackLink href="/teacher/assignments">
+              返回作业管理
+            </TeacherBackLink>
+          }
+          description="支持按步骤核对作业安排、更换或补充题目，可随时保存草稿或直接发布。"
+          title="编辑作业草稿"
+        />
         {isBatch ? (
           <div className="rounded-xl border border-sky-200 bg-sky-50/70 px-4 py-3 text-sm text-sky-900">
             <p className="font-medium">

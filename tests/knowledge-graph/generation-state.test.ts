@@ -139,6 +139,11 @@ test("backend terminal-state and degradation invariants are explicit", async () 
     source,
     /let review =\s+draft\?\.status === KnowledgeGraphStatus\.SUCCEEDED/u,
   );
-  assert.match(source, /createdAt: \{ gte: draft\.startedAt \}/u);
+  assert.match(source, /review.createdAt < draft.startedAt/u);
+  assert.ok(
+    source.indexOf("const latestReviewRevisionNumber = review") <
+      source.indexOf("review.createdAt < draft.startedAt"),
+  );
+  assert.match(source, /regenerateDraftId === draft.id/u);
   assert.match(source, /knowledge-graph-succeeded-without-draft/u);
 });

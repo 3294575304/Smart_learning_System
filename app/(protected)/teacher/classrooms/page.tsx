@@ -28,16 +28,16 @@ async function HistoricalClassrooms({ teacherId }: { teacherId: string }) {
   if (classrooms.length === 0)
     return (
       <EmptyState
-        description="删除或解散后保留的班级记录会显示在这里。"
+        description="删除或解散后保留的班级追溯记录会显示在这里；已结课的往期班级请返回「班级列表」按状态筛选查看。"
         icon={Archive}
-        title="暂无历史班级"
+        title="暂无已删除班级"
       />
     );
 
   return (
     <div className="bg-card overflow-x-auto rounded-xl border">
       <table className="tt-sticky-table w-full table-fixed text-left text-sm">
-        <caption className="sr-only">历史班级记录</caption>
+        <caption className="sr-only">已删除班级记录</caption>
         <thead className="bg-slate-50 text-slate-600">
           <tr>
             <th className="px-4 py-3 font-medium" scope="col">
@@ -104,9 +104,7 @@ export default async function TeacherClassroomsPage({
     (classroom) =>
       classroom.status === "ACTIVE" && classroom.course?.status !== "ARCHIVED",
   ).length;
-  const linkedClassrooms = classrooms.filter(
-    (classroom) => classroom.course !== null,
-  ).length;
+  const archivedClassrooms = Math.max(0, classrooms.length - activeClassrooms);
   const totalStudents = classrooms.reduce(
     (sum, classroom) => sum + classroom.studentCount,
     0,
@@ -123,11 +121,11 @@ export default async function TeacherClassroomsPage({
         </p>
       )}
       <PageHeader
-        title={history ? "历史班级" : "班级管理"}
+        title={history ? "已删除班级" : "班级管理"}
         description={
           history
-            ? "已删除或解散的班级记录，仅作追溯用途。"
-            : `共 ${classrooms.length} 个班级 · ${activeClassrooms} 个授课中 · ${linkedClassrooms} 个已关联课程 · 合计 ${totalStudents} 名学生`
+            ? "已删除或解散的班级记录，仅作追溯用途；往期已结课班级仍保留在「班级列表」中。"
+            : `共 ${classrooms.length} 个班级 · ${activeClassrooms} 个授课中 · ${archivedClassrooms} 个已结课/归档 · 合计 ${totalStudents} 名学生`
         }
         actions={
           history ? (

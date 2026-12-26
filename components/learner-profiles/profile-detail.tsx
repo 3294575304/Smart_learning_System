@@ -1,4 +1,8 @@
 import { ProfileRadar } from "./profile-radar";
+import {
+  ProfileEvidenceTrigger,
+  ProfileVersionNote,
+} from "./profile-evidence-modal";
 import type { RadarMetrics } from "@/services/learner-profiles/radar";
 import type { LearnerProfileEvidenceState } from "@prisma/client";
 import { ArrowUpRight } from "lucide-react";
@@ -349,7 +353,7 @@ export function LearnerProfileDetail({
                 bordered
               />
               <div className="divide-y">
-                {profile.chapters.map((chapter) => {
+                {profile.chapters.map((chapter, index) => {
                   const points = chapter.conceptIds.flatMap((id) => {
                     const point = profile.concepts.find(
                       (item) => item.conceptId === id,
@@ -380,6 +384,7 @@ export function LearnerProfileDetail({
                     <ChapterRow
                       key={chapter.id}
                       chapter={chapter}
+                      chapterIndex={index + 1}
                       concepts={points}
                       average={average}
                       stable={stable}
@@ -404,15 +409,11 @@ export function LearnerProfileDetail({
       )}
 
       {!studentView && (
-        <details className="text-ink-soft text-xs">
-          <summary className="cursor-pointer">数据与版本说明</summary>
-          <p className="mt-2 break-all">
-            规则版本 {profile.ruleVersion} · 图谱版本{" "}
-            {profile.graphVersion?.versionNumber ?? "无"} · 快照修订{" "}
-            {profile.revisionNumber}。v2 起活跃度、自我反思与编程判题纳入画像，
-            历史快照的口径与指纹不同，不能与 v2 直接比较。
-          </p>
-        </details>
+        <ProfileVersionNote
+          graphVersionNumber={profile.graphVersion?.versionNumber ?? null}
+          revisionNumber={profile.revisionNumber}
+          ruleVersion={profile.ruleVersion}
+        />
       )}
     </div>
   );
@@ -497,8 +498,23 @@ function CoverageBar({
   );
 }
 
+function conceptBarFillClass(score: number | null): string {
+  if (score === null) return "bg-slate-200";
+  if (score >= 80) return "bg-emerald-600";
+  if (score >= 60) return "bg-sky-700";
+  return "bg-amber-500";
+}
+
+function conceptScoreTextClass(score: number | null): string {
+  if (score === null) return "text-slate-400";
+  if (score >= 80) return "text-emerald-700";
+  if (score >= 60) return "text-sky-700";
+  return "text-amber-700";
+}
+
 function ChapterRow({
   chapter,
+  chapterIndex,
   concepts,
   average,
   stable,
@@ -508,6 +524,7 @@ function ChapterRow({
   evidenceHref,
 }: {
   chapter: { id: string; name: string; conceptIds: string[] };
+  chapterIndex: number;
   concepts: Profile["concepts"];
   average: number | null;
   stable: number;
@@ -516,6 +533,10 @@ function ChapterRow({
   focusConceptId?: string;
   evidenceHref?: string;
 }) {
+  const assessedCount = stable + insufficient;
+  const chapterBadge = `第 ${chapterIndex} 章`;
+  const chapterLabel = `${chapterBadge} · ${chapter.name}`;
+
   return (
     <details
       id={`profile-chapter-${chapter.id}`}
@@ -525,14 +546,22 @@ function ChapterRow({
       className="group"
     >
       <summary className="hover:bg-muted/40 flex cursor-pointer list-none flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
-        <h3
-          className="min-w-0 flex-1 truncate text-sm font-medium"
-          title={chapter.name}
-        >
-          {chapter.name}
-        </h3>
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+          <span className="inline-flex shrink-0 items-center rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700 tabular-nums group-open:border-sky-200 group-open:bg-sky-50 group-open:text-sky-800">
+            {chapterBadge}
+          </span>
+          <h3
+            className="min-w-0 truncate text-sm font-medium text-slate-900"
+            title={chapter.name}
+          >
+            {chapter.name}
+          </h3>
+          <span className="hidden shrink-0 text-[11px] text-slate-500 tabular-nums sm:inline">
+            {assessedCount}/{concepts.length} 已评估
+          </span>
+        </div>
         <div
-          className="flex h-2.5 min-w-[120px] flex-1 overflow-hidden rounded-full bg-sky-50 sm:max-w-[220px]"
+          className="flex h-2.5 min-w-[120px] flex-1 overflow-hidden rounded-full bg-sky-50 sm:max-w-[180px]"
           role="img"
           aria-label={`${chapter.name}评分记录：记录充足 ${stable} 个，记录较少 ${insufficient} 个，尚未评估 ${unassessed} 个，共 ${concepts.length} 个知识点`}
         >
@@ -561,91 +590,109 @@ function ChapterRow({
             </>
           ) : null}
         </div>
-        <span className="text-ink-soft w-24 shrink-0 text-right text-xs tabular-nums">
+        <span className="text-ink-soft w-24 shrink-0 text-right text-xs font-medium tabular-nums">
           {average === null ? "尚未评估" : `熟练度 ${average}%`}
         </span>
         <span
           aria-hidden="true"
-          className="text-ink-soft size-4 shrink-0 transition-transform group-open:rotate-180"
+          className="text-ink-soft size-4 shrink-0 text-center transition-transform group-open:rotate-180"
         >
           ▾
         </span>
       </summary>
-      <div className="border-t bg-slate-50/40 px-4">
+      <div className="border-t bg-slate-50/50 px-4 py-3">
         {concepts.length ? (
-          <div className="divide-y">
-            {concepts.map((concept) => (
-              <div
-                key={concept.conceptId}
-                id={`profile-concept-${concept.conceptId}`}
-                tabIndex={focusConceptId === concept.conceptId ? -1 : undefined}
-                className="scroll-mt-24 py-4"
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <h4 className="text-sm font-medium">{concept.name}</h4>
-                  <span className="text-sm font-semibold text-sky-800">
-                    {concept.masteryScore === null
-                      ? "尚未评估"
-                      : `${concept.masteryScore}%`}
-                  </span>
-                </div>
-                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-sky-50">
-                  <div
-                    className="h-full rounded-full bg-sky-600"
-                    style={{ width: `${concept.masteryScore ?? 0}%` }}
-                  />
-                </div>
-                <p className="text-ink-soft mt-2 text-xs">
-                  {evidenceLabels[concept.evidenceState]} ·{" "}
-                  {concept.evidenceCount} 条评分记录 · 结论可靠度{" "}
-                  {Math.round(concept.confidence * 100)}%
-                </p>
-                {concept.historicalEvidence.latestReferences.length ? (
-                  <details
-                    open={focusConceptId === concept.conceptId || undefined}
-                    className="mt-2 text-sm"
-                  >
-                    <summary className="cursor-pointer text-sky-700">
-                      查看评分依据
-                    </summary>
-                    <div className="mt-3 space-y-2">
-                      {concept.historicalEvidence.latestReferences.map(
-                        (item) => (
-                          <div
-                            key={item.evidenceId}
-                            className="rounded-lg bg-sky-50/60 p-3"
-                          >
-                            <div className="flex flex-wrap justify-between gap-2">
-                              <span className="font-medium">
-                                {item.assignmentName} · {item.questionName}
-                              </span>
-                              <span>
-                                {item.score}/{item.maxScore} 分
-                              </span>
-                            </div>
-                            <p className="text-ink-soft mt-1 text-xs">
-                              {item.gradedAt.toLocaleString("zh-CN")} · 评分修订{" "}
-                              {item.revision} · 图谱版本{" "}
-                              {item.sourceGraphVersionNumber ?? "历史版本"}
-                            </p>
-                          </div>
-                        ),
-                      )}
+          <div className="space-y-2">
+            {concepts.map((concept) => {
+              const references = concept.historicalEvidence.latestReferences.map(
+                (item) => ({
+                  evidenceId: item.evidenceId,
+                  assignmentName: item.assignmentName,
+                  questionName: item.questionName,
+                  score: item.score,
+                  maxScore: item.maxScore,
+                  gradedAtLabel: item.gradedAt.toLocaleString("zh-CN"),
+                  revision: item.revision,
+                  sourceGraphVersionNumber: item.sourceGraphVersionNumber,
+                }),
+              );
+              const confidencePercent = Math.round(concept.confidence * 100);
+
+              return (
+                <div
+                  key={concept.conceptId}
+                  id={`profile-concept-${concept.conceptId}`}
+                  tabIndex={
+                    focusConceptId === concept.conceptId ? -1 : undefined
+                  }
+                  className="flex scroll-mt-24 flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 transition-colors hover:border-slate-300"
+                >
+                  <div className="min-w-[200px] flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h4 className="text-sm font-semibold text-slate-900">
+                        {concept.name}
+                      </h4>
+                      <span
+                        className={`inline-flex shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium ${evidenceStyles[concept.evidenceState]}`}
+                      >
+                        {evidenceLabels[concept.evidenceState]}
+                      </span>
                     </div>
-                  </details>
-                ) : evidenceHref && concept.evidenceCount > 0 ? (
-                  <a
-                    className="text-brand-strong mt-2 inline-flex min-h-10 items-center rounded-sm text-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
-                    href={`${evidenceHref}&conceptId=${encodeURIComponent(concept.conceptId)}#profile-concept-${encodeURIComponent(concept.conceptId)}`}
-                  >
-                    查看评分依据
-                  </a>
-                ) : null}
-              </div>
-            ))}
+                    <p className="mt-0.5 text-xs text-slate-500 tabular-nums">
+                      {concept.evidenceCount > 0
+                        ? `${concept.evidenceCount} 条评分记录 · 结论可靠度 ${confidencePercent}%`
+                        : "暂无评分记录，不计为零分"}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3.5">
+                    <div className="flex items-center gap-2.5">
+                      <div className="h-2 w-40 overflow-hidden rounded-full bg-slate-100 sm:w-44">
+                        <div
+                          className={`h-full rounded-full transition-[width] duration-300 ${conceptBarFillClass(concept.masteryScore)}`}
+                          style={{ width: `${concept.masteryScore ?? 0}%` }}
+                        />
+                      </div>
+                      <span
+                        className={`w-14 text-right text-xs font-bold tabular-nums ${conceptScoreTextClass(concept.masteryScore)}`}
+                      >
+                        {concept.masteryScore === null
+                          ? "未评估"
+                          : `${concept.masteryScore}%`}
+                      </span>
+                    </div>
+
+                    {references.length > 0 ? (
+                      <ProfileEvidenceTrigger
+                        chapterLabel={chapterLabel}
+                        conceptName={concept.name}
+                        confidencePercent={confidencePercent}
+                        defaultOpen={focusConceptId === concept.conceptId}
+                        evidenceCount={concept.evidenceCount}
+                        masteryScore={concept.masteryScore}
+                        references={references}
+                      />
+                    ) : evidenceHref && concept.evidenceCount > 0 ? (
+                      <a
+                        className="inline-flex h-8 shrink-0 items-center rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-sky-700 transition-colors hover:border-sky-300 hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
+                        href={`${evidenceHref}&conceptId=${encodeURIComponent(concept.conceptId)}#profile-concept-${encodeURIComponent(concept.conceptId)}`}
+                      >
+                        查看评分依据 ({concept.evidenceCount})
+                      </a>
+                    ) : (
+                      <span className="inline-flex h-8 shrink-0 items-center rounded-lg border border-slate-200/80 bg-slate-50 px-2.5 text-xs font-medium text-slate-400">
+                        暂无依据
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         ) : (
-          <p className="text-ink-soft py-4 text-sm">本章暂无知识点记录。</p>
+          <p className="text-ink-soft py-3 text-center text-sm">
+            本章暂无知识点记录。
+          </p>
         )}
       </div>
     </details>

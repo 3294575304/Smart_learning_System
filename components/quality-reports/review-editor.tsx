@@ -3,6 +3,7 @@ import { useReportFigures } from "./report-figures";
 import { createPortal } from "react-dom";
 import { useState, useRef, useEffect } from "react";
 import { EditorDialog } from "@/components/assignments/editor-dialog";
+import { TaskProgressStrip } from "@/components/ui/task-progress-strip";
 import type { ReportItem } from "./quality-report-workspace";
 interface Narrative {
   gradeAnalysis: string;
@@ -481,6 +482,14 @@ export function ReviewEditor({
                 {busy ? "正在生成正式版…" : "确认全文并生成正式 DOCX"}
               </button>
             </div>
+            {busy ? (
+              <TaskProgressStrip
+                className="sl-fade-slide mt-3"
+                hint="正在按模板排版并渲染正式教学质量分析报告 DOCX 文件…"
+                label="正在生成正式 DOCX 报告…"
+                tone="brand"
+              />
+            ) : null}
           </article>
         </div>
       ) : (

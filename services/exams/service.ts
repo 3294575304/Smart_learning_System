@@ -541,12 +541,12 @@ export async function listTeacherExams(
         : {}),
     },
     include: {
-      course: { select: { name: true } },
+      course: { select: { name: true, status: true } },
       assignments: {
         where: { deletedAt: null, ...(classroomId ? { classroomId } : {}) },
         select: {
           id: true,
-          classroom: { select: { id: true, name: true } },
+          classroom: { select: { id: true, name: true, status: true } },
           _count: {
             select: {
               submissions: {

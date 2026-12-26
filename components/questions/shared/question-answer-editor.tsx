@@ -1,5 +1,6 @@
 "use client";
 
+import { useId, useState } from "react";
 import { QuestionType } from "@prisma/client";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 
@@ -37,6 +38,11 @@ export function QuestionAnswerEditor({
   disabled = false,
   compact = false,
 }: QuestionAnswerEditorProps) {
+  const groupId = useId();
+  const [typedAnswers, setTypedAnswers] = useState<{
+    raw: string;
+    values: string[];
+  } | null>(null);
   if (
     (type === QuestionType.SINGLE_CHOICE ||
       type === QuestionType.MULTIPLE_CHOICE) &&
@@ -109,9 +115,7 @@ export function QuestionAnswerEditor({
                 <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5">
                   <input
                     type={isMultiple ? "checkbox" : "radio"}
-                    name={
-                      isMultiple ? undefined : `choice-ans-${options.length}`
-                    }
+                    name={isMultiple ? undefined : `choice-ans-${groupId}`}
                     checked={checked}
                     disabled={disabled}
                     onChange={() => toggleCorrect(option.label)}
@@ -224,19 +228,26 @@ export function QuestionAnswerEditor({
         <textarea
           rows={compact ? 2 : 3}
           disabled={disabled}
-          value={answer.acceptableAnswers.join("\n")}
-          onChange={(event) =>
+          aria-label="可接受答案"
+          value={
+            typedAnswers?.values === answer.acceptableAnswers
+              ? typedAnswers.raw
+              : answer.acceptableAnswers.join("\n")
+          }
+          onBlur={() => setTypedAnswers(null)}
+          onChange={(event) => {
+            const raw = event.currentTarget.value;
+            const values = parseAcceptableAnswersText(raw);
+            setTypedAnswers({ raw, values });
             onChange({
               options: [],
               answer: {
                 kind: "TEXT",
-                acceptableAnswers: parseAcceptableAnswersText(
-                  event.target.value,
-                ),
+                acceptableAnswers: values,
                 caseSensitive: answer.caseSensitive,
               },
-            })
-          }
+            });
+          }}
           placeholder="每行填写一个可接受答案，也兼容使用分号（; 或 ；）分隔"
           className={INPUT_CLASS}
         />

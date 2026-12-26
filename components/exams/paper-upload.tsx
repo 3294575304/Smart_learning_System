@@ -146,10 +146,11 @@ export function PaperUpload({
           </span>
           <FileDropzone
             accept=".doc,.docx,.pdf,.txt,.json"
+            maxBytes={20 * 1024 * 1024}
             ariaLabel="试卷文件"
             buttonLabel="选择试卷"
             compact
-            description="支持 PDF、DOCX、DOC、TXT 和 JSON，单文件建议不超过 50 MB。含图题的旧 DOC 请转为 DOCX 或 PDF。"
+            description="支持 PDF、DOCX、DOC、TXT 和 JSON，单文件不超过 20 MB。含图题的旧 DOC 请转为 DOCX 或 PDF。"
             disabled={busy}
             onFilesSelected={(files) => {
               setFile(files[0] ?? null);

@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  AlertTriangle,
-  FileSpreadsheet,
-  Search,
-  SearchX,
-  X,
-} from "lucide-react";
+import { CircleAlert, FileSpreadsheet, Search, SearchX, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -25,7 +19,6 @@ export function CourseGradebooksWorkspace({
   classroomId,
   initialData,
   latestSchemeVersion = null,
-  teacherName,
   backLink,
 }: {
   courseId: string;
@@ -56,19 +49,10 @@ export function CourseGradebooksWorkspace({
 
   const classrooms = rows.filter((row) => !row.historical && row.linked);
   const hasHistory = rows.some((row) => row.historical);
-  const outdatedRows = rows.filter(
-    (row) => !row.historical && Boolean(row.gradebookId) && row.canCreate,
-  );
+  const [showArchiveHelp, setShowArchiveHelp] = useState(false);
   const effectiveLatestVersion =
     latestSchemeVersion ??
     (Math.max(0, ...rows.map((row) => row.schemeVersion ?? 0)) || null);
-  const outdatedVersionLabel = Array.from(
-    new Set(
-      outdatedRows
-        .map((row) => (row.schemeVersion ? `v${row.schemeVersion}` : null))
-        .filter((v): v is string => Boolean(v)),
-    ),
-  ).join(" / ");
   const keyword = search.trim().toLocaleLowerCase();
   const visibleRows = rows.filter(
     (row) =>
@@ -76,6 +60,11 @@ export function CourseGradebooksWorkspace({
       (!scope || row.classroomId === scope) &&
       row.classroomName.toLocaleLowerCase().includes(keyword),
   );
+
+  const outdatedRows = visibleRows.filter(
+    (row) => !row.historical && row.gradebookId && row.canCreate,
+  );
+  const target = latestSchemeVersion ? "v" + latestSchemeVersion : "新方案";
 
   function detailHref(row: TeacherGradebookDirectoryRow, gradebookId: string) {
     return withTeacherReturnOrigin(
@@ -114,7 +103,9 @@ export function CourseGradebooksWorkspace({
       router.push(detailHref(row, payload.data.id));
     } catch (caught: unknown) {
       setError(
-        caught instanceof Error ? caught.message : "建立形成性评价数据失败，请重试。",
+        caught instanceof Error
+          ? caught.message
+          : "建立形成性评价数据失败，请重试。",
       );
       router.refresh();
     } finally {
@@ -205,48 +196,34 @@ export function CourseGradebooksWorkspace({
       {!showHistory && outdatedRows.length > 0 ? (
         <div
           role="status"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs leading-relaxed text-amber-900"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#eadfcf] bg-[#fffcf7] px-4 py-3 text-sm"
         >
-          <div className="flex min-w-0 flex-1 items-start gap-2.5">
-            <AlertTriangle
-              aria-hidden="true"
-              className="mt-0.5 size-4 shrink-0 text-amber-600"
-            />
-            <p className="min-w-0">
-              <strong className="font-semibold text-amber-950">
-                考核方案已更新
-                {effectiveLatestVersion
-                  ? `至 v${effectiveLatestVersion}`
-                  : ""}
-                ：
-              </strong>
-              <strong className="font-semibold">
-                {outdatedRows.map((row) => row.classroomName).join("、")}
-              </strong>{" "}
-              仍基于旧方案{" "}
-              <strong className="font-semibold">
-                {outdatedVersionLabel || "旧版"}
-              </strong>
-              ，旧方案的形成性评价数据将自动归档保留。请{" "}
-              <strong className="font-semibold">
-                {teacherName?.trim() || "任课教师"}
-              </strong>{" "}
-              按新方案
-              {effectiveLatestVersion ? ` v${effectiveLatestVersion}` : ""}{" "}
-              重新生成或导入形成性评价数据。
-            </p>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+            <strong className="inline-flex items-center gap-2 font-semibold text-[#855012]">
+              <CircleAlert aria-hidden="true" className="size-4 shrink-0" />
+              {outdatedRows.length === 1
+                ? outdatedRows[0].classroomName +
+                  "仍在使用" +
+                  (outdatedRows[0].schemeVersion
+                    ? " v" + outdatedRows[0].schemeVersion
+                    : "旧方案")
+                : outdatedRows.length + " 个教学班待更新"}
+            </strong>
+            <span className="text-[13px] text-slate-600">
+              更新至 {target} 时，旧数据将自动归档。
+            </span>
           </div>
           <button
             type="button"
             disabled={Boolean(busyKey)}
             onClick={() => void createAndEnter(outdatedRows[0])}
-            className="inline-flex h-8 shrink-0 items-center justify-center rounded-lg bg-amber-600 px-3 text-xs font-semibold text-white transition hover:bg-amber-700 disabled:opacity-50"
+            className="inline-flex h-8 shrink-0 items-center justify-center rounded-lg border border-[#eadfcf] bg-white px-3 text-[13px] font-semibold text-[#855012] transition hover:bg-[#faf1e2] disabled:opacity-50"
           >
             {busyKey === outdatedRows[0].classroomId
               ? "建立中…"
               : outdatedRows.length === 1
-                ? `一键按${effectiveLatestVersion ? ` v${effectiveLatestVersion}` : "新方案"}重建`
-                : `重建 ${outdatedRows[0].classroomName}`}
+                ? "更新至 " + target
+                : "更新 " + outdatedRows[0].classroomName}
           </button>
         </div>
       ) : null}
@@ -309,11 +286,7 @@ export function CourseGradebooksWorkspace({
                   return (
                     <tr
                       key={rowKey}
-                      className={`transition-colors ${
-                        isOutdatedScheme
-                          ? "bg-amber-50/35 hover:bg-amber-50/60"
-                          : "hover:bg-slate-50/70"
-                      }`}
+                      className="bg-white transition-colors hover:bg-slate-50/70"
                     >
                       <td className="px-4 py-3">
                         <div className="font-semibold text-slate-900">
@@ -321,16 +294,13 @@ export function CourseGradebooksWorkspace({
                         </div>
                         <div className="mt-1 flex flex-wrap items-center gap-1.5 text-slate-500">
                           {isOutdatedScheme && row.schemeVersion ? (
-                            <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-100/80 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
-                              方案 v{row.schemeVersion} → 需升至
-                              {effectiveLatestVersion
-                                ? ` v${effectiveLatestVersion}`
-                                : "新版"}
+                            <span className="text-xs text-slate-600">
+                              v{row.schemeVersion} → {target}
                             </span>
                           ) : (
                             <span>
                               {row.schemeVersion
-                                ? `方案 v${row.schemeVersion}${!row.historical && effectiveLatestVersion && row.schemeVersion === effectiveLatestVersion ? "（最新）" : ""}`
+                                ? `v${row.schemeVersion}${!row.historical && effectiveLatestVersion && row.schemeVersion === effectiveLatestVersion ? " · 最新" : ""}`
                                 : "未发布考核方案"}
                             </span>
                           )}
@@ -369,6 +339,8 @@ export function CourseGradebooksWorkspace({
                           >
                             {row.outcomeSummaryText} →
                           </Link>
+                        ) : row.outcomeSummaryText === "待录入成绩自动核算" ? (
+                          <span className="text-slate-600">待录入成绩</span>
                         ) : (
                           <span className="text-emerald-700 tabular-nums">
                             {row.outcomeSummaryText}
@@ -377,7 +349,13 @@ export function CourseGradebooksWorkspace({
                       </td>
                       <td className="px-3 py-3">
                         {isOutdatedScheme ? (
-                          <StatusBadge tone="warning">旧版待归档</StatusBadge>
+                          <span className="inline-flex items-center gap-1.5 rounded-md bg-[#faf1e2] px-2.5 py-1 text-xs font-semibold text-[#855012]">
+                            <span
+                              aria-hidden="true"
+                              className="size-1.5 rounded-full bg-current"
+                            />
+                            待归档
+                          </span>
                         ) : row.publishedVersion !== null ? (
                           <StatusBadge tone="success">
                             已发布 v{row.publishedVersion}
@@ -390,7 +368,9 @@ export function CourseGradebooksWorkspace({
                       </td>
                       <td className="px-4 py-3 text-right">
                         <div className="inline-flex flex-wrap items-center justify-end gap-2">
-                          {row.linked && row.gradebookId && !isOutdatedScheme ? (
+                          {row.linked &&
+                          row.gradebookId &&
+                          !isOutdatedScheme ? (
                             <Link
                               className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:border-sky-300 hover:text-sky-700"
                               href={withTeacherReturnOrigin(
@@ -419,12 +399,16 @@ export function CourseGradebooksWorkspace({
                           ) : null}
                           {row.gradebookId ? (
                             <Link
-                              className={isOutdatedScheme ? "tt-btn-line" : "tt-btn"}
+                              className={
+                                isOutdatedScheme || outdatedRows.length
+                                  ? "tt-btn-line"
+                                  : "tt-btn"
+                              }
                               href={detailHref(row, row.gradebookId)}
                             >
                               {isOutdatedScheme
                                 ? "查看旧版数据"
-                                : "进入形成性评价数据"}
+                                : "进入形成性评价"}
                             </Link>
                           ) : null}
                           {row.canCreate ? (
@@ -434,14 +418,14 @@ export function CourseGradebooksWorkspace({
                               onClick={() => void createAndEnter(row)}
                               className={
                                 isOutdatedScheme
-                                  ? "inline-flex h-8 items-center justify-center rounded-lg bg-amber-600 px-3 text-xs font-semibold text-white transition hover:bg-amber-700 disabled:opacity-50"
+                                  ? "inline-flex h-8 items-center justify-center rounded-lg bg-sky-700 px-3 text-[13px] font-semibold text-white transition hover:bg-sky-800 disabled:opacity-50"
                                   : "tt-btn-line disabled:opacity-50"
                               }
                             >
                               {isCreating
                                 ? "建立中…"
                                 : row.gradebookId
-                                  ? `按${effectiveLatestVersion ? ` v${effectiveLatestVersion} ` : "新方案"}重建/导入`
+                                  ? "按 " + target + " 重建 / 导入"
                                   : "建立并进入"}
                             </button>
                           ) : !row.gradebookId && !currentSchemeId ? (
@@ -457,6 +441,25 @@ export function CourseGradebooksWorkspace({
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+      {outdatedRows.length > 0 && (
+        <div className="text-[13px] text-slate-600">
+          <button
+            type="button"
+            aria-expanded={showArchiveHelp}
+            onClick={() => setShowArchiveHelp((value) => !value)}
+            className="inline-flex items-center gap-1 font-medium text-sky-700 hover:underline"
+          >
+            <span aria-hidden="true">{showArchiveHelp ? "▾" : "▸"}</span>
+            更新后，旧数据如何处理？
+          </button>
+          {showArchiveHelp && (
+            <p className="mt-1">
+              旧版形成性评价数据会自动保留在历史归档中。更新后，可按 {target}{" "}
+              重新生成或导入数据。
+            </p>
+          )}
         </div>
       )}
     </section>

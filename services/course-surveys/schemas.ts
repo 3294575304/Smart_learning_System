@@ -126,6 +126,24 @@ export const publishCourseSurveySchema = z
   })
   .strict();
 
+export const patchPublishedCourseSurveySchema = z.discriminatedUnion("action", [
+  z
+    .object({
+      action: z.literal("update_published"),
+      expectedVersion: z.number().int().positive(),
+      title: z.string().trim().min(2, "名称至少需要 2 个字符").max(120),
+      description: z.string().trim().max(5000).default(""),
+      dueAt: z.coerce.date(),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal("retract_to_draft"),
+      expectedVersion: z.number().int().positive(),
+    })
+    .strict(),
+]);
+
 export const courseSurveyListQuerySchema = z
   .object({
     status: z.nativeEnum(CourseSurveyStatus).optional(),
@@ -175,6 +193,9 @@ export const courseSurveyIdSchema = z.string().cuid("问卷 ID 格式无效");
 
 export type CreateCourseSurveyInput = z.output<typeof createCourseSurveySchema>;
 export type UpdateCourseSurveyInput = z.output<typeof updateCourseSurveySchema>;
+export type PatchPublishedCourseSurveyInput = z.output<
+  typeof patchPublishedCourseSurveySchema
+>;
 export type SubmitCourseSurveyInput = z.output<typeof submitCourseSurveySchema>;
 export type CourseSurveyListQuery = z.output<
   typeof courseSurveyListQuerySchema

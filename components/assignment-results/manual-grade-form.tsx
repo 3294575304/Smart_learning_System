@@ -1,5 +1,6 @@
 "use client";
 import { FieldRequirement } from "@/components/ui/field-requirement";
+import { TaskProgressStrip } from "@/components/ui/task-progress-strip";
 import { markTeacherWorkspaceDirty } from "@/components/dashboard/teacher-workspace-refresh";
 
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -258,6 +259,14 @@ export function ManualGradeForm({
                   {paperScoreBusy ? "正在计算…" : "计算智能 AI 判题参考分"}
                 </button>
               )}
+              {paperScoreBusy ? (
+                <TaskProgressStrip
+                  className="sl-fade-slide mt-3"
+                  hint="正在结合代码结构、测试用例通过情况与评分标准计算参考分…"
+                  label="正在计算智能 AI 判题参考分…"
+                  tone="ai"
+                />
+              ) : null}
               {paperScore ? (
                 <div className="mt-3 space-y-2 border-t border-violet-100 pt-3 text-sm text-slate-700">
                   <p className="text-xs leading-5 tabular-nums">

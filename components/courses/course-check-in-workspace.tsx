@@ -522,15 +522,15 @@ export function CourseCheckInWorkspace({
   return (
     <div className="space-y-5">
       {classrooms.length > 1 ? (
-        <div className="tt-fbar-card">
+        <div className="tt-fbar-card px-4 py-2.5">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <label className="flex items-center gap-2 text-sm text-slate-600">
-              <span className="shrink-0 font-medium text-slate-800">
+            <label className="flex items-center gap-2 text-[13px] text-slate-600">
+              <span className="shrink-0 font-medium text-slate-700">
                 当前签到班级
               </span>
               <select
                 aria-label="切换课堂签到班级"
-                className="min-h-10 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-900"
+                className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900"
                 disabled={busy}
                 onChange={(event) => handleClassroomSwitch(event.target.value)}
                 value={classroom.id}

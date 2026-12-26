@@ -48,11 +48,11 @@ export default async function CourseSyllabusPage({
     : null;
   const catalogCourseCode = catalogCategory?.courseNo?.trim() || null;
   const offeringCourseCode = course.courseNo?.trim() || null;
-  const defaultCourseCode = catalogCourseCode ?? offeringCourseCode;
-  const defaultCourseCodeSource: "catalog" | "course" | null = catalogCourseCode
-    ? "catalog"
-    : offeringCourseCode
-      ? "course"
+  const defaultCourseCode = offeringCourseCode ?? catalogCourseCode;
+  const defaultCourseCodeSource = offeringCourseCode
+    ? "course"
+    : catalogCourseCode
+      ? "catalog"
       : null;
 
   return (

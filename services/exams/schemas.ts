@@ -18,6 +18,8 @@ export const teacherExamStatusLabels = {
 } as const;
 
 export const teacherExamListSchema = z.object({
+  section: z.enum(["CURRENT", "HISTORY"]).optional(),
+  historySource: z.enum(["ARCHIVED_CLASS", "CANCELLED"]).optional(),
   fromCourseId: z.string().cuid().optional(),
   courseId: z.string().cuid().optional(),
   classroomId: z.string().cuid().optional(),
@@ -33,6 +35,22 @@ export const teacherExamListSchema = z.object({
 });
 
 export type TeacherExamListScope = z.infer<typeof teacherExamListSchema>;
+
+export const teacherExamStudentQuerySchema = z.object({
+  view: z.literal("STUDENTS").default("STUDENTS"),
+  keyword: z.string().trim().max(120).optional(),
+  courseId: z.string().cuid().optional(),
+  classroomId: z.string().cuid().optional(),
+  status: z
+    .enum(["ALL", "SUBMITTED", "PENDING_GRADE", "ABSENT", "SWITCH_ALERT"])
+    .default("ALL"),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(5).max(50).default(20),
+});
+
+export type TeacherExamStudentQuery = z.infer<
+  typeof teacherExamStudentQuerySchema
+>;
 
 const examCreateFieldsSchema = z.object({
   ...examAttemptRulesSchema.shape,

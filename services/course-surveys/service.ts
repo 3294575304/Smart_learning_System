@@ -28,6 +28,7 @@ import { CourseSurveyOperationError } from "@/services/course-surveys/errors";
 import type {
   CourseSurveyListQuery,
   CreateCourseSurveyInput,
+  PatchPublishedCourseSurveyInput,
   SubmitCourseSurveyInput,
   UpdateCourseSurveyInput,
 } from "@/services/course-surveys/schemas";
@@ -95,7 +96,7 @@ export function defaultSurveyQuestions(structureJson: Prisma.JsonValue) {
     ],
     [
       CourseSurveyDimension.PRACTICE,
-      "实验与实践项目提升了我运用 Python 解决问题的能力。",
+      "实验与实践项目提升了我运用本课程知识解决问题的能力。",
     ],
   ] as const;
   for (const [dimension, prompt] of fixed) {
@@ -300,6 +301,131 @@ export async function updateCourseSurveyDraft(
       afterData: {
         version: input.expectedVersion + 1,
         questionCount: input.questions.length,
+      },
+      context,
+    });
+    return transaction.courseSurvey.findUniqueOrThrow({
+      where: { id: surveyId },
+      include: teacherSurveyInclude,
+    });
+  });
+}
+
+export async function patchPublishedCourseSurvey(
+  teacherId: string,
+  courseId: string,
+  surveyId: string,
+  input: PatchPublishedCourseSurveyInput,
+  context: AuditRequestContext,
+) {
+  return prisma.$transaction(async (transaction) => {
+    const survey = await transaction.courseSurvey.findFirst({
+      where: { id: surveyId, courseId, teacherId },
+      select: {
+        id: true,
+        status: true,
+        version: true,
+        title: true,
+        description: true,
+        opensAt: true,
+        dueAt: true,
+        _count: { select: { responses: true, participations: true } },
+      },
+    });
+    if (!survey) throw new ResourceNotFoundError("问卷不存在。");
+    if (survey.status !== CourseSurveyStatus.PUBLISHED) {
+      throw new CourseSurveyOperationError(
+        "只有进行中的问卷支持此操作。",
+        409,
+      );
+    }
+    if (survey.version !== input.expectedVersion) {
+      throw new CourseSurveyOperationError(
+        "问卷已在其他页面更新，请刷新后重试。",
+        409,
+      );
+    }
+
+    if (input.action === "retract_to_draft") {
+      if (survey._count.responses > 0 || survey._count.participations > 0) {
+        throw new CourseSurveyOperationError(
+          "已收到学生回答，无法撤回为草稿。如需大幅调整请先关闭当前问卷，再新建草稿发放。",
+          409,
+        );
+      }
+      const claimed = await transaction.courseSurvey.updateMany({
+        where: {
+          id: surveyId,
+          version: input.expectedVersion,
+          status: CourseSurveyStatus.PUBLISHED,
+        },
+        data: {
+          status: CourseSurveyStatus.DRAFT,
+          publishedAt: null,
+          version: { increment: 1 },
+        },
+      });
+      if (claimed.count !== 1) {
+        throw new CourseSurveyOperationError("问卷状态已变化，请刷新后重试。", 409);
+      }
+      await writeGovernanceAuditLog(transaction, {
+        actorId: teacherId,
+        action: AuditAction.COURSE_SURVEY_UPDATED,
+        targetType: AuditTargetType.COURSE_SURVEY,
+        targetId: surveyId,
+        summary: "零回答撤回结课问卷为草稿",
+        beforeData: { status: CourseSurveyStatus.PUBLISHED, version: survey.version },
+        afterData: { status: CourseSurveyStatus.DRAFT, version: survey.version + 1 },
+        context,
+      });
+      return transaction.courseSurvey.findUniqueOrThrow({
+        where: { id: surveyId },
+        include: teacherSurveyInclude,
+      });
+    }
+
+    // A 类安全微调：仅允许向后延期截止时间、更新标题与说明，绝不修改匿名模式或题目
+    if (input.dueAt.getTime() < survey.dueAt.getTime()) {
+      throw new CourseSurveyOperationError(
+        "发布后仅支持向后延期截止时间，不能提前截止；如需立即停止收集请点击「关闭并汇总」。",
+        400,
+      );
+    }
+    if (input.dueAt.getTime() <= survey.opensAt.getTime()) {
+      throw new CourseSurveyOperationError("截止时间必须晚于开放时间。", 400);
+    }
+
+    const claimed = await transaction.courseSurvey.updateMany({
+      where: {
+        id: surveyId,
+        version: input.expectedVersion,
+        status: CourseSurveyStatus.PUBLISHED,
+      },
+      data: {
+        title: input.title,
+        description: input.description || null,
+        dueAt: input.dueAt,
+        version: { increment: 1 },
+      },
+    });
+    if (claimed.count !== 1) {
+      throw new CourseSurveyOperationError("问卷已在其他页面更新，请刷新后重试。", 409);
+    }
+    await writeGovernanceAuditLog(transaction, {
+      actorId: teacherId,
+      action: AuditAction.COURSE_SURVEY_UPDATED,
+      targetType: AuditTargetType.COURSE_SURVEY,
+      targetId: surveyId,
+      summary: "发布后安全微调结课问卷（延期截止/补充说明）",
+      beforeData: {
+        title: survey.title,
+        dueAt: survey.dueAt.toISOString(),
+        version: survey.version,
+      },
+      afterData: {
+        title: input.title,
+        dueAt: input.dueAt.toISOString(),
+        version: survey.version + 1,
       },
       context,
     });

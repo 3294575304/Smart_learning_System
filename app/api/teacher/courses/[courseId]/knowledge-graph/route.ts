@@ -34,6 +34,7 @@ export async function POST(request: Request, context: Context) {
       user.id,
       parsed.data,
       auditRequestContext(request),
+      new URL(request.url).searchParams.get("regenerate"),
     );
     if (queued.shouldExecute) scheduleBackgroundWorkerWakeup();
     return apiSuccess(queued, queued.reused ? 200 : 202);

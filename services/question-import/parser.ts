@@ -444,6 +444,7 @@ function draftFromBlock(
         throw new Error(config.error.issues[0]?.message ?? "配置不完整");
       draft.programmingConfig = config.data;
     } catch {
+      draft.programmingConfigText = configMatch[1]?.trim();
       draft.issues.push(
         "判题配置无效：请检查判题配置开始与结束标记之间的 JSON 内容",
       );
@@ -538,6 +539,11 @@ function parseJsonDrafts(
         if (config.success) draft.programmingConfig = config.data;
         else {
           draft.answer = null;
+          draft.programmingConfigText = JSON.stringify(
+            item.programmingConfig,
+            null,
+            2,
+          );
           draft.issues.push(
             `判题配置无效：${config.error.issues[0]?.message ?? "请检查配置"}`,
           );

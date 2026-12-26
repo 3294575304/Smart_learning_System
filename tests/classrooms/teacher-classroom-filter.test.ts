@@ -156,16 +156,13 @@ test("班级列表渲染统一筛选条、课程与状态筛选以及结果摘�
   assert.match(markup, /关联课程/u);
   assert.match(markup, /全部课程/u);
   assert.match(markup, /班级状态/u);
-  assert.match(markup, /全部状态/u);
+  assert.match(markup, /全部 3/u);
+  assert.match(markup, /授课中/u);
+  assert.match(markup, /已结课 \/ 归档/u);
   assert.doesNotMatch(markup, />重置<\/button>/u);
   assert.doesNotMatch(markup, /aria-live="polite"/u);
   assert.match(markup, /共 3 个班级/u);
-  // 状态选项来自真实数据，归档班级不在列表中时不出现该选项
-  assert.match(markup, /<option value="ACTIVE">授课中<\/option>/u);
-  assert.match(markup, /<option value="COMPLETED">已结课<\/option>/u);
   assert.doesNotMatch(markup, /<option value="ARCHIVED">/u);
-  // 关联课程排在班级状态之前
-  assert.ok(markup.indexOf("关联课程") < markup.indexOf("班级状态"));
 });
 
 test("班级均无关联课程时，课程下拉置灰并明确提示暂无可选课程", () => {

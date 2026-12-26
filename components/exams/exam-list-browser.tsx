@@ -2,9 +2,11 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import {
+  examHistorySource,
   examListStatus,
   filterExamItems,
   filterExamDrafts,
+  isHistoricalExam,
   type ExamListItem,
   type ExamDraftListItem,
 } from "@/services/exams/list-filter";
@@ -31,6 +33,7 @@ import {
   type TeacherExamListScope,
 } from "@/services/exams/schemas";
 import { ExamListFilters } from "@/components/exams/exam-list-filters";
+import { ExamManagementTabs } from "@/components/exams/management-tabs";
 
 import { ExamOverview } from "./exam-overview";
 
@@ -45,6 +48,15 @@ interface Props {
     name: string;
     term: string;
     courseNo: string;
+    archived?: boolean;
+    classrooms: Array<{ id: string; name: string }>;
+  }>;
+  historyCourses?: Array<{
+    id: string;
+    name: string;
+    term: string;
+    courseNo: string;
+    archived?: boolean;
     classrooms: Array<{ id: string; name: string }>;
   }>;
   initialNow: number;
@@ -70,6 +82,7 @@ export function ExamListBrowser({
   allExams,
   allDrafts,
   courses,
+  historyCourses,
   initialNow,
   returnOriginQuery,
   returnLink,
@@ -108,6 +121,7 @@ export function ExamListBrowser({
 
   function navigate(href: string) {
     const url = new URL(href, window.location.origin);
+    if (url.searchParams.get("view") === "STUDENTS") return;
     const parsed = teacherExamListSchema.safeParse(
       Object.fromEntries(url.searchParams),
     );
@@ -140,6 +154,7 @@ export function ExamListBrowser({
       url.hash
     )
       return;
+    if (url.searchParams.get("view") === "STUDENTS") return;
     const parsed = teacherExamListSchema.safeParse(
       Object.fromEntries(url.searchParams),
     );
@@ -161,25 +176,44 @@ export function ExamListBrowser({
       </div>
     );
 
-  const exams = filterExamItems(allExams, scope, now);
-  const drafts = filterExamDrafts(allDrafts, scope);
-  const fromCourse = courses.find((course) => course.id === scope.fromCourseId);
+  const activeSection: "CURRENT" | "HISTORY" =
+    scope.section === "HISTORY" ? "HISTORY" : "CURRENT";
+  const currentSectionExams = allExams.filter(
+    (exam) => !isHistoricalExam(exam),
+  );
+  const historySectionExams = allExams.filter((exam) => isHistoricalExam(exam));
+  const effectiveScope: TeacherExamListScope = {
+    ...scope,
+    section: activeSection,
+  };
+  const exams = filterExamItems(allExams, effectiveScope, now);
+  const drafts = filterExamDrafts(allDrafts, effectiveScope);
+  const activeCourses =
+    activeSection === "HISTORY" && historyCourses ? historyCourses : courses;
+  const fromCourse = activeCourses.find(
+    (course) => course.id === scope.fromCourseId,
+  );
   const listQuery = new URLSearchParams();
   for (const [key, value] of Object.entries(scope)) {
     if (key === "pendingOnly") {
       if (value) listQuery.set("pendingOnly", "1");
-    } else if (typeof value === "string" && value && (key !== "fromCourseId" || fromCourse)) {
+    } else if (
+      typeof value === "string" &&
+      value &&
+      (key !== "fromCourseId" || fromCourse)
+    ) {
       listQuery.set(key, value);
     }
   }
-  const classrooms = courses.flatMap((course) =>
+  const classrooms = activeCourses.flatMap((course) =>
     course.classrooms.map((classroom) => ({
       ...classroom,
       courseId: course.id,
     })),
   );
   const archivedCourseSelected = Boolean(
-    scope.courseId && !courses.some((course) => course.id === scope.courseId),
+    scope.courseId &&
+    !activeCourses.some((course) => course.id === scope.courseId),
   );
   const archivedClassroomSelected = Boolean(
     scope.classroomId &&
@@ -188,8 +222,10 @@ export function ExamListBrowser({
   const returnOriginParams = new URLSearchParams(
     entryContext ? returnOriginQuery : "",
   );
-  const resetHref = returnOriginParams.size
-    ? `/teacher/exams?${returnOriginParams.toString()}`
+  const resetParams = new URLSearchParams(returnOriginParams);
+  if (activeSection === "HISTORY") resetParams.set("section", "HISTORY");
+  const resetHref = resetParams.size
+    ? `/teacher/exams?${resetParams.toString()}`
     : "/teacher/exams";
   const createContextParams = new URLSearchParams();
   if (scope.courseId) createContextParams.set("courseId", scope.courseId);
@@ -202,12 +238,16 @@ export function ExamListBrowser({
     ? `/teacher/exams/import?${createContextParams.toString()}`
     : "/teacher/exams/import";
   const hasFacetFilters = Boolean(
-    scope.keyword || scope.status || scope.type || scope.pendingOnly,
+    scope.keyword ||
+    scope.status ||
+    scope.historySource ||
+    scope.type ||
+    scope.pendingOnly,
   );
   const hasScopeFilters = Boolean(scope.courseId || scope.classroomId);
   const hasFilters = hasFacetFilters || hasScopeFilters;
   const selectedCourse = scope.courseId
-    ? (courses.find((course) => course.id === scope.courseId) ?? null)
+    ? (activeCourses.find((course) => course.id === scope.courseId) ?? null)
     : null;
   const selectedClassroom = scope.classroomId
     ? (classrooms.find((classroom) => classroom.id === scope.classroomId) ??
@@ -217,7 +257,31 @@ export function ExamListBrowser({
     ? selectedCourse.classrooms.length > 0
     : true;
   const showFilters =
-    courses.length > 0 || hasFilters || exams.length > 0 || drafts.length > 0;
+    activeCourses.length > 0 ||
+    hasFilters ||
+    exams.length > 0 ||
+    drafts.length > 0;
+  const hasHistoryPending = historySectionExams.some(
+    (exam) => (exam.pendingWorkCount ?? 0) > 0,
+  );
+  const historySourcesPresent = new Set(
+    historySectionExams.map((exam) => examHistorySource(exam)),
+  );
+  const showHistorySourceToggle = historySourcesPresent.size > 1;
+
+  function switchSectionLocally(
+    nextSection: "CURRENT" | "HISTORY",
+    href: string,
+  ) {
+    setScope((prev) => ({
+      fromCourseId: prev.fromCourseId,
+      courseId: prev.courseId,
+      section: nextSection,
+    }));
+    setPageValue("");
+    setNow(Date.now());
+    window.history.replaceState(null, "", href);
+  }
 
   const pageSize = 15;
   const totalPages = Math.max(1, Math.ceil(exams.length / pageSize));
@@ -259,6 +323,7 @@ export function ExamListBrowser({
         )
           return;
         if (anchor.closest("[data-exam-overview]")) return switchView(event);
+        if (url.searchParams.get("view") === "STUDENTS") return;
         event.preventDefault();
         navigate(url.pathname + url.search);
       }}
@@ -298,16 +363,33 @@ export function ExamListBrowser({
           ) : null}
         </div>
       </header>
+      <ExamManagementTabs
+        view="EXAMS"
+        section={activeSection}
+        courseId={scope.courseId}
+        classroomId={scope.classroomId}
+        currentCount={currentSectionExams.length}
+        historyCount={historySectionExams.length}
+        onSelectSection={switchSectionLocally}
+      />
       {showFilters ? (
         <ExamListFilters
-          courses={courses.map(({ id, name, term, courseNo }) => ({
-            id,
-            name,
-            term,
-            courseNo,
-          }))}
+          courses={activeCourses.map(
+            ({ id, name, term, courseNo, archived }) => ({
+              id,
+              name,
+              term,
+              courseNo,
+              archived,
+            }),
+          )}
           classrooms={classrooms}
           scope={scope}
+          section={activeSection}
+          hasPendingItems={
+            activeSection === "HISTORY" ? hasHistoryPending : true
+          }
+          showHistorySourceToggle={showHistorySourceToggle}
           fromCourseId={fromCourse?.id}
           archivedCourseSelected={archivedCourseSelected}
           archivedClassroomSelected={archivedClassroomSelected}
@@ -376,6 +458,15 @@ export function ExamListBrowser({
         const endedCount = exams.filter(
           (exam) => examListStatus(exam, now) === "ENDED",
         ).length;
+        const cancelledCount = exams.filter(
+          (exam) => examHistorySource(exam) === "CANCELLED",
+        ).length;
+        const archivedClassCount = Math.max(0, exams.length - cancelledCount);
+        const relatedClassroomCount = new Set(
+          exams.flatMap((exam) =>
+            exam.assignments.map((item) => item.classroom.id),
+          ),
+        ).size;
 
         return (
           <div className="tt-split-b">
@@ -625,86 +716,163 @@ export function ExamListBrowser({
                   <h2 className="text-[13.5px] font-bold text-slate-900">
                     考务状态一览
                   </h2>
-                  <span className="text-[11.5px] text-slate-400">实时统计</span>
+                  <span className="text-[11.5px] text-slate-400">
+                    {activeSection === "HISTORY" ? "历史归档" : "当前学期"}
+                  </span>
                 </div>
-                <div className="tt-side-kpi-grid">
-                  <div className="tt-side-kpi">
-                    <div className="tt-side-kpi-num">
-                      <AnimatedNumber value={exams.length} />
+                {activeSection === "HISTORY" ? (
+                  <>
+                    <div className="tt-side-kpi-grid">
+                      <div className="tt-side-kpi">
+                        <div className="tt-side-kpi-num">
+                          <AnimatedNumber value={exams.length} />
+                        </div>
+                        <div className="tt-side-kpi-lbl">历史考试总数</div>
+                      </div>
+                      <div className="tt-side-kpi">
+                        <div className="tt-side-kpi-num text-sky-700">
+                          <AnimatedNumber value={archivedClassCount} />
+                        </div>
+                        <div className="tt-side-kpi-lbl">结课归档考试</div>
+                      </div>
+                      <div className="tt-side-kpi">
+                        <div className="tt-side-kpi-num text-rose-700">
+                          <AnimatedNumber value={cancelledCount} />
+                        </div>
+                        <div className="tt-side-kpi-lbl">已取消考试</div>
+                      </div>
+                      <div className="tt-side-kpi">
+                        <div className="tt-side-kpi-num">
+                          <AnimatedNumber value={relatedClassroomCount} />
+                        </div>
+                        <div className="tt-side-kpi-lbl">关联教学班</div>
+                      </div>
                     </div>
-                    <div className="tt-side-kpi-lbl">考试总场次</div>
-                  </div>
-                  <div className="tt-side-kpi">
-                    <div className="tt-side-kpi-num text-amber-700">
-                      <AnimatedNumber value={upcomingCount} />
+                    {exams.length > 0 ? (
+                      <div className="mt-1 space-y-1.5 border-t border-slate-100 pt-2.5">
+                        <div className="flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
+                          <span>来源构成</span>
+                          <span>
+                            归档{" "}
+                            {Math.round(
+                              (archivedClassCount / exams.length) * 100,
+                            )}
+                            % · 取消{" "}
+                            {Math.round((cancelledCount / exams.length) * 100)}%
+                          </span>
+                        </div>
+                        <div className="flex h-2 overflow-hidden rounded-full bg-slate-100">
+                          {archivedClassCount > 0 ? (
+                            <span
+                              data-chart-motion="true"
+                              className="h-full bg-sky-600"
+                              style={{
+                                width: `${(archivedClassCount / exams.length) * 100}%`,
+                                transformOrigin: "left",
+                                animation:
+                                  "chartGrowX 650ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both",
+                              }}
+                            />
+                          ) : null}
+                          {cancelledCount > 0 ? (
+                            <span
+                              data-chart-motion="true"
+                              className="h-full bg-rose-400"
+                              style={{
+                                width: `${(cancelledCount / exams.length) * 100}%`,
+                                transformOrigin: "left",
+                                animation:
+                                  "chartGrowX 650ms cubic-bezier(0.22, 1, 0.36, 1) 180ms both",
+                              }}
+                            />
+                          ) : null}
+                        </div>
+                      </div>
+                    ) : null}
+                  </>
+                ) : (
+                  <>
+                    <div className="tt-side-kpi-grid">
+                      <div className="tt-side-kpi">
+                        <div className="tt-side-kpi-num">
+                          <AnimatedNumber value={exams.length} />
+                        </div>
+                        <div className="tt-side-kpi-lbl">考试总场次</div>
+                      </div>
+                      <div className="tt-side-kpi">
+                        <div className="tt-side-kpi-num text-amber-700">
+                          <AnimatedNumber value={upcomingCount} />
+                        </div>
+                        <div className="tt-side-kpi-lbl">即将开考</div>
+                      </div>
+                      <div className="tt-side-kpi">
+                        <div className="tt-side-kpi-num text-emerald-700">
+                          <AnimatedNumber value={ongoingCount} />
+                        </div>
+                        <div className="tt-side-kpi-lbl">进行中</div>
+                      </div>
+                      <div className="tt-side-kpi">
+                        <div className="tt-side-kpi-num">
+                          <AnimatedNumber value={endedCount} />
+                        </div>
+                        <div className="tt-side-kpi-lbl">已结束</div>
+                      </div>
                     </div>
-                    <div className="tt-side-kpi-lbl">即将开考</div>
-                  </div>
-                  <div className="tt-side-kpi">
-                    <div className="tt-side-kpi-num text-emerald-700">
-                      <AnimatedNumber value={ongoingCount} />
-                    </div>
-                    <div className="tt-side-kpi-lbl">进行中</div>
-                  </div>
-                  <div className="tt-side-kpi">
-                    <div className="tt-side-kpi-num">
-                      <AnimatedNumber value={endedCount} />
-                    </div>
-                    <div className="tt-side-kpi-lbl">已结束</div>
-                  </div>
-                </div>
-                {exams.length > 0 ? (
-                  <div className="mt-1 space-y-1.5 border-t border-slate-100 pt-2.5">
-                    <div className="flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
-                      <span>场次分布</span>
-                      <span>
-                        待考{" "}
-                        {Math.round((upcomingCount / exams.length) * 100)}% ·
-                        进行中{" "}
-                        {Math.round((ongoingCount / exams.length) * 100)}% ·
-                        已结束 {Math.round((endedCount / exams.length) * 100)}%
-                      </span>
-                    </div>
-                    <div className="flex h-2 overflow-hidden rounded-full bg-slate-100">
-                      {upcomingCount > 0 ? (
-                        <span
-                          data-chart-motion="true"
-                          className="h-full bg-amber-500"
-                          style={{
-                            width: `${(upcomingCount / exams.length) * 100}%`,
-                            transformOrigin: "left",
-                            animation:
-                              "chartGrowX 650ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both",
-                          }}
-                        />
-                      ) : null}
-                      {ongoingCount > 0 ? (
-                        <span
-                          data-chart-motion="true"
-                          className="h-full bg-emerald-500"
-                          style={{
-                            width: `${(ongoingCount / exams.length) * 100}%`,
-                            transformOrigin: "left",
-                            animation:
-                              "chartGrowX 650ms cubic-bezier(0.22, 1, 0.36, 1) 180ms both",
-                          }}
-                        />
-                      ) : null}
-                      {endedCount > 0 ? (
-                        <span
-                          data-chart-motion="true"
-                          className="h-full bg-slate-400"
-                          style={{
-                            width: `${(endedCount / exams.length) * 100}%`,
-                            transformOrigin: "left",
-                            animation:
-                              "chartGrowX 650ms cubic-bezier(0.22, 1, 0.36, 1) 240ms both",
-                          }}
-                        />
-                      ) : null}
-                    </div>
-                  </div>
-                ) : null}
+                    {exams.length > 0 ? (
+                      <div className="mt-1 space-y-1.5 border-t border-slate-100 pt-2.5">
+                        <div className="flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
+                          <span>场次分布</span>
+                          <span>
+                            待考{" "}
+                            {Math.round((upcomingCount / exams.length) * 100)}%
+                            · 进行中{" "}
+                            {Math.round((ongoingCount / exams.length) * 100)}% ·
+                            已结束{" "}
+                            {Math.round((endedCount / exams.length) * 100)}%
+                          </span>
+                        </div>
+                        <div className="flex h-2 overflow-hidden rounded-full bg-slate-100">
+                          {upcomingCount > 0 ? (
+                            <span
+                              data-chart-motion="true"
+                              className="h-full bg-amber-500"
+                              style={{
+                                width: `${(upcomingCount / exams.length) * 100}%`,
+                                transformOrigin: "left",
+                                animation:
+                                  "chartGrowX 650ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both",
+                              }}
+                            />
+                          ) : null}
+                          {ongoingCount > 0 ? (
+                            <span
+                              data-chart-motion="true"
+                              className="h-full bg-emerald-500"
+                              style={{
+                                width: `${(ongoingCount / exams.length) * 100}%`,
+                                transformOrigin: "left",
+                                animation:
+                                  "chartGrowX 650ms cubic-bezier(0.22, 1, 0.36, 1) 180ms both",
+                              }}
+                            />
+                          ) : null}
+                          {endedCount > 0 ? (
+                            <span
+                              data-chart-motion="true"
+                              className="h-full bg-slate-400"
+                              style={{
+                                width: `${(endedCount / exams.length) * 100}%`,
+                                transformOrigin: "left",
+                                animation:
+                                  "chartGrowX 650ms cubic-bezier(0.22, 1, 0.36, 1) 240ms both",
+                              }}
+                            />
+                          ) : null}
+                        </div>
+                      </div>
+                    ) : null}
+                  </>
+                )}
               </div>
 
               <div className="tt-side-card">
@@ -727,6 +895,14 @@ export function ExamListBrowser({
                   >
                     <span>上传已有试卷自动解析</span>
                     <span className="font-semibold text-slate-900">上传 →</span>
+                  </Link>
+                  <Link
+                    prefetch={false}
+                    className="tt-side-list-item"
+                    href="/teacher/exams?view=STUDENTS"
+                  >
+                    <span>按学生查询考试明细</span>
+                    <span className="font-semibold text-slate-900">查询 →</span>
                   </Link>
                   <Link
                     prefetch={false}

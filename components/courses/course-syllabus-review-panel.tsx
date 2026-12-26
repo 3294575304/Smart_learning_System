@@ -180,11 +180,28 @@ export function CourseSyllabusReviewPanel({
       const prepared = editable
         ? prepareObjectiveEditor(editable, original ?? undefined)
         : null;
+      if (
+        prepared &&
+        defaultCourseCode &&
+        (!result.data.review || isUnparsed(prepared.courseInfo.courseCode))
+      ) {
+        prepared.courseInfo = {
+          ...prepared.courseInfo,
+          courseCode: defaultCourseCode,
+        };
+      }
       setStructure(prepared);
-      setDirty(false);
+      setDirty(
+        Boolean(
+          result.data.review &&
+          prepared &&
+          prepared.courseInfo.courseCode !==
+            result.data.review.structure.courseInfo.courseCode,
+        ),
+      );
       return result.data;
     },
-    [courseId],
+    [courseId, defaultCourseCode],
   );
 
   useEffect(() => {
@@ -253,7 +270,6 @@ export function CourseSyllabusReviewPanel({
         structure.courseInfo.courseName,
         structure.courseInfo.credits,
         structure.courseInfo.totalHours,
-        structure.courseInfo.courseCode,
       ].filter(isUnparsed).length
     : 0;
   const objectivesPendingCount = structure
@@ -448,23 +464,15 @@ export function CourseSyllabusReviewPanel({
     if (!current || !structure) return;
     if (
       structure.courseInfo.credits == null ||
-      structure.courseInfo.totalHours == null ||
-      isUnparsed(structure.courseInfo.courseCode)
+      structure.courseInfo.totalHours == null
     ) {
       const missingCredits = structure.courseInfo.credits == null;
-      const missingTotalHours = structure.courseInfo.totalHours == null;
       const fieldId = missingCredits
         ? "syllabus-credits"
-        : missingTotalHours
-          ? "syllabus-total-hours"
-          : "syllabus-course-code";
+        : "syllabus-total-hours";
       setPublishDialogOpen(false);
       setError(
-        missingCredits
-          ? "请填写学分后再发布。"
-          : missingTotalHours
-            ? "请填写总学时后再发布。"
-            : "请填写课程代码后再发布。",
+        missingCredits ? "请填写学分后再发布。" : "请填写总学时后再发布。",
       );
       requestAnimationFrame(() => document.getElementById(fieldId)?.focus());
       return;
@@ -952,23 +960,19 @@ export function CourseSyllabusReviewPanel({
                   }
                 />
               </Field>
-              <Field
-                label="课程代码"
-                missing={isUnparsed(structure.courseInfo.courseCode)}
-              >
+              <Field label="课程代码" optional>
                 <input
                   aria-label="课程代码"
-                  className={
-                    isUnparsed(structure.courseInfo.courseCode)
-                      ? missingInputClass
-                      : inputClass
-                  }
+                  className={inputClass}
                   id="syllabus-course-code"
-                  required
+                  placeholder="选填，留空也可生成知识图谱"
+                  maxLength={50}
                   value={structure.courseInfo.courseCode ?? ""}
                   onChange={(e) =>
                     change((d) => {
-                      d.courseInfo.courseCode = e.target.value || null;
+                      d.courseInfo.courseCode = e.target.value.trim()
+                        ? e.target.value
+                        : null;
                     })
                   }
                 />
@@ -2315,9 +2319,7 @@ export function CourseSyllabusReviewPanel({
             );
           })()}
 
-          <div
-            className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-slate-200/90 bg-white/95 px-5 py-3.5 shadow-[0_10px_28px_-14px_rgba(15,23,42,0.22)] backdrop-blur"
-          >
+          <div className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-slate-200/90 bg-white/95 px-5 py-3.5 shadow-[0_10px_28px_-14px_rgba(15,23,42,0.22)] backdrop-blur">
             <div className="min-w-0 flex-1 text-sm">
               {unresolvedReviewSections.length > 0 ? (
                 <div className="flex flex-wrap items-center gap-2.5 font-medium text-amber-800">

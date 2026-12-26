@@ -275,7 +275,7 @@ export function AssessmentSchemeWorkspace({
     ) {
       setPublishDialogOpen(false);
       setError(
-        "当前考核草稿引用的是旧版教学大纲，不能发布。请先点击“从正式大纲重新生成”，核对新草稿后再发布。",
+        "当前考核草稿引用的是旧版教学大纲，不能发布。请先点击“重新生成考核方案”，核对新草稿后再发布。",
       );
       return;
     }
@@ -457,7 +457,7 @@ export function AssessmentSchemeWorkspace({
                 <AlertCircle className="size-3.5 shrink-0" />
                 正式教学大纲已更新
                 {draftSourceOutdated
-                  ? "；当前草稿仍引用旧版，直接发布会被拦截。请先点击“从正式大纲重新生成”并核对新草稿。"
+                  ? "；当前草稿仍引用旧版，直接发布会被拦截。请先点击“重新生成考核方案”并核对新草稿。"
                   : "，请核对并发布基于新版大纲的考核方案。"}
               </p>
             ) : null}
@@ -465,17 +465,13 @@ export function AssessmentSchemeWorkspace({
 
           {hasPublishedSyllabus ? (
             <button
-              className={
-                workspace.draft
-                  ? "tt-btn-line inline-flex items-center gap-1.5 disabled:opacity-50"
-                  : "inline-flex items-center gap-1.5 rounded-[8px] bg-sky-700 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-sky-800 disabled:opacity-50"
-              }
+              className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-sky-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 disabled:cursor-not-allowed disabled:opacity-60"
               disabled={submitting}
               onClick={handleGenerateClick}
               type="button"
             >
               <Sparkles className="size-4" />
-              {workspace.draft ? "从正式大纲重新生成" : "生成考核方案草稿"}
+              {workspace.draft ? "重新生成考核方案" : "生成考核方案草稿"}
             </button>
           ) : (
             <Link
@@ -1189,7 +1185,7 @@ export function AssessmentSchemeWorkspace({
         onCancel={() => setRegenerateDialogOpen(false)}
         onConfirm={() => void executeGenerate()}
         open={regenerateDialogOpen}
-        title="确认从正式大纲重新生成？"
+        title="确认重新生成考核方案？"
         tone="warning"
       >
         <p>

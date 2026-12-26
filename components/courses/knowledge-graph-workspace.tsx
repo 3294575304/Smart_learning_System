@@ -1,6 +1,7 @@
 "use client";
 
 import { FieldRequirement } from "@/components/ui/field-requirement";
+import { TaskProgressStrip } from "@/components/ui/task-progress-strip";
 import {
   AlertCircle,
   ArrowRight,
@@ -68,6 +69,7 @@ import type { ActionResult } from "@/types/action-result";
 interface State {
   sourceSyllabusStructureId: string | null;
   latestReviewRevisionNumber: number;
+  ignoredPrerequisites?: number;
   draft: null | {
     id: string;
     status: KnowledgeGraphGenerationStatus | string;
@@ -200,6 +202,7 @@ export function KnowledgeGraphWorkspace({
   const [publishedToastVersion, setPublishedToastVersion] = useState<
     number | null
   >(null);
+  const [regenerateOpen, setRegenerateOpen] = useState(false);
   const [publishDialogOpen, setPublishDialogOpen] = useState(false);
   const [pendingRemoveEdgeKey, setPendingRemoveEdgeKey] = useState<
     string | null
@@ -467,20 +470,12 @@ export function KnowledgeGraphWorkspace({
     setError(null);
     setNotice(null);
     setWarning(null);
-    setGraph(null);
-    setDirty(false);
-    setState((current) =>
-      current
-        ? {
-            ...current,
-            draft: null,
-            review: null,
-            latestReviewRevisionNumber: 0,
-          }
-        : current,
-    );
+    const query =
+      hasReadyGraphDraft && state?.draft
+        ? "?regenerate=" + encodeURIComponent(state.draft.id)
+        : "";
     const result = await requestApi<{ draft: State["draft"] }>(
-      `/api/teacher/courses/${courseId}/knowledge-graph`,
+      `/api/teacher/courses/${courseId}/knowledge-graph${query}`,
       { method: "POST" },
     );
     setBusy(false);
@@ -488,6 +483,8 @@ export function KnowledgeGraphWorkspace({
       setNotice(null);
       return setError(apiFailureMessage(result));
     }
+    setGraph(null);
+    setDirty(false);
     setState((current) =>
       current
         ? {
@@ -801,6 +798,9 @@ export function KnowledgeGraphWorkspace({
       </section>
     );
   }
+  const generating =
+    ["PENDING", "PROCESSING", "RUNNING"].includes(state?.draft?.status ?? "") ||
+    state?.draft?.aiEnhancementStatus === "PROCESSING";
   const hasReadyGraphDraft = state?.draft?.status === "SUCCEEDED";
   const isSharedGraphReady = Boolean(
     sharedGraph?.localLink?.isFromShared && hasReadyGraphDraft,
@@ -864,27 +864,37 @@ export function KnowledgeGraphWorkspace({
             </Link>
           ) : (
             <button
-              className={
-                hasReadyGraphDraft
-                  ? "tt-btn-line inline-flex items-center gap-1.5 disabled:opacity-50"
-                  : "inline-flex items-center gap-1.5 rounded-lg bg-[#0369a1] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#075985] disabled:opacity-50"
+              className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-sky-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={busy || generating || !state?.sourceSyllabusStructureId}
+              onClick={() =>
+                hasReadyGraphDraft ? setRegenerateOpen(true) : void generate()
               }
-              disabled={
-                busy || !state?.sourceSyllabusStructureId || hasReadyGraphDraft
-              }
-              onClick={() => void generate()}
               type="button"
             >
               <Sparkles className="size-4" />
-              {busy
-                ? "处理中..."
-                : hasReadyGraphDraft
-                  ? "当前大纲草稿已就绪"
-                  : "生成基础草稿"}
+              {generating
+                ? "图谱生成中…"
+                : busy
+                  ? "处理中…"
+                  : hasReadyGraphDraft ||
+                      state?.published.current ||
+                      state?.draft?.status === "FAILED"
+                    ? "重新生成知识图谱"
+                    : "生成知识图谱"}
             </button>
           )}
         </div>
 
+        {state?.draft?.status === "SUCCEEDED" &&
+          !!state.ignoredPrerequisites && (
+            <p
+              role="status"
+              className="mt-3 rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-900"
+            >
+              已跳过 {state.ignoredPrerequisites}{" "}
+              条指向自身或重复的先修关系。请在发布前核对知识点之间的关系。
+            </p>
+          )}
         {isSharedGraphReady && sharedGraph && !state?.published.current ? (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5 rounded-[9px] border border-sky-200/90 bg-gradient-to-br from-sky-50/55 via-white to-white px-4 py-3 text-xs">
             <span className="font-semibold text-slate-900 tabular-nums">
@@ -933,10 +943,23 @@ export function KnowledgeGraphWorkspace({
         {state?.draft?.status === "PENDING" ||
         state?.draft?.status === "PROCESSING" ||
         state?.draft?.status === "RUNNING" ? (
-          <p className="mt-4 flex items-center gap-2 rounded-[8px] border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-sm text-sky-800">
-            <RefreshCw className="size-4 shrink-0 animate-spin" />
-            知识图谱生成中，进度 {state.draft.progress}%
-          </p>
+          <TaskProgressStrip
+            className="sl-fade-slide mt-4"
+            hint="正在基于正式教学大纲构建章节与知识点结构，完成后自动展示可审核图谱…"
+            label="知识图谱生成中…"
+            progress={Math.max(
+              0,
+              Math.min(100, Math.round(state.draft.progress ?? 0)),
+            )}
+            tone="brand"
+          />
+        ) : state?.draft?.aiEnhancementStatus === "PROCESSING" ? (
+          <TaskProgressStrip
+            className="sl-fade-slide mt-4"
+            hint="正在补充知识点教学重点、能力关联与前置依赖建议，完成后自动刷新视图…"
+            label="AI 正在增强知识图谱关系与说明…"
+            tone="ai"
+          />
         ) : null}
       </div>
       {loading ? (
@@ -1245,7 +1268,7 @@ export function KnowledgeGraphWorkspace({
                       aria-selected={drawerTab === "props"}
                       className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-2.5 text-xs transition-colors ${
                         drawerTab === "props"
-                          ? "bg-brand-soft font-semibold text-brand-strong"
+                          ? "bg-brand-soft text-brand-strong font-semibold"
                           : "font-medium text-slate-500 hover:text-slate-900"
                       }`}
                       onClick={() => setDrawerTab("props")}
@@ -1259,7 +1282,7 @@ export function KnowledgeGraphWorkspace({
                         aria-selected={drawerTab === "questions"}
                         className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-2.5 text-xs transition-colors ${
                           drawerTab === "questions"
-                            ? "bg-brand-soft font-semibold text-brand-strong"
+                            ? "bg-brand-soft text-brand-strong font-semibold"
                             : "font-medium text-slate-500 hover:text-slate-900"
                         }`}
                         onClick={() => setDrawerTab("questions")}
@@ -2133,7 +2156,7 @@ export function KnowledgeGraphWorkspace({
             compact
             description={
               state?.sourceSyllabusStructureId
-                ? "点击上方「生成基础草稿」，系统将从已发布的正式教学大纲中自动构建章节与知识点图谱。"
+                ? "点击上方生成按钮，系统将根据正式大纲构建章节和知识点图谱。"
                 : "请先完成第 1 步「教学大纲」的解析与发布，再回到此处生成知识图谱。"
             }
             icon={GitBranch}
@@ -2216,6 +2239,24 @@ export function KnowledgeGraphWorkspace({
         ) : null}
       </ConfirmDialog>
 
+      <ConfirmDialog
+        busy={busy}
+        cancelLabel="取消"
+        confirmLabel="重新生成"
+        onCancel={() => setRegenerateOpen(false)}
+        onConfirm={() => {
+          setRegenerateOpen(false);
+          void generate();
+        }}
+        open={regenerateOpen}
+        title="重新生成知识图谱？"
+        tone="warning"
+      >
+        <p>
+          将根据当前正式大纲重新生成草稿。当前草稿的人工调整不会带入新草稿，已发布的图谱保持不变。
+        </p>
+        {dirty && <p>尚未保存的修改将丢失。</p>}
+      </ConfirmDialog>
       <ConfirmDialog
         busy={false}
         cancelLabel="取消"

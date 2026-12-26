@@ -141,6 +141,6 @@ test("学生画像隐藏版本说明，教师仍可查阅", async () => {
   );
   assert.match(
     detail,
-    /!studentView && \(\s*<details[^>]*>\s*<summary[^>]*>数据与版本说明/u,
+    /!studentView && \(\s*<(?:ProfileVersionNote\b|details[^>]*>\s*<summary[^>]*>数据与版本说明)/u,
   );
 });

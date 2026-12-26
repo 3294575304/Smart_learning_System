@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  startTransition,
   useEffect,
   useRef,
   useState,
@@ -11,6 +12,10 @@ import { useRouter } from "next/navigation";
 import { AssignmentStateRefresh } from "@/components/assignments/state-refresh";
 
 export type ExamReviewTab = "submissions" | "results";
+
+function pathOf(href: string): string {
+  return href.split("?")[0] ?? href;
+}
 
 export function ExamReviewTabs({
   initialTab,
@@ -31,6 +36,8 @@ export function ExamReviewTabs({
   const updating = useRef<number | null>(null);
   const submissionsHref = hrefs.submissions;
   const resultsHref = hrefs.results;
+  const submissionsPath = pathOf(submissionsHref);
+  const resultsPath = pathOf(resultsHref);
 
   useEffect(() => {
     setActive(initialTab);
@@ -39,12 +46,12 @@ export function ExamReviewTabs({
   useEffect(() => {
     function restoreTab() {
       const path = window.location.pathname;
-      if (path === submissionsHref.split("?")[0]) setActive("submissions");
-      if (path === resultsHref.split("?")[0]) setActive("results");
+      if (path === submissionsPath) setActive("submissions");
+      if (path === resultsPath) setActive("results");
     }
     window.addEventListener("popstate", restoreTab);
     return () => window.removeEventListener("popstate", restoreTab);
-  }, [resultsHref, submissionsHref]);
+  }, [resultsPath, submissionsPath]);
 
   function selectTab(event: MouseEvent<HTMLDivElement>) {
     if (
@@ -61,17 +68,17 @@ export function ExamReviewTabs({
       "a[data-local-navigation]",
     );
     if (!link || (link.target && link.target !== "_self")) return;
-    const href = link.pathname + link.search;
     const next =
-      href === resultsHref
+      link.pathname === resultsPath
         ? "results"
-        : href === submissionsHref
+        : link.pathname === submissionsPath
           ? "submissions"
           : null;
     if (!next) return;
     event.preventDefault();
     if (next === active) return;
-    window.history.pushState(null, "", href);
+    const targetHref = next === "results" ? resultsHref : submissionsHref;
+    window.history.pushState(null, "", targetHref);
     setActive(next);
     window.requestAnimationFrame(() => {
       workspace.current
@@ -80,20 +87,30 @@ export function ExamReviewTabs({
         )
         ?.focus({ preventScroll: true });
     });
-    // Show the selected panel first, then refresh older data in place.
-    if (Date.now() - renderedAt > 10_000 && updating.current !== renderedAt) {
+    // 立即切换已预渲染面板，仅当快照超过 60 秒才在后台非阻塞静默刷新，避免切页卡顿。
+    if (Date.now() - renderedAt > 60_000 && updating.current !== renderedAt) {
       updating.current = renderedAt;
-      router.refresh();
+      startTransition(() => {
+        router.refresh();
+      });
     }
   }
 
   return (
     <div ref={workspace} onClickCapture={selectTab}>
       <AssignmentStateRefresh renderedAt={renderedAt} refreshKey={active} />
-      <div data-exam-review-view hidden={active !== "submissions"}>
+      <div
+        data-exam-review-view
+        hidden={active !== "submissions"}
+        className={active === "submissions" ? "sl-fade-slide" : undefined}
+      >
         {submissions}
       </div>
-      <div data-exam-review-view hidden={active !== "results"}>
+      <div
+        data-exam-review-view
+        hidden={active !== "results"}
+        className={active === "results" ? "sl-fade-slide" : undefined}
+      >
         {results}
       </div>
     </div>

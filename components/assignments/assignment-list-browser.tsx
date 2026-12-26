@@ -246,14 +246,12 @@ export function AssignmentListBrowser({
         classroomId={query.classroomId}
         onSelectSection={sectionItems ? switchSectionLocally : undefined}
       />
-      {query.section === "HISTORY" ? (
-        <p className="text-sm text-slate-500">
-          历史作业仅用于归档查看，可继续批改和发布成绩；学生不能继续作答。已撤销的作业会直接删除，不会出现在这里。
-        </p>
-      ) : null}
       {activeItems.length > 0 || hasFilters ? (
         <AssignmentListFilters
           {...activeOptions}
+          hasPendingItems={activeItems.some(
+            (item) => item.hasPendingSubmission,
+          )}
           query={{ ...query, page }}
           notice={notice}
           resetHref={resetHref}
@@ -268,6 +266,13 @@ export function AssignmentListBrowser({
         const activeAssignmentCount = filtered.filter(
           (item) => item.displayStatus === "IN_PROGRESS",
         ).length;
+        const revokedAssignmentCount = filtered.filter(
+          (item) => item.displayStatus === "REVOKED",
+        ).length;
+        const archivedClassAssignmentCount = Math.max(
+          0,
+          filtered.length - revokedAssignmentCount,
+        );
 
         return (
           <div
@@ -411,31 +416,63 @@ export function AssignmentListBrowser({
                   </div>
                   <div className="tt-side-kpi">
                     <div className="tt-side-kpi-num">
-                      <AnimatedNumber value={activeAssignmentCount} />
+                      <AnimatedNumber
+                        value={
+                          query.section === "HISTORY"
+                            ? archivedClassAssignmentCount
+                            : activeAssignmentCount
+                        }
+                      />
                     </div>
-                    <div className="tt-side-kpi-lbl">进行中作业</div>
+                    <div className="tt-side-kpi-lbl">
+                      {query.section === "HISTORY"
+                        ? "结课归档作业"
+                        : "进行中作业"}
+                    </div>
                   </div>
                   <div className="tt-side-kpi">
-                    <div className="tt-side-kpi-num">
-                      <AnimatedNumber value={options.classrooms.length} />
+                    <div
+                      className={`tt-side-kpi-num ${
+                        query.section === "HISTORY" &&
+                        revokedAssignmentCount > 0
+                          ? "text-rose-700"
+                          : ""
+                      }`}
+                    >
+                      <AnimatedNumber
+                        value={
+                          query.section === "HISTORY"
+                            ? revokedAssignmentCount
+                            : options.classrooms.length
+                        }
+                      />
                     </div>
-                    <div className="tt-side-kpi-lbl">关联教学班</div>
+                    <div className="tt-side-kpi-lbl">
+                      {query.section === "HISTORY"
+                        ? "已撤销作业"
+                        : "关联教学班"}
+                    </div>
                   </div>
                 </div>
                 {filtered.length > 0 ? (
                   <div className="mt-1 space-y-1.5 border-t border-slate-100 pt-2.5">
                     <div className="flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
-                      <span>状态占比</span>
                       <span>
-                        进行中{" "}
-                        {Math.round(
-                          (activeAssignmentCount / filtered.length) * 100,
-                        )}
-                        % · 待批改{" "}
-                        {Math.round(
-                          (pendingAssignmentCount / filtered.length) * 100,
-                        )}
-                        %
+                        {query.section === "HISTORY" ? "来源构成" : "状态占比"}
+                      </span>
+                      <span>
+                        {query.section === "HISTORY"
+                          ? `结课归档 ${Math.round(
+                              (archivedClassAssignmentCount / filtered.length) *
+                                100,
+                            )}% · 已撤销 ${Math.round(
+                              (revokedAssignmentCount / filtered.length) * 100,
+                            )}%`
+                          : `进行中 ${Math.round(
+                              (activeAssignmentCount / filtered.length) * 100,
+                            )}% · 待批改 ${Math.round(
+                              (pendingAssignmentCount / filtered.length) * 100,
+                            )}%`}
                       </span>
                     </div>
                     <div className="flex h-2 overflow-hidden rounded-full bg-slate-100">

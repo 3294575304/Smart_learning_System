@@ -54,6 +54,9 @@ export async function POST(request: Request, context: RouteContext) {
 
   try {
     const teacher = await requireAuthenticatedUser([Role.TEACHER]);
+    if (Number(request.headers.get("content-length") ?? 0) > 21 * 1024 * 1024) {
+      return apiError("教学大纲文件不能超过 20 MB。", 413);
+    }
     const formData = await request.formData().catch(() => null);
     const file = formDataFile(formData?.get("file") ?? null);
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { ChevronDown, ChevronRight, Trash2 } from "lucide-react";
 
 import { QuestionAnswerEditor } from "@/components/questions/shared/question-answer-editor";
@@ -49,6 +50,13 @@ export function ImportQuestionRow({
   objectiveCourse,
   skipDuplicates,
 }: ImportQuestionRowProps) {
+  const [tagInput, setTagInput] = useState<{
+    raw: string;
+    tags: string[];
+  } | null>(null);
+  const editorAnswer =
+    question.answer ??
+    (question.type === "TRUE_FALSE" ? null : emptyImportAnswer(question.type));
   const hasIssues = issues.length > 0;
   const objectiveLabels = objectiveCourse?.objectives ?? [];
   const selection = importObjectiveSelection(question, objectiveCourse);
@@ -164,13 +172,12 @@ export function ImportQuestionRow({
               </label>
               <input
                 type="text"
+                aria-label="题目标题"
                 value={question.title}
-                onChange={(event) =>
-                  onUpdate((current) => ({
-                    ...current,
-                    title: event.target.value,
-                  }))
-                }
+                onChange={(event) => {
+                  const value = event.currentTarget.value;
+                  onUpdate((current) => ({ ...current, title: value }));
+                }}
                 className={INPUT_CLASS}
               />
             </div>
@@ -180,6 +187,7 @@ export function ImportQuestionRow({
                 题型
               </label>
               <select
+                aria-label="题型"
                 value={question.type}
                 onChange={(event) => {
                   const nextType = event.target
@@ -198,7 +206,19 @@ export function ImportQuestionRow({
                               sortOrder: i + 1,
                             }))
                         : [],
-                    answer: emptyImportAnswer(nextType),
+                    answer:
+                      (nextType === "SINGLE_CHOICE" ||
+                        nextType === "MULTIPLE_CHOICE") &&
+                      current.answer?.kind === "CHOICE"
+                        ? current.answer
+                        : nextType === "TRUE_FALSE"
+                          ? null
+                          : emptyImportAnswer(nextType),
+                    programmingConfig: undefined,
+                    programmingConfigText: undefined,
+                    issues: current.issues.filter(
+                      (i) => !i.startsWith("判题配置无效"),
+                    ),
                   }));
                 }}
                 className={INPUT_CLASS}
@@ -217,14 +237,16 @@ export function ImportQuestionRow({
               题干内容 *
             </label>
             <textarea
-              rows={2}
+              rows={Math.min(
+                12,
+                Math.max(3, question.content.split("\n").length),
+              )}
+              aria-label="题干内容"
               value={question.content}
-              onChange={(event) =>
-                onUpdate((current) => ({
-                  ...current,
-                  content: event.target.value,
-                }))
-              }
+              onChange={(event) => {
+                const value = event.currentTarget.value;
+                onUpdate((current) => ({ ...current, content: value }));
+              }}
               className={INPUT_CLASS}
             />
           </div>
@@ -233,11 +255,11 @@ export function ImportQuestionRow({
             <label className="mb-1 block text-xs font-medium text-slate-600">
               标准答案与选项 *
             </label>
-            {question.answer ? (
+            {editorAnswer ? (
               <QuestionAnswerEditor
                 type={question.type}
                 options={question.options}
-                answer={question.answer}
+                answer={editorAnswer}
                 compact
                 onChange={(nextDraft) =>
                   onUpdate((current) => ({
@@ -248,18 +270,23 @@ export function ImportQuestionRow({
                 }
               />
             ) : (
-              <button
-                type="button"
-                onClick={() =>
-                  onUpdate((current) => ({
-                    ...current,
-                    answer: emptyImportAnswer(current.type),
-                  }))
-                }
-                className="rounded-[4px] border border-[#1b56e8] bg-[#eef4ff] px-3 py-1.5 text-xs font-medium text-[#1b56e8]"
-              >
-                初始化标准答案
-              </button>
+              <div className="flex gap-2">
+                {[true, false].map((value) => (
+                  <button
+                    type="button"
+                    key={String(value)}
+                    className="rounded border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-sky-50"
+                    onClick={() =>
+                      onUpdate((current) => ({
+                        ...current,
+                        answer: { kind: "BOOLEAN", value },
+                      }))
+                    }
+                  >
+                    {value ? "正确" : "错误"}
+                  </button>
+                ))}
+              </div>
             )}
           </div>
 
@@ -270,59 +297,43 @@ export function ImportQuestionRow({
               </label>
               <textarea
                 rows={4}
-                defaultValue={
-                  question.programmingConfig
+                aria-label="编程题判题配置"
+                value={
+                  question.programmingConfigText ??
+                  (question.programmingConfig
                     ? JSON.stringify(question.programmingConfig, null, 2)
-                    : ""
+                    : "")
                 }
                 placeholder='{"language":"PYTHON","timeLimitMs":2000,"memoryLimitMb":128,"testCases":[...]}'
-                onBlur={(event) => {
-                  const raw = event.target.value.trim();
-                  if (!raw) {
-                    onUpdate((current) => ({
-                      ...current,
-                      programmingConfig: undefined,
-                      issues: current.issues.filter(
-                        (i) => !i.startsWith("判题配置无效"),
-                      ),
-                    }));
-                    return;
-                  }
-                  try {
-                    const parsed =
-                      programmingConfigRevisionInputSchema.safeParse(
-                        JSON.parse(raw),
-                      );
-                    if (!parsed.success) {
-                      onUpdate((current) => ({
-                        ...current,
-                        issues: [
-                          ...current.issues.filter(
-                            (i) => !i.startsWith("判题配置无效"),
-                          ),
-                          `判题配置无效：${parsed.error.issues[0]?.message ?? "格式错误"}`,
-                        ],
-                      }));
-                      return;
+                onChange={(event) => {
+                  const raw = event.currentTarget.value;
+                  let config: QuestionImportDraft["programmingConfig"];
+                  let error = "";
+                  if (raw.trim()) {
+                    try {
+                      const parsed =
+                        programmingConfigRevisionInputSchema.safeParse(
+                          JSON.parse(raw),
+                        );
+                      if (parsed.success) config = parsed.data;
+                      else
+                        error = parsed.error.issues[0]?.message ?? "格式错误";
+                    } catch {
+                      error = "JSON 语法错误";
                     }
-                    onUpdate((current) => ({
-                      ...current,
-                      programmingConfig: parsed.data,
-                      issues: current.issues.filter(
+                  }
+                  onUpdate((current) => ({
+                    ...current,
+                    answer: error ? null : { kind: "PROGRAMMING" },
+                    programmingConfigText: raw,
+                    programmingConfig: config,
+                    issues: [
+                      ...current.issues.filter(
                         (i) => !i.startsWith("判题配置无效"),
                       ),
-                    }));
-                  } catch {
-                    onUpdate((current) => ({
-                      ...current,
-                      issues: [
-                        ...current.issues.filter(
-                          (i) => !i.startsWith("判题配置无效"),
-                        ),
-                        "判题配置无效：JSON 语法错误",
-                      ],
-                    }));
-                  }
+                      ...(error ? ["判题配置无效：" + error] : []),
+                    ],
+                  }));
                 }}
                 className={`${INPUT_CLASS} font-mono text-xs`}
               />
@@ -336,13 +347,12 @@ export function ImportQuestionRow({
               </label>
               <textarea
                 rows={2}
+                aria-label="答案解析"
                 value={question.explanation}
-                onChange={(event) =>
-                  onUpdate((current) => ({
-                    ...current,
-                    explanation: event.target.value,
-                  }))
-                }
+                onChange={(event) => {
+                  const value = event.currentTarget.value;
+                  onUpdate((current) => ({ ...current, explanation: value }));
+                }}
                 className={INPUT_CLASS}
               />
             </div>
@@ -350,21 +360,26 @@ export function ImportQuestionRow({
             <div className="space-y-2">
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-600">
-                  知识点标签（逗号分隔）
+                  知识点标签（逗号分隔，最多 10 个）
                 </label>
                 <input
                   type="text"
-                  value={question.tags.join(", ")}
-                  onChange={(event) =>
-                    onUpdate((current) => ({
-                      ...current,
-                      tags: event.target.value
-                        .split(/[,，]+/u)
-                        .map((item) => item.trim())
-                        .filter(Boolean)
-                        .slice(0, 10),
-                    }))
+                  aria-label="知识点标签"
+                  value={
+                    tagInput?.tags === question.tags
+                      ? tagInput.raw
+                      : question.tags.join(", ")
                   }
+                  onBlur={() => setTagInput(null)}
+                  onChange={(event) => {
+                    const raw = event.currentTarget.value;
+                    const tags = raw
+                      .split(/[,，]+/u)
+                      .map((item) => item.trim())
+                      .filter(Boolean);
+                    setTagInput({ raw, tags });
+                    onUpdate((current) => ({ ...current, tags }));
+                  }}
                   className={INPUT_CLASS}
                 />
               </div>
@@ -457,6 +472,7 @@ export function ImportQuestionRow({
                         <button
                           key={obj.code}
                           type="button"
+                          aria-pressed={active}
                           onClick={() => toggleObjectiveCode(obj.code)}
                           className={`rounded-[3px] border px-2 py-0.5 text-xs transition ${
                             active

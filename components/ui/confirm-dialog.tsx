@@ -3,6 +3,8 @@
 import { AlertCircle, CheckCircle2, TriangleAlert } from "lucide-react";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 
+import { TaskProgressStrip } from "@/components/ui/task-progress-strip";
+
 export function ConfirmDialog({
   open,
   title,
@@ -132,6 +134,14 @@ export function ConfirmDialog({
           </div>
         </div>
       )}
+      {busy ? (
+        <TaskProgressStrip
+          className="sl-fade-slide mt-4"
+          hint="正在处理并同步计算相关数据，请勿关闭页面。"
+          label={busyLabel}
+          tone="brand"
+        />
+      ) : null}
       <div className="mt-5 flex flex-wrap justify-end gap-2.5 border-t border-slate-100 pt-4">
         <button
           type="button"

@@ -15,6 +15,7 @@ import { requestApi } from "@/components/courses/request-api";
 import { SharedCourseAssetBanner } from "@/components/courses/shared-course-asset-banner";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { TaskProgressStrip } from "@/components/ui/task-progress-strip";
 import type { SharedSyllabusSummary } from "@/services/courses/shared-baseline-types";
 import type { CourseSyllabusView } from "@/services/courses/types";
 
@@ -464,6 +465,15 @@ export function CourseSyllabusCard({
           </div>
         </>
       )}
+
+      {isUploading ? (
+        <TaskProgressStrip
+          className="sl-fade-slide mt-4"
+          hint="正在校验文档格式并保存教学大纲文件，请勿关闭页面。"
+          label="正在上传教学大纲…"
+          tone="brand"
+        />
+      ) : null}
 
       {successMessage ? (
         <p

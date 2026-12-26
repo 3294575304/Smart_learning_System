@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { apiError, apiSuccess } from "@/lib/api-response";
 import { assignmentApiError } from "@/lib/assignment-api";
+import { enforceTeacherRateLimit } from "@/lib/teacher-rate-limit";
 import { auditRequestContext } from "@/services/audit/request-context";
 import { requireAuthenticatedUser } from "@/services/auth/authorization";
 import { scheduleBackgroundWorkerWakeup } from "@/services/background-jobs/wakeup";
@@ -27,6 +28,11 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const teacher = await requireAuthenticatedUser([Role.TEACHER]);
+    const limited = enforceTeacherRateLimit(teacher.id, "exam_paper_upload");
+    if (limited) return limited;
+    if (Number(request.headers.get("content-length") ?? 0) > 21 * 1024 * 1024) {
+      return apiError("试卷文件不能超过 20 MB。", 413);
+    }
     const form = await request.formData().catch(() => null);
     const courseId = z.string().cuid().safeParse(form?.get("courseId"));
     const file = form?.get("file");

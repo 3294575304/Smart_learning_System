@@ -35,7 +35,7 @@ test("历史班级面包屑链接带筛选返回班级管理", () => {
     },
     {
       href: `${list}?view=history&keyword=python&status=ACTIVE&courseId=course-a`,
-      label: "历史班级",
+      label: "已删除班级",
       linkable: false,
     },
   ]);
