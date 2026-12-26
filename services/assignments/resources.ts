@@ -115,11 +115,15 @@ export async function uploadAssignmentResource(
     select: { id: true },
   });
   if (!course) throw new ResourceNotFoundError("课程不存在");
-  if (!file.size || file.size > 5 * 1024 * 1024)
-    throw new AssignmentOperationError("教师附件须在1字节至5MB之间", 400);
+  if (!file.size)
+    throw new AssignmentOperationError("教师附件不能为空（0 字节）", 400);
+  if (file.size > 5 * 1024 * 1024)
+    throw new AssignmentOperationError("教师附件不能超过 5 MB", 413);
   const data = Buffer.from(await file.arrayBuffer());
-  if (!data.length || data.length > 5 * 1024 * 1024)
-    throw new AssignmentOperationError("附件实际大小须在1字节至5MB之间", 400);
+  if (!data.length)
+    throw new AssignmentOperationError("附件实际内容不能为空", 400);
+  if (data.length > 5 * 1024 * 1024)
+    throw new AssignmentOperationError("附件实际大小不能超过 5 MB", 413);
   const extension = file.name.toLowerCase().split(".").at(-1);
   let mimeType: string;
   if (extension === "docx") {

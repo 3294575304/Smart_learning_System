@@ -2,15 +2,21 @@ import { Role } from "@prisma/client";
 import { notFound, redirect } from "next/navigation";
 import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
 import { ExamListBrowser } from "@/components/exams/exam-list-browser";
+import { TeacherStudentExamQueryView } from "@/components/exams/student-exam-query-view";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import { ResourceNotFoundError } from "@/services/auth/policy";
 import { listTeacherExams } from "@/services/exams/service";
 import { listPaperDrafts } from "@/services/exams/paper-drafts";
-import { teacherExamListSchema } from "@/services/exams/schemas";
+import {
+  teacherExamListSchema,
+  teacherExamStudentQuerySchema,
+} from "@/services/exams/schemas";
 import {
   filterExamItems,
   filterExamDrafts,
+  isHistoricalExam,
 } from "@/services/exams/list-filter";
+import { listTeacherStudentExamRecords } from "@/services/exams/student-query";
 import { resolveTeacherReturnOrigin } from "@/lib/teacher-return-origin";
 import { teacherCourseManagementWhere } from "@/services/courses/repository";
 import { prisma } from "@/lib/prisma";
@@ -22,8 +28,41 @@ export default async function TeacherExamsPage({
 }) {
   const teacher = await requirePageRole(Role.TEACHER);
   const query = await searchParams;
+  const now = new Date();
+
+  if (query.view === "STUDENTS") {
+    const parsedStudentQuery = teacherExamStudentQuerySchema.safeParse({
+      view: "STUDENTS",
+      keyword: query.keyword === "" ? undefined : query.keyword,
+      courseId: query.courseId === "" ? undefined : query.courseId,
+      classroomId: query.classroomId === "" ? undefined : query.classroomId,
+      status: query.status === "" ? undefined : query.status,
+      page: query.page,
+      pageSize: query.pageSize,
+    });
+    if (!parsedStudentQuery.success) notFound();
+    const [result, allExams] = await Promise.all([
+      listTeacherStudentExamRecords(teacher.id, parsedStudentQuery.data, now),
+      listTeacherExams(teacher.id, {}, now, "CATALOG"),
+    ]);
+    const currentCount = allExams.filter((e) => !isHistoricalExam(e)).length;
+    const historyCount = allExams.length - currentCount;
+    return (
+      <div className="space-y-4">
+        <TeacherStudentExamQueryView
+          query={parsedStudentQuery.data}
+          result={result}
+          currentCount={currentCount}
+          historyCount={historyCount}
+        />
+      </div>
+    );
+  }
+
   const returnOrigin = resolveTeacherReturnOrigin(query);
   const scope = teacherExamListSchema.safeParse({
+    section: query.section === "" ? undefined : query.section,
+    historySource: query.historySource === "" ? undefined : query.historySource,
     fromCourseId: query.fromCourseId,
     courseId: query.courseId === "" ? undefined : query.courseId,
     classroomId: query.classroomId === "" ? undefined : query.classroomId,
@@ -33,8 +72,8 @@ export default async function TeacherExamsPage({
     pendingOnly: query.pendingOnly,
   });
   if (!scope.success) notFound();
-  const now = new Date();
-  const [exams, drafts, courses] = await Promise.all([
+
+  const [exams, drafts, courses, allTeacherCourses] = await Promise.all([
     listTeacherExams(teacher.id, scope.data, now, "CATALOG").catch(
       (error: unknown) => {
         if (error instanceof ResourceNotFoundError) notFound();
@@ -57,7 +96,38 @@ export default async function TeacherExamsPage({
       },
       orderBy: [{ name: "asc" }, { term: "desc" }, { courseNo: "asc" }],
     }),
+    prisma.course.findMany({
+      where: { teacherId: teacher.id },
+      select: {
+        id: true,
+        name: true,
+        term: true,
+        courseNo: true,
+        status: true,
+        classrooms: {
+          where: { teacherId: teacher.id, dissolvedAt: null },
+          select: { id: true, name: true },
+          orderBy: [{ name: "asc" }, { id: "asc" }],
+        },
+      },
+      orderBy: [
+        { status: "asc" },
+        { term: "desc" },
+        { name: "asc" },
+        { courseNo: "asc" },
+      ],
+    }),
   ]);
+
+  const historyCourses = allTeacherCourses.map((course) => ({
+    id: course.id,
+    name: course.name,
+    term: course.term,
+    courseNo: course.courseNo,
+    archived: course.status === "ARCHIVED",
+    classrooms: course.classrooms,
+  }));
+
   const classrooms = courses.flatMap((course) => course.classrooms);
   const archivedCourseSelected = Boolean(
     scope.data.courseId &&
@@ -70,6 +140,7 @@ export default async function TeacherExamsPage({
   const selectedExams = filterExamItems(exams, scope.data, now.getTime());
   const selectedDrafts = filterExamDrafts(drafts, scope.data);
   if (
+    scope.data.section !== "HISTORY" &&
     (archivedCourseSelected || archivedClassroomSelected) &&
     !selectedExams.length &&
     !selectedDrafts.length
@@ -103,6 +174,7 @@ export default async function TeacherExamsPage({
         initialPage={typeof query.page === "string" ? query.page : ""}
         initialNow={now.getTime()}
         courses={courses}
+        historyCourses={historyCourses}
         returnOriginQuery={returnOriginParams.toString()}
         returnLink={
           returnOrigin ? (

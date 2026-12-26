@@ -1,5 +1,5 @@
-import { RouteLoading } from "@/components/feedback/route-loading";
+import { TeacherPageSkeleton } from "@/components/feedback/teacher-page-skeleton";
 
-export default function TeacherCourseRosterImportLoading() {
-  return <RouteLoading />;
+export default function Loading() {
+  return <TeacherPageSkeleton label="正在载入学生名单导入向导…" variant="wizard" />;
 }

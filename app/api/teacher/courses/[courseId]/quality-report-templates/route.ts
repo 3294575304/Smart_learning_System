@@ -23,7 +23,11 @@ export async function POST(request: Request, context: Context) {
   try {
     const teacher = await requireAuthenticatedUser([Role.TEACHER]);
     const courseId = courseIdSchema.parse((await context.params).courseId);
-    const file = (await request.formData()).get("file");
+    if (Number(request.headers.get("content-length") ?? 0) > 11 * 1024 * 1024)
+      return apiError("DOCX 报告模板不能超过 10 MB。", 413);
+    const formData = await request.formData().catch(() => null);
+    if (!formData) return apiError("上传内容格式无效，请重新选择文件。", 400);
+    const file = formData.get("file");
     if (!(file instanceof File)) return apiError("请选择 DOCX 报告模板。", 400);
     return apiSuccess(
       await uploadReportTemplate(

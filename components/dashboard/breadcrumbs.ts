@@ -140,7 +140,7 @@ export function buildBreadcrumbs(
       },
       {
         href: teacherClassroomListHref(filters, true),
-        label: "历史班级",
+        label: "已删除班级",
         linkable: false,
       },
     ];

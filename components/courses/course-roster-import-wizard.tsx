@@ -991,6 +991,7 @@ export function CourseRosterImportWizard({
           <FileDropzone
             requirement="required"
             accept={ACCEPTED_ROSTER_TYPES}
+            maxBytes={5 * 1024 * 1024}
             ariaLabel="上传名单文件"
             buttonLabel={isUploading ? "正在上传…" : "选择名单文件"}
             compact={files.length > 0}

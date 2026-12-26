@@ -1,3 +1,6 @@
+import { getTaskRecordCounts } from "@/services/student-experience/activity-service";
+import { readStudentRadarMetrics } from "@/services/learner-profiles/radar";
+import { TaskEntryCard } from "@/components/dashboard/task-entry-card";
 import { formatStudentTerm } from "@/services/courses/active-enrollment";
 import { StudentHomeBack } from "@/components/dashboard/student-home-back";
 import { readHomeReturn } from "@/services/student-experience/home-navigation";
@@ -8,10 +11,6 @@ import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import {
   ArrowUpRight,
-  CalendarCheck,
-  ClipboardCheck,
-  ClipboardList,
-  FileClock,
   GitBranch,
   GraduationCap,
   NotebookPen,
@@ -32,12 +31,10 @@ import {
   GrowthSectionNavigation,
 } from "@/components/learner-profiles/growth-section-navigation";
 import { LearnerProfileDetail } from "@/components/learner-profiles/profile-detail";
-import { GrowthKnowledgeTabs } from "@/components/learner-profiles/growth-knowledge-tabs";
 import { GrowthSummaryStrip } from "@/components/learner-profiles/growth-summary-strip";
 import { GrowthRangeTabs } from "@/components/learner-profiles/growth-range-tabs";
 import { ProfileEvidenceFocus } from "@/components/learner-profiles/profile-evidence-focus";
 import { WeeklyPlan } from "@/components/learner-profiles/weekly-plan";
-import { ObjectiveMasteryGrid } from "@/components/learner-profiles/objective-mastery";
 import { StudentCourseLearningCenterView } from "@/components/learner-profiles/student-course-learning-center";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import { ResourceNotFoundError } from "@/services/auth/policy";
@@ -64,9 +61,6 @@ const action =
 const primary =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-sky-700 bg-brand px-3 py-2 text-sm font-medium text-white hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700";
 const panel = "min-w-0 rounded-xl border border-line bg-card p-4 sm:p-5";
-/** 课程记录入口：窄栏里的紧凑宫格，去掉右侧外跳箭头，把宽度留给标签。 */
-const tile =
-  "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-line bg-card px-2 text-xs font-medium text-ink-body hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700";
 
 export default async function StudentCourseLearningCenterPage({
   params,
@@ -182,13 +176,15 @@ export default async function StudentCourseLearningCenterPage({
             classroomId={classroom.id}
             initialSection={location.section}
           />
-          <Suspense fallback={null}>
-            <GrowthSummary
-              studentId={student.id}
-              courseId={course.id}
-              section={location.section}
-            />
-          </Suspense>
+          {location.section !== "profile" && (
+            <Suspense fallback={null}>
+              <GrowthSummary
+                studentId={student.id}
+                courseId={course.id}
+                section={location.section}
+              />
+            </Suspense>
+          )}
         </>
       )}
       {location.tab === "growth" && readOnly && (
@@ -256,71 +252,80 @@ async function CourseContent({
       const overview = readOnly
         ? null
         : await getStudentTaskOverview(studentId, now, scope);
+      const completed = overview
+        ? await getTaskRecordCounts(studentId, scope, overview.counts, now)
+        : undefined;
       return (
-        <div
-          className={`grid items-start gap-4 ${overview ? "lg:grid-cols-[minmax(0,1fr)_20rem]" : ""}`}
-        >
-          {overview && (
-            <>
-              <SurveyAvailabilityRefresh
-                at={overview.nextChangeAt?.toISOString()}
-              />
-              <StudentHomeTasks overview={overview} scope={scope} />
-            </>
-          )}
-          <section className={panel} aria-labelledby="class-task-records">
-            <h2
-              id="class-task-records"
-              className="text-ink text-[15px] font-semibold"
-            >
-              课程记录
-            </h2>
-            <p className="text-ink-soft mt-1 max-w-[52ch] text-xs leading-5">
-              作业、考试、签到、问卷与课程总评的入口，仅统计当前教学班。
-            </p>
+        <div className="st-task-layout">
+          <section
+            className="st-task-entries min-w-0"
+            aria-label="课程任务分类"
+          >
             {readOnly && (
               <p className="text-ink-body mt-1 text-sm">
                 当前教学班已停止作答，可查看已有记录。
               </p>
             )}
-            <nav
-              aria-label="课程记录入口"
-              className={`mt-3 grid grid-cols-2 gap-2 ${readOnly ? "sm:grid-cols-3 lg:grid-cols-5" : ""}`}
-            >
+            <nav aria-label="课程记录入口" className="st-entry-grid">
               {[
+                {
+                  href: `/student/attendance?${scoped}`,
+                  label: "签到与出勤",
+                  kind: "attendance" as const,
+                },
                 {
                   href: `/student/assignments?${scoped}`,
                   label: "我的作业",
-                  Icon: ClipboardList,
+                  kind: "assignment" as const,
                 },
                 {
                   href: `/student/exams?${scoped}`,
                   label: "我的考试",
-                  Icon: FileClock,
-                },
-                {
-                  href: `/student/attendance?${scoped}`,
-                  label: "签到与出勤",
-                  Icon: CalendarCheck,
+                  kind: "exam" as const,
                 },
                 {
                   href: `/student/surveys?${scoped}`,
                   label: "课程问卷",
-                  Icon: ClipboardCheck,
+                  kind: "survey" as const,
                 },
-                {
-                  href: `/student/results?view=course&${scoped}`,
-                  label: "课程总评",
-                  Icon: GraduationCap,
-                },
-              ].map(({ href, label, Icon }) => (
-                <StudentPageLink key={href} href={href} className={tile}>
-                  <Icon aria-hidden="true" className="size-4 shrink-0" />
-                  {label}
-                </StudentPageLink>
+              ].map(({ href, label, kind }) => (
+                <TaskEntryCard
+                  key={href}
+                  href={href}
+                  label={label}
+                  completed={completed?.[kind]}
+                  count={overview?.counts[kind]}
+                  kind={kind}
+                />
               ))}
             </nav>
           </section>
+          <div className="st-task-rail">
+            {overview && (
+              <>
+                <SurveyAvailabilityRefresh
+                  at={overview.nextChangeAt?.toISOString()}
+                />
+                <StudentHomeTasks overview={overview} scope={scope} />
+              </>
+            )}
+            <StudentPageLink
+              href={`/student/results?view=course&${scoped}`}
+              className="st-grade"
+            >
+              <GraduationCap
+                aria-hidden="true"
+                className="size-10 rounded-xl bg-indigo-50 p-2 text-indigo-600"
+              />
+              <span>
+                <b>课程总评</b>
+                <small className="block text-xs text-slate-500">
+                  查看成绩构成与公布状态
+                </small>
+              </span>
+              <span className="ml-auto text-xs text-sky-700">查看总评 →</span>
+            </StudentPageLink>
+          </div>
         </div>
       );
     }
@@ -382,8 +387,11 @@ async function CourseContent({
       ];
       return (
         <>
-          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
-            <section className={panel} aria-labelledby="course-next-action">
+          <div className="grid items-stretch gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+            <section
+              className={`${panel} flex flex-col`}
+              aria-labelledby="course-next-action"
+            >
               <h2
                 className="text-ink text-[15px] font-semibold"
                 id="course-next-action"
@@ -414,7 +422,7 @@ async function CourseContent({
                     </li>
                   ))}
               </ul>
-              <div className="mt-4 flex flex-wrap gap-2">
+              <div className="mt-auto flex flex-wrap gap-2 pt-4">
                 {!readOnly && (
                   <StudentPageLink
                     className={primary}
@@ -530,9 +538,12 @@ async function CourseContent({
     if (location.tab !== "growth") return null;
     const section = location.section;
     if (section === "profile") {
-      const profile = await getStudentLearnerProfileView(studentId, courseId, {
-        includeEvidence: false,
-      });
+      const [profile, radar] = await Promise.all([
+        getStudentLearnerProfileView(studentId, courseId, {
+          includeEvidence: false,
+        }),
+        readStudentRadarMetrics(studentId, courseId, classroomId),
+      ]);
       /*
        * 旧 /profile 页已收敛为跳转层，带 conceptId 的深链由这里承接：
        * 展开对应知识点的证据明细，并在挂载后滚动聚焦。
@@ -547,11 +558,8 @@ async function CourseContent({
       );
       return (
         <>
-          <p className="text-ink-body max-w-[52ch] text-sm leading-6">
-            五个维度分别取自出勤、评分记录、近期学习事件、学生自述与判题结果。
-            自述与活跃度只作辅助理解，不进入客观掌握度。
-          </p>
           <LearnerProfileDetail
+            radar={radar}
             evidenceHref={evidenceHref}
             focusConceptId={focus}
             links={{
@@ -667,80 +675,66 @@ async function CourseContent({
         {(section === "knowledge" || section === "path") && (
           <GrowthKnowledgeSections
             knowledge={
-              <GrowthKnowledgeTabs
-                chapterView={
-                  <section
-                    className={panel}
-                    aria-labelledby="course-chapter-matrix"
+              <section
+                className={panel}
+                aria-labelledby="course-chapter-matrix"
+              >
+                <header className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2
+                      id="course-chapter-matrix"
+                      className="text-ink text-[15px] font-semibold"
+                    >
+                      我的知识掌握
+                    </h2>
+                    <p className="text-ink-soft mt-1 text-xs">
+                      未评估不等于零分；评分记录较少时只给状态，不给结论。
+                    </p>
+                  </div>
+                  <StudentPageLink
+                    className={action}
+                    href={`/student/courses/${courseId}/knowledge-graph?${new URLSearchParams({ classroomId })}`}
                   >
-                    <header className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <h2
-                          id="course-chapter-matrix"
-                          className="text-ink text-[15px] font-semibold"
-                        >
-                          我的知识掌握
-                        </h2>
-                        <p className="text-ink-soft mt-1 text-xs">
-                          未评估不等于零分；评分记录较少时只给状态，不给结论。
-                        </p>
-                      </div>
-                      <StudentPageLink
-                        className={action}
-                        href={`/student/courses/${courseId}/knowledge-graph?${new URLSearchParams({ classroomId })}`}
-                      >
-                        <GitBranch aria-hidden="true" className="size-4" />
-                        打开知识图谱
-                      </StudentPageLink>
-                    </header>
-                    <div className="mt-4">
-                      <KnowledgeDistribution chapters={data.heatmap} />
-                      <ChapterMasteryPanel
-                        chapters={data.heatmap.map((chapter) => ({
-                          key: chapter.key,
-                          name: chapter.name,
-                          concepts: chapter.concepts.map((c) => ({
-                            key: c.key,
-                            conceptId: c.conceptId,
-                            name: c.name,
-                            status: c.status,
-                            evidenceCount: c.evidenceCount,
-                            masteryScore: c.masteryScore,
-                          })),
-                        }))}
-                        practiceBase={
-                          readOnly
-                            ? null
-                            : `/student/recommendations?${new URLSearchParams({
-                                view: "generate",
-                                courseId,
-                                classroomId,
-                              }).toString()}`
-                        }
-                        profileHref={studentCourseTabHref(
-                          courseId,
-                          classroomId,
-                          "growth",
-                          "profile",
-                        )}
-                        readOnly={readOnly}
-                        generatedAt={data.generatedAt.toISOString()}
-                        profileRevision={data.profileRevision}
-                      />
-                    </div>
-                  </section>
-                }
-                objectiveCount={data.objectives.length}
-                objectiveNotice="目标维度按正式考核方案聚合，与章节维度口径不同：同一知识点可能同时计入多个目标，因此两边的数量不必相等。"
-                objectiveView={
-                  <ObjectiveMasteryGrid
-                    classroomId={classroomId}
-                    courseId={courseId}
-                    objectives={data.objectives}
+                    <GitBranch aria-hidden="true" className="size-4" />
+                    打开知识图谱
+                  </StudentPageLink>
+                </header>
+                <div className="mt-4">
+                  <KnowledgeDistribution chapters={data.heatmap} />
+                  <ChapterMasteryPanel
+                    chapters={data.heatmap.map((chapter) => ({
+                      key: chapter.key,
+                      name: chapter.name,
+                      concepts: chapter.concepts.map((c) => ({
+                        key: c.key,
+                        conceptId: c.conceptId,
+                        name: c.name,
+                        status: c.status,
+                        evidenceCount: c.evidenceCount,
+                        masteryScore: c.masteryScore,
+                      })),
+                    }))}
+                    practiceBase={
+                      readOnly
+                        ? null
+                        : `/student/recommendations?${new URLSearchParams({
+                            view: "generate",
+                            courseId,
+                            classroomId,
+                          }).toString()}`
+                    }
+                    profileHref={studentCourseTabHref(
+                      courseId,
+                      classroomId,
+                      "growth",
+                      "profile",
+                    )}
                     readOnly={readOnly}
+                    generatedAt={data.generatedAt.toISOString()}
+                    profileRevision={data.profileRevision}
                   />
-                }
-              />
+                </div>
+              </section>
             }
             path={
               /*

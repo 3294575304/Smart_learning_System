@@ -108,7 +108,7 @@ export function AssignmentListCard({
       className="bg-card relative rounded-[14px] border border-slate-200/90 px-5 py-4 transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-[0_10px_24px_-14px_rgb(15_23_42/0.12)]"
     >
       {draftAction ? (
-        <div className="absolute top-3 right-3.5 z-10">
+        <div className="absolute top-px right-[5px] z-10">
           <DraftManagementMenu
             id={assignment.id}
             title={assignment.title}

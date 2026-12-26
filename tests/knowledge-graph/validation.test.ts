@@ -171,3 +171,35 @@ test("校验拒绝自环、重复边、悬空端点和先修环", () => {
     /环/u,
   );
 });
+
+test("无课程代码、空白及重复编码均可生成有效图谱，课程身份稳定", () => {
+  for (const code of [null, "  ", syllabus.chapters[0].code, "PY"]) {
+    const input = structuredClone(syllabus);
+    input.courseInfo.courseCode = code;
+    const graph = deterministicGraph("course-1", input);
+    assert.equal(graph.nodes[0].key, "course:course-1");
+    assert.equal(
+      graph.nodes[0].code,
+      code === "PY" ? "PY" : code?.trim() ? "COURSE-1" : "COURSE",
+    );
+    assert.equal(input.courseInfo.courseCode, code);
+    validateKnowledgeGraph(graph);
+  }
+});
+
+test("大纲的自指和重复先修关系不阻塞草稿，保留有效关系和原始证据", () => {
+  const input = structuredClone(syllabus);
+  const edge = input.prerequisites[0];
+  input.prerequisites.push(
+    { ...edge, toKnowledgePointCode: edge.fromKnowledgePointCode },
+    structuredClone(edge),
+  );
+  const expected = deterministicGraph("course-1", syllabus);
+  for (const courseCode of ["PY", null]) {
+    input.courseInfo.courseCode = courseCode;
+    const graph = deterministicGraph("course-1", input);
+    assert.deepEqual(graph.edges, expected.edges);
+    assert.equal(graph.nodes.length, expected.nodes.length);
+    assert.equal(input.prerequisites.length, 3);
+  }
+});

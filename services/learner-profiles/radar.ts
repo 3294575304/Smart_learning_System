@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import {
   assignmentReportingWhere,
@@ -90,24 +91,10 @@ export async function readRadarMetrics(
     mapping.set(key, set);
   }
   const units: ProcessEvidenceUnit[] = [];
-  const scores: { earned: number; max: number }[] = [];
-  let due = 0,
-    onTime = 0;
   for (const task of tasks) {
     const sub = task.submissions[0];
-    const homework =
-      task.category === "COURSE_ASSIGNMENT" && !task.examSessionId;
-    if (homework && task.dueAt && task.dueAt <= now) {
-      const deadline = task.dueAt;
-      due++;
-      if (
-        task.submissions.some((s) => s.submittedAt && s.submittedAt <= deadline)
-      )
-        onTime++;
-    }
     if (!sub || sub.status !== "PUBLISHED" || sub.score === null) continue;
     const max = Number(sub.maxScore ?? task.totalPoints);
-    if (homework && max > 0) scores.push({ earned: Number(sub.score), max });
     const base = {
       studentId,
       classroomId: task.classroomId,
@@ -150,6 +137,72 @@ export async function readRadarMetrics(
     aggregateProcessEvidence(units).studentIndex.get(studentId) ?? [],
     ([code, index]) => ({ code, value: Math.round(index * 10000) / 100 }),
   );
+  return homeworkRadar(tasks, now, objectives);
+}
+
+const homeworkFields = {
+  category: true,
+  examSessionId: true,
+  dueAt: true,
+  totalPoints: true,
+  submissions: {
+    select: { status: true, submittedAt: true, score: true, maxScore: true },
+  },
+} as const;
+
+export async function readStudentRadarMetrics(
+  studentId: string,
+  courseId: string,
+  classroomId: string,
+) {
+  const now = new Date();
+  const tasks = await prisma.assignment.findMany({
+    where: {
+      classroomId,
+      classroom: {
+        courseId,
+        memberships: { some: { studentId, status: "ACTIVE" } },
+      },
+      deletedAt: null,
+      category: "COURSE_ASSIGNMENT",
+      examSessionId: null,
+      ...assignmentReportingWhere("ALL", now),
+    },
+    select: {
+      ...homeworkFields,
+      submissions: {
+        ...homeworkFields.submissions,
+        where: { studentId, status: { in: EFFECTIVE_SUBMISSION_STATUSES } },
+        orderBy: { attemptNumber: "desc" },
+      },
+    },
+  });
+  return homeworkRadar(tasks, now, []);
+}
+
+function homeworkRadar(
+  tasks: Prisma.AssignmentGetPayload<{ select: typeof homeworkFields }>[],
+  now: Date,
+  objectives: { code: string; value: number }[],
+) {
+  const scores: { earned: number; max: number }[] = [];
+  let due = 0,
+    onTime = 0;
+  for (const task of tasks) {
+    const sub = task.submissions[0];
+    if (task.category !== "COURSE_ASSIGNMENT" || task.examSessionId) continue;
+    if (task.dueAt && task.dueAt <= now) {
+      const deadline = task.dueAt;
+      due++;
+      if (
+        task.submissions.some((s) => s.submittedAt && s.submittedAt <= deadline)
+      )
+        onTime++;
+    }
+    if (!sub || sub.status !== "PUBLISHED" || sub.score === null) continue;
+    const max = Number(sub.maxScore ?? task.totalPoints);
+    if (max > 0) scores.push({ earned: Number(sub.score), max });
+  }
   return summarizeRadar(scores, due, onTime, objectives);
 }
 export function summarizeRadar(

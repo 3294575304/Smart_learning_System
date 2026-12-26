@@ -652,8 +652,11 @@ export async function previewTeacherGradeImport(
   dependencies: GradeImportDependencies = {},
 ) {
   if (!file) throw new GradebookOperationError("请选择成绩工作簿。", 400);
-  if (file.size <= 0 || file.size > GRADE_TEMPLATE_MAX_BYTES) {
-    throw new GradebookOperationError("成绩文件须大于 0 且不超过 5 MB。", 413);
+  if (file.size <= 0) {
+    throw new GradebookOperationError("成绩文件不能为空（0 字节）。", 400);
+  }
+  if (file.size > GRADE_TEMPLATE_MAX_BYTES) {
+    throw new GradebookOperationError("成绩文件不能超过 5 MB。", 413);
   }
   if (idempotencyKey.trim().length < 8 || idempotencyKey.length > 191) {
     throw new GradebookOperationError("导入幂等键格式无效。", 400);

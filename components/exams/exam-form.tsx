@@ -1,6 +1,12 @@
 "use client";
+import {
+  BankQuestionCard,
+  BankTypeFilter,
+  ObjectiveTags,
+} from "@/components/questions/shared/bank-question-card";
 
 import { FieldRequirement } from "@/components/ui/field-requirement";
+import { TaskProgressStrip } from "@/components/ui/task-progress-strip";
 import { markTeacherWorkspaceDirty } from "@/components/dashboard/teacher-workspace-refresh";
 import { toast } from "@/components/ui/toast";
 import { focusValidationField } from "@/lib/form-validation";
@@ -209,10 +215,19 @@ export function ExamForm({
   const [objectiveCode, setObjectiveCode] = useState("");
   const [count, setCount] = useState(10);
   const [questions, setQuestions] = useState<Q[]>([]);
-  const [bankTypeCounts, setBankTypeCounts] = useState<Record<
-    string,
-    number
-  > | null>(null);
+  const [bankSearch, setBankSearch] = useState("");
+  const bankRequest = useRef(0);
+  const searchedBank = useMemo(() => {
+    const term = bankSearch.trim().toLowerCase();
+    return term
+      ? questions.filter((q) =>
+          [q.title, q.content].join(" ").toLowerCase().includes(term),
+        )
+      : questions;
+  }, [questions, bankSearch]);
+  const filteredBank = searchedBank.filter(
+    (q) => !questionType || q.type === questionType,
+  );
   const [selectedQuestions, setSelected] = useState<Selected[]>([]);
   const [typeSubtotals, setTypeSubtotals] = useState<ExamTypeSubtotals | null>(
     null,
@@ -324,10 +339,14 @@ export function ExamForm({
       const params = new URLSearchParams(window.location.search);
       const requestedCourse = params.get("courseId");
       const requestedClass = params.get("classroomId");
-      if (requestedCourse && courses.some((item) => item.id === requestedCourse)) {
+      if (
+        requestedCourse &&
+        courses.some((item) => item.id === requestedCourse)
+      ) {
         setCourseId(requestedCourse);
         const classroom = classrooms.find(
-          (item) => item.courseId === requestedCourse && item.id === requestedClass,
+          (item) =>
+            item.courseId === requestedCourse && item.id === requestedClass,
         );
         setClassroomIds(classroom ? [classroom.id] : []);
       }
@@ -451,8 +470,12 @@ export function ExamForm({
   // 之前列表一直是空的，教师会以为题库里没有题（实际是查询条件缺开考时间）。
   useEffect(() => {
     if (!hydrated || !courseId || !startsAt) return;
+    const requests = bankRequest;
     void load();
-    // 只在课程/开考时间变化时重查，其余筛选仍由「查询可用题」触发
+    return () => {
+      requests.current++;
+      setBusy(false);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated, courseId, startsAt]);
 
@@ -695,7 +718,6 @@ export function ExamForm({
     }
   }
   async function load(overrides?: {
-    questionType?: string;
     conceptId?: string;
     objectiveCode?: string;
   }) {
@@ -704,6 +726,9 @@ export function ExamForm({
       focusFirstError("startsAt");
       return;
     }
+    const request = ++bankRequest.current;
+    setQuestions([]);
+    setBankLoaded(false);
     setBusy(true);
     setError("");
     try {
@@ -711,10 +736,8 @@ export function ExamForm({
         courseId,
         startsAt: new Date(startsAt).toISOString(),
       });
-      const type = overrides ? overrides.questionType : questionType;
-      const concept = overrides ? overrides.conceptId : conceptId;
-      const objective = overrides ? overrides.objectiveCode : objectiveCode;
-      if (type) params.set("questionType", type);
+      const concept = overrides?.conceptId ?? conceptId;
+      const objective = overrides?.objectiveCode ?? objectiveCode;
       if (concept) {
         if (concept.startsWith("chapter:")) {
           const targetChapterId = concept.slice("chapter:".length);
@@ -738,19 +761,14 @@ export function ExamForm({
       const body = await response.json();
       if (!response.ok || !body.success)
         throw new Error(body.error ?? "题库加载失败");
+      if (request !== bankRequest.current) return;
       setQuestions(body.data);
-      if (!type && Array.isArray(body.data)) {
-        const nextCounts: Record<string, number> = {};
-        for (const item of body.data as Q[]) {
-          nextCounts[item.type] = (nextCounts[item.type] ?? 0) + 1;
-        }
-        setBankTypeCounts(nextCounts);
-      }
       setBankLoaded(true);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "题库加载失败");
+      if (request === bankRequest.current)
+        setError(reason instanceof Error ? reason.message : "题库加载失败");
     } finally {
-      setBusy(false);
+      if (request === bankRequest.current) setBusy(false);
     }
   }
   function add(item: Q) {
@@ -791,7 +809,7 @@ export function ExamForm({
     let pool: Q[];
     try {
       pool = selectAssignmentQuestions(
-        questions.filter((item) => !item.blocked),
+        filteredBank.filter((item) => !item.blocked),
         selected.map((item) => item.questionId),
         count,
       );
@@ -890,6 +908,7 @@ export function ExamForm({
     setQuestions([]);
     setBankLoaded(false);
     setSelected([]);
+    setBankSearch("");
     setObjectiveCode("");
     setSelectedObjectiveCodes([]);
     setConceptId("");
@@ -1803,6 +1822,14 @@ export function ExamForm({
                       >
                         {assembling ? "正在组卷…" : "从题库自动组卷"}
                       </button>
+                      {assembling ? (
+                        <TaskProgressStrip
+                          className="sl-fade-slide w-full"
+                          hint="正在按章节/知识点、课程目标权重与近三年禁重规则智能组卷…"
+                          label="正在从题库自动组卷…"
+                          tone="ai"
+                        />
+                      ) : null}
                       {assemblyCoverage?.selection ===
                         `${conceptIds.join(",")}|${selectedObjectiveCodes.join(",")}` && (
                         <span role="status" className="text-xs text-slate-600">
@@ -1825,33 +1852,16 @@ export function ExamForm({
                     ) : null}
                   </div>
                 ) : (
-                  <div className="border-border bg-muted/30 space-y-3 rounded-lg border p-4">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <select
-                        className="h-10 rounded-lg border px-2"
-                        value={questionType}
-                        aria-label="题型筛选"
-                        onChange={(event) => {
-                          setQuestionType(event.target.value);
-                          void load({ questionType: event.target.value });
-                        }}
-                      >
-                        <option value="">
-                          {bankTypeCounts
-                            ? `全部题型（${Object.values(bankTypeCounts).reduce((sum, n) => sum + n, 0)} 题）`
-                            : "全部题型"}
-                        </option>
-                        {Object.entries(QUESTION_TYPE_LABELS).map(
-                          ([value, label]) => (
-                            <option key={value} value={value}>
-                              {label}
-                              {bankTypeCounts
-                                ? `（${bankTypeCounts[value] ?? 0} 题）`
-                                : ""}
-                            </option>
-                          ),
-                        )}
-                      </select>
+                  <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+                    <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
+                      <input
+                        type="search"
+                        aria-label="搜索题目标题或题干"
+                        placeholder="搜索题目标题或题干…"
+                        value={bankSearch}
+                        onChange={(e) => setBankSearch(e.target.value)}
+                        className="h-10 min-w-0 rounded-lg border px-3 text-sm"
+                      />
                       <select
                         className="h-10 min-w-0 rounded-lg border px-2"
                         value={conceptId}
@@ -1882,7 +1892,7 @@ export function ExamForm({
                         ))}
                       </select>
                       <select
-                        className="h-10 rounded-lg border px-2"
+                        className="h-10 min-w-0 rounded-lg border px-2"
                         value={objectiveCode}
                         onChange={(event) => {
                           setObjectiveCode(event.target.value);
@@ -1890,7 +1900,7 @@ export function ExamForm({
                         }}
                         aria-label="课程目标筛选"
                       >
-                        <option value="">全部课程目标</option>
+                        <option value="">全部课程目标 (OBJ)</option>
                         {courseObjectives
                           .find((item) => item.courseId === courseId)
                           ?.objectives.map((objective) => (
@@ -1899,6 +1909,27 @@ export function ExamForm({
                             </option>
                           ))}
                       </select>
+                      <button
+                        type="button"
+                        className="h-10 rounded-lg border bg-white px-3 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                        onClick={() => {
+                          setBankSearch("");
+                          setQuestionType("");
+                          setConceptId("");
+                          setObjectiveCode("");
+                          setShowBlockedQuestions(false);
+                          void load({ conceptId: "", objectiveCode: "" });
+                        }}
+                      >
+                        重置
+                      </button>
+                    </div>
+                    <BankTypeFilter
+                      items={searchedBank}
+                      value={questionType}
+                      onChange={setQuestionType}
+                    />
+                    <div className="flex flex-wrap items-center gap-2 text-sm">
                       <span
                         role="status"
                         className="text-xs text-slate-600 tabular-nums"
@@ -1906,10 +1937,10 @@ export function ExamForm({
                         {busy
                           ? "正在查询…"
                           : bankLoaded
-                            ? `可选 ${questions.filter((item) => !item.blocked).length} 道`
+                            ? `可选 ${filteredBank.filter((item) => !item.blocked).length} 道`
                             : ""}
                       </span>
-                      {questions.some((item) => item.blocked) ? (
+                      {filteredBank.some((item) => item.blocked) ? (
                         <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-slate-600">
                           <input
                             type="checkbox"
@@ -1920,7 +1951,7 @@ export function ExamForm({
                             }
                           />
                           显示三年禁重（
-                          {questions.filter((item) => item.blocked).length}）
+                          {filteredBank.filter((item) => item.blocked).length}）
                         </label>
                       ) : null}
                       <input
@@ -1935,16 +1966,17 @@ export function ExamForm({
                       <button
                         type="button"
                         className="tt-btn h-10 px-3 text-sm"
+                        disabled={busy || !filteredBank.some((q) => !q.blocked)}
                         onClick={randomPick}
                       >
                         一键选题
                       </button>
                     </div>
                     {(() => {
-                      const eligibleQuestions = questions.filter(
+                      const eligibleQuestions = filteredBank.filter(
                         (item) => !item.blocked,
                       );
-                      const blockedQuestions = questions.filter(
+                      const blockedQuestions = filteredBank.filter(
                         (item) => item.blocked,
                       );
                       const visibleQuestions = showBlockedQuestions
@@ -1964,73 +1996,30 @@ export function ExamForm({
                         );
                       }
                       return (
-                        <ul className="max-h-64 overflow-auto">
+                        <ul className="max-h-[32rem] space-y-2.5 overflow-y-auto pr-1">
                           {visibleQuestions.map((item) => {
                             const added = selected.some(
                               (row) => row.questionId === item.id,
                             );
-                            const isBlocked = item.blocked && !added;
                             return (
-                              <li
-                                key={item.id}
-                                className={`relative flex items-center justify-between gap-3 border-b py-2 text-sm ${
-                                  isBlocked
-                                    ? "bg-slate-50/70 text-slate-400"
-                                    : added
-                                      ? "bg-sky-50/50 focus-within:bg-sky-50/70 hover:bg-sky-50/70"
-                                      : "focus-within:bg-sky-50/40 hover:bg-sky-50/40"
-                                }`}
-                              >
-                                <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]">
-                                  <Link
-                                    href={`/teacher/questions/${item.id}?from=exam-create`}
-                                    prefetch={false}
-                                    className={`underline underline-offset-2 after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-sky-700 ${
-                                      isBlocked
-                                        ? "text-slate-500 decoration-slate-200 hover:text-slate-700"
-                                        : "decoration-slate-300 hover:text-sky-800 hover:decoration-sky-500"
-                                    }`}
-                                  >
-                                    {item.title}
-                                  </Link>
-                                  {item.objectiveCodes.length > 0 ? (
-                                    <span className="ms-1.5 inline-flex flex-wrap gap-1 align-middle">
-                                      {item.objectiveCodes.map((code) => (
-                                        <span
-                                          key={code}
-                                          className="rounded bg-sky-50 px-1.5 py-0.5 text-[11px] font-semibold text-sky-700"
-                                        >
-                                          {code}
-                                        </span>
-                                      ))}
-                                    </span>
-                                  ) : null}
-                                </span>
-                                {isBlocked ? (
-                                  <span className="relative z-10 shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium whitespace-nowrap text-slate-500">
-                                    三年禁重
-                                  </span>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    aria-pressed={added}
-                                    aria-label={
-                                      added
-                                        ? `从试卷移出：${item.title}`
-                                        : `加入试卷：${item.title}`
-                                    }
-                                    className={`relative z-10 min-h-9 shrink-0 rounded-lg border px-3 text-sm font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 ${
-                                      added
-                                        ? "border-red-200 bg-white text-red-700 hover:bg-red-50 focus-visible:outline-red-600"
-                                        : "border-transparent text-sky-700 hover:bg-sky-50 focus-visible:outline-slate-900"
-                                    }`}
-                                    onClick={() =>
-                                      added ? remove(item.id) : add(item)
-                                    }
-                                  >
-                                    {added ? "移出" : "加入"}
-                                  </button>
-                                )}
+                              <li key={item.id}>
+                                <BankQuestionCard
+                                  item={item}
+                                  href={`/teacher/questions/${item.id}?from=exam-create`}
+                                  codes={item.objectiveCodes}
+                                  objectives={currentCourseObjectives}
+                                  added={added}
+                                  blocked={item.blocked && !added}
+                                  onFilter={(code) => {
+                                    const next =
+                                      code === objectiveCode ? "" : code;
+                                    setObjectiveCode(next);
+                                    void load({ objectiveCode: next });
+                                  }}
+                                  onToggle={() =>
+                                    added ? remove(item.id) : add(item)
+                                  }
+                                />
                               </li>
                             );
                           })}
@@ -2142,7 +2131,13 @@ export function ExamForm({
                           className="underline decoration-slate-300 underline-offset-2 after:absolute after:inset-0 after:rounded-md hover:text-sky-800 hover:decoration-sky-500 focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-sky-700"
                         >
                           {item.title}
-                        </Link>
+                        </Link>{" "}
+                        {item.objectiveCodes && (
+                          <ObjectiveTags
+                            codes={item.objectiveCodes}
+                            objectives={currentCourseObjectives}
+                          />
+                        )}
                       </span>
                       {(item.objectiveCodes?.length ?? 0) > 1 && (
                         <select
@@ -2320,7 +2315,7 @@ export function ExamForm({
                   return (
                     <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
                       <header className="border-b border-slate-200 bg-slate-50/75 px-6 py-5 text-center">
-                        <h3 className="text-lg font-bold text-slate-950 break-words">
+                        <h3 className="text-lg font-bold break-words text-slate-950">
                           {title || "未命名试卷"}
                         </h3>
                         <p className="mt-1.5 text-xs text-slate-600 tabular-nums">
@@ -2364,19 +2359,18 @@ export function ExamForm({
                                   row.content ?? detail?.content ?? "";
                                 const options =
                                   row.options ?? detail?.options ?? [];
-                                const objCodes =
-                                  row.scoringObjectiveCode
-                                    ? [row.scoringObjectiveCode]
-                                    : (row.objectiveCodes ??
-                                      detail?.objectiveCodes ??
-                                      []);
+                                const objCodes = row.scoringObjectiveCode
+                                  ? [row.scoringObjectiveCode]
+                                  : (row.objectiveCodes ??
+                                    detail?.objectiveCodes ??
+                                    []);
                                 return (
                                   <li
                                     key={row.questionId}
                                     className="rounded-lg border border-slate-200/80 bg-slate-50/40 p-4 text-sm"
                                   >
                                     <div className="flex flex-wrap items-start justify-between gap-2">
-                                      <div className="min-w-0 flex-1 font-medium text-slate-900 break-words">
+                                      <div className="min-w-0 flex-1 font-medium break-words text-slate-900">
                                         <span className="me-1.5 font-semibold text-sky-800 tabular-nums">
                                           {number}.
                                         </span>
@@ -2394,7 +2388,7 @@ export function ExamForm({
                                           </span>
                                         ) : null}
                                       </div>
-                                      <span className="shrink-0 rounded-md bg-white px-2 py-0.5 text-xs font-semibold text-slate-700 ring-1 ring-slate-200 tabular-nums">
+                                      <span className="shrink-0 rounded-md bg-white px-2 py-0.5 text-xs font-semibold text-slate-700 tabular-nums ring-1 ring-slate-200">
                                         {row.points} 分
                                       </span>
                                     </div>

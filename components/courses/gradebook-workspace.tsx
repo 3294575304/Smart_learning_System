@@ -8,6 +8,7 @@ import {
   type GradeImportPreviewRow,
 } from "@/components/courses/grade-import-preview-table";
 import { FileDropzone } from "@/components/ui/file-dropzone";
+import { TaskProgressStrip } from "@/components/ui/task-progress-strip";
 import { TemplateFormatHint } from "@/components/ui/template-format-hint";
 import { withTeacherReturnOrigin } from "@/lib/teacher-return-origin";
 import { ASSIGNMENT_CATEGORY_LABELS } from "@/services/assignments/category";
@@ -2776,6 +2777,14 @@ export function GradebookWorkspace({
                 存在旧作业分类与原形成性评价数据规则不一致的记录，原关联和历史成绩保留，不会自动迁移。
               </p>
             ) : null}
+            {busy ? (
+              <TaskProgressStrip
+                className="sl-fade-slide mt-3"
+                hint="正在同步所选作业、考试与考勤记录并重算总评与目标达成度…"
+                label="正在同步平台成绩并自动计算…"
+                tone="brand"
+              />
+            ) : null}
           </section>
         ) : null}
 
@@ -2787,6 +2796,7 @@ export function GradebookWorkspace({
                   requirement="required"
                   key={fileInputVersion}
                   accept=".xls,.xlsx"
+                  maxBytes={5 * 1024 * 1024}
                   ariaLabel="选择外部成绩文件"
                   buttonLabel="选择成绩表"
                   className="data-[file-selected]:border-solid data-[file-selected]:border-sky-500 data-[file-selected]:bg-sky-50 [&_[data-file-selection-summary]]:mt-2 [&_[data-file-selection-summary]]:inline-block [&_[data-file-selection-summary]]:max-w-full [&_[data-file-selection-summary]]:rounded-md [&_[data-file-selection-summary]]:bg-sky-100 [&_[data-file-selection-summary]]:px-2.5 [&_[data-file-selection-summary]]:py-1 [&_[data-file-selection-summary]]:text-sm [&_[data-file-selection-summary]]:font-semibold"
@@ -2813,6 +2823,14 @@ export function GradebookWorkspace({
                 <TemplateFormatHint>
                   如果因文件格式或表头原因预览失败，请下载系统通用模板，填写后重新上传。
                 </TemplateFormatHint>
+                {busy ? (
+                  <TaskProgressStrip
+                    className="sl-fade-slide"
+                    hint="正在读取工作表、匹配在读学生学号并校验分项成绩…"
+                    label="正在解析外部成绩工作簿…"
+                    tone="brand"
+                  />
+                ) : null}
               </div>
             ) : (
               <div className="space-y-3">
@@ -2851,18 +2869,86 @@ export function GradebookWorkspace({
                       ({ name, count }) => " · " + name + " " + count + " 条",
                     )}
                   </p>
-                  {preview.rosterIssues.length > 0 && (
-                    <details className="mt-2 rounded-lg bg-amber-50 p-3 text-amber-900">
-                      <summary className="cursor-pointer">
-                        部分学生缺少成绩，可先导入已有成绩。未提供的分项保留原值，未录入的不计为零分。查看明细
-                      </summary>
-                      {preview.rosterIssues.map(({ name, missing }) => (
-                        <p key={name} className="mt-1">
-                          {name}缺 {missing.length} 人：{missing.map(({studentNo,studentName}) => studentNo + " " + studentName).join("、")}
+                  {preview.rosterIssues.length > 0 && (() => {
+                    const missingByStudent = new Map<
+                      string,
+                      { studentNo: string; studentName: string; components: string[] }
+                    >();
+                    for (const issue of preview.rosterIssues) {
+                      for (const student of issue.missing) {
+                        const key = `${student.studentNo}:${student.studentName}`;
+                        const existing = missingByStudent.get(key) ?? {
+                          studentNo: student.studentNo,
+                          studentName: student.studentName,
+                          components: [],
+                        };
+                        existing.components.push(issue.name);
+                        missingByStudent.set(key, existing);
+                      }
+                    }
+                    const missingList = [...missingByStudent.values()];
+                    const shownList = missingList.slice(0, 6);
+                    return (
+                      <div className="mt-2.5 rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-700">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2 font-semibold text-slate-900">
+                            <span
+                              aria-hidden="true"
+                              className="inline-block size-2 rounded-full bg-amber-500"
+                            />
+                            <span>
+                              本次成绩表缺少 {missingList.length} 名在读学生的分项成绩
+                            </span>
+                            <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+                              缺项留空 · 可继续导入
+                            </span>
+                          </div>
+                        </div>
+                        <p className="mt-1 text-slate-500">
+                          未提供的分项保留原值或留空，不会计为零分；导入后可在成绩主表直接补录。
                         </p>
-                      ))}
-                    </details>
-                  )}
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {shownList.map((st) => (
+                            <span
+                              key={`${st.studentNo}-${st.studentName}`}
+                              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] text-slate-700"
+                            >
+                              <span className="font-mono text-slate-500">
+                                {st.studentNo}
+                              </span>
+                              <span className="font-medium text-slate-800">
+                                {st.studentName}
+                              </span>
+                            </span>
+                          ))}
+                          {missingList.length > shownList.length ? (
+                            <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] text-slate-500">
+                              等共 {missingList.length} 人
+                            </span>
+                          ) : null}
+                        </div>
+                        <details className="mt-2 border-t border-dashed border-slate-200 pt-2">
+                          <summary className="cursor-pointer font-medium text-sky-700 hover:underline">
+                            查看按分项缺人明细
+                          </summary>
+                          <div className="mt-1.5 space-y-1 text-slate-600">
+                            {preview.rosterIssues.map(({ name, missing }) => (
+                              <p key={name}>
+                                <strong className="text-slate-800">{name}</strong>{" "}
+                                缺 {missing.length} 人：
+                                {missing
+                                  .map(
+                                    ({ studentNo, studentName }) =>
+                                      `${studentNo} ${studentName}`,
+                                  )
+                                  .join("、")}
+                              </p>
+                            ))}
+                          </div>
+                        </details>
+                      </div>
+                    );
+                  })()}
                   <GradeImportPreviewTable
                     rows={preview.rows}
                     statusLabel={statusLabel}
@@ -3014,31 +3100,72 @@ export function GradebookWorkspace({
         <p>请确认已核对分项成绩、目标达成度与特殊状态。</p>
       </ConfirmDialog>
 
-      <ConfirmDialog
-        open={importConfirmOpen && Boolean(preview)}
-        title="确认导入外部成绩"
-        tone="warning"
-        busy={busy}
-        busyLabel="正在导入…"
-        confirmLabel="确认导入"
-        onCancel={() => setImportConfirmOpen(false)}
-        onConfirm={async () => {
-          if (
-            !preview ||
-            preview.invalidRows > 0 ||
-            preview.validRows === 0
-          )
-            return;
-          await action(`/api/teacher/grade-imports/${preview.id}/execute`);
-          setImportConfirmOpen(false);
-        }}
-      >
-        <p>
-          即将导入预览中的 {preview?.validRows}{" "}
-          行有效成绩，导入后自动计算总评与课程目标达成度。
-        </p>
-        <p>仅对本次提供的学生和分项改用导入成绩，原成绩保留在历史记录中。未提供的成绩保持不变。</p>
-      </ConfirmDialog>
+      {(() => {
+        const missingMap = new Map<string, { studentNo: string; studentName: string }>();
+        for (const issue of preview?.rosterIssues ?? []) {
+          for (const st of issue.missing) {
+            missingMap.set(`${st.studentNo}:${st.studentName}`, st);
+          }
+        }
+        const uniqueMissing = [...missingMap.values()];
+        const hasMissing = uniqueMissing.length > 0;
+        const missingNames = uniqueMissing
+          .slice(0, 5)
+          .map((st) => `${st.studentName}（${st.studentNo}）`)
+          .join("、");
+        return (
+          <ConfirmDialog
+            open={importConfirmOpen && Boolean(preview)}
+            title={
+              hasMissing
+                ? `检测到缺少 ${uniqueMissing.length} 人成绩，是否继续导入？`
+                : "确认导入外部成绩"
+            }
+            tone="warning"
+            busy={busy}
+            busyLabel="正在导入…"
+            confirmLabel={
+              hasMissing ? "继续导入（缺项留空待补）" : "确认导入"
+            }
+            cancelLabel={hasMissing ? "取消，回去补充表格" : "取消"}
+            onCancel={() => setImportConfirmOpen(false)}
+            onConfirm={async () => {
+              if (
+                !preview ||
+                preview.invalidRows > 0 ||
+                preview.validRows === 0
+              )
+                return;
+              await action(`/api/teacher/grade-imports/${preview.id}/execute`);
+              setImportConfirmOpen(false);
+            }}
+          >
+            <p>
+              即将导入预览中的 {preview?.validRows}{" "}
+              行有效成绩，导入后自动计算总评与课程目标达成度。
+            </p>
+            {hasMissing ? (
+              <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs leading-5 text-slate-700">
+                <p>
+                  <strong className="text-slate-900">缺失学生：</strong>
+                  {missingNames}
+                  {uniqueMissing.length > 5
+                    ? ` 等共 ${uniqueMissing.length} 人`
+                    : ""}
+                </p>
+                <p className="mt-1 text-slate-600">
+                  继续导入后，这些学生缺失的分项将保持为空或保留原值（绝不计为
+                  0 分），导入完成后可在成绩主表中直接补录。
+                </p>
+              </div>
+            ) : (
+              <p>
+                仅对本次提供的学生和分项改用导入成绩，原成绩保留在历史记录中。未提供的成绩保持不变。
+              </p>
+            )}
+          </ConfirmDialog>
+        );
+      })()}
     </div>
   );
 }

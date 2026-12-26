@@ -1,4 +1,9 @@
 "use client";
+import {
+  BankQuestionCard,
+  BankTypeFilter,
+  ObjectiveTags,
+} from "@/components/questions/shared/bank-question-card";
 import { FieldRequirement } from "@/components/ui/field-requirement";
 import {
   assignmentCategorySchema,
@@ -21,8 +26,9 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { restoreCreationMemory } from "./creation-memory";
+import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 
 import { AssignmentReview } from "./assignment-review";
@@ -94,6 +100,7 @@ interface SelectedQuestion extends EditorQuestion {
 }
 
 interface AssignmentFormProps {
+  memoryKey?: string;
   mode: "create" | "edit";
   assemblyChapters?: Record<string, AssemblyChapter[]>;
   courseObjectivesByCourse?: Record<
@@ -168,7 +175,22 @@ function initialQuestionPoints(
     : 10;
 }
 
-export function AssignmentForm({
+export function AssignmentForm(props: AssignmentFormProps) {
+  const key = props.mode === "create" ? props.memoryKey : undefined;
+  const [revision, reset] = useState(0);
+  return (
+    <AssignmentEditor
+      key={JSON.stringify([key, revision])}
+      {...props}
+      memoryKey={key}
+      restart={() => reset((n) => n + 1)}
+    />
+  );
+}
+
+function AssignmentEditor({
+  memoryKey,
+  restart,
   mode,
   classrooms,
   questions,
@@ -186,9 +208,9 @@ export function AssignmentForm({
   initialQuestionIds,
   returnHref,
   returnLabel,
-}: AssignmentFormProps) {
+}: AssignmentFormProps & { restart: () => void }) {
   const [step, setStep] = useState<1 | 2 | 3>(1);
-  const wizard = mode === "create";
+  const wizard = true;
   function goToStep(next: 1 | 2 | 3) {
     setServerError(null);
     setStep(next);
@@ -284,17 +306,20 @@ export function AssignmentForm({
   const [selectedObjectiveCodes, setSelectedObjectiveCodes] = useState<
     string[]
   >(() => assignment?.objectiveCodes ?? []);
-  function courseForClassroom(classroomId: string) {
-    const courseId = classrooms.find(
-      (item) => item.id === classroomId,
-    )?.courseId;
-    return (
-      courses.find(
-        (item) =>
-          item.id === courseId || item.courseIds?.includes(courseId ?? ""),
-      )?.id ?? ""
-    );
-  }
+  const courseForClassroom = useCallback(
+    (classroomId: string) => {
+      const courseId = classrooms.find(
+        (item) => item.id === classroomId,
+      )?.courseId;
+      return (
+        courses.find(
+          (item) =>
+            item.id === courseId || item.courseIds?.includes(courseId ?? ""),
+        )?.id ?? ""
+      );
+    },
+    [classrooms, courses],
+  );
   const defaultClassroomId =
     assignment?.classroom.id ?? initialClassroomId ?? classrooms[0]?.id ?? "";
   const [filterCourse, setFilterCourse] = useState(() =>
@@ -314,9 +339,6 @@ export function AssignmentForm({
   const [showDescription, setShowDescription] = useState(() =>
     Boolean(assignment?.description?.trim() || initialDescription?.trim()),
   );
-  const [expandedPreviewIds, setExpandedPreviewIds] = useState<
-    Record<string, boolean>
-  >({});
   const [basketCollapsed, setBasketCollapsed] = useState(false);
   const [selectedFilterType, setSelectedFilterType] = useState("");
   const [selectedKeyword, setSelectedKeyword] = useState("");
@@ -330,9 +352,8 @@ export function AssignmentForm({
           .toLowerCase()
           .includes(keyword.trim().toLowerCase())) &&
       (!filterObjective ||
-        (course?.courseIds ?? (filterCourse ? [filterCourse] : [])).some(
-          (cid) =>
-            question.objectiveCodesByCourse?.[cid]?.includes(filterObjective),
+        question.objectiveCodesByCourse?.[publishCourseId]?.includes(
+          filterObjective,
         )) &&
       (!filterCourse ||
         question.graphBindings?.some(
@@ -347,12 +368,6 @@ export function AssignmentForm({
               )),
         )),
   );
-  const assignmentTypeCounts = availableWithoutType.reduce<
-    Record<string, number>
-  >((acc, item) => {
-    acc[item.type] = (acc[item.type] ?? 0) + 1;
-    return acc;
-  }, {});
   const available = availableWithoutType.filter(
     (question) => !filterType || question.type === filterType,
   );
@@ -415,6 +430,117 @@ export function AssignmentForm({
       autoPublishOnGraded: assignment?.autoPublishOnGraded ?? true,
     },
   });
+
+  const fields = useWatch({ control: form.control });
+  const [memoryStatus, setMemoryStatus] = useState("");
+  const [confirmRestart, setConfirmRestart] = useState(false);
+  const memoryReady = useRef(false);
+  const lastMemory = useRef("");
+  const snapshot =
+    memoryKey && !result
+      ? JSON.stringify({
+          fields,
+          courseId: publishCourseId,
+          classroomIds: selectedClassroomIds,
+          kind: assignmentType,
+          task,
+          allowAttachments,
+          files: resourceFiles,
+          objectives: selectedObjectiveCodes,
+          questions: selected.map(({ id, points }) => ({ id, points })),
+          step,
+          tab: questionTab,
+          autoOrganize,
+          defaultHundredPoints,
+          targetPoints,
+          scoreMode,
+          typedScore,
+        })
+      : "";
+  useEffect(() => {
+    if (!memoryKey || !snapshot || lastMemory.current === snapshot) return;
+    lastMemory.current = snapshot;
+    try {
+      if (!memoryReady.current) {
+        memoryReady.current = true;
+        const raw = sessionStorage.getItem(memoryKey);
+        if (!raw) return;
+        const draft = restoreCreationMemory(
+          raw,
+          classrooms,
+          questions,
+          courseObjectivesByCourse,
+        );
+        if (!draft) {
+          sessionStorage.removeItem(memoryKey);
+          setMemoryStatus("上次记录已失效，请重新填写。");
+          return;
+        }
+        const primary = draft.classroomIds[0] ?? "";
+        form.reset({
+          ...draft.fields,
+          category: draft.fields.category || undefined,
+          classroomId: primary,
+        });
+        setPublishCourseId(draft.courseId);
+        setSelectedClassroomIds(draft.classroomIds);
+        const source =
+          primary ||
+          classrooms.find((c) => c.courseId === draft.courseId)?.id ||
+          "";
+        setFilterCourse(courseForClassroom(source));
+        setFilterCategory(
+          classrooms.find((c) => c.id === source)?.questionCategoryId ?? null,
+        );
+        setShowDescription(Boolean(draft.fields.description));
+        setAssignmentType(draft.kind);
+        setTask(draft.task);
+        setAllowAttachments(draft.allowAttachments);
+        setResourceFiles(draft.files);
+        setSelectedObjectiveCodes(draft.objectives);
+        setSelected(draft.selected);
+        setDefaultHundredPoints(draft.defaultHundredPoints);
+        setTargetPoints(draft.targetPoints);
+        setScoreMode(draft.scoreMode);
+        setTypedScore(draft.typedScore);
+        setAutoOrganize(draft.autoOrganize);
+        setQuestionTab(draft.tab);
+        setStep(draft.resumeStep);
+        setMemoryStatus(
+          "已恢复上次编辑" +
+            (draft.changed ? "，已移除不可用的班级、题目或目标，请核对" : "") +
+            (draft.expired ? "，请更新截止时间" : "") +
+            (draft.step === 3 ? "，请重新核对后发布" : ""),
+        );
+        return;
+      }
+      sessionStorage.setItem(memoryKey, snapshot);
+      setMemoryStatus((current) =>
+        current.startsWith("已恢复") ? current : "已自动记忆本次编辑",
+      );
+    } catch {
+      setMemoryStatus("浏览器未能读取或保存编辑记录，请手动保存草稿。");
+    }
+  }, [
+    memoryKey,
+    snapshot,
+    classrooms,
+    questions,
+    courseObjectivesByCourse,
+    form,
+    courseForClassroom,
+  ]);
+
+  function clearCreationMemory() {
+    if (!memoryKey) return true;
+    try {
+      sessionStorage.removeItem(memoryKey);
+      return true;
+    } catch {
+      setMemoryStatus("无法清除浏览器记录，请检查浏览器存储权限。");
+      return false;
+    }
+  }
 
   useEffect(() => {
     if (result) return;
@@ -662,6 +788,7 @@ export function AssignmentForm({
     form.setValue("classroomId", target.classroomId, { shouldValidate: true });
     setFilterCourse(courseForClassroom(target.classroomId));
     setFilterCategory(nextClass?.questionCategoryId ?? null);
+    setFilterObjective("");
     setFilterChapter("");
     setFilterConcept("");
     setPage(1);
@@ -842,6 +969,7 @@ export function AssignmentForm({
           fail(response.error);
           return;
         }
+        clearCreationMemory();
         setResult({ ...response.data, publish: action.publish });
       } else {
         let saved: TeacherAssignmentView | undefined;
@@ -958,7 +1086,7 @@ export function AssignmentForm({
     classrooms.find((item) => item.id === effectiveClassroomIds[0])?.courseId ??
     "";
   const currentCourseObjectives =
-    courseObjectivesByCourse[assemblyCourseId] ?? [];
+    courseObjectivesByCourse[assemblyCourseId || publishCourseId] ?? [];
   const inferredObjectiveCodes = Array.from(
     new Set(
       assignmentType === "bank" && assemblyCourseId
@@ -1040,6 +1168,42 @@ export function AssignmentForm({
       )}
     >
       <fieldset disabled={busy} className="min-w-0 space-y-4">
+        {memoryKey && memoryStatus && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sky-100 bg-sky-50/60 px-4 py-2 text-xs text-slate-700">
+            <span role="status">
+              {memoryStatus} · 仅当前标签页，长期保留请保存草稿
+            </span>
+            {confirmRestart ? (
+              <div className="flex flex-wrap items-center gap-3">
+                <span>清除本次编辑并重新填写？</span>
+                <button
+                  type="button"
+                  className="font-medium text-slate-700"
+                  onClick={() => setConfirmRestart(false)}
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  className="font-semibold text-rose-700"
+                  onClick={() => {
+                    if (clearCreationMemory()) restart();
+                  }}
+                >
+                  确认清除
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="font-semibold text-sky-800 hover:underline"
+                onClick={() => setConfirmRestart(true)}
+              >
+                重新填写
+              </button>
+            )}
+          </div>
+        )}
         {wizard && (
           <nav
             aria-label="创建作业步骤"
@@ -1054,10 +1218,10 @@ export function AssignmentForm({
                   hint: "名称、时间与班级",
                   done: Boolean(
                     form.watch("title")?.trim() &&
-                      form.watch("category") &&
-                      effectiveClassroomIds.filter(Boolean).length > 0 &&
-                      form.watch("publishedAt") &&
-                      form.watch("dueAt"),
+                    form.watch("category") &&
+                    effectiveClassroomIds.filter(Boolean).length > 0 &&
+                    form.watch("publishedAt") &&
+                    form.watch("dueAt"),
                   ),
                 },
                 {
@@ -1088,6 +1252,8 @@ export function AssignmentForm({
                     onClick={() => {
                       if (item.stepNum <= step) {
                         goToStep(item.stepNum);
+                      } else if (mode === "edit" && item.stepNum === 2) {
+                        goToStep(2);
                       } else if (step === 1 && item.stepNum === 2) {
                         void nextStep();
                       } else if (item.stepNum === 3) {
@@ -1145,9 +1311,18 @@ export function AssignmentForm({
             category={form.watch("category")}
             description={form.watch("description")}
             course={courseLabelFor(form.watch("classroomId"))}
-            classrooms={classrooms
-              .filter((item) => selectedClassroomIds.includes(item.id))
-              .map((item) => item.name)}
+            classrooms={
+              mode === "edit" && batch
+                ? batch.members.map((item) => item.classroomName)
+                : classrooms
+                    .filter((item) =>
+                      (mode === "create"
+                        ? selectedClassroomIds
+                        : [form.watch("classroomId")]
+                      ).includes(item.id),
+                    )
+                    .map((item) => item.name)
+            }
             publishedAt={form.watch("publishedAt")}
             dueAt={form.watch("dueAt")}
             allowResubmission={form.watch("allowResubmission")}
@@ -1447,7 +1622,10 @@ export function AssignmentForm({
                           发布班级（已选 {selectedClassroomIds.length} 个）
                           <FieldRequirement />
                         </legend>
-                        <input type="hidden" {...form.register("classroomId")} />
+                        <input
+                          type="hidden"
+                          {...form.register("classroomId")}
+                        />
                         <div className="flex max-h-40 flex-wrap gap-2 overflow-y-auto">
                           {classrooms
                             .filter(
@@ -1562,7 +1740,9 @@ export function AssignmentForm({
                   <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-slate-100 pt-3 text-sm">
                     <fieldset className="flex flex-wrap items-center gap-x-5 gap-y-2">
                       <legend className="sr-only">作业形式</legend>
-                      <span className="font-medium text-slate-700">作业形式</span>
+                      <span className="font-medium text-slate-700">
+                        作业形式
+                      </span>
                       {[
                         ["bank", "从题库选择题目"],
                         ["task", "直接布置任务"],
@@ -1866,6 +2046,21 @@ export function AssignmentForm({
                             抽取
                           </button>
                         </div>
+                        <Link
+                          href={
+                            publishCourseId
+                              ? "/teacher/questions/ai?courseId=" +
+                                encodeURIComponent(publishCourseId)
+                              : "/teacher/questions/ai"
+                          }
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-violet-200 bg-violet-50 px-2.5 text-xs font-medium text-violet-800 hover:bg-violet-100"
+                        >
+                          <Sparkles aria-hidden="true" className="size-3" />
+                          AI 补题
+                          <ExternalLink aria-hidden="true" className="size-3" />
+                        </Link>
                         <button
                           type="button"
                           onClick={() => setAssemblyOpen(true)}
@@ -2001,72 +2196,14 @@ export function AssignmentForm({
                           重置
                         </button>
                       </div>
-                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-violet-200/80 bg-violet-50/50 px-3 py-2 text-xs">
-                        <span className="text-slate-600">
-                          <strong className="font-semibold text-violet-700">
-                            ✦ AI 候补出题
-                          </strong>
-                          <span className="ml-1.5">
-                            题库中目标章节或题型不足时，可前往 AI 出题补充新题入库。
-                          </span>
-                        </span>
-                        <Link
-                          href={
-                            filterCourse
-                              ? `/teacher/questions/ai?courseId=${encodeURIComponent(filterCourse)}`
-                              : "/teacher/questions/ai"
-                          }
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md bg-violet-700 px-2.5 text-xs font-semibold text-white transition-colors hover:bg-violet-800"
-                        >
-                          <Sparkles aria-hidden="true" className="size-3" />
-                          <span>去 AI 出题</span>
-                          <ExternalLink aria-hidden="true" className="size-3" />
-                        </Link>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                        <span className="text-slate-500">题型：</span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setFilterType("");
-                            setPage(1);
-                          }}
-                          className={`rounded-full border px-2.5 py-1 transition ${
-                            !filterType
-                              ? "border-sky-700 bg-sky-700 font-medium text-white"
-                              : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                          }`}
-                        >
-                          全部 {availableWithoutType.length}
-                        </button>
-                        {Object.entries(QUESTION_TYPE_LABELS).map(
-                          ([value, label]) => {
-                            const count = assignmentTypeCounts[value] ?? 0;
-                            const active = filterType === value;
-                            return (
-                              <button
-                                key={value}
-                                type="button"
-                                onClick={() => {
-                                  setFilterType(active ? "" : value);
-                                  setPage(1);
-                                }}
-                                className={`rounded-full border px-2.5 py-1 transition ${
-                                  active
-                                    ? "border-sky-700 bg-sky-700 font-medium text-white"
-                                    : count === 0
-                                      ? "border-slate-200 bg-slate-50 text-slate-400"
-                                      : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                                }`}
-                              >
-                                {label} {count}
-                              </button>
-                            );
-                          },
-                        )}
-                      </div>
+                      <BankTypeFilter
+                        items={availableWithoutType}
+                        value={filterType}
+                        onChange={(value) => {
+                          setFilterType(value);
+                          setPage(1);
+                        }}
+                      />
                     </div>
                     <div className="mt-4 space-y-2.5">
                       {available.length === 0 ? (
@@ -2080,77 +2217,38 @@ export function AssignmentForm({
                             const added = selected.some(
                               (item) => item.id === question.id,
                             );
-                            const expanded = Boolean(
-                              expandedPreviewIds[question.id],
-                            );
-                            const stemText = (question.content ?? "").trim();
                             return (
-                              <div
-                                className={`rounded-lg border p-3.5 transition hover:border-sky-300 hover:bg-sky-50/40 ${added ? "border-sky-200 bg-sky-50/50" : "bg-white"}`}
+                              <BankQuestionCard
                                 key={question.id}
-                              >
-                                <div className="flex items-start justify-between gap-3">
-                                  <div className="min-w-0 flex-1 space-y-1">
-                                    <div className="flex flex-wrap items-center gap-1.5">
-                                      <Link
-                                        href={`/teacher/questions/${question.id}?${questionPreviewSource}`}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        prefetch={false}
-                                        className="text-sm leading-6 font-medium break-words text-sky-900 hover:underline"
-                                      >
-                                        {question.title}
-                                        <ExternalLink
-                                          aria-hidden="true"
-                                          className="ms-1 inline size-3 align-baseline text-sky-700"
-                                        />
-                                      </Link>
-                                      <span className="rounded border border-sky-200/80 bg-sky-50 px-1.5 py-0.5 text-[11px] font-medium text-sky-800">
-                                        {QUESTION_TYPE_LABELS[question.type]}
-                                      </span>
-                                      <span className="text-[11px] text-slate-500">
-                                        {question.questionCategory?.name ??
-                                          "课程题库"}
-                                      </span>
-                                    </div>
-                                    {stemText ? (
-                                      <p
-                                        className={`text-xs leading-5 whitespace-pre-wrap text-slate-600 ${expanded ? "" : "line-clamp-2"}`}
-                                      >
-                                        {stemText}
-                                      </p>
-                                    ) : null}
-                                  </div>
-                                  <div className="flex shrink-0 items-center gap-1.5">
-                                    {stemText ? (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          setExpandedPreviewIds((prev) => ({
-                                            ...prev,
-                                            [question.id]: !prev[question.id],
-                                          }))
-                                        }
-                                        className="inline-flex h-8 items-center justify-center rounded-md border border-slate-200 bg-white px-2.5 text-xs whitespace-nowrap text-slate-600 hover:bg-slate-50"
-                                      >
-                                        {expanded ? "收起" : "预览"}
-                                      </button>
-                                    ) : null}
-                                    <button
-                                      className={`inline-flex h-8 min-w-16 items-center justify-center rounded-md border px-2.5 text-xs font-medium whitespace-nowrap transition ${
-                                        added
-                                          ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                                          : "border-sky-700 bg-sky-700 text-white hover:bg-sky-800"
-                                      }`}
-                                      disabled={added}
-                                      onClick={() => addQuestion(question)}
-                                      type="button"
-                                    >
-                                      {added ? "✓ 已添加" : "+ 添加"}
-                                    </button>
-                                  </div>
-                                </div>
-                              </div>
+                                item={question}
+                                added={added}
+                                href={`/teacher/questions/${question.id}?${questionPreviewSource}`}
+                                category={question.questionCategory?.name}
+                                objectives={currentCourseObjectives}
+                                codes={
+                                  question.objectiveCodesByCourse?.[
+                                    publishCourseId
+                                  ] ?? []
+                                }
+                                onFilter={(code) => {
+                                  setFilterObjective(
+                                    code === filterObjective ? "" : code,
+                                  );
+                                  setPage(1);
+                                }}
+                                onToggle={() => {
+                                  if (!added) {
+                                    addQuestion(question);
+                                    return;
+                                  }
+                                  setOrderFeedback(null);
+                                  setSelected((items) =>
+                                    items.filter(
+                                      (item) => item.id !== question.id,
+                                    ),
+                                  );
+                                }}
+                              />
                             );
                           })
                       )}
@@ -2297,7 +2395,11 @@ export function AssignmentForm({
                           >
                             {(
                               [
-                                ["weights", "按权重推荐", applySmartIntegerPoints],
+                                [
+                                  "weights",
+                                  "按权重推荐",
+                                  applySmartIntegerPoints,
+                                ],
                                 [
                                   "typed",
                                   "按题型设总分",
@@ -2591,7 +2693,18 @@ export function AssignmentForm({
                                           <p className="text-sm leading-6 font-medium break-words">
                                             {index + 1}. {question.title}
                                           </p>
-                                          <p className="mt-1 text-xs text-slate-500">
+                                          <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                                            <ObjectiveTags
+                                              objectives={
+                                                currentCourseObjectives
+                                              }
+                                              codes={
+                                                question
+                                                  .objectiveCodesByCourse?.[
+                                                  publishCourseId
+                                                ] ?? []
+                                              }
+                                            />
                                             {
                                               QUESTION_TYPE_LABELS[
                                                 question.type
@@ -2699,90 +2812,92 @@ export function AssignmentForm({
             }
           >
             {!wizard ? (
-            <section
-              aria-labelledby="assignment-publish-heading"
-              className="workspace-panel min-w-0 space-y-3"
-            >
-              <h2 id="assignment-publish-heading" className="font-semibold">
-                发布设置
-              </h2>
-              {batch ? (
-                <div className="space-y-1 text-sm">
-                  <span className="font-medium">
-                    教学班（{batch.members.length} 个班级一起保存与发布）
-                  </span>
-                  <ul className="space-y-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-slate-700">
-                    {batch.members.map((member) => (
-                      <li key={member.id} className="truncate">
-                        {member.classroomName}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ) : (
-                <label className="block space-y-1 text-sm">
-                  <span className="font-medium">
-                    教学班（单班草稿）
-                    <FieldRequirement />
-                  </span>
-                  <select
-                    aria-label="发布班级"
-                    className="w-full rounded-lg border px-3"
-                    value={form.watch("classroomId")}
-                    onChange={(event) => {
-                      const item = classrooms.find(
-                        (c) => c.id === event.target.value,
-                      );
-                      requestCourseChange(
-                        item?.courseId ?? "",
-                        event.target.value,
-                      );
-                    }}
-                  >
-                    {classrooms.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {courseLabelFor(item.id)} · {item.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              <p className="text-xs text-red-600">
-                {form.formState.errors.classroomId?.message}
-              </p>
-              <div
-                className={wizard ? "grid gap-5 md:grid-cols-2" : "grid gap-3"}
+              <section
+                aria-labelledby="assignment-publish-heading"
+                className="workspace-panel min-w-0 space-y-3"
               >
-                <label className="min-w-0 space-y-1 text-sm">
-                  <span className="font-medium">
-                    发布时间
-                    <FieldRequirement />
-                  </span>
-                  <input
-                    className="w-full min-w-0 rounded-lg border px-2"
-                    type="datetime-local"
-                    {...form.register("publishedAt")}
-                  />
-                  <span className="text-xs text-red-600">
-                    {form.formState.errors.publishedAt?.message}
-                  </span>
-                </label>
-                <label className="min-w-0 space-y-1 text-sm">
-                  <span className="font-medium">
-                    截止时间
-                    <FieldRequirement />
-                  </span>
-                  <input
-                    className="w-full min-w-0 rounded-lg border px-2"
-                    type="datetime-local"
-                    {...form.register("dueAt")}
-                  />
-                  <span className="text-xs text-red-600">
-                    {form.formState.errors.dueAt?.message}
-                  </span>
-                </label>
-              </div>
-            </section>
+                <h2 id="assignment-publish-heading" className="font-semibold">
+                  发布设置
+                </h2>
+                {batch ? (
+                  <div className="space-y-1 text-sm">
+                    <span className="font-medium">
+                      教学班（{batch.members.length} 个班级一起保存与发布）
+                    </span>
+                    <ul className="space-y-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-slate-700">
+                      {batch.members.map((member) => (
+                        <li key={member.id} className="truncate">
+                          {member.classroomName}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : (
+                  <label className="block space-y-1 text-sm">
+                    <span className="font-medium">
+                      教学班（单班草稿）
+                      <FieldRequirement />
+                    </span>
+                    <select
+                      aria-label="发布班级"
+                      className="w-full rounded-lg border px-3"
+                      value={form.watch("classroomId")}
+                      onChange={(event) => {
+                        const item = classrooms.find(
+                          (c) => c.id === event.target.value,
+                        );
+                        requestCourseChange(
+                          item?.courseId ?? "",
+                          event.target.value,
+                        );
+                      }}
+                    >
+                      {classrooms.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {courseLabelFor(item.id)} · {item.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <p className="text-xs text-red-600">
+                  {form.formState.errors.classroomId?.message}
+                </p>
+                <div
+                  className={
+                    wizard ? "grid gap-5 md:grid-cols-2" : "grid gap-3"
+                  }
+                >
+                  <label className="min-w-0 space-y-1 text-sm">
+                    <span className="font-medium">
+                      发布时间
+                      <FieldRequirement />
+                    </span>
+                    <input
+                      className="w-full min-w-0 rounded-lg border px-2"
+                      type="datetime-local"
+                      {...form.register("publishedAt")}
+                    />
+                    <span className="text-xs text-red-600">
+                      {form.formState.errors.publishedAt?.message}
+                    </span>
+                  </label>
+                  <label className="min-w-0 space-y-1 text-sm">
+                    <span className="font-medium">
+                      截止时间
+                      <FieldRequirement />
+                    </span>
+                    <input
+                      className="w-full min-w-0 rounded-lg border px-2"
+                      type="datetime-local"
+                      {...form.register("dueAt")}
+                    />
+                    <span className="text-xs text-red-600">
+                      {form.formState.errors.dueAt?.message}
+                    </span>
+                  </label>
+                </div>
+              </section>
             ) : null}
             {(!wizard || step === 2) &&
             assignmentType === "bank" &&
@@ -2803,9 +2918,7 @@ export function AssignmentForm({
                   </span>
                 </div>
                 <div className="flex shrink-0 items-center justify-between gap-2">
-                  <span className="text-[11px] text-slate-500">
-                    题型构成（左侧点添加实时同步）
-                  </span>
+                  <span className="text-[11px] text-slate-500">题型构成</span>
                   <button
                     type="button"
                     onClick={() => setBasketCollapsed((prev) => !prev)}
@@ -2834,11 +2947,51 @@ export function AssignmentForm({
                     ))
                   )}
                 </div>
+                {currentCourseObjectives.length > 0 && (
+                  <div className="max-h-28 shrink-0 space-y-1 overflow-y-auto">
+                    <p className="font-medium text-slate-600">
+                      目标覆盖{" "}
+                      {
+                        currentCourseObjectives.filter((o) =>
+                          inferredObjectiveCodes.includes(o.code),
+                        ).length
+                      }{" "}
+                      / {currentCourseObjectives.length}
+                    </p>
+                    {currentCourseObjectives.map((o) => (
+                      <div
+                        key={o.code}
+                        className="flex items-center justify-between gap-2"
+                      >
+                        <ObjectiveTags
+                          objectives={currentCourseObjectives}
+                          codes={[o.code]}
+                          onFilter={(code) => {
+                            setFilterObjective(
+                              code === filterObjective ? "" : code,
+                            );
+                            setPage(1);
+                          }}
+                        />
+                        <span>
+                          {
+                            selected.filter((q) =>
+                              q.objectiveCodesByCourse?.[
+                                publishCourseId
+                              ]?.includes(o.code),
+                            ).length
+                          }{" "}
+                          题
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
                 {!basketCollapsed ? (
                   <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-1">
                     {selected.length === 0 ? (
                       <div className="flex h-full items-center justify-center text-slate-400">
-                        在左侧点击「+ 添加」即可加入
+                        在题库中点击「＋ 加入」即可选题
                       </div>
                     ) : (
                       selected.map((item, idx) => (

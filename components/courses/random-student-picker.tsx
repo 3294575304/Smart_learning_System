@@ -14,10 +14,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { ParticipationBonusDialog } from "@/components/courses/participation-bonus-dialog";
-import {
-  SECTION_TABS_LIST,
-  sectionTabClass,
-} from "@/components/ui/section-tabs";
+import { SegmentedTabs } from "@/components/ui/segmented-tabs";
 import styles from "./random-student-picker.module.css";
 
 interface Candidate {
@@ -267,48 +264,54 @@ export function RandomStudentPicker({
       ref={containerRef}
       className={`space-y-4 ${isFullscreen ? "flex min-h-screen flex-col justify-center bg-slate-50 p-8" : ""}`}
     >
-      <div data-guide-target="picker-controls" className="tt-fbar-card">
+      <div
+        data-guide-target="picker-controls"
+        className="tt-fbar-card px-4 py-2.5"
+      >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
             {classrooms.length > 1 && courseId ? (
-              <label className="flex items-center gap-2 text-sm text-slate-600">
-                <span className="shrink-0">上课班级</span>
-                <select
-                  aria-label="切换随机选人班级"
-                  className="min-h-10 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-900"
-                  disabled={isDrawing}
-                  onChange={(event) =>
-                    handleClassroomSwitch(event.target.value)
-                  }
-                  value={classroomId ?? ""}
-                >
-                  {classrooms.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <>
+                <label className="flex items-center gap-2 text-[13px] text-slate-600">
+                  <span className="shrink-0 font-medium text-slate-700">
+                    上课班级
+                  </span>
+                  <select
+                    aria-label="切换随机选人班级"
+                    className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900"
+                    disabled={isDrawing}
+                    onChange={(event) =>
+                      handleClassroomSwitch(event.target.value)
+                    }
+                    value={classroomId ?? ""}
+                  >
+                    {classrooms.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <span
+                  aria-hidden="true"
+                  className="hidden h-5 w-px bg-slate-200 sm:inline-block"
+                />
+              </>
             ) : null}
             <div className="flex items-center gap-2 text-sm text-slate-600">
-              <div
-                aria-label="单次抽取人数"
-                className={SECTION_TABS_LIST}
-                role="group"
-              >
-                {PICK_COUNTS.map((count) => (
-                  <button
-                    key={count}
-                    aria-pressed={pickCount === count}
-                    className={sectionTabClass(pickCount === count)}
-                    disabled={isDrawing}
-                    onClick={() => setPickCount(count)}
-                    type="button"
-                  >
-                    {count} 人
-                  </button>
-                ))}
-              </div>
+              <SegmentedTabs
+                ariaLabel="单次抽取人数"
+                items={PICK_COUNTS.map((count) => ({
+                  value: String(count),
+                  label: `${count} 人`,
+                  disabled: isDrawing,
+                }))}
+                onChange={(nextValue) => {
+                  const next = Number(nextValue) as (typeof PICK_COUNTS)[number];
+                  if (PICK_COUNTS.includes(next)) setPickCount(next);
+                }}
+                value={String(pickCount)}
+              />
             </div>
           </div>
 

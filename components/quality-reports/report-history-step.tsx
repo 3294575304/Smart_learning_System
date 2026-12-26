@@ -1,6 +1,7 @@
 "use client";
 import { ChevronDown } from "lucide-react";
 import { FileDropzone } from "@/components/ui/file-dropzone";
+import { TaskProgressStrip } from "@/components/ui/task-progress-strip";
 import { useRef, useState } from "react";
 import {
   bodyParagraphs,
@@ -382,9 +383,20 @@ export function ReportHistoryStep({
             </button>
           )}
           {state === "identifying" && (
-            <p role="status">AI 正在识别上一轮教学问题和改进方案…</p>
+            <TaskProgressStrip
+              className="sl-fade-slide"
+              hint="正在提取上一轮教学质量报告中的问题清单与改进举措…"
+              label="AI 正在识别上一轮教学问题和改进方案…"
+              tone="ai"
+            />
           )}
-          {state === "loading" && <p role="status">正在读取历史报告…</p>}
+          {state === "loading" && (
+            <TaskProgressStrip
+              className="sl-fade-slide"
+              label="正在读取历史报告…"
+              tone="brand"
+            />
+          )}
           {state === "error" && (
             <p role="alert" className="text-red-700">
               {mode === "PLATFORM" ? (

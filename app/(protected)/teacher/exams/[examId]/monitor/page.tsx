@@ -62,22 +62,22 @@ export default async function ExamMonitorPage({
           classroomId={classroomId}
           active="monitor"
           listContext={listContext}
-          hint="查看本班考生作答与切屏状态，并管理成绩公布与复核。"
+          hint="实时查看本班考生作答与切屏状态，支持快捷公布成绩。"
+        />
+        <ExamResultManagement
+          key={`pub-${initial.assignmentId}`}
+          examId={examId}
+          assignmentId={initial.assignmentId}
+          endpoint={endpoint}
+          data={management}
+          canConfigure={initial.canConfigurePublication}
+          monitorHref={monitorHref}
         />
         <ExamMonitorPanel
           key={initial.assignmentId}
           examId={examId}
           initial={initial}
           endpoint={endpoint}
-          monitorHref={monitorHref}
-        />
-        <ExamResultManagement
-          key={initial.assignmentId}
-          examId={examId}
-          assignmentId={initial.assignmentId}
-          endpoint={endpoint}
-          data={management}
-          canConfigure={initial.canConfigurePublication}
           monitorHref={monitorHref}
         />
       </section>

@@ -38,7 +38,7 @@ test("教师和学生页面明确问卷不计分、匿名保护与提交二次�
     "components/course-surveys/student-survey-form.tsx",
     "utf8",
   );
-  assert.match(editor, /不计入成绩/u);
+  assert.match(editor, /不计入课程成绩/u);
   assert.match(editor, /小样本/u);
   assert.match(student, /不计入课程成绩/u);
   assert.match(student, /<ConfirmDialog\s+open=\{confirming\}/u);

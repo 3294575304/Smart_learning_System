@@ -1,6 +1,7 @@
 "use client";
 
 import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
+import { TaskProgressStrip } from "@/components/ui/task-progress-strip";
 import { FileDropzone } from "@/components/ui/file-dropzone";
 import { TemplateFormatHint } from "@/components/ui/template-format-hint";
 import { useState } from "react";
@@ -177,6 +178,14 @@ export function QuestionBulkImport({
           待导入：<strong>{questions.length}</strong> 道题
           {file ? ` · ${file.name}` : ""}
         </div>
+      ) : null}
+      {busy ? (
+        <TaskProgressStrip
+          className="sl-fade-slide"
+          hint="正在校验题目结构并批量写入题库，请勿关闭页面。"
+          label={`正在导入 ${questions.length} 道题目…`}
+          tone="brand"
+        />
       ) : null}
       <div className="flex flex-wrap gap-3">
         <button

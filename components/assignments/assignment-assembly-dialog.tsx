@@ -5,6 +5,7 @@ import type { QuestionType } from "@prisma/client";
 import { QUESTION_TYPE_LABELS } from "@/services/questions/constants";
 import type { AssignmentAssemblyReview } from "@/services/assignments/editor-assistance-schemas";
 import { EditorDialog } from "./editor-dialog";
+import { TaskProgressStrip } from "@/components/ui/task-progress-strip";
 import { requestAssignmentApi } from "./request-api";
 
 export interface AssemblyChapter {
@@ -312,6 +313,14 @@ export function AssignmentAssemblyDialog({
             </button>
           )}
         </div>
+        {busy ? (
+          <TaskProgressStrip
+            className="sl-fade-slide mt-3"
+            hint="正在按知识点覆盖与难度配比筛选候选题目…"
+            label="正在生成作业组卷建议…"
+            tone="ai"
+          />
+        ) : null}
       </div>
     </EditorDialog>
   );

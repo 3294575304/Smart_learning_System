@@ -34,6 +34,7 @@ import {
   activityHref,
   activityPage,
   activityPageSize,
+  activityQuerySchema,
   type ActivityQuery,
   type ActivityStatus,
   type ActivityView,
@@ -103,6 +104,7 @@ export async function loadActivityTasks(
   );
   return {
     ...activityPage(rows, query.page),
+    pendingTotal: rows.filter((item) => item.status === "TODO").length,
     counts: overview.counts,
     nextChangeAt: overview.nextChangeAt,
   };
@@ -534,4 +536,42 @@ export async function listStudentActivity(
     pagination: result.pagination,
     nextChangeAt: result.nextChangeAt,
   };
+}
+
+/** 只为没有待办的入口补充记录数，沿用各记录页的可见范围和状态判定。 */
+export async function getTaskRecordCounts(
+  studentId: string,
+  scope: Pick<ActivityQuery, "courseId" | "classroomId">,
+  pending: Record<StudentTaskItem["kind"], number>,
+  now = new Date(),
+) {
+  const sources = {
+    assignment: loadActivityAssignments,
+    exam: loadActivityExams,
+    attendance: loadActivityAttendance,
+    survey: loadActivitySurveys,
+  };
+  const query = activityQuerySchema("assignments").parse({
+    courseId: scope.courseId,
+    classroomId: scope.classroomId,
+    status: "SUBMITTED",
+  });
+  const counts: Partial<Record<StudentTaskItem["kind"], number>> = {};
+  await Promise.all(
+    (Object.keys(sources) as StudentTaskItem["kind"][]).map(async (kind) => {
+      if (pending[kind]) return;
+      try {
+        counts[kind] = (
+          await sources[kind](studentId, query, now)
+        ).pagination.total;
+      } catch (error) {
+        console.warn(
+          "Student task record count unavailable",
+          kind,
+          error instanceof Error ? error.name : "UnknownError",
+        );
+      }
+    }),
+  );
+  return counts;
 }

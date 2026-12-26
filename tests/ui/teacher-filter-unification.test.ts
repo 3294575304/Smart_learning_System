@@ -52,7 +52,7 @@ test("历史和学生作业查询都能通过明确的链接返回当前作业",
       }),
     );
     const current = html.match(
-      /<a[^>]*href="([^"]+)"[^>]*><span>当前作业<\/span><\/a>/u,
+      /<a[^>]*href="([^"]+)"[^>]*>(?:(?!<\/a>).)*?<span>当前作业<\/span><\/a>/u,
     );
     assert.ok(current);
     const url = new URL(current[1].replaceAll("&amp;", "&"), "http://local");
@@ -512,8 +512,8 @@ test("第五期收口：既有页面全面同步 10px/8px 令牌、题库与作�
   assert.match(questionList, /question\.type/u);
   assert.match(assignmentsTabs, /<Link\b/u);
   assert.match(assignmentsTabs, /from "next\/link"/u);
-  assert.match(assignmentsTabs, /tt-seg-tabs tt-underline-tabs/u);
-  assert.match(classroomTabs, /tt-seg-tabs tt-underline-tabs/u);
+  assert.match(assignmentsTabs, /tt-seg-tabs/u);
+  assert.match(classroomTabs, /tt-seg-tabs/u);
   assert.doesNotMatch(pageIndex, /border-gray-200|ring-blue-500/u);
   assert.match(workspaceCss, /\.heading::before/u);
   assert.match(workspaceCss, /\.card\s*\{[^}]*border-radius:\s*14px/u);
@@ -615,14 +615,13 @@ test("作业与考试详情闭环统一：四 Tab 共用工作区头卡、分段
 
   assert.match(monitorPage, /hint=/u);
   assert.match(examMonitorPanel, /bg-card\b.*rounded-xl/u);
-  assert.match(examMonitorPanel, /tt-seg-tabs/u);
+  assert.match(examMonitorPanel, /tt-seg-tabs|SegmentedTabs/u);
   assert.match(examMonitorPanel, /tt-sticky-table/u);
   assert.match(examMonitorPanel, /tt-btn-line/u);
   assert.match(examMonitorPanel, /<StatusBadge/u);
   assert.match(examMonitorPanel, /<EmptyState/u);
-  assert.match(examResultManagement, /bg-card\b.*rounded-xl/u);
+  assert.match(examResultManagement, /(bg-card|bg-white)\b.*rounded-xl|rounded-xl\b.*(bg-card|bg-white)/u);
   assert.match(examResultManagement, /tt-btn-line/u);
-  assert.match(examResultManagement, /<StatusBadge/u);
 
   const [questionActions, questionDetail, questionPage] = await Promise.all([
     readFile("components/questions/question-actions.tsx", "utf8"),

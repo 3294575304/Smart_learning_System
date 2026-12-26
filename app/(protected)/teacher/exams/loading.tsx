@@ -1,5 +1,5 @@
-import { RouteLoading } from "@/components/feedback/route-loading";
+import { TeacherPageSkeleton } from "@/components/feedback/teacher-page-skeleton";
 
 export default function TeacherExamsLoading() {
-  return <RouteLoading />;
+  return <TeacherPageSkeleton label="正在载入考试管理…" variant="cards" />;
 }

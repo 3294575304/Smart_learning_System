@@ -34,10 +34,7 @@ function consolidationHref(
     source: "analytics",
   });
   if (concepts.length > 0) {
-    params.set(
-      "conceptIds",
-      concepts.map((item) => item.conceptId).join(","),
-    );
+    params.set("conceptIds", concepts.map((item) => item.conceptId).join(","));
     params.set(
       "conceptName",
       concepts.length === 1
@@ -133,20 +130,10 @@ export function CourseAttentionConcepts({
   scope?: Scope;
   concepts: CourseAttentionConceptSummary[];
 }) {
-  const lowestConcept = concepts[0];
-  const maxWeakStudents = concepts.reduce(
-    (max, item) => Math.max(max, item.attentionStudentCount),
-    0,
-  );
-  const maxAssessedStudents = concepts.reduce(
-    (max, item) => Math.max(max, item.studentCount),
-    0,
-  );
-
   return (
     <section
       aria-labelledby="attention-concepts-heading"
-      className="min-w-0 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs"
+      className="min-w-0 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs lg:flex lg:flex-col"
     >
       <div className="flex items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
@@ -173,85 +160,18 @@ export function CourseAttentionConcepts({
         条证据且评估结果稳定，才计入该知识点的平均值。
       </p>
       {concepts.length ? (
-        <>
-          {scope && lowestConcept ? (
-            <div className="mt-3 space-y-3 rounded-xl border border-sky-200/80 bg-sky-50/45 p-4">
-              <div>
-                <p className="text-xs font-bold text-sky-800">
-                  教学干预建议 · 基于稳定作答证据
-                </p>
-                <p className="mt-1 text-sm leading-6 text-slate-800">
-                  当前共有{" "}
-                  <strong className="tabular-nums">
-                    {concepts.length} 个薄弱知识点
-                  </strong>
-                  （最低为「{lowestConcept.name}」
-                  <strong className="text-rose-700 tabular-nums">
-                    {lowestConcept.averageMastery}%
-                  </strong>
-                  ，最高涉及{" "}
-                  <strong className="tabular-nums">{maxWeakStudents} 名</strong>
-                  学生低于
-                  60%）。建议优先针对薄弱点生成巩固练习，并重点跟进薄弱学生。
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
-                <span className="rounded-md border border-slate-200 bg-white px-2 py-0.5">
-                  统计依据：≥ {CONCLUSIVE_EVIDENCE_COUNT} 条稳定证据
-                </span>
-                <span className="rounded-md border border-slate-200 bg-white px-2 py-0.5">
-                  预警阈值：平均掌握度 &lt; 60%
-                </span>
-                <span className="rounded-md border border-slate-200 bg-white px-2 py-0.5 tabular-nums">
-                  覆盖评估：{maxAssessedStudents} 名学生
-                </span>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                <Link
-                  className="tt-btn-ai"
-                  href={generateHref(scope, concepts.slice(0, 3))}
-                >
-                  {concepts.length > 1
-                    ? `针对掌握度最低的 ${Math.min(3, concepts.length)} 项出题`
-                    : "针对该薄弱点 AI 出题"}
-                </Link>
-                <Link
-                  className="inline-flex h-9 items-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700"
-                  href={profilesHref(scope)}
-                >
-                  查看薄弱学生画像
-                </Link>
-                <Link
-                  className="inline-flex h-9 items-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700"
-                  href={consolidationHref(scope, concepts.slice(0, 3))}
-                >
-                  布置巩固作业
-                </Link>
-                <Link
-                  className="inline-flex h-9 items-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700"
-                  href={withAnalyticsOrigin(
-                    `/teacher/courses/${scope.courseId}/announcements`,
-                    { ...scope, tab: "task" },
-                  )}
-                >
-                  发送课程提醒
-                </Link>
-              </div>
-            </div>
-          ) : null}
-          <ol
-            aria-label="需关注知识点，按掌握度从低到高排列"
-            className="mt-4 max-h-[28rem] space-y-2 overflow-y-auto pr-1"
-          >
-            {(expanded ? concepts : concepts.slice(0, 3)).map((concept) => (
-              <ConceptRow
-                scope={scope}
-                key={concept.conceptId}
-                concept={concept}
-              />
-            ))}
-          </ol>
-        </>
+        <ol
+          aria-label="需关注知识点，按掌握度从低到高排列"
+          className="mt-4 max-h-[28rem] space-y-2 overflow-y-auto pr-1 lg:max-h-none lg:min-h-0 lg:flex-[1_1_28rem]"
+        >
+          {(expanded ? concepts : concepts.slice(0, 3)).map((concept) => (
+            <ConceptRow
+              scope={scope}
+              key={concept.conceptId}
+              concept={concept}
+            />
+          ))}
+        </ol>
       ) : (
         <div className="mt-4 rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-5 text-sm leading-6 text-slate-600">
           暂无可展示的需关注知识点。仅列出达到稳定证据门槛且平均掌握度低于 60%

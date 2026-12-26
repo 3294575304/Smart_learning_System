@@ -155,13 +155,28 @@ export default async function TeacherAssignmentsPage({ searchParams }: Props) {
           classroom.id === query.classroomId,
       )
     : sectionClassrooms;
+  const deriveHistoryStatusOptions = (
+    catalogItems: typeof assignments.items,
+    selected?: AssignmentFilterStatus,
+  ): AssignmentFilterStatus[] => {
+    const present = new Set<AssignmentFilterStatus>();
+    for (const item of catalogItems) {
+      present.add(item.status as AssignmentFilterStatus);
+    }
+    if (selected) present.add(selected);
+    const order: AssignmentFilterStatus[] = [
+      "PUBLISHED",
+      "REVOKED",
+      "CLOSED",
+      "ARCHIVED",
+      "DRAFT",
+    ];
+    return order.filter((status) => present.has(status));
+  };
+
   const statusOptions: AssignmentFilterStatus[] =
     query.section === "HISTORY"
-      ? ([
-          "DRAFT",
-          "PUBLISHED",
-          ...assignments.availableHistoryStatuses,
-        ] as AssignmentFilterStatus[])
+      ? deriveHistoryStatusOptions(assignments.items, query.status)
       : assignmentStatusOptions(
           assignments.availableHistoryStatuses,
           query.status,
@@ -211,11 +226,10 @@ export default async function TeacherAssignmentsPage({ searchParams }: Props) {
     currentCatalog.availableHistoryStatuses,
     query.section === "CURRENT" ? query.status : undefined,
   );
-  const historyStatusOptions = [
-    "DRAFT",
-    "PUBLISHED",
-    ...historyCatalog.availableHistoryStatuses,
-  ] as AssignmentFilterStatus[];
+  const historyStatusOptions = deriveHistoryStatusOptions(
+    historyCatalog.items,
+    query.section === "HISTORY" ? query.status : undefined,
+  );
 
   const header = (
     <PageHeader

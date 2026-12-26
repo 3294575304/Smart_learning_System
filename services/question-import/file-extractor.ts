@@ -242,9 +242,16 @@ export async function extractQuestionFile(
       400,
       "QUESTION_FILE_NAME_INVALID",
     );
-  if (file.size <= 0 || file.size > MAX_FILE_BYTES) {
+  if (file.size <= 0) {
     throw new QuestionImportError(
-      "文件必须大于 0 且不能超过 20 MB。",
+      "文件不能为空（0 字节）。",
+      400,
+      "QUESTION_FILE_SIZE_INVALID",
+    );
+  }
+  if (file.size > MAX_FILE_BYTES) {
+    throw new QuestionImportError(
+      "文件不能超过 20 MB。",
       413,
       "QUESTION_FILE_SIZE_INVALID",
     );

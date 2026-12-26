@@ -92,6 +92,7 @@ export function QuestionFileImport({
   const [keyword, setKeyword] = useState("");
   const [pageSize, setPageSize] = useState(20);
   const [page, setPage] = useState(1);
+  const [editingKey, setEditingKey] = useState<string | null>(null);
   const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>({});
   const [skipDuplicates, setSkipDuplicates] = useState(true);
 
@@ -128,16 +129,26 @@ export function QuestionFileImport({
     [preview?.questions],
   );
 
-  const issueMap = useMemo(() => {
-    const map = new Map<string, string[]>();
-    for (const q of allQuestions) {
-      map.set(
-        q.rowKey,
-        issuesForImportQuestion(q, isAdmin, objectiveCourse, categoryId),
+  // Unchanged rows keep their identity during edits. Revalidate only the edited row.
+  const validateRow = useMemo(() => {
+    const cache = new WeakMap<QuestionImportDraft, string[]>();
+    return (question: QuestionImportDraft) => {
+      const cached = cache.get(question);
+      if (cached) return cached;
+      const issues = issuesForImportQuestion(
+        question,
+        isAdmin,
+        objectiveCourse,
+        categoryId,
       );
-    }
-    return map;
-  }, [allQuestions, isAdmin, objectiveCourse, categoryId]);
+      cache.set(question, issues);
+      return issues;
+    };
+  }, [isAdmin, objectiveCourse, categoryId]);
+  const issueMap = useMemo(
+    () => new Map(allQuestions.map((q) => [q.rowKey, validateRow(q)])),
+    [allQuestions, validateRow],
+  );
 
   const counts = useMemo(() => {
     let issue = 0;
@@ -155,6 +166,8 @@ export function QuestionFileImport({
   const filteredQuestions = useMemo(() => {
     const kw = keyword.trim().toLowerCase();
     return allQuestions.filter((q) => {
+      // Keep the row mounted when a keystroke changes its match or validity.
+      if (q.rowKey === editingKey) return true;
       const qIssues = issueMap.get(q.rowKey) ?? [];
       if (statusFilter === "issue" && qIssues.length === 0) return false;
       if (statusFilter === "duplicate" && !q.duplicate) return false;
@@ -167,7 +180,7 @@ export function QuestionFileImport({
       }
       return true;
     });
-  }, [allQuestions, issueMap, statusFilter, typeFilter, keyword]);
+  }, [allQuestions, issueMap, statusFilter, typeFilter, keyword, editingKey]);
 
   const totalPages = Math.max(
     1,
@@ -241,6 +254,7 @@ export function QuestionFileImport({
         { method: "POST", body: formData },
       );
       setPreview(data);
+      setEditingKey(null);
       setExpandedKeys({});
       setStatusFilter("all");
       setTypeFilter("ALL");
@@ -270,6 +284,7 @@ export function QuestionFileImport({
     rowKey: string,
     updater: (q: QuestionImportDraft) => QuestionImportDraft,
   ) {
+    setEditingKey(rowKey);
     setPreview((current) =>
       current
         ? {
@@ -325,6 +340,7 @@ export function QuestionFileImport({
       setMessage(
         `仍有 ${counts.issue} 道异常题未处理，请先修正或点击「一键移除异常题」。`,
       );
+      setEditingKey(null);
       setStatusFilter("issue");
       setPage(1);
       return;
@@ -535,6 +551,7 @@ export function QuestionFileImport({
         <div className="space-y-3 rounded-[6px] border border-slate-200 bg-white p-4">
           <FileDropzone
             accept=".doc,.docx,.pdf,.txt,.json"
+            maxBytes={20 * 1024 * 1024}
             disabled={parsing}
             title={
               parsing
@@ -681,6 +698,7 @@ export function QuestionFileImport({
                     key={key}
                     type="button"
                     onClick={() => {
+                      setEditingKey(null);
                       setStatusFilter(key);
                       setPage(1);
                     }}
@@ -731,6 +749,7 @@ export function QuestionFileImport({
                   type="text"
                   value={keyword}
                   onChange={(event) => {
+                    setEditingKey(null);
                     setKeyword(event.target.value);
                     setPage(1);
                   }}
@@ -742,6 +761,7 @@ export function QuestionFileImport({
               <select
                 value={typeFilter}
                 onChange={(event) => {
+                  setEditingKey(null);
                   setTypeFilter(event.target.value);
                   setPage(1);
                 }}
@@ -783,12 +803,13 @@ export function QuestionFileImport({
                     indexNumber={(safePage - 1) * pageSize + idx + 1}
                     issues={issueMap.get(question.rowKey) ?? []}
                     expanded={Boolean(expandedKeys[question.rowKey])}
-                    onToggleExpand={() =>
+                    onToggleExpand={() => {
+                      setEditingKey(null);
                       setExpandedKeys((current) => ({
                         ...current,
                         [question.rowKey]: !current[question.rowKey],
-                      }))
-                    }
+                      }));
+                    }}
                     onUpdate={(updater) =>
                       updateQuestion(question.rowKey, updater)
                     }

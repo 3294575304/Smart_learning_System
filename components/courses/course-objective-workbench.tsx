@@ -3,6 +3,8 @@ import {
   ArrowRight,
   BookOpenCheck,
   ChevronDown,
+  ClipboardCheck,
+  FileSpreadsheet,
   HelpCircle,
   Sparkles,
   Users,
@@ -417,24 +419,33 @@ export function CourseObjectiveWorkbench({
                   className="size-3.5 text-slate-400 transition-transform group-open/more:rotate-180"
                 />
               </summary>
-              <div className="absolute right-0 z-30 mt-1.5 w-36 rounded-xl border border-slate-200 bg-white p-1 shadow-lg">
+              <div className="sl-pop-menu absolute right-0 z-30 mt-1.5 grid w-48 gap-1.5 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
                 <Link
-                  className="block rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-sky-50 hover:text-sky-700"
+                  className="flex items-center gap-2.5 rounded-lg bg-sky-50/90 px-3 py-2 text-xs font-semibold text-sky-700 transition hover:bg-sky-100/90"
                   href={withOrigin(profilesHref)}
                 >
-                  课程画像
+                  <Users aria-hidden="true" className="size-4 shrink-0" />
+                  <span>课程画像</span>
                 </Link>
                 <Link
-                  className="block rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-sky-50 hover:text-sky-700"
+                  className="flex items-center gap-2.5 rounded-lg bg-violet-50/90 px-3 py-2 text-xs font-semibold text-violet-700 transition hover:bg-violet-100/90"
                   href={withOrigin(surveysHref)}
                 >
-                  结课问卷
+                  <ClipboardCheck
+                    aria-hidden="true"
+                    className="size-4 shrink-0"
+                  />
+                  <span>结课问卷</span>
                 </Link>
                 <Link
-                  className="block rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-sky-50 hover:text-sky-700"
+                  className="flex items-center gap-2.5 rounded-lg bg-emerald-50/90 px-3 py-2 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100/90"
                   href={withOrigin(gradebookHref)}
                 >
-                  形成性评价数据
+                  <FileSpreadsheet
+                    aria-hidden="true"
+                    className="size-4 shrink-0"
+                  />
+                  <span>形成性评价数据</span>
                 </Link>
               </div>
             </details>

@@ -1,6 +1,7 @@
 "use client";
 
 import { FieldRequirement } from "@/components/ui/field-requirement";
+import { TaskProgressStrip } from "@/components/ui/task-progress-strip";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowLeft, ArrowRight, RefreshCw } from "lucide-react";
 import { useEffect } from "react";
@@ -174,6 +175,14 @@ export function RosterImportMappingForm({
           {isSubmitting ? "正在生成预览" : "确认映射并预览"}
         </button>
       </div>
+      {isSubmitting ? (
+        <TaskProgressStrip
+          className="sl-fade-slide"
+          hint="正在按列映射解析全部学生行并校验学号重复与格式异常…"
+          label="正在生成名单导入预览…"
+          tone="brand"
+        />
+      ) : null}
     </form>
   );
 }

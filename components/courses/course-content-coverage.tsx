@@ -5,10 +5,7 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
-  ChevronDown,
   ClipboardCheck,
-  Download,
-  Info,
   ListChecks,
   Target,
 } from "lucide-react";
@@ -32,12 +29,7 @@ const quietLink =
 
 const GAP_PREVIEW_LIMIT = 8;
 
-type CoverageTab =
-  | "chapters"
-  | "unbound"
-  | "objectives"
-  | "evidence"
-  | "scheme";
+type CoverageTab = "chapters" | "unbound" | "objectives" | "evidence";
 
 function StatusTag({ complete, label }: { complete: boolean; label: string }) {
   return (
@@ -95,7 +87,6 @@ export function CourseContentCoverage({
   const [activeTab, setActiveTab] = useState<CoverageTab>(initialTab);
   const [onlyGapChapters, setOnlyGapChapters] = useState(false);
   const [unboundChapterSeed, setUnboundChapterSeed] = useState("");
-  const [methodologyOpen, setMethodologyOpen] = useState(false);
   const [selectedClassroomId, setSelectedClassroomId] = useState(
     () => coverage?.classroomEvidence?.[0]?.classroomId ?? "",
   );
@@ -227,21 +218,11 @@ export function CourseContentCoverage({
   const { totals, chapters, gaps, pointsWithoutEvidence } = coverage;
   const objectives = coverage.objectives ?? [];
   const classroomEvidence = coverage.classroomEvidence ?? [];
-  const assessmentConsistency = coverage.assessmentConsistency ?? {
-    schemeVersion: null,
-    totalWeightPercent: 0,
-    readyCount: 0,
-    totalCount: 0,
-    items: [],
-  };
+
   const activeClassroomEvidence =
     classroomEvidence.find((c) => c.classroomId === selectedClassroomId) ??
     classroomEvidence[0] ??
     null;
-  const assessmentWarnCount = Math.max(
-    0,
-    assessmentConsistency.totalCount - assessmentConsistency.readyCount,
-  );
   const confirmedObjectiveRate =
     totals.conceptCount > 0 && objectives.length > 0
       ? Math.round(
@@ -271,14 +252,6 @@ export function CourseContentCoverage({
   const zeroQuestionChapters =
     totals.zeroQuestionChapterCount ??
     chapters.filter((ch) => (ch.totalQuestionCount ?? 0) === 0).length;
-  const gradebookHref = withTeacherReturnOrigin(
-    `/teacher/courses/${courseId}/gradebook`,
-    origin,
-  );
-  const schemeHref = withTeacherReturnOrigin(
-    `/teacher/courses/${courseId}/assessment-scheme`,
-    origin,
-  );
 
   if (!coverage.graphVersion) {
     return (
@@ -478,66 +451,6 @@ export function CourseContentCoverage({
       })
     : chapters;
 
-  function handleExportReport() {
-    if (!coverage) return;
-    const today = new Date().toISOString().slice(0, 10);
-    const lines: string[] = [
-      `# ${coverage.course.name} · 内容覆盖诊断报告`,
-      ``,
-      `- 导出日期：${today}`,
-      `- 正式知识图谱版本：v${coverage.graphVersion ?? "-"}`,
-      `- 知识点基础覆盖率：${totals.bindingRate ?? 0}%（${totals.boundConceptCount}/${totals.conceptCount}）`,
-      `- 题量充足率（≥3题）：${totals.sufficientRate ?? 0}%（${totals.sufficientConceptCount ?? 0}/${totals.conceptCount}）`,
-      `- OBJ 正式确认覆盖率：${confirmedObjectiveRate ?? 0}%（已确认 ${liveObjectiveTotals.confirmedConceptCount} · AI 推断待审 ${liveObjectiveTotals.derivedLinkCount} · 未映射 ${liveObjectiveTotals.unmappedConceptCount}）`,
-      `- 学生评分证据覆盖：${totals.evidenceRate ?? 0}%（${totals.evidencedConceptCount}/${totals.conceptCount}）`,
-      ``,
-      `## 一、各章节覆盖与题量分布`,
-      ``,
-      `| 章节 | 覆盖知识点 | 覆盖率 | 关联题数 | 支撑 OBJ |`,
-      `|---|---:|---:|---:|---|`,
-      ...chapters.map((ch) => {
-        const pct =
-          ch.conceptCount > 0
-            ? Math.round((ch.boundConceptCount / ch.conceptCount) * 100)
-            : 0;
-        const objs = (ch.coveredObjectiveCodes ?? []).join("、") || "—";
-        return `| ${chapterDisplayTitle(ch)} | ${ch.boundConceptCount}/${ch.conceptCount} | ${pct}% | ${ch.totalQuestionCount ?? 0} | ${objs} |`;
-      }),
-      ``,
-      `## 二、尚未绑定题目的知识点（${gaps.length} 个）`,
-      ``,
-      ...(gaps.length
-        ? gaps.map(
-            (g) => `- [${g.code}] ${g.name}（${pointChapterLabel(g)}）`,
-          )
-        : ["- 全部知识点均已绑定题目。"]),
-    ];
-    if (assessmentConsistency.items.length > 0) {
-      lines.push(
-        ``,
-        `## 三、考核方案一致性检查（v${assessmentConsistency.schemeVersion}，权重合计 ${assessmentConsistency.totalWeightPercent}%）`,
-        ``,
-        `| 考核项目 | 权重 | 来源模式 | 诊断状态 | 说明 |`,
-        `|---|---:|---|---|---|`,
-        ...assessmentConsistency.items.map(
-          (item) =>
-            `| ${item.name} | ${item.weightPercent}% | ${item.sourceLabel} | ${item.statusLabel} | ${item.detail} |`,
-        ),
-      );
-    }
-    const blob = new Blob([lines.join("\n")], {
-      type: "text/markdown;charset=utf-8",
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${coverage.course.name}-内容覆盖诊断报告-${today}.md`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-  }
-
   const actions = (
     <div data-guide-target="coverage-actions" className="flex flex-wrap gap-2">
       <Link className={quietLink} href={objectiveMapHref}>
@@ -548,14 +461,6 @@ export function CourseContentCoverage({
         <ListChecks aria-hidden="true" className="size-3.5" />
         批量关联题目
       </Link>
-      <button
-        className={quietLink}
-        onClick={handleExportReport}
-        type="button"
-      >
-        <Download aria-hidden="true" className="size-3.5" />
-        导出报告
-      </button>
     </div>
   );
 
@@ -629,21 +534,20 @@ export function CourseContentCoverage({
           </p>
         ) : null}
 
-        {/* 4 维诊断看板（P0 升级：基础覆盖/题量充足 + OBJ 正式确认 + 学生评分覆盖 + 考核方案一致性） */}
         <div
           data-guide-target="coverage-metrics"
-          className={`${hideHeading ? "" : "mt-4"} grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4`}
+          className={`${hideHeading ? "" : "mt-4"} grid grid-cols-1 gap-3.5 md:grid-cols-3`}
         >
           <button
             type="button"
             onClick={() => setActiveTab("unbound")}
-            className={`rounded-xl border p-4 text-left transition-all ${
+            className={`min-w-0 rounded-xl border p-4 text-left wrap-anywhere transition-all ${
               activeTab === "unbound" || activeTab === "chapters"
                 ? "border-sky-600 bg-sky-50/40 ring-2 ring-sky-600/15"
                 : "border-line bg-card hover:border-sky-300"
             }`}
           >
-            <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-slate-500">
               <span>知识点覆盖 / 题量充足</span>
               <StatusTag
                 complete={missingBindings === 0}
@@ -675,13 +579,13 @@ export function CourseContentCoverage({
           <button
             type="button"
             onClick={() => setActiveTab("objectives")}
-            className={`rounded-xl border p-4 text-left transition-all ${
+            className={`min-w-0 rounded-xl border p-4 text-left wrap-anywhere transition-all ${
               activeTab === "objectives"
                 ? "border-sky-600 bg-sky-50/40 ring-2 ring-sky-600/15"
                 : "border-line bg-card hover:border-sky-300"
             }`}
           >
-            <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-slate-500">
               <span>OBJ 正式确认覆盖率</span>
               {objectives.length > 0 ? (
                 <StatusTag
@@ -727,13 +631,13 @@ export function CourseContentCoverage({
           <button
             type="button"
             onClick={() => setActiveTab("evidence")}
-            className={`rounded-xl border p-4 text-left transition-all ${
+            className={`min-w-0 rounded-xl border p-4 text-left wrap-anywhere transition-all ${
               activeTab === "evidence"
                 ? "border-sky-600 bg-sky-50/40 ring-2 ring-sky-600/15"
                 : "border-line bg-card hover:border-sky-300"
             }`}
           >
-            <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-slate-500">
               <span>学生评分覆盖</span>
               <StatusTag
                 complete={missingEvidence === 0}
@@ -765,67 +669,12 @@ export function CourseContentCoverage({
                 : "任一学生已有有效评分证据"}
             </p>
           </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab("scheme")}
-            className={`rounded-xl border p-4 text-left transition-all ${
-              activeTab === "scheme"
-                ? "border-sky-600 bg-sky-50/40 ring-2 ring-sky-600/15"
-                : "border-line bg-card hover:border-sky-300"
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500">
-              <span>考核方案一致性</span>
-              {assessmentConsistency.totalCount > 0 ? (
-                <StatusTag
-                  complete={assessmentWarnCount === 0}
-                  label={
-                    assessmentWarnCount === 0
-                      ? "来源齐全"
-                      : `${assessmentWarnCount} 项待核对`
-                  }
-                />
-              ) : (
-                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500">
-                  未发布方案
-                </span>
-              )}
-            </div>
-            <p className="text-ink mt-2 text-2xl font-bold tabular-nums">
-              {assessmentConsistency.totalCount > 0
-                ? `${assessmentConsistency.readyCount} / ${assessmentConsistency.totalCount}`
-                : "—"}
-            </p>
-            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100">
-              <div
-                className={`h-full rounded-full ${assessmentWarnCount === 0 && assessmentConsistency.totalCount > 0 ? "bg-emerald-500" : "bg-amber-500"}`}
-                style={{
-                  width: `${
-                    assessmentConsistency.totalCount > 0
-                      ? Math.round(
-                          (assessmentConsistency.readyCount /
-                            assessmentConsistency.totalCount) *
-                            100,
-                        )
-                      : 0
-                  }%`,
-                }}
-              />
-            </div>
-            <p className="text-ink-soft mt-2 text-xs tabular-nums">
-              {assessmentConsistency.totalCount > 0
-                ? `权重合计 ${assessmentConsistency.totalWeightPercent}% · 支持人工录入豁免`
-                : "发布正式考核方案后自动核查"}
-            </p>
-          </button>
         </div>
 
         {/* 优先处理诊断项（轻量单卡收敛） */}
         {gaps.length > 0 ||
         liveObjectiveTotals.derivedLinkCount > 0 ||
-        zeroQuestionChapters > 0 ||
-        assessmentWarnCount > 0 ? (
+        zeroQuestionChapters > 0 ? (
           <div className="mt-4 rounded-xl border border-amber-200/70 bg-amber-50/40 px-4 py-2.5">
             <div className="divide-y divide-amber-200/50 text-xs">
               {gaps.length > 0 ? (
@@ -888,28 +737,10 @@ export function CourseContentCoverage({
                   </button>
                 </div>
               ) : null}
-              {assessmentWarnCount > 0 ? (
-                <div className="flex flex-wrap items-center justify-between gap-2 py-1.5 first:pt-0 last:pb-0">
-                  <span className="text-slate-700">
-                    <strong className="font-semibold text-slate-900">
-                      考核方案中有 {assessmentWarnCount} 项数据来源待核对
-                    </strong>
-                    （人工录入项仅核对成绩录入完整度）
-                  </span>
-                  <button
-                    className="inline-flex h-7 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:border-sky-300 hover:text-sky-700"
-                    onClick={() => setActiveTab("scheme")}
-                    type="button"
-                  >
-                    核对考核方案 →
-                  </button>
-                </div>
-              ) : null}
             </div>
           </div>
         ) : null}
 
-        {/* 5-Tab 诊断工作台 + 右侧快捷入口 */}
         <div className="border-line mt-5 flex flex-wrap items-center justify-between gap-3 border-b pb-3">
           <div className="flex flex-wrap gap-1.5" role="tablist">
             {(
@@ -933,14 +764,6 @@ export function CourseContentCoverage({
                   id: "evidence",
                   label: "学生评分覆盖",
                   count: String(pointsWithoutEvidence.length),
-                },
-                {
-                  id: "scheme",
-                  label: "考核方案一致性",
-                  count:
-                    assessmentConsistency.totalCount > 0
-                      ? `${assessmentConsistency.readyCount}/${assessmentConsistency.totalCount}`
-                      : "0",
                 },
               ] as const
             ).map((tab) => (
@@ -1114,7 +937,7 @@ export function CourseContentCoverage({
                                 style={{ width: `${barPct}%` }}
                               />
                             </div>
-                            <span className="text-right font-semibold tabular-nums text-slate-700">
+                            <span className="text-right font-semibold text-slate-700 tabular-nums">
                               {qCount} 题
                             </span>
                           </Link>
@@ -1135,7 +958,7 @@ export function CourseContentCoverage({
                             {title}
                           </span>
                           <div className="h-2 overflow-hidden rounded-full bg-slate-100" />
-                          <span className="text-right font-semibold tabular-nums text-rose-700">
+                          <span className="text-right font-semibold text-rose-700 tabular-nums">
                             0 题
                           </span>
                         </button>
@@ -1619,7 +1442,7 @@ export function CourseContentCoverage({
                                   {point.chapterTitle}
                                 </span>
                               </td>
-                              <td className="px-3 py-2.5 tabular-nums text-slate-700">
+                              <td className="px-3 py-2.5 text-slate-700 tabular-nums">
                                 {point.scoredStudentCount} /{" "}
                                 {activeClassroomEvidence.studentCount} 人
                               </td>
@@ -1639,12 +1462,12 @@ export function CourseContentCoverage({
                                       }}
                                     />
                                   </div>
-                                  <span className="font-semibold tabular-nums text-slate-900">
+                                  <span className="font-semibold text-slate-900 tabular-nums">
                                     {point.studentCoverageRate}%
                                   </span>
                                 </div>
                               </td>
-                              <td className="px-3 py-2.5 tabular-nums text-slate-600">
+                              <td className="px-3 py-2.5 text-slate-600 tabular-nums">
                                 {point.questionCount} 题
                               </td>
                               <td className="px-3 py-2.5">
@@ -1707,89 +1530,6 @@ export function CourseContentCoverage({
           </div>
         ) : null}
 
-        {/* Tab 5: 考核方案一致性检查 */}
-        {activeTab === "scheme" ? (
-          <div className="mt-3 space-y-3">
-            {assessmentConsistency.totalCount === 0 ? (
-              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-6 text-center">
-                <p className="text-sm font-medium text-slate-700">
-                  当前课程尚未发布正式考核方案，暂无法执行来源一致性检查。
-                </p>
-                <Link className={`${quietLink} mt-3`} href={schemeHref}>
-                  前往配置考核方案 →
-                </Link>
-              </div>
-            ) : (
-              <>
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50/60 px-4 py-2.5 text-xs text-sky-950">
-                  <span>
-                    已发布考核方案 v{assessmentConsistency.schemeVersion} ·
-                    权重合计{" "}
-                    <strong>{assessmentConsistency.totalWeightPercent}%</strong>
-                    。配置为「人工录入 / 表格导入」的考核项仅检查成绩录入完整度，不要求绑定平台题目。
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <Link className={quietLink} href={schemeHref}>
-                      考核方案设置
-                    </Link>
-                    <Link className={quietLink} href={gradebookHref}>
-                      查看形成性数据 →
-                    </Link>
-                  </div>
-                </div>
-                <div className="overflow-x-auto rounded-xl border border-slate-200">
-                  <table className="w-full border-collapse text-xs">
-                    <thead>
-                      <tr className="bg-slate-50 text-left text-[11px] font-semibold text-slate-500">
-                        <th className="px-3.5 py-2.5">考核项目</th>
-                        <th className="px-3.5 py-2.5">权重</th>
-                        <th className="px-3.5 py-2.5">数据来源模式</th>
-                        <th className="px-3.5 py-2.5">一致性诊断</th>
-                        <th className="px-3.5 py-2.5">核查明细</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {assessmentConsistency.items.map((item) => (
-                        <tr
-                          key={item.componentId}
-                          className="hover:bg-slate-50/70"
-                        >
-                          <td className="px-3.5 py-3 font-semibold text-slate-900">
-                            {item.name}
-                          </td>
-                          <td className="px-3.5 py-3 font-semibold tabular-nums text-slate-700">
-                            {item.weightPercent}%
-                          </td>
-                          <td className="px-3.5 py-3 text-slate-600">
-                            {item.sourceLabel}
-                          </td>
-                          <td className="px-3.5 py-3">
-                            <span
-                              className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                                item.status === "OK"
-                                  ? "bg-emerald-50 text-emerald-700"
-                                  : item.status === "MANUAL_OK"
-                                    ? "bg-sky-50 text-sky-700"
-                                    : "bg-amber-50 text-amber-700"
-                              }`}
-                            >
-                              {item.statusLabel}
-                            </span>
-                          </td>
-                          <td className="px-3.5 py-3 text-slate-600">
-                            {item.detail}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </>
-            )}
-          </div>
-        ) : null}
-
-        {/* 统计口径折叠说明与轻量化注脚 */}
         <div className="border-line mt-5 border-t pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
             <span>
@@ -1802,86 +1542,6 @@ export function CourseContentCoverage({
               </Link>
               。
             </span>
-            <button
-              aria-controls="coverage-methodology-panel"
-              aria-expanded={methodologyOpen}
-              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 ${
-                methodologyOpen
-                  ? "border-sky-200 bg-sky-50 text-sky-800"
-                  : "border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:bg-slate-100 hover:text-slate-800"
-              }`}
-              onClick={() => setMethodologyOpen((open) => !open)}
-              type="button"
-            >
-              <Info aria-hidden="true" className="size-3.5" />
-              统计口径与数据链路说明
-              <ChevronDown
-                aria-hidden="true"
-                className={`size-3.5 transition-transform duration-200 ${
-                  methodologyOpen ? "rotate-180" : ""
-                }`}
-              />
-            </button>
-          </div>
-          <div
-            aria-hidden={!methodologyOpen}
-            className={`grid transition-[grid-template-rows,opacity] duration-250 ease-out ${
-              methodologyOpen
-                ? "mt-3 grid-rows-[1fr] opacity-100"
-                : "grid-rows-[0fr] opacity-0"
-            }`}
-            id="coverage-methodology-panel"
-          >
-            <div className="overflow-hidden">
-              <dl className="grid gap-3 rounded-xl border border-slate-200/80 bg-slate-50/80 p-3.5 text-xs leading-5 text-slate-600 sm:grid-cols-2">
-                <div className="rounded-lg border border-slate-200/70 bg-white p-3">
-                  <dt className="flex items-center gap-1.5 font-semibold text-slate-800">
-                    <span className="inline-flex size-4.5 items-center justify-center rounded-full bg-sky-100 text-[11px] font-bold text-sky-800">
-                      1
-                    </span>
-                    正式知识点
-                  </dt>
-                  <dd className="mt-1.5 text-slate-600">
-                    以当前正式发布的课程图谱为准。各项覆盖率均以正式图谱中的知识点总数为分母。
-                  </dd>
-                </div>
-                <div className="rounded-lg border border-slate-200/70 bg-white p-3">
-                  <dt className="flex items-center gap-1.5 font-semibold text-slate-800">
-                    <span className="inline-flex size-4.5 items-center justify-center rounded-full bg-sky-100 text-[11px] font-bold text-sky-800">
-                      2
-                    </span>
-                    已绑题知识点
-                  </dt>
-                  <dd className="mt-1.5 text-slate-600">
-                    至少绑定一道启用、未删除且属于本课程题库分类的有效题目。完成绑定后即计入覆盖，题目是否已布置单独判断。
-                  </dd>
-                </div>
-                <div className="rounded-lg border border-slate-200/70 bg-white p-3">
-                  <dt className="flex items-center gap-1.5 font-semibold text-slate-800">
-                    <span className="inline-flex size-4.5 items-center justify-center rounded-full bg-sky-100 text-[11px] font-bold text-sky-800">
-                      3
-                    </span>
-                    目标 (OBJ) 映射
-                  </dt>
-                  <dd className="mt-1.5 text-slate-600">
-                    绑题、修改题目目标或发布新图谱时系统自动刷新推断候选（≥2
-                    题且占比
-                    ≥50%），绝不覆盖教师已确认或手动指定的映射；仅教师已确认映射用于学生端「按目标看掌握度」，课程目标达成度仍由考核方案分项权重确定性计算。
-                  </dd>
-                </div>
-                <div className="rounded-lg border border-slate-200/70 bg-white p-3">
-                  <dt className="flex items-center gap-1.5 font-semibold text-slate-800">
-                    <span className="inline-flex size-4.5 items-center justify-center rounded-full bg-sky-100 text-[11px] font-bold text-sky-800">
-                      4
-                    </span>
-                    有评分证据的知识点
-                  </dt>
-                  <dd className="mt-1.5 text-slate-600">
-                    任一学生在本课程的最新掌握度记录中已有该知识点的有效评分证据。评分证据随作答评分及掌握度更新，用于衡量覆盖范围，学生个人的掌握情况请查看课程画像。
-                  </dd>
-                </div>
-              </dl>
-            </div>
           </div>
         </div>
       </Panel>

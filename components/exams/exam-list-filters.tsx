@@ -14,15 +14,27 @@ export function ExamListFilters({
   courses,
   classrooms,
   scope,
+  section = "CURRENT",
+  hasPendingItems = true,
+  showHistorySourceToggle = true,
   archivedCourseSelected,
   fromCourseId,
   archivedClassroomSelected,
   onNavigate,
   returnOrigin = "",
 }: {
-  courses: { id: string; name: string; term: string; courseNo: string }[];
+  courses: {
+    id: string;
+    name: string;
+    term: string;
+    courseNo: string;
+    archived?: boolean;
+  }[];
   classrooms: { id: string; name: string; courseId: string }[];
   scope: TeacherExamListScope;
+  section?: "CURRENT" | "HISTORY";
+  hasPendingItems?: boolean;
+  showHistorySourceToggle?: boolean;
   archivedCourseSelected: boolean;
   fromCourseId?: string;
   archivedClassroomSelected: boolean;
@@ -38,6 +50,7 @@ export function ExamListFilters({
     courseId: scope.courseId ?? "",
     classroomId: scope.classroomId ?? "",
     status: scope.status ?? "",
+    historySource: scope.historySource ?? "",
     type: scope.type ?? "",
     pendingOnly: Boolean(scope.pendingOnly),
   };
@@ -63,11 +76,13 @@ export function ExamListFilters({
     selection.courseId ||
     selection.classroomId ||
     selection.status ||
+    selection.historySource ||
     selection.type ||
     selection.pendingOnly,
   );
   const resetParams = new URLSearchParams();
   appendReturnOrigin(resetParams);
+  if (section === "HISTORY") resetParams.set("section", "HISTORY");
   const resetHref = resetParams.size
     ? `/teacher/exams?${resetParams.toString()}`
     : "/teacher/exams";
@@ -78,6 +93,7 @@ export function ExamListFilters({
       courseId: string;
       classroomId: string;
       status: string;
+      historySource: string;
       type: string;
       pendingOnly: boolean;
     }>,
@@ -94,6 +110,10 @@ export function ExamListFilters({
         : selection.classroomId;
     const nextStatus =
       overrides.status !== undefined ? overrides.status : selection.status;
+    const nextHistorySource =
+      overrides.historySource !== undefined
+        ? overrides.historySource
+        : selection.historySource;
     const nextType =
       overrides.type !== undefined ? overrides.type : selection.type;
     const nextPendingOnly =
@@ -113,10 +133,15 @@ export function ExamListFilters({
 
     const query = new URLSearchParams();
     appendReturnOrigin(query);
+    if (section === "HISTORY") query.set("section", "HISTORY");
     if (nextKeyword) query.set("keyword", nextKeyword);
     if (nextCourseId) query.set("courseId", nextCourseId);
     if (nextClassroomId) query.set("classroomId", nextClassroomId);
-    if (nextStatus) query.set("status", nextStatus);
+    if (section === "HISTORY") {
+      if (nextHistorySource) query.set("historySource", nextHistorySource);
+    } else if (nextStatus) {
+      query.set("status", nextStatus);
+    }
     if (nextType) query.set("type", nextType);
     if (nextPendingOnly) query.set("pendingOnly", "1");
 
@@ -154,21 +179,37 @@ export function ExamListFilters({
         <input name="fromCourseId" type="hidden" value={fromCourseId} />
       ) : null}
 
-      <SegmentedTabs
-        ariaLabel="考试状态快捷筛选"
-        items={[
-          { value: "", label: "全部" },
-          {
-            value: "IN_PROGRESS",
-            label: teacherExamStatusLabels.IN_PROGRESS,
-          },
-          { value: "UPCOMING", label: teacherExamStatusLabels.UPCOMING },
-          { value: "ENDED", label: teacherExamStatusLabels.ENDED },
-        ]}
-        onChange={(next) => navigate({ status: next })}
-        size="sm"
-        value={selection.status}
-      />
+      {section === "HISTORY" ? (
+        showHistorySourceToggle || selection.historySource ? (
+          <SegmentedTabs
+            ariaLabel="历史考试来源筛选"
+            items={[
+              { value: "", label: "全部来源" },
+              { value: "ARCHIVED_CLASS", label: "结课归档" },
+              { value: "CANCELLED", label: "已取消" },
+            ]}
+            onChange={(next) => navigate({ historySource: next })}
+            size="sm"
+            value={selection.historySource}
+          />
+        ) : null
+      ) : (
+        <SegmentedTabs
+          ariaLabel="考试状态快捷筛选"
+          items={[
+            { value: "", label: "全部" },
+            {
+              value: "IN_PROGRESS",
+              label: teacherExamStatusLabels.IN_PROGRESS,
+            },
+            { value: "UPCOMING", label: teacherExamStatusLabels.UPCOMING },
+            { value: "ENDED", label: teacherExamStatusLabels.ENDED },
+          ]}
+          onChange={(next) => navigate({ status: next })}
+          size="sm"
+          value={selection.status}
+        />
+      )}
 
       <div className="ms-auto flex flex-1 flex-wrap items-center justify-end gap-2">
         <div className="tt-search w-full sm:w-56 sm:flex-none" role="search">
@@ -228,6 +269,7 @@ export function ExamListFilters({
             {courses.map((course) => (
               <option key={course.id} value={course.id}>
                 {course.name} · {course.term}
+                {course.archived ? "（已归档）" : ""}
                 {courses.some(
                   (other) =>
                     other.id !== course.id &&
@@ -287,18 +329,20 @@ export function ExamListFilters({
           </select>
         </label>
 
-        <button
-          aria-pressed={selection.pendingOnly}
-          className={`inline-flex h-9 shrink-0 items-center rounded-lg border px-3 text-xs font-medium transition-colors ${
-            selection.pendingOnly
-              ? "border-sky-300 bg-sky-50 text-sky-800"
-              : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-          }`}
-          onClick={() => navigate({ pendingOnly: !selection.pendingOnly })}
-          type="button"
-        >
-          仅看待阅卷/待公布
-        </button>
+        {section !== "HISTORY" || hasPendingItems || selection.pendingOnly ? (
+          <button
+            aria-pressed={selection.pendingOnly}
+            className={`inline-flex h-9 shrink-0 items-center rounded-lg border px-3 text-xs font-medium transition-colors ${
+              selection.pendingOnly
+                ? "border-sky-300 bg-sky-50 text-sky-800"
+                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+            }`}
+            onClick={() => navigate({ pendingOnly: !selection.pendingOnly })}
+            type="button"
+          >
+            仅看待阅卷/待公布
+          </button>
+        ) : null}
 
         {hasFilters ? (
           <button

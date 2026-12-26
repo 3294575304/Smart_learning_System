@@ -239,7 +239,7 @@ export function ClassroomSettingsDialog({
                 删除班级（移出日常管理列表）
               </h3>
               <p className="mt-1.5 text-xs leading-6 text-slate-600">
-                删除后班级将转入「历史班级」仅作追溯，学生账号与历史教学记录均会保留。点击下方按钮将先核对班级当前状态与关联数据，确认无阻断后才执行删除。
+                删除后班级将转入「已删除班级」仅作追溯，学生账号与历史教学记录均会保留。点击下方按钮将先核对班级当前状态与关联数据，确认无阻断后才执行删除。
               </p>
               <div className="mt-4">
                 <DeleteClassroomButton

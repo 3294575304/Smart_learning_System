@@ -71,7 +71,10 @@ test("课程还没有正式知识图谱时，提供图谱入口并统一命名�
   assert.match(html, /内容覆盖检查/);
   assert.doesNotMatch(html, /内容覆盖自检/);
   assert.match(html, /当前还没有正式知识图谱版本/);
-  assert.match(html, /href="\/teacher\/courses\/course-a\/knowledge-graph"/);
+  assert.match(
+    html,
+    /href="\/teacher\/courses\/course-a\/knowledge-graph\?from=course-subpage&amp;fromSubpage=content-coverage"/,
+  );
 });
 
 test("正式图谱没有知识点时，展示该版本及补充指引", () => {
@@ -112,7 +115,7 @@ test("补题入口携带具体课程和知识点，跳转目标映射与批量�
   assert.match(html, /学生评分覆盖/);
 });
 
-test("四维诊断看板区分基础覆盖与题量充足、OBJ正式确认率、学生评分覆盖与考核方案一致性", () => {
+test("覆盖看板保留三项指标并移除考核方案及报告入口", () => {
   const html = renderCoverage({
     ...emptyCoverage,
     graphVersion: 3,
@@ -139,7 +142,7 @@ test("四维诊断看板区分基础覆盖与题量充足、OBJ正式确认率�
   assert.match(html, /OBJ 正式确认覆盖率/);
   assert.match(html, /已确认 2 · AI 推断 1 · 未映射 1/);
   assert.match(html, /学生评分覆盖/);
-  assert.match(html, /考核方案一致性/);
+  assert.doesNotMatch(html, /考核方案一致性|核对考核方案|导出报告/);
   assert.match(html, /有 1 条自动推断目标待确认/);
   assert.match(html, /学生端「按目标看掌握度」仅展示教师已确认映射/);
 });
@@ -241,10 +244,10 @@ test("open=evidence 时激活无评分证据页签并精确链接到已绑定题
     html,
     /href="\/teacher\/courses\/course-a\/knowledge-graph\?conceptId=point-loops&amp;from=course-subpage&amp;fromSubpage=content-coverage"/,
   );
-  assert.match(html, /<summary[^>]*>统计口径与数据链路说明<\/summary>/);
+  assert.doesNotMatch(html, /统计口径|coverage-methodology-panel/);
 });
 
-test("未绑题知识点超过首屏条数时，其余条目仍可定位和创建", () => {
+test("未绑题知识点超过首屏条数时显示分页和首屏补题入口", () => {
   const gaps = Array.from({ length: 9 }, (_, index) => gap(index + 1));
   const html = renderCoverage({
     ...emptyCoverage,
@@ -257,10 +260,10 @@ test("未绑题知识点超过首屏条数时，其余条目仍可定位和创�
     },
     gaps,
   });
-  assert.match(html, /<summary[^>]*>查看其余 1 个未绑题知识点<\/summary>/);
+  assert.match(html, /下一页/);
   assert.match(
     html,
-    /href="\/teacher\/questions\/new\?courseId=course-a&amp;conceptId=point-9"/,
+    /href="\/teacher\/questions\/new\?courseId=course-a&amp;conceptId=point-8"/,
   );
 });
 
@@ -280,7 +283,7 @@ test("从补题流程返回时可展开全部缺口，不再折叠", () => {
     },
     { open: "gaps", showAllGaps: true },
   );
-  assert.doesNotMatch(html, /查看其余 1 个未绑题知识点/);
+  assert.doesNotMatch(html, /下一页/);
   assert.match(
     html,
     /href="\/teacher\/questions\/new\?courseId=course-a&amp;conceptId=point-9"/,

@@ -14,6 +14,7 @@ import { KNOWLEDGE_GRAPH_GENERATOR_VERSION } from "@/services/knowledge-graph/co
 import { KnowledgeGraphOperationError } from "@/services/knowledge-graph/errors";
 import {
   getTeacherKnowledgeGraph,
+  queueTeacherKnowledgeGraph,
   publishTeacherKnowledgeGraph,
   saveTeacherKnowledgeGraphReview,
 } from "@/services/knowledge-graph/service";
@@ -420,6 +421,37 @@ test("AI 降级审核稿可事务发布、幂等复用并维护正式指针与�
         ),
       ResourceNotFoundError,
     );
+    const reuse = await queueTeacherKnowledgeGraph(
+      teacher.id,
+      course.id,
+      context,
+    );
+    assert.equal(reuse.reused, true);
+    const queued = await queueTeacherKnowledgeGraph(
+      teacher.id,
+      course.id,
+      context,
+      draft.id,
+    );
+    assert.equal(queued.shouldExecute, true);
+    assert.equal(queued.draft.status, KnowledgeGraphStatus.PENDING);
+    assert.ok(queued.draft.backgroundJobId);
+    assert.equal(
+      (await getTeacherKnowledgeGraph(teacher.id, course.id)).published.current
+        ?.id,
+      publishedTwo.id,
+    );
+    await prisma.knowledgeGraphDraft.update({
+      where: { id: draft.id },
+      data: {
+        status: KnowledgeGraphStatus.SUCCEEDED,
+        startedAt: new Date(reviewTwo.createdAt.getTime() + 100),
+        generatedStructureJson: base,
+      },
+    });
+    const refreshed = await getTeacherKnowledgeGraph(teacher.id, course.id);
+    assert.equal(refreshed.review, null);
+    assert.equal(refreshed.latestReviewRevisionNumber, 2);
   } finally {
     await prisma.course.update({
       where: { id: course.id },
@@ -454,6 +486,7 @@ test("AI 降级审核稿可事务发布、幂等复用并维护正式指针与�
     await prisma.knowledgeGraphDraft.deleteMany({
       where: { courseId: course.id },
     });
+    await prisma.backgroundJob.deleteMany({ where: { courseId: course.id } });
     await prisma.publishedSyllabusStructure.deleteMany({
       where: { courseId: course.id },
     });

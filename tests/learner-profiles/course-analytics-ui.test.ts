@@ -174,7 +174,10 @@ test("学情分析按全课统计并保留课程权限与最近作业入口", as
   assert.match(workbench, /教学质量报告/u);
   assert.match(workbench, /课程学习情况/u);
   assert.match(workbench, /课程目标达成分析/u);
-  assert.match(workbench, /查看考核构成/u);
+  assert.match(
+    workbench,
+    /setAssessmentDrawerOpen\(true\)[\s\S]*?>\s*考核构成\s*<\/button>/u,
+  );
   assert.match(workbench, /薄弱知识点/u);
   assert.match(workbench, /缺交\/逾期/u);
   assert.match(navigation, /title: "学情分析"/u);

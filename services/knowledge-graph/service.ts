@@ -49,7 +49,10 @@ import {
   knowledgeGraphStructureSchema,
   type KnowledgeGraphStructure,
 } from "@/services/knowledge-graph/schemas";
-import { validateKnowledgeGraph } from "@/services/knowledge-graph/validation";
+import {
+  KnowledgeGraphValidationError,
+  validateKnowledgeGraph,
+} from "@/services/knowledge-graph/validation";
 import { publishableSyllabusStructureSchema } from "@/services/syllabus-parsing/schemas";
 
 const json = (value: unknown) =>
@@ -267,7 +270,8 @@ export async function generateTeacherKnowledgeGraph(
         failureCount: 1,
         generatedStructureJson: Prisma.JsonNull,
         errorCode:
-          error instanceof KnowledgeGraphOperationError
+          error instanceof KnowledgeGraphOperationError ||
+          error instanceof KnowledgeGraphValidationError
             ? error.code
             : "GRAPH_GENERATION_FAILED",
         completedAt: new Date(),
@@ -277,7 +281,8 @@ export async function generateTeacherKnowledgeGraph(
       courseId,
       draftId: draft.id,
       errorCode:
-        error instanceof KnowledgeGraphOperationError
+        error instanceof KnowledgeGraphOperationError ||
+        error instanceof KnowledgeGraphValidationError
           ? error.code
           : "GRAPH_GENERATION_FAILED",
       errorClass: error instanceof Error ? error.name : "UnknownError",
@@ -290,29 +295,54 @@ export async function queueTeacherKnowledgeGraph(
   teacherId: string,
   courseId: string,
   context: AuditRequestContext = { ipAddress: null, userAgent: null },
+  regenerateDraftId: string | null = null,
 ) {
   let draft = await findOrCreateTeacherKnowledgeGraphDraft(teacherId, courseId);
-  if (draft.status === KnowledgeGraphStatus.FAILED) {
-    draft = await prisma.knowledgeGraphDraft.update({
-      where: { id: draft.id },
-      data: {
-        status: KnowledgeGraphStatus.PENDING,
-        progress: 0,
-        errorCode: null,
-        aiEnhancementStatus: AIEnhancementStatus.NOT_ATTEMPTED,
-        aiWarningCode: null,
-        aiWarningMessage: null,
-        aiAttemptCount: 0,
-        aiFinishedAt: null,
-        deterministicStructureJson: Prisma.JsonNull,
-        aiInferenceJson: Prisma.JsonNull,
-        generatedStructureJson: Prisma.JsonNull,
-        completedAt: null,
-      },
-    });
-  }
-  if (draft.status === KnowledgeGraphStatus.PENDING) {
+  if (regenerateDraftId !== null && regenerateDraftId !== draft.id)
+    throw new KnowledgeGraphOperationError(
+      "正式大纲已变化，请刷新后重新生成。",
+      409,
+      "GRAPH_SOURCE_CONTEXT_CONFLICT",
+    );
+  const regenerate =
+    regenerateDraftId === draft.id &&
+    draft.status === KnowledgeGraphStatus.SUCCEEDED;
+  if (
+    regenerate ||
+    draft.status === KnowledgeGraphStatus.FAILED ||
+    draft.status === KnowledgeGraphStatus.PENDING
+  ) {
     draft = await prisma.$transaction(async (transaction) => {
+      if (regenerate || draft.status === KnowledgeGraphStatus.FAILED) {
+        const claim = await transaction.knowledgeGraphDraft.updateMany({
+          where: {
+            id: draft.id,
+            status: draft.status,
+            updatedAt: draft.updatedAt,
+            aiEnhancementStatus: { not: AIEnhancementStatus.PROCESSING },
+          },
+          data: {
+            status: KnowledgeGraphStatus.PENDING,
+            progress: 0,
+            errorCode: null,
+            aiEnhancementStatus: AIEnhancementStatus.NOT_ATTEMPTED,
+            aiWarningCode: null,
+            aiWarningMessage: null,
+            aiAttemptCount: 0,
+            aiFinishedAt: null,
+            deterministicStructureJson: Prisma.JsonNull,
+            aiInferenceJson: Prisma.JsonNull,
+            generatedStructureJson: Prisma.JsonNull,
+            completedAt: null,
+          },
+        });
+        if (!claim.count)
+          throw new KnowledgeGraphOperationError(
+            "图谱正在更新，请刷新后再试。",
+            409,
+            "GRAPH_REVISION_CONFLICT",
+          );
+      }
       const job = await createBackgroundJob(
         {
           type: KNOWLEDGE_GRAPH_JOB_TYPE,
@@ -812,12 +842,14 @@ export async function getTeacherKnowledgeGraph(
       ? await prisma.knowledgeGraphReviewRevision.findFirst({
           where: {
             graphDraftId: draft.id,
-            ...(draft.startedAt ? { createdAt: { gte: draft.startedAt } } : {}),
           },
           orderBy: { revisionNumber: "desc" },
         })
       : null;
+  // Revision numbers span all attempts, but edits belong to one generation.
   const latestReviewRevisionNumber = review?.revisionNumber ?? 0;
+  if (review && draft?.startedAt && review.createdAt < draft.startedAt)
+    review = null;
   if (
     review &&
     draft?.aiEnhancementStatus === AIEnhancementStatus.SUCCEEDED &&
@@ -849,6 +881,20 @@ export async function getTeacherKnowledgeGraph(
             : null,
       }
     : null;
+  const sourceRelations = (
+    currentSource?.structureJson as { prerequisites?: unknown } | null
+  )?.prerequisites;
+  const ignoredPrerequisites =
+    mapDraft?.structure &&
+    !draft?.sharedFromGraphVersionId &&
+    Array.isArray(sourceRelations)
+      ? Math.max(
+          0,
+          sourceRelations.length -
+            mapDraft.structure.edges.filter((e) => e.type === "PREREQUISITE")
+              .length,
+        )
+      : 0;
   const history = published.map((item) => ({
     ...item,
     structure: parseGraph(item.structureJson),
@@ -860,6 +906,7 @@ export async function getTeacherKnowledgeGraph(
       course.currentPublishedSyllabusStructureId && !isCurrentSourceUsable,
     ),
     draft: mapDraft,
+    ignoredPrerequisites,
     latestReviewRevisionNumber,
     review: review
       ? { ...review, structure: parseGraph(review.structureJson) }
@@ -956,6 +1003,8 @@ export function knowledgeGraphGenerationErrorMessage(code: string | null) {
       return "AI 服务返回的数据格式无效，请重试或联系管理员。";
     case "PROVIDER_UNAVAILABLE":
       return "AI 服务暂时不可用，请稍后重试。";
+    case "GRAPH_STRUCTURE_INVALID":
+      return "大纲中的图谱结构无效，请检查知识点编码及先修关系是否存在循环或缺失。";
     case "GRAPH_DRAFT_MISSING":
       return "生成任务已结束，但未找到有效草稿，请重试。";
     default:
@@ -1046,6 +1095,7 @@ async function publishKnowledgeGraphTransaction(
       });
       if (
         review.revisionNumber !== input.expectedRevisionNumber ||
+        (draft.startedAt && review.createdAt < draft.startedAt) ||
         latest?.id !== review.id ||
         latest.revisionNumber !== input.expectedRevisionNumber
       )

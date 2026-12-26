@@ -31,6 +31,7 @@ export function AssignmentListFilters({
   classrooms,
   allClassrooms,
   statusOptions,
+  hasPendingItems,
   notice,
   pendingToggleHref,
   resetHref,
@@ -41,6 +42,7 @@ export function AssignmentListFilters({
   classrooms: ClassroomOption[];
   allClassrooms: Array<{ id: string; courseId: string | null }>;
   statusOptions: AssignmentFilterStatus[];
+  hasPendingItems?: boolean;
   notice: boolean;
   pendingToggleHref: string;
   resetHref: string;
@@ -152,6 +154,16 @@ export function AssignmentListFilters({
   const courseSelectEmpty = courses.length === 0 && !selection.courseId;
   const classroomSelectEmpty =
     visibleClassrooms.length === 0 && !selection.classroomId;
+
+  const isHistory = query.section === "HISTORY";
+  const showStatusSelect = statusOptions.length > 1 || Boolean(selection.status);
+  const showPendingToggle =
+    !isHistory || Boolean(hasPendingItems) || Boolean(query.pendingOnly);
+
+  function statusOptionLabel(status: AssignmentFilterStatus): string {
+    if (isHistory && status === "PUBLISHED") return "结课归档";
+    return ASSIGNMENT_FILTER_LABELS[status];
+  }
 
   return (
     <div className="min-w-0 space-y-2">
@@ -268,60 +280,49 @@ export function AssignmentListFilters({
           </select>
         </label>
 
-        <label className="max-w-full min-w-0">
-          <span className="sr-only">状态</span>
-          <select
-            className="max-w-full sm:max-w-36"
-            name="status"
-            onChange={(event) => navigate({ status: event.target.value })}
-            value={selection.status}
-          >
-            <option value="">全部状态</option>
-            {statusOptions.map((status) => (
-              <option key={status} value={status}>
-                {ASSIGNMENT_FILTER_LABELS[status]}
-              </option>
-            ))}
-          </select>
-        </label>
+        {showStatusSelect ? (
+          <label className="max-w-full min-w-0">
+            <span className="sr-only">{isHistory ? "归档来源" : "状态"}</span>
+            <select
+              className="max-w-full sm:max-w-36"
+              name="status"
+              onChange={(event) => navigate({ status: event.target.value })}
+              value={selection.status}
+            >
+              <option value="">{isHistory ? "全部来源" : "全部状态"}</option>
+              {statusOptions.map((status) => (
+                <option key={status} value={status}>
+                  {statusOptionLabel(status)}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
 
-        <label className="max-w-full min-w-0">
-          <span className="sr-only">排序</span>
-          <select
-            className="max-w-full sm:max-w-36"
-            name="sort"
-            onChange={(event) => navigate({ sort: event.target.value })}
-            value={selection.sort}
+        {showPendingToggle ? (
+          <a
+            href={pendingToggleHref}
+            onClick={(event) => {
+              if (
+                event.ctrlKey ||
+                event.metaKey ||
+                event.shiftKey ||
+                event.altKey
+              )
+                return;
+              event.preventDefault();
+              onNavigate(pendingToggleHref);
+            }}
+            className={
+              query.pendingOnly
+                ? "inline-flex h-[34px] shrink-0 items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 text-xs font-semibold text-amber-800 transition-colors hover:bg-amber-100/70"
+                : "tt-btn-line shrink-0 text-xs"
+            }
           >
-            <option value="CREATED_DESC">最新创建</option>
-            <option value="PUBLISHED_DESC">最新发布</option>
-            <option value="DUE_ASC">截止时间升序</option>
-            <option value="DUE_DESC">截止时间降序</option>
-          </select>
-        </label>
-
-        <a
-          href={pendingToggleHref}
-          onClick={(event) => {
-            if (
-              event.ctrlKey ||
-              event.metaKey ||
-              event.shiftKey ||
-              event.altKey
-            )
-              return;
-            event.preventDefault();
-            onNavigate(pendingToggleHref);
-          }}
-          className={
-            query.pendingOnly
-              ? "inline-flex h-[34px] shrink-0 items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 text-xs font-semibold text-amber-800 transition-colors hover:bg-amber-100/70"
-              : "tt-btn-line shrink-0 text-xs"
-          }
-        >
-          <ClipboardCheck aria-hidden="true" className="size-3.5" />
-          {query.pendingOnly ? "关闭待批改筛选" : "仅看待批改"}
-        </a>
+            <ClipboardCheck aria-hidden="true" className="size-3.5" />
+            {query.pendingOnly ? "关闭待批改筛选" : "仅看待批改"}
+          </a>
+        ) : null}
 
         {hasFilters ? (
           <a

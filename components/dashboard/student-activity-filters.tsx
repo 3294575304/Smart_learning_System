@@ -54,10 +54,6 @@ export function StudentActivityFilters({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const requestedHref = useRef<string | null>(null);
   const fixed = Boolean(query.courseId && query.classroomId);
-  const classroom = classrooms.find(
-    (option) => option.id === query.classroomId,
-  );
-
   useEffect(() => {
     setKeyword(query.q ?? "");
   }, [query.q]);
@@ -102,6 +98,7 @@ export function StudentActivityFilters({
 
   return (
     <form
+      id={view === "tasks" ? "student-task-filters" : undefined}
       ref={formRef}
       action={`/student/${view}`}
       method="get"
@@ -111,7 +108,7 @@ export function StudentActivityFilters({
         event.preventDefault();
         navigate(event.currentTarget);
       }}
-      className={activityCardClass}
+      className={view === "tasks" ? "mt-4" : activityCardClass}
     >
       {query.analysisReturn && (
         <input
@@ -124,37 +121,15 @@ export function StudentActivityFilters({
       {query.courseId && (
         <input type="hidden" name="courseId" value={query.courseId} />
       )}
-      <div className="flex flex-wrap items-end gap-3">
-        {fixed ? (
-          <div aria-label="当前教学班" className="min-w-0 flex-1 text-sm">
-            <input type="hidden" name="classroomId" value={query.classroomId} />
-            <p className="font-medium text-slate-700">当前教学班</p>
-            <p className="mt-1 break-words text-slate-600">
-              {[classroom?.courseName, classroom?.name, classroom?.term]
-                .filter(Boolean)
-                .join(" · ")}
-            </p>
-          </div>
-        ) : (
-          <label className="min-w-0 flex-[2_1_14rem] space-y-1 text-sm font-medium text-slate-700">
-            <span>教学班</span>
-            <AutoSubmitSelect
-              key={query.classroomId}
-              name="classroomId"
-              defaultValue={query.classroomId ?? ""}
-              className={activityControlClass}
-            >
-              <option value="">全部教学班</option>
-              {classrooms.map((option) => (
-                <option key={option.id} value={option.id}>
-                  {[option.courseName, option.name, option.term]
-                    .filter(Boolean)
-                    .join(" · ")}
-                  {option.inactive ? "（已退出）" : ""}
-                </option>
-              ))}
-            </AutoSubmitSelect>
-          </label>
+      <div
+        className={
+          view === "tasks"
+            ? "grid grid-cols-2 items-end gap-3"
+            : "flex flex-wrap items-end gap-3"
+        }
+      >
+        {view !== "tasks" && (
+          <ActivityClassroomField query={query} classrooms={classrooms} />
         )}
         {view === "tasks" && (
           <label className="min-w-0 flex-[1_1_8rem] space-y-1 text-sm font-medium text-slate-700">
@@ -267,9 +242,15 @@ export function StudentActivityFilters({
           </button>
         </noscript>
       </div>
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-slate-600">
+      <div
+        className={
+          view === "tasks"
+            ? "mt-1 flex items-center justify-end text-xs"
+            : "mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-slate-600"
+        }
+      >
         <p>
-          共 {total} 项
+          {view !== "tasks" && <>共 {total} 项</>}
           <RefreshFeedback active={pending} className="ms-2" />
         </p>
         {(query.status !== "ALL" ||
@@ -277,14 +258,15 @@ export function StudentActivityFilters({
           query.examType !== "ALL" ||
           query.range !== "all" ||
           Boolean(query.q) ||
-          (query.classroomId && !fixed)) && (
+          (view !== "tasks" && query.classroomId && !fixed)) && (
           <Link
             className="text-brand-strong rounded px-2 py-1 font-medium hover:underline focus-visible:outline-2"
             href={withAssignmentTaskReturn(
               activityHref(view, {
                 analysisReturn: query.analysisReturn,
                 courseId: query.courseId,
-                classroomId: fixed ? query.classroomId : undefined,
+                classroomId:
+                  fixed || view === "tasks" ? query.classroomId : undefined,
               }),
               returnTo,
             )}
@@ -294,5 +276,53 @@ export function StudentActivityFilters({
         )}
       </div>
     </form>
+  );
+}
+
+export function ActivityClassroomField({
+  query,
+  classrooms,
+  formId,
+}: {
+  query: ActivityQuery;
+  classrooms: StudentClassroomOption[];
+  formId?: string;
+}) {
+  const fixed = Boolean(query.courseId && query.classroomId && !formId);
+  const classroom = classrooms.find(
+    (option) => option.id === query.classroomId,
+  );
+
+  return fixed ? (
+    <div aria-label="当前教学班" className="min-w-0 flex-1 text-sm">
+      <input type="hidden" name="classroomId" value={query.classroomId} />
+      <p className="font-medium text-slate-700">当前教学班</p>
+      <p className="mt-1 break-words text-slate-600">
+        {[classroom?.courseName, classroom?.name, classroom?.term]
+          .filter(Boolean)
+          .join(" · ")}
+      </p>
+    </div>
+  ) : (
+    <label className="min-w-0 flex-[2_1_14rem] space-y-1 text-sm font-medium text-slate-700">
+      <span>教学班</span>
+      <AutoSubmitSelect
+        form={formId}
+        key={query.classroomId}
+        name="classroomId"
+        defaultValue={query.classroomId ?? ""}
+        className={activityControlClass}
+      >
+        <option value="">全部教学班</option>
+        {classrooms.map((option) => (
+          <option key={option.id} value={option.id}>
+            {[option.courseName, option.name, option.term]
+              .filter(Boolean)
+              .join(" · ")}
+            {option.inactive ? "（已退出）" : ""}
+          </option>
+        ))}
+      </AutoSubmitSelect>
+    </label>
   );
 }

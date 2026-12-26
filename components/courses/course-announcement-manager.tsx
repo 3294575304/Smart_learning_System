@@ -496,7 +496,7 @@ export function CourseAnnouncementManager({
     <div className="space-y-4">
       <div
         data-guide-target="announcement-toolbar"
-        className="tt-fbar-card space-y-3"
+        className="tt-fbar-card space-y-3 px-4 py-3"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div

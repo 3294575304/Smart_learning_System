@@ -205,6 +205,7 @@ export default async function NewAssignmentPage({
           ) : null}
           <div id="assignment-editor" className="scroll-mt-24">
             <AssignmentForm
+              memoryKey={`assignment:create:v1:${JSON.stringify([teacher.id, classroomId ?? null, requestedCourseId ?? null, fromAnalytics, [...requestedConceptIds].sort(), requestedConceptName ?? null])}`}
               defaultDueDays={preferences.assignmentDueDays ?? platformDueDays}
               defaultAllowResubmission={preferences.allowAssignmentResubmission}
               initialClassroomId={selectedClassroom?.id}

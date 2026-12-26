@@ -4,6 +4,8 @@ export type TeacherRateLimitPolicyKey =
   | "ai_diagnosis"
   | "ai_assistant"
   | "ai_question_batch"
+  | "question_import_preview"
+  | "exam_paper_upload"
   | "gradebook_export"
   | "quality_report_generate";
 
@@ -31,6 +33,16 @@ export const TEACHER_RATE_LIMIT_POLICIES: Record<
     limit: 6,
     windowMs: 60_000,
     label: "AI 批量出题",
+  },
+  question_import_preview: {
+    limit: 12,
+    windowMs: 60_000,
+    label: "题库文件导入解析",
+  },
+  exam_paper_upload: {
+    limit: 8,
+    windowMs: 60_000,
+    label: "试卷文件上传解析",
   },
   gradebook_export: {
     limit: 10,

@@ -27,6 +27,7 @@ import { TeacherClassroomListNavigation } from "./teacher-classroom-list-navigat
 import { EmptyState } from "@/components/dashboard/empty-state";
 import type { ListFilterOption } from "@/components/dashboard/list-filter-bar";
 import { useListFilterUrlSync } from "@/components/dashboard/use-list-filter-url-sync";
+import { SegmentedTabs } from "@/components/ui/segmented-tabs";
 import { CLASSROOM_STATUS_LABELS } from "@/services/classrooms/presentation";
 import type {
   ClassroomBindableCourseOption,
@@ -62,6 +63,13 @@ const STATUS_PRIORITY: Record<ClassroomStatus, number> = {
   ARCHIVED: 3,
 };
 
+/** 判断班级是否处于当前授课中（课程未归档且班级状态为 ACTIVE）。 */
+function isClassroomActive(classroom: TeacherClassroomListItem): boolean {
+  return (
+    classroom.status === "ACTIVE" && classroom.course?.status !== "ARCHIVED"
+  );
+}
+
 /**
  * 关键词与状态、关联课程之间是「与」关系：任一条件不满足即排除。
  * 抽成纯函数便于直接断言组合筛选行为，不依赖 React 渲染。
@@ -81,7 +89,13 @@ export function filterTeacherClassrooms(
     ]);
 
   return classrooms.filter((classroom) => {
-    if (filters.status && classroom.status !== filters.status) return false;
+    if (filters.status === "ENDED") {
+      if (isClassroomActive(classroom)) return false;
+    } else if (filters.status === "ACTIVE") {
+      if (!isClassroomActive(classroom)) return false;
+    } else if (filters.status && classroom.status !== filters.status) {
+      return false;
+    }
     if (filters.courseId === UNBOUND_COURSE_FILTER) {
       if (classroom.course !== null) return false;
     } else if (filters.courseId && classroom.course?.id !== filters.courseId) {
@@ -181,13 +195,28 @@ export function TeacherClassroomList({
 
   const canFilterUnbound = courseOptions.length > 0 && hasUnboundClassrooms;
 
-  // 分享链接里的课程可能已被删除、状态可能已失效：不合法就当作未筛选，
-  // 否则会出现「下拉显示全部课程却一条也不显示」的死局
-  const effectiveStatus = CLASSROOM_STATUS_OPTIONS.some(
-    (option) => option.value === status,
-  )
-    ? status
-    : "";
+  const statusCounts = useMemo(() => {
+    const active = classrooms.filter(isClassroomActive).length;
+    return {
+      ALL: classrooms.length,
+      ACTIVE: active,
+      ENDED: Math.max(0, classrooms.length - active),
+    };
+  }, [classrooms]);
+
+  const effectiveStatus =
+    status === "ENDED" ||
+    CLASSROOM_STATUS_OPTIONS.some((option) => option.value === status)
+      ? status
+      : "";
+  const activeTabValue: "ALL" | "ACTIVE" | "ENDED" =
+    effectiveStatus === "ACTIVE"
+      ? "ACTIVE"
+      : effectiveStatus === "ENDED" ||
+          effectiveStatus === "COMPLETED" ||
+          effectiveStatus === "CLOSED"
+        ? "ENDED"
+        : "ALL";
   const effectiveCourseId =
     courseId === UNBOUND_COURSE_FILTER
       ? canFilterUnbound
@@ -236,11 +265,13 @@ export function TeacherClassroomList({
 
   const conditions = [
     ...(keyword.trim() ? [`关键词「${keyword.trim()}」`] : []),
-    ...(effectiveStatus
-      ? [
-          `状态「${CLASSROOM_STATUS_LABELS[effectiveStatus as ClassroomStatus]}」`,
-        ]
-      : []),
+    ...(effectiveStatus === "ENDED"
+      ? ["状态「已结课 / 归档」"]
+      : effectiveStatus
+        ? [
+            `状态「${CLASSROOM_STATUS_LABELS[effectiveStatus as ClassroomStatus]}」`,
+          ]
+        : []),
     ...(effectiveCourseId === UNBOUND_COURSE_FILTER
       ? ["未关联课程"]
       : effectiveCourseId
@@ -288,10 +319,26 @@ export function TeacherClassroomList({
       ) : (
         <>
           <div aria-label="班级搜索与筛选" className="tt-fbar">
+            <SegmentedTabs
+              ariaLabel="班级状态"
+              items={[
+                { value: "ALL", label: `全部 ${statusCounts.ALL}` },
+                { value: "ACTIVE", label: `授课中 ${statusCounts.ACTIVE}` },
+                {
+                  value: "ENDED",
+                  label: `已结课 / 归档 ${statusCounts.ENDED}`,
+                },
+              ]}
+              onChange={(next) => {
+                setStatus(next === "ALL" ? "" : next);
+                setPage(1);
+              }}
+              value={activeTabValue}
+            />
             <div
               className="tt-search"
               role="search"
-              style={{ flex: "1 1 16rem" }}
+              style={{ flex: "1 1 14rem" }}
             >
               <Search
                 aria-hidden="true"
@@ -348,23 +395,6 @@ export function TeacherClassroomList({
                 <option value={UNBOUND_COURSE_FILTER}>未关联课程</option>
               ) : null}
               {courseOptions.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-
-            <select
-              aria-label="班级状态"
-              className="max-w-full sm:max-w-36"
-              onChange={(event) => {
-                setStatus(event.target.value);
-                setPage(1);
-              }}
-              value={effectiveStatus}
-            >
-              <option value="">全部状态</option>
-              {CLASSROOM_STATUS_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
                   {option.label}
                 </option>

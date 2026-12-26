@@ -41,6 +41,7 @@ test("班级薄弱知识点展示完整列表", () => {
   const html = renderToStaticMarkup(
     React.createElement(CourseAttentionConcepts, {
       expanded: true,
+      scope: { courseId: "course-1", section: "all" },
       concepts: [0, 25, 45, 55].map((score, index) => ({
         conceptId: `point-${index}`,
         code: `KP-${index}`,
@@ -53,4 +54,6 @@ test("班级薄弱知识点展示完整列表", () => {
   );
   assert.match(html, /薄弱知识点/u);
   assert.match(html, /知识点3/u);
+  assert.doesNotMatch(html, /教学干预建议|发送课程提醒/u);
+  assert.equal([...html.matchAll(/布置巩固作业/gu)].length, 4);
 });
