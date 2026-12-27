@@ -1,3 +1,4 @@
+import { practiceSetEntry } from "@/services/practice-sets/types";
 import type { RecommendationGenerationApiInput } from "@/services/recommendations/schemas";
 import type {
   RecommendationDetailView,
@@ -9,6 +10,10 @@ export interface RecommendationActionFeedback {
   kind: "success" | "error";
   message: string;
 }
+
+export type RecommendationGenerationFeedback =
+  | { kind: "success"; message: string; practiceHref: string }
+  | { kind: "error"; message: string };
 
 interface GenerateDependencies {
   generate: (
@@ -32,7 +37,7 @@ export function recommendationPracticePath(recommendationId: string): string {
 export async function runGenerateRecommendations(
   input: RecommendationGenerationApiInput,
   dependencies: GenerateDependencies,
-): Promise<RecommendationActionFeedback> {
+): Promise<RecommendationGenerationFeedback> {
   const result = await dependencies.generate(input);
   if (!result.success) {
     return {
@@ -43,10 +48,14 @@ export async function runGenerateRecommendations(
           : result.error,
     };
   }
+  const entryId = practiceSetEntry(result.data.items);
+  if (!entryId)
+    return { kind: "error", message: "本次没有可练习的题目，请稍后重试。" };
   dependencies.refresh();
   return {
     kind: "success",
     message: `已生成 ${result.data.items.length} 道推荐练习。`,
+    practiceHref: recommendationPracticePath(entryId),
   };
 }
 

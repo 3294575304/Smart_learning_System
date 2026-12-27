@@ -43,8 +43,7 @@ export function StudentQuestionBankWorkbench({
   }
 
   const total = data.total;
-  const masteredPct =
-    total > 0 ? Math.round((data.mastered / total) * 100) : 0;
+  const masteredPct = total > 0 ? Math.round((data.mastered / total) * 100) : 0;
   const unmasteredPct = total > 0 ? 100 - masteredPct : 0;
 
   const typeRows = QUESTION_TYPES.map((type) => {
@@ -98,7 +97,8 @@ export function StudentQuestionBankWorkbench({
             </Link>
             {topWeakType && topWeakType.unmastered > 0 ? (
               <span className="rounded-full bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-700">
-                高频薄弱：{topWeakType.label}（{topWeakType.unmastered} 道待巩固）
+                高频薄弱：{topWeakType.label}（{topWeakType.unmastered}{" "}
+                道待巩固）
               </span>
             ) : null}
           </div>
@@ -298,7 +298,7 @@ export function StudentQuestionBankWorkbench({
               </Link>
               <Link
                 href="/student/recommendations?view=generate"
-                className="flex items-center justify-between gap-2 rounded-xl border border-sky-200/80 bg-sky-50/60 px-3 py-2 text-xs font-semibold text-sky-800 transition hover:bg-sky-100/70"
+                className="st-btn-cta bg-brand hover:bg-brand-strong flex items-center justify-between gap-2 rounded-xl border border-transparent px-3 py-2 text-xs font-semibold text-white shadow-sm transition-colors"
               >
                 <span className="flex items-center gap-1.5">
                   <Sparkles aria-hidden="true" className="size-3.5" />
@@ -357,7 +357,7 @@ export function StudentQuestionBankWorkbench({
                       />
                       {row.label}
                     </span>
-                    <span className="tabular-nums text-slate-500">
+                    <span className="text-slate-500 tabular-nums">
                       <strong className="font-bold text-slate-900">
                         {row.count}
                       </strong>{" "}

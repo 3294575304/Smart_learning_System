@@ -32,7 +32,6 @@ interface Props {
     conceptId?: string | string[];
     chapterId?: string | string[];
     analysisReturn?: string | string[];
-    objectiveCode?: string | string[];
     template?: string | string[];
     mode?: string | string[];
     view?: string | string[];
@@ -65,12 +64,13 @@ export default async function StudentRecommendationsPage({
   const initialChapterIds = Array.isArray(query.chapterId)
     ? query.chapterId
     : [];
-  const initialObjectiveCode = firstQueryValue(query.objectiveCode);
   const template = firstQueryValue(query.template);
   const initialTemplate =
-    template === "TRUE_FALSE10" || template === "PYTHON5"
+    template === "TRUE_FALSE10" ||
+    template === "PYTHON5" ||
+    template === "CHOICE20"
       ? template
-      : "CHOICE20";
+      : undefined;
   const initialMode =
     firstQueryValue(query.mode) === "TEST" ? "TEST" : "PRACTICE";
   const activeView =
@@ -184,12 +184,11 @@ export default async function StudentRecommendationsPage({
               </header>
               <CoursePracticeCenter
                 studentId={student.id}
-                key={`${initialClassroomId}:${initialCourseId}:${initialConceptId}:${JSON.stringify(initialChapterIds)}:${initialChapterId}:${initialMode}:${initialObjectiveCode}:${initialTemplate}`}
+                key={`${initialClassroomId}:${initialCourseId}:${initialConceptId}:${JSON.stringify(initialChapterIds)}:${initialChapterId}:${initialMode}:${initialTemplate}`}
                 courses={practiceCourses}
                 initialClassroomId={initialClassroomId}
                 initialChapterId={initialChapterId}
                 initialChapterIds={initialChapterIds}
-                initialObjectiveCode={initialObjectiveCode}
                 initialTemplate={initialTemplate}
                 initialMode={initialMode}
                 initialConceptId={initialConceptId}

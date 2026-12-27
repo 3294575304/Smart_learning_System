@@ -1,11 +1,11 @@
 "use client";
-import { GenerateRecommendationsForm } from "./generate-recommendations-form";
 
 import { ArrowLeft, ArrowRight, Check, Clock, Sparkles } from "lucide-react";
 import { useRouter } from "next/navigation";
 import React, { useEffect, useRef, useState } from "react";
 
 import { SystemSelect } from "@/components/ui/system-select";
+import { GenerateRecommendationsForm } from "./generate-recommendations-form";
 
 interface ChapterOption {
   id: string;
@@ -17,7 +17,6 @@ interface ChapterOption {
 interface CourseOption {
   courseId: string;
   courseName: string;
-  objectives?: Array<{ code: string; title: string }>;
   classroomId: string;
   classroomName: string;
   graphVersionNumber: number | null;
@@ -47,8 +46,9 @@ const PRACTICE_TYPE_OPTIONS: ReadonlyArray<{
 ];
 
 function initialTypesFromTemplate(
-  template: PracticeTemplate,
+  template?: PracticeTemplate,
 ): SupportedPracticeType[] {
+  if (template === "CHOICE20") return ["SINGLE_CHOICE", "MULTIPLE_CHOICE"];
   if (template === "TRUE_FALSE10") return ["TRUE_FALSE"];
   if (template === "PYTHON5") return ["PYTHON_PROGRAMMING"];
   return [];
@@ -109,8 +109,7 @@ export function CoursePracticeCenter({
   initialConceptId,
   initialChapterId: requestedChapterId,
   initialChapterIds = [],
-  initialObjectiveCode,
-  initialTemplate = "CHOICE20",
+  initialTemplate,
   initialMode = "PRACTICE",
 }: {
   courses: CourseOption[];
@@ -120,7 +119,6 @@ export function CoursePracticeCenter({
   initialConceptId?: string;
   initialChapterId?: string;
   initialChapterIds?: string[];
-  initialObjectiveCode?: string;
   initialTemplate?: PracticeTemplate;
   initialMode?: "PRACTICE" | "TEST";
 }) {
@@ -136,44 +134,35 @@ export function CoursePracticeCenter({
   const course =
     courses.find((item) => item.classroomId === selectedClassroomId) ??
     courses[0];
-  const initialChapterId = requestedCourse?.chapters.find((chapter) =>
-    chapter.conceptIds.includes(initialConceptId ?? ""),
-  )?.id;
+  const requestedChapters = [
+    ...new Set(
+      initialChapterIds.length
+        ? initialChapterIds
+        : requestedChapterId
+          ? [requestedChapterId]
+          : [],
+    ),
+  ];
   const initialSelectionUnavailable = Boolean(
     ((initialCourseId || initialClassroomId) && !requestedCourse) ||
-    (initialConceptId && !initialChapterId) ||
-    initialChapterIds.some(
-      (id) => !requestedCourse?.chapters.some((chapter) => chapter.id === id),
-    ) ||
-    (requestedChapterId &&
-      !requestedCourse?.chapters.some(
-        (chapter) => chapter.id === requestedChapterId,
-      )),
+    (initialConceptId
+      ? !requestedCourse?.chapters.some((chapter) =>
+          chapter.conceptIds.includes(initialConceptId),
+        )
+      : requestedChapters.some(
+          (id) =>
+            !requestedCourse?.chapters.some((chapter) => chapter.id === id),
+        )),
   );
   const [chapterIds, setChapterIds] = useState<string[]>(() =>
-    initialChapterIds.length && !initialConceptId
-      ? initialChapterIds.filter((id) =>
-          requestedCourse?.chapters.some((chapter) => chapter.id === id),
-        )
-      : !initialConceptId &&
-          requestedCourse?.chapters.some(
-            (chapter) => chapter.id === requestedChapterId,
-          ) &&
-          requestedChapterId
-        ? [requestedChapterId]
-        : !initialConceptId && initialChapterId
-          ? [initialChapterId]
-          : [],
+    initialConceptId || initialSelectionUnavailable ? [] : requestedChapters,
   );
   const [focusedConceptId, setFocusedConceptId] = useState(
-    initialConceptId ?? "",
+    initialSelectionUnavailable ? "" : (initialConceptId ?? ""),
   );
   const [mode, setMode] = useState<"PRACTICE" | "TEST">(initialMode);
   const [selectedTypes, setSelectedTypes] = useState<SupportedPracticeType[]>(
     () => initialTypesFromTemplate(initialTemplate),
-  );
-  const [objectiveCode, setObjectiveCode] = useState(
-    initialObjectiveCode ?? "",
   );
   const [selectionNeedsReview, setSelectionNeedsReview] = useState(
     initialSelectionUnavailable,
@@ -182,74 +171,9 @@ export function CoursePracticeCenter({
     initialConceptId && !initialSelectionUnavailable ? 3 : 1,
   );
   const [pending, setPending] = useState(false);
+  const [recentPending, setRecentPending] = useState(false);
   const [progress, setProgress] = useState(0);
-  const [feedback, setFeedback] = useState<string | null>(
-    initialSelectionUnavailable
-      ? "原学习主题当前不可用或已更新，请重新选择课程知识点或章节。"
-      : null,
-  );
-
-  useEffect(() => {
-    const applyAssistantSelection = (event: Event) => {
-      const url = new URL(
-        (event as CustomEvent<string>).detail,
-        window.location.origin,
-      );
-      const selected = courses.find(
-        (item) => item.courseId === url.searchParams.get("courseId"),
-      );
-      const conceptId = url.searchParams.get("conceptId") ?? "";
-      const chapterSelection = [
-        ...new Set(url.searchParams.getAll("chapterId")),
-      ];
-      const valid =
-        selected &&
-        (!conceptId ||
-          selected.concepts.some((item) => item.id === conceptId)) &&
-        chapterSelection.every((id) =>
-          selected.chapters.some((item) => item.id === id),
-        );
-      if (!valid || pending) {
-        setSelectionNeedsReview(true);
-        setFeedback("请重新确认课程、知识点或章节后再生成练习。");
-        setStep(1);
-        return;
-      }
-      setSelectedClassroomId(selected.classroomId);
-      setFocusedConceptId(conceptId);
-      setChapterIds(chapterSelection);
-      const requestedObjectiveCode =
-        url.searchParams.get("objectiveCode") ?? "";
-      setObjectiveCode(
-        selected.objectives?.some(
-          (item) => item.code === requestedObjectiveCode,
-        )
-          ? requestedObjectiveCode
-          : "",
-      );
-      const requestedTemplate = url.searchParams.get("template");
-      setSelectedTypes(
-        requestedTemplate === "TRUE_FALSE10"
-          ? ["TRUE_FALSE"]
-          : requestedTemplate === "PYTHON5"
-            ? ["PYTHON_PROGRAMMING"]
-            : [],
-      );
-      setMode(url.searchParams.get("mode") === "TEST" ? "TEST" : "PRACTICE");
-      setSelectionNeedsReview(false);
-      setFeedback(null);
-      setStep(3);
-    };
-    window.addEventListener(
-      "learning-assistant-practice",
-      applyAssistantSelection,
-    );
-    return () =>
-      window.removeEventListener(
-        "learning-assistant-practice",
-        applyAssistantSelection,
-      );
-  }, [courses, pending]);
+  const [feedback, setFeedback] = useState<string | null>(null);
 
   // Smooth multi-stage progress bar while generating practice questions
   useEffect(() => {
@@ -269,12 +193,33 @@ export function CoursePracticeCenter({
   const effectiveTemplate =
     mode === "TEST" ? "MIXED_TEST50" : resolvedPracticeTemplate;
   const maxAllowedPracticeCount = resolvedPracticeTemplate ? 50 : 20;
-  const [practiceCount, setPracticeCount] = useState(
-    initialTemplate === "PYTHON5" ? 5 : 10,
+  const [practiceCount, setPracticeCount] = useState<number | "">(
+    initialTemplate === "PYTHON5"
+      ? 5
+      : initialTemplate === "CHOICE20"
+        ? 20
+        : 10,
   );
-  const count =
-    mode === "TEST" ? 50 : Math.min(practiceCount, maxAllowedPracticeCount);
+  const count = mode === "TEST" ? 50 : Number(practiceCount);
+  const validCount =
+    mode === "TEST" ||
+    (Number.isInteger(count) && count >= 1 && count <= maxAllowedPracticeCount);
   const estMins = estimateMinutes(mode, selectedTypes, count);
+  const canConfigure =
+    Boolean(course?.chapters.length) && !selectionNeedsReview;
+
+  function goToStep(next: WizardStep) {
+    if (pending || recentPending || (next !== 1 && !canConfigure)) return;
+    setFeedback(null);
+    setStep(next === 3 && !validCount ? 2 : next);
+  }
+
+  function selectChapters(next: string[]) {
+    setFocusedConceptId("");
+    setChapterIds(next);
+    setSelectionNeedsReview(false);
+    setFeedback(null);
+  }
 
   const generationRequest = useRef<{ signature: string; id: string } | null>(
     null,
@@ -284,58 +229,39 @@ export function CoursePracticeCenter({
   function applyQuickPreset(
     preset: "quick10" | "daily5" | "mock50" | "python5",
   ) {
-    setFocusedConceptId("");
-    setSelectionNeedsReview(false);
-    setFeedback(null);
-    setObjectiveCode("");
-    if (preset === "quick10") {
-      setMode("PRACTICE");
-      setSelectedTypes([]);
-      setPracticeCount(10);
-      setChapterIds(
-        course?.chapters
-          .slice(0, Math.min(2, course.chapters.length))
-          .map((c) => c.id) ?? [],
-      );
-    } else if (preset === "daily5") {
-      setMode("PRACTICE");
-      setSelectedTypes([]);
-      setPracticeCount(5);
-      setChapterIds([]);
-    } else if (preset === "mock50") {
-      setMode("TEST");
-      setChapterIds([]);
-    } else if (preset === "python5") {
-      setMode("PRACTICE");
-      setSelectedTypes(["PYTHON_PROGRAMMING"]);
-      setPracticeCount(5);
-      setChapterIds([]);
-    }
+    selectChapters(
+      preset === "quick10"
+        ? course.chapters.slice(0, 2).map((chapter) => chapter.id)
+        : [],
+    );
+    setMode(preset === "mock50" ? "TEST" : "PRACTICE");
+    setSelectedTypes(preset === "python5" ? ["PYTHON_PROGRAMMING"] : []);
+    setPracticeCount(preset === "daily5" || preset === "python5" ? 5 : 10);
     setStep(3);
   }
 
   async function generate() {
-    if (!course || pending || generationBusy.current || selectionNeedsReview)
-      return;
     if (
-      mode === "PRACTICE" &&
-      (!Number.isInteger(count) || count < 1 || count > maxAllowedPracticeCount)
-    ) {
-      setFeedback(`请输入 1–${maxAllowedPracticeCount} 的整数题量。`);
-      setStep(2);
+      !course ||
+      pending ||
+      generationBusy.current ||
+      !canConfigure ||
+      !validCount
+    )
       return;
-    }
-    const signature = JSON.stringify({
-      courseId: course.courseId,
+    const request = {
       classroomId: course.classroomId,
-      chapterIds,
-      focusedConceptId,
+      chapterIds: focusedConceptId ? [] : chapterIds,
+      conceptIds: focusedConceptId ? [focusedConceptId] : [],
+      questionTypes: effectiveTemplate ? [] : selectedTypes,
       mode,
-      effectiveTemplate: effectiveTemplate ?? "CUSTOM",
-      selectedTypes,
+      ...(effectiveTemplate ? { template: effectiveTemplate } : {}),
       count,
-      objectiveCode,
-    });
+      ...(mode === "PRACTICE" && effectiveTemplate
+        ? { practiceCount: count }
+        : {}),
+    };
+    const signature = JSON.stringify({ courseId: course.courseId, ...request });
     if (generationRequest.current?.signature !== signature)
       generationRequest.current = { signature, id: crypto.randomUUID() };
     generationBusy.current = true;
@@ -349,17 +275,7 @@ export function CoursePracticeCenter({
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
             requestId: generationRequest.current.id,
-            classroomId: course.classroomId,
-            chapterIds: focusedConceptId ? [] : chapterIds,
-            conceptIds: focusedConceptId ? [focusedConceptId] : [],
-            questionTypes: effectiveTemplate ? [] : selectedTypes,
-            mode,
-            ...(effectiveTemplate ? { template: effectiveTemplate } : {}),
-            count,
-            ...(mode === "PRACTICE" && effectiveTemplate
-              ? { practiceCount: count }
-              : {}),
-            ...(objectiveCode ? { objectiveCode } : {}),
+            ...request,
           }),
         },
       );
@@ -414,9 +330,14 @@ export function CoursePracticeCenter({
   const focusedConceptName =
     course.concepts.find((item) => item.id === focusedConceptId)?.name ??
     "已选知识点";
-  const selectedObjectiveTitle = course.objectives?.find(
-    (item) => item.code === objectiveCode,
-  )?.title;
+  const scopeLabel = focusedConceptId
+    ? `定向知识点：${focusedConceptName}`
+    : chapterIds.length
+      ? course.chapters
+          .filter((chapter) => chapterIds.includes(chapter.id))
+          .map((chapter) => chapter.name)
+          .join("、")
+      : `全部 ${course.chapters.length} 个章节`;
 
   return (
     <section
@@ -424,19 +345,18 @@ export function CoursePracticeCenter({
       className="st-practice-builder space-y-4 rounded-2xl border border-slate-900/[0.08] bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.035),0_10px_26px_-16px_rgba(15,23,42,0.12)]"
     >
       {/* 顶栏标题 + 历史记录 */}
-      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 pb-4">
-        <div>
+      <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-4">
+        <div className="min-w-0">
           <h2 className="text-[15px] font-bold text-slate-900">
-            按课程章节生成练习或测试
+            生成练习或测试
           </h2>
           <p className="mt-1 text-xs text-slate-500">
-            从共享题库筛选已审核题目；支持一键场景快选或 3
-            步自定义组题，不计入课程成绩。
+            从已审核题库选题，练习和测试均不计入课程成绩。
           </p>
         </div>
         <a
-          className="inline-flex h-8 items-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-sky-700 transition hover:border-sky-300 hover:bg-sky-50/70"
-          href={`/student/recommendations?section=HISTORY&courseId=${course.courseId}`}
+          className="inline-flex h-8 shrink-0 items-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-sky-700 transition hover:border-sky-300 hover:bg-sky-50/70"
+          href={`/student/recommendations?section=HISTORY&courseId=${encodeURIComponent(course.courseId)}`}
         >
           历史记录
         </a>
@@ -445,13 +365,13 @@ export function CoursePracticeCenter({
       {/* 3 步进度指示条 */}
       <nav
         aria-label="生成练习步骤"
-        className="grid gap-2 rounded-xl bg-slate-50/90 p-2 sm:grid-cols-3"
+        className="grid grid-cols-3 gap-1 rounded-xl bg-slate-50/90 p-1.5 sm:gap-2"
       >
         {(
           [
-            { id: 1, title: "选方向与范围", desc: "快捷预设或挑课程章节" },
-            { id: 2, title: "定模式与题量", desc: "练习/测试 · 题型 · 题量" },
-            { id: 3, title: "核对并开始", desc: "查看预计耗时一键开练" },
+            { id: 1, title: "课程与范围", desc: "获取推荐或自选章节" },
+            { id: 2, title: "模式与题量", desc: "选择模式、题型和题量" },
+            { id: 3, title: "核对并开始", desc: "确认范围和预计耗时" },
           ] as const
         ).map((item) => {
           const active = step === item.id;
@@ -459,14 +379,19 @@ export function CoursePracticeCenter({
           return (
             <button
               aria-current={active ? "step" : undefined}
-              className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-left transition ${
+              className={`flex min-w-0 flex-col items-center gap-1 rounded-lg px-1 py-2 text-left transition disabled:opacity-50 sm:flex-row sm:gap-2.5 sm:px-3 ${
                 active
                   ? "bg-white shadow-xs ring-1 ring-sky-200"
                   : "hover:bg-white/70"
               }`}
-              disabled={pending}
+              disabled={
+                pending ||
+                recentPending ||
+                (item.id !== 1 && !canConfigure) ||
+                (item.id === 3 && !validCount)
+              }
               key={item.id}
-              onClick={() => setStep(item.id)}
+              onClick={() => goToStep(item.id)}
               type="button"
             >
               <span
@@ -490,7 +415,7 @@ export function CoursePracticeCenter({
                 >
                   {item.title}
                 </span>
-                <span className="block truncate text-[11px] text-slate-400">
+                <span className="hidden truncate text-[11px] text-slate-500 sm:block">
                   {item.desc}
                 </span>
               </span>
@@ -509,112 +434,125 @@ export function CoursePracticeCenter({
             animation: "slStateSwap 210ms cubic-bezier(0.22, 1, 0.36, 1) both",
           }}
         >
-          {/* 一键快捷场景 */}
-          <div>
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-700">
-                不想手动配？点一个场景直达第 3 步
-              </span>
-              <span className="text-[11px] text-slate-400">1 秒完成配置</span>
-            </div>
-            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-              {[
-                {
-                  id: "quick10" as const,
-                  tag: "推荐 · 约 8 分钟",
-                  tagClass: "bg-rose-50 text-rose-700",
-                  title: "章节巩固快练",
-                  desc: "精选核心章节 · 10 题即时解析",
-                },
-                {
-                  id: "daily5" as const,
-                  tag: "保手感 · 约 4 分钟",
-                  tagClass: "bg-sky-50 text-sky-700",
-                  title: "每日 5 题快练",
-                  desc: "全章随机抽题 · 碎片时间巩固",
-                },
-                {
-                  id: "mock50" as const,
-                  tag: "考前自测 · 50 题",
-                  tagClass: "bg-teal-50 text-teal-700",
-                  title: "全章综合测试",
-                  desc: "全部章节 · 交卷后统一出分",
-                },
-                {
-                  id: "python5" as const,
-                  tag: "代码实战 · 约 20 分钟",
-                  tagClass: "bg-indigo-50 text-indigo-700",
-                  title: "Python 编程专项",
-                  desc: "5 道编程题 · 在线运行评测",
-                },
-              ].map((preset) => (
-                <button
-                  className="group rounded-xl border border-slate-200/90 bg-slate-50/50 p-3 text-left transition hover:-translate-y-0.5 hover:border-sky-300 hover:bg-sky-50/40 hover:shadow-xs"
-                  disabled={pending || !course.chapters.length}
-                  key={preset.id}
-                  onClick={() => applyQuickPreset(preset.id)}
-                  type="button"
-                >
-                  <span
-                    className={`inline-block rounded-full px-2 py-0.5 text-[10.5px] font-bold ${preset.tagClass}`}
-                  >
-                    {preset.tag}
-                  </span>
-                  <span className="mt-1.5 block text-xs font-bold text-slate-900 group-hover:text-sky-800">
-                    {preset.title}
-                  </span>
-                  <span className="mt-0.5 block text-[11px] text-slate-500">
-                    {preset.desc}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* 课程与章节自定义 */}
-          <div className="space-y-4 border-t border-slate-100 pt-4">
-            <div className="max-w-sm">
+          <div className="grid items-center gap-4 lg:grid-cols-2">
+            <div className="min-w-0">
               <span className="mb-1.5 block text-xs font-bold text-slate-700">
-                选择课程与教学班（自主练习不受教师教学进度限制）
+                课程与教学班
               </span>
               <SystemSelect
                 ariaLabel="课程与教学班"
-                disabled={pending}
+                className="w-full [&>button]:w-full"
+                disabled={recentPending}
                 onChange={(next) => {
                   setSelectedClassroomId(next);
-                  setObjectiveCode("");
-                  setSelectionNeedsReview(false);
-                  setFeedback(null);
-                  setChapterIds([]);
-                  setFocusedConceptId("");
+                  selectChapters([]);
                 }}
                 options={courses.map((item) => ({
                   value: item.classroomId,
                   label: `${item.courseName} · ${item.classroomName}`,
                 }))}
-                prefixLabel="课程"
                 value={course.classroomId}
               />
             </div>
+            {studentId && course.graphVersionNumber !== null ? (
+              <GenerateRecommendationsForm
+                key={course.classroomId}
+                studentId={studentId}
+                initialClassroomId={course.classroomId}
+                classrooms={[
+                  { id: course.classroomId, name: course.classroomName },
+                ]}
+                onPendingChange={setRecentPending}
+              />
+            ) : null}
+          </div>
 
-            {studentId && (
-              <details className="rounded-xl border border-slate-200 p-3">
-                <summary className="cursor-pointer text-sm font-semibold">
-                  根据近期答题生成推荐 · {course.courseName}
-                </summary>
-                <p className="my-2 text-xs text-slate-600">
-                  按当前课程和教学班智能推荐，不使用下方自选章节。
-                </p>
-                <GenerateRecommendationsForm
-                  key={course.classroomId}
-                  studentId={studentId}
-                  initialClassroomId={course.classroomId}
-                  classrooms={[
-                    { id: course.classroomId, name: course.classroomName },
-                  ]}
-                />
-              </details>
-            )}
+          {selectionNeedsReview ? (
+            <div
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900"
+              role="alert"
+            >
+              原练习范围已更新，请重新选择章节或使用全部章节。
+              {course.chapters.length > 0 ? (
+                <button
+                  className="font-semibold underline"
+                  disabled={recentPending}
+                  onClick={() => selectChapters([])}
+                  type="button"
+                >
+                  使用全部章节
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+
+          {course.chapters.length > 0 ? (
+            <div>
+              <div className="mb-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <h3 className="text-xs font-bold text-slate-700">快捷练习</h3>
+                <span className="text-xs text-slate-500">
+                  使用预设范围，直接进入确认页
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+                {[
+                  {
+                    id: "quick10" as const,
+                    tag: "10 题 · 约 9 分钟",
+                    tagClass: "bg-rose-50 text-rose-700",
+                    title: "章节巩固快练",
+                    desc:
+                      course.chapters.length > 1
+                        ? "前 2 章 · 混合题型"
+                        : "全部章节 · 混合题型",
+                  },
+                  {
+                    id: "daily5" as const,
+                    tag: "5 题 · 约 5 分钟",
+                    tagClass: "bg-sky-50 text-sky-700",
+                    title: "每日 5 题快练",
+                    desc: "全部章节 · 混合题型",
+                  },
+                  {
+                    id: "mock50" as const,
+                    tag: "50 题 · 约 45 分钟",
+                    tagClass: "bg-teal-50 text-teal-700",
+                    title: "全章综合测试",
+                    desc: "全章 · 交卷后出分",
+                  },
+                  {
+                    id: "python5" as const,
+                    tag: "5 题 · 约 20 分钟",
+                    tagClass: "bg-indigo-50 text-indigo-700",
+                    title: "Python 编程专项",
+                    desc: "全章 · 在线评测",
+                  },
+                ].map((preset) => (
+                  <button
+                    className="group rounded-xl border border-slate-200/90 bg-slate-50/50 p-3 text-left transition hover:-translate-y-0.5 hover:border-sky-300 hover:bg-sky-50/40 hover:shadow-xs"
+                    disabled={recentPending}
+                    key={preset.id}
+                    onClick={() => applyQuickPreset(preset.id)}
+                    type="button"
+                  >
+                    <span
+                      className={`inline-block rounded-full px-2 py-0.5 text-[10.5px] font-bold ${preset.tagClass}`}
+                    >
+                      {preset.tag}
+                    </span>
+                    <span className="mt-1.5 block text-xs font-bold text-slate-900 group-hover:text-sky-800">
+                      {preset.title}
+                    </span>
+                    <span className="mt-0.5 block text-[11px] text-slate-500">
+                      {preset.desc}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          <div className="space-y-4 border-t border-slate-100 pt-4">
             {focusedConceptId ? (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50/80 px-3.5 py-2.5 text-xs text-sky-900">
                 <span>
@@ -624,30 +562,37 @@ export function CoursePracticeCenter({
                 </span>
                 <button
                   className="rounded-lg border border-sky-300 bg-white px-2.5 py-1 text-xs font-semibold text-sky-700 hover:bg-sky-100"
-                  onClick={() => {
-                    setFocusedConceptId("");
-                    setSelectionNeedsReview(false);
-                    setFeedback(null);
-                    setChapterIds(initialChapterId ? [initialChapterId] : []);
-                  }}
+                  disabled={recentPending}
+                  onClick={() =>
+                    selectChapters(
+                      course.chapters
+                        .filter((chapter) =>
+                          chapter.conceptIds.includes(focusedConceptId),
+                        )
+                        .map((chapter) => chapter.id),
+                    )
+                  }
                   type="button"
                 >
                   改为按章节选
                 </button>
               </div>
             ) : (
-              <fieldset>
+              <fieldset disabled={recentPending}>
+                <legend className="sr-only">选择章节范围</legend>
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                  <legend className="text-xs font-bold text-slate-700">
-                    选择章节范围
-                    <span className="ml-1.5 font-normal text-slate-400">
-                      （不选默认覆盖全部 {course.chapters.length} 章）
+                  <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                    <h3 className="text-xs font-bold text-slate-700">
+                      自选章节
+                    </h3>
+                    <span className="text-xs text-slate-500">
+                      自主练习不受教师教学进度限制，未选时覆盖全部章节
                     </span>
-                  </legend>
+                  </div>
                   {chapterIds.length > 0 ? (
                     <button
                       className="text-xs font-semibold text-sky-700 hover:underline"
-                      onClick={() => setChapterIds([])}
+                      onClick={() => selectChapters([])}
                       type="button"
                     >
                       清空已选（{chapterIds.length}）
@@ -667,16 +612,13 @@ export function CoursePracticeCenter({
                               : "border-slate-200 bg-white text-slate-600 hover:border-sky-300 hover:text-slate-900"
                           }`}
                           key={chapter.id}
-                          onClick={() => {
-                            setFocusedConceptId("");
-                            setSelectionNeedsReview(false);
-                            setFeedback(null);
-                            setChapterIds((current) =>
+                          onClick={() =>
+                            selectChapters(
                               checked
-                                ? current.filter((id) => id !== chapter.id)
-                                : [...current, chapter.id],
-                            );
-                          }}
+                                ? chapterIds.filter((id) => id !== chapter.id)
+                                : [...chapterIds, chapter.id],
+                            )
+                          }
                           type="button"
                         >
                           <span
@@ -690,28 +632,30 @@ export function CoursePracticeCenter({
                   </div>
                 ) : (
                   <p className="text-xs text-amber-700">
-                    当前课程没有包含已授知识点的大章节。
+                    当前课程暂无可练习的章节，请切换课程或联系教师。
                   </p>
                 )}
               </fieldset>
             )}
           </div>
 
-          <div className="flex items-center justify-between border-t border-slate-100 pt-4">
-            <span className="text-xs text-slate-400">
-              {focusedConceptId
-                ? `已定向知识点：${focusedConceptName}`
-                : chapterIds.length
-                  ? `已选 ${chapterIds.length} 个章节`
-                  : `默认覆盖全部 ${course.chapters.length} 个章节`}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">
+            <span className="text-xs text-slate-500">
+              {!canConfigure
+                ? "请选择有效的练习范围"
+                : focusedConceptId
+                  ? `已定向知识点：${focusedConceptName}`
+                  : chapterIds.length
+                    ? `已选 ${chapterIds.length} 个章节`
+                    : `默认覆盖全部 ${course.chapters.length} 个章节`}
             </span>
             <button
               className="bg-brand hover:bg-brand-strong inline-flex h-9 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold text-white shadow-xs transition disabled:opacity-50"
-              disabled={!course.chapters.length}
-              onClick={() => setStep(2)}
+              disabled={recentPending || !canConfigure}
+              onClick={() => goToStep(2)}
               type="button"
             >
-              下一步：定模式与题量
+              下一步：模式与题量
               <ArrowRight aria-hidden="true" className="size-3.5" />
             </button>
           </div>
@@ -728,6 +672,15 @@ export function CoursePracticeCenter({
             animation: "slStateSwap 210ms cubic-bezier(0.22, 1, 0.36, 1) both",
           }}
         >
+          <p className="text-xs leading-5 text-slate-600">
+            <strong className="text-slate-800">
+              {course.courseName} · {course.classroomName}
+            </strong>
+            <span className="mx-2 text-slate-300" aria-hidden="true">
+              /
+            </span>
+            {scopeLabel}
+          </p>
           {/* 模式双卡 */}
           <fieldset>
             <legend className="mb-2 text-xs font-bold text-slate-700">
@@ -806,19 +759,16 @@ export function CoursePracticeCenter({
                         }`}
                         key={opt.value}
                         onClick={() => {
-                          setSelectedTypes((prev) => {
-                            const next = prev.includes(opt.value)
-                              ? prev.filter((item) => item !== opt.value)
-                              : [...prev, opt.value];
-                            if (
-                              next.length === 1 &&
-                              next[0] === "PYTHON_PROGRAMMING" &&
-                              practiceCount > 10
-                            ) {
-                              setPracticeCount(5);
-                            }
-                            return next;
-                          });
+                          const next = active
+                            ? selectedTypes.filter((type) => type !== opt.value)
+                            : [...selectedTypes, opt.value];
+                          setSelectedTypes(next);
+                          if (
+                            next.length === 1 &&
+                            next[0] === "PYTHON_PROGRAMMING" &&
+                            Number(practiceCount) > 10
+                          )
+                            setPracticeCount(5);
                         }}
                         type="button"
                       >
@@ -862,16 +812,34 @@ export function CoursePracticeCenter({
                     className="h-8 w-20 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-900 tabular-nums focus:border-sky-500 focus:outline-none"
                     max={maxAllowedPracticeCount}
                     min={1}
+                    aria-invalid={!validCount}
+                    aria-describedby={
+                      !validCount ? "practice-count-error" : undefined
+                    }
                     onChange={(event) =>
-                      setPracticeCount(Number(event.target.value))
+                      setPracticeCount(
+                        event.target.value === ""
+                          ? ""
+                          : Number(event.target.value),
+                      )
                     }
                     type="number"
-                    value={count}
+                    value={practiceCount}
                   />
-                  <span className="inline-flex items-center gap-1 text-xs text-slate-400">
-                    <Clock aria-hidden="true" className="size-3.5" />
-                    预计约 {estMins} 分钟
-                  </span>
+                  {validCount ? (
+                    <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+                      <Clock aria-hidden="true" className="size-3.5" />
+                      预计约 {estMins} 分钟
+                    </span>
+                  ) : (
+                    <span
+                      className="text-xs text-rose-700"
+                      id="practice-count-error"
+                      role="alert"
+                    >
+                      请输入 1–{maxAllowedPracticeCount} 的整数题量。
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
@@ -882,62 +850,19 @@ export function CoursePracticeCenter({
             </p>
           )}
 
-          {/* 高级筛选：课程目标（默认折叠） */}
-          {(course.objectives?.length ?? 0) > 0 ? (
-            <details
-              className="rounded-xl border border-slate-100 bg-slate-50/60 px-3.5 py-2.5 text-xs"
-              open={Boolean(objectiveCode)}
-            >
-              <summary className="cursor-pointer font-semibold text-sky-700">
-                高级筛选：按课程目标 OBJ 限定范围（可选）
-              </summary>
-              <div className="mt-2.5 flex flex-wrap gap-1.5">
-                <button
-                  aria-pressed={!objectiveCode}
-                  className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
-                    !objectiveCode
-                      ? "bg-sky-600 text-white"
-                      : "bg-white text-slate-600 ring-1 ring-slate-200 hover:text-slate-900"
-                  }`}
-                  onClick={() => setObjectiveCode("")}
-                  type="button"
-                >
-                  全部课程目标
-                </button>
-                {course.objectives?.map((objective) => {
-                  const active = objectiveCode === objective.code;
-                  return (
-                    <button
-                      aria-pressed={active}
-                      className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
-                        active
-                          ? "bg-sky-600 text-white"
-                          : "bg-white text-slate-600 ring-1 ring-slate-200 hover:text-slate-900"
-                      }`}
-                      key={objective.code}
-                      onClick={() => setObjectiveCode(objective.code)}
-                      type="button"
-                    >
-                      {objective.code} · {objective.title}
-                    </button>
-                  );
-                })}
-              </div>
-            </details>
-          ) : null}
-
           <div className="flex items-center justify-between border-t border-slate-100 pt-4">
             <button
               className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 transition hover:border-sky-300 hover:bg-sky-50/60 hover:text-sky-700"
-              onClick={() => setStep(1)}
+              onClick={() => goToStep(1)}
               type="button"
             >
               <ArrowLeft aria-hidden="true" className="size-3.5" />
               上一步
             </button>
             <button
-              className="bg-brand hover:bg-brand-strong inline-flex h-9 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold text-white shadow-xs transition"
-              onClick={() => setStep(3)}
+              className="bg-brand hover:bg-brand-strong inline-flex h-9 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold text-white shadow-xs transition disabled:opacity-50"
+              disabled={!validCount}
+              onClick={() => goToStep(3)}
               type="button"
             >
               下一步：核对配置
@@ -957,55 +882,43 @@ export function CoursePracticeCenter({
             animation: "slStateSwap 210ms cubic-bezier(0.22, 1, 0.36, 1) both",
           }}
         >
-          <div className="mx-auto max-w-xl rounded-2xl border border-sky-100 bg-sky-50/35 p-5">
+          <div className="mx-auto max-w-xl rounded-2xl border border-sky-100 bg-sky-50/35 p-3 sm:p-5">
             <h3 className="text-sm font-bold text-slate-900">确认条件</h3>
             <dl className="mt-3 divide-y divide-slate-200/70 text-xs">
               <div className="flex items-center justify-between gap-3 py-2.5">
-                <dt className="text-slate-500">课程与班级</dt>
-                <dd className="font-semibold text-slate-900">
+                <dt className="shrink-0 text-slate-500">课程与班级</dt>
+                <dd className="text-right font-semibold text-slate-900">
                   {course.courseName} · {course.classroomName}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-3 py-2.5">
-                <dt className="text-slate-500">练习范围</dt>
-                <dd className="font-semibold text-slate-900">
-                  {focusedConceptId
-                    ? `定向知识点：${focusedConceptName}`
-                    : chapterIds.length
-                      ? `已选 ${chapterIds.length} 个大章节`
-                      : `全部 ${course.chapters.length} 个大章节`}
+                <dt className="shrink-0 text-slate-500">练习范围</dt>
+                <dd className="text-right font-semibold text-slate-900">
+                  {scopeLabel}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-3 py-2.5">
-                <dt className="text-slate-500">模式与题型</dt>
-                <dd className="font-semibold text-slate-900">
+                <dt className="shrink-0 text-slate-500">模式与题型</dt>
+                <dd className="text-right font-semibold text-slate-900">
                   {mode === "TEST"
                     ? "综合模拟测试（交卷出分）"
                     : `日常练习 · ${formatSelectedTypesLabel(selectedTypes)}`}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-3 py-2.5">
-                <dt className="text-slate-500">题量与预计耗时</dt>
-                <dd className="font-semibold text-sky-700 tabular-nums">
+                <dt className="shrink-0 text-slate-500">题量与预计耗时</dt>
+                <dd className="text-right font-semibold text-sky-700 tabular-nums">
                   {count} 题 · 预计约 {estMins} 分钟
                 </dd>
               </div>
-              {objectiveCode ? (
-                <div className="flex items-center justify-between gap-3 py-2.5">
-                  <dt className="text-slate-500">课程目标</dt>
-                  <dd className="font-semibold text-slate-900">
-                    {objectiveCode}
-                    {selectedObjectiveTitle
-                      ? ` · ${selectedObjectiveTitle}`
-                      : ""}
-                  </dd>
-                </div>
-              ) : null}
             </dl>
             <p className="mt-3 rounded-xl bg-white/85 px-3 py-2 text-[11.5px] leading-5 text-slate-500 ring-1 ring-slate-200/70">
-              • 整组总分 100 分，按实际题量均分，
-              <strong>不计入课程正式成绩</strong>。<br />•
-              若当前知识点题目不足，将按实际可用题目开始练习，不扩展到其他知识点。
+              整组总分 100 分，按实际题量均分，
+              <strong>不计入课程正式成绩</strong>。
+              <br />
+              {mode === "TEST"
+                ? "综合测试需要完整的 50 题，题目不足时请调整范围。"
+                : "题目不足时，将按实际可用题目开始练习，不扩大所选范围。"}
             </p>
           </div>
 
@@ -1059,21 +972,19 @@ export function CoursePracticeCenter({
             </p>
           ) : null}
 
-          <div className="flex items-center justify-between border-t border-slate-100 pt-4">
+          <div className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
             <button
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 transition hover:border-sky-300 hover:bg-sky-50/60 hover:text-sky-700 disabled:opacity-50"
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 transition hover:border-sky-300 hover:bg-sky-50/60 hover:text-sky-700 disabled:opacity-50"
               disabled={pending}
-              onClick={() => setStep(2)}
+              onClick={() => goToStep(2)}
               type="button"
             >
               <ArrowLeft aria-hidden="true" className="size-3.5" />
               返回微调
             </button>
             <button
-              className="st-btn-cta bg-brand hover:bg-brand-strong inline-flex h-10 items-center gap-1.5 rounded-xl px-5 text-xs font-bold text-white shadow-[0_6px_16px_-6px_rgba(2,132,199,0.5)] transition hover:-translate-y-0.5 disabled:opacity-60"
-              disabled={
-                pending || selectionNeedsReview || !course.chapters.length
-              }
+              className="st-btn-cta bg-brand hover:bg-brand-strong inline-flex h-10 items-center justify-center gap-1.5 rounded-xl px-5 text-xs font-bold text-white shadow-[0_6px_16px_-6px_rgba(2,132,199,0.5)] transition hover:-translate-y-0.5 disabled:opacity-60"
+              disabled={pending || !canConfigure || !validCount}
               onClick={() => void generate()}
               type="button"
             >

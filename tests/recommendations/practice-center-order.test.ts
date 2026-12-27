@@ -22,7 +22,11 @@ test("自主练习先展示筛选结果，再提供生成入口", async () => {
     center,
     /<GenerateRecommendationsForm[\s\S]*?initialClassroomId=\{course.classroomId\}/,
   );
-  assert.match(center, /<details[\s\S]*根据近期答题生成推荐/);
+  assert.doesNotMatch(
+    center,
+    /高级筛选|课程目标|objectiveCode|initialObjectiveCode/u,
+  );
+  assert.doesNotMatch(page, /objectiveCode|initialObjectiveCode/u);
 });
 
 test("自主练习标题区不重复显示返回学习主页链接", async () => {

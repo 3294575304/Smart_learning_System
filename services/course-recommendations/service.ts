@@ -1,4 +1,7 @@
-import { activeMembership,activeClassroom } from "@/services/courses/active-enrollment";
+import {
+  activeMembership,
+  activeClassroom,
+} from "@/services/courses/active-enrollment";
 import { courseQuestionSchoolWhere } from "@/services/questions/access";
 import "server-only";
 import { runPracticeSerializable } from "@/services/recommendations/transactions";
@@ -159,9 +162,6 @@ export async function listStudentPracticeCourses(studentId: string) {
             select: {
               id: true,
               name: true,
-              currentPublishedSyllabusStructure: {
-                select: { structureJson: true },
-              },
               currentPublishedKnowledgeGraphVersion: {
                 select: {
                   versionNumber: true,
@@ -216,18 +216,6 @@ export async function listStudentPracticeCourses(studentId: string) {
           {
             courseId: classroom.course.id,
             courseName: classroom.course.name,
-            objectives: (() => {
-              const parsed = storedPublishableSyllabusStructureSchema.safeParse(
-                classroom.course.currentPublishedSyllabusStructure
-                  ?.structureJson,
-              );
-              return parsed.success
-                ? parsed.data.objectives.map(({ code, title }) => ({
-                    code,
-                    title,
-                  }))
-                : [];
-            })(),
             classroomId: classroom.id,
             classroomName: classroom.name,
             graphVersionNumber:
@@ -660,7 +648,9 @@ export async function createCourseRecommendations(
       id: courseId,
       classrooms: {
         some: {
-          id: input.classroomId, courseId,...activeClassroom(actor.id),
+          id: input.classroomId,
+          courseId,
+          ...activeClassroom(actor.id),
         },
       },
     },
@@ -1141,7 +1131,9 @@ export async function createCourseRecommendations(
       );
       if (!selectedQuestions.length)
         throw new RecommendationOperationError(
-          "当前知识点或章节暂无符合题型、课程目标和去重条件的已审核题目；请调整条件后重试",
+          input.objectiveCode
+            ? "当前范围暂无符合所选题型和课程目标的新题。请调整条件后重试。"
+            : "当前范围暂无符合所选题型的新题。请调整练习范围或题型后重试。",
           422,
         );
       if (

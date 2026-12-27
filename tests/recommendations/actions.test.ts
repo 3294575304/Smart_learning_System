@@ -53,7 +53,7 @@ const generation = {
   },
 };
 
-test("successful generation refreshes the server-rendered list", async () => {
+test("近期推荐生成后刷新列表，并提供该组的直接练习入口", async () => {
   let receivedStudentId = "";
   let refreshCount = 0;
   const feedback = await runGenerateRecommendations(
@@ -79,7 +79,44 @@ test("successful generation refreshes the server-rendered list", async () => {
   assert.deepEqual(feedback, {
     kind: "success",
     message: "已生成 1 道推荐练习。",
+    practiceHref: "/student/recommendations/recommendation-1/practice",
   });
+});
+
+test("重试返回已有推荐组时优先继续已开始的题目", async () => {
+  const feedback = await runGenerateRecommendations(
+    { studentId: "student-1", classroomId: "classroom-1", limit: 10 },
+    {
+      generate: async () => ({
+        success: true,
+        data: {
+          ...generation,
+          items: [
+            listItem,
+            { ...listItem, id: "resume", status: RecommendationStatus.STARTED },
+          ],
+        },
+      }),
+      refresh: () => undefined,
+    },
+  );
+  assert.equal(feedback.kind, "success");
+  assert.equal(feedback.practiceHref, recommendationPracticePath("resume"));
+});
+
+test("空推荐结果不提供无效练习链接", async () => {
+  const feedback = await runGenerateRecommendations(
+    { studentId: "student-1", classroomId: "classroom-1", limit: 10 },
+    {
+      generate: async () => ({
+        success: true,
+        data: { ...generation, items: [] },
+      }),
+      refresh: () => assert.fail("空结果不刷新列表"),
+    },
+  );
+  assert.equal(feedback.kind, "error");
+  assert.equal("practiceHref" in feedback, false);
 });
 
 test("failed generation displays a safe empty-data message without refreshing", async () => {
