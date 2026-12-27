@@ -18,6 +18,11 @@ import { usePathname, useSearchParams } from "next/navigation";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { requestApi } from "@/components/courses/request-api";
+import {
+  StarlightOrbitRing,
+  TeacherAssistantMascot,
+} from "@/components/courses/teacher-assistant-mascot";
+import mascotStyles from "@/components/courses/teacher-assistant-mascot.module.css";
 import { useAssistantPosition } from "@/components/courses/use-assistant-position";
 import { StudentPageLink } from "@/components/dashboard/student-page-link";
 import { requestLearningAnswer } from "@/components/recommendations/learning-assistant-request";
@@ -635,15 +640,16 @@ function FloatingStudentAssistant({
           role="dialog"
         >
           {/* 顶部标题栏：模式切换 + 历史 + 展开大窗 + 关闭 */}
-          <header className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200/80 bg-gradient-to-b from-white to-slate-50/80 px-4 py-3">
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-sky-600 to-indigo-600 text-white shadow-xs">
-                <Sparkles aria-hidden="true" className="size-3.5" />
-              </span>
+          <header className="flex shrink-0 items-center justify-between gap-2 border-b border-sky-100 bg-gradient-to-br from-sky-50/85 via-slate-50/70 to-white px-4 py-3">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <TeacherAssistantMascot
+                className="size-8 shrink-0"
+                thinking={pending}
+              />
               <span className="truncate text-sm font-bold text-slate-900">
                 AI 学习助手
               </span>
-              <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-700">
+              <span className="rounded-full bg-sky-100/80 px-2 py-0.5 text-[11px] font-semibold text-sky-800">
                 {expanded ? "大窗工作台" : "侧边抽屉"}
               </span>
             </div>
@@ -891,14 +897,14 @@ function FloatingStudentAssistant({
                       {turns.map((turn) => (
                         <div
                           key={turn.id}
-                          className={`flex ${
+                          className={`${mascotStyles.bubblePop} flex ${
                             turn.role === "user"
                               ? "justify-end"
                               : "justify-start"
                           }`}
                         >
                           {turn.role === "user" ? (
-                            <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-sky-600 px-3.5 py-2.5 text-[13px] font-medium whitespace-pre-wrap text-white shadow-xs">
+                            <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-gradient-to-br from-sky-600 to-sky-700 px-3.5 py-2.5 text-[13px] font-medium whitespace-pre-wrap text-white shadow-xs">
                               {turn.content}
                             </div>
                           ) : (
@@ -978,21 +984,42 @@ function FloatingStudentAssistant({
                       ))}
 
                       {streamingPreview ? (
-                        <div className="w-full rounded-2xl rounded-bl-sm border border-sky-200/80 bg-sky-50/40 p-3.5 text-[13px] leading-6 whitespace-pre-wrap text-slate-800">
-                          {streamingPreview}
+                        <div
+                          className={`${mascotStyles.bubblePop} w-full rounded-2xl rounded-bl-sm border border-sky-200/80 bg-sky-50/40 p-3.5 text-[13px] leading-6 whitespace-pre-wrap text-slate-800`}
+                        >
+                          <span>{streamingPreview}</span>
+                          <span
+                            aria-hidden="true"
+                            className={mascotStyles.streamCursor}
+                          />
                         </div>
                       ) : null}
 
                       {pending && !streamingPreview ? (
                         <div
-                          className="flex items-center gap-2 rounded-2xl border border-slate-200/80 bg-slate-50 px-4 py-3 text-xs font-medium text-sky-700"
+                          className={`${mascotStyles.bubblePop} space-y-2 rounded-2xl rounded-bl-sm border border-sky-100 bg-gradient-to-b from-sky-50/50 to-white px-4 py-3`}
                           role="status"
                         >
-                          <Sparkles
-                            aria-hidden="true"
-                            className="size-3.5 animate-pulse"
-                          />
-                          正在结合课程知识为你整理回答…
+                          <div className="flex items-center gap-2 text-xs font-semibold">
+                            <Sparkles
+                              aria-hidden="true"
+                              className="size-3.5 animate-spin text-sky-600"
+                            />
+                            <span className={mascotStyles.shimmerText}>
+                              正在结合当前课程与学习上下文整理回答…
+                            </span>
+                          </div>
+                          <div className="space-y-1.5 pt-0.5">
+                            <div
+                              className={`${mascotStyles.shimmerBar} h-1.5 w-[90%] rounded-full`}
+                            />
+                            <div
+                              className={`${mascotStyles.shimmerBar} h-1.5 w-[72%] rounded-full`}
+                            />
+                            <div
+                              className={`${mascotStyles.shimmerBar} h-1.5 w-[52%] rounded-full`}
+                            />
+                          </div>
                         </div>
                       ) : null}
 
@@ -1152,14 +1179,17 @@ title="输入学习问题或粘贴代码，回车发送，Shift + 回车换行"
         </aside>
       ) : null}
 
-      {/* 收起态：可拖拽右下角悬浮球 */}
+      {/* 收起态：与教师端完全对齐的「进化 3 智学星辉光球」 */}
       {!open ? (
-        <div className="fixed z-50" style={posStyle}>
+        <div
+          className={`${!dragging ? mascotStyles.float : ""} fixed z-50`}
+          style={posStyle}
+        >
           <button
             aria-expanded={open}
             aria-haspopup="dialog"
             aria-label="打开 AI 学习助手"
-            className={`group relative flex size-14 shrink-0 flex-col items-center justify-center rounded-full border-2 border-white/90 text-white shadow-[0_12px_28px_-8px_rgba(2,132,199,0.6),0_0_0_4px_rgba(14,165,233,0.16)] transition hover:-translate-y-0.5 hover:scale-105 hover:shadow-[0_16px_32px_-8px_rgba(2,132,199,0.7),0_0_0_6px_rgba(14,165,233,0.22)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 ${
+            className={`${mascotStyles.orbButton} group relative flex size-14 shrink-0 items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 ${
               dragging ? "scale-105 cursor-grabbing" : "cursor-grab"
             }`}
             onClick={(event) => {
@@ -1172,28 +1202,25 @@ title="输入学习问题或粘贴代码，回车发送，Shift + 回车换行"
             onPointerDown={drag.onPointerDown}
             onPointerMove={drag.onPointerMove}
             onPointerUp={drag.onPointerUp}
-            style={{
-              background:
-                "radial-gradient(circle at 30% 25%, #38bdf8 0%, #0284c7 55%, #4f46e5 100%)",
-              touchAction: "none",
-            }}
+            style={{ touchAction: "none" }}
             title="AI 学习助手（可拖动位置 · Alt+A）"
             type="button"
           >
+            {!dragging ? (
+              <span aria-hidden="true" className={mascotStyles.pulseRing} />
+            ) : null}
+            <StarlightOrbitRing />
+            <TeacherAssistantMascot className="size-[52px] shrink-0" />
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute right-[66px] rounded-full bg-slate-900 px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-white opacity-0 shadow-md transition-opacity duration-150 group-hover:opacity-100"
+              className="pointer-events-none absolute right-[68px] rounded-full bg-slate-900/90 px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-white opacity-0 shadow-md backdrop-blur-xs transition-opacity duration-150 group-hover:opacity-100"
             >
               AI 学习助手 · {areaLabel}
             </span>
             <span
               aria-hidden="true"
-              className="absolute top-0.5 right-0.5 size-2.5 rounded-full border-2 border-white bg-emerald-400"
+              className="absolute top-0.5 right-0.5 size-3 rounded-full border-2 border-white bg-emerald-500 shadow-xs"
             />
-            <Sparkles aria-hidden="true" className="size-4.5" />
-            <span className="mt-0.5 text-[10px] leading-none font-bold">
-              AI
-            </span>
           </button>
         </div>
       ) : null}

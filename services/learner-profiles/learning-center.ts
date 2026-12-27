@@ -34,13 +34,13 @@ export async function getStudentCourseLearningCenter(
   studentId: string,
   courseId: string,
   classroomId?: string,
-  view: "full" | "knowledge" | "activity" = "full",
+  view: "full" | "overview" | "knowledge" | "activity" = "full",
   options: { range?: StudentGrowthRange } = {},
 ) {
   const range = options.range ?? "all";
   const since = growthRangeSince(range);
   const full = view === "full";
-  const includeActivity = view !== "knowledge";
+  const includeActivity = view === "full" || view === "activity";
   const classroom = classroomId
     ? await getStudentClassroomContext(studentId, classroomId, courseId)
     : null;
@@ -383,12 +383,12 @@ export async function getStudentCourseLearningCenter(
         ? "完成作业或练习、拿到评分后，这里会显示你的掌握情况。"
         : "目前有评分记录的知识点都已掌握，可以继续学习其他内容。";
 
-  // 「按目标」只是换一个聚合维度，不改变掌握度口径；
-  // 趋势页不需要目标维度，跳过这两次查询。
+  // 「按目标」仅在 full 视图（如集成校验）按需聚合；
+  // 学生端总览、章节与图谱、趋势页均不展示 OBJ 目标，跳过这三次查询以加速切换。
   const objectives =
-    view === "activity"
-      ? []
-      : await getObjectiveMastery(courseId, orderedPointViews);
+    view === "full"
+      ? await getObjectiveMastery(courseId, orderedPointViews)
+      : [];
 
   /*
    * 学习记录条目要能点回现场。
@@ -433,6 +433,28 @@ export async function getStudentCourseLearningCenter(
     course: graphResult.course,
     classroom,
     graphVersion: published?.versionNumber ?? null,
+    publishedGraph:
+      view === "knowledge" && published
+        ? {
+            versionNumber: published.versionNumber,
+            publishedAt: published.publishedAt.toISOString(),
+            structure: published.structure,
+            mastery: published.concepts.map((concept) => {
+              const item = conceptById.get(concept.conceptId);
+              return {
+                stableKey: concept.stableKey,
+                conceptId: concept.conceptId,
+                evidenceState:
+                  item?.evidenceState ?? LearnerProfileEvidenceState.NO_EVIDENCE,
+                evidenceCount: item?.evidenceCount ?? 0,
+                confidence: item?.confidence ?? 0,
+                masteryScore: item?.masteryScore ?? null,
+                evidenceUpdatedAt:
+                  item?.evidenceUpdatedAt?.toISOString() ?? null,
+              };
+            }),
+          }
+        : null,
     profileRevision: profile.revisionNumber,
     generatedAt: profile.generatedAt,
     summary: profile.summary,

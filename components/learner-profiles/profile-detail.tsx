@@ -9,6 +9,7 @@ import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { AnimatedNumber } from "@/components/ui/animated-number";
 import { Panel, SectionHeading } from "@/components/ui/panel";
 import type { getStudentLearnerProfile } from "@/services/learner-profiles/service";
 import {
@@ -141,72 +142,159 @@ export function LearnerProfileDetail({
     );
   }
 
+  const objDim = dimensions.objectiveMastery as
+    | { conclusiveAverageMastery?: number | null }
+    | undefined;
+  const progDim = dimensions.programming as
+    | { passRate?: number | null }
+    | undefined;
+  const attDim = dimensions.attendance as
+    | { rate?: number | null }
+    | undefined;
+
+  const studentRadarCards =
+    studentView && radar
+      ? [
+          {
+            label: "知识掌握度",
+            value:
+              typeof objDim?.conclusiveAverageMastery === "number"
+                ? objDim.conclusiveAverageMastery
+                : null,
+            sub: `已测出 ${courseStable}/${courseTotal} 个知识点`,
+            tone: "text-sky-700",
+          },
+          {
+            label: "编程通过率",
+            value:
+              typeof progDim?.passRate === "number" ? progDim.passRate : null,
+            sub: "正式编程题满分占比",
+            tone: "text-slate-900",
+          },
+          {
+            label: "作业得分率",
+            value: radar.score,
+            sub: radar.count
+              ? `${radar.count} 份已公布作业 · ${radar.earned}/${radar.max} 分`
+              : "暂无已公布作业",
+            tone: "text-slate-900",
+          },
+          {
+            label: "按时提交率",
+            value: radar.timely,
+            sub: radar.due
+              ? `${radar.onTime}/${radar.due} 份按时提交`
+              : "暂无到期作业",
+            tone: "text-emerald-700",
+          },
+          {
+            label: "课堂出勤率",
+            value: typeof attDim?.rate === "number" ? attDim.rate : null,
+            sub: "按已关闭考勤统计",
+            tone: "text-emerald-700",
+          },
+        ]
+      : null;
+
   return (
-    <div className="space-y-6">
-      <Panel>
-        <SectionHeading
-          actions={
-            <div className="text-ink-soft text-right text-xs">
-              <p>{radar ? "画像快照更新于" : "数据更新于"}</p>
-              <p className="mt-1">
-                {profile.generatedAt.toLocaleString("zh-CN")}
+    <div className="space-y-4">
+      {studentRadarCards ? (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          {studentRadarCards.map((item) => (
+            <div
+              key={item.label}
+              className="border-line bg-card rounded-2xl border p-4 shadow-xs"
+            >
+              <p className="text-ink-soft text-xs font-medium">{item.label}</p>
+              <p
+                className={`mt-1.5 text-2xl font-bold tracking-tight tabular-nums ${item.tone}`}
+              >
+                {item.value !== null ? (
+                  <AnimatedNumber
+                    decimals={Number.isInteger(item.value) ? 0 : 1}
+                    suffix="%"
+                    value={item.value}
+                  />
+                ) : (
+                  <span className="text-base font-semibold text-slate-400">
+                    暂无数据
+                  </span>
+                )}
+              </p>
+              <p className="text-ink-soft mt-1 text-[11px] leading-4">
+                {item.sub}
               </p>
             </div>
-          }
-          description={
-            radar
-              ? undefined
-              : "五个维度各自取自不同的学习记录：出勤看考勤、掌握度看评分记录、活跃度看近期事件、反思是学生自述、编程看判题结果。它们不会相互覆盖。"
-          }
-          level="page"
-          title={studentView ? "我的画像" : "学习者画像"}
-        />
-        {radar ? (
-          <ProfileRadar
-            studentView={studentView}
-            metrics={radar}
-            dimensions={{
-              objectiveMastery: dimensions.objectiveMastery,
-              attendance: dimensions.attendance,
-              programming: dimensions.programming,
-            }}
-          />
-        ) : (
-          <p className="text-ink-body mt-3 max-w-[70ch] text-sm leading-6">
-            {profile.summary}
-          </p>
-        )}
-        {studentView && radar && (
-          <div className="flex flex-wrap gap-x-5">
-            {cardAction("objectiveMastery")}
-            {cardAction("attendance")}
-          </div>
-        )}
-        <div className="mt-4 space-y-4">
-          {DIMENSION_GROUPS.slice(radar ? 1 : 0).map((group) => (
-            <div key={group.title}>
-              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                <h3 className="text-ink text-[13px] font-semibold">
-                  {group.title}
-                </h3>
-                <p className="text-ink-soft text-[11px] leading-5">
-                  {group.hint}
-                </p>
-              </div>
-              <div className={`mt-2 grid gap-3 ${group.columns}`}>
-                {group.keys.map((key) => {
+          ))}
+        </div>
+      ) : null}
+
+      {studentView && radar ? (
+        <div className="grid items-stretch gap-4 lg:grid-cols-[1.08fr_0.92fr]">
+          <Panel className="flex flex-col justify-between">
+            <SectionHeading
+              actions={
+                <div className="flex flex-wrap items-center gap-2">
+                  {links?.attendance ? (
+                    <Link
+                      className="border-line bg-card text-ink-body hover:bg-muted inline-flex min-h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
+                      href={links.attendance}
+                    >
+                      查看签到记录
+                    </Link>
+                  ) : null}
+                  {links?.knowledge ? (
+                    <Link
+                      className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-sky-200 bg-sky-50/75 px-2.5 text-xs font-semibold text-sky-700 hover:bg-sky-100/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
+                      href={links.knowledge}
+                    >
+                      查看薄弱知识点 →
+                    </Link>
+                  ) : null}
+                </div>
+              }
+              description="综合展示知识掌握、编程实践、作业表现与课堂出勤五维情况"
+              level="page"
+              title="综合能力画像"
+            />
+            <ProfileRadar
+              compact
+              studentView
+              metrics={radar}
+              dimensions={{
+                objectiveMastery: dimensions.objectiveMastery,
+                attendance: dimensions.attendance,
+                programming: dimensions.programming,
+              }}
+            />
+          </Panel>
+
+          <Panel className="flex flex-col">
+            <SectionHeading
+              actions={
+                <span className="text-ink-soft text-[11px]">
+                  更新于 {profile.generatedAt.toLocaleString("zh-CN")}
+                </span>
+              }
+              description="不计入总评成绩，仅用于辅助调整学习节奏"
+              level="page"
+              title="学习行为与复盘"
+            />
+            <div className="mt-4 flex flex-1 flex-col gap-3">
+              {DIMENSION_GROUPS.slice(1).map((group) =>
+                group.keys.map((key) => {
                   const definition = DIMENSION_REGISTRY.find(
                     (item) => item.key === key,
                   );
                   if (!definition) return null;
                   const card = definition.build(
                     dimensions[definition.key],
-                    Boolean(studentView),
+                    true,
                   );
                   const reflectionAction =
                     card.action === "reflection" && reflectionHref ? (
                       <Link
-                        className="mt-2 inline-flex min-h-10 items-center gap-1 text-xs font-medium text-amber-800 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700"
+                        className="mt-2 inline-flex min-h-9 items-center gap-1 text-xs font-medium text-amber-800 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700"
                         href={reflectionHref}
                       >
                         {card.actionLabel}
@@ -225,63 +313,116 @@ export function LearnerProfileDetail({
                       unit={card.unit}
                     />
                   );
-                })}
-              </div>
+                }),
+              )}
             </div>
-          ))}
+          </Panel>
         </div>
-        <p className="text-ink-soft mt-3 text-xs leading-5">
-          知识点掌握度按已公布评分记录的累计得分与满分计算，再汇总评分记录达到评估要求的概念。
-          活跃度只统计作业/练习的评分事件，不代表努力程度；自我反思是学生自述，两者都不参与客观掌握度与课程总评。
-        </p>
-      </Panel>
-
-      {studentView ? (
+      ) : (
         <Panel>
           <SectionHeading
             actions={
-              links?.knowledge ? (
-                <Link
-                  className="border-line bg-card text-ink-body hover:bg-muted inline-flex min-h-10 items-center gap-2 rounded-lg border px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
-                  href={links.knowledge}
-                >
-                  查看章节明细
-                  <ArrowUpRight aria-hidden="true" className="size-4" />
-                </Link>
-              ) : undefined
+              <div className="text-ink-soft text-right text-xs">
+                <p>{radar ? "更新于" : "数据更新于"}</p>
+                <p className="mt-0.5">
+                  {profile.generatedAt.toLocaleString("zh-CN")}
+                </p>
+              </div>
             }
-            description="这里只汇总评分覆盖情况。逐章、逐知识点的状态与评分依据统一放在「章节掌握」，避免同一批章节在两个板块各给一套数字。"
+            description={
+              radar
+                ? undefined
+                : "五个维度各自取自不同的学习记录：出勤看考勤、掌握度看评分记录、活跃度看近期事件、反思是学生自述、编程看判题结果。它们不会相互覆盖。"
+            }
             level="page"
-            title="评分覆盖"
+            title={studentView ? "综合能力画像" : "学习者画像"}
           />
-          {courseTotal > 0 ? (
-            <CoverageBar
-              stable={courseStable}
-              insufficient={courseInsufficient}
-              unassessed={courseUnassessed}
-              total={courseTotal}
+          {radar ? (
+            <ProfileRadar
+              studentView={studentView}
+              metrics={radar}
+              dimensions={{
+                objectiveMastery: dimensions.objectiveMastery,
+                attendance: dimensions.attendance,
+                programming: dimensions.programming,
+              }}
             />
           ) : (
-            <p className="text-ink-soft mt-5 py-6 text-center text-sm">
-              暂无正式章节结构，请等待教师发布课程图谱。
+            <p className="text-ink-body mt-3 max-w-[70ch] text-sm leading-6">
+              {profile.summary}
             </p>
           )}
-          <p className="text-ink-soft mt-3 text-xs leading-5">
-            章节熟练度按已有评分知识点取平均，仅供学习参考；评分记录较少时不形成稳定结论。
-          </p>
-          {/*
-            深链保留：从章节列表点「查看评分依据」会带 conceptId 过来，
-            这里直接展开该知识点的评分依据，锚点 id 与跳转约定保持一致。
-          */}
-          {focusedConcept ? (
+          <div className="mt-4 space-y-4">
+            {DIMENSION_GROUPS.slice(radar ? 1 : 0).map((group) => (
+              <div key={group.title}>
+                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                  <h3 className="text-ink text-[13px] font-semibold">
+                    {group.title}
+                  </h3>
+                  <p className="text-ink-soft text-[11px] leading-5">
+                    {group.hint}
+                  </p>
+                </div>
+                <div className={`mt-2 grid gap-3 ${group.columns}`}>
+                  {group.keys.map((key) => {
+                    const definition = DIMENSION_REGISTRY.find(
+                      (item) => item.key === key,
+                    );
+                    if (!definition) return null;
+                    const card = definition.build(
+                      dimensions[definition.key],
+                      Boolean(studentView),
+                    );
+                    const reflectionAction =
+                      card.action === "reflection" && reflectionHref ? (
+                        <Link
+                          className="mt-2 inline-flex min-h-10 items-center gap-1 text-xs font-medium text-amber-800 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700"
+                          href={reflectionHref}
+                        >
+                          {card.actionLabel}
+                          <ArrowUpRight
+                            aria-hidden="true"
+                            className="size-3.5"
+                          />
+                        </Link>
+                      ) : undefined;
+                    return (
+                      <DimensionCard
+                        action={cardAction(definition.key, reflectionAction)}
+                        detail={card.detail}
+                        headline={card.headline}
+                        key={definition.key}
+                        label={card.label}
+                        state={card.state}
+                        tone={card.tone}
+                        unit={card.unit}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+          {!studentView ? (
+            <p className="text-ink-soft mt-3 text-xs leading-5">
+              知识点掌握度按已公布评分记录的累计得分与满分计算，再汇总评分记录达到评估要求的概念。
+              活跃度只统计作业/练习的评分事件，不代表努力程度；自我反思是学生自述，两者都不参与客观掌握度与课程总评。
+            </p>
+          ) : null}
+        </Panel>
+      )}
+
+      {studentView ? (
+        focusedConcept ? (
+          <Panel>
             <div
-              className="border-line mt-4 scroll-mt-24 rounded-xl border p-4"
+              className="border-line scroll-mt-24 rounded-xl border bg-sky-50/35 p-4"
               id={`profile-concept-${focusedConcept.conceptId}`}
               tabIndex={-1}
             >
-              <div className="flex items-center justify-between gap-3">
-                <h3 className="text-ink text-sm font-medium">
-                  {focusedConcept.name}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h3 className="text-ink text-sm font-semibold">
+                  {focusedConcept.name} · 掌握情况
                 </h3>
                 <span className="text-sm font-semibold text-sky-800">
                   {focusedConcept.masteryScore === null
@@ -289,52 +430,65 @@ export function LearnerProfileDetail({
                     : `${focusedConcept.masteryScore}%`}
                 </span>
               </div>
-              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-sky-50">
+              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-sky-100">
                 <div
                   className="h-full rounded-full bg-sky-600"
                   style={{ width: `${focusedConcept.masteryScore ?? 0}%` }}
                 />
               </div>
               <p className="text-ink-soft mt-2 text-xs">
-                {evidenceLabels[focusedConcept.evidenceState]} ·{" "}
-                {focusedConcept.evidenceCount} 条评分记录 · 结论可靠度{" "}
-                {Math.round(focusedConcept.confidence * 100)}%
+                {evidenceLabels[focusedConcept.evidenceState]} · 共{" "}
+                {focusedConcept.evidenceCount} 条记录
               </p>
               {focusedConcept.historicalEvidence.latestReferences.length ? (
                 <div className="mt-3 space-y-2">
                   {focusedConcept.historicalEvidence.latestReferences.map(
                     (item) => (
                       <div
-                        className="bg-muted/60 rounded-lg p-3 text-sm"
+                        className="rounded-lg border border-slate-200/80 bg-white p-3 text-sm"
                         key={item.evidenceId}
                       >
                         <div className="flex flex-wrap justify-between gap-2">
-                          <span className="font-medium">
+                          <span className="font-medium text-slate-900">
                             {item.assignmentName} · {item.questionName}
                           </span>
-                          <span className="tabular-nums">
+                          <span className="font-semibold text-sky-800 tabular-nums">
                             {item.score}/{item.maxScore} 分
                           </span>
                         </div>
                         <p className="text-ink-soft mt-1 text-xs">
-                          {item.gradedAt.toLocaleString("zh-CN")} · 评分修订{" "}
-                          {item.revision}
+                          评分时间：{item.gradedAt.toLocaleString("zh-CN")}
                         </p>
                       </div>
                     ),
                   )}
                 </div>
-              ) : evidenceHref && focusedConcept.evidenceCount > 0 ? (
-                <a
-                  className="text-brand-strong mt-2 inline-flex min-h-10 items-center text-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
-                  href={`${evidenceHref}&conceptId=${encodeURIComponent(focusedConcept.conceptId)}#profile-concept-${encodeURIComponent(focusedConcept.conceptId)}`}
-                >
-                  查看评分依据
-                </a>
               ) : null}
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 pt-3 text-xs">
+                {links?.knowledge ? (
+                  <Link
+                    className="text-slate-600 underline underline-offset-4 hover:text-slate-900"
+                    href={links.knowledge}
+                  >
+                    ← 返回知识掌握
+                  </Link>
+                ) : (
+                  <span />
+                )}
+                {links?.practice &&
+                (focusedConcept.masteryScore === null ||
+                  focusedConcept.masteryScore < 80) ? (
+                  <Link
+                    className="inline-flex items-center rounded-lg bg-sky-700 px-3 py-1.5 font-semibold text-white transition hover:bg-sky-800"
+                    href={`${links.practice}${links.practice.includes("?") ? "&" : "?"}conceptId=${encodeURIComponent(focusedConcept.conceptId)}`}
+                  >
+                    针对此知识点去练习 →
+                  </Link>
+                ) : null}
+              </div>
             </div>
-          ) : null}
-        </Panel>
+          </Panel>
+        ) : null
       ) : (
         /* 教师端保留逐章明细：教师需要按章下钻，向学生解释某一章为什么是这个结论。 */
         <Panel>

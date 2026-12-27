@@ -2454,14 +2454,22 @@ export async function listStudentPublishedCourseGradeResults(
 export async function listStudentCourseEvaluationContexts(
   studentId: string,
   activeOnly = false,
+  courseId?: string,
 ) {
   const memberships = await prisma.classMembership.findMany({
     where: activeOnly
-      ? activeMembership(studentId)
+      ? courseId
+        ? {
+            AND: [activeMembership(studentId), { classroom: { courseId } }],
+          }
+        : activeMembership(studentId)
       : {
           studentId,
           status: MembershipStatus.ACTIVE,
-          classroom: { course: { is: { status: { not: "DRAFT" } } } },
+          classroom: {
+            ...(courseId ? { courseId } : {}),
+            course: { is: { status: { not: "DRAFT" } } },
+          },
         },
     select: {
       classroom: {

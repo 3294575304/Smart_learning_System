@@ -122,21 +122,13 @@ export default async function StudentSurveyPage({
             ) : null}
           </div>
         ) : (
-          <>
-            <div className="rounded-xl border bg-white p-5">
-              <p className="text-sm text-gray-700">{survey.instructions}</p>
-              {survey.description ? (
-                <p className="mt-2 text-sm text-gray-600">
-                  {survey.description}
-                </p>
-              ) : null}
-            </div>
-            <StudentSurveyForm
-              mode={survey.mode}
-              questions={survey.questions}
-              surveyId={survey.id}
-            />
-          </>
+          <StudentSurveyForm
+            description={survey.description}
+            instructions={survey.instructions}
+            mode={survey.mode}
+            questions={survey.questions}
+            surveyId={survey.id}
+          />
         )}
       </section>
     );

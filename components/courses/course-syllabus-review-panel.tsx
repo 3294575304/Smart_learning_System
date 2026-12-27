@@ -1698,8 +1698,15 @@ export function CourseSyllabusReviewPanel({
                       <input
                         aria-label="实践项目编码"
                         className={inputClass}
-                        placeholder="如 PRAC-1"
+                        placeholder="如 PRAC-1（Tab 补全）"
                         value={item.code}
+                        onKeyDown={(event) =>
+                          completePlaceholderExampleOnTab(event, (example) =>
+                            change((draft) => {
+                              draft.practiceItems[index]!.code = example;
+                            }),
+                          )
+                        }
                         onChange={(event) =>
                           change((draft) => {
                             draft.practiceItems[index]!.code =
@@ -1826,8 +1833,23 @@ export function CourseSyllabusReviewPanel({
                       <input
                         aria-label="考核编码"
                         className={inputClass}
-                        placeholder="如 ASSESS-1"
+                        placeholder="如 ASSESS-1（Tab 补全）"
                         value={assessment.code}
+                        onKeyDown={(event) =>
+                          completePlaceholderExampleOnTab(event, (example) =>
+                            change((d) => {
+                              const previous = d.assessments[index]!.code;
+                              d.assessments[index]!.code = example;
+                              d.objectiveAssessmentMappings.forEach(
+                                (mapping) => {
+                                  if (mapping.assessmentCode === previous) {
+                                    mapping.assessmentCode = example;
+                                  }
+                                },
+                              );
+                            }),
+                          )
+                        }
                         onChange={(e) =>
                           change((d) => {
                             const previous = d.assessments[index]!.code;

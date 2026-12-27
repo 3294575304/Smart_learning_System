@@ -55,6 +55,10 @@ export function GrowthSummaryStrip({
         }`
       : "本课程还没有知识点";
 
+  if (section === "trends") {
+    return null;
+  }
+
   if (section !== "knowledge") {
     const facts: Array<{ icon: typeof Activity; text: string }> = [];
     if (section === "path") {

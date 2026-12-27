@@ -92,7 +92,7 @@ export default async function StudentCoursesPage({
         searchText: [course.name, classroom.name, course.courseNo ?? ""],
         card: (
           <article
-            className="st-course-card group relative isolate flex min-w-0 flex-col overflow-hidden rounded-[18px] border border-slate-900/[0.075] bg-white p-4.5 shadow-[0_1px_2px_rgba(15,23,42,0.035),0_10px_26px_-16px_rgba(15,23,42,0.12)] transition-all duration-150 hover:-translate-y-0.5 hover:border-sky-300/80 hover:shadow-[0_4px_12px_rgba(15,23,42,0.05),0_16px_32px_-16px_rgba(2,132,199,0.22)]"
+            className="st-course-card group relative isolate flex min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-900/[0.075] bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.035),0_10px_26px_-16px_rgba(15,23,42,0.12)] transition-all duration-150 hover:-translate-y-0.5 hover:border-sky-300/80 hover:shadow-[0_4px_12px_rgba(15,23,42,0.05),0_16px_32px_-16px_rgba(2,132,199,0.22)]"
             data-chart-motion="true"
             style={{
               animation: `slFadeSlide 380ms cubic-bezier(0.22, 1, 0.36, 1) ${Math.min(index * 55, 330)}ms both`,
@@ -117,7 +117,7 @@ export default async function StudentCoursesPage({
                 <StudentPageLink
                   href={`/student/courses/${course.id}/learning-center?classroomId=${encodeURIComponent(classroom.id)}`}
                   aria-label={`${readOnly ? "查看" : "进入"}教学班：${course.name} · ${classroom.name}`}
-                  className="rounded underline-offset-4 group-hover:text-sky-700 after:absolute after:inset-0 after:z-10 after:rounded-[18px] after:content-[''] focus-visible:underline focus-visible:after:ring-2 focus-visible:after:ring-sky-500 focus-visible:after:ring-inset"
+                  className="rounded underline-offset-4 group-hover:text-sky-700 after:absolute after:inset-0 after:z-10 after:rounded-2xl after:content-[''] focus-visible:underline focus-visible:after:ring-2 focus-visible:after:ring-sky-500 focus-visible:after:ring-inset"
                 >
                   {course.name}
                 </StudentPageLink>
@@ -197,7 +197,7 @@ export default async function StudentCoursesPage({
   ).length;
 
   return (
-    <section className="st-courses-page text-foreground @container mx-auto max-w-7xl min-w-0 space-y-5">
+    <section className="st-courses-page text-foreground @container mx-auto max-w-[1440px] min-w-0 space-y-4">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-foreground text-2xl font-bold tracking-tight">

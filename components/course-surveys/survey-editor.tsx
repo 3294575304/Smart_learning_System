@@ -18,12 +18,11 @@ import {
   ArrowRight,
   CalendarClock,
   Lock,
-  RefreshCw,
   RotateCcw,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 interface EditorQuestion {
   id?: string;
@@ -125,11 +124,56 @@ export function SurveyEditor({
     survey.status === CourseSurveyStatus.ARCHIVED;
   const isScheduled =
     isPublished && new Date(survey.opensAt).getTime() > Date.now();
+  const isLiveCollecting = isPublished && !isScheduled;
   const responseCount = Math.max(
     survey._count.responses,
     survey._count.participations,
   );
   const canRetract = isPublished && responseCount === 0;
+  const [autoSyncing, setAutoSyncing] = useState(false);
+
+  // 收集进行中时自动静默同步最新回答与聚合统计（切回窗口 + 每 12 秒），无需手动点「刷新统计」
+  useEffect(() => {
+    if (!isLiveCollecting) return;
+    let disposed = false;
+    const apiUrl = `/api/teacher/courses/${courseId}/surveys/${survey.id}`;
+
+    async function syncSilently() {
+      if (
+        disposed ||
+        document.visibilityState !== "visible" ||
+        busy !== null ||
+        extendOpen ||
+        confirmKind !== null
+      ) {
+        return;
+      }
+      setAutoSyncing(true);
+      try {
+        const next = await requestCourseSurveyApi<SurveyEditorValue>(apiUrl);
+        if (!disposed) {
+          setSurvey(next);
+        }
+      } catch {
+        // 静默轮询失败不打断当前操作
+      } finally {
+        if (!disposed) setAutoSyncing(false);
+      }
+    }
+
+    const timer = window.setInterval(() => void syncSilently(), 12_000);
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === "visible") void syncSilently();
+    };
+    window.addEventListener("focus", onFocusOrVisible);
+    document.addEventListener("visibilitychange", onFocusOrVisible);
+    return () => {
+      disposed = true;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onFocusOrVisible);
+      document.removeEventListener("visibilitychange", onFocusOrVisible);
+    };
+  }, [busy, confirmKind, courseId, extendOpen, isLiveCollecting, survey.id]);
 
   const statusMeta: { label: string; tone: StatusTone } = isDraft
     ? { label: "草稿", tone: "warning" }
@@ -603,28 +647,6 @@ export function SurveyEditor({
                 延期截止 / 补说明
               </button>
               <button
-                className="tt-btn-line disabled:opacity-50"
-                disabled={busy !== null}
-                onClick={() =>
-                  void action("summary", async () => {
-                    await requestCourseSurveyApi(`${endpoint}/summary`, {
-                      method: "POST",
-                    });
-                    const next =
-                      await requestCourseSurveyApi<SurveyEditorValue>(endpoint);
-                    setSurvey(next);
-                    return next;
-                  })
-                }
-                type="button"
-              >
-                <RefreshCw
-                  aria-hidden="true"
-                  className={`size-3.5 ${busy === "summary" ? "animate-spin" : ""}`}
-                />
-                {busy === "summary" ? "汇总中…" : "刷新统计"}
-              </button>
-              <button
                 className="inline-flex h-9 items-center rounded-lg border border-rose-200 bg-white px-3.5 text-sm font-medium text-rose-700 transition-colors hover:bg-rose-50 disabled:opacity-50"
                 disabled={busy !== null}
                 onClick={() => setConfirmKind("close")}
@@ -636,98 +658,40 @@ export function SurveyEditor({
           ) : null}
 
           {isEnded ? (
-            <>
-              <button
-                className="tt-btn-line disabled:opacity-50"
-                disabled={busy !== null}
-                onClick={() =>
-                  void action("summary", async () => {
-                    await requestCourseSurveyApi(`${endpoint}/summary`, {
-                      method: "POST",
-                    });
-                    const next =
-                      await requestCourseSurveyApi<SurveyEditorValue>(endpoint);
-                    setSurvey(next);
-                    return next;
-                  })
-                }
-                type="button"
-              >
-                <RefreshCw
-                  aria-hidden="true"
-                  className={`size-3.5 ${busy === "summary" ? "animate-spin" : ""}`}
-                />
-                {busy === "summary" ? "汇总中…" : "刷新汇总"}
-              </button>
-              <Link
-                className="tt-btn"
-                href={`/teacher/courses/${courseId}/quality-report`}
-              >
-                前往教学质量报告
-                <ArrowRight aria-hidden="true" className="size-3.5" />
-              </Link>
-            </>
+            <Link
+              className="tt-btn"
+              href={`/teacher/courses/${courseId}/quality-report`}
+            >
+              前往教学质量报告
+              <ArrowRight aria-hidden="true" className="size-3.5" />
+            </Link>
           ) : null}
         </div>
+        <div className="w-full border-t border-slate-100 pt-2.5 text-xs text-slate-500">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              大纲{syllabusVersion ? ` v${syllabusVersion}` : ""} ·{" "}
+              {questionBreakdown.obj} 道 OBJ 自评 / {questionBreakdown.standard}{" "}
+              道教学维度 / {questionBreakdown.open} 道开放题 · 不计入课程成绩 ·
+              匿名满 5 份展示细分
+            </span>
+            <details className="relative">
+              <summary className="cursor-pointer font-medium text-sky-700 select-none hover:underline">
+                编辑规则说明
+              </summary>
+              <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs leading-5 text-slate-600">
+                {isDraft
+                  ? "草稿态可自由修改名称、说明、匿名/实名模式、时间窗口与题目；大纲目标自评题支持润色措辞但不可删除。"
+                  : canRetract
+                    ? "当前 0 份回答，可直接点击上方「撤回为草稿修改」重新编辑题目或模式，也可随时延期截止时间。"
+                    : isPublished
+                      ? `已收 ${responseCount} 份回答：支持随时向后延期截止时间与补充问卷说明（保存即生效）；匿名模式与题目已锁定，保障统计口径一致。`
+                      : "已结束状态（只读存档）：问卷已停止收集并固化汇总数据；如需再次发放请返回列表新建草稿。"}
+              </div>
+            </details>
+          </div>
+        </div>
       </section>
-
-      {/* 2. 大纲关联依据条 */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-4 py-3 text-xs text-slate-600">
-        <p className="leading-5">
-          <strong className="text-slate-900">大纲关联依据：</strong>
-          本问卷由正式
-          <strong className="mx-0.5 text-slate-900">
-            教学大纲{syllabusVersion ? ` v${syllabusVersion}` : ""}
-          </strong>
-          生成，包含{" "}
-          <strong className="text-sky-800">
-            {questionBreakdown.obj} 道课程目标自评题（OBJ）
-          </strong>
-          （直接对接质量报告达成度对照）、
-          <strong className="text-slate-800">
-            {questionBreakdown.standard} 道标准教学维度题
-          </strong>
-          、
-          <strong className="text-slate-800">
-            {questionBreakdown.open} 道开放反馈题
-          </strong>
-          。
-        </p>
-        <span className="shrink-0 text-slate-500">
-          不计入课程成绩 · 匿名满 5 份展示细分
-        </span>
-      </div>
-
-      {/* 3. 动态编辑规则提示条 */}
-      <div className="rounded-xl border border-slate-200/80 bg-white px-4 py-2.5 text-xs leading-5 text-slate-600">
-        {isDraft ? (
-          <span>
-            <strong className="text-slate-900">编辑规则（草稿态）：</strong>
-            当前可自由修改名称、说明、匿名/实名模式、时间窗口与题目；大纲目标自评题支持润色措辞但不可删除。
-          </span>
-        ) : canRetract ? (
-          <span>
-            <strong className="text-slate-900">
-              发布后编辑规则（当前 0 份回答）：
-            </strong>
-            尚未收到学生提交，可直接点击上方「撤回为草稿修改」重新编辑题目或模式，也可随时延期截止时间。
-          </span>
-        ) : isPublished ? (
-          <span>
-            <strong className="text-slate-900">
-              发布后编辑规则（已收 {responseCount} 份回答）：
-            </strong>
-            支持随时<strong>向后延期截止时间</strong>与
-            <strong>补充问卷说明</strong>
-            （保存即生效、不影响已提交答卷）；匿名模式与题目已锁定，保障统计口径一致。
-          </span>
-        ) : (
-          <span>
-            <strong className="text-slate-900">已结束状态（只读存档）：</strong>
-            问卷已停止收集并固化汇总数据，不可再修改；如需再次发放请返回列表新建草稿。
-          </span>
-        )}
-      </div>
 
       {busy === "summary" ? (
         <TaskProgressStrip
@@ -773,11 +737,15 @@ export function SurveyEditor({
               onChange={(next) => setDetailTab(next as "summary" | "content")}
               value={detailTab}
             />
-            <span className="text-xs text-slate-500">
-              {detailTab === "summary"
-                ? "学生自评与客观成绩分开呈现，关闭后可引入教学质量报告"
-                : "查看已发布的只读问卷设置与大纲目标映射"}
-            </span>
+            {isLiveCollecting ? (
+              <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">
+                <span
+                  aria-hidden="true"
+                  className={`size-2 rounded-full ${autoSyncing ? "animate-ping bg-sky-500" : "bg-emerald-500"}`}
+                />
+                {autoSyncing ? "正在同步最新统计…" : "统计实时自动更新"}
+              </span>
+            ) : null}
           </div>
 
           {detailTab === "summary" ? (

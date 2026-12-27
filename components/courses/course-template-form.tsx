@@ -1,5 +1,6 @@
 "use client";
 
+import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
 import { FieldRequirement } from "@/components/ui/field-requirement";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
@@ -43,6 +44,7 @@ function CreateCourseTemplateForm({ defaultValues }: CreateProps) {
     register,
     handleSubmit,
     setError,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<CreateCourseTemplateInput, unknown, CreateCourseTemplateData>({
     resolver: zodResolver(createCourseTemplateSchema),
@@ -100,7 +102,15 @@ function CreateCourseTemplateForm({ defaultValues }: CreateProps) {
           {...register("code")}
           className="border-input focus:ring-ring mt-2 w-full rounded-md border px-3 py-2 outline-none focus:ring-2"
           id="template-code"
-          placeholder="python-programming-v1"
+          onKeyDown={(event) =>
+            completePlaceholderExampleOnTab(event, (example) =>
+              setValue("code", example, {
+                shouldDirty: true,
+                shouldValidate: true,
+              }),
+            )
+          }
+          placeholder="例如：python-programming-v1（Tab 补全）"
         />
         {errors.code ? (
           <p className="text-destructive mt-1 text-sm">{errors.code.message}</p>
@@ -117,7 +127,15 @@ function CreateCourseTemplateForm({ defaultValues }: CreateProps) {
           {...register("name")}
           className="border-input focus:ring-ring mt-2 w-full rounded-md border px-3 py-2 outline-none focus:ring-2"
           id="template-name"
-          placeholder="Python 程序设计"
+          onKeyDown={(event) =>
+            completePlaceholderExampleOnTab(event, (example) =>
+              setValue("name", example, {
+                shouldDirty: true,
+                shouldValidate: true,
+              }),
+            )
+          }
+          placeholder="例如：Python 程序设计（Tab 补全）"
         />
         {errors.name ? (
           <p className="text-destructive mt-1 text-sm">{errors.name.message}</p>
@@ -134,7 +152,15 @@ function CreateCourseTemplateForm({ defaultValues }: CreateProps) {
           {...register("version")}
           className="border-input focus:ring-ring mt-2 w-full rounded-md border px-3 py-2 outline-none focus:ring-2"
           id="template-version"
-          placeholder="1.0"
+          onKeyDown={(event) =>
+            completePlaceholderExampleOnTab(event, (example) =>
+              setValue("version", example, {
+                shouldDirty: true,
+                shouldValidate: true,
+              }),
+            )
+          }
+          placeholder="例如：1.0（Tab 补全）"
         />
         {errors.version ? (
           <p className="text-destructive mt-1 text-sm">

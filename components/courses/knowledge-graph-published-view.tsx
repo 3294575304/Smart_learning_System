@@ -1,8 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { BookOpen, Focus, RotateCcw } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { BookOpen, Focus, Maximize2, RotateCcw } from "lucide-react";
 import { KnowledgeGraphCanvas } from "@/components/courses/knowledge-graph-canvas";
 import { KnowledgeGraphDirectory } from "@/components/courses/knowledge-graph-directory";
 import { filterKnowledgeGraph } from "@/components/courses/knowledge-graph-filter";
@@ -16,6 +17,9 @@ export function KnowledgeGraphPublishedView({
   courseId,
   classroomId,
   mastery,
+  embedded = false,
+  versionNumber,
+  fullscreenHref,
 }: {
   graph: KnowledgeGraphStructure;
   courseId: string;
@@ -29,10 +33,26 @@ export function KnowledgeGraphPublishedView({
     masteryScore: number | null;
     evidenceUpdatedAt: string | null;
   }>;
+  embedded?: boolean;
+  versionNumber?: number;
+  fullscreenHref?: string;
 }) {
+  const searchParams = useSearchParams();
+  const focusNodeParam = searchParams.get("node");
   const [query, setQuery] = useState("");
   const [chapterKey, setChapterKey] = useState("ALL");
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [selectedKey, setSelectedKey] = useState<string | null>(
+    focusNodeParam,
+  );
+
+  useEffect(() => {
+    if (!focusNodeParam) return;
+    if (graph.nodes.some((node) => node.key === focusNodeParam)) {
+      setQuery("");
+      setChapterKey("ALL");
+      setSelectedKey(focusNodeParam);
+    }
+  }, [focusNodeParam, graph.nodes]);
   const { nodes, edges } = useMemo(
     () =>
       filterKnowledgeGraph(graph, {
@@ -90,12 +110,16 @@ export function KnowledgeGraphPublishedView({
     <div className="space-y-4">
       <section
         aria-label="知识图谱筛选"
-        className="grid gap-3 rounded-2xl border border-sky-100 bg-white p-4 shadow-sm sm:grid-cols-[minmax(0,1fr)_minmax(10rem,0.6fr)_auto]"
+        className={`grid gap-3 rounded-2xl border p-4 sm:grid-cols-[minmax(0,1fr)_minmax(10rem,0.6fr)_auto] ${
+          embedded
+            ? "border-slate-200/90 bg-slate-50/75"
+            : "border-sky-100 bg-white shadow-sm"
+        }`}
       >
         <label className="min-w-0 text-xs font-medium text-slate-600">
           搜索知识点
           <input
-            className="mt-1 block w-full rounded-md border bg-white px-3 py-2 text-sm"
+            className="mt-1 block w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-sky-500 focus:outline-none"
             onChange={(event) => setQuery(event.target.value)}
             placeholder="输入知识点名称或编码"
             value={query}
@@ -104,7 +128,7 @@ export function KnowledgeGraphPublishedView({
         <label className="min-w-0 text-xs font-medium text-slate-600">
           章节
           <select
-            className="mt-1 block w-full rounded-md border bg-white px-3 py-2 text-sm"
+            className="mt-1 block w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-sky-500 focus:outline-none"
             onChange={(event) => setChapterKey(event.target.value)}
             value={chapterKey}
           >
@@ -116,25 +140,40 @@ export function KnowledgeGraphPublishedView({
             ))}
           </select>
         </label>
-        <button
-          type="button"
-          className="inline-flex items-center justify-center gap-1.5 self-end rounded-md border px-3 py-2 text-sm text-slate-600 transition hover:bg-slate-50 disabled:cursor-default disabled:opacity-40"
-          disabled={!query && chapterKey === "ALL"}
-          onClick={() => {
-            setQuery("");
-            setChapterKey("ALL");
-          }}
-        >
-          <RotateCcw className="size-3.5" aria-hidden="true" />
-          重置
-        </button>
+        <div className="flex items-end gap-2">
+          <button
+            type="button"
+            className="inline-flex h-[38px] items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-600 transition hover:bg-slate-50 disabled:cursor-default disabled:opacity-40"
+            disabled={!query && chapterKey === "ALL"}
+            onClick={() => {
+              setQuery("");
+              setChapterKey("ALL");
+            }}
+          >
+            <RotateCcw className="size-3.5" aria-hidden="true" />
+            重置
+          </button>
+          {fullscreenHref ? (
+            <Link
+              href={fullscreenHref}
+              className="inline-flex h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:border-sky-200 hover:bg-sky-50 hover:text-sky-700"
+            >
+              <Maximize2 className="size-3.5" aria-hidden="true" />
+              全屏查看
+            </Link>
+          ) : null}
+        </div>
       </section>
 
       <section
         aria-label="个人掌握度图例"
-        className="flex flex-wrap items-center gap-2 rounded-xl border border-sky-100 bg-white/80 px-4 py-3 text-xs"
+        className={`flex flex-wrap items-center gap-2 rounded-xl border px-4 py-2.5 text-xs ${
+          embedded
+            ? "border-slate-200/80 bg-white"
+            : "border-sky-100 bg-white/80"
+        }`}
       >
-        <span className="font-medium">我的掌握度：</span>
+        <span className="font-medium text-slate-700">我的掌握度：</span>
         <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-emerald-800">
           熟练掌握
         </span>
@@ -147,6 +186,11 @@ export function KnowledgeGraphPublishedView({
         <span className="rounded-full bg-sky-100 px-2.5 py-1 text-gray-700">
           暂未评估
         </span>
+        {versionNumber ? (
+          <span className="ml-auto text-[11.5px] text-slate-400">
+            正式图谱第 {versionNumber} 版
+          </span>
+        ) : null}
       </section>
 
       <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">

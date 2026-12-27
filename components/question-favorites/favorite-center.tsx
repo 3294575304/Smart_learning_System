@@ -150,7 +150,7 @@ function FavoriteRow({
             }
             disabled={busy}
             className="min-h-24 w-full rounded-lg border p-3 text-sm"
-            placeholder="例如：列表切片边界容易混淆，下次再练一次。"
+            placeholder="例如：列表切片边界容易混淆，下次再练一次。（Tab 补全）"
           />
           <div className="flex items-center justify-between">
             <span className="text-xs text-slate-400">

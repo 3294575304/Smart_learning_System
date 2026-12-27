@@ -3,10 +3,7 @@ import { StudentHomeBack } from "@/components/dashboard/student-home-back";
 import { readHomeReturn } from "@/services/student-experience/home-navigation";
 import { StudentAnalysisReturnLink } from "@/components/dashboard/student-analysis-return-link";
 import { SurveyAvailabilityRefresh } from "@/components/course-surveys/survey-availability-refresh";
-import {
-  StudentActivityFilters,
-  StudentActivityPagination,
-} from "@/components/dashboard/student-activity-list";
+import { StudentActivityPagination } from "@/components/dashboard/student-activity-list";
 import {
   readActivityPage,
   readActivityPageQuery,
@@ -70,17 +67,19 @@ export default async function StudentAttendancePage({
         }
         eyebrow={data.course?.name}
       />
-      <StudentActivityFilters
-        view="attendance"
-        query={query}
-        classrooms={classrooms}
-        total={data.pagination.total}
-      />
       <StudentAttendanceView
-        key={`${courseId ?? "all"}:${classroomId ?? "all"}`}
+        key={`${courseId ?? "all"}:${classroomId ?? "all"}:${query.status}`}
         initialRecords={data.items.map((row) => row.record)}
         rate={data.summary.rate}
         denominator={data.summary.denominator}
+        statusCounts={data.statusCounts}
+        activeStatus={query.status}
+        classrooms={classrooms.map((c) => ({
+          id: c.id,
+          name: c.name,
+          courseName: c.courseName,
+        }))}
+        query={query}
         classroomId={classroomId}
         courseId={courseId}
       />

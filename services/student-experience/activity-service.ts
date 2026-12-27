@@ -412,9 +412,26 @@ export async function loadActivityAttendance(
       .flatMap((row) => [row.startsAt, new Date(row.dueAt.getTime() + 1)])
       .filter((date) => date > now)
       .sort((a, b) => a.getTime() - b.getTime())[0] ?? null;
+  const statusCounts = {
+    all: rows.length,
+    todo: rows.filter((row) => row.status === "TODO").length,
+    submitted: rows.filter((row) => row.status === "SUBMITTED").length,
+    expired: rows.filter((row) => row.status === "EXPIRED").length,
+    present: rows.filter(
+      (row) =>
+        row.record.session.status !== "CANCELLED" &&
+        row.record.currentStatus === "PRESENT",
+    ).length,
+    issue: rows.filter(
+      (row) =>
+        row.record.session.status !== "CANCELLED" &&
+        ["LATE", "EARLY_LEAVE", "ABSENT"].includes(row.record.currentStatus),
+    ).length,
+  };
   return {
     ...activityPage(byStatus(rows, query), query.page),
     summary: data.summary,
+    statusCounts,
     course: data.course,
     nextChangeAt,
   };

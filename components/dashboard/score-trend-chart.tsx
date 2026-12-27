@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState, type KeyboardEvent } from "react";
 
@@ -38,23 +39,43 @@ const emptyCopy: Record<ChartTab, { title: string; description: string }> = {
   },
 };
 
+function highlightTableRow(pointId: string) {
+  if (typeof document === "undefined") return;
+  const el = document.getElementById(`analytics-row-${pointId}`);
+  if (!el) return;
+  el.scrollIntoView({ behavior: "smooth", block: "center" });
+  el.classList.add("bg-sky-50", "ring-1", "ring-inset", "ring-sky-300");
+  window.setTimeout(() => {
+    el.classList.remove("bg-sky-50", "ring-1", "ring-inset", "ring-sky-300");
+  }, 1800);
+}
+
 /**
- * 「我的学习记录」主图。
+ * 「成绩走势 / 自主练习」主图。
  *
- * 三个成绩标签共用一条百分制折线，切换只换数据口径，不重新请求页面：
- * 选中项写回 ?chart=，刷新与分享可恢复。练习是课程级、按天聚合的正确率，
- * 用柱图单独表达，不并入成绩折线与均分。
+ * - 顶部操作按钮随统计口径自动联动（全部任务 / 作业记录 / 考试记录 / 自主练习）；
+ * - 1–2 项极少样本采用饱满横向进度条卡，≥ 3 项自动绘制自适应纵轴趋势图或竖柱图；
+ * - 练习是课程级、按天聚合的正确率，独立展示，不并入成绩折线与均分。
  */
 export function ScoreTrendChart({
   series,
   practice,
   practiceHref,
+  actionHrefs,
+  courseAverage = null,
   initialTab = "all",
   status,
 }: {
   series: Record<Exclude<ChartTab, "practice">, ScorePoint[]>;
   practice: PracticePoint[];
   practiceHref: string;
+  actionHrefs?: {
+    all: string;
+    assignment: string;
+    exam: string;
+    practice: string;
+  };
+  courseAverage?: number | null;
   initialTab?: ChartTab;
   status: {
     total: number;
@@ -109,23 +130,72 @@ export function ScoreTrendChart({
     pointRefs.current[next]?.focus();
   }
 
-  const left = 44;
-  const right = 16;
-  const width = Math.max(560, left + points.length * 100 + right);
+  // 自适应纵轴（保留合理上下余量，避免 80–90 飘在 0–100 空海顶端）
+  const rawScores = points.map((p) => p.percentage);
+  const minSample = rawScores.length ? Math.min(...rawScores) : 0;
+  const maxSample = rawScores.length ? Math.max(...rawScores) : 100;
+  const refAvg =
+    typeof courseAverage === "number"
+      ? courseAverage
+      : rawScores.length
+        ? Number(
+            (
+              rawScores.reduce((sum, v) => sum + v, 0) / rawScores.length
+            ).toFixed(1),
+          )
+        : null;
+  const yMin =
+    points.length >= 3
+      ? Math.max(
+          0,
+          Math.floor(
+            (Math.min(minSample, refAvg ?? minSample) - 10) / 10,
+          ) * 10,
+        )
+      : 0;
+  const yMax =
+    points.length >= 3
+      ? Math.min(
+          100,
+          Math.ceil((Math.max(maxSample, refAvg ?? maxSample) + 6) / 10) * 10,
+        )
+      : 100;
+  const ySpan = Math.max(20, yMax - yMin);
+  const yTicks = [yMin, Math.round((yMin + yMax) / 2), yMax];
+
+  const left = 40;
+  const right = 18;
+  const topPad = 24;
+  const bottomY = 160;
+  const plotH = bottomY - topPad;
+  const width = Math.max(540, left + points.length * 94 + right);
   const plotWidth = width - left - right;
   const xs = points.map(
     (_, index) => left + ((index + 0.5) * plotWidth) / points.length,
   );
-  const y = (value: number) => 160 - value * 1.28;
+  const y = (value: number) =>
+    bottomY - ((Math.max(yMin, Math.min(yMax, value)) - yMin) / ySpan) * plotH;
   const path = points
     .map(
       (point, index) =>
         `${index === 0 ? "M" : "L"}${xs[index]},${y(point.percentage)}`,
     )
     .join(" ");
+
   const stripTotal = status.total;
   const percent = (value: number) =>
     stripTotal ? `${(value / stripTotal) * 100}%` : "0%";
+
+  const syncedAction = actionHrefs
+    ? tab === "assignment"
+      ? { label: "作业记录", href: actionHrefs.assignment }
+      : tab === "exam"
+        ? { label: "考试记录", href: actionHrefs.exam }
+        : tab === "practice"
+          ? { label: "自主练习", href: actionHrefs.practice }
+          : { label: "全部任务", href: actionHrefs.all }
+    : null;
+
   const emptyState = (
     <div className="mt-3 flex min-h-44 flex-1 flex-col items-center justify-center rounded-xl bg-slate-50/80 px-5 text-center">
       <p className="text-sm font-medium text-slate-600">
@@ -138,54 +208,63 @@ export function ScoreTrendChart({
   );
 
   return (
-    <div className="mt-4 flex min-w-0 flex-1 flex-col">
-      <div
-        role="tablist"
-        aria-label="学习记录统计口径"
-        className="flex w-fit max-w-full flex-wrap gap-1 rounded-lg bg-slate-100 p-1"
-      >
-        {tabOrder.map((key, index) => {
-          const selected = key === tab;
-          return (
-            <button
-              key={key}
-              ref={(node) => {
-                tabRefs.current[index] = node;
-              }}
-              type="button"
-              role="tab"
-              aria-selected={selected}
-              tabIndex={selected ? 0 : -1}
-              onClick={() => selectTab(key)}
-              onKeyDown={(event) => onTabKeyDown(event, index)}
-              className={`inline-flex min-h-9 items-center gap-1.5 rounded-md px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 ${
-                selected
-                  ? "bg-white text-sky-900 shadow-sm"
-                  : "text-slate-600 hover:bg-white/60 hover:text-slate-900"
-              }`}
-            >
-              {tabLabels[key]}
-              <span
-                className={`text-xs font-normal tabular-nums ${
-                  selected ? "text-slate-500" : "text-slate-500"
-                }`}
-              >
-                {countFor(key)}
-              </span>
-            </button>
-          );
-        })}
+    <div className="flex min-w-0 flex-1 flex-col">
+      {/* 卡片标题 + 随统计口径动态联动的右上按钮 */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-base font-bold text-slate-900">
+          {tab === "practice" ? "自主练习正确率" : "成绩走势"}
+        </h2>
+        {syncedAction ? (
+          <Link
+            href={syncedAction.href}
+            className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-800 transition hover:bg-sky-100/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
+          >
+            {syncedAction.label}
+            <ArrowUpRight aria-hidden="true" className="size-3.5" />
+          </Link>
+        ) : null}
       </div>
 
-      <p className="mt-2 text-xs leading-5 text-slate-500">
-        {tab === "all"
-          ? "最近 8 项已公布成绩（作业与考试合并），按百分制展示"
-          : tab === "exam"
-            ? "最近 8 项已公布考试成绩，按百分制展示"
-            : tab === "practice"
-              ? "本课程最近 8 个练习日的正确率，按天汇总；不计入课程成绩"
-              : "最近 8 项已公布作业成绩，按百分制展示"}
-      </p>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+        <div
+          role="tablist"
+          aria-label="学习记录统计口径"
+          className="flex w-fit max-w-full flex-wrap gap-1 rounded-xl bg-slate-100 p-1"
+        >
+          {tabOrder.map((key, index) => {
+            const selected = key === tab;
+            return (
+              <button
+                key={key}
+                ref={(node) => {
+                  tabRefs.current[index] = node;
+                }}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                tabIndex={selected ? 0 : -1}
+                onClick={() => selectTab(key)}
+                onKeyDown={(event) => onTabKeyDown(event, index)}
+                className={`inline-flex min-h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 ${
+                  selected
+                    ? "bg-white text-sky-900 shadow-xs"
+                    : "text-slate-600 hover:bg-white/60 hover:text-slate-900"
+                }`}
+              >
+                {tabLabels[key]}
+                <span className="font-normal text-slate-400 tabular-nums">
+                  {countFor(key)}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        {tab === "practice" ? (
+          <span className="text-xs text-slate-500">
+            本课程最近 8 个练习日的正确率，不计入课程成绩
+          </span>
+        ) : null}
+      </div>
 
       {tab === "practice" ? (
         practice.length ? (
@@ -196,36 +275,113 @@ export function ScoreTrendChart({
       ) : points.length === 0 ? (
         emptyState
       ) : points.length === 1 ? (
-        <div className="mt-3 flex flex-1 flex-col rounded-xl border border-slate-200 bg-slate-50/60 p-5">
-          <p className="text-xs font-medium text-slate-600">
-            最近一次已公布成绩
-          </p>
-          <p className="mt-2 text-sm font-medium [overflow-wrap:anywhere] break-words text-slate-900">
-            {withKind(points[0].kind, points[0].title)}
-          </p>
-          <div className="mt-3 flex flex-wrap items-end gap-x-4 gap-y-1.5">
-            <p className="text-3xl font-semibold tracking-tight text-slate-900 tabular-nums">
-              {points[0].percentage}
-              <span className="ml-1 text-sm font-medium text-slate-600">
-                分
-              </span>
+        <div className="mt-3 flex flex-1 flex-col justify-between rounded-xl border border-slate-200/80 bg-slate-50/60 p-5">
+          <div>
+            <p className="text-xs font-medium text-slate-500">
+              最近一次已公布成绩
             </p>
-            {points[0].submittedAt ? (
-              <p className="text-xs text-slate-600 tabular-nums">
-                {points[0].submittedAt.toLocaleDateString("zh-CN")} 提交
+            <p className="mt-1.5 text-sm font-semibold [overflow-wrap:anywhere] break-words text-slate-900">
+              {withKind(points[0].kind, points[0].title)}
+            </p>
+            <div className="mt-3 flex flex-wrap items-end gap-x-4 gap-y-1.5">
+              <p className="text-3xl font-bold tracking-tight text-slate-900 tabular-nums">
+                {points[0].percentage}
+                <span className="ml-1 text-sm font-medium text-slate-600">
+                  分
+                </span>
               </p>
-            ) : null}
+              {points[0].submittedAt ? (
+                <p className="text-xs text-slate-500 tabular-nums">
+                  {points[0].submittedAt.toLocaleDateString("zh-CN")} 提交
+                </p>
+              ) : null}
+            </div>
+            <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-200/80">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-sky-600 to-sky-400"
+                style={{ width: `${Math.max(2, points[0].percentage)}%` }}
+              />
+            </div>
           </div>
-          <p className="mt-auto pt-3 text-xs leading-5 text-slate-600">
-            只有 1 项已公布成绩，暂时不展示趋势；累积到 2
-            项后会自动显示变化曲线。
-          </p>
-          <Link
-            className="mt-3 inline-flex min-h-10 w-fit items-center gap-1.5 rounded-lg bg-sky-50 px-3 text-sm font-medium text-sky-900 hover:bg-sky-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
-            href={points[0].href}
-          >
-            查看成绩与教师反馈
-          </Link>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 pt-3">
+            <p className="text-xs text-slate-500">
+              只有 1 项已公布成绩，累积至 3 项自动展示走势曲线。
+            </p>
+            <Link
+              className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-sky-50 px-3 text-xs font-semibold text-sky-900 hover:bg-sky-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
+              href={points[0].href}
+            >
+              查看成绩与教师反馈
+            </Link>
+          </div>
+        </div>
+      ) : points.length === 2 ? (
+        // 仅 2 项成绩：饱满横向对比进度条卡，告别孤单 2 点斜线
+        <div className="mt-3 flex flex-1 flex-col justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-dashed border-slate-200 pb-2.5 text-xs text-slate-500">
+            <span>
+              当前共 <strong className="text-slate-900">2</strong> 项成绩 · 均分{" "}
+              <strong className="text-sm text-sky-700 tabular-nums">
+                {Number(
+                  ((points[0].percentage + points[1].percentage) / 2).toFixed(
+                    1,
+                  ),
+                )}
+              </strong>
+            </span>
+            {(() => {
+              const delta = Number(
+                (points[1].percentage - points[0].percentage).toFixed(1),
+              );
+              return (
+                <span
+                  className={`rounded-full px-2 py-0.5 font-semibold tabular-nums ${
+                    delta >= 0
+                      ? "bg-emerald-50 text-emerald-700"
+                      : "bg-amber-50 text-amber-700"
+                  }`}
+                >
+                  较上次 {delta >= 0 ? "+" : ""}
+                  {delta} 分
+                </span>
+              );
+            })()}
+          </div>
+          <div className="space-y-2.5">
+            {[...points].reverse().map((point) => {
+              const isExam = point.kind !== "ASSIGNMENT";
+              return (
+                <Link
+                  key={point.id}
+                  href={point.href}
+                  className="block rounded-xl border border-slate-200/80 bg-white px-4 py-3 transition hover:border-sky-300"
+                >
+                  <div className="flex items-center justify-between gap-3 text-xs">
+                    <span className="truncate font-semibold text-slate-900">
+                      {withKind(point.kind, point.title)}
+                    </span>
+                    <span
+                      className={`shrink-0 text-sm font-extrabold tabular-nums ${
+                        isExam ? "text-violet-700" : "text-sky-700"
+                      }`}
+                    >
+                      {point.percentage} 分
+                    </span>
+                  </div>
+                  <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200/80">
+                    <div
+                      className={`h-full rounded-full ${
+                        isExam
+                          ? "bg-gradient-to-r from-violet-600 to-violet-400"
+                          : "bg-gradient-to-r from-sky-600 to-sky-400"
+                      }`}
+                      style={{ width: `${Math.max(2, point.percentage)}%` }}
+                    />
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
         </div>
       ) : (
         <figure className="mt-3 flex min-w-0 flex-1 flex-col">
@@ -238,7 +394,7 @@ export function ScoreTrendChart({
             <div
               className="w-full"
               style={{
-                minWidth: Math.max(340, left + points.length * 82 + right),
+                minWidth: Math.max(340, left + points.length * 76 + right),
               }}
             >
               <svg
@@ -253,7 +409,7 @@ export function ScoreTrendChart({
                     .map((point) => `${point.title}：${point.percentage}分`)
                     .join("；")}
                 </desc>
-                {[0, 50, 100].map((value) => (
+                {yTicks.map((value) => (
                   <g key={value}>
                     <line
                       x1={left}
@@ -274,6 +430,30 @@ export function ScoreTrendChart({
                     </text>
                   </g>
                 ))}
+                {refAvg !== null && (
+                  <g>
+                    <line
+                      x1={left}
+                      y1={y(refAvg)}
+                      x2={width - right}
+                      y2={y(refAvg)}
+                      stroke="#0f766e"
+                      strokeWidth="1.2"
+                      strokeDasharray="5 4"
+                      opacity="0.7"
+                    />
+                    <text
+                      x={width - right}
+                      y={Math.max(12, y(refAvg) - 5)}
+                      textAnchor="end"
+                      fill="#0f766e"
+                      fontSize="10.5"
+                      fontWeight="700"
+                    >
+                      均分 {refAvg}
+                    </text>
+                  </g>
+                )}
                 <defs>
                   <linearGradient
                     id={`student-score-area-${tab}`}
@@ -282,16 +462,16 @@ export function ScoreTrendChart({
                     y1="0"
                     y2="1"
                   >
-                    <stop offset="0%" stopColor="#0ea5e9" stopOpacity="0.28" />
+                    <stop offset="0%" stopColor="#0284c7" stopOpacity="0.22" />
                     <stop
                       offset="100%"
-                      stopColor="#0ea5e9"
-                      stopOpacity="0.02"
+                      stopColor="#0284c7"
+                      stopOpacity="0.01"
                     />
                   </linearGradient>
                 </defs>
                 <path
-                  d={`${path} L${xs[xs.length - 1]},160 L${xs[0]},160 Z`}
+                  d={`${path} L${xs[xs.length - 1]},${bottomY} L${xs[0]},${bottomY} Z`}
                   fill={`url(#student-score-area-${tab})`}
                 />
                 <path
@@ -307,11 +487,11 @@ export function ScoreTrendChart({
                   strokeLinecap="round"
                   style={{
                     animation:
-                      "chartLineDraw 900ms cubic-bezier(0.22, 1, 0.36, 1) both",
+                      "chartLineDraw 850ms cubic-bezier(0.22, 1, 0.36, 1) both",
                   }}
                 />
                 {points.map((point, index) => {
-                  const labelY = y(point.percentage) - 12;
+                  const labelY = y(point.percentage) - 11;
                   const placed =
                     labelY < 14 ? y(point.percentage) + 18 : labelY;
                   const isExam = point.kind !== "ASSIGNMENT";
@@ -331,6 +511,10 @@ export function ScoreTrendChart({
                       aria-label={`${shortKindLabel(point.kind)} ${point.title}，${point.percentage} 分，查看详情`}
                       onMouseEnter={() => setActiveIndex(index)}
                       onFocus={() => setActiveIndex(index)}
+                      onClick={() => {
+                        setActiveIndex(index);
+                        highlightTableRow(point.id);
+                      }}
                       onKeyDown={(event) => {
                         if (event.key === "ArrowRight") {
                           event.preventDefault();
@@ -364,28 +548,18 @@ export function ScoreTrendChart({
                           data-chart-motion="true"
                           d={`M${xs[index]},${y(point.percentage) - 5} l5,5 l-5,5 l-5,-5 Z`}
                           fill="white"
-                          stroke="#0284c7"
+                          stroke="#7c3aed"
                           strokeWidth="2.5"
-                          style={{
-                            transformOrigin: "center",
-                            transformBox: "fill-box",
-                            animation: `chartDotPop 350ms cubic-bezier(0.22, 1, 0.36, 1) ${180 + index * 70}ms both`,
-                          }}
                         />
                       ) : (
                         <circle
                           data-chart-motion="true"
                           cx={xs[index]}
                           cy={y(point.percentage)}
-                          r="4"
+                          r="4.5"
                           fill="white"
                           stroke="#0284c7"
                           strokeWidth="2.5"
-                          style={{
-                            transformOrigin: "center",
-                            transformBox: "fill-box",
-                            animation: `chartDotPop 350ms cubic-bezier(0.22, 1, 0.36, 1) ${180 + index * 70}ms both`,
-                          }}
                         />
                       )}
                       <text
@@ -393,8 +567,8 @@ export function ScoreTrendChart({
                         y={placed}
                         textAnchor="middle"
                         fill="#0369a1"
-                        fontSize="12"
-                        fontWeight="600"
+                        fontSize="11.5"
+                        fontWeight="700"
                       >
                         {point.percentage}
                       </text>
@@ -404,7 +578,7 @@ export function ScoreTrendChart({
               </svg>
               <ol
                 aria-label="横轴任务名称"
-                className="grid pb-2 text-center text-xs leading-5 text-slate-700"
+                className="grid pb-1 text-center text-[11px] leading-4 text-slate-500"
                 style={{
                   gridTemplateColumns: `repeat(${points.length}, minmax(0, 1fr))`,
                   paddingInline: `${(left / width) * 100}% ${(right / width) * 100}%`,
@@ -416,8 +590,13 @@ export function ScoreTrendChart({
                     className="min-w-0 px-1"
                     title={point.title}
                   >
-                    <span className="line-clamp-2 [overflow-wrap:anywhere]">
-                      {withKind(point.kind, point.title)}
+                    <span className="line-clamp-1 [overflow-wrap:anywhere]">
+                      {point.submittedAt
+                        ? point.submittedAt.toLocaleDateString("zh-CN", {
+                            month: "numeric",
+                            day: "numeric",
+                          })
+                        : point.title}
                     </span>
                   </li>
                 ))}
@@ -425,16 +604,16 @@ export function ScoreTrendChart({
             </div>
           </div>
           {active ? (
-            <div className="mt-1 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
-              <span className="min-w-0 [overflow-wrap:anywhere]">
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+              <span className="min-w-0 truncate font-medium text-slate-800">
                 {withKind(active.kind, active.title)}
               </span>
               <span className="flex shrink-0 items-center gap-3">
-                <span className="font-medium text-slate-900 tabular-nums">
+                <span className="font-bold text-slate-900 tabular-nums">
                   {active.percentage} 分
                 </span>
                 <Link
-                  className="font-medium text-sky-800 underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
+                  className="font-semibold text-sky-800 underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
                   href={active.href}
                 >
                   查看详情
@@ -442,9 +621,6 @@ export function ScoreTrendChart({
               </span>
             </div>
           ) : null}
-          <p className="mt-1 text-xs leading-5 text-slate-500">
-            悬停、轻点或用方向键移动图示点位，可切换上方显示的任务与分数。
-          </p>
           <ol className="sr-only">
             {points.map((point) => (
               <li key={`sr-${point.id}`}>
@@ -456,6 +632,7 @@ export function ScoreTrendChart({
         </figure>
       )}
 
+      {/* 精简任务状态进度条 */}
       <div className="mt-4 border-t border-slate-100 pt-3">
         {stripTotal ? (
           <>
@@ -489,26 +666,19 @@ export function ScoreTrendChart({
             </div>
           </>
         ) : (
-          <p className="text-xs leading-5 text-slate-500">
-            当前教学班暂无在线任务。
+          <p className="text-xs text-slate-500">
+            已结束考试 {status.examEnded} 场（已交卷 {status.examSubmitted} 场）
           </p>
         )}
-        <p className="mt-2 text-xs leading-5 text-slate-500">
-          {stripTotal
-            ? "提交情况与评分状态分别统计，待公布成绩不计为零分；以上数字统计当前教学班的在线任务。"
-            : `台账录入的成绩不计入提交情况。已结束考试 ${status.examEnded} 场（已交卷 ${status.examSubmitted} 场）。`}
-        </p>
       </div>
     </div>
   );
 }
 
 /**
- * 练习口径柱图。
- *
- * 一天一根柱：柱高 = 当天正确率，柱下日期为横轴，明细行给出题量与正确率。
- * 只包含与本课程相关的推荐练习与自主练习（服务端已按 courseCycle 过滤），
- * 绿色仅用于区分「练习」这一非成绩口径，不进入成绩均分。
+ * 练习口径视图：
+ * - ≤ 2 天：渲染饱满横向进度条卡，消除两根孤单细柱的空旷感；
+ * - ≥ 3 天：渲染按天竖向柱状图。
  */
 function PracticeChart({
   days,
@@ -517,15 +687,84 @@ function PracticeChart({
   days: PracticePoint[];
   href: string;
 }) {
-  const left = 44;
-  const right = 16;
-  const width = Math.max(560, left + days.length * 100 + right);
-  const slot = (width - left - right) / days.length;
-  const barWidth = Math.min(26, slot * 0.36);
-  const y = (value: number) => 160 - value * 1.28;
   const answered = days.reduce((sum, day) => sum + day.answered, 0);
   const correct = days.reduce((sum, day) => sum + day.correct, 0);
   const overall = answered ? Math.round((correct / answered) * 100) : 0;
+
+  if (days.length <= 2) {
+    const delta =
+      days.length === 2 ? days[1].rate - days[0].rate : null;
+    return (
+      <figure className="mt-3 flex min-w-0 flex-1 flex-col justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-dashed border-slate-200 pb-2.5 text-xs text-slate-600">
+          <span className="flex flex-wrap items-baseline gap-2">
+            <span className="font-semibold text-slate-900 tabular-nums">
+              合计 {answered} 道
+            </span>
+            <span className="text-slate-300">·</span>
+            <span className="font-bold text-teal-700 tabular-nums">
+              正确率 {overall}%
+            </span>
+          </span>
+          {delta !== null ? (
+            <span
+              className={`rounded-full px-2 py-0.5 font-semibold tabular-nums ${
+                delta >= 0
+                  ? "bg-emerald-50 text-emerald-700"
+                  : "bg-amber-50 text-amber-700"
+              }`}
+            >
+              较上次 {delta >= 0 ? "+" : ""}
+              {delta}%
+            </span>
+          ) : (
+            <Link
+              href={href}
+              className="font-semibold text-teal-700 hover:underline"
+            >
+              去练习 →
+            </Link>
+          )}
+        </div>
+        <div className="space-y-2.5">
+          {[...days].reverse().map((day) => (
+            <div
+              key={day.id}
+              className="rounded-xl border border-slate-200/80 bg-white px-4 py-3"
+            >
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-slate-900 tabular-nums">
+                  {day.label}
+                  <span className="ml-2 font-normal text-slate-500">
+                    {day.answered} 题 · 答对 {day.correct} 题
+                  </span>
+                </span>
+                <strong className="text-sm text-teal-700 tabular-nums">
+                  {day.rate}%
+                </strong>
+              </div>
+              <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200/80">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-teal-600 to-teal-400"
+                  style={{ width: `${Math.max(3, day.rate)}%` }}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+        <p className="text-[11px] leading-4 text-slate-500">
+          只统计与本课程知识点相关的推荐练习与自主练习，不计入课程成绩。
+        </p>
+      </figure>
+    );
+  }
+
+  const left = 40;
+  const right = 16;
+  const width = Math.max(540, left + days.length * 92 + right);
+  const slot = (width - left - right) / days.length;
+  const barWidth = Math.min(28, slot * 0.38);
+  const y = (value: number) => 160 - value * 1.28;
 
   return (
     <figure className="mt-3 flex min-w-0 flex-1 flex-col">
@@ -537,7 +776,7 @@ function PracticeChart({
       >
         <div
           className="w-full"
-          style={{ minWidth: Math.max(340, left + days.length * 82 + right) }}
+          style={{ minWidth: Math.max(340, left + days.length * 76 + right) }}
         >
           <svg
             viewBox={`0 0 ${width} 176`}
@@ -585,9 +824,9 @@ function PracticeChart({
                     y={160 - height}
                     width={barWidth}
                     height={height}
-                    rx="4"
-                    fill="#0f766e"
-                    fillOpacity="0.85"
+                    rx="5"
+                    fill="#0d9488"
+                    fillOpacity="0.88"
                   >
                     <title>{`${day.label}：${day.answered} 题，正确率 ${day.rate}%`}</title>
                   </rect>
@@ -596,10 +835,10 @@ function PracticeChart({
                     y={160 - height - 6}
                     textAnchor="middle"
                     fill="#0f766e"
-                    fontSize="12"
-                    fontWeight="600"
+                    fontSize="11.5"
+                    fontWeight="700"
                   >
-                    {day.rate}
+                    {day.rate}%
                   </text>
                 </g>
               );
@@ -607,38 +846,34 @@ function PracticeChart({
           </svg>
           <ol
             aria-label="横轴练习日期"
-            className="grid pb-2 text-center text-xs leading-5 text-slate-700"
+            className="grid pb-1 text-center text-[11px] leading-4 text-slate-600"
             style={{
               gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))`,
               paddingInline: `${(left / width) * 100}% ${(right / width) * 100}%`,
             }}
           >
             {days.map((day) => (
-              <li key={day.id} className="min-w-0 px-1">
-                <span className="tabular-nums">{day.label}</span>
+              <li key={day.id} className="min-w-0 px-1 tabular-nums">
+                {day.label} · {day.answered}题
               </li>
             ))}
           </ol>
         </div>
       </div>
-      <div className="mt-1 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
-        <span className="min-w-0">
-          合计 {answered} 道 · 答对 {correct} 道
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+        <span>
+          合计 {answered} 道 · 答对 {correct} 道 · 正确率{" "}
+          <strong className="text-teal-700 tabular-nums">{overall}%</strong>
         </span>
-        <span className="flex shrink-0 items-center gap-3">
-          <span className="font-medium text-slate-900 tabular-nums">
-            正确率 {overall}%
-          </span>
-          <Link
-            className="font-medium text-sky-800 underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
-            href={href}
-          >
-            去练习
-          </Link>
-        </span>
+        <Link
+          className="font-semibold text-sky-800 underline underline-offset-2"
+          href={href}
+        >
+          去练习
+        </Link>
       </div>
-      <p className="mt-1 text-xs leading-5 text-slate-500">
-        只统计与本课程知识点相关的推荐练习与自主练习，按天汇总；练习不计入课程成绩，也不参与均分与提交率。
+      <p className="mt-1.5 text-[11px] leading-4 text-slate-500">
+        只统计与本课程知识点相关的推荐练习与自主练习，不计入课程成绩。
       </p>
       <ol className="sr-only">
         {days.map((day) => (

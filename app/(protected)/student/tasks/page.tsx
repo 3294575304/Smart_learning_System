@@ -155,7 +155,7 @@ export default async function StudentTasksPage({
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
         {/* 左栏：我的待办 */}
         <section
-          className="relative flex min-h-0 flex-col rounded-[14px] border border-slate-200/90 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] lg:h-[468px]"
+          className="relative flex min-h-0 flex-col rounded-2xl border border-slate-200/90 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] lg:h-[468px]"
           aria-labelledby="student-pending-tasks"
         >
           <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2">
@@ -277,7 +277,7 @@ export default async function StudentTasksPage({
         {/* 右栏：学习节奏与最新出分 */}
         <aside
           aria-label="学习节奏与最新出分"
-          className="flex min-h-0 flex-col rounded-[14px] border border-slate-200/90 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] lg:h-[468px]"
+          className="flex min-h-0 flex-col rounded-2xl border border-slate-200/90 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] lg:h-[468px]"
         >
           <div className="mb-3 flex shrink-0 items-center justify-between gap-2">
             <h2 className="text-[15px] font-bold text-slate-900">

@@ -4,6 +4,7 @@ import { DraggableHorizontalStrip } from "@/components/ui/draggable-horizontal-s
 import type { GradeSummary } from "@/services/quality-reports/grade-summary";
 
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
 import {
   GradeImportPreviewTable,
   type GradeImportPreviewRow,
@@ -1958,8 +1959,11 @@ export function GradebookWorkspace({
                 type="text"
                 maxLength={500}
                 value={auditReason}
+                onKeyDown={(event) =>
+                  completePlaceholderExampleOnTab(event, setAuditReason)
+                }
                 onChange={(e) => setAuditReason(e.target.value)}
-                placeholder="选填修改备注（如：卷面复核 / 平时表现调整）…"
+                placeholder="选填修改备注（如：卷面复核 / 平时表现调整，Tab 补全）"
                 className="w-64 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-900 focus:border-sky-600 focus:outline-none"
               />
             </div>

@@ -64,23 +64,21 @@ export async function getStudentGrowthSummary(
    *   - 「已掌握 n/总数」= 达到 80 分的知识点计数占比
    * 两者数学上不相等，必须各自带标签，否则同一屏会出现两个互相矛盾的「掌握度」。
    */
-  const [totalConcepts, assessedConcepts, masteredConcepts] = await Promise.all(
-    [
-      prisma.learnerProfileConceptEntry.count({
-        where: { snapshotId: latest.id },
-      }),
-      prisma.learnerProfileConceptEntry.count({
-        where: { snapshotId: latest.id, evidenceState: "CONCLUSIVE" },
-      }),
-      prisma.learnerProfileConceptEntry.count({
-        where: {
-          snapshotId: latest.id,
-          evidenceState: "CONCLUSIVE",
-          masteryScore: { gte: 80 },
-        },
-      }),
-    ],
-  );
+  const conceptRows = await prisma.learnerProfileConceptEntry.findMany({
+    where: { snapshotId: latest.id },
+    select: { evidenceState: true, masteryScore: true },
+  });
+  const totalConcepts = conceptRows.length;
+  let assessedConcepts = 0;
+  let masteredConcepts = 0;
+  for (const row of conceptRows) {
+    if (row.evidenceState === "CONCLUSIVE") {
+      assessedConcepts += 1;
+      if (row.masteryScore !== null && Number(row.masteryScore) >= 80) {
+        masteredConcepts += 1;
+      }
+    }
+  }
   const previous = snapshots[1] ?? null;
   const mastery = dimensionNumber(
     latest.objectiveMasteryDimension,

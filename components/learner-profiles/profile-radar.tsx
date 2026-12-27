@@ -14,10 +14,12 @@ function point(i: number, r: number, count: number) {
 export function ProfileRadar({
   metrics: m,
   studentView = false,
+  compact = false,
   dimensions,
 }: {
   metrics: RadarMetrics;
   studentView?: boolean;
+  compact?: boolean;
   dimensions: Record<string, unknown>;
 }) {
   const [selected, select] = useState(studentView ? 0 : 1);
@@ -92,113 +94,125 @@ export function ProfileRadar({
       : point(i, Math.min(100, Math.max(0, value)) * 1.32, axes.length),
   );
   const current = axes[selected];
-  const format = (v: number | null) => (v === null ? "证据不足" : v + "%");
+  const format = (v: number | null) =>
+    v === null ? (studentView ? "暂无数据" : "证据不足") : v + "%";
+
+  const figure = (
+    <figure className="text-brand">
+      <svg
+        viewBox="0 0 500 400"
+        aria-hidden="true"
+        className="mx-auto w-full max-w-[440px]"
+      >
+        {[5, 4, 3, 2, 1].map((n) => (
+          <polygon
+            key={n}
+            points={axes
+              .map((_, i) => point(i, n * 26.4, axes.length))
+              .join(" ")}
+            fill={n % 2 ? "#f5f9fc" : "white"}
+            stroke="#d6e2ec"
+          />
+        ))}
+        {axes.map((a, i) => (
+          <line
+            key={a.label}
+            x1="250"
+            y1="200"
+            x2={point(i, 132, axes.length)[0]}
+            y2={point(i, 132, axes.length)[1]}
+            stroke="#cfdee9"
+          />
+        ))}
+        <g className={styles.reveal}>
+          {points.every(Boolean) && (
+            <polygon
+              points={points.join(" ")}
+              fill="currentColor"
+              fillOpacity=".14"
+            />
+          )}
+          {points.map((p, i) => {
+            const next = points[(i + 1) % axes.length];
+            return p && next ? (
+              <line
+                key={i}
+                x1={p[0]}
+                y1={p[1]}
+                x2={next[0]}
+                y2={next[1]}
+                stroke="currentColor"
+                strokeWidth="2.5"
+              />
+            ) : null;
+          })}
+          {points.map(
+            (p, i) =>
+              p && (
+                <circle
+                  key={i}
+                  cx={p[0]}
+                  cy={p[1]}
+                  r={selected === i ? 7 : 4.5}
+                  fill="currentColor"
+                  stroke="white"
+                  strokeWidth="2"
+                />
+              ),
+          )}
+        </g>
+        {[20, 40, 60, 80, 100].map((n) => (
+          <text
+            key={n}
+            x="239"
+            y={204 - 1.32 * n}
+            textAnchor="end"
+            fontSize="11"
+            fill="var(--ink-soft)"
+          >
+            {n}
+          </text>
+        ))}
+        {axes.map((a, i) => {
+          const [x, y] = point(
+            i,
+            studentView ? (i === 0 ? 170 : 183) : i % 3 ? 210 : 170,
+            axes.length,
+          );
+          return (
+            <g
+              key={a.label}
+              onClick={() => select(i)}
+              className="cursor-pointer"
+              textAnchor="middle"
+              fill={selected === i ? "currentColor" : "var(--ink)"}
+              fontSize="16"
+            >
+              <text x={x} y={y - 4}>
+                {a.label}
+              </text>
+              <text x={x} y={y + 17} fontWeight="600">
+                {format(a.value)}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+      <figcaption className="text-ink-soft text-center text-xs">
+        {studentView
+          ? "五维能力独立统计，数据不足时保留缺口。"
+          : "各维度独立统计，不合成总分。证据不足时保留缺口。"}
+      </figcaption>
+    </figure>
+  );
+
+  if (compact) {
+    return <div className="mt-3">{figure}</div>;
+  }
+
   return (
     <div className="mt-4 grid items-center gap-5 border-y border-slate-200 py-4 lg:grid-cols-2">
-      <figure className="text-brand">
-        <svg
-          viewBox="0 0 500 400"
-          aria-hidden="true"
-          className="mx-auto w-full max-w-[510px]"
-        >
-          {[5, 4, 3, 2, 1].map((n) => (
-            <polygon
-              key={n}
-              points={axes
-                .map((_, i) => point(i, n * 26.4, axes.length))
-                .join(" ")}
-              fill={n % 2 ? "#f5f9fc" : "white"}
-              stroke="#d6e2ec"
-            />
-          ))}
-          {axes.map((a, i) => (
-            <line
-              key={a.label}
-              x1="250"
-              y1="200"
-              x2={point(i, 132, axes.length)[0]}
-              y2={point(i, 132, axes.length)[1]}
-              stroke="#cfdee9"
-            />
-          ))}
-          <g className={styles.reveal}>
-            {points.every(Boolean) && (
-              <polygon
-                points={points.join(" ")}
-                fill="currentColor"
-                fillOpacity=".14"
-              />
-            )}
-            {points.map((p, i) => {
-              const next = points[(i + 1) % axes.length];
-              return p && next ? (
-                <line
-                  key={i}
-                  x1={p[0]}
-                  y1={p[1]}
-                  x2={next[0]}
-                  y2={next[1]}
-                  stroke="currentColor"
-                  strokeWidth="2.5"
-                />
-              ) : null;
-            })}
-            {points.map(
-              (p, i) =>
-                p && (
-                  <circle
-                    key={i}
-                    cx={p[0]}
-                    cy={p[1]}
-                    r={selected === i ? 7 : 4.5}
-                    fill="currentColor"
-                    stroke="white"
-                    strokeWidth="2"
-                  />
-                ),
-            )}
-          </g>
-          {[20, 40, 60, 80, 100].map((n) => (
-            <text
-              key={n}
-              x="239"
-              y={204 - 1.32 * n}
-              textAnchor="end"
-              fontSize="11"
-              fill="var(--ink-soft)"
-            >
-              {n}
-            </text>
-          ))}
-          {axes.map((a, i) => {
-            const [x, y] = point(
-              i,
-              studentView ? (i === 0 ? 170 : 183) : i % 3 ? 210 : 170,
-              axes.length,
-            );
-            return (
-              <g
-                key={a.label}
-                onClick={() => select(i)}
-                className="cursor-pointer"
-                textAnchor="middle"
-                fill={selected === i ? "currentColor" : "var(--ink)"}
-                fontSize="16"
-              >
-                <text x={x} y={y - 4}>
-                  {a.label}
-                </text>
-                <text x={x} y={y + 17} fontWeight="600">
-                  {format(a.value)}
-                </text>
-              </g>
-            );
-          })}
-        </svg>
-        <figcaption className="text-ink-soft text-center text-xs">
-          各维度独立统计，不合成总分。证据不足时保留缺口。
-        </figcaption>
-      </figure>
+      {figure}
       <div className="min-w-0 lg:border-l lg:border-slate-200 lg:pl-5">
         {axes.map((a, i) => (
           <button

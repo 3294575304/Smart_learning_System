@@ -1,4 +1,4 @@
-import {formatStudentTerm} from "@/services/courses/active-enrollment";
+import { formatStudentTerm } from "@/services/courses/active-enrollment";
 import { studentAnalysisActionClass as panelAction } from "./student-analysis-return-link";
 import {
   studentAnalysisHref,
@@ -8,10 +8,21 @@ import { StudentHomeBack } from "@/components/dashboard/student-home-back";
 import { StudentBackLink } from "./student-back-link";
 import { StudentPageHeader } from "./student-page-header";
 import { StudentAnalysisCoursePicker } from "./student-analysis-course-picker";
+import {
+  StudentAnalyticsOverview,
+  type CourseMasteryBrief,
+} from "./student-analytics-overview";
+import {
+  StudentCourseGradeTrigger,
+  type StudentPublishedGradePayload,
+  type StudentSchemeComponentWeight,
+} from "@/components/grades/student-course-grade-modal";
 import { AnimatedNumber } from "@/components/ui/animated-number";
 import {
+  ArrowLeft,
   ArrowRight,
   ArrowUpRight,
+  CalendarCheck2,
   ChartNoAxesCombined,
   CheckCheck,
   ClipboardList,
@@ -20,7 +31,7 @@ import {
   Lightbulb,
   ListChecks,
   Network,
-  CalendarCheck2,
+  Scale,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { StudentAnalyticsLink as Link } from "./student-analytics-link";
@@ -35,8 +46,10 @@ import type {
 type Contexts = Awaited<
   ReturnType<typeof getStudentClassAnalytics>
 >["contexts"];
+
 const panel =
-  "workspace-panel min-w-0 rounded-2xl border border-slate-200/80 bg-white shadow-sm shadow-slate-200/30";
+  "workspace-panel min-w-0 rounded-2xl border border-slate-200/80 bg-white shadow-[0_4px_16px_rgba(15,23,42,0.03)]";
+
 const specialGradeLabels: Record<string, string> = {
   ABSENT: "缺考",
   DEFERRED: "缓考",
@@ -47,12 +60,6 @@ const specialGradeLabels: Record<string, string> = {
   NOT_ENTERED: "未录入",
 };
 
-/**
- * 出勤周历条的状态色与文案。
- *
- * 只用于一格 24px 的小色块，不做大面积铺色；颜色与「我的出勤记录」
- * 的原有语义保持一致（正常蓝、迟到琥珀、请假靛、缺勤玫红）。
- */
 const attendanceStatusMeta: Record<string, { label: string; tone: string }> = {
   PRESENT: { label: "正常", tone: "bg-sky-500" },
   LATE: { label: "迟到", tone: "bg-amber-400" },
@@ -61,39 +68,14 @@ const attendanceStatusMeta: Record<string, { label: string; tone: string }> = {
   ABSENT: { label: "缺勤", tone: "bg-rose-400" },
   PENDING: { label: "待确认", tone: "bg-slate-300" },
 };
-const suggestionTone: Record<string, string> = {
-  brand: "bg-sky-600",
-  practice: "bg-teal-600",
-  exam: "bg-amber-500",
-};
-function PanelTitle({
-  icon,
-  title,
-  description,
-  action,
-}: {
-  icon: ReactNode;
-  title: string;
-  description?: string;
-  action?: ReactNode;
-}) {
-  return (
-    <div className="flex items-start justify-between gap-3">
-      <div className="min-w-0">
-        <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-          <span className="text-sky-600">{icon}</span>
-          {title}
-        </h2>
-        {description ? (
-          <p className="mt-1.5 text-xs leading-5 text-slate-500">
-            {description}
-          </p>
-        ) : null}
-      </div>
-      {action}
-    </div>
+
+function calcAverage(values: number[]): number | null {
+  if (!values.length) return null;
+  return Number(
+    (values.reduce((sum, value) => sum + value, 0) / values.length).toFixed(1),
   );
 }
+
 export function ScoreChart({
   points,
   compactSmallSample = false,
@@ -140,7 +122,6 @@ export function ScoreChart({
         </p>
       </div>
     );
-  // 只有 1 项成绩时，孤立的一个点画不出趋势，直接给出这次成绩和反馈入口更有用。
   if (points.length === 1) {
     const only = points[0];
     return (
@@ -321,6 +302,54 @@ export function ScoreChart({
     </figure>
   );
 }
+
+function ViewModeSwitch({
+  activeView,
+  selectedCourseId,
+  selectedClassroomId,
+}: {
+  activeView: "overview" | "single";
+  selectedCourseId: string;
+  selectedClassroomId: string;
+}) {
+  const singleHref = `/student/analytics?${new URLSearchParams({
+    courseId: selectedCourseId,
+    classroomId: selectedClassroomId,
+    view: "single",
+  }).toString()}`;
+  const overviewHref = "/student/analytics?view=overview";
+
+  return (
+    <nav
+      aria-label="学习分析视角切换"
+      className="inline-flex rounded-xl bg-slate-200/75 p-1"
+    >
+      <Link
+        href={overviewHref}
+        aria-current={activeView === "overview" ? "page" : undefined}
+        className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition sm:text-[13px] ${
+          activeView === "overview"
+            ? "bg-white text-sky-800 shadow-xs"
+            : "text-slate-600 hover:text-slate-900"
+        }`}
+      >
+        全部课程总览
+      </Link>
+      <Link
+        href={singleHref}
+        aria-current={activeView === "single" ? "page" : undefined}
+        className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition sm:text-[13px] ${
+          activeView === "single"
+            ? "bg-white text-sky-800 shadow-xs"
+            : "text-slate-600 hover:text-slate-900"
+        }`}
+      >
+        单课深度分析
+      </Link>
+    </nav>
+  );
+}
+
 export function StudentAnalysisWorkspace({
   selected: s,
   contexts,
@@ -328,6 +357,11 @@ export function StudentAnalysisWorkspace({
   homeReturn,
   initialChart = "all",
   fromCourseCenter = false,
+  allClasses,
+  viewMode = "single",
+  gradesByClassroom = {},
+  schemesByCourse = {},
+  masteryByCourse = {},
 }: {
   selected: StudentClassAnalysis;
   contexts: Contexts;
@@ -335,7 +369,18 @@ export function StudentAnalysisWorkspace({
   homeReturn?: unknown;
   initialChart?: "all" | "assignment" | "exam" | "practice";
   fromCourseCenter?: boolean;
+  allClasses?: StudentClassAnalysis[];
+  viewMode?: "overview" | "single";
+  gradesByClassroom?: Record<string, StudentPublishedGradePayload>;
+  schemesByCourse?: Record<string, StudentSchemeComponentWeight[]>;
+  masteryByCourse?: Record<string, CourseMasteryBrief>;
 }) {
+  const hasMultipleCourses = (allClasses?.length ?? contexts.length) >= 2;
+  const activeView: "overview" | "single" =
+    hasMultipleCourses && allClasses && viewMode === "overview"
+      ? "overview"
+      : "single";
+
   const scope = new URLSearchParams({
     courseId: s.course.id,
     classroomId: s.classroom.id,
@@ -348,16 +393,38 @@ export function StudentAnalysisWorkspace({
     withStudentAnalysisReturn(href, analysisHref);
   const chartLinks = (points: StudentClassAnalysis["scoreHistory"]) =>
     points.map((point) => ({ ...point, href: outgoing(point.href) }));
-  const assignments = `/student/assignments?${scope}`;
-  const center = `/student/courses/${s.course.id}/learning-center?classroomId=${s.classroom.id}`;
-  const attendance = [
-    { label: "正常", value: s.attendance.present, color: "bg-sky-500" },
-    { label: "迟到", value: s.attendance.late, color: "bg-amber-400" },
-    { label: "早退", value: s.attendance.earlyLeave, color: "bg-orange-400" },
-    { label: "请假", value: s.attendance.leave, color: "bg-indigo-400" },
-    { label: "缺勤", value: s.attendance.absent, color: "bg-rose-400" },
-    { label: "待确认", value: s.attendance.pending, color: "bg-slate-300" },
-  ];
+
+  const assignmentsHref = `/student/assignments?${scope}`;
+  const examsHref = `/student/exams?${scope}`;
+  const attendanceHref = `/student/attendance?${scope}`;
+  const practiceHref = `/student/recommendations?${scope}`;
+  const wrongHref = `/student/wrong-questions?${scope}`;
+  const tasksHref = `/student/tasks?${scope}`;
+  const resultsHref = `/student/results?view=course&courseId=${s.course.id}&classroomId=${s.classroom.id}`;
+  const centerHref = `/student/courses/${s.course.id}/learning-center?classroomId=${s.classroom.id}`;
+
+  const averagesByClassroom: Record<string, number | null> = {};
+  if (allClasses) {
+    for (const cls of allClasses) {
+      averagesByClassroom[cls.classroom.id] = cls.average;
+    }
+  }
+
+  const publishedGrade = gradesByClassroom[s.classroom.id] ?? null;
+  const schemeComponents = schemesByCourse[s.course.id] ?? [];
+  const mastery = masteryByCourse[s.course.id] ?? null;
+
+  const hwAvg = calcAverage(
+    s.scoreHistoryByKind.assignment.map((p) => p.percentage),
+  );
+  const examAvg = calcAverage(
+    s.scoreHistoryByKind.exam.map((p) => p.percentage),
+  );
+  const hwExamGap =
+    hwAvg !== null && examAvg !== null
+      ? Number((examAvg - hwAvg).toFixed(1))
+      : null;
+
   const unsubmittedAssignments =
     s.assignmentProgress.total - s.assignmentProgress.submitted;
   const assignmentCompletion = s.assignmentProgress.total
@@ -365,541 +432,634 @@ export function StudentAnalysisWorkspace({
         (s.assignmentProgress.submitted / s.assignmentProgress.total) * 100,
       )
     : null;
-  const tips = unsubmittedAssignments
-    ? [
-        {
-          title: `我还有 ${unsubmittedAssignments} 项作业未提交`,
-          text: s.assignmentProgress.overdue
-            ? `其中 ${s.assignmentProgress.overdue} 项已截止，请到作业页查看任务状态和可提交范围。`
-            : "先安排近期作业，再留出时间复习。",
-          href: assignments,
-          label: "查看作业",
-        },
-      ]
-    : s.assignmentProgress.total
-      ? [
-          {
-            title: "我已提交全部作业",
-            text: "打开作业记录可回看答题和批改反馈。",
-            href: assignments,
-            label: "回顾作业",
-          },
-        ]
-      : [
-          {
-            title: "从课程学习开始",
-            text: "当前教学班暂无已开放作业，可以先查看课程知识图谱。",
-            href: center,
-            label: "进入课程",
-          },
-        ];
-  /*
-    建议列表：第一条永远是待办动作，第二条起按「本课程练习」补充。
-    练习是课程级口径，文案里写明「本课程」，避免被读成教学班任务。
-  */
-  const practiceAnswered = s.practiceHistory.reduce(
-    (sum, day) => sum + day.answered,
-    0,
-  );
-  const practiceCorrect = s.practiceHistory.reduce(
-    (sum, day) => sum + day.correct,
-    0,
-  );
-  const practiceTip =
-    s.practiceHistory.length && practiceAnswered
-      ? {
-          tone: "practice" as const,
-          title: `练习正确率 ${Math.round((practiceCorrect / practiceAnswered) * 100)}%`,
-          text: `本课程最近 ${s.practiceHistory.length} 个练习日 · 共 ${practiceAnswered} 道题`,
-          href: `/student/recommendations?${scope}`,
-          label: "去练习",
-        }
+  const attRate =
+    s.attendance.total > 0
+      ? Number(((s.attendance.present / s.attendance.total) * 100).toFixed(1))
       : null;
-  const suggestions = [
-    { ...tips[0], tone: "brand" as const },
-    ...(practiceTip ? [practiceTip] : []),
+
+  const attendanceSegments = [
+    { label: "正常", value: s.attendance.present, color: "bg-sky-500" },
+    { label: "迟到", value: s.attendance.late, color: "bg-amber-400" },
+    { label: "早退", value: s.attendance.earlyLeave, color: "bg-orange-400" },
+    { label: "请假", value: s.attendance.leave, color: "bg-indigo-400" },
+    { label: "缺勤", value: s.attendance.absent, color: "bg-rose-400" },
+    { label: "待确认", value: s.attendance.pending, color: "bg-slate-300" },
   ];
-  /*
-    常用入口：填满右栏剩余高度，同时承担「下一步去哪儿」的导航。
-    全部为已有路由，不引入新的数据口径。
-  */
-  const quickLinks = [
-    {
-      label: "错题复习",
-      hint: "按课程整理错题与收藏",
-      href: `/student/wrong-questions?${scope}`,
-      icon: ListChecks,
-    },
-    {
-      label: "课程任务",
-      hint: "查看待办、考试与签到安排",
-      href: `/student/tasks?${scope}`,
-      icon: ClipboardList,
-    },
-    {
-      label: "课程总评",
-      hint: "成绩明细与目标达成",
-      href: `/student/results?view=course&courseId=${s.course.id}&classroomId=${s.classroom.id}`,
-      icon: ChartNoAxesCombined,
-    },
-  ];
-  const scoreTip =
-    s.average === null
-      ? "已公布成绩不足时，不对学习水平作判断。"
-      : s.average < 60
-        ? "已公布作业可优先复习，结合具体题目查找遗漏。"
-        : s.average >= 80
-          ? "已公布作业表现较好，建议通过间隔练习巩固。"
-          : "结合已公布作业反馈，先复习反复出错的内容。";
-  const metrics = [
-    {
-      label: "作业提交率",
-      value:
-        assignmentCompletion === null ? (
-          "—"
-        ) : (
-          <AnimatedNumber suffix="%" value={assignmentCompletion} />
-        ),
-      detail: `已提交 ${s.assignmentProgress.submitted} / ${s.assignmentProgress.total} 项作业`,
-      icon: CheckCheck,
-      tint: "bg-sky-50 text-sky-600",
-    },
-    {
-      label: "作业与考试均分",
-      value:
-        s.average === null ? (
-          "—"
-        ) : (
-          <AnimatedNumber
-            decimals={Number.isInteger(s.average) ? 0 : 1}
-            value={s.average}
-          />
-        ),
-      detail: s.gradedCount
-        ? `来自 ${s.gradedCount} 项百分制成绩`
-        : "暂无完整的已公布成绩",
-      icon: ChartNoAxesCombined,
-      tint: "bg-indigo-50 text-indigo-600",
-    },
-    {
-      label: "未提交作业",
-      value: <AnimatedNumber value={unsubmittedAssignments} />,
-      detail: s.assignmentProgress.overdue
-        ? `${s.assignmentProgress.overdue} 项已截止`
-        : s.assignmentProgress.total
-          ? "当前教学班的正式作业"
-          : "当前教学班暂无已开放作业",
-      icon: ClipboardList,
-      tint: "bg-amber-50 text-amber-600",
-    },
-    {
-      label: "出勤次数",
-      value: <AnimatedNumber value={s.attendance.total} />,
-      detail: s.attendance.total
-        ? `正常 ${s.attendance.present} 次 · 待确认 ${s.attendance.pending} 次`
-        : "我还没有出勤记录",
-      icon: CalendarCheck2,
-      tint: "bg-teal-50 text-teal-600",
-    },
-  ];
+  const activeWeekDays = s.attendanceWeek.filter((day) => day.status).length;
+
+  const primaryTip = unsubmittedAssignments
+    ? {
+        title: `我还有 ${unsubmittedAssignments} 项作业未提交`,
+        href: assignmentsHref,
+        label: "查看作业",
+      }
+    : s.assignmentProgress.total
+      ? {
+          title: "我已提交全部作业",
+          href: assignmentsHref,
+          label: "回顾作业",
+        }
+      : {
+          title: "从课程学习开始",
+          href: centerHref,
+          label: "进入课程",
+        };
+
+  const verdictSegments: string[] = [];
+  if (hwAvg !== null) verdictSegments.push(`平时 ${hwAvg}`);
+  if (examAvg !== null) verdictSegments.push(`考试 ${examAvg}`);
+  if (mastery && mastery.weakCount > 0) {
+    verdictSegments.push(`${mastery.weakCount} 个薄弱点待巩固`);
+  }
+
+  const headerActions: ReactNode = (
+    <div className="flex flex-wrap items-center justify-end gap-2.5">
+      {hasMultipleCourses && allClasses ? (
+        <ViewModeSwitch
+          activeView={activeView}
+          selectedCourseId={s.course.id}
+          selectedClassroomId={s.classroom.id}
+        />
+      ) : null}
+      {fromCourseCenter ? (
+        <StudentBackLink href={centerHref}>返回课程学习中心</StudentBackLink>
+      ) : (
+        <StudentHomeBack returnTo={homeReturn} />
+      )}
+    </div>
+  );
+
   return (
     <section
-      className="grid gap-4 pb-2 xl:grid-cols-[minmax(0,1fr)_22.5rem]"
+      className="mx-auto max-w-7xl min-w-0 space-y-5 pb-4"
       aria-label="个人学情分析看板"
     >
-      <div className="min-w-0 xl:col-span-2 xl:row-start-1">
-        <StudentPageHeader
-          actions={
-            fromCourseCenter ? (
-              <StudentBackLink href={center}>返回课程学习中心</StudentBackLink>
-            ) : (
-              <StudentHomeBack returnTo={homeReturn} />
-            )
-          }
-          title="学习分析"
-          description="查看我的作业、成绩和出勤记录。"
+      <StudentPageHeader
+        actions={headerActions}
+        description=""
+        title="学习分析"
+      />
+
+      {activeView === "overview" && allClasses ? (
+        <StudentAnalyticsOverview
+          classes={allClasses}
+          gradesByClassroom={gradesByClassroom}
+          schemesByCourse={schemesByCourse}
+          masteryByCourse={masteryByCourse}
         />
-      </div>
-      <header
-        className={`${panel} border-s-4 border-s-sky-500 px-5 py-5 sm:px-6 xl:col-span-2 xl:row-start-2`}
-      >
-        <div className="flex flex-wrap items-start justify-between gap-5">
-          <div className="min-w-0">
-            <h2 className="text-xl font-semibold tracking-tight [overflow-wrap:anywhere] text-slate-950 sm:text-2xl">
-              {s.course.name}
-            </h2>
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-              <span className="max-w-full rounded-md bg-sky-50 px-2 py-1 font-medium [overflow-wrap:anywhere] text-sky-700">
-                {s.classroom.name}
-              </span>
-              <span>{formatStudentTerm(s.course.term)}</span>
-              <span>·</span>
-              <span>当前教学班</span>
-              {!fromCourseCenter && (
-                <Link href={outgoing(center)} className={panelAction}>
+      ) : (
+        <div className="space-y-5">
+          {/* 00 · 极简单行课程上下文栏（无左右复读、无多余翻页器） */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:px-5">
+            <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+              {hasMultipleCourses && allClasses ? (
+                <>
+                  <Link
+                    href="/student/analytics?view=overview"
+                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
+                  >
+                    <ArrowLeft aria-hidden="true" className="size-3.5" />
+                    总览
+                  </Link>
+                  <StudentAnalysisCoursePicker
+                    compact
+                    contexts={contexts.map((item) => ({
+                      course: {
+                        id: item.course.id,
+                        name: item.course.name,
+                        term: item.course.term,
+                        status: item.course.status,
+                        courseNo: item.course.courseNo,
+                      },
+                      classroom: item.classroom,
+                    }))}
+                    selectedId={s.classroom.id}
+                    averagesByClassroom={averagesByClassroom}
+                  />
+                </>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                  <strong className="text-[15px] font-bold text-slate-900">
+                    {s.course.name}
+                  </strong>
+                  <span className="rounded-md bg-sky-50 px-2 py-0.5 font-semibold text-sky-700">
+                    {s.classroom.name}
+                  </span>
+                  <span>{formatStudentTerm(s.course.term)}</span>
+                  <span className="sr-only">当前教学班</span>
+                </div>
+              )}
+            </div>
+
+            {!fromCourseCenter && (
+              <div className="flex items-center gap-2">
+                {!hasMultipleCourses && (
+                  <span className="hidden text-xs text-slate-400 sm:inline">
+                    当前教学班
+                  </span>
+                )}
+                <Link href={outgoing(centerHref)} className={panelAction}>
                   课程学习中心
                   <ArrowUpRight className="size-3.5" aria-hidden="true" />
                 </Link>
-              )}
-            </div>
-          </div>
-          <div className="w-full min-w-0 sm:max-w-sm">
-            <StudentAnalysisCoursePicker
-              contexts={contexts.map((item) => ({
-                course: {
-                  id: item.course.id,
-                  name: item.course.name,
-                  term: item.course.term,
-                  status: item.course.status,
-                  courseNo: item.course.courseNo,
-                },
-                classroom: item.classroom,
-              }))}
-              selectedId={s.classroom.id}
-            />
-          </div>
-        </div>
-      </header>
-      <div className="grid grid-cols-2 gap-3 xl:col-span-2 xl:row-start-3 xl:grid-cols-4 xl:gap-4">
-        {metrics.map((m, idx) => (
-          <article
-            key={m.label}
-            data-chart-motion="true"
-            className={`${panel} p-4 sm:p-5 xl:p-5`}
-            style={{
-              animation: `slFadeSlide 420ms cubic-bezier(0.22, 1, 0.36, 1) ${idx * 55}ms both`,
-            }}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-xs font-medium text-slate-500">{m.label}</h2>
-              <span
-                className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${m.tint}`}
-              >
-                <m.icon aria-hidden="true" className="size-4" />
-              </span>
-            </div>
-            <p className="mt-2 text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
-              {m.value}
-            </p>
-            <p className="mt-2 text-xs leading-5 text-slate-500">{m.detail}</p>
-          </article>
-        ))}
-      </div>
-      <div className="grid gap-4 xl:contents">
-        <section
-          className={`${panel} flex flex-col p-5 sm:p-6 xl:col-span-1 xl:col-start-1 xl:row-start-4`}
-        >
-          <PanelTitle
-            icon={<ChartNoAxesCombined className="size-4" />}
-            title="我的学习记录"
-            description="切换统计口径，查看最近的成绩变化"
-            action={
-              <Link href={outgoing(assignments)} className={panelAction}>
-                作业记录
-                <ArrowUpRight className="size-3.5" aria-hidden="true" />
-              </Link>
-            }
-          />
-          <ScoreTrendChart
-            initialTab={initialChart}
-            practice={s.practiceHistory}
-            practiceHref={outgoing(`/student/recommendations?${scope}`)}
-            series={{
-              all: chartLinks(s.scoreHistory),
-              assignment: chartLinks(s.scoreHistoryByKind.assignment),
-              exam: chartLinks(s.scoreHistoryByKind.exam),
-            }}
-            status={{
-              total: s.total,
-              published: s.publishedCount,
-              awaiting: s.awaitingRelease,
-              unsubmitted: s.unsubmitted,
-              examEnded: s.total - s.assignmentProgress.total,
-              examSubmitted: s.submitted - s.assignmentProgress.submitted,
-            }}
-          />
-        </section>
-        <div className="flex min-w-0 flex-col gap-4 xl:col-span-1 xl:col-start-2 xl:row-start-4">
-          <section className={`${panel} flex flex-col p-5 sm:p-6`}>
-            <PanelTitle
-              icon={<CalendarCheck2 className="size-4" />}
-              title="我的出勤记录"
-              action={
-                <Link
-                  href={outgoing(`/student/attendance?${scope}`)}
-                  className={panelAction}
-                >
-                  明细
-                  <ArrowUpRight className="size-3.5" aria-hidden="true" />
-                </Link>
-              }
-            />
-            {s.attendance.total ? (
-              <>
-                <div
-                  className="mt-4 grid max-w-[20rem] grid-cols-7 gap-1"
-                  role="img"
-                  aria-label={`最近 7 天出勤：${s.attendanceWeek
-                    .map(
-                      (day) =>
-                        `周${day.weekday} ${
-                          day.status
-                            ? (attendanceStatusMeta[day.status]?.label ??
-                              "未知")
-                            : "无课"
-                        }`,
-                    )
-                    .join("，")}`}
-                >
-                  {s.attendanceWeek.map((day) => (
-                    <div key={day.key} className="text-center">
-                      <p className="text-[11px] leading-4 text-slate-400">
-                        {day.weekday}
-                      </p>
-                      <span
-                        className={`mt-1 block h-6 rounded-md ${
-                          day.status
-                            ? (attendanceStatusMeta[day.status]?.tone ??
-                              "bg-slate-200")
-                            : "bg-slate-100"
-                        }`}
-                      />
-                    </div>
-                  ))}
-                </div>
-                <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
-                  <span className="text-slate-400">累计</span>
-                  {attendance
-                    .filter((item) => item.value > 0)
-                    .map((item) => (
-                      <span
-                        key={item.label}
-                        className="inline-flex items-center gap-1.5"
-                      >
-                        <span
-                          className={`size-1.5 rounded-full ${item.color}`}
-                        />
-                        {item.label}
-                        <b className="font-medium text-slate-900 tabular-nums">
-                          {item.value}
-                        </b>
-                      </span>
-                    ))}
-                </p>
-                <p className="mt-2 border-t border-slate-100 pt-2 text-[11px] leading-4 text-slate-400">
-                  本周 {s.attendanceWeek.filter((day) => day.status).length}{" "}
-                  次课；灰格为无课日，不按缺勤计。
-                </p>
-              </>
-            ) : (
-              <p className="flex flex-1 items-center justify-center py-6 text-center text-sm text-slate-500">
-                我还没有出勤记录
-              </p>
+              </div>
             )}
-          </section>
-          {/* 三段式：固定头（标题 + 条目数）、可滚动列表、固定底部入口。
-              卡高随内容，条目超过 3 条时列表在卡内滚动，避免把整页撑长或撑出空带 */}
-          <section
-            className={`${panel} flex min-h-0 flex-1 flex-col overflow-hidden`}
-          >
-            <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-5 py-3.5">
-              <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-                <span className="text-sky-600">
-                  <Lightbulb className="size-4" aria-hidden="true" />
-                </span>
+          </div>
+
+          {/* 01 · 单行学情小结条（精简替代原 4 层大杂烩） */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200/70 bg-gradient-to-r from-sky-50/80 to-indigo-50/70 px-5 py-3.5">
+            <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+              <span className="inline-flex items-center gap-1 rounded-full bg-indigo-100/80 px-2.5 py-0.5 text-xs font-semibold text-indigo-800">
+                <Lightbulb aria-hidden="true" className="size-3.5" />
                 接下来可以做
-              </h2>
-              <span className="text-xs text-slate-400 tabular-nums">
-                {suggestions.length} 项
               </span>
+              <span className="sr-only">1 项</span>
+              <strong className="text-sm font-semibold text-slate-900">
+                {primaryTip.title}
+                {verdictSegments.length > 0
+                  ? ` · ${verdictSegments.join(" · ")}`
+                  : ""}
+              </strong>
             </div>
-            <ul
-              aria-label="学习行动建议"
-              className="max-h-[13.5rem] [scrollbar-gutter:stable] divide-y divide-slate-100 overflow-y-auto overscroll-contain"
-            >
-              {suggestions.map((item) => (
-                <li key={item.title}>
-                  <Link
-                    href={outgoing(item.href)}
-                    className="flex min-h-14 items-start gap-2.5 px-5 py-2.5 hover:bg-sky-50/40 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-sky-700"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className={`mt-0.5 w-[3px] self-stretch rounded-full ${suggestionTone[item.tone]}`}
-                    />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[13px] font-medium [overflow-wrap:anywhere] text-slate-800">
-                        {item.title}
-                      </span>
-                      <span
-                        className="mt-0.5 block truncate text-xs text-slate-500"
-                        title={item.text}
-                      >
-                        {item.text}
-                      </span>
-                    </span>
-                    <span className="flex shrink-0 items-center gap-1 pt-0.5 text-xs font-medium text-sky-700">
-                      {item.label}
-                      <ArrowRight className="size-3" aria-hidden="true" />
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-            <p className="border-t border-slate-100 px-5 py-2 text-[11px] leading-4 text-slate-400">
-              {scoreTip}
-            </p>
-            {/* 常用入口：三行等分剩余高度，内容不足时由入口块吸收，不留空带 */}
-            <div className="flex min-h-0 flex-1 flex-col border-t border-slate-100">
-              <p className="px-5 pt-2.5 pb-1 text-[11px] font-medium tracking-wide text-slate-400">
-                常用入口
-              </p>
-              <ul className="flex min-h-0 flex-1 flex-col divide-y divide-slate-100">
-                {quickLinks.map((link) => (
-                  <li key={link.label} className="flex min-h-11 flex-1">
-                    <Link
-                      href={outgoing(link.href)}
-                      className="flex w-full items-center gap-2.5 px-5 py-1.5 hover:bg-sky-50/40 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-sky-700"
-                    >
-                      <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-sky-600">
-                        <link.icon aria-hidden="true" className="size-3.5" />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-[13px] font-medium text-slate-800">
-                          {link.label}
-                        </span>
-                        <span className="block truncate text-[11px] text-slate-500">
-                          {link.hint}
-                        </span>
-                      </span>
-                      <ArrowUpRight
-                        aria-hidden="true"
-                        className="size-3 shrink-0 text-sky-700"
-                      />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <div className="flex items-center gap-3 border-t border-slate-100 px-5 py-3">
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-sky-600">
-                <Network aria-hidden="true" className="size-4" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="text-[13px] font-medium text-slate-800">
-                  我的知识掌握
-                </p>
-                <p className="truncate text-[11px] text-slate-500">
-                  画像汇总我在这门课的评分记录
-                </p>
-              </div>
+            <div className="flex flex-wrap items-center gap-2">
               <Link
-                href={outgoing(center)}
-                className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-sky-700 hover:text-sky-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
+                href={outgoing(wrongHref)}
+                className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200/90 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
               >
-                学习中心
-                <ArrowUpRight className="size-3" aria-hidden="true" />
+                <ListChecks aria-hidden="true" className="size-3.5 text-sky-700" />
+                错题复习
+              </Link>
+              <Link
+                href={outgoing(primaryTip.href)}
+                className="inline-flex h-8 items-center gap-1 rounded-lg bg-sky-700 px-3 text-xs font-semibold text-white transition hover:bg-sky-800"
+              >
+                {primaryTip.label}
+                <ArrowRight aria-hidden="true" className="size-3.5" />
               </Link>
             </div>
-          </section>
-        </div>
-      </div>
-      <div className="grid gap-4 xl:contents">
-        <section
-          className={`${panel} flex min-h-0 flex-col xl:col-span-2 xl:col-start-1 xl:row-start-5`}
-        >
-          <div className="relative z-20 p-5 pb-3 sm:px-6">
-            <PanelTitle
-              icon={<ClipboardList className="size-4" />}
-              title="我的作业与考试记录"
-              description="当前教学班最近 8 项记录（含待公布成绩）"
-              action={
-                <StudentRecordLinks
-                  assignmentsHref={outgoing(assignments)}
-                  examsHref={outgoing(`/student/exams?${scope}`)}
-                  triggerClassName={panelAction}
-                />
-              }
-            />
           </div>
-          {s.recent.length ? (
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-b-2xl">
-              <div className="sticky top-0 z-10 grid grid-cols-[minmax(0,1fr)_5rem] gap-3 border-y border-slate-100 bg-slate-50/95 px-5 py-2 text-xs text-slate-500 backdrop-blur-sm sm:grid-cols-[minmax(0,1fr)_4.5rem_6rem_6rem] sm:px-6">
-                <span>任务名称</span>
-                <span className="hidden sm:block">类型</span>
-                <span className="hidden sm:block">提交 / 发布时间</span>
-                <span className="text-right">成绩 / 状态</span>
+
+          {/* 02 · 4 张精简 3 要素可下钻 KPI 卡（彻底移除重复的「未提交作业 0」） */}
+          <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+            {publishedGrade || schemeComponents.length > 0 ? (
+              <StudentCourseGradeTrigger
+                variant="kpi-card"
+                courseName={s.course.name}
+                classroomName={s.classroom.name}
+                publishedGrade={publishedGrade}
+                schemeComponents={schemeComponents}
+                analyticsHref={outgoing(resultsHref)}
+              />
+            ) : (
+              <Link
+                href={outgoing(resultsHref)}
+                className="flex min-w-0 flex-col justify-between rounded-2xl border border-indigo-200/80 bg-gradient-to-br from-white to-indigo-50/70 p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md sm:p-5"
+              >
+                <span className="flex items-center justify-between text-xs font-semibold text-indigo-800">
+                  <span>课程总评</span>
+                  <Scale aria-hidden="true" className="size-4 text-indigo-500" />
+                </span>
+                <div className="my-2 text-2xl font-extrabold text-indigo-900">
+                  待发布
+                </div>
+                <span className="text-xs text-indigo-700">
+                  查看总评与考核构成 →
+                </span>
+              </Link>
+            )}
+
+            <Link
+              href={outgoing(assignmentsHref)}
+              className="flex min-w-0 flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition hover:-translate-y-0.5 hover:border-sky-300 hover:shadow-md sm:p-5"
+            >
+              <span className="flex items-center justify-between text-xs font-semibold text-slate-500">
+                <span>作业提交率</span>
+                <CheckCheck
+                  aria-hidden="true"
+                  className="size-4 text-blue-600"
+                />
+              </span>
+              <div className="my-2 text-2xl font-extrabold text-blue-700 tabular-nums sm:text-3xl">
+                {assignmentCompletion === null ? (
+                  "—"
+                ) : (
+                  <AnimatedNumber suffix="%" value={assignmentCompletion} />
+                )}
               </div>
-              {/* 记录条目超过卡片可用高度时在卡内滚动，页脚与页面对齐不被撑开 */}
-              <ul className="max-h-[19rem] min-h-0 flex-1 [scrollbar-gutter:stable] divide-y divide-slate-100 overflow-y-auto overscroll-contain">
-                {s.recent.map((row) => (
-                  <li key={row.id}>
-                    <Link
-                      href={outgoing(row.href)}
-                      className="grid grid-cols-[minmax(0,1fr)_5rem] items-center gap-3 px-5 py-3 transition hover:bg-sky-50/50 sm:grid-cols-[minmax(0,1fr)_4.5rem_6rem_6rem] sm:px-6"
+              <span className="text-xs text-slate-500">
+                已提交 {s.assignmentProgress.submitted} /{" "}
+                {s.assignmentProgress.total} 项作业
+              </span>
+            </Link>
+
+            <Link
+              href={outgoing(tasksHref)}
+              className="flex min-w-0 flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition hover:-translate-y-0.5 hover:border-sky-300 hover:shadow-md sm:p-5"
+            >
+              <span className="flex items-center justify-between text-xs font-semibold text-slate-500">
+                <span>综合均分</span>
+                <ChartNoAxesCombined
+                  aria-hidden="true"
+                  className="size-4 text-sky-600"
+                />
+              </span>
+              <div className="my-2 text-2xl font-extrabold text-sky-700 tabular-nums sm:text-3xl">
+                {s.average === null ? (
+                  "—"
+                ) : (
+                  <AnimatedNumber
+                    decimals={Number.isInteger(s.average) ? 0 : 1}
+                    value={s.average}
+                  />
+                )}
+              </div>
+              <span className="text-xs text-slate-500">
+                {s.gradedCount
+                  ? `来自 ${s.gradedCount} 项百分制成绩`
+                  : "暂无已公布成绩"}
+              </span>
+            </Link>
+
+            <Link
+              href={outgoing(centerHref)}
+              className="flex min-w-0 flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md sm:p-5"
+            >
+              <span className="flex items-center justify-between text-xs font-semibold text-slate-500">
+                <span>知识掌握度</span>
+                <Network
+                  aria-hidden="true"
+                  className="size-4 text-emerald-600"
+                />
+              </span>
+              <div className="my-2 text-2xl font-extrabold text-emerald-700 tabular-nums sm:text-3xl">
+                {mastery?.ratio !== null && mastery?.ratio !== undefined
+                  ? `${mastery.ratio}%`
+                  : "—"}
+              </div>
+              <span className="truncate text-xs text-slate-500">
+                {mastery && mastery.weakCount > 0
+                  ? `${mastery.weakCount} 个薄弱点待巩固`
+                  : "画像汇总我在这门课的评分记录"}
+              </span>
+            </Link>
+          </div>
+
+          {/* 03 · 黄金双栏：左「自适应成绩走势 / 少样本横条」 × 右「平时 vs 考试 + 出勤结构占比条」 */}
+          <div className="grid items-stretch gap-5 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+            <section className={`${panel} flex flex-col p-5 sm:p-6`}>
+              <ScoreTrendChart
+                initialTab={initialChart}
+                courseAverage={s.average}
+                practice={s.practiceHistory}
+                practiceHref={outgoing(practiceHref)}
+                actionHrefs={{
+                  all: outgoing(tasksHref),
+                  assignment: outgoing(assignmentsHref),
+                  exam: outgoing(examsHref),
+                  practice: outgoing(practiceHref),
+                }}
+                series={{
+                  all: chartLinks(s.scoreHistory),
+                  assignment: chartLinks(s.scoreHistoryByKind.assignment),
+                  exam: chartLinks(s.scoreHistoryByKind.exam),
+                }}
+                status={{
+                  total: s.total,
+                  published: s.publishedCount,
+                  awaiting: s.awaitingRelease,
+                  unsubmitted: s.unsubmitted,
+                  examEnded: s.total - s.assignmentProgress.total,
+                  examSubmitted: s.submitted - s.assignmentProgress.submitted,
+                }}
+              />
+            </section>
+
+            <div className="flex min-w-0 flex-col gap-4">
+              {/* 右上：平时 vs 考试对比拆解 */}
+              <section
+                className={`${panel} flex flex-1 flex-col justify-between p-5`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-[15px] font-bold text-slate-900">
+                    平时 vs 考试
+                  </h2>
+                  {hwExamGap !== null ? (
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-bold tabular-nums ${
+                        hwExamGap >= -5
+                          ? "bg-emerald-50 text-emerald-700"
+                          : "bg-amber-50 text-amber-700"
+                      }`}
                     >
-                      <span className="min-w-0">
-                        <span className="block truncate text-sm font-medium text-slate-700">
-                          {row.title}
-                        </span>
-                        <span className="mt-1 block text-xs text-slate-500 sm:hidden">
-                          {shortKindLabel(row.kind)} ·{" "}
-                          {row.submittedAt?.toLocaleDateString("zh-CN") ??
-                            "时间未记录"}
-                        </span>
+                      {hwExamGap > 0 ? `+${hwExamGap}` : hwExamGap} 分
+                    </span>
+                  ) : null}
+                </div>
+
+                {hwAvg !== null || examAvg !== null ? (
+                  <div className="mt-4 space-y-3.5">
+                    <div>
+                      <div className="mb-1.5 flex items-center justify-between text-xs">
+                        <span className="text-slate-600">平时作业均分</span>
+                        <strong className="font-bold text-blue-700 tabular-nums">
+                          {hwAvg !== null ? `${hwAvg} 分` : "暂无"}
+                        </strong>
+                      </div>
+                      <div className="h-2 overflow-hidden rounded-full bg-slate-200/80">
+                        <div
+                          className="h-full rounded-full bg-blue-600"
+                          style={{ width: `${hwAvg ?? 0}%` }}
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <div className="mb-1.5 flex items-center justify-between text-xs">
+                        <span className="text-slate-600">正式考试均分</span>
+                        <strong className="font-bold text-violet-700 tabular-nums">
+                          {examAvg !== null ? `${examAvg} 分` : "暂无"}
+                        </strong>
+                      </div>
+                      <div className="h-2 overflow-hidden rounded-full bg-slate-200/80">
+                        <div
+                          className="h-full rounded-full bg-violet-600"
+                          style={{ width: `${examAvg ?? 0}%` }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="my-4 text-xs text-slate-500">
+                    作业与考试出分后，这里会自动对比平时与大考的成绩差距。
+                  </p>
+                )}
+
+                <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs">
+                  <Link
+                    href={outgoing(practiceHref)}
+                    className="font-semibold text-sky-700 hover:text-sky-900"
+                  >
+                    发起自主练习 →
+                  </Link>
+                  <Link
+                    href={outgoing(resultsHref)}
+                    className="font-medium text-slate-500 hover:text-slate-800"
+                  >
+                    成绩总评 ↗
+                  </Link>
+                </div>
+              </section>
+
+              {/* 右下：课堂出勤结构占比条（有课周才显示 7 天小条，无课周绝不画 7 个空灰格） */}
+              <section
+                className={`${panel} flex flex-1 flex-col justify-between p-5`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="flex items-center gap-1.5 text-[15px] font-bold text-slate-900">
+                    <CalendarCheck2
+                      aria-hidden="true"
+                      className="size-4 text-teal-600"
+                    />
+                    课堂出勤
+                  </h2>
+                  <Link href={outgoing(attendanceHref)} className={panelAction}>
+                    明细
+                    <ArrowUpRight className="size-3.5" aria-hidden="true" />
+                  </Link>
+                </div>
+
+                {s.attendance.total > 0 ? (
+                  <div className="mt-3 space-y-3">
+                    <div className="flex items-baseline gap-2.5">
+                      <span className="text-3xl leading-none font-extrabold text-teal-700 tabular-nums">
+                        {attRate}%
                       </span>
-                      <span className="hidden text-xs text-slate-600 sm:block">
-                        {shortKindLabel(row.kind)}
+                      <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
+                        正常 {s.attendance.present} / {s.attendance.total} 次
                       </span>
-                      <span className="hidden text-xs text-slate-500 sm:block">
-                        {row.submittedAt?.toLocaleDateString("zh-CN", {
-                          month: "numeric",
-                          day: "numeric",
-                        }) ?? "—"}
-                      </span>
-                      <span className="text-right">
-                        {row.status !== "PUBLISHED" ? (
-                          <span className="inline-block rounded-md bg-amber-50 px-2 py-1 text-xs text-amber-700">
-                            待公布
+                    </div>
+
+                    {/* 彩色结构占比条 */}
+                    <div className="flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-slate-200/80">
+                      {attendanceSegments
+                        .filter((seg) => seg.value > 0)
+                        .map((seg) => (
+                          <div
+                            key={seg.label}
+                            title={`${seg.label} ${seg.value} 次`}
+                            className={`h-full ${seg.color}`}
+                            style={{
+                              width: `${(seg.value / s.attendance.total) * 100}%`,
+                            }}
+                          />
+                        ))}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
+                      {attendanceSegments
+                        .filter((item) => item.value > 0)
+                        .map((item) => (
+                          <span
+                            key={item.label}
+                            className="inline-flex items-center gap-1.5"
+                          >
+                            <span
+                              className={`size-1.5 rounded-full ${item.color}`}
+                            />
+                            {item.label}
+                            <strong className="font-semibold text-slate-900 tabular-nums">
+                              {item.value}
+                            </strong>
                           </span>
-                        ) : row.gradeStatus && row.gradeStatus !== "SCORED" ? (
-                          <span className="text-xs text-slate-600">
-                            {specialGradeLabels[row.gradeStatus] ?? "特殊状态"}
-                          </span>
-                        ) : row.percentage === null ? (
-                          <span className="text-xs text-slate-500">
-                            成绩不完整
-                          </span>
-                        ) : (
-                          <span className="text-base font-semibold text-slate-800">
-                            {row.percentage}
-                            <span className="ml-0.5 text-xs font-normal text-slate-500">
-                              分
+                        ))}
+                    </div>
+
+                    {/* 仅本周有课时才展示 7 天周历条，避免无课周出现 7 个空灰格 */}
+                    {activeWeekDays > 0 && (
+                      <div className="border-t border-slate-100 pt-2.5">
+                        <div
+                          className="grid grid-cols-7 gap-1"
+                          role="img"
+                          aria-label={`最近 7 天出勤：${s.attendanceWeek
+                            .map(
+                              (day) =>
+                                `周${day.weekday} ${
+                                  day.status
+                                    ? (attendanceStatusMeta[day.status]
+                                        ?.label ?? "未知")
+                                    : "无课"
+                                }`,
+                            )
+                            .join("，")}`}
+                        >
+                          {s.attendanceWeek.map((day) => (
+                            <div key={day.key} className="text-center">
+                              <p className="text-[10px] leading-3 text-slate-400">
+                                {day.weekday}
+                              </p>
+                              <span
+                                className={`mt-1 block h-4 rounded-sm ${
+                                  day.status
+                                    ? (attendanceStatusMeta[day.status]?.tone ??
+                                      "bg-slate-200")
+                                    : "bg-slate-100"
+                                }`}
+                              />
+                            </div>
+                          ))}
+                        </div>
+                        <p className="mt-1.5 text-[11px] text-slate-400">
+                          本周 {activeWeekDays} 次课；灰格为无课日，不按缺勤计。
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <p className="flex flex-1 items-center justify-center py-6 text-center text-sm text-slate-500">
+                    我还没有出勤记录
+                  </p>
+                )}
+              </section>
+            </div>
+          </div>
+
+          {/* 04 · 成绩明细账单（含相对均分偏差与点击图表联动高亮） */}
+          <section className={`${panel} flex min-h-0 flex-col overflow-hidden`}>
+            <div className="relative z-20 flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6">
+              <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
+                <ClipboardList
+                  aria-hidden="true"
+                  className="size-4 text-sky-600"
+                />
+                成绩明细
+              </h2>
+              <StudentRecordLinks
+                assignmentsHref={outgoing(assignmentsHref)}
+                examsHref={outgoing(examsHref)}
+                triggerClassName={panelAction}
+              />
+            </div>
+
+            {s.recent.length ? (
+              <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                <div className="grid grid-cols-[minmax(0,1fr)_5.5rem] gap-3 border-y border-slate-100 bg-slate-50/90 px-5 py-2.5 text-xs font-semibold text-slate-500 sm:grid-cols-[minmax(0,1fr)_4.5rem_5.5rem_5.5rem_5.5rem] sm:px-6">
+                  <span>任务名称</span>
+                  <span className="hidden sm:block">类型</span>
+                  <span className="hidden sm:block">日期</span>
+                  <span className="hidden sm:block">相对均分</span>
+                  <span className="text-right">得分</span>
+                </div>
+                <ul className="max-h-[20rem] min-h-0 flex-1 [scrollbar-gutter:stable] divide-y divide-slate-100 overflow-y-auto overscroll-contain">
+                  {s.recent.map((row) => {
+                    const delta =
+                      row.status === "PUBLISHED" &&
+                      row.percentage !== null &&
+                      s.average !== null
+                        ? Number((row.percentage - s.average).toFixed(1))
+                        : null;
+                    return (
+                      <li
+                        key={row.id}
+                        id={`analytics-row-${row.id}`}
+                        className="transition-colors"
+                      >
+                        <Link
+                          href={outgoing(row.href)}
+                          className="grid grid-cols-[minmax(0,1fr)_5.5rem] items-center gap-3 px-5 py-3 transition hover:bg-sky-50/50 sm:grid-cols-[minmax(0,1fr)_4.5rem_5.5rem_5.5rem_5.5rem] sm:px-6"
+                        >
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm font-semibold text-slate-800">
+                              {row.title}
+                            </span>
+                            <span className="mt-0.5 block text-xs text-slate-500 sm:hidden">
+                              {shortKindLabel(row.kind)} ·{" "}
+                              {row.submittedAt?.toLocaleDateString("zh-CN") ??
+                                "—"}
                             </span>
                           </span>
-                        )}
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-auto border-t border-slate-100 px-5 py-2.5 text-xs leading-5 text-slate-500 sm:px-6">
-                线上提交显示提交时间；台账录入的成绩显示发布时间。
-              </p>
-            </div>
-          ) : (
-            <div className="flex flex-1 items-center justify-center px-6 pb-8 text-center text-sm text-slate-500">
-              暂无作业与考试记录
-            </div>
-          )}
-        </section>
-      </div>
-      <footer className="flex flex-wrap items-start justify-between gap-2 px-1 text-[11px] leading-5 text-slate-500 xl:col-span-2 xl:row-start-7">
-        <p className="inline-flex max-w-3xl items-start gap-1.5">
-          <Info className="mt-1 size-3 shrink-0" aria-hidden="true" />
-          均分取当前教学班已公布的作业与考试百分制成绩；同步到已发布台账的考试只计一次。仅台账录入的考试不计入提交率，自主练习和未评分项不计入均分。
+                          <span className="hidden sm:block">
+                            <span
+                              className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                row.kind === "ASSIGNMENT"
+                                  ? "bg-sky-50 text-sky-700"
+                                  : "bg-violet-50 text-violet-700"
+                              }`}
+                            >
+                              {shortKindLabel(row.kind)}
+                            </span>
+                          </span>
+                          <span className="hidden text-xs text-slate-500 tabular-nums sm:block">
+                            {row.submittedAt?.toLocaleDateString("zh-CN", {
+                              month: "numeric",
+                              day: "numeric",
+                            }) ?? "—"}
+                          </span>
+                          <span className="hidden text-xs font-bold tabular-nums sm:block">
+                            {delta !== null ? (
+                              <span
+                                className={
+                                  delta >= 0
+                                    ? "text-emerald-700"
+                                    : "text-amber-700"
+                                }
+                              >
+                                {delta >= 0 ? `+${delta}` : delta}
+                              </span>
+                            ) : (
+                              <span className="font-normal text-slate-400">
+                                —
+                              </span>
+                            )}
+                          </span>
+                          <span className="text-right">
+                            {row.status !== "PUBLISHED" ? (
+                              <span className="inline-block rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700">
+                                待公布
+                              </span>
+                            ) : row.gradeStatus &&
+                              row.gradeStatus !== "SCORED" ? (
+                              <span className="text-xs text-slate-600">
+                                {specialGradeLabels[row.gradeStatus] ??
+                                  "特殊状态"}
+                              </span>
+                            ) : row.percentage === null ? (
+                              <span className="text-xs text-slate-500">
+                                不完整
+                              </span>
+                            ) : (
+                              <span
+                                className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-extrabold tabular-nums ${
+                                  row.percentage >= 90
+                                    ? "bg-emerald-50 text-emerald-700"
+                                    : row.percentage >= 80
+                                      ? "bg-sky-50 text-sky-700"
+                                      : "bg-amber-50 text-amber-700"
+                                }`}
+                              >
+                                {row.percentage} 分
+                              </span>
+                            )}
+                          </span>
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ) : (
+              <div className="flex flex-1 items-center justify-center px-6 py-8 text-center text-sm text-slate-500">
+                暂无作业与考试记录
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
+      <footer className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] leading-5 text-slate-400">
+        <p className="inline-flex max-w-3xl items-center gap-1.5">
+          <Info className="size-3 shrink-0" aria-hidden="true" />
+          均分取当前教学班已公布的作业与考试百分制成绩；自主练习与未评分项不计入均分。
         </p>
-        <span className="inline-flex items-center gap-1">
+        <span className="inline-flex items-center gap-1 tabular-nums">
           <Clock3 className="size-3" aria-hidden="true" />
           更新于{" "}
           {updatedAt.toLocaleTimeString("zh-CN", {

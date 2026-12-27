@@ -1129,12 +1129,20 @@ export function CourseCheckInWorkspace({
                 <FieldRequirement />
               </span>
               <input
-                placeholder="例如：现场补签 / 请假条核实"
+                placeholder="例如：现场补签 / 请假条核实（Tab 补全）"
                 required
                 maxLength={500}
                 className="mt-1 block min-h-10 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
                 value={editing.reason}
                 disabled={busy}
+                onKeyDown={(event) =>
+                  completePlaceholderExampleOnTab(event, (example) =>
+                    setEditing({
+                      ...editing,
+                      reason: example,
+                    }),
+                  )
+                }
                 onChange={(event) =>
                   setEditing({
                     ...editing,

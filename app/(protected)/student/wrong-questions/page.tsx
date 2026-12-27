@@ -127,7 +127,7 @@ export default async function StudentWrongQuestionsPage({
   return (
     <section className="st-review-workspace mx-auto max-w-[1440px] min-w-0 space-y-4">
       <div
-        className="rounded-[22px] border border-slate-900/[0.08] px-6 py-5 shadow-[0_1px_2px_rgba(15,23,42,0.035),0_10px_26px_-16px_rgba(15,23,42,0.12)]"
+        className="rounded-2xl border border-slate-900/[0.08] p-5 shadow-[0_1px_2px_rgba(15,23,42,0.035),0_10px_26px_-16px_rgba(15,23,42,0.12)]"
         data-chart-motion="true"
         style={{
           background:

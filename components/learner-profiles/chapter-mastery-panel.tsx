@@ -3,26 +3,14 @@
 import { ChevronDown, Target } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { useCourseHref } from "@/components/dashboard/student-page-link";
 
-import { StudentPageLink } from "@/components/dashboard/student-page-link";
 import {
   knowledgeStateColor,
   knowledgeStateDot,
 } from "@/components/ui/knowledge-state";
-import {
-  STUDENT_KNOWLEDGE_STATES,
-  type KnowledgeStatus,
-} from "@/services/learner-profiles/knowledge-status";
+import { type KnowledgeStatus } from "@/services/learner-profiles/knowledge-status";
 
-/**
- * 章节掌握面板（学生端课程学习中心专用）。
- *
- * 与学习主页的 HomeKnowledgeMatrix 分开实现的原因：
- *   - 主页只需要「看一眼分布」，这里是「定位薄弱 → 去练」，需要筛选、排序、
- *     章节动作和可分享的展开状态；
- *   - 主页那份实现还被多个页面复用，直接改造回去的回归面太大。
- * 两者共用 knowledge-state 的颜色与形状定义，避免状态语义再次漂移。
- */
 export type ChapterPanelChapter = {
   key: string;
   name: string;
@@ -37,14 +25,22 @@ export type ChapterPanelChapter = {
 };
 
 type FilterId = "all" | "needs" | "developing" | "pending";
-type SortId = "weak" | "order";
+type SortId = "order" | "weak";
 
 const FILTERS: Array<{ id: FilterId; label: string }> = [
   { id: "all", label: "全部章节" },
   { id: "needs", label: "含需加强" },
   { id: "developing", label: "含巩固中" },
-  { id: "pending", label: "含待评估" },
+  { id: "pending", label: "含未完成" },
 ];
+
+const STUDENT_STATUS_LABEL: Record<KnowledgeStatus, string> = {
+  MASTERED: "已掌握",
+  DEVELOPING: "巩固中",
+  NEEDS_SUPPORT: "需加强",
+  INSUFFICIENT: "做题较少（不满 3 题暂不评级）",
+  NO_EVIDENCE: "还没做过题",
+};
 
 /** 「练本章」的落点：本章最该练的那个知识点。 */
 const STATUS_PRIORITY: Record<KnowledgeStatus, number> = {
@@ -86,26 +82,23 @@ function weakestConcept(chapter: ChapterPanelChapter) {
 export function ChapterMasteryPanel({
   chapters,
   practiceBase,
-  profileHref,
-  generatedAt,
-  profileRevision,
+  graphBase,
   readOnly = false,
 }: {
   chapters: ChapterPanelChapter[];
   /** 练习入口前缀；为空表示不提供「练本章」（结课/只读班级）。 */
   practiceBase?: string | null;
-  profileHref: string;
-  generatedAt: string | null;
-  profileRevision: number | null;
+  /** 同页知识图谱 Tab 前缀；传入后支持一键在图谱中定位当前知识点。 */
+  graphBase?: string | null;
+  profileHref?: string;
+  generatedAt?: string | null;
+  profileRevision?: number | null;
   readOnly?: boolean;
 }) {
-  /*
-   * 展开状态写进 URL（?open=a,b），刷新、分享、从「查看评分依据」返回都不丢。
-   * 用 replaceState 而不是 pushState：展开只是视图细节，不该污染浏览器后退栈。
-   */
   const [open, setOpen] = useState<string[]>([]);
   const [filter, setFilter] = useState<FilterId>("all");
-  const [sort, setSort] = useState<SortId>("weak");
+  const [sort, setSort] = useState<SortId>("order");
+  const resolvedGraphBase = useCourseHref(graphBase ?? "");
 
   useEffect(() => {
     const raw = new URLSearchParams(window.location.search).get("open");
@@ -169,7 +162,7 @@ export function ChapterMasteryPanel({
 
   return (
     <div>
-      {/* 筛选与排序：把「11 章逐行读数字」变成一次点击。 */}
+      {/* 筛选与排序：默认按课本章节顺序展示，可一键切换薄弱优先 */}
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
         <div
           aria-label="章节筛选"
@@ -199,13 +192,13 @@ export function ChapterMasteryPanel({
           })}
         </div>
         <button
-          aria-label={`排序：${sort === "weak" ? "薄弱优先" : "章节顺序"}，点击切换`}
+          aria-label={`排序：${sort === "order" ? "章节顺序" : "薄弱优先"}，点击切换`}
           className="text-ink-soft hover:bg-muted hover:text-ink-body border-line inline-flex min-h-9 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
-          onClick={() => setSort(sort === "weak" ? "order" : "weak")}
+          onClick={() => setSort(sort === "order" ? "weak" : "order")}
           type="button"
         >
           <Target aria-hidden="true" className="size-3.5" />
-          {sort === "weak" ? "薄弱优先" : "章节顺序"}
+          {sort === "order" ? "按章节顺序" : "薄弱优先"}
         </button>
       </div>
 
@@ -216,10 +209,11 @@ export function ChapterMasteryPanel({
 
       {visible.length ? (
         <div className="border-border mt-2 rounded-xl border px-2">
-          {visible.map(({ chapter, counts, assessed, total }) => {
+          {visible.map(({ chapter, index, counts, assessed, total }) => {
             const isOpen = open.includes(chapter.key);
+            const chapterNum = index + 1;
             const pendingLabel =
-              counts.INSUFFICIENT > 0 ? "待进一步评估" : "尚未评估";
+              counts.INSUFFICIENT > 0 ? "做题较少" : "尚未开始";
             const label =
               assessed === 0
                 ? pendingLabel
@@ -241,10 +235,12 @@ export function ChapterMasteryPanel({
                     onClick={() => toggle(chapter.key)}
                     type="button"
                   >
+                    <span className="shrink-0 rounded-md bg-sky-50 px-2 py-0.5 text-xs font-semibold text-sky-700 tabular-nums">
+                      第 {chapterNum} 章
+                    </span>
                     <span className="text-ink min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">
                       {chapter.name}
                     </span>
-                    {/* 迷你条：让 11 章可以「看条长」比较，不必逐个读 n/m。 */}
                     <span
                       aria-hidden="true"
                       className="bg-muted hidden h-1.5 w-16 shrink-0 overflow-hidden rounded-full sm:flex"
@@ -277,8 +273,8 @@ export function ChapterMasteryPanel({
                   <span
                     aria-label={
                       assessed === 0
-                        ? `本章 ${total} 个知识点，${pendingLabel}`
-                        : `已掌握 ${counts.MASTERED} 个，已评估 ${assessed} 个，共 ${total} 个知识点`
+                        ? `第 ${chapterNum} 章共 ${total} 个知识点，${pendingLabel}`
+                        : `第 ${chapterNum} 章已掌握 ${counts.MASTERED} 个，已测出 ${assessed} 个，共 ${total} 个知识点`
                     }
                     className={`shrink-0 rounded-full px-2 py-0.5 text-xs whitespace-nowrap tabular-nums ${
                       assessed === 0
@@ -290,7 +286,7 @@ export function ChapterMasteryPanel({
                   </span>
                   {practiceHref ? (
                     <Link
-                      aria-label={`练习${chapter.name}最薄弱的知识点`}
+                      aria-label={`练习第 ${chapterNum} 章 ${chapter.name} 最薄弱的知识点`}
                       className="text-brand-strong border-line hover:bg-muted inline-flex min-h-9 shrink-0 items-center rounded-md border px-2 text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
                       href={practiceHref}
                     >
@@ -301,38 +297,72 @@ export function ChapterMasteryPanel({
                 {isOpen ? (
                   <ul className="space-y-2 px-2 pt-1 pb-3">
                     {chapter.concepts.length ? (
-                      chapter.concepts.map((concept) => (
+                      chapter.concepts.map((concept, conceptIdx) => (
                         <li
-                          className="bg-muted/65 rounded-md p-3 text-xs leading-5"
+                          className="bg-muted/65 flex flex-wrap items-center justify-between gap-3 rounded-lg p-3 text-xs leading-5"
                           key={concept.key}
                         >
-                          <p className="text-ink font-medium [overflow-wrap:anywhere]">
-                            {concept.name}
-                          </p>
-                          <p className="text-ink-soft flex flex-wrap items-center gap-1">
-                            <span
-                              aria-hidden="true"
-                              className={`mr-1 size-2.5 shrink-0 ${knowledgeStateDot[concept.status]}`}
-                            />
-                            {STUDENT_KNOWLEDGE_STATES[concept.status].label} ·{" "}
-                            {concept.evidenceCount} 条评分记录
-                            {concept.masteryScore !== null &&
-                            concept.status !== "INSUFFICIENT" &&
-                            concept.status !== "NO_EVIDENCE"
-                              ? ` · ${concept.masteryScore.toFixed(1)} 分`
-                              : ""}
-                          </p>
-                          <StudentPageLink
-                            className="text-brand-strong mt-1 inline-flex min-h-10 items-center rounded-md px-2 font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
-                            href={
-                              concept.conceptId
-                                ? `${profileHref}${profileHref.includes("?") ? "&" : "?"}conceptId=${encodeURIComponent(concept.conceptId)}#profile-concept-${encodeURIComponent(concept.conceptId)}`
-                                : profileHref
-                            }
-                            aria-label={`查看评分依据：${concept.name}`}
-                          >
-                            查看评分依据
-                          </StudentPageLink>
+                          <div className="min-w-0 space-y-1">
+                            <p className="text-ink flex flex-wrap items-center gap-1.5 font-medium [overflow-wrap:anywhere]">
+                              <span className="rounded bg-sky-50 px-1.5 py-0.5 text-[11px] font-semibold text-sky-700 tabular-nums">
+                                {chapterNum}.{conceptIdx + 1}
+                              </span>
+                              <span>{concept.name}</span>
+                              <span className="text-ink-soft font-normal">
+                                · 第 {chapterNum} 章
+                              </span>
+                            </p>
+                            <p className="text-ink-soft flex flex-wrap items-center gap-1.5">
+                              <span
+                                aria-hidden="true"
+                                className={`size-2.5 shrink-0 ${knowledgeStateDot[concept.status]}`}
+                              />
+                              <span>
+                                {STUDENT_STATUS_LABEL[concept.status]}
+                              </span>
+                              {concept.masteryScore !== null &&
+                              concept.status !== "INSUFFICIENT" &&
+                              concept.status !== "NO_EVIDENCE" ? (
+                                <strong className="text-slate-900 tabular-nums">
+                                  · {concept.masteryScore.toFixed(1)}%
+                                </strong>
+                              ) : null}
+                            </p>
+                          </div>
+                          <div className="flex shrink-0 flex-wrap items-center gap-2">
+                            {graphBase ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const sep = resolvedGraphBase.includes("?")
+                                    ? "&"
+                                    : "?";
+                                  window.history.pushState(
+                                    null,
+                                    "",
+                                    `${resolvedGraphBase}${sep}node=${encodeURIComponent(concept.key)}`,
+                                  );
+                                }}
+                                className="inline-flex min-h-8 shrink-0 items-center rounded-md border border-emerald-200 bg-emerald-50/70 px-2.5 text-xs font-medium text-emerald-700 transition hover:bg-emerald-100/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+                              >
+                                图谱定位
+                              </button>
+                            ) : null}
+                            {practiceBase &&
+                            concept.conceptId &&
+                            concept.status !== "MASTERED" ? (
+                              <Link
+                                className="text-brand-strong border-line hover:bg-muted inline-flex min-h-8 shrink-0 items-center rounded-md border bg-white px-2.5 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
+                                href={`${practiceBase}${practiceBase.includes("?") ? "&" : "?"}conceptId=${encodeURIComponent(concept.conceptId)}`}
+                              >
+                                针对练习 →
+                              </Link>
+                            ) : concept.status === "MASTERED" ? (
+                              <span className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                                已达标
+                              </span>
+                            ) : null}
+                          </div>
                         </li>
                       ))
                     ) : (
@@ -352,41 +382,6 @@ export function ChapterMasteryPanel({
           章，可切回「全部章节」查看。
         </p>
       )}
-
-      <details className="border-border bg-muted/65 mt-3 rounded-xl border p-3">
-        <summary className="text-ink cursor-pointer rounded-md text-sm font-medium">
-          计算依据
-        </summary>
-        <div className="text-ink-body mt-3 space-y-2 text-xs leading-6">
-          <p>
-            掌握度按累计得分占对应满分的比例计算，统计本课程已公布的作业、考试成绩和练习评分。
-          </p>
-          <p>
-            没有评分记录时显示「尚未评估」。少于 3
-            条时先显示「待进一步评估」。记录充足后， 达到 80% 算已掌握，低于 60%
-            需要加强，其余为巩固中。评分记录按题目统计， 一次作业可以有多条。
-          </p>
-          <p>
-            章节右侧的「已掌握 n/m」中，m
-            是本章已完成评估的知识点数，不含待评估与未评估，
-            因此不会出现「0/N」被读成整章未掌握。
-          </p>
-          <p>
-            画像版本：{profileRevision ?? "暂无"} · 更新时间：
-            {generatedAt
-              ? new Date(generatedAt).toLocaleString("zh-CN", {
-                  timeZone: "Asia/Shanghai",
-                })
-              : "暂无画像"}
-          </p>
-          <StudentPageLink
-            className="bg-brand hover:bg-brand-strong inline-flex min-h-10 items-center rounded-md px-3 font-medium text-white"
-            href={profileHref}
-          >
-            查看课程评分记录
-          </StudentPageLink>
-        </div>
-      </details>
     </div>
   );
 }

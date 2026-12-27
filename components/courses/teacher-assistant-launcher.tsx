@@ -5,6 +5,8 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleHelp,
+  Maximize2,
+  Minimize2,
   RotateCcw,
   Sparkles,
   X,
@@ -14,7 +16,10 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { TeacherAssistantConversation } from "./teacher-assistant-conversation";
 import { TeacherAssistantIntro } from "./teacher-assistant-intro";
-import { TeacherAssistantMascot } from "./teacher-assistant-mascot";
+import {
+  StarlightOrbitRing,
+  TeacherAssistantMascot,
+} from "./teacher-assistant-mascot";
 import mascotStyles from "./teacher-assistant-mascot.module.css";
 import styles from "./teacher-assistant-panel.module.css";
 import { ASSISTANT_SIZE, useAssistantPosition } from "./use-assistant-position";
@@ -80,6 +85,7 @@ export function TeacherAssistantLauncher({
     <AssistantPanel
       key={`${teacherId}:${pathname}:${currentCourse?.id ?? ""}:${classroomId ?? ""}`}
       alerts={alerts}
+      courses={courses}
       teacherId={teacherId}
       currentCourse={currentCourse}
       classroomId={classroomId}
@@ -90,12 +96,14 @@ export function TeacherAssistantLauncher({
 
 function AssistantPanel({
   alerts,
+  courses,
   teacherId,
   currentCourse,
   classroomId,
   area,
 }: {
   alerts: TeacherAssistantAlert[];
+  courses: Course[];
   teacherId: string;
   currentCourse?: Course;
   classroomId?: string;
@@ -105,6 +113,10 @@ function AssistantPanel({
   const panel = useRef<HTMLElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [selectedCourseId, setSelectedCourseId] = useState(
+    currentCourse?.id ?? "",
+  );
   const [intro, setIntro] = useState(false);
   const [showWorkbenchGuide, setShowWorkbenchGuide] = useState(false);
   const [showProactiveBubble, setShowProactiveBubble] = useState(false);
@@ -112,6 +124,19 @@ function AssistantPanel({
   const position = useAssistantPosition(teacherId);
   const guideStorageKey = `${reportGuideKeyPrefix}${teacherId}`;
   const proactiveStorageKey = `${proactiveBubbleKeyPrefix}${teacherId}`;
+  const activeCourse =
+    courses.find((course) => course.id === selectedCourseId) ?? currentCourse;
+
+  useEffect(() => {
+    const onGlobalKeyDown = (event: KeyboardEvent) => {
+      if (event.altKey && event.key.toLowerCase() === "a") {
+        event.preventDefault();
+        setOpen((prev) => !prev);
+      }
+    };
+    document.addEventListener("keydown", onGlobalKeyDown);
+    return () => document.removeEventListener("keydown", onGlobalKeyDown);
+  }, []);
 
   useEffect(() => {
     if (!alerts.length) {
@@ -284,7 +309,11 @@ function AssistantPanel({
               </span>
             ) : (
               <>
-                <TeacherAssistantMascot greeting={open && intro} />
+                <StarlightOrbitRing />
+                <TeacherAssistantMascot
+                  className="size-[52px] shrink-0"
+                  greeting={open && intro}
+                />
                 {showWorkbenchGuide && !open ? (
                   <span
                     aria-hidden="true"
@@ -439,6 +468,16 @@ function AssistantPanel({
       <div role="status" className="sr-only">
         {position.status}
       </div>
+      {open && expanded ? (
+        <div
+          aria-hidden="true"
+          className="fixed inset-0 z-40 bg-slate-900/20 backdrop-blur-[2px]"
+          onClick={() => {
+            setExpanded(false);
+            close();
+          }}
+        />
+      ) : null}
       {open ? (
         <aside
           id={panelId}
@@ -448,14 +487,19 @@ function AssistantPanel({
           data-chart-motion="true"
           role="dialog"
           style={{
-            top: viewport.top + 12,
-            height: viewport.height - 24,
+            top: viewport.top + (expanded ? 24 : 12),
+            height: viewport.height - (expanded ? 48 : 24),
             maxWidth: viewport.width - 24,
           }}
-          className={`${styles.panel} fixed right-3 z-50 flex w-[432px] flex-col overflow-hidden rounded-[24px] border border-slate-900/[0.08] shadow-[0_24px_60px_-16px_rgba(15,23,42,0.24),0_4px_16px_-4px_rgba(2,132,199,0.12)] motion-safe:animate-[stDrawerIn_240ms_var(--ease-expo)_both]`}
+          className={`${styles.panel} fixed z-50 flex flex-col overflow-hidden rounded-[24px] border border-slate-900/[0.08] shadow-[0_24px_60px_-16px_rgba(15,23,42,0.24),0_4px_16px_-4px_rgba(2,132,199,0.12)] transition-[width,right,left] duration-250 ease-out motion-safe:animate-[stDrawerIn_260ms_var(--ease-expo)_both] ${
+            expanded
+              ? "left-1/2 w-[min(920px,calc(100vw-2.5rem))] -translate-x-1/2"
+              : "right-3 w-[432px]"
+          }`}
           onKeyDown={(event) => {
             if (event.key === "Escape") {
               event.stopPropagation();
+              setExpanded(false);
               close();
             }
           }}
@@ -463,26 +507,73 @@ function AssistantPanel({
           <header
             className={`${styles.header} flex shrink-0 items-center gap-3`}
           >
-            <TeacherAssistantMascot />
+            <TeacherAssistantMascot className="size-10 shrink-0" />
             <div className="min-w-0 flex-1">
-              <h2 className="text-lg font-bold text-slate-950">智学教师助手</h2>
-              <p
-                className="mt-0.5 truncate text-[13px] text-slate-600"
-                title={currentCourse?.name}
-              >
-                {currentCourse
-                  ? `当前课程 · ${currentCourse.name}`
-                  : "找页面、办事项、排查问题"}
-              </p>
+              <div className="flex items-center gap-2">
+                <h2 className="text-[17px] font-bold text-slate-950">
+                  智学教师助手
+                </h2>
+                <span className="rounded-full bg-sky-100/80 px-2 py-0.5 text-[11px] font-semibold text-sky-800">
+                  {expanded ? "大窗工作台" : "侧边抽屉"}
+                </span>
+              </div>
+              {courses.length > 0 ? (
+                <div className="mt-0.5 flex items-center gap-1 text-xs text-slate-500">
+                  <span className="shrink-0">当前课程 ·</span>
+                  <select
+                    aria-label="切换当前课程"
+                    className="max-w-[190px] truncate rounded bg-transparent font-semibold text-sky-800 focus:bg-white focus:outline-2 focus:outline-sky-500"
+                    onChange={(event) =>
+                      setSelectedCourseId(event.target.value)
+                    }
+                    value={activeCourse?.id ?? ""}
+                  >
+                    <option value="">全部课程</option>
+                    {courses.map((course) => (
+                      <option key={course.id} value={course.id}>
+                        {course.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
+                <p className="mt-0.5 truncate text-[13px] text-slate-600">
+                  找页面、办事项、排查问题
+                </p>
+              )}
             </div>
-            <button
-              type="button"
-              aria-label="收起教师 AI 助手"
-              onClick={close}
-              className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-white/70 text-slate-600 transition hover:bg-white hover:text-slate-900"
-            >
-              <X className="size-4" aria-hidden="true" />
-            </button>
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                aria-label={expanded ? "收起为侧边抽屉" : "展开大窗工作台"}
+                onClick={() => setExpanded((prev) => !prev)}
+                className="inline-flex h-8 items-center gap-1 rounded-full bg-white/80 px-2.5 text-xs font-semibold text-slate-600 transition hover:bg-white hover:text-sky-800"
+                title={expanded ? "收起为侧边抽屉" : "展开大窗工作台"}
+              >
+                {expanded ? (
+                  <>
+                    <Minimize2 className="size-3.5" aria-hidden="true" />
+                    收起
+                  </>
+                ) : (
+                  <>
+                    <Maximize2 className="size-3.5" aria-hidden="true" />
+                    大窗
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                aria-label="收起教师 AI 助手"
+                onClick={() => {
+                  setExpanded(false);
+                  close();
+                }}
+                className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-white/80 text-slate-600 transition hover:bg-white hover:text-slate-900"
+              >
+                <X className="size-4" aria-hidden="true" />
+              </button>
+            </div>
           </header>
 
           {intro ? (
@@ -493,10 +584,15 @@ function AssistantPanel({
           <div hidden={intro} className="min-h-0 flex-1">
             <TeacherAssistantConversation
               alerts={alerts}
-              courseId={currentCourse?.id}
-              classroomId={classroomId}
+              courseId={activeCourse?.id}
+              classroomId={
+                activeCourse?.id === currentCourse?.id ? classroomId : undefined
+              }
               area={area}
-              onNavigate={close}
+              onNavigate={() => {
+                setExpanded(false);
+                close();
+              }}
             />
           </div>
 
