@@ -274,79 +274,121 @@ export function WrongQuestionList({
           ) : null}
         </div>
 
-        <button
-          className={`inline-flex h-9 items-center rounded-[10px] border px-3.5 text-xs font-semibold transition ${
-            batchMode
-              ? "border-sky-300 bg-sky-50 text-sky-800"
-              : "border-slate-200 bg-white text-slate-700 hover:border-sky-300 hover:bg-sky-50/60 hover:text-sky-700"
-          }`}
-          disabled={!all.length}
-          onClick={() => {
-            if (batchMode) {
-              setBatchMode(false);
-              choose([]);
-            } else {
-              setBatchMode(true);
-            }
-          }}
-          type="button"
-        >
-          {batchMode ? "退出批量" : "批量巩固"}
-        </button>
-      </div>
-
-      {/* 底部吸附悬浮批量操作栏 */}
-      {batchMode ? (
-        <div className="fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 flex-wrap items-center gap-3 rounded-2xl bg-slate-900 px-4 py-2.5 text-xs text-white shadow-xl">
-          {eligible.length > 0 ? (
-            <label className="inline-flex cursor-pointer items-center gap-2 font-medium select-none">
-              <input
-                aria-label="全选本页可巩固题目"
-                checked={pageSelected}
-                className="size-3.5 cursor-pointer rounded accent-sky-500"
-                onChange={() =>
-                  choose(
-                    pageSelected
-                      ? selected.filter((id) => !eligible.includes(id))
-                      : [...new Set([...selected, ...eligible])],
-                  )
-                }
-                type="checkbox"
-              />
-              <span>全选本页</span>
-            </label>
-          ) : null}
-          {all.length > selected.length ? (
-            <button
-              className="font-medium text-sky-300 underline-offset-2 hover:underline"
-              onClick={() => choose(all)}
-              type="button"
-            >
-              全选可练（{all.length}）
-            </button>
-          ) : null}
-          <span className="text-slate-300 tabular-nums">
-            已选 <strong className="text-white">{selected.length}</strong> 题
-          </span>
-          {selected.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            aria-label="错题浏览方式"
+            className="inline-flex rounded-[10px] border border-slate-200 bg-slate-100/80 p-0.5 text-xs"
+            role="group"
+          >
             <Link
-              className="bg-brand hover:bg-brand-strong inline-flex h-8 items-center rounded-lg px-3 text-xs font-semibold text-white transition"
-              href={href(selected[0], selected.slice(0, 50))}
-              onClick={(event) => begin(event, selected)}
+              aria-current={!grouped ? "page" : undefined}
+              className={`inline-flex h-8 items-center rounded-lg px-2.5 font-semibold transition ${
+                !grouped
+                  ? "bg-white text-sky-700 shadow-xs"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+              href={filter("group", "question")}
             >
-              开始巩固（{selected.length}）
+              逐题浏览
             </Link>
-          ) : null}
+            <Link
+              aria-current={grouped ? "page" : undefined}
+              className={`inline-flex h-8 items-center rounded-lg px-2.5 font-semibold transition ${
+                grouped
+                  ? "bg-white text-sky-700 shadow-xs"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+              href={filter("group", "source")}
+            >
+              按所属任务分组
+            </Link>
+          </div>
+
           <button
-            className="rounded-lg bg-white/10 px-2.5 py-1 text-xs font-medium text-white transition hover:bg-white/20"
+            className={`inline-flex h-9 items-center rounded-[10px] border px-3.5 text-xs font-semibold transition ${
+              batchMode
+                ? "border-sky-700 bg-sky-700 text-white"
+                : "border-sky-200 bg-sky-50/75 text-sky-800 hover:border-sky-300 hover:bg-sky-100/70"
+            }`}
+            disabled={!all.length}
             onClick={() => {
-              setBatchMode(false);
-              choose([]);
+              if (batchMode) {
+                setBatchMode(false);
+                choose([]);
+              } else {
+                setBatchMode(true);
+              }
             }}
             type="button"
           >
-            取消
+            {batchMode ? "退出批量" : "批量巩固"}
           </button>
+        </div>
+      </div>
+
+      {/* 顶部引导式批量巩固操作条 */}
+      {batchMode ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50/90 px-4 py-3 text-xs">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="font-semibold text-sky-900">
+              批量巩固模式：勾选下方需要一起重练的错题
+            </span>
+            {eligible.length > 0 ? (
+              <label className="inline-flex cursor-pointer items-center gap-1.5 font-semibold text-slate-700 select-none">
+                <input
+                  aria-label="全选本页可巩固题目"
+                  checked={pageSelected}
+                  className="size-3.5 cursor-pointer rounded accent-sky-700"
+                  onChange={() =>
+                    choose(
+                      pageSelected
+                        ? selected.filter((id) => !eligible.includes(id))
+                        : [...new Set([...selected, ...eligible])],
+                    )
+                  }
+                  type="checkbox"
+                />
+                <span>全选本页</span>
+              </label>
+            ) : null}
+            {all.length > selected.length ? (
+              <button
+                className="font-semibold text-sky-700 underline-offset-2 hover:underline"
+                onClick={() => choose(all)}
+                type="button"
+              >
+                全选可练（{all.length} 题）
+              </button>
+            ) : null}
+            <span className="text-slate-600 tabular-nums">
+              已选 <strong className="text-sky-800">{selected.length}</strong> 题
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            {selected.length > 0 ? (
+              <Link
+                className="inline-flex h-8 items-center rounded-lg bg-sky-700 px-3.5 text-xs font-semibold text-white transition hover:bg-sky-800"
+                href={href(selected[0], selected.slice(0, 50))}
+                onClick={(event) => begin(event, selected)}
+              >
+                开始巩固（{selected.length} 题）→
+              </Link>
+            ) : (
+              <span className="inline-flex h-8 items-center rounded-lg bg-slate-200/80 px-3.5 text-xs font-semibold text-slate-500">
+                请先勾选题目
+              </span>
+            )}
+            <button
+              className="inline-flex h-8 items-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
+              onClick={() => {
+                setBatchMode(false);
+                choose([]);
+              }}
+              type="button"
+            >
+              取消
+            </button>
+          </div>
         </div>
       ) : null}
 
@@ -376,18 +418,12 @@ export function WrongQuestionList({
 
       {/* 统一四层卡片规范：与「自主练习」保持完全一致的视觉与按钮位置 */}
       <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-3 text-sm">
-          <Link
-            className="text-sky-800"
-            href={filter("group", grouped ? "question" : "source")}
-          >
-            {grouped ? "按题目浏览" : "按来源分组"}
-          </Link>
-          {grouped &&
-            groups.size > 1 &&
-            [true, false].map((value) => (
+        {grouped && groups.size > 1 ? (
+          <div className="flex flex-wrap items-center justify-end gap-2 text-xs">
+            {[true, false].map((value) => (
               <button
                 key={String(value)}
+                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-medium text-slate-600 transition hover:border-sky-300 hover:text-sky-700"
                 type="button"
                 onClick={() =>
                   setOpen(
@@ -400,7 +436,8 @@ export function WrongQuestionList({
                 {value ? "展开全部" : "收起全部"}
               </button>
             ))}
-        </div>
+          </div>
+        ) : null}
         {[...groups].map(([key, list], index) => {
           const expanded = !grouped || (open[key] ?? index === 0);
           const first = list[0];
