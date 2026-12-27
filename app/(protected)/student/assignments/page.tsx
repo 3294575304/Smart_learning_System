@@ -1,3 +1,5 @@
+import { readHomeReturn } from "@/services/student-experience/home-navigation";
+import { StudentHomeBack } from "@/components/dashboard/student-home-back";
 import { StudentAnalysisReturnLink } from "@/components/dashboard/student-analysis-return-link";
 import { readStudentAnalysisReturn } from "@/services/student-experience/analysis-navigation";
 import {
@@ -70,7 +72,9 @@ export default async function StudentAssignmentsPage({ searchParams }: Props) {
     <StudentAnalysisReturnLink href={analysisReturn} />
   ) : null;
   const returnTo = assignmentTaskReturn(raw.returnTo, scopeResult.data);
-  const taskReturnLink = returnTo ? (
+  const taskReturnLink = readHomeReturn(raw.returnTo) ? (
+    <StudentHomeBack returnTo={raw.returnTo} />
+  ) : returnTo ? (
     <StudentBackLink href={returnTo}>返回学习任务</StudentBackLink>
   ) : null;
   let course: Awaited<ReturnType<typeof getStudentCourseContext>> | null = null;
@@ -119,7 +123,7 @@ export default async function StudentAssignmentsPage({ searchParams }: Props) {
               />
             ) : (
               <StudentBackLink href="/student/results?view=course">
-                查看课程总评
+                返回课程总评
               </StudentBackLink>
             ))
           }
@@ -238,7 +242,7 @@ export default async function StudentAssignmentsPage({ searchParams }: Props) {
                 /*
                  * 卡片不再继承列表页的 returnTo。
                  * 之前未提交/已截止的作业会把 returnTo=/student/tasks 带进详情页，
-                 * 于是从「我的作业」点进去、左上角却写「返回学习任务」——
+                 * 于是从「我的作业」点进去、右上角却写「返回学习任务」——
                  * 面包屑应该回到上一屏（作业列表），而不是两屏之前的任务板。
                  * 已提交的走结果页，本来就不带 returnTo，这正好解释了为什么只有
                  * 未提交和已截止的作业存在这个问题。

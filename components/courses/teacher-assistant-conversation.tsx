@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowUpRight, Send } from "lucide-react";
+import { ArrowUpRight, Check, Copy, Send, Sparkles } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { TeacherAssistantShortcuts } from "./teacher-assistant-shortcuts";
 import type { TeacherAssistantAlert } from "@/services/course-analytics/evaluation-state";
@@ -22,11 +22,11 @@ import type {
 
 const questionLimit = 240;
 const control =
-  "w-full rounded-lg border border-slate-400 bg-white px-3 py-2 text-base text-slate-900";
+  "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 focus:border-sky-500 focus:outline-none";
 const button =
-  "inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-violet-300 bg-white px-3 py-1.5 text-sm font-medium text-violet-800 hover:bg-violet-50 disabled:opacity-50";
+  "inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-sky-200 bg-white px-3 py-1.5 text-sm font-medium text-sky-800 transition hover:bg-sky-50 disabled:opacity-50";
 const primary =
-  "inline-flex min-h-10 items-center gap-2 rounded-lg bg-violet-700 px-3 py-2 text-sm font-semibold text-white hover:bg-violet-800 disabled:opacity-50";
+  "inline-flex min-h-10 items-center gap-2 rounded-lg bg-gradient-to-r from-sky-600 to-blue-600 px-3.5 py-2 text-sm font-semibold text-white shadow-xs transition hover:brightness-95 disabled:opacity-50";
 
 export function TeacherAssistantConversation({
   alerts,
@@ -54,6 +54,11 @@ export function TeacherAssistantConversation({
   const [rememberedCourseId, setRememberedCourseId] = useState(courseId);
   const [classChoice, setClassChoice] = useState("");
   const [announcement, setAnnouncement] = useState("");
+  const [copiedReply, setCopiedReply] = useState(false);
+
+  useEffect(() => {
+    setRememberedCourseId(courseId);
+  }, [courseId]);
 
   useEffect(() => {
     if (reply) response.current?.scrollIntoView({ block: "start" });
@@ -178,31 +183,80 @@ export function TeacherAssistantConversation({
           onNavigate={onNavigate}
           onAsk={(text) => void plan({ text })}
         />
+        {busy && !reply ? (
+          <div
+            className="ai-bubble-pop space-y-2 rounded-2xl border border-sky-100 bg-gradient-to-b from-sky-50/50 to-white px-4 py-3"
+            role="status"
+          >
+            <div className="flex items-center gap-2 text-xs font-semibold">
+              <Sparkles
+                aria-hidden="true"
+                className="size-3.5 animate-spin text-sky-600"
+              />
+              <span className="ai-shimmer-text">
+                正在结合当前课程与教务状态为您查找入口…
+              </span>
+            </div>
+            <div className="space-y-1.5 pt-0.5">
+              <div className="ai-shimmer-bar h-1.5 w-[88%] rounded-full" />
+              <div className="ai-shimmer-bar h-1.5 w-[64%] rounded-full" />
+            </div>
+          </div>
+        ) : null}
         {reply ? (
           <section
             ref={response}
             aria-label="助手回复"
-            className="scroll-mt-3 space-y-3 border-t border-slate-200 pt-3 text-sm leading-6 text-slate-700"
+            className="ai-bubble-pop scroll-mt-3 space-y-3 border-t border-slate-200 pt-3 text-sm leading-6 text-slate-700"
           >
-            <p className="ml-6 rounded-xl bg-violet-50 px-3 py-2 break-words text-violet-950">
-              {question}
-            </p>
-            <p>{reply.message}</p>
+            <div className="flex justify-end">
+              <p className="max-w-[88%] rounded-2xl rounded-br-sm bg-gradient-to-br from-sky-600 to-blue-600 px-3.5 py-2 break-words text-white shadow-xs">
+                {question}
+              </p>
+            </div>
+            <div className="rounded-2xl rounded-bl-sm border border-slate-200/90 bg-slate-50/80 p-3.5">
+              <p className="text-slate-800">{reply.message}</p>
+              <div className="mt-2.5 flex items-center justify-end gap-2 border-t border-dashed border-slate-200 pt-2">
+                <button
+                  className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium text-slate-500 transition hover:bg-white hover:text-sky-700"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(reply.message);
+                    setCopiedReply(true);
+                    window.setTimeout(() => setCopiedReply(false), 1800);
+                  }}
+                  type="button"
+                >
+                  {copiedReply ? (
+                    <>
+                      <Check aria-hidden="true" className="size-3 text-emerald-600" />
+                      已复制
+                    </>
+                  ) : (
+                    <>
+                      <Copy aria-hidden="true" className="size-3" />
+                      复制答复
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
             {reply.cards?.map((card) => (
               <Link
                 href={card.href}
                 key={card.href}
                 onNavigate={onNavigate}
-                className="block rounded-xl border border-violet-200 bg-white px-3 py-2.5 hover:bg-violet-50"
+                className="block rounded-xl border border-sky-200/90 bg-white px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition hover:border-sky-300 hover:bg-sky-50/60"
               >
-                <span className="flex items-center justify-between gap-2 font-semibold text-violet-800">
+                <span className="flex items-center justify-between gap-2 font-semibold text-sky-800">
                   {card.label}
                   <ArrowUpRight
                     className="size-4 shrink-0"
                     aria-hidden="true"
                   />
                 </span>
-                <span className="mt-1 block leading-5">{card.detail}</span>
+                <span className="mt-1 block text-xs leading-5 text-slate-600">
+                  {card.detail}
+                </span>
               </Link>
             ))}
             {reply.topics?.length ? (
@@ -303,7 +357,7 @@ export function TeacherAssistantConversation({
               </div>
             ) : null}
             {state?.status === "REVIEW" ? (
-              <div className="space-y-2 rounded-xl border border-violet-200 bg-white p-3">
+              <div className="space-y-2 rounded-xl border border-sky-200 bg-white p-3">
                 <p className="font-semibold text-slate-900">
                   {state.courseName}
                   {state.classroom ? ` · ${state.classroom.name}` : ""}
@@ -357,7 +411,7 @@ export function TeacherAssistantConversation({
         <label className="sr-only" htmlFor={questionId}>
           你想做什么？
         </label>
-        <div className="rounded-2xl border border-slate-300 bg-white p-3 shadow-[0_4px_18px_rgba(79,70,229,0.06)] transition-shadow focus-within:border-indigo-500 focus-within:ring-3 focus-within:ring-indigo-500/10">
+        <div className="rounded-2xl border border-slate-300 bg-white p-3 shadow-[0_4px_18px_rgba(2,132,199,0.06)] transition-shadow focus-within:border-sky-500 focus-within:ring-3 focus-within:ring-sky-500/12">
           <textarea
             ref={field}
             id={questionId}
@@ -371,13 +425,18 @@ export function TeacherAssistantConversation({
             aria-invalid={invalid || undefined}
             aria-describedby={invalid ? `${questionId}-error` : undefined}
             placeholder="例如，如何导出成绩台账？"
-            onKeyDown={(event) =>
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey) {
+                event.preventDefault();
+                if (draft.trim() && !busy) void plan({ text: draft });
+                return;
+              }
               completePlaceholderExampleOnTab(event, (example) => {
                 setDraft(example);
                 setInvalid(false);
                 setError("");
-              })
-            }
+              });
+            }}
             onChange={(event) => {
               setDraft(event.target.value);
               setInvalid(false);
@@ -389,7 +448,7 @@ export function TeacherAssistantConversation({
               {draft.length} / {questionLimit}
             </span>
             <button
-              className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-linear-to-r from-indigo-600 to-violet-600 px-4 text-sm font-semibold text-white transition hover:brightness-95 disabled:opacity-60"
+              className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-600 px-4 text-sm font-semibold text-white shadow-xs transition hover:brightness-95 disabled:opacity-60"
               disabled={busy}
               type="submit"
             >

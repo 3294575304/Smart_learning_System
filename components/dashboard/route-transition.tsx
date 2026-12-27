@@ -19,10 +19,17 @@ const STATE_KEYS = [
 function RouteTransitionInner({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const stateSignature = STATE_KEYS.map((key) => {
-    const val = searchParams.get(key);
-    return val ? `${key}=${val}` : "";
-  })
+  // 课程学习中心左侧工作区导航常驻且内置画布缓存切换，不再因 tab 变化卸载整页导致闪烁与丢缓存。
+  const isCourseLearningCenter = pathname.endsWith("/learning-center");
+  const stateSignature = (
+    isCourseLearningCenter
+      ? (["classroomId"] as const)
+      : STATE_KEYS
+  )
+    .map((key) => {
+      const val = searchParams.get(key);
+      return val ? `${key}=${val}` : "";
+    })
     .filter(Boolean)
     .join("&");
 

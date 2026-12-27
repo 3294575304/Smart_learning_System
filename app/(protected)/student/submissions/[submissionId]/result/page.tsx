@@ -1,3 +1,4 @@
+import { assignmentTaskReturn } from "@/services/student-experience/activity-query";
 import { readHomeReturn } from "@/services/student-experience/home-navigation";
 import { StudentHomeBack } from "@/components/dashboard/student-home-back";
 import { StudentAnalysisReturnLink } from "@/components/dashboard/student-analysis-return-link";
@@ -76,6 +77,7 @@ export default async function ResultPage({ params, searchParams }: Props) {
 
     const percentage = hundredPointScore(result.score, result.maxScore);
     const feedback = result.answers.filter((answer) => answer.teacherFeedback);
+    const taskBack = assignmentTaskReturn(query.returnTo, scope.data);
     const examBack = result.examReceipt
       ? examListReturn(query.returnTo, {
           ...scope.data,
@@ -109,13 +111,13 @@ export default async function ResultPage({ params, searchParams }: Props) {
       const options = answer.reviewOptions ?? [];
       return (
         <section className="space-y-5">
-          <div className="flex flex-wrap items-center gap-2">
-            <StudentBackLink href={reportBack ?? examBack}>
-              {reportBack ? "返回考试报告" : "返回我的考试"}
-            </StudentBackLink>
+          <div className="flex flex-wrap items-center justify-end gap-2">
             {analysisReturn && (
               <StudentAnalysisReturnLink href={analysisReturn} />
             )}
+            <StudentBackLink href={reportBack ?? examBack}>
+              {reportBack ? "返回考试报告" : "返回我的考试"}
+            </StudentBackLink>
           </div>
           <article className="border-line bg-card space-y-5 rounded-xl border p-5 sm:p-6">
             <header className="border-line space-y-1 border-b pb-4">
@@ -205,7 +207,7 @@ export default async function ResultPage({ params, searchParams }: Props) {
               {result.submittedAt?.toLocaleString("zh-CN")}
             </p>
           </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
             {analysisReturn && (
               <StudentAnalysisReturnLink href={analysisReturn} />
             )}
@@ -215,6 +217,8 @@ export default async function ResultPage({ params, searchParams }: Props) {
               <StudentBackLink href={recordBack}>返回考试记录</StudentBackLink>
             ) : examBack ? (
               <StudentBackLink href={examBack}>返回我的考试</StudentBackLink>
+            ) : taskBack ? (
+              <StudentBackLink href={taskBack}>返回学习任务</StudentBackLink>
             ) : readHomeReturn(query.returnTo) ? (
               <StudentHomeBack returnTo={query.returnTo} />
             ) : (

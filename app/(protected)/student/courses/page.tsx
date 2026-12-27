@@ -5,10 +5,16 @@ import { ArrowRight } from "lucide-react";
 import { StudentJoinClassroomButton } from "@/components/classrooms/student-join-classroom-button";
 import { StudentCourseFilters } from "@/components/courses/student-course-filters";
 import { StudentPageLink } from "@/components/dashboard/student-page-link";
+import {
+  StudentCourseGradeTrigger,
+  type StudentPublishedGradePayload,
+} from "@/components/grades/student-course-grade-modal";
 import { AnimatedNumber } from "@/components/ui/animated-number";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import { studentEnrollmentStatus } from "@/services/courses/student-enrollment";
 import { listStudentCourseProgress } from "@/services/dashboard/student-course-progress";
+import { listStudentPublishedCourseGradeResults } from "@/services/gradebook/service";
+import { listCoursePublicSchemeWeights } from "@/services/gradebook/student-scheme-weights";
 
 const MONOGRAM_TONES = [
   { bg: "bg-sky-100/90 text-sky-700", bar: "from-sky-500 to-teal-500" },
@@ -42,7 +48,24 @@ export default async function StudentCoursesPage({
 }) {
   const raw = await searchParams;
   const student = await requirePageRole(Role.STUDENT);
-  const enrollments = await listStudentCourseProgress(student.id);
+  const [enrollments, publishedGrades] = await Promise.all([
+    listStudentCourseProgress(student.id),
+    listStudentPublishedCourseGradeResults(student.id),
+  ]);
+  const schemeWeightsMap = await listCoursePublicSchemeWeights(
+    enrollments.map(({ course }) => course.id),
+  );
+  const gradeByClassroom = new Map<string, StudentPublishedGradePayload>();
+  for (const item of publishedGrades) {
+    gradeByClassroom.set(item.classroom.id, {
+      score: item.result.effectiveScore?.toFixed(2) ?? null,
+      status: item.result.effectiveStatus,
+      publishedAt: item.publication.publishedAt.toISOString(),
+      version: item.publication.versionNumber,
+      components: item.result.componentResultsJson,
+      snapshot: item.result.inputSnapshotJson,
+    });
+  }
   const courses = enrollments.map(
     ({ course, classroom, assignmentProgress }, index) => {
       const { readOnly, label } = studentEnrollmentStatus(
@@ -57,6 +80,8 @@ export default async function StudentCoursesPage({
         courseId: course.id,
         classroomId: classroom.id,
       });
+      const publishedGrade = gradeByClassroom.get(classroom.id) ?? null;
+      const schemeComponents = schemeWeightsMap.get(course.id) ?? [];
       return {
         id: classroom.id,
         courseId: course.id,
@@ -67,7 +92,7 @@ export default async function StudentCoursesPage({
         searchText: [course.name, classroom.name, course.courseNo ?? ""],
         card: (
           <article
-            className="st-course-card group relative isolate flex min-w-0 flex-col overflow-hidden rounded-[18px] border border-slate-900/[0.075] bg-white p-4.5 shadow-[0_1px_2px_rgba(15,23,42,0.035),0_10px_26px_-16px_rgba(15,23,42,0.12)] transition-all duration-150 hover:-translate-y-0.5 hover:border-sky-300/80 hover:shadow-[0_4px_12px_rgba(15,23,42,0.05),0_16px_32px_-16px_rgba(2,132,199,0.22)]"
+            className="st-course-card group relative isolate flex min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-900/[0.075] bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.035),0_10px_26px_-16px_rgba(15,23,42,0.12)] transition-all duration-150 hover:-translate-y-0.5 hover:border-sky-300/80 hover:shadow-[0_4px_12px_rgba(15,23,42,0.05),0_16px_32px_-16px_rgba(2,132,199,0.22)]"
             data-chart-motion="true"
             style={{
               animation: `slFadeSlide 380ms cubic-bezier(0.22, 1, 0.36, 1) ${Math.min(index * 55, 330)}ms both`,
@@ -92,7 +117,7 @@ export default async function StudentCoursesPage({
                 <StudentPageLink
                   href={`/student/courses/${course.id}/learning-center?classroomId=${encodeURIComponent(classroom.id)}`}
                   aria-label={`${readOnly ? "查看" : "进入"}教学班：${course.name} · ${classroom.name}`}
-                  className="rounded underline-offset-4 group-hover:text-sky-700 after:absolute after:inset-0 after:z-10 after:rounded-[18px] after:content-[''] focus-visible:underline focus-visible:after:ring-2 focus-visible:after:ring-sky-500 focus-visible:after:ring-inset"
+                  className="rounded underline-offset-4 group-hover:text-sky-700 after:absolute after:inset-0 after:z-10 after:rounded-2xl after:content-[''] focus-visible:underline focus-visible:after:ring-2 focus-visible:after:ring-sky-500 focus-visible:after:ring-inset"
                 >
                   {course.name}
                 </StudentPageLink>
@@ -136,12 +161,22 @@ export default async function StudentCoursesPage({
                 )}
               </div>
 
-              <StudentPageLink
-                href={`/student/analytics?${query}`}
-                className="relative z-20 mt-2 inline-flex min-h-8 w-fit items-center rounded text-xs font-medium text-sky-700 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600"
-              >
-                我的学习分析
-              </StudentPageLink>
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
+                <StudentPageLink
+                  href={`/student/analytics?${query}`}
+                  className="relative z-20 inline-flex min-h-7 w-fit items-center rounded text-xs font-medium text-sky-700 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600"
+                >
+                  我的学习分析
+                </StudentPageLink>
+                <StudentCourseGradeTrigger
+                  variant="pill"
+                  courseName={course.name}
+                  classroomName={classroom.name}
+                  publishedGrade={publishedGrade}
+                  schemeComponents={schemeComponents}
+                  analyticsHref={`/student/analytics?${query}`}
+                />
+              </div>
             </div>
           </article>
         ),
@@ -157,9 +192,12 @@ export default async function StudentCoursesPage({
       .map(({ course }) => course.id),
   ).size;
   const activeCount = courses.filter(({ readOnly }) => !readOnly).length;
+  const publishedGradeCount = enrollments.filter(({ classroom }) =>
+    gradeByClassroom.has(classroom.id),
+  ).length;
 
   return (
-    <section className="st-courses-page text-foreground @container mx-auto max-w-7xl min-w-0 space-y-5">
+    <section className="st-courses-page text-foreground @container mx-auto max-w-[1440px] min-w-0 space-y-4">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-foreground text-2xl font-bold tracking-tight">
@@ -169,6 +207,16 @@ export default async function StudentCoursesPage({
             <AnimatedNumber value={activeCourseCount} /> 门在学课程 · 共{" "}
             <AnimatedNumber value={courses.length} /> 个教学班 ·{" "}
             <AnimatedNumber value={activeCount} /> 个学习中
+            {publishedGradeCount > 0 ? (
+              <>
+                {" "}
+                ·{" "}
+                <strong className="font-semibold text-sky-700">
+                  已发布总评 <AnimatedNumber value={publishedGradeCount} /> /{" "}
+                  {courses.length} 门
+                </strong>
+              </>
+            ) : null}
           </p>
         </div>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">

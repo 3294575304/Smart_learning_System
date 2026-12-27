@@ -1,5 +1,6 @@
 "use client";
 
+import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
 import { FieldRequirement } from "@/components/ui/field-requirement";
 import { useState } from "react";
 
@@ -162,6 +163,10 @@ export function QuestionCourseCategoryManager({ categories, onChange }: Props) {
             className="w-full rounded-md border px-3 py-2"
             maxLength={100}
             onChange={(event) => setName(event.target.value)}
+            onKeyDown={(event) =>
+              completePlaceholderExampleOnTab(event, setName)
+            }
+            placeholder="例如：Python 程序设计（Tab 补全）"
             required
             value={name}
           />
@@ -175,7 +180,12 @@ export function QuestionCourseCategoryManager({ categories, onChange }: Props) {
             className="w-full rounded-md border px-3 py-2 font-mono uppercase"
             maxLength={50}
             onChange={(event) => setCourseNo(event.target.value.toUpperCase())}
-            placeholder="如 PYTHON-2026"
+            onKeyDown={(event) =>
+              completePlaceholderExampleOnTab(event, (example) =>
+                setCourseNo(example.toUpperCase()),
+              )
+            }
+            placeholder="如 PYTHON-2026（Tab 补全）"
             required
             value={courseNo}
           />

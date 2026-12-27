@@ -1,3 +1,4 @@
+import { StudentBackLink } from "@/components/dashboard/student-back-link";
 import { NotificationPriority, NotificationType } from "@prisma/client";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
@@ -83,13 +84,21 @@ export default async function NotificationDetailPage({
 
     return (
       <section className="w-full min-w-0 space-y-4 sm:space-y-6">
-        <Link
-          className="border-line bg-card inline-flex min-h-11 items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium text-sky-800 transition hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
-          href="/notifications"
-        >
-          <ArrowLeft aria-hidden="true" className="size-4" />
-          返回通知中心
-        </Link>
+        {user.role === "STUDENT" ? (
+          <div className="flex justify-end">
+            <StudentBackLink href="/notifications">
+              返回通知中心
+            </StudentBackLink>
+          </div>
+        ) : (
+          <Link
+            className="border-line bg-card inline-flex min-h-11 items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium text-sky-800 transition hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
+            href="/notifications"
+          >
+            <ArrowLeft aria-hidden="true" className="size-4" />
+            返回通知中心
+          </Link>
+        )}
 
         <article className="border-line bg-card overflow-hidden rounded-xl border shadow-[var(--shadow-card)]">
           <div className="min-w-0 p-4 sm:p-6 lg:p-8">

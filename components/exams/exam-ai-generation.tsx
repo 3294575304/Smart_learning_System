@@ -1,4 +1,5 @@
 "use client";
+import { readCreationDraft, writeCreationDraft } from "@/lib/creation-draft";
 
 import { QuestionType } from "@prisma/client";
 import { Sparkles } from "lucide-react";
@@ -15,6 +16,7 @@ import { isAiBatchTerminalStatus } from "@/services/ai-question-generation/prese
 import { QUESTION_TYPE_LABELS } from "@/services/questions/constants";
 
 export function ExamAIGeneration({
+  memoryKey,
   courseId,
   conceptIds,
   counts,
@@ -23,6 +25,7 @@ export function ExamAIGeneration({
   onConfirmed,
   onPendingChange,
 }: {
+  memoryKey?: string | null;
   courseId: string;
   conceptIds: string[];
   counts: Record<QuestionType, number>;
@@ -40,7 +43,7 @@ export function ExamAIGeneration({
   }) => void;
   onPendingChange: (count: number) => void;
 }) {
-  const storageKey = `exam-ai-batches:${courseId}`;
+  const storageKey = memoryKey ? memoryKey + ":ai:" + courseId : null;
   const [batchIds, setBatchIds] = useState<string[]>([]);
   const [batches, setBatches] = useState<Record<string, BatchDetail>>({});
   const [error, setError] = useState("");
@@ -64,18 +67,22 @@ export function ExamAIGeneration({
     else setError(result.error);
   }, []);
   useEffect(() => {
+    if (!storageKey) return;
     try {
-      const saved = JSON.parse(
-        window.sessionStorage.getItem(storageKey) ?? "[]",
-      );
+      const saved = JSON.parse(readCreationDraft(storageKey) ?? "[]");
       if (Array.isArray(saved) && saved.every((id) => typeof id === "string"))
         setBatchIds(saved);
     } catch {
-      window.sessionStorage.removeItem(storageKey);
+      setError("无法读取本机 AI 出题记录。");
     }
   }, [storageKey]);
   useEffect(() => {
-    window.sessionStorage.setItem(storageKey, JSON.stringify(batchIds));
+    if (!storageKey || !batchIds.length) return;
+    try {
+      writeCreationDraft(storageKey, JSON.stringify(batchIds));
+    } catch {
+      setError("无法保存本机 AI 出题记录。");
+    }
   }, [storageKey, batchIds]);
   useEffect(() => {
     if (!batchIds.length) return;

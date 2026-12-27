@@ -302,7 +302,7 @@ test("learning analysis links restore the classroom and label the course-centre 
   const standard = renderWorkspace(false);
   assert.match(standard, /当前教学班<\/span><a[^>]*>课程学习中心/);
   assert.doesNotMatch(standard, /返回课程学习中心/);
-  assert.doesNotMatch(standard, /返回学习主页/);
+  assert.match(standard, /href="\/student"[^>]*>.*?返回学习主页.*?<\/header>/);
   assert.match(renderWorkspace(false, "/student"), /返回学习主页.*?<\/header>/);
   const fromCenter = renderWorkspace(true);
   assert.match(fromCenter, /返回课程学习中心.*?<\/header>/);

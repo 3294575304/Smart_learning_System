@@ -21,7 +21,11 @@ export default async function NotificationsPage({
   );
   return (
     <NotificationCenter
-      homeAction={home ? <StudentHomeBack returnTo={home} /> : undefined}
+      homeAction={
+        user.role === "STUDENT" ? (
+          <StudentHomeBack returnTo={home} />
+        ) : undefined
+      }
       initialResult={result}
       allowRemoval={user.role === "TEACHER" || user.role === "STUDENT"}
     />

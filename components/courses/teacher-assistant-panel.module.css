@@ -1,6 +1,6 @@
 .panel[data-teacher-assistant-panel] {
   container: teacher-assistant / size;
-  background: linear-gradient(180deg, #fff 35%, #f5f7ff);
+  background: linear-gradient(180deg, #ffffff 42%, #f4f8ff 100%);
 }
 
 /* 跟随面板实际高度调整密度，软键盘弹出时也留出阅读回复的空间。 */
@@ -12,19 +12,19 @@
 }
 
 .header {
-  padding: clamp(12px, 4cqh - 16px, 26px) var(--assistant-inset);
+  padding: clamp(12px, 4cqh - 16px, 22px) var(--assistant-inset);
   background:
-    radial-gradient(ellipse at 90% 0%, #e1eaff, transparent 70%),
-    linear-gradient(120deg, #f5f7ff, #f6f3ff);
-  border-bottom: 1px solid #e8ecfa;
+    radial-gradient(ellipse at 92% 0%, #dbeafe, transparent 68%),
+    linear-gradient(125deg, #f0f9ff 0%, #f8fafc 65%, #ffffff 100%);
+  border-bottom: 1px solid #e0f2fe;
 }
 
 .panel textarea[data-teacher-assistant-input] {
-  height: clamp(72px, 22cqh - 84px, 160px);
+  height: clamp(72px, 22cqh - 84px, 148px);
   padding: 0 4px;
   border: 0;
   background: transparent;
-  font-size: 16px;
+  font-size: 15px;
   line-height: 24px;
 }
 

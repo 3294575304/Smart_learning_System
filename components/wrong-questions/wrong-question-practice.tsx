@@ -14,6 +14,8 @@ import {
 } from "@/components/assignments/question-answer-input";
 import { MasteryToggleButton } from "@/components/wrong-questions/mastery-toggle-button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { publishStudentAiQuestionContext } from "@/components/student-assistant/assistant-events";
+import { questionTypeLabel } from "@/components/recommendations/recommendation-presenters";
 import { practiceWrongQuestionRequest } from "@/lib/api/wrong-questions";
 import {
   wrongQuestionPracticeSchema,
@@ -66,6 +68,36 @@ export function WrongQuestionPractice({
   const [result, setResult] = useState<WrongQuestionPracticeResult | null>(
     null,
   );
+
+  useEffect(() => {
+    publishStudentAiQuestionContext({
+      id: question.id,
+      source: "wrong-question",
+      courseId: question.course?.id,
+      conceptName: question.knowledgePoints[0]?.name,
+      questionTypeLabel: questionTypeLabel(question.type),
+      title: question.title,
+      content: question.content,
+      options: question.options.map((opt) => ({
+        label: opt.label,
+        content: opt.content,
+      })),
+      isSubmitted: true,
+      recentWrongAnswer: question.recentWrongAnswer || undefined,
+    });
+    return () => {
+      publishStudentAiQuestionContext(null);
+    };
+  }, [
+    question.id,
+    question.course?.id,
+    question.knowledgePoints,
+    question.type,
+    question.title,
+    question.content,
+    question.options,
+    question.recentWrongAnswer,
+  ]);
   const [serverError, setServerError] = useState<string | null>(null);
   const form = useForm<
     z.input<typeof wrongQuestionPracticeSchema>,

@@ -5,6 +5,13 @@ import { requestApi } from "@/components/courses/request-api";
 
 const examEvent = "zhixue:student-exam-started";
 
+export interface StudentAssistantCourseOption {
+  id: string;
+  name: string;
+  term: string;
+  archived: boolean;
+}
+
 export function notifyStudentExamStarted() {
   window.dispatchEvent(new Event(examEvent));
   if (typeof BroadcastChannel === "undefined") return;
@@ -13,11 +20,13 @@ export function notifyStudentExamStarted() {
   channel.close();
 }
 
-export function useStudentAssistantAvailability(
+export function useStudentAssistantSession(
   enabled: boolean,
   initialAvailable = false,
 ) {
   const [available, setAvailable] = useState(initialAvailable);
+  const [courses, setCourses] = useState<StudentAssistantCourseOption[]>([]);
+
   useEffect(() => {
     if (!enabled) return;
     let pending: AbortController | undefined;
@@ -25,16 +34,19 @@ export function useStudentAssistantAvailability(
       if (document.visibilityState === "hidden" || pending) return;
       const controller = new AbortController();
       pending = controller;
-      const reply = await requestApi<{ blocked: boolean }>(
-        "/api/student/study-assistant",
-        {
-          cache: "no-store",
-          signal: controller.signal,
-        },
-      );
+      const reply = await requestApi<{
+        blocked: boolean;
+        courses?: StudentAssistantCourseOption[];
+      }>("/api/student/study-assistant", {
+        cache: "no-store",
+        signal: controller.signal,
+      });
       if (controller.signal.aborted) return;
       pending = undefined;
       setAvailable(reply.success && !reply.data.blocked);
+      if (reply.success && Array.isArray(reply.data.courses)) {
+        setCourses(reply.data.courses);
+      }
     }
     function suspend() {
       pending?.abort();
@@ -71,5 +83,13 @@ export function useStudentAssistantAvailability(
       window.clearInterval(timer);
     };
   }, [enabled]);
-  return enabled && available;
+
+  return { available: enabled && available, courses };
+}
+
+export function useStudentAssistantAvailability(
+  enabled: boolean,
+  initialAvailable = false,
+) {
+  return useStudentAssistantSession(enabled, initialAvailable).available;
 }

@@ -1,4 +1,11 @@
 "use client";
+import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
+import { CreationMemoryNotice } from "@/components/ui/creation-memory-notice";
+import {
+  readCreationDraft,
+  writeCreationDraft,
+  removeCreationDraft,
+} from "@/lib/creation-draft";
 import {
   BankQuestionCard,
   BankTypeFilter,
@@ -433,7 +440,7 @@ function AssignmentEditor({
 
   const fields = useWatch({ control: form.control });
   const [memoryStatus, setMemoryStatus] = useState("");
-  const [confirmRestart, setConfirmRestart] = useState(false);
+
   const memoryReady = useRef(false);
   const lastMemory = useRef("");
   const snapshot =
@@ -463,7 +470,7 @@ function AssignmentEditor({
     try {
       if (!memoryReady.current) {
         memoryReady.current = true;
-        const raw = sessionStorage.getItem(memoryKey);
+        const raw = readCreationDraft(memoryKey, true);
         if (!raw) return;
         const draft = restoreCreationMemory(
           raw,
@@ -472,7 +479,7 @@ function AssignmentEditor({
           courseObjectivesByCourse,
         );
         if (!draft) {
-          sessionStorage.removeItem(memoryKey);
+          removeCreationDraft(memoryKey);
           setMemoryStatus("上次记录已失效，请重新填写。");
           return;
         }
@@ -514,7 +521,7 @@ function AssignmentEditor({
         );
         return;
       }
-      sessionStorage.setItem(memoryKey, snapshot);
+      writeCreationDraft(memoryKey, snapshot);
       setMemoryStatus((current) =>
         current.startsWith("已恢复") ? current : "已自动记忆本次编辑",
       );
@@ -534,7 +541,7 @@ function AssignmentEditor({
   function clearCreationMemory() {
     if (!memoryKey) return true;
     try {
-      sessionStorage.removeItem(memoryKey);
+      removeCreationDraft(memoryKey);
       return true;
     } catch {
       setMemoryStatus("无法清除浏览器记录，请检查浏览器存储权限。");
@@ -1169,40 +1176,12 @@ function AssignmentEditor({
     >
       <fieldset disabled={busy} className="min-w-0 space-y-4">
         {memoryKey && memoryStatus && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sky-100 bg-sky-50/60 px-4 py-2 text-xs text-slate-700">
-            <span role="status">
-              {memoryStatus} · 仅当前标签页，长期保留请保存草稿
-            </span>
-            {confirmRestart ? (
-              <div className="flex flex-wrap items-center gap-3">
-                <span>清除本次编辑并重新填写？</span>
-                <button
-                  type="button"
-                  className="font-medium text-slate-700"
-                  onClick={() => setConfirmRestart(false)}
-                >
-                  取消
-                </button>
-                <button
-                  type="button"
-                  className="font-semibold text-rose-700"
-                  onClick={() => {
-                    if (clearCreationMemory()) restart();
-                  }}
-                >
-                  确认清除
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                className="font-semibold text-sky-800 hover:underline"
-                onClick={() => setConfirmRestart(true)}
-              >
-                重新填写
-              </button>
-            )}
-          </div>
+          <CreationMemoryNotice
+            memoryStatus={memoryStatus}
+            onRestart={() => {
+              if (clearCreationMemory()) restart();
+            }}
+          />
         )}
         {wizard && (
           <nav
@@ -1413,7 +1392,8 @@ function AssignmentEditor({
                     </span>
                     <input
                       className="h-10 w-full min-w-0 rounded-lg border px-3 font-normal"
-                      placeholder="例如：第三章 循环结构巩固练习"
+                      placeholder="例如：第三章 循环结构巩固练习（Tab 补全）"
+onKeyDown={event=>completePlaceholderExampleOnTab(event,example=>form.setValue("title",example,{shouldValidate:true,shouldDirty:true}))}
                       {...form.register("title")}
                     />
                     {form.formState.errors.title?.message ? (

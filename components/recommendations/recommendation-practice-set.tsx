@@ -511,23 +511,23 @@ export function RecommendationPracticeSet({
                 }}
               />
             </div>
-            {readOnly ? (
-              <a href={returnTo} className={secondaryClass}>
-                <ArrowLeft aria-hidden="true" className="size-4" />
-                返回自主练习
-              </a>
-            ) : (
-              <button
-                type="button"
-                className={secondaryClass}
-                disabled={buttonDisabled || Boolean(draft.conflict)}
-                onClick={() => void draft.saveAndExit(saveSnapshot)}
-              >
-                <ArrowLeft aria-hidden="true" className="size-4" />
-                {draft.saving ? "保存中…" : "退出练习"}
-              </button>
-            )}
           </>
+        ),
+        exitAction: readOnly ? (
+          <a href={returnTo} className={secondaryClass}>
+            <ArrowLeft aria-hidden="true" className="size-4" />
+            返回自主练习
+          </a>
+        ) : (
+          <button
+            type="button"
+            className={secondaryClass}
+            disabled={buttonDisabled || Boolean(draft.conflict)}
+            onClick={() => void draft.saveAndExit(saveSnapshot)}
+          >
+            <ArrowLeft aria-hidden="true" className="size-4" />
+            {draft.saving ? "保存中…" : "退出练习"}
+          </button>
         ),
       }}
       navigator={{

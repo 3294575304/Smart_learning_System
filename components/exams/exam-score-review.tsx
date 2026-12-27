@@ -1,5 +1,6 @@
 "use client";
 
+import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
 import { FieldRequirement } from "@/components/ui/field-requirement";
 import { useState } from "react";
 import { requestAssignmentApi } from "@/components/assignments/request-api";
@@ -98,8 +99,11 @@ export function ExamScoreReview({
               minLength={2}
               className="rounded-lg border p-2"
               value={reason}
+              onKeyDown={(event) =>
+                completePlaceholderExampleOnTab(event, setReason)
+              }
               onChange={(event) => setReason(event.target.value)}
-              placeholder="填写题号及你希望教师核对的问题"
+              placeholder="例如：第 3 题解题步骤完整，请老师协助核对评分（Tab 补全）"
             />
           </label>
           {error && (

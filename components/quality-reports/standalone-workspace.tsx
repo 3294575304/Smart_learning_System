@@ -1,4 +1,5 @@
 "use client";
+import { moveTabFocus } from "@/components/ui/tab-list-keys";
 
 import { SurveyAttainmentFields } from "./survey-attainment-fields";
 import { manualSurveySchema } from "@/services/quality-reports/manual-survey";
@@ -810,7 +811,7 @@ export function StandaloneQualityReportWorkspace({
       {/* 顶部双 Tab：新建质量报告 / 生成记录与审核 */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div
-          role="tablist"
+          role="tablist" onKeyDown={moveTabFocus}
           aria-label="教学质量报告工作区切换"
           className="inline-flex rounded-xl border border-slate-200 bg-slate-100/80 p-1"
         >
@@ -818,6 +819,7 @@ export function StandaloneQualityReportWorkspace({
             role="tab"
             type="button"
             aria-selected={activeTab === "create"}
+            tabIndex={activeTab === "create" ? 0 : -1}
             onClick={() => setActiveTab("create")}
             className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3.5 text-sm font-medium transition ${
               activeTab === "create"
@@ -832,6 +834,7 @@ export function StandaloneQualityReportWorkspace({
             role="tab"
             type="button"
             aria-selected={activeTab === "history"}
+            tabIndex={activeTab === "history" ? 0 : -1}
             onClick={() => setActiveTab("history")}
             className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3.5 text-sm font-medium transition ${
               activeTab === "history"
@@ -1349,8 +1352,9 @@ export function StandaloneQualityReportWorkspace({
                             ? "border-rose-400 ring-2 ring-rose-100"
                             : ""
                         }`}
-                        placeholder="例如：Python 程序设计"
-                        value={courseInfo.courseName}
+                        placeholder="例如：Python 程序设计（Tab 补全）"
+                        onKeyDown={event=>completePlaceholderExampleOnTab(event,example=>setCourseField("courseName",example))}
+value={courseInfo.courseName}
                         onChange={(e) =>
                           setCourseField("courseName", e.target.value)
                         }
@@ -1372,8 +1376,9 @@ export function StandaloneQualityReportWorkspace({
                             ? "border-rose-400 ring-2 ring-rose-100"
                             : ""
                         }`}
-                        placeholder="例如：2026-2027-2"
-                        value={courseInfo.term}
+                        placeholder="例如：2026-2027-2（Tab 补全）"
+                        onKeyDown={event=>completePlaceholderExampleOnTab(event,example=>setCourseField("term",example))}
+value={courseInfo.term}
                         onChange={(e) => setCourseField("term", e.target.value)}
                       />
                       {showStep2Errors && !courseInfo.term.trim() ? (
@@ -1418,7 +1423,7 @@ export function StandaloneQualityReportWorkspace({
                             ? "border-rose-400 ring-2 ring-rose-100"
                             : ""
                         }`}
-                        placeholder="例如：计算机2401班"
+                        placeholder="例如：计算机2401班（Tab 补全）"
                         value={courseInfo.classroomName}
                         onKeyDown={(event) =>
                           completePlaceholderExampleOnTab(event, (example) =>
@@ -1486,8 +1491,9 @@ export function StandaloneQualityReportWorkspace({
                           </span>
                           <input
                             className={inputClass}
-                            placeholder="如：专业必修"
-                            value={courseInfo.courseNature}
+                            placeholder="如：专业必修（Tab 补全）"
+                            onKeyDown={event=>completePlaceholderExampleOnTab(event,example=>setCourseField("courseNature",example))}
+value={courseInfo.courseNature}
                             onChange={(e) =>
                               setCourseField("courseNature", e.target.value)
                             }
@@ -1538,8 +1544,9 @@ export function StandaloneQualityReportWorkspace({
                           <textarea
                             className={`${textareaClass} min-h-20`}
                             maxLength={2000}
-                            placeholder="例如：课堂讲授 + 上机实验 + 项目实践"
-                            value={courseInfo.teachingMethodDetails}
+                            placeholder="例如：课堂讲授 + 上机实验 + 项目实践（Tab 补全）"
+                            onKeyDown={event=>completePlaceholderExampleOnTab(event,example=>setCourseField("teachingMethodDetails",example))}
+value={courseInfo.teachingMethodDetails}
                             onChange={(e) =>
                               setCourseField(
                                 "teachingMethodDetails",
@@ -1555,8 +1562,9 @@ export function StandaloneQualityReportWorkspace({
                           <textarea
                             className={`${textareaClass} min-h-20`}
                             maxLength={2000}
-                            placeholder="例如：平时作业按完成度评分，期末闭卷机考"
-                            value={courseInfo.scoringCriteria}
+                            placeholder="例如：平时作业按完成度评分，期末闭卷机考（Tab 补全）"
+                            onKeyDown={event=>completePlaceholderExampleOnTab(event,example=>setCourseField("scoringCriteria",example))}
+value={courseInfo.scoringCriteria}
                             onChange={(e) =>
                               setCourseField("scoringCriteria", e.target.value)
                             }
@@ -1656,7 +1664,8 @@ export function StandaloneQualityReportWorkspace({
                                 </span>
                                 <input
                                   className={inputClass}
-                                  placeholder="如：期末考试"
+                                  placeholder="如：期末考试（Tab 补全）"
+onKeyDown={event=>completePlaceholderExampleOnTab(event,example=>changeComponent(index,{name:example}))}
                                   value={item.name}
                                   onChange={(e) =>
                                     changeComponent(index, {
@@ -1962,7 +1971,7 @@ export function StandaloneQualityReportWorkspace({
                     </h2>
                     <div className="flex flex-wrap items-center gap-2">
                       <div
-                        role="tablist"
+                        role="tablist" onKeyDown={moveTabFocus}
                         aria-label="形成性评价数据检查与报告预览切换"
                         className="inline-flex rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 text-xs"
                       >
@@ -1970,6 +1979,7 @@ export function StandaloneQualityReportWorkspace({
                           role="tab"
                           type="button"
                           aria-selected={reviewTab === "ledger"}
+                          tabIndex={reviewTab === "ledger" || !isPreviewSynced ? 0 : -1}
                           onClick={() => setReviewTab("ledger")}
                           className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium transition ${
                             reviewTab === "ledger"
@@ -1996,6 +2006,7 @@ export function StandaloneQualityReportWorkspace({
                           role="tab"
                           type="button"
                           aria-selected={reviewTab === "preview"}
+                          tabIndex={reviewTab === "preview" ? 0 : -1}
                           disabled={!isPreviewSynced} onClick={() => setReviewTab("preview")}
                           className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium transition ${
                             reviewTab === "preview"

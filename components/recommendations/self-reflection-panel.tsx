@@ -140,7 +140,7 @@ export function SelfReflectionPanel({
             onKeyDown={(event) =>
               completePlaceholderExampleOnTab(event, setText)
             }
-            placeholder="例如：我想复习循环结构，先做 5 道基础题；嵌套循环总容易写错。"
+            placeholder="例如：我想复习循环结构，先做 5 道基础题；嵌套循环总容易写错。（Tab 补全）"
           />
           {error ? <p className="text-sm text-red-700">{error}</p> : null}
           <button

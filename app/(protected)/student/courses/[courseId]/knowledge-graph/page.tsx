@@ -1,3 +1,4 @@
+import { courseOriginParams } from "@/services/student-experience/home-navigation";
 import { getStudentClassroomContext } from "@/services/courses/student-access";
 import { Role } from "@prisma/client";
 import { StudentBackLink } from "@/components/dashboard/student-back-link";
@@ -43,7 +44,17 @@ export default async function StudentCourseKnowledgeGraphPage({
       <PageHeader
         actions={
           <StudentBackLink
-            href={`/student/courses/${parsed.data}/learning-center?tab=knowledge${classroomId ? `&classroomId=${encodeURIComponent(classroomId)}` : ""}`}
+            href={
+              "/student/courses/" +
+              parsed.data +
+              "/learning-center?" +
+              new URLSearchParams({
+                ...(classroomId ? { classroomId } : {}),
+                tab: "growth",
+                section: "knowledge",
+                ...Object.fromEntries(courseOriginParams(query)),
+              })
+            }
           >
             返回课程学习中心
           </StudentBackLink>

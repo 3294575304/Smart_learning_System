@@ -5,7 +5,7 @@ export const STUDENT_COURSE_TABS = [
 ] as const;
 export const STUDENT_GROWTH_SECTIONS = [
   { id: "knowledge", label: "章节掌握" },
-  { id: "path", label: "学习路径" },
+  { id: "path", label: "知识图谱" },
   { id: "profile", label: "我的画像" },
   { id: "trends", label: "趋势与记录" },
 ] as const;
@@ -46,6 +46,7 @@ export function parseStudentCourseLocation(
   section: unknown,
 ): StudentCourseLocation | null {
   if (tab === "growth") {
+    if (section === "graph") return { tab, section: "path" };
     const match = STUDENT_GROWTH_SECTIONS.find((item) => item.id === section);
     return section === undefined
       ? { tab, section: "knowledge" }
@@ -70,4 +71,22 @@ export function studentCourseTabHref(
   const params = new URLSearchParams({ classroomId, tab });
   if (tab === "growth") params.set("section", section ?? "knowledge");
   return `/student/courses/${encodeURIComponent(courseId)}/learning-center?${params}`;
+}
+
+export type WorkspacePanelKey =
+  | "overview"
+  | "tasks"
+  | "growth:knowledge"
+  | "growth:profile"
+  | "growth:trends";
+
+export function panelKeyFromLocation(
+  location: StudentCourseLocation,
+): WorkspacePanelKey {
+  if (location.tab !== "growth") {
+    return location.tab === "overview" ? "overview" : "tasks";
+  }
+  if (location.section === "profile") return "growth:profile";
+  if (location.section === "trends") return "growth:trends";
+  return "growth:knowledge";
 }

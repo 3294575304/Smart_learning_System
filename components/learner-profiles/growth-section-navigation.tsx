@@ -58,6 +58,11 @@ export function GrowthSectionNavigation({
   );
 }
 
+export function KnowledgeTabOnly({ children }: { children: ReactNode }) {
+  const showGraph = useSearchParams().get("section") === "path";
+  return <div hidden={showGraph}>{children}</div>;
+}
+
 export function GrowthKnowledgeSections({
   knowledge,
   path,
@@ -69,7 +74,7 @@ export function GrowthKnowledgeSections({
   return (
     <>
       <div hidden={showPath}>{knowledge}</div>
-      <div hidden={!showPath}>{path}</div>
+      {showPath ? <div>{path}</div> : null}
     </>
   );
 }

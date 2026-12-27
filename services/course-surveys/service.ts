@@ -225,11 +225,25 @@ export async function getTeacherCourseSurvey(
   courseId: string,
   surveyId: string,
 ) {
-  const survey = await prisma.courseSurvey.findFirst({
+  let survey = await prisma.courseSurvey.findFirst({
     where: { id: surveyId, courseId, teacherId },
     include: teacherSurveyInclude,
   });
   if (!survey) throw new ResourceNotFoundError("问卷不存在。");
+  if (survey.status !== CourseSurveyStatus.DRAFT) {
+    const latest = survey.summaryRevisions[0];
+    if (!latest || latest.responseCount !== survey._count.responses) {
+      await generateCourseSurveySummary(teacherId, courseId, surveyId, {
+        ipAddress: null,
+        userAgent: "auto-summary-sync",
+      }).catch(() => undefined);
+      const refreshed = await prisma.courseSurvey.findFirst({
+        where: { id: surveyId, courseId, teacherId },
+        include: teacherSurveyInclude,
+      });
+      if (refreshed) survey = refreshed;
+    }
+  }
   return survey;
 }
 
@@ -736,7 +750,8 @@ export async function submitCourseSurveyResponse(
   });
   if (existing) return { submittedAt: existing.submittedAt, reused: true };
   try {
-    return await prisma.$transaction(
+    let surveyOwner: { teacherId: string; courseId: string } | null = null;
+    const outcome = await prisma.$transaction(
       async (transaction) => {
         const survey = await transaction.courseSurvey.findFirst({
           where: {
@@ -755,6 +770,10 @@ export async function submitCourseSurveyResponse(
         });
         if (!survey)
           throw new ResourceNotFoundError("问卷不存在或当前不可提交。");
+        surveyOwner = {
+          teacherId: survey.teacherId,
+          courseId: survey.courseId,
+        };
         assertAnswers(survey.questions, input);
         const submittedAt = new Date();
         const response = await transaction.courseSurveyResponse.create({
@@ -794,6 +813,16 @@ export async function submitCourseSurveyResponse(
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
+    if (!outcome.reused && surveyOwner) {
+      const owner: { teacherId: string; courseId: string } = surveyOwner;
+      await generateCourseSurveySummary(
+        owner.teacherId,
+        owner.courseId,
+        surveyId,
+        context,
+      ).catch(() => undefined);
+    }
+    return outcome;
   } catch (error) {
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&

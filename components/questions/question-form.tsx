@@ -1,4 +1,5 @@
 "use client";
+import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { QuestionGraphBindingType, QuestionType } from "@prisma/client";
@@ -574,12 +575,14 @@ export function QuestionForm({
                   <input
                     aria-label="自定义知识点名称"
                     className={INPUT_CLASS}
-                    placeholder="如：列表切片、异常处理"
+                    placeholder="如：列表切片（Tab 补全）"
                     value={tagDraft}
                     maxLength={30}
                     onChange={(event) => setTagDraft(event.target.value)}
                     onKeyDown={(event) => {
-                      if (event.key === "Enter") {
+                      if(event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)return;
+completePlaceholderExampleOnTab(event,setTagDraft);
+if (event.key === "Enter") {
                         event.preventDefault();
                         saveKnowledgeTag();
                       }

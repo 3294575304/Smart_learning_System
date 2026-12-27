@@ -12,6 +12,7 @@ import {
   bracketMatching,
   HighlightStyle,
   indentOnInput,
+  indentUnit,
   syntaxHighlighting,
 } from "@codemirror/language";
 import { Compartment, EditorState } from "@codemirror/state";
@@ -258,6 +259,7 @@ export function PythonCodeEditor({
               : TOKEN_COLORS,
           ),
           EditorState.tabSize.of(4),
+          indentUnit.of("    "),
           language === "PYTHON" ? python() : cpp(),
           config.editable.of([
             EditorState.readOnly.of(initial.current.disabled),
@@ -336,6 +338,7 @@ export function PythonCodeEditor({
                   : "Python 3"}
             </span>
           </div>
+          {!disabled && <span className="text-xs text-slate-300">Tab 缩进 · Shift + Tab 反缩进 · Esc 后按 Tab 离开</span>}
           {toolbar ? (
             <div className="flex flex-wrap items-center gap-2 py-1">
               {toolbar}

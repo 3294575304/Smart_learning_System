@@ -27,6 +27,7 @@ import {
   type AttendanceWorkspaceData,
 } from "@/components/courses/attendance-client";
 import { EmptyState } from "@/components/dashboard/empty-state";
+import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
 import { FieldRequirement } from "@/components/ui/field-requirement";
 import {
   SECTION_TABS_LIST,
@@ -655,8 +656,13 @@ export function AttendanceWorkspace({
                 required
                 maxLength={500}
                 disabled={busy}
-                placeholder="例如：校医院病假条 / 现场补签核实"
+                placeholder="例如：校医院病假条 / 现场补签核实（Tab 补全）"
                 value={editing.reason}
+                onKeyDown={(event) =>
+                  completePlaceholderExampleOnTab(event, (example) =>
+                    setEditing({ ...editing, reason: example }),
+                  )
+                }
                 onChange={(e) =>
                   setEditing({ ...editing, reason: e.target.value })
                 }

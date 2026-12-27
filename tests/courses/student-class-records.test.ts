@@ -35,22 +35,20 @@ test("左侧课程记录中的考试与作业共用卡片和教学班范围", as
       ),
     ]);
 
-  // 入口按「签到 → 作业 → 考试 → 问卷 → 总评」顺序排列
-  const order = ["签到与出勤", "我的作业", "我的考试", "课程问卷", "课程总评"];
+  // 任务与记录入口按「签到 → 作业 → 考试 → 问卷」顺序排列（课程总评已收敛至课程总览与成绩画像）
+  const order = ["签到与出勤", "我的作业", "我的考试", "课程问卷"];
   const positions = order.map((label) =>
-    learningCenter.indexOf(
-      label === "课程总评" ? "<b>课程总评</b>" : `label: "${label}"`,
-    ),
+    learningCenter.indexOf(`label: "${label}"`),
   );
   assert.equal(
     positions.every((index) => index > 0),
     true,
-    "五个入口都应存在",
+    "四个任务入口都应存在",
   );
   assert.deepEqual(
     [...positions].sort((left, right) => left - right),
     positions,
-    "入口顺序应为签到、作业、考试、问卷、总评",
+    "入口顺序应为签到、作业、考试、问卷",
   );
 
   // 两个入口共用当前教学班参数和卡片组件。

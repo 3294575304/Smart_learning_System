@@ -1,3 +1,5 @@
+import { readHomeReturn } from "@/services/student-experience/home-navigation";
+import { StudentHomeBack } from "@/components/dashboard/student-home-back";
 import {
   StudentActivityFilters,
   StudentActivityPagination,
@@ -73,7 +75,9 @@ export default async function StudentSurveysPage({
       <SurveyAvailabilityRefresh at={result.nextChangeAt?.toISOString()} />
       <PageHeader
         actions={
-          course ? (
+          readHomeReturn(raw.returnTo) ? (
+            <StudentHomeBack returnTo={raw.returnTo} />
+          ) : course ? (
             <StudentCourseReturnLink
               courseId={course.id}
               classroomId={classroomId}

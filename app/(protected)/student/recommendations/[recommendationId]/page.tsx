@@ -51,7 +51,7 @@ export default async function RecommendationDetailPage({ params }: Props) {
                 </span>
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
               <FavoriteButton
                 questionId={recommendation.questionId}
                 source={{ kind: "RECOMMENDATION", id: recommendation.id }}

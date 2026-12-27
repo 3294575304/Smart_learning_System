@@ -1,5 +1,6 @@
 import { Role } from "@prisma/client";
 import { apiError, apiSuccess } from "@/lib/api-response";
+import { prisma } from "@/lib/prisma";
 import { recommendationApiError } from "@/lib/recommendation-api";
 import { enforceStudentRateLimit } from "@/lib/student-rate-limit";
 import { requireAuthenticatedUser } from "@/services/auth/authorization";
@@ -17,11 +18,49 @@ const privateResponse = { "Cache-Control": "private, no-store" };
 export async function GET() {
   try {
     const student = await requireAuthenticatedUser([Role.STUDENT]);
-    return apiSuccess(
-      { blocked: await hasActiveExamAttempt(student.id) },
-      200,
-      privateResponse,
+    const [blocked, memberships] = await Promise.all([
+      hasActiveExamAttempt(student.id),
+      prisma.classMembership.findMany({
+        where: {
+          studentId: student.id,
+          status: "ACTIVE",
+          classroom: {
+            dissolvedAt: null,
+            courseId: { not: null },
+          },
+        },
+        select: {
+          classroom: {
+            select: {
+              course: {
+                select: { id: true, name: true, term: true, status: true },
+              },
+            },
+          },
+        },
+      }),
+    ]);
+    const courseMap = new Map<
+      string,
+      { id: string; name: string; term: string; archived: boolean }
+    >();
+    for (const m of memberships) {
+      const course = m.classroom.course;
+      if (!course || courseMap.has(course.id)) continue;
+      courseMap.set(course.id, {
+        id: course.id,
+        name: course.name,
+        term: course.term,
+        archived: course.status === "ARCHIVED",
+      });
+    }
+    const courses = [...courseMap.values()].sort(
+      (a, b) =>
+        Number(a.archived) - Number(b.archived) ||
+        b.term.localeCompare(a.term) ||
+        a.name.localeCompare(b.name),
     );
+    return apiSuccess({ blocked, courses }, 200, privateResponse);
   } catch (error) {
     return recommendationApiError(error);
   }

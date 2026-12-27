@@ -1,5 +1,6 @@
 "use client";
 
+import { useCourseHref } from "@/components/dashboard/student-page-link";
 import Link, { useLinkStatus } from "next/link";
 import React, { type ReactNode } from "react";
 import { sectionTabClass } from "@/components/ui/section-tabs";
@@ -18,7 +19,7 @@ function PendingTabStatus() {
 }
 
 export function CourseWorkspaceTabLink({
-  href,
+  href: path,
   active,
   children,
   onNavigate,
@@ -28,6 +29,7 @@ export function CourseWorkspaceTabLink({
   children: ReactNode;
   onNavigate?: (href: string) => void;
 }) {
+  const href = useCourseHref(path);
   return (
     <Link
       href={href}

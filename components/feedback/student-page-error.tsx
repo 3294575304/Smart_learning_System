@@ -1,5 +1,6 @@
 "use client";
 
+import { StudentBackLink } from "@/components/dashboard/student-back-link";
 import React, { useEffect, useState } from "react";
 import {
   studentTaskHref,
@@ -9,7 +10,7 @@ import {
 export function StudentPageError({
   title = "页面暂时无法加载",
   returnHref = "/student",
-  returnLabel = "返回学习中心",
+  returnLabel = "返回学习主页",
   onRetry,
 }: {
   title?: string;
@@ -21,6 +22,10 @@ export function StudentPageError({
   const [pending, setPending] = useState(false);
   const [href, setHref] = useState(returnHref);
   useEffect(() => {
+    if (window.location.pathname.replace(/\/$/, "") === returnHref) {
+      setHref("/student");
+      return;
+    }
     const raw = Object.fromEntries(new URLSearchParams(window.location.search));
     const scope = studentTaskScopeSchema.safeParse(raw);
     if (scope.success && returnHref === "/student/assignments")
@@ -41,7 +46,14 @@ export function StudentPageError({
       aria-busy={pending}
       className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6"
     >
-      <h1 className="text-xl font-semibold text-slate-950">{title}</h1>
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <h1 className="text-xl font-semibold text-slate-950">{title}</h1>
+        <div className="ml-auto">
+          <StudentBackLink href={href}>
+            {href === "/student" ? "返回学习主页" : returnLabel}
+          </StudentBackLink>
+        </div>
+      </header>
       <p role="alert" className="mt-2 text-sm leading-6 text-slate-600">
         页面读取失败，通常刷新一下就好。重试仍失败时，可以先返回列表再进来。
       </p>
@@ -54,12 +66,6 @@ export function StudentPageError({
         >
           {pending ? "正在重试…" : "重试"}
         </button>
-        <a
-          href={href}
-          className="border-border bg-card text-brand-strong hover:bg-muted inline-flex min-h-11 items-center rounded-lg border px-4 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
-        >
-          {returnLabel}
-        </a>
       </div>
       <p role="status" className="mt-2 text-sm text-slate-600">
         {pending ? "正在重新读取页面。" : ""}

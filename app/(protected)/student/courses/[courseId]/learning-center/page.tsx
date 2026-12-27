@@ -1,3 +1,5 @@
+import { CourseOriginProvider } from "@/components/dashboard/student-page-link";
+import { courseOriginParams } from "@/services/student-experience/home-navigation";
 import { getTaskRecordCounts } from "@/services/student-experience/activity-service";
 import { readStudentRadarMetrics } from "@/services/learner-profiles/radar";
 import { TaskEntryCard } from "@/components/dashboard/task-entry-card";
@@ -10,31 +12,39 @@ import { Role } from "@prisma/client";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import {
+  ArrowRight,
   ArrowUpRight,
+  Award,
+  BellRing,
+  ClipboardList,
+  Compass,
   GitBranch,
-  GraduationCap,
-  NotebookPen,
-  Target,
+  Sparkles,
 } from "lucide-react";
 import { StudentBackLink } from "@/components/dashboard/student-back-link";
 import { StudentPageLink } from "@/components/dashboard/student-page-link";
-import { StatFunnel } from "@/components/ui/stat-funnel";
 import { StatusChip } from "@/components/ui/status-chip";
 import { StudentHomeTasks } from "@/components/dashboard/student-home-tasks";
 import { ChapterMasteryPanel } from "@/components/learner-profiles/chapter-mastery-panel";
+import { CourseMasteryOverviewCard } from "@/components/learner-profiles/course-mastery-overview-card";
 import { KnowledgeDistribution } from "@/components/learner-profiles/knowledge-distribution";
 import { ScoreChart } from "@/components/dashboard/student-analysis-workspace";
 import { SurveyAvailabilityRefresh } from "@/components/course-surveys/survey-availability-refresh";
-import { CourseWorkspaceTabs } from "@/components/learner-profiles/course-workspace-tabs";
+import {
+  CourseCabinRail,
+  CourseCabinSubTabs,
+} from "@/components/learner-profiles/course-cabin-rail";
+import { CourseWorkspaceDeck } from "@/components/learner-profiles/course-workspace-deck";
 import {
   GrowthKnowledgeSections,
-  GrowthSectionNavigation,
+  KnowledgeTabOnly,
 } from "@/components/learner-profiles/growth-section-navigation";
 import { LearnerProfileDetail } from "@/components/learner-profiles/profile-detail";
 import { GrowthSummaryStrip } from "@/components/learner-profiles/growth-summary-strip";
 import { GrowthRangeTabs } from "@/components/learner-profiles/growth-range-tabs";
+import { CourseScoreTrendsPanel } from "@/components/learner-profiles/course-score-trends-panel";
 import { ProfileEvidenceFocus } from "@/components/learner-profiles/profile-evidence-focus";
-import { WeeklyPlan } from "@/components/learner-profiles/weekly-plan";
+import { KnowledgeGraphPublishedView } from "@/components/courses/knowledge-graph-published-view";
 import { StudentCourseLearningCenterView } from "@/components/learner-profiles/student-course-learning-center";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import { ResourceNotFoundError } from "@/services/auth/policy";
@@ -42,6 +52,7 @@ import { courseIdSchema } from "@/services/courses/schemas";
 import { studentEnrollmentStatus } from "@/services/courses/student-enrollment";
 import {
   growthRangeSince,
+  panelKeyFromLocation,
   parseGrowthRange,
   parseStudentCourseLocation,
   studentCourseTabHref,
@@ -49,18 +60,52 @@ import {
   type StudentGrowthRange,
 } from "@/services/courses/student-workspace";
 import { getStudentTaskOverview } from "@/services/dashboard/student-task-service";
+import { studentTaskDate } from "@/services/dashboard/student-task-overview";
 import { getStudentClassAnalytics } from "@/services/dashboard/student-class-analytics";
-import { listStudentCourseEvaluationContexts } from "@/services/gradebook/service";
+import {
+  getStudentPublishedCourseGrades,
+  listStudentCourseEvaluationContexts,
+} from "@/services/gradebook/service";
+import { listCoursePublicSchemeWeights } from "@/services/gradebook/student-scheme-weights";
+import {
+  StudentCourseGradeTrigger,
+  type StudentPublishedGradePayload,
+} from "@/components/grades/student-course-grade-modal";
 import { getStudentCourseLearningCenter } from "@/services/learner-profiles/learning-center";
 import { getStudentGrowthSummary } from "@/services/learner-profiles/growth-summary";
 import { filterActivitySince } from "@/services/learner-profiles/learning-center-format";
 import { getStudentLearnerProfileView } from "@/services/learner-profiles/service";
 
-const action =
-  "inline-flex min-h-10 items-center gap-2 rounded-lg border border-line bg-card px-3 py-2 text-sm font-medium text-ink-body hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700";
-const primary =
-  "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-sky-700 bg-brand px-3 py-2 text-sm font-medium text-white hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700";
-const panel = "min-w-0 rounded-xl border border-line bg-card p-4 sm:p-5";
+const actionBtn =
+  "inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-[13px] font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700";
+const softBrandBtn =
+  "inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-2 text-[13px] font-semibold text-sky-800 transition hover:bg-sky-100/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700";
+const softCard =
+  "min-w-0 rounded-2xl border border-slate-200/80 bg-slate-50/75 p-5";
+
+function WorkspaceCanvasSkeleton() {
+  return (
+    <div role="status" className="space-y-5 animate-pulse">
+      <span className="sr-only">正在加载课程工作区…</span>
+      <div className="flex items-center justify-between border-b border-slate-100 pb-5">
+        <div className="flex items-center gap-3.5">
+          <div className="size-11 rounded-xl bg-slate-100" />
+          <div className="space-y-2">
+            <div className="h-5 w-28 rounded-md bg-slate-100" />
+            <div className="h-3.5 w-56 rounded-md bg-slate-100" />
+          </div>
+        </div>
+        <div className="h-9 w-28 rounded-xl bg-slate-100" />
+      </div>
+      <div className="grid gap-4 sm:grid-cols-3">
+        <div className="h-28 rounded-2xl bg-slate-100/80" />
+        <div className="h-28 rounded-2xl bg-slate-100/80" />
+        <div className="h-28 rounded-2xl bg-slate-100/80" />
+      </div>
+      <div className="h-44 rounded-2xl bg-slate-100/60" />
+    </div>
+  );
+}
 
 export default async function StudentCourseLearningCenterPage({
   params,
@@ -73,11 +118,14 @@ export default async function StudentCourseLearningCenterPage({
   const courseId = courseIdSchema.safeParse((await params).courseId);
   if (!courseId.success) notFound();
   const query = await searchParams;
+  const origin = courseOriginParams(query).toString();
   const location = parseStudentCourseLocation(query.tab, query.section);
   if (!location) notFound();
-  const contexts = (
-    await listStudentCourseEvaluationContexts(student.id)
-  ).filter((item) => item.course.id === courseId.data);
+  const contexts = await listStudentCourseEvaluationContexts(
+    student.id,
+    false,
+    courseId.data,
+  );
   if (!contexts.length) notFound();
   const context =
     query.classroomId === undefined
@@ -98,12 +146,9 @@ export default async function StudentCourseLearningCenterPage({
     (location.tab === "growth" && query.section !== section) ||
     (query.range !== undefined && query.range !== range)
   ) {
-    const href = studentCourseTabHref(
-      course.id,
-      classroom.id,
-      location.tab,
-      section,
-    );
+    const href =
+      studentCourseTabHref(course.id, classroom.id, location.tab, section) +
+      (origin ? "&" + origin : "");
     redirect(
       location.tab === "growth" && section === "trends"
         ? `${href}&range=${range}`
@@ -114,105 +159,219 @@ export default async function StudentCourseLearningCenterPage({
     course.status,
     classroom.status,
   );
+  const isResultsGroup =
+    location.tab === "growth" &&
+    (location.section === "profile" || location.section === "trends");
+  const isKnowledgeGroup =
+    location.tab === "growth" &&
+    (location.section === "knowledge" || location.section === "path");
+
   return (
-    <section className="mx-auto max-w-7xl min-w-0 space-y-4">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <h1 className="text-ink text-[22px] font-semibold [overflow-wrap:anywhere] sm:text-[26px]">
-            {course.name}
-          </h1>
-          <p className="text-ink-body mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-            <span className="bg-muted text-ink-soft rounded-md px-2 py-1 font-medium [overflow-wrap:anywhere]">
-              {classroom.name}
-            </span>
-            <span>{formatStudentTerm(course.term)}</span>
-            {course.courseNo && (
-              <details>
-                <summary className="cursor-pointer">课程信息</summary>
-                <span>课程编号：{course.courseNo}</span>
-              </details>
-            )}
-            {readOnly && (
-              <span className="bg-muted text-ink-soft rounded-md px-2 py-1 text-xs">
-                {label} · 仅查看记录
+    <CourseOriginProvider suffix={origin}>
+      <section className="mx-auto max-w-7xl min-w-0 space-y-6">
+        {/* 极简课程顶栏：去冗余，保留课程身份与返回入口 */}
+        <header className="flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0 flex-1">
+            <h1 className="text-[22px] font-bold tracking-tight text-slate-900 [overflow-wrap:anywhere] sm:text-[26px]">
+              {course.name}
+            </h1>
+            <p className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[13px] text-slate-500">
+              <span className="inline-flex items-center rounded-full border border-sky-200/80 bg-sky-50 px-2.5 py-0.5 text-xs font-semibold text-sky-800 [overflow-wrap:anywhere]">
+                {classroom.name}
               </span>
-            )}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {query.analysisReturn && (
-            <StudentAnalysisReturnLink href={query.analysisReturn} />
-          )}
-          {readHomeReturn(query.returnTo) ? (
-            <StudentHomeBack returnTo={query.returnTo} />
-          ) : (
-            <StudentBackLink href="/student/courses">
-              返回我的课程
-            </StudentBackLink>
-          )}
-        </div>
-      </header>
-      <CourseWorkspaceTabs
-        courseId={course.id}
-        classroomId={classroom.id}
-        tab={location.tab}
-      />
-      {/*
-        说明行只在「学习概况 / 课程任务」保留：growth 的文案曾逐字重复下面四个标签
-        （章节掌握、学习路径、我的画像、趋势与记录），等于让人先读目录再看目录。
-      */}
-      {location.tab === "overview" ? (
-        <p className="text-ink-soft -mt-2 text-xs">
-          本课程概览、下一步建议与知识掌握汇总
-        </p>
-      ) : null}
-      {location.tab === "tasks" ? (
-        <p className="text-ink-soft -mt-2 text-xs">本课程待办与课程记录入口</p>
-      ) : null}
-      {location.tab === "growth" && (
-        <>
-          <GrowthSectionNavigation
-            courseId={course.id}
-            classroomId={classroom.id}
-            initialSection={location.section}
-          />
-          {location.section !== "profile" && (
-            <Suspense fallback={null}>
-              <GrowthSummary
-                studentId={student.id}
-                courseId={course.id}
-                section={location.section}
-              />
-            </Suspense>
-          )}
-        </>
-      )}
-      {location.tab === "growth" && readOnly && (
-        <p className="border-line bg-muted/50 text-ink-body rounded-lg border px-3 py-2 text-xs">
-          当前教学班{label}，知识与成长仅可查看记录；「去练」类入口已隐藏。
-        </p>
-      )}
-      <div className="mt-2 min-w-0 space-y-4">
-        <Suspense
-          key={`${classroom.id}:${location.tab}:${section ?? ""}`}
-          fallback={
-            <p role="status" className={`${panel} text-ink-soft text-sm`}>
-              正在加载课程内容…
+              <span>{formatStudentTerm(course.term)}</span>
+              {readOnly && (
+                <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
+                  {label} · 仅查看记录
+                </span>
+              )}
             </p>
+          </div>
+          <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
+            {query.analysisReturn && (
+              <StudentAnalysisReturnLink href={query.analysisReturn} />
+            )}
+            {readHomeReturn(query.returnTo) ? (
+              <StudentHomeBack returnTo={query.returnTo} />
+            ) : (
+              <StudentBackLink href="/student/courses">
+                返回我的课程
+              </StudentBackLink>
+            )}
+          </div>
+        </header>
+
+        {/* 版本 2 核心骨架：左侧常驻工作区导航（248px） + 右侧带缓存秒切画布 */}
+        <CourseWorkspaceDeck
+          scopeKey={`${course.id}:${classroom.id}`}
+          serverPanelKey={panelKeyFromLocation(location)}
+          rail={
+            <CourseCabinRail
+              courseId={course.id}
+              classroomId={classroom.id}
+              location={location}
+              readOnly={readOnly}
+            />
           }
-        >
-          <CourseContent
-            studentId={student.id}
-            scope={scope}
-            location={location}
-            focusConceptId={
-              typeof query.conceptId === "string" ? query.conceptId : undefined
-            }
-            readOnly={readOnly}
-          />
-        </Suspense>
-      </div>
-    </section>
+          serverPanel={
+            <>
+              {location.tab === "growth" && (
+                <div className="mb-6 space-y-4">
+                  {/* 专属工作区身份头（章节与图谱 / 成绩与画像） */}
+                  <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-5">
+                    <div className="flex min-w-0 items-center gap-3.5">
+                      <span
+                        className={`inline-flex size-11 shrink-0 items-center justify-center rounded-xl ${
+                          isResultsGroup
+                            ? "bg-indigo-50 text-indigo-700"
+                            : "bg-emerald-50 text-emerald-700"
+                        }`}
+                      >
+                        {isResultsGroup ? (
+                          <Award aria-hidden="true" className="size-5" />
+                        ) : (
+                          <Compass aria-hidden="true" className="size-5" />
+                        )}
+                      </span>
+                      <div className="min-w-0">
+                        <h2 className="text-[18px] font-bold tracking-tight text-slate-900">
+                          {isResultsGroup ? "成绩与画像" : "章节与图谱"}
+                        </h2>
+                        <p className="mt-0.5 text-[13px] text-slate-500">
+                          {isResultsGroup
+                            ? "一处查看课程总评构成、多维能力雷达与历次得分趋势"
+                            : "按章节核对知识点掌握度，或切换到知识图谱直观查看前置关联与薄弱分布"}
+                        </p>
+                      </div>
+                    </div>
+                    {!isKnowledgeGroup && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Suspense fallback={null}>
+                          <ResultsGradePill
+                            studentId={student.id}
+                            courseId={course.id}
+                            classroomId={classroom.id}
+                            courseName={course.name}
+                            classroomName={classroom.name}
+                          />
+                        </Suspense>
+                        <StudentPageLink
+                          className={actionBtn}
+                          href={studentAnalysisHref(scope, {
+                            fromCourseCenter: true,
+                          })}
+                        >
+                          全局学习分析
+                          <ArrowUpRight aria-hidden="true" className="size-4" />
+                        </StudentPageLink>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 画布内轻盈 2 选 1 分段胶囊 */}
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <CourseCabinSubTabs
+                      courseId={course.id}
+                      classroomId={classroom.id}
+                      group={isResultsGroup ? "results" : "knowledge"}
+                      initialSection={location.section}
+                    />
+                    {readOnly && (
+                      <span className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-600">
+                        当前教学班{label}，仅可查看记录
+                      </span>
+                    )}
+                  </div>
+
+                  {location.section !== "profile" && (
+                    <Suspense fallback={null}>
+                      {isKnowledgeGroup ? (
+                        <KnowledgeTabOnly>
+                          <GrowthSummary
+                            studentId={student.id}
+                            courseId={course.id}
+                            section="knowledge"
+                          />
+                        </KnowledgeTabOnly>
+                      ) : (
+                        <GrowthSummary
+                          studentId={student.id}
+                          courseId={course.id}
+                          section={location.section}
+                        />
+                      )}
+                    </Suspense>
+                  )}
+                </div>
+              )}
+
+              <div className="min-w-0 space-y-6">
+                <Suspense
+                  key={`${classroom.id}:${location.tab}:${section ?? ""}`}
+                  fallback={<WorkspaceCanvasSkeleton />}
+                >
+                  <CourseContent
+                    studentId={student.id}
+                    scope={scope}
+                    location={location}
+                    focusConceptId={
+                      typeof query.conceptId === "string"
+                        ? query.conceptId
+                        : undefined
+                    }
+                    readOnly={readOnly}
+                  />
+                </Suspense>
+              </div>
+            </>
+          }
+        />
+      </section>
+    </CourseOriginProvider>
+  );
+}
+
+async function ResultsGradePill({
+  studentId,
+  courseId,
+  classroomId,
+  courseName,
+  classroomName,
+}: {
+  studentId: string;
+  courseId: string;
+  classroomId: string;
+  courseName: string;
+  classroomName: string;
+}) {
+  const [publishedCourseGrades, schemeWeightsMap] = await Promise.all([
+    getStudentPublishedCourseGrades(studentId, courseId).catch(() => []),
+    listCoursePublicSchemeWeights([courseId]),
+  ]);
+  const matchedGrade = publishedCourseGrades.find(
+    (item) => item.classroom.id === classroomId,
+  );
+  const publishedGrade: StudentPublishedGradePayload | null = matchedGrade
+    ? {
+        score: matchedGrade.result.effectiveScore?.toFixed(2) ?? null,
+        status: matchedGrade.result.effectiveStatus,
+        publishedAt: matchedGrade.publication.publishedAt.toISOString(),
+        version: matchedGrade.publication.versionNumber,
+        components: matchedGrade.result.componentResultsJson,
+        snapshot: matchedGrade.result.inputSnapshotJson,
+      }
+    : null;
+  const schemeComponents = schemeWeightsMap.get(courseId) ?? [];
+  const scoped = new URLSearchParams({ courseId, classroomId }).toString();
+  return (
+    <StudentCourseGradeTrigger
+      variant="pill"
+      courseName={courseName}
+      classroomName={classroomName}
+      publishedGrade={publishedGrade}
+      schemeComponents={schemeComponents}
+      analyticsHref={`/student/analytics?${scoped}`}
+    />
   );
 }
 
@@ -255,18 +414,47 @@ async function CourseContent({
       const completed = overview
         ? await getTaskRecordCounts(studentId, scope, overview.counts, now)
         : undefined;
+      const totalTodo = overview
+        ? overview.counts.attendance +
+          overview.counts.assignment +
+          overview.counts.exam +
+          overview.counts.survey
+        : 0;
       return (
-        <div className="st-task-layout">
-          <section
-            className="st-task-entries min-w-0"
-            aria-label="课程任务分类"
-          >
+        <div className="space-y-6">
+          {/* 工作区身份头：任务与记录 */}
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-5">
+            <div className="flex min-w-0 items-center gap-3.5">
+              <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
+                <ClipboardList aria-hidden="true" className="size-5" />
+              </span>
+              <div className="min-w-0">
+                <h2 className="text-[18px] font-bold tracking-tight text-slate-900">
+                  任务与记录
+                </h2>
+                <p className="mt-0.5 text-[13px] text-slate-500">
+                  专注本教学班的签到、作业、考试、问卷记录与待办安排
+                </p>
+              </div>
+            </div>
+            {!readOnly && (
+              <StatusChip tone={totalTodo > 0 ? "warn" : "ok"}>
+                {totalTodo > 0 ? `当前 ${totalTodo} 项待办` : "当前无待办"}
+              </StatusChip>
+            )}
+          </div>
+
+          {/* 上层：4 张清透紧凑业务入口卡 */}
+          <section className="min-w-0 space-y-3" aria-label="课程任务分类">
             {readOnly && (
-              <p className="text-ink-body mt-1 text-sm">
-                当前教学班已停止作答，可查看已有记录。
+              <p className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-600">
+                当前教学班已停止作答，可点击下方卡片查看历史记录。
               </p>
             )}
-            <nav aria-label="课程记录入口" className="st-entry-grid">
+            <nav
+              aria-label="课程记录入口"
+              className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4"
+            >
               {[
                 {
                   href: `/student/attendance?${scoped}`,
@@ -296,260 +484,311 @@ async function CourseContent({
                   completed={completed?.[kind]}
                   count={overview?.counts[kind]}
                   kind={kind}
+                  variant="compact"
                 />
               ))}
             </nav>
           </section>
-          <div className="st-task-rail">
-            {overview && (
-              <>
-                <SurveyAvailabilityRefresh
-                  at={overview.nextChangeAt?.toISOString()}
-                />
-                <StudentHomeTasks overview={overview} scope={scope} />
-              </>
-            )}
-            <StudentPageLink
-              href={`/student/results?view=course&${scoped}`}
-              className="st-grade"
-            >
-              <GraduationCap
-                aria-hidden="true"
-                className="size-10 rounded-xl bg-indigo-50 p-2 text-indigo-600"
+
+          {/* 下层：待办日程区（去除外层重复套框与多余课程总评入口） */}
+          {overview && (
+            <div>
+              <SurveyAvailabilityRefresh
+                at={overview.nextChangeAt?.toISOString()}
               />
-              <span>
-                <b>课程总评</b>
-                <small className="block text-xs text-slate-500">
-                  查看成绩构成与公布状态
-                </small>
-              </span>
-              <span className="ml-auto text-xs text-sky-700">查看总评 →</span>
-            </StudentPageLink>
-          </div>
+              <StudentHomeTasks overview={overview} scope={scope} />
+            </div>
+          )}
         </div>
       );
     }
+
     if (location.tab === "overview") {
-      const [data, analytics] = await Promise.all([
-        getStudentCourseLearningCenter(studentId, courseId, classroomId),
+      const [
+        data,
+        analytics,
+        publishedCourseGrades,
+        schemeWeightsMap,
+        taskOverview,
+      ] = await Promise.all([
+        getStudentCourseLearningCenter(
+          studentId,
+          courseId,
+          classroomId,
+          "overview",
+        ),
         getStudentClassAnalytics(studentId, scope, now),
+        getStudentPublishedCourseGrades(studentId, courseId).catch(() => []),
+        listCoursePublicSchemeWeights([courseId]),
+        readOnly
+          ? Promise.resolve(null)
+          : getStudentTaskOverview(studentId, now, scope),
       ]);
       const analysis = analytics.classes[0];
       if (!analysis) notFound();
       const { exams } = analytics;
+      const evidenceStep = data.progressSteps.find(
+        (step) => step.key === "evidence-coverage",
+      );
+      const stableStep = data.progressSteps.find(
+        (step) => step.key === "stable-conclusions",
+      );
       const masteryStep = data.progressSteps.find(
         (step) => step.key === "mastered-concepts",
       );
-      const pendingCount =
-        analysis.assignmentProgress.overdue + analysis.attendance.pending;
+      const totalConcepts = evidenceStep?.denominator ?? 0;
+      const testedConcepts = evidenceStep?.numerator ?? 0;
+      const evaluatedConcepts = stableStep?.numerator ?? 0;
+      const masteredCount = masteryStep?.numerator ?? 0;
+      const needsConsolidateCount = Math.max(
+        0,
+        evaluatedConcepts - masteredCount,
+      );
+      const insufficientCount = Math.max(0, testedConcepts - evaluatedConcepts);
+      const notEvaluatedCount = Math.max(0, totalConcepts - testedConcepts);
+      const weakConcepts = data.heatmap
+        .flatMap((chapter) => chapter.concepts)
+        .filter(
+          (concept) =>
+            concept.status === "NEEDS_SUPPORT" ||
+            concept.status === "DEVELOPING",
+        )
+        .sort(
+          (left, right) =>
+            (left.masteryScore ?? 101) - (right.masteryScore ?? 101),
+        )
+        .map((concept) => ({
+          key: concept.key,
+          conceptId: concept.conceptId,
+          name: concept.name,
+          masteryScore: concept.masteryScore,
+        }));
+      const matchedGrade = publishedCourseGrades.find(
+        (item) => item.classroom.id === classroomId,
+      );
+      const publishedGrade: StudentPublishedGradePayload | null = matchedGrade
+        ? {
+            score: matchedGrade.result.effectiveScore?.toFixed(2) ?? null,
+            status: matchedGrade.result.effectiveStatus,
+            publishedAt: matchedGrade.publication.publishedAt.toISOString(),
+            version: matchedGrade.publication.versionNumber,
+            components: matchedGrade.result.componentResultsJson,
+            snapshot: matchedGrade.result.inputSnapshotJson,
+          }
+        : null;
+      const schemeComponents = schemeWeightsMap.get(courseId) ?? [];
+      const assignmentRate = analysis.assignmentProgress.total
+        ? Math.round(
+            (analysis.assignmentProgress.submitted /
+              analysis.assignmentProgress.total) *
+              100,
+          )
+        : null;
+      const masteryRate =
+        masteryStep && masteryStep.denominator > 0
+          ? Math.round((masteryStep.numerator / masteryStep.denominator) * 100)
+          : null;
+      const topTodo = taskOverview?.pendingItems[0] ?? null;
+      const pendingTodoCount = taskOverview?.total ?? 0;
       const examSummary =
         exams.missed > 0
           ? `缺考 ${exams.missed} 次`
           : exams.scoredCount > 0
             ? `已出分 ${exams.scoredCount} 次`
             : "暂无安排";
-      const pendingRows = [
-        {
-          label: "正式作业",
-          value: analysis.assignmentProgress.total
-            ? `已交 ${analysis.assignmentProgress.submitted}/${analysis.assignmentProgress.total}`
-            : "暂无作业",
-          note:
-            analysis.assignmentProgress.overdue > 0
-              ? `逾期 ${analysis.assignmentProgress.overdue} 项`
-              : null,
-          muted: analysis.assignmentProgress.total === 0,
-        },
-        {
-          label: "签到与出勤",
-          value: analysis.attendance.total
-            ? `${analysis.attendance.total} 条记录`
-            : "暂无记录",
-          note: analysis.attendance.pending
-            ? `待确认 ${analysis.attendance.pending} 条`
-            : null,
-          muted: analysis.attendance.total === 0,
-        },
-        {
-          label: "考试",
-          value: examSummary,
-          note: null,
-          muted: examSummary === "暂无安排",
-        },
-        {
-          label: "成绩公布",
-          value: analysis.awaitingRelease
-            ? `${analysis.awaitingRelease} 项待公布`
-            : "无待公布",
-          note: null,
-          muted: analysis.awaitingRelease === 0,
-        },
-      ];
+
       return (
-        <>
-          <div className="grid items-stretch gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
-            <section
-              className={`${panel} flex flex-col`}
-              aria-labelledby="course-next-action"
+        <div className="space-y-6">
+          {/* 工作区身份头：课程总览 */}
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-5">
+            <div className="flex min-w-0 items-center gap-3.5">
+              <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-700">
+                <Sparkles aria-hidden="true" className="size-5" />
+              </span>
+              <div className="min-w-0">
+                <h2 className="text-[18px] font-bold tracking-tight text-slate-900">
+                  课程总览
+                </h2>
+                <p className="mt-0.5 text-[13px] text-slate-500">
+                  只保留此刻最需要关注的核心状态与下一步行动
+                </p>
+              </div>
+            </div>
+            <StudentPageLink
+              className={softBrandBtn}
+              href={`/student/courses/${courseId}/knowledge-graph?${new URLSearchParams({ classroomId })}`}
             >
-              <h2
-                className="text-ink text-[15px] font-semibold"
-                id="course-next-action"
-              >
-                下一步
-              </h2>
-              <p className="text-ink-body mt-2 max-w-[52ch] text-sm leading-6">
-                {data.nextAction}
-              </p>
-              <ul className="mt-3 flex flex-wrap gap-1.5">
-                {[
-                  masteryStep
-                    ? `待巩固 ${Math.max(
-                        0,
-                        masteryStep.denominator - masteryStep.numerator,
-                      )} 个`
-                    : null,
-                  `逾期 ${analysis.assignmentProgress.overdue} 项`,
-                  `待公布 ${analysis.awaitingRelease} 项`,
-                ]
-                  .filter((chip): chip is string => Boolean(chip))
-                  .map((chip) => (
-                    <li
-                      className="border-line text-ink-soft rounded-md border px-2 py-0.5 text-xs"
-                      key={chip}
-                    >
-                      {chip}
-                    </li>
-                  ))}
-              </ul>
-              <div className="mt-auto flex flex-wrap gap-2 pt-4">
-                {!readOnly && (
+              <GitBranch aria-hidden="true" className="size-4" />
+              知识图谱
+            </StudentPageLink>
+          </div>
+
+          {/* 第一层：4 张大呼吸感核心指标卡（含课程总评/考核构成弹窗） */}
+          <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+            <StudentPageLink
+              href={studentCourseTabHref(courseId, classroomId, "tasks")}
+              className="group flex min-w-0 flex-col justify-between rounded-2xl border border-slate-200/80 bg-slate-50/75 p-4 transition hover:-translate-y-0.5 hover:border-blue-200 hover:bg-white hover:shadow-xs"
+            >
+              <span className="flex items-center justify-between text-xs font-semibold text-slate-500">
+                <span>作业完成率</span>
+                <ArrowRight
+                  aria-hidden="true"
+                  className="size-3.5 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-blue-600"
+                />
+              </span>
+              <div className="my-2.5 text-[26px] leading-none font-extrabold text-blue-700 tabular-nums">
+                {assignmentRate !== null ? `${assignmentRate}%` : "—"}
+              </div>
+              <span className="text-xs text-slate-500">
+                {analysis.assignmentProgress.total
+                  ? `已提交 ${analysis.assignmentProgress.submitted} / ${analysis.assignmentProgress.total} 份`
+                  : "暂无正式作业"}
+              </span>
+            </StudentPageLink>
+
+            <StudentPageLink
+              href={studentCourseTabHref(courseId, classroomId, "tasks")}
+              className="group flex min-w-0 flex-col justify-between rounded-2xl border border-slate-200/80 bg-slate-50/75 p-4 transition hover:-translate-y-0.5 hover:border-violet-200 hover:bg-white hover:shadow-xs"
+            >
+              <span className="flex items-center justify-between text-xs font-semibold text-slate-500">
+                <span>课程考试</span>
+                <ArrowRight
+                  aria-hidden="true"
+                  className="size-3.5 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-violet-600"
+                />
+              </span>
+              <div className="my-2.5 text-[26px] leading-none font-extrabold text-violet-700 tabular-nums">
+                {exams.scoredCount > 0 ? `${exams.scoredCount} 场` : "—"}
+              </div>
+              <span className="text-xs text-slate-500">{examSummary}</span>
+            </StudentPageLink>
+
+            <StudentPageLink
+              href={studentCourseTabHref(
+                courseId,
+                classroomId,
+                "growth",
+                "knowledge",
+              )}
+              className="group flex min-w-0 flex-col justify-between rounded-2xl border border-slate-200/80 bg-slate-50/75 p-4 transition hover:-translate-y-0.5 hover:border-emerald-200 hover:bg-white hover:shadow-xs"
+            >
+              <span className="flex items-center justify-between text-xs font-semibold text-slate-500">
+                <span>核心知识掌握</span>
+                <ArrowRight
+                  aria-hidden="true"
+                  className="size-3.5 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-emerald-600"
+                />
+              </span>
+              <div className="my-2.5 text-[26px] leading-none font-extrabold text-emerald-700 tabular-nums">
+                {masteryRate !== null ? `${masteryRate}%` : "—"}
+              </div>
+              <span className="text-xs text-slate-500">
+                {masteryStep && masteryStep.denominator > 0
+                  ? `已掌握 ${masteryStep.numerator} / ${masteryStep.denominator} 个知识点`
+                  : "持续学习中"}
+              </span>
+            </StudentPageLink>
+
+            <StudentCourseGradeTrigger
+              variant="kpi-card"
+              courseName={analysis.course.name}
+              classroomName={analysis.classroom.name}
+              publishedGrade={publishedGrade}
+              schemeComponents={schemeComponents}
+              analyticsHref={`/student/analytics?${scoped}`}
+            />
+          </div>
+
+          {/* 按需单行提醒：仅在存在真实未处理待办时亮显，无待办时不占位，避免与「任务与记录」功能重叠 */}
+          {topTodo && (
+            <div
+              role="region"
+              aria-label="课程待办提醒"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-200/80 bg-sky-50/60 px-4 py-3"
+            >
+              <SurveyAvailabilityRefresh
+                at={taskOverview?.nextChangeAt?.toISOString()}
+              />
+              <div className="flex min-w-0 flex-1 items-center gap-2.5 text-[13px] text-slate-700">
+                <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-sky-100 text-sky-700">
+                  <BellRing aria-hidden="true" className="size-3.5" />
+                </span>
+                <p className="min-w-0 truncate">
+                  <span className="font-semibold text-sky-900">
+                    {pendingTodoCount > 1
+                      ? `你有 ${pendingTodoCount} 项待办：`
+                      : "你有 1 项待办："}
+                  </span>
+                  <span className="font-medium text-slate-900">
+                    {topTodo.title}
+                  </span>
+                  <span className="ml-2 text-xs text-slate-500 tabular-nums">
+                    · 截止 {studentTaskDate(topTodo.dueAt)}
+                  </span>
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                {pendingTodoCount > 1 && (
                   <StudentPageLink
-                    className={primary}
-                    href={`/student/recommendations?view=generate&${scoped}`}
+                    href={studentCourseTabHref(courseId, classroomId, "tasks")}
+                    className="text-xs font-semibold text-sky-700 transition hover:text-sky-900"
                   >
-                    <Target aria-hidden="true" className="size-4" />
-                    自主练习
+                    全部待办
                   </StudentPageLink>
                 )}
                 <StudentPageLink
-                  className={action}
-                  href={`/student/wrong-questions?${new URLSearchParams({ courseId, backCourseId: courseId, backClassroomId: classroomId })}`}
+                  href={topTodo.href}
+                  className="inline-flex min-h-8 items-center gap-1 rounded-xl bg-sky-700 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-sky-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
                 >
-                  <NotebookPen aria-hidden="true" className="size-4" />
-                  本课程错题
+                  {topTodo.action}
+                  <ArrowRight aria-hidden="true" className="size-3.5" />
                 </StudentPageLink>
               </div>
-            </section>
+            </div>
+          )}
 
-            <section className={panel} aria-labelledby="course-pending">
-              <header className="flex flex-wrap items-center justify-between gap-2">
-                <h2
-                  className="text-ink text-[15px] font-semibold"
-                  id="course-pending"
-                >
-                  本课程待办
-                </h2>
-                <StatusChip tone={pendingCount > 0 ? "warn" : "ok"}>
-                  {pendingCount > 0 ? `${pendingCount} 项待处理` : "无待办"}
-                </StatusChip>
-              </header>
-              <p className="text-ink-soft mt-1 text-xs">仅统计当前教学班</p>
-              <dl className="mt-3 space-y-2.5">
-                {pendingRows.map((row) => (
-                  <div
-                    className="flex min-w-0 items-baseline justify-between gap-3"
-                    key={row.label}
-                  >
-                    <dt className="text-ink-soft shrink-0 text-xs">
-                      {row.label}
-                    </dt>
-                    <dd className="min-w-0 text-right">
-                      <span
-                        className={
-                          row.muted
-                            ? "text-ink-muted text-sm font-medium"
-                            : "text-ink text-sm font-medium"
-                        }
-                      >
-                        {row.value}
-                      </span>
-                      {row.note ? (
-                        <span className="text-ink-soft ml-2 text-xs">
-                          {row.note}
-                        </span>
-                      ) : null}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            </section>
-          </div>
-
-          <section className={panel} aria-labelledby="course-mastery">
-            <header className="flex flex-wrap items-center justify-between gap-2">
-              <h2
-                className="text-ink text-[15px] font-semibold"
-                id="course-mastery"
-              >
-                我的知识掌握
-              </h2>
-              <StudentPageLink
-                className={action}
-                href={studentAnalysisHref(scope, { fromCourseCenter: true })}
-              >
-                我的学习分析
-                <ArrowUpRight aria-hidden="true" className="size-4" />
-              </StudentPageLink>
-            </header>
-            <p className="text-ink-soft mt-1 max-w-[52ch] text-xs leading-5">
-              根据已公布的作业、考试成绩和练习结果，看看这门课掌握得怎么样。
-            </p>
-            <StatFunnel
-              className="mt-3"
-              dots={
-                masteryStep && masteryStep.denominator > 0
-                  ? {
-                      total: masteryStep.denominator,
-                      filled: masteryStep.numerator,
-                      caption:
-                        masteryStep.numerator === masteryStep.denominator
-                          ? `${masteryStep.denominator} 个记录较充分的知识点都已掌握。`
-                          : `${masteryStep.denominator} 个记录较充分的知识点中，${masteryStep.numerator} 个已掌握，${Math.max(
-                              0,
-                              masteryStep.denominator - masteryStep.numerator,
-                            )} 个还需巩固。`,
-                    }
-                  : undefined
-              }
-              steps={data.progressSteps.map((step) => ({
-                key: step.key,
-                label: step.label,
-                numerator: step.numerator,
-                denominator: step.denominator,
-                value: step.value,
-                detail: step.detail,
-              }))}
-            />
-          </section>
-        </>
+          {/* 第三层：方案 A 通俗化「我的知识掌握」四状态 + 统一占比条 + 薄弱点直练 */}
+          <CourseMasteryOverviewCard
+            totalConcepts={totalConcepts}
+            masteredCount={masteredCount}
+            needsConsolidateCount={needsConsolidateCount}
+            insufficientCount={insufficientCount}
+            notEvaluatedCount={notEvaluatedCount}
+            weakConcepts={weakConcepts}
+            chaptersHref={studentCourseTabHref(
+              courseId,
+              classroomId,
+              "growth",
+              "knowledge",
+            )}
+            analyticsHref={studentAnalysisHref(scope, {
+              fromCourseCenter: true,
+            })}
+            practiceBase={
+              readOnly
+                ? null
+                : `/student/recommendations?${new URLSearchParams({
+                    view: "generate",
+                    courseId,
+                    classroomId,
+                  }).toString()}`
+            }
+            readOnly={readOnly}
+          />
+        </div>
       );
     }
+
     if (location.tab !== "growth") return null;
     const section = location.section;
     if (section === "profile") {
+      const focus = focusConceptId || undefined;
       const [profile, radar] = await Promise.all([
         getStudentLearnerProfileView(studentId, courseId, {
-          includeEvidence: false,
+          includeEvidence: Boolean(focus),
         }),
         readStudentRadarMetrics(studentId, courseId, classroomId),
       ]);
-      /*
-       * 旧 /profile 页已收敛为跳转层，带 conceptId 的深链由这里承接：
-       * 展开对应知识点的证据明细，并在挂载后滚动聚焦。
-       * conceptId 只参与 DOM 定位与比较，不进数据库查询。
-       */
-      const focus = focusConceptId || undefined;
       const evidenceHref = studentCourseTabHref(
         courseId,
         classroomId,
@@ -591,6 +830,7 @@ async function CourseContent({
         </>
       );
     }
+
     const [data, analysis] = await Promise.all([
       getStudentCourseLearningCenter(
         studentId,
@@ -602,6 +842,7 @@ async function CourseContent({
         ? getStudentClassAnalytics(studentId, scope, now)
         : null,
     ]);
+
     function renderTrend(range: StudentGrowthRange) {
       const since = growthRangeSince(range, now);
       const scorePoints =
@@ -611,46 +852,19 @@ async function CourseContent({
                 !since || !point.submittedAt || point.submittedAt >= since,
             )
           : [];
-      const scoreDelta =
-        scorePoints.length >= 2 &&
-        typeof scorePoints.at(-1)?.percentage === "number" &&
-        typeof scorePoints.at(-2)?.percentage === "number"
-          ? Number(
-              (
-                (scorePoints.at(-1)!.percentage as number) -
-                (scorePoints.at(-2)!.percentage as number)
-              ).toFixed(1),
-            )
-          : null;
+      const trendPoints = scorePoints
+        .filter((p) => typeof p.percentage === "number")
+        .map((p) => ({
+          id: p.id,
+          title: p.title,
+          kind: p.kind,
+          href: p.href ?? null,
+          percentage: p.percentage as number,
+        }));
       return (
-        <>
+        <div className="space-y-4">
           {analysis?.classes[0] && (
-            <section className={panel}>
-              <header className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-ink text-[15px] font-semibold">
-                  我的作业成绩
-                </h2>
-                {scoreDelta !== null ? (
-                  <span
-                    className={`rounded-full border px-2 py-0.5 text-xs tabular-nums ${
-                      scoreDelta >= 0
-                        ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                        : "border-amber-200 bg-amber-50 text-amber-800"
-                    }`}
-                  >
-                    较上一组 {scoreDelta >= 0 ? "+" : ""}
-                    {scoreDelta} 分
-                  </span>
-                ) : null}
-              </header>
-              <div className="mt-3">
-                <ScoreChart compactSmallSample points={scorePoints} />
-              </div>
-              <p className="text-ink-soft mt-3 border-t pt-3 text-xs leading-5">
-                这里画的是每次作答的得分率；下方「稳定掌握度」按知识点聚合，
-                两者取样不同，不能直接比较高低。
-              </p>
-            </section>
+            <CourseScoreTrendsPanel points={trendPoints} />
           )}
           <StudentCourseLearningCenterView
             data={{
@@ -658,48 +872,86 @@ async function CourseContent({
               masteryTrend: data.masteryTrend.filter(
                 (point) => !since || Date.parse(point.at) >= since.getTime(),
               ),
-              /*
-               * 区间必须同时作用于时间线：只过滤图表会出现「切到近 30 天，
-               * 图上只剩 30 天，下面学习记录一条没少」，看起来像筛选失效。
-               */
               recentActivity: filterActivitySince(data.recentActivity, since),
             }}
             scoreTrend={false}
             tab="activity"
           />
-        </>
+        </div>
       );
     }
+
     return (
       <>
         {(section === "knowledge" || section === "path") && (
           <GrowthKnowledgeSections
             knowledge={
               <section
-                className={panel}
+                className="min-w-0 space-y-4"
                 aria-labelledby="course-chapter-matrix"
               >
                 <header className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h2
+                    <h3
                       id="course-chapter-matrix"
-                      className="text-ink text-[15px] font-semibold"
+                      className="text-[15px] font-bold text-slate-900"
                     >
                       我的知识掌握
-                    </h2>
-                    <p className="text-ink-soft mt-1 text-xs">
+                    </h3>
+                    <p className="mt-0.5 text-xs text-slate-500">
                       未评估不等于零分；评分记录较少时只给状态，不给结论。
                     </p>
                   </div>
-                  <StudentPageLink
-                    className={action}
-                    href={`/student/courses/${courseId}/knowledge-graph?${new URLSearchParams({ classroomId })}`}
-                  >
-                    <GitBranch aria-hidden="true" className="size-4" />
-                    打开知识图谱
-                  </StudentPageLink>
                 </header>
-                <div className="mt-4">
+                <div className="space-y-4">
+                  {!readOnly && data.learningPath.current.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/75 px-3.5 py-2.5">
+                      <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-bold text-slate-800">
+                        <span
+                          aria-hidden="true"
+                          className="size-2 rounded-full bg-amber-500"
+                        />
+                        优先巩固
+                      </span>
+                      <div className="flex min-w-0 flex-1 flex-wrap gap-2">
+                        {data.learningPath.current.slice(0, 4).map((item) => {
+                          const href = item.conceptId
+                            ? `/student/recommendations?${new URLSearchParams({
+                                view: "generate",
+                                courseId,
+                                classroomId,
+                                conceptId: item.conceptId,
+                              }).toString()}`
+                            : null;
+                          if (!href) return null;
+                          const isWeak = item.status === "NEEDS_SUPPORT";
+                          return (
+                            <StudentPageLink
+                              key={item.key}
+                              href={href}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700 transition hover:border-sky-300 hover:bg-sky-50 hover:text-sky-800"
+                            >
+                              <span className="max-w-[16ch] truncate font-medium">
+                                {item.name}
+                              </span>
+                              {item.masteryScore !== null ? (
+                                <span
+                                  className={`font-bold tabular-nums ${
+                                    isWeak ? "text-rose-600" : "text-amber-600"
+                                  }`}
+                                >
+                                  {item.masteryScore}%
+                                </span>
+                              ) : null}
+                              <span className="font-semibold text-sky-700">
+                                去练 ↗
+                              </span>
+                            </StudentPageLink>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                   <KnowledgeDistribution chapters={data.heatmap} />
                   <ChapterMasteryPanel
                     chapters={data.heatmap.map((chapter) => ({
@@ -723,6 +975,16 @@ async function CourseContent({
                             classroomId,
                           }).toString()}`
                     }
+                    graphBase={
+                      data.publishedGraph
+                        ? studentCourseTabHref(
+                            courseId,
+                            classroomId,
+                            "growth",
+                            "path",
+                          )
+                        : null
+                    }
                     profileHref={studentCourseTabHref(
                       courseId,
                       classroomId,
@@ -737,28 +999,21 @@ async function CourseContent({
               </section>
             }
             path={
-              /*
-               * 「本周计划」和「优先巩固」原先取的是同一份数据（learningPath.current
-               * 前 6 项），同页出现两组同样的知识点、两套「练习」按钮。
-               * 现在由本周计划承担主导航（有序、可勾选、带进度），右侧只留
-               * 已掌握与尚无评分记录两类参考信息。
-               *
-               * 高度按视口收敛而不是写死：窗口矮时自动变矮，最高 420px。
-               * 两卡共用同一行高，超出部分在各自列表区内滚动，底边始终对齐。
-               */
-              <div className="grid gap-4 lg:h-[clamp(340px,46vh,420px)] lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:items-stretch">
-                <WeeklyPlan
+              data.publishedGraph ? (
+                <KnowledgeGraphPublishedView
+                  embedded
                   classroomId={classroomId}
                   courseId={courseId}
-                  items={data.learningPath.current.slice(0, 6)}
-                  readOnly={readOnly}
+                  graph={data.publishedGraph.structure}
+                  mastery={data.publishedGraph.mastery}
+                  versionNumber={data.publishedGraph.versionNumber}
+                  fullscreenHref={`/student/courses/${courseId}/knowledge-graph?${new URLSearchParams({ classroomId }).toString()}`}
                 />
-                <StudentCourseLearningCenterView
-                  data={data}
-                  readOnly={readOnly}
-                  tab="path"
-                />
-              </div>
+              ) : (
+                <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 px-6 py-12 text-center text-sm text-slate-500">
+                  当前课程还没有已发布的知识图谱，教师发布后即可在此交互式查看。
+                </div>
+              )
             }
           />
         )}

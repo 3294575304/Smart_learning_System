@@ -1,4 +1,12 @@
 "use client";
+import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
+import { CreationMemoryNotice } from "@/components/ui/creation-memory-notice";
+import {
+  examMemoryKey,
+  readCreationDraft,
+  writeCreationDraft,
+  removeCreationDraft,
+} from "@/lib/creation-draft";
 import {
   BankQuestionCard,
   BankTypeFilter,
@@ -131,13 +139,21 @@ const FIELD_ANCHORS: Record<string, string> = {
   autoSubmitOnExit: "exam-field-exit-policy",
   questions: "exam-field-questions",
 };
-export function ExamForm({
+export function ExamForm(props: Parameters<typeof ExamEditor>[0]) {
+  const query = useExamCreationQuery();
+  return (
+    <ExamEditor key={examMemoryKey(props.teacherId ?? "", query)} {...props} />
+  );
+}
+function ExamEditor({
+  teacherId,
   courses,
   classrooms,
   conceptGroups,
   assemblyChapters,
   courseObjectives,
 }: {
+  teacherId?: string;
   courses: { id: string; name: string; term: string }[];
   classrooms: { id: string; name: string; courseId: string | null }[];
   conceptGroups: {
@@ -169,6 +185,10 @@ export function ExamForm({
       ? 1
       : 0;
   const creationQuery = useExamCreationQuery();
+  const memoryKey = teacherId ? examMemoryKey(teacherId, creationQuery) : null;
+  const [memoryStatus, setMemoryStatus] = useState("");
+  const lastSnapshot = useRef<string | null>(null);
+  const restoredKey = useRef<string | null>(null);
   const stepPaths = [
     "/teacher/exams/new",
     "/teacher/exams/new/questions",
@@ -334,7 +354,15 @@ export function ExamForm({
   })();
 
   useEffect(() => {
-    const raw = window.sessionStorage.getItem("exam-auto-draft");
+    if (memoryKey && restoredKey.current === memoryKey) return;
+    restoredKey.current = memoryKey;
+    let raw: string | null = null;
+    try {
+      if (memoryKey) raw = readCreationDraft(memoryKey);
+    } catch {
+      setMemoryStatus("浏览器无法读取编辑记录，请检查存储权限。");
+    }
+
     if (!raw) {
       const params = new URLSearchParams(window.location.search);
       const requestedCourse = params.get("courseId");
@@ -384,6 +412,15 @@ export function ExamForm({
         setHydrated(true);
         return;
       }
+      if (
+        !Array.isArray(draft.selected) ||
+        !Array.isArray(draft.classroomIds) ||
+        !Array.isArray(draft.conceptIds) ||
+        !draft.counts ||
+        !draft.weights ||
+        typeof draft.title !== "string"
+      )
+        throw new Error("invalid draft");
       setCourseId(draft.courseId);
       const allowed = new Set(
         (assemblyChapters[draft.courseId] ?? []).flatMap((chapter) =>
@@ -393,7 +430,11 @@ export function ExamForm({
       setConceptIds(draft.conceptIds.filter((id) => allowed.has(id)));
       setSelectedObjectiveCodes(
         Array.isArray(draft.selectedObjectiveCodes)
-          ? draft.selectedObjectiveCodes
+          ? draft.selectedObjectiveCodes.filter((code) =>
+              courseObjectives
+                .find((c) => c.courseId === draft.courseId)
+                ?.objectives.some((o) => o.code === code),
+            )
           : [],
       );
       setSelected(
@@ -452,11 +493,16 @@ export function ExamForm({
       setQuestionType(draft.questionType ?? "");
       setConceptId(draft.conceptId ?? "");
       setObjectiveCode(draft.objectiveCode ?? "");
+      setMemoryStatus(
+        Date.parse(draft.endsAt) <= Date.now()
+          ? "已恢复上次编辑，请更新考试时间"
+          : "已恢复上次编辑",
+      );
     } catch {
-      window.sessionStorage.removeItem("exam-auto-draft");
+      setMemoryStatus("浏览器中的考试记录无法恢复，请重新填写。");
     }
     setHydrated(true);
-  }, [courses, classrooms, assemblyChapters]);
+  }, [courses, classrooms, assemblyChapters, courseObjectives, memoryKey]);
   // 没有草稿时自动给出一段默认考试窗口：下一个整点开考、时长 2 小时
   useEffect(() => {
     if (!hydrated) return;
@@ -480,37 +526,48 @@ export function ExamForm({
   }, [hydrated, courseId, startsAt]);
 
   useEffect(() => {
-    if (!hydrated || publishedRef.current) return;
-    window.sessionStorage.setItem(
-      "exam-auto-draft",
-      JSON.stringify({
-        courseId,
-        conceptIds,
-        selectedObjectiveCodes,
-        selected,
-        counts: autoCounts,
-        weights,
-        autoMode,
-        scoresEdited,
-        classroomIds,
-        type,
-        title,
-        pickMode,
-        targetPoints: manualTarget,
-        scoreMode,
-        typeSubtotals,
-        questionType,
-        conceptId,
-        objectiveCode,
-        startsAt,
-        endsAt,
-        allowedSwitches,
-        allowedAttempts,
-        autoSubmitOnExit,
-        autoPublishOnGraded,
-      }),
-    );
+    if (!hydrated || publishedRef.current || !memoryKey) return;
+    const snapshot = JSON.stringify({
+      courseId,
+      conceptIds,
+      selectedObjectiveCodes,
+      selected,
+      counts: autoCounts,
+      weights,
+      autoMode,
+      scoresEdited,
+      classroomIds,
+      type,
+      title,
+      pickMode,
+      targetPoints: manualTarget,
+      scoreMode,
+      typeSubtotals,
+      questionType,
+      conceptId,
+      objectiveCode,
+      startsAt,
+      endsAt,
+      allowedSwitches,
+      allowedAttempts,
+      autoSubmitOnExit,
+      autoPublishOnGraded,
+    });
+    // Do not leave an empty exam with stale default dates just by opening the page.
+    if (lastSnapshot.current === null) {
+      if (startsAt || endsAt) lastSnapshot.current = snapshot;
+      return;
+    }
+    if (lastSnapshot.current === snapshot) return;
+    lastSnapshot.current = snapshot;
+    try {
+      writeCreationDraft(memoryKey, snapshot);
+      setMemoryStatus("已自动记忆本次编辑");
+    } catch {
+      setMemoryStatus("浏览器未能保存考试编辑记录，请检查存储空间和权限。");
+    }
   }, [
+    memoryKey,
     hydrated,
     courseId,
     conceptIds,
@@ -1048,8 +1105,14 @@ export function ExamForm({
       if (!response.ok || !body.success)
         throw new Error(body.error ?? "发布失败");
       publishedRef.current = true;
-      window.sessionStorage.removeItem("exam-auto-draft");
-      window.sessionStorage.removeItem(`exam-ai-batches:${courseId}`);
+      try {
+        if (memoryKey) {
+          removeCreationDraft(memoryKey);
+          removeCreationDraft(memoryKey + ":ai:" + courseId);
+        }
+      } catch {
+        setMemoryStatus("考试已发布，但浏览器未能清除编辑记录。");
+      }
       toast("success", "考试已发布。");
       markTeacherWorkspaceDirty();
       // 带标题回列表，由列表页给出一次性的成功提示（否则发布完直接跳走，没有任何确认感）
@@ -1101,6 +1164,22 @@ export function ExamForm({
     <>
       <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_19rem]">
         <div className="min-w-0 space-y-5">
+          {memoryKey && memoryStatus && (
+            <CreationMemoryNotice
+              memoryStatus={memoryStatus}
+              onRestart={() => {
+                if (busy) return;
+                try {
+                  removeCreationDraft(memoryKey);
+                  removeCreationDraft(memoryKey + ":ai:" + courseId);
+                  publishedRef.current = true;
+                  window.location.replace(stepPaths[0]);
+                } catch {
+                  setMemoryStatus("浏览器无法清除编辑记录，请检查存储权限。");
+                }
+              }}
+            />
+          )}
           <ol
             id="exam-create-steps"
             aria-label="创建考试步骤"
@@ -1195,6 +1274,8 @@ export function ExamForm({
                 </span>
                 <input
                   id="exam-field-title"
+placeholder="例如：第一章 单元测试（Tab 补全）"
+onKeyDown={event=>completePlaceholderExampleOnTab(event,example=>{setTitle(example);clearFieldError("title")})}
                   className={`${examField} ${fieldErrors.title ? examFieldInvalid : ""}`}
                   value={title}
                   aria-invalid={fieldErrors.title ? true : undefined}
@@ -2029,7 +2110,8 @@ export function ExamForm({
                   </div>
                 )}
                 <ExamAIGeneration
-                  key={courseId}
+                  memoryKey={memoryKey}
+                  key={JSON.stringify([memoryKey, courseId])}
                   courseId={courseId}
                   conceptIds={sharedAiConceptIds}
                   counts={pickMode === "auto" ? autoCounts : bankAiCounts}

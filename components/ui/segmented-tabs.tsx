@@ -1,4 +1,5 @@
 "use client";
+import { moveTabFocus } from "@/components/ui/tab-list-keys";
 
 import Link from "next/link";
 import React, {
@@ -193,6 +194,7 @@ export function SegmentedTabs<T extends string = string>({
             type="button"
             role="tab"
             aria-selected={isActive}
+            tabIndex={asNav || isActive || !items.some(entry => entry.value === activeValue) && item === items[0] ? 0 : -1}
             title={item.title}
             onClick={() => {
               if (item.value !== activeValue) {
@@ -223,7 +225,7 @@ export function SegmentedTabs<T extends string = string>({
       ref={containerRef}
       aria-label={ariaLabel}
       className={containerClass}
-      role="tablist"
+      role="tablist" onKeyDown={moveTabFocus}
     >
       {content}
     </div>

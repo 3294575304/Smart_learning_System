@@ -1,3 +1,4 @@
+import { assignmentTaskReturn } from "@/services/student-experience/activity-query";
 import { studentAnalysisReturnFromHref } from "@/services/student-experience/analysis-navigation";
 import { examReportHref } from "@/services/exams/student-report-review";
 import Link from "next/link";
@@ -53,6 +54,7 @@ export default async function StudentExamRecordPage({
     courseId: exam.courseId,
     classroomId: record.classroomId,
   };
+  const taskBack = assignmentTaskReturn(query.returnTo, scopeValue);
   const back = examListReturn(query.returnTo, {
     ...scopeValue,
     focus: record.id,
@@ -79,7 +81,8 @@ export default async function StudentExamRecordPage({
     <section className="space-y-5">
       <StudentExamDetailHeader
         record={record}
-        back={back}
+        back={taskBack ?? back}
+        backLabel={taskBack ? "返回学习任务" : undefined}
         analysisReturn={studentAnalysisReturnFromHref(back)}
       />
       {record.readOnly && (

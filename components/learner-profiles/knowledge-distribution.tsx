@@ -2,10 +2,15 @@ import {
   knowledgeStateColor,
   knowledgeStateDot,
 } from "@/components/ui/knowledge-state";
-import {
-  STUDENT_KNOWLEDGE_STATES,
-  type KnowledgeStatus,
-} from "@/services/learner-profiles/knowledge-status";
+import { type KnowledgeStatus } from "@/services/learner-profiles/knowledge-status";
+
+const STUDENT_FRIENDLY_LABELS: Record<KnowledgeStatus, string> = {
+  MASTERED: "已掌握",
+  DEVELOPING: "巩固中",
+  NEEDS_SUPPORT: "需加强",
+  INSUFFICIENT: "做题较少",
+  NO_EVIDENCE: "还没做过题",
+};
 
 const ORDER: KnowledgeStatus[] = [
   "MASTERED",
@@ -60,7 +65,7 @@ export function KnowledgeDistribution({
               className={`flex items-center justify-center ${knowledgeStateColor[status]}`}
               key={status}
               style={{ flexGrow: counts[status], flexBasis: 0 }}
-              title={`${STUDENT_KNOWLEDGE_STATES[status].label} ${counts[status]} 个 · ${Math.round(share)}%`}
+              title={`${STUDENT_FRIENDLY_LABELS[status]} ${counts[status]} 个 · ${Math.round(share)}%`}
             >
               {share >= 15 ? (
                 <span className="text-[10px] leading-none font-medium text-white tabular-nums">
@@ -83,26 +88,33 @@ export function KnowledgeDistribution({
           ))}
         </span>
       </div>
-      <ul
-        aria-label="知识状态分布"
-        className="text-ink-body mt-2.5 flex flex-wrap gap-x-4 gap-y-1.5 text-xs"
-      >
-        {visible.map((status) => (
-          <li className="flex items-center gap-1.5" key={status}>
-            <span
-              aria-hidden="true"
-              className={`size-2.5 shrink-0 ${knowledgeStateDot[status]}`}
-            />
-            {STUDENT_KNOWLEDGE_STATES[status].label}
-            <strong className="font-semibold tabular-nums">
-              {counts[status]}
-            </strong>
-            <span className="text-ink-soft tabular-nums">
-              {Math.round((counts[status] / total) * 100)}%
-            </span>
-          </li>
-        ))}
-      </ul>
+      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+        <ul
+          aria-label="知识状态分布"
+          className="text-ink-body flex flex-wrap gap-x-4 gap-y-1.5 text-xs"
+        >
+          {visible.map((status) => (
+            <li className="flex items-center gap-1.5" key={status}>
+              <span
+                aria-hidden="true"
+                className={`size-2.5 shrink-0 ${knowledgeStateDot[status]}`}
+              />
+              {STUDENT_FRIENDLY_LABELS[status]}
+              <strong className="font-semibold tabular-nums">
+                {counts[status]}
+              </strong>
+              <span className="text-ink-soft tabular-nums">
+                {Math.round((counts[status] / total) * 100)}%
+              </span>
+            </li>
+          ))}
+        </ul>
+        <span className="rounded-full bg-white/80 px-2.5 py-0.5 text-[11px] text-slate-600">
+          达标标准：做满 3 题起评 ·{" "}
+          <strong className="text-emerald-700">≥80% 已掌握</strong> · 60%–79%
+          巩固中 · <strong className="text-rose-700">&lt;60% 需加强</strong>
+        </span>
+      </div>
     </div>
   );
 }
