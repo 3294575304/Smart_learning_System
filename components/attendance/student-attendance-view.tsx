@@ -3,7 +3,7 @@
 import { RefreshFeedback } from "@/components/ui/refresh-feedback";
 import { FieldRequirement } from "@/components/ui/field-requirement";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   CalendarCheck2,
   CheckCircle2,
@@ -15,6 +15,13 @@ import {
 import { AttendanceStatusBadge } from "@/components/attendance/attendance-status";
 import { requestApi } from "@/components/courses/request-api";
 import { NineDotPatternInput } from "@/components/attendance/nine-dot-pattern";
+import {
+  StudentActivityFilters,
+  StudentActivityPagination,
+} from "@/components/dashboard/student-activity-list";
+import type { StudentClassroomOption } from "@/components/dashboard/student-classroom-filter";
+import { StudentTaskScope } from "@/components/dashboard/student-task-scope";
+import type { ActivityQuery } from "@/services/student-experience/activity-query";
 import { attendanceSignInState } from "@/services/student-experience/task-policy";
 type RecordView = {
   id: string;
@@ -47,20 +54,89 @@ const labels: Record<string, string> = {
   LEAVE: "请假",
   ABSENT: "缺勤",
 };
+
+type AttendanceTab = "ALL" | "AVAILABLE" | "SIGNED" | "SUMMARY";
+type AttendanceSummary = { rate: string | null; denominator: number };
+
+export function StudentAttendanceList({
+  query,
+  classrooms,
+  pagination,
+  initialRecords,
+  summary,
+}: {
+  query: ActivityQuery;
+  classrooms: StudentClassroomOption[];
+  pagination: { page: number; totalPages: number; total: number };
+  initialRecords: RecordView[];
+  summary: AttendanceSummary;
+}) {
+  const [recordTab, setRecordTab] =
+    useState<Exclude<AttendanceTab, "SUMMARY">>("ALL");
+  // 切换教学班会重挂载页面，汇总视图随教学班筛选链接保留。
+  const showSummary = useSearchParams()?.get("attendanceView") === "summary";
+  const { courseId, classroomId } = query;
+
+  function setTab(next: AttendanceTab) {
+    if (next !== "SUMMARY") setRecordTab(next);
+    if (showSummary === (next === "SUMMARY")) return;
+    const url = new URL(window.location.href);
+    if (next === "SUMMARY") url.searchParams.set("attendanceView", "summary");
+    else url.searchParams.delete("attendanceView");
+    window.history.replaceState(null, "", url);
+  }
+
+  return (
+    <>
+      {showSummary ? (
+        <StudentTaskScope
+          classrooms={classrooms}
+          courseId={courseId}
+          selectedId={classroomId}
+          summary=""
+        />
+      ) : (
+        <StudentActivityFilters
+          view="attendance"
+          query={query}
+          classrooms={classrooms}
+          total={pagination.total}
+        />
+      )}
+      <StudentAttendanceView
+        key={`${courseId ?? "all"}:${classroomId ?? "all"}`}
+        initialRecords={initialRecords}
+        courseId={courseId}
+        classroomId={classroomId}
+        list={{ tab: showSummary ? "SUMMARY" : recordTab, setTab, summary }}
+      />
+      {!showSummary && (
+        <StudentActivityPagination
+          view="attendance"
+          query={query}
+          pagination={pagination}
+        />
+      )}
+    </>
+  );
+}
+
 export function StudentAttendanceView({
   initialRecords,
   courseId,
   classroomId,
   sessionId,
-  rate,
-  denominator,
+  list,
 }: {
   initialRecords: RecordView[];
   courseId?: string;
   classroomId?: string;
   sessionId?: string;
-  rate?: string | null;
-  denominator?: number;
+  list?: {
+    tab: AttendanceTab;
+    setTab: (tab: AttendanceTab) => void;
+    summary: AttendanceSummary;
+  };
 }) {
   const [records, setRecords] = useState(initialRecords);
   const router = useRouter();
@@ -71,7 +147,7 @@ export function StudentAttendanceView({
   const [codes, setCodes] = useState<Record<string, string>>({});
   const [patterns, setPatterns] = useState<Record<string, number[]>>({});
   const [now, setNow] = useState(0);
-  const [filter, setFilter] = useState<"ALL" | "AVAILABLE" | "SIGNED">("ALL");
+  const filter = list?.tab ?? "ALL";
   const requestInFlight = useRef(false);
   const reloadRevision = useRef(0);
   useEffect(() => {
@@ -249,39 +325,38 @@ export function StudentAttendanceView({
           {error}
         </div>
       )}
-      {!sessionId && rate !== undefined && denominator !== undefined && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 className="font-semibold text-slate-900">出勤汇总</h2>
-          <p className="mt-2 text-2xl font-semibold text-slate-900">
-            {rate === null ? "暂无已完成的有效课堂" : `${rate}%`}
-          </p>
-          <p className="mt-1 text-sm text-slate-500">
-            请假和取消场次不进入分母；共 {denominator} 次有效课堂。
-          </p>
-        </div>
-      )}
-      <section aria-label="签到记录" className="space-y-3">
+      <section
+        aria-label={filter === "SUMMARY" ? "出勤汇总" : "签到记录"}
+        className="space-y-3"
+      >
         <div className="flex flex-wrap items-center justify-between gap-3">
-          {sessionId ? (
+          {!list ? (
             <h2 className="text-sm font-medium text-slate-600">本次签到</h2>
           ) : (
-            <div className="inline-flex gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
+            <div
+              role="group"
+              aria-label="切换出勤视图"
+              className="grid w-full grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm sm:inline-flex sm:w-auto"
+            >
               {(
                 [
                   ["ALL", "全部记录", records.length],
                   ["AVAILABLE", "待签到", availableRecords.length],
                   ["SIGNED", "已出勤", signedRecords.length],
+                  ["SUMMARY", "出勤汇总", null],
                 ] as const
               ).map(([value, label, count]) => (
                 <button
                   key={value}
                   type="button"
                   aria-pressed={filter === value}
-                  onClick={() => setFilter(value)}
+                  onClick={() => list.setTab(value)}
                   className={`rounded-lg px-3 py-2 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-sky-600 ${filter === value ? "bg-sky-700 text-white shadow-sm" : "text-slate-500 hover:bg-slate-50 hover:text-slate-900"}`}
                 >
                   {label}
-                  <span className="ml-1.5 opacity-75">{count}</span>
+                  {count !== null && (
+                    <span className="ml-1.5 opacity-75">{count}</span>
+                  )}
                 </button>
               ))}
             </div>
@@ -304,11 +379,24 @@ export function StudentAttendanceView({
               className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-600 shadow-sm transition hover:border-sky-300 hover:text-sky-700 disabled:opacity-50"
             >
               <RefreshCw aria-hidden="true" className="size-4" />
-              刷新记录
+              {filter === "SUMMARY" ? "刷新汇总" : "刷新记录"}
             </button>
           </div>
         </div>
-        {visibleRecords.length === 0 ? (
+        {list?.tab === "SUMMARY" ? (
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <h2 className="font-semibold text-slate-900">出勤率</h2>
+            <p className="mt-2 text-2xl font-semibold text-slate-900">
+              {list.summary.rate === null
+                ? "暂无已完成的有效课堂"
+                : `${list.summary.rate}%`}
+            </p>
+            <p className="mt-1 text-sm text-slate-500">
+              共 {list.summary.denominator}{" "}
+              次有效课堂。只统计已结束的课堂，未确认、请假和已取消的场次不计入出勤率。
+            </p>
+          </div>
+        ) : visibleRecords.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-300 bg-white/70 px-6 py-12 text-center">
             <CalendarCheck2
               aria-hidden="true"

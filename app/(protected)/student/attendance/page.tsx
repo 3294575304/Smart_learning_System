@@ -3,10 +3,6 @@ import { readHomeReturn } from "@/services/student-experience/home-navigation";
 import { StudentAnalysisReturnLink } from "@/components/dashboard/student-analysis-return-link";
 import { SurveyAvailabilityRefresh } from "@/components/course-surveys/survey-availability-refresh";
 import {
-  StudentActivityFilters,
-  StudentActivityPagination,
-} from "@/components/dashboard/student-activity-list";
-import {
   readActivityPage,
   readActivityPageQuery,
 } from "@/services/student-experience/activity-page";
@@ -17,7 +13,7 @@ import { StudentBackLink } from "@/components/dashboard/student-back-link";
 import { listStudentTaskClassrooms } from "@/services/courses/student-access";
 import { Role } from "@prisma/client";
 
-import { StudentAttendanceView } from "@/components/attendance/student-attendance-view";
+import { StudentAttendanceList } from "@/components/attendance/student-attendance-view";
 import { StudentPageHeader as PageHeader } from "@/components/dashboard/student-page-header";
 
 import { requirePageRole } from "@/services/auth/page-authorization";
@@ -66,23 +62,11 @@ export default async function StudentAttendancePage({
         }
         eyebrow={data.course?.name}
       />
-      <StudentActivityFilters
-        view="attendance"
+      <StudentAttendanceList
         query={query}
         classrooms={classrooms}
-        total={data.pagination.total}
-      />
-      <StudentAttendanceView
-        key={`${courseId ?? "all"}:${classroomId ?? "all"}`}
         initialRecords={data.items.map((row) => row.record)}
-        rate={data.summary.rate}
-        denominator={data.summary.denominator}
-        classroomId={classroomId}
-        courseId={courseId}
-      />
-      <StudentActivityPagination
-        view="attendance"
-        query={query}
+        summary={data.summary}
         pagination={data.pagination}
       />
     </section>
