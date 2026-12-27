@@ -7,6 +7,7 @@ import {
   CalendarClock,
   Check,
   Clock,
+  Copy,
   History,
   Maximize2,
   Minimize2,
@@ -34,6 +35,7 @@ import type {
   LearningConversationSummary,
 } from "@/services/learning-assistant/schemas";
 import type { StudyAssistantReply } from "@/services/student-assistant/rules";
+import { AiRichMessage } from "./ai-rich-message";
 import {
   getStudentAiQuestionContext,
   OPEN_STUDENT_AI_EVENT,
@@ -250,6 +252,7 @@ function FloatingStudentAssistant({
   const [savingReflectionId, setSavingReflectionId] = useState<string | null>(
     null,
   );
+  const [copiedTurnId, setCopiedTurnId] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState("");
 
   // History & Reflections
@@ -624,7 +627,7 @@ function FloatingStudentAssistant({
       {open && expanded ? (
         <div
           aria-hidden="true"
-          className="fixed inset-0 z-40 bg-slate-900/25 backdrop-blur-[2px]"
+          className="ai-backdrop-fade fixed inset-0 z-40 bg-slate-900/25 backdrop-blur-[2px]"
           onClick={close}
         />
       ) : null}
@@ -632,7 +635,7 @@ function FloatingStudentAssistant({
       {open ? (
         <aside
           aria-label="智学 AI 学习助手"
-          className={`fixed z-50 flex flex-col overflow-hidden border border-slate-200/90 bg-white transition-all duration-250 ease-out ${
+          className={`ai-drawer-pop fixed z-50 flex flex-col overflow-hidden border border-slate-200/90 bg-white transition-[width,right,left,top,bottom] duration-300 ease-out ${
             expanded
               ? "inset-y-6 left-1/2 w-[min(1040px,calc(100vw-2.5rem))] -translate-x-1/2 rounded-[22px] shadow-[0_24px_64px_-12px_rgba(15,23,42,0.22)]"
               : "inset-y-3 right-3 w-[440px] max-w-[calc(100vw-1.5rem)] rounded-[22px] shadow-[0_24px_60px_-16px_rgba(15,23,42,0.22),0_4px_16px_-4px_rgba(2,132,199,0.12)]"
@@ -875,17 +878,22 @@ function FloatingStudentAssistant({
                               ? "你可能想问（已关联当前页面题目）"
                               : `你可能想问（已按「${areaLabel}」推荐）`}
                           </div>
-                          {suggestions.map((item) => (
+                          {suggestions.map((item, idx) => (
                             <button
                               key={item}
-                              className="flex w-full items-center justify-between gap-2 rounded-xl border border-slate-200/90 bg-slate-50/75 px-3.5 py-2.5 text-left text-[12.5px] font-medium text-slate-700 transition hover:border-sky-300 hover:bg-sky-50/60 hover:text-sky-800"
+                              style={
+                                {
+                                  "--ai-stagger": idx + 1,
+                                } as React.CSSProperties
+                              }
+                              className="ai-stagger-item group flex w-full items-center justify-between gap-2 rounded-xl border border-slate-200/90 bg-slate-50/75 px-3.5 py-2.5 text-left text-[12.5px] font-medium text-slate-700 transition-all duration-150 hover:translate-x-0.5 hover:border-sky-300 hover:bg-sky-50/70 hover:text-sky-800"
                               onClick={() => void sendCourseQuestion(item)}
                               type="button"
                             >
                               <span className="min-w-0 flex-1">{item}</span>
                               <ArrowRight
                                 aria-hidden="true"
-                                className="size-3.5 shrink-0 text-slate-400"
+                                className="size-3.5 shrink-0 text-slate-400 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-sky-600"
                               />
                             </button>
                           ))}
@@ -897,128 +905,185 @@ function FloatingStudentAssistant({
                       {turns.map((turn) => (
                         <div
                           key={turn.id}
-                          className={`${mascotStyles.bubblePop} flex ${
+                          className={`${mascotStyles.bubblePop} flex gap-2.5 ${
                             turn.role === "user"
                               ? "justify-end"
-                              : "justify-start"
+                              : "items-start justify-start"
                           }`}
                         >
                           {turn.role === "user" ? (
-                            <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-gradient-to-br from-sky-600 to-sky-700 px-3.5 py-2.5 text-[13px] font-medium whitespace-pre-wrap text-white shadow-xs">
+                            <div className="ai-user-bubble max-w-[85%] rounded-2xl rounded-br-sm px-3.5 py-2.5 text-[13px] font-medium whitespace-pre-wrap text-white">
                               {turn.content}
                             </div>
                           ) : (
-                            <div className="w-full rounded-2xl rounded-bl-sm border border-slate-200/90 bg-slate-50/80 p-3.5 text-[13px] leading-6 text-slate-800">
-                              <div className="whitespace-pre-wrap">
-                                {turn.content}
-                              </div>
-                              {turn.observation ? (
-                                <p className="mt-2 rounded-lg bg-sky-50/90 px-2.5 py-1.5 text-xs text-sky-900">
-                                  {turn.observation}
-                                </p>
-                              ) : null}
-                              {turn.advice && turn.advice.length > 0 ? (
-                                <ul className="mt-2 list-disc space-y-1 pl-4 text-xs text-slate-600">
-                                  {turn.advice.map((tip) => (
-                                    <li key={tip}>{tip}</li>
-                                  ))}
-                                </ul>
-                              ) : null}
-                              <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-dashed border-slate-200 pt-2.5">
-                                {selectedCourseId ? (
-                                  <button
-                                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11.5px] font-semibold transition ${
-                                      turn.savedReflection
-                                        ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                                        : "border-slate-200 bg-white text-slate-600 hover:border-sky-300 hover:text-sky-700"
-                                    }`}
-                                    disabled={
-                                      turn.savedReflection ||
-                                      savingReflectionId === turn.id
+                            <>
+                              <span
+                                aria-hidden="true"
+                                className="ai-star-avatar mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white"
+                              >
+                                ✦
+                              </span>
+                              <div className="min-w-0 flex-1 rounded-2xl rounded-tl-sm border border-slate-200/90 bg-slate-50/85 p-3.5 text-[13px] leading-6 text-slate-800">
+                                <AiRichMessage content={turn.content} />
+                                {turn.observation ? (
+                                  <p className="mt-2 rounded-lg bg-sky-50/90 px-2.5 py-1.5 text-xs text-sky-900">
+                                    {turn.observation}
+                                  </p>
+                                ) : null}
+                                {turn.advice && turn.advice.length > 0 ? (
+                                  <ul className="mt-2 list-disc space-y-1 pl-4 text-xs text-slate-600">
+                                    {turn.advice.map((tip) => (
+                                      <li key={tip}>{tip}</li>
+                                    ))}
+                                  </ul>
+                                ) : null}
+                                <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-dashed border-slate-200 pt-2.5">
+                                  {selectedCourseId ? (
+                                    <button
+                                      className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11.5px] font-semibold transition ${
+                                        turn.savedReflection
+                                          ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                          : "border-slate-200 bg-white text-slate-600 hover:border-sky-300 hover:text-sky-700"
+                                      }`}
+                                      disabled={
+                                        turn.savedReflection ||
+                                        savingReflectionId === turn.id
+                                      }
+                                      onClick={() =>
+                                        void saveTurnAsReflection(turn)
+                                      }
+                                      type="button"
+                                    >
+                                      {turn.savedReflection ? (
+                                        <>
+                                          <Check
+                                            aria-hidden="true"
+                                            className="size-3"
+                                          />
+                                          已存为学习反思
+                                        </>
+                                      ) : savingReflectionId === turn.id ? (
+                                        "正在保存…"
+                                      ) : (
+                                        "✨ 整理为学习反思"
+                                      )}
+                                    </button>
+                                  ) : null}
+                                  <StudentPageLink
+                                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11.5px] font-semibold text-slate-600 transition hover:border-sky-300 hover:text-sky-700"
+                                    href={
+                                      turn.practiceUrl ??
+                                      `/student/recommendations?view=generate${selectedCourseId ? `&courseId=${selectedCourseId}` : ""}`
                                     }
+                                    onClick={close}
+                                  >
+                                    ⚡ 生成同类练习
+                                  </StudentPageLink>
+                                  <button
+                                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11.5px] font-semibold text-slate-600 transition hover:border-sky-300 hover:text-sky-700"
                                     onClick={() =>
-                                      void saveTurnAsReflection(turn)
+                                      void sendCourseQuestion(
+                                        "请换一个更通俗简单的例子帮我再讲一遍刚才的内容",
+                                      )
                                     }
                                     type="button"
                                   >
-                                    {turn.savedReflection ? (
+                                    换个例子解释
+                                  </button>
+                                  <button
+                                    className="ml-auto inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11.5px] font-medium text-slate-500 transition hover:bg-white hover:text-sky-700"
+                                    onClick={() => {
+                                      void navigator.clipboard?.writeText(
+                                        turn.content,
+                                      );
+                                      setCopiedTurnId(turn.id);
+                                      window.setTimeout(
+                                        () =>
+                                          setCopiedTurnId((prev) =>
+                                            prev === turn.id ? null : prev,
+                                          ),
+                                        1800,
+                                      );
+                                    }}
+                                    type="button"
+                                  >
+                                    {copiedTurnId === turn.id ? (
                                       <>
                                         <Check
                                           aria-hidden="true"
+                                          className="size-3 text-emerald-600"
+                                        />
+                                        已复制
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Copy
+                                          aria-hidden="true"
                                           className="size-3"
                                         />
-                                        已存为学习反思
+                                        复制
                                       </>
-                                    ) : savingReflectionId === turn.id ? (
-                                      "正在保存…"
-                                    ) : (
-                                      "✨ 整理为学习反思"
                                     )}
                                   </button>
-                                ) : null}
-                                <StudentPageLink
-                                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11.5px] font-semibold text-slate-600 transition hover:border-sky-300 hover:text-sky-700"
-                                  href={
-                                    turn.practiceUrl ??
-                                    `/student/recommendations?view=generate${selectedCourseId ? `&courseId=${selectedCourseId}` : ""}`
-                                  }
-                                  onClick={close}
-                                >
-                                  ⚡ 生成同类练习
-                                </StudentPageLink>
-                                <button
-                                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11.5px] font-semibold text-slate-600 transition hover:border-sky-300 hover:text-sky-700"
-                                  onClick={() =>
-                                    void sendCourseQuestion(
-                                      "请换一个更通俗简单的例子帮我再讲一遍刚才的内容",
-                                    )
-                                  }
-                                  type="button"
-                                >
-                                  换个例子解释
-                                </button>
+                                </div>
                               </div>
-                            </div>
+                            </>
                           )}
                         </div>
                       ))}
 
                       {streamingPreview ? (
                         <div
-                          className={`${mascotStyles.bubblePop} w-full rounded-2xl rounded-bl-sm border border-sky-200/80 bg-sky-50/40 p-3.5 text-[13px] leading-6 whitespace-pre-wrap text-slate-800`}
+                          className={`${mascotStyles.bubblePop} flex items-start gap-2.5`}
                         >
-                          <span>{streamingPreview}</span>
                           <span
                             aria-hidden="true"
-                            className={mascotStyles.streamCursor}
-                          />
+                            className="ai-star-avatar mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white"
+                          >
+                            ✦
+                          </span>
+                          <div className="min-w-0 flex-1 rounded-2xl rounded-tl-sm border border-sky-200/80 bg-sky-50/40 p-3.5 text-[13px] leading-6 whitespace-pre-wrap text-slate-800">
+                            <span>{streamingPreview}</span>
+                            <span
+                              aria-hidden="true"
+                              className={mascotStyles.streamCursor}
+                            />
+                          </div>
                         </div>
                       ) : null}
 
                       {pending && !streamingPreview ? (
                         <div
-                          className={`${mascotStyles.bubblePop} space-y-2 rounded-2xl rounded-bl-sm border border-sky-100 bg-gradient-to-b from-sky-50/50 to-white px-4 py-3`}
+                          className={`${mascotStyles.bubblePop} flex items-start gap-2.5`}
                           role="status"
                         >
-                          <div className="flex items-center gap-2 text-xs font-semibold">
-                            <Sparkles
-                              aria-hidden="true"
-                              className="size-3.5 animate-spin text-sky-600"
-                            />
-                            <span className={mascotStyles.shimmerText}>
-                              正在结合当前课程与学习上下文整理回答…
-                            </span>
-                          </div>
-                          <div className="space-y-1.5 pt-0.5">
-                            <div
-                              className={`${mascotStyles.shimmerBar} h-1.5 w-[90%] rounded-full`}
-                            />
-                            <div
-                              className={`${mascotStyles.shimmerBar} h-1.5 w-[72%] rounded-full`}
-                            />
-                            <div
-                              className={`${mascotStyles.shimmerBar} h-1.5 w-[52%] rounded-full`}
-                            />
+                          <span
+                            aria-hidden="true"
+                            className="ai-star-avatar mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white"
+                          >
+                            ✦
+                          </span>
+                          <div className="min-w-0 flex-1 space-y-2 rounded-2xl rounded-tl-sm border border-sky-100 bg-gradient-to-b from-sky-50/60 to-white px-4 py-3">
+                            <div className="flex items-center gap-2 text-xs font-semibold">
+                              <Sparkles
+                                aria-hidden="true"
+                                className="size-3.5 animate-spin text-sky-600"
+                              />
+                              <span className={mascotStyles.shimmerText}>
+                                正在结合当前课程与学习上下文整理回答…
+                              </span>
+                            </div>
+                            <div className="space-y-1.5 pt-0.5">
+                              <div
+                                className={`${mascotStyles.shimmerBar} h-1.5 w-[90%] rounded-full`}
+                              />
+                              <div
+                                className={`${mascotStyles.shimmerBar} h-1.5 w-[72%] rounded-full`}
+                              />
+                              <div
+                                className={`${mascotStyles.shimmerBar} h-1.5 w-[52%] rounded-full`}
+                              />
+                            </div>
                           </div>
                         </div>
                       ) : null}
@@ -1133,7 +1198,7 @@ function FloatingStudentAssistant({
                     ) : null}
                   </div>
                   <form
-                    className="flex items-end gap-2 rounded-2xl border border-slate-300/90 bg-slate-50/70 px-3 py-2 transition focus-within:border-sky-500 focus-within:bg-white"
+                    className="flex items-end gap-2 rounded-2xl border-[1.5px] border-slate-300/90 bg-slate-50/75 px-3 py-2 transition-all duration-150 focus-within:border-sky-500 focus-within:bg-white focus-within:ring-4 focus-within:ring-sky-500/12"
                     onSubmit={(event) => {
                       event.preventDefault();
                       if (text.trim()) void sendCourseQuestion(text);
@@ -1165,7 +1230,11 @@ title="输入学习问题或粘贴代码，回车发送，Shift + 回车换行"
                     />
                     <button
                       aria-label="发送"
-                      className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-sky-600 text-white shadow-xs transition hover:bg-sky-700 disabled:bg-slate-200 disabled:text-slate-400"
+                      className={`inline-flex size-8 shrink-0 items-center justify-center rounded-xl transition-all duration-200 ${
+                        text.trim() && !pending
+                          ? "ai-send-btn-ready scale-105 text-white hover:scale-110 active:scale-95"
+                          : "bg-slate-200 text-slate-400"
+                      }`}
                       disabled={!text.trim() || pending}
                       type="submit"
                     >
@@ -1179,51 +1248,55 @@ title="输入学习问题或粘贴代码，回车发送，Shift + 回车换行"
         </aside>
       ) : null}
 
-      {/* 收起态：与教师端完全对齐的「进化 3 智学星辉光球」 */}
-      {!open ? (
-        <div
-          className={`${!dragging ? mascotStyles.float : ""} fixed z-50`}
-          style={posStyle}
+      {/* 收起态：与教师端完全对齐的「进化 3 智学星辉光球」（展开时丝滑缩隐） */}
+      <div
+        aria-hidden={open || undefined}
+        className={`${!dragging && !open ? mascotStyles.float : ""} fixed z-50 transition-all duration-250 ease-out ${
+          open
+            ? "pointer-events-none scale-50 opacity-0"
+            : "scale-100 opacity-100"
+        }`}
+        style={posStyle}
+      >
+        <button
+          aria-expanded={open}
+          aria-haspopup="dialog"
+          aria-label="打开 AI 学习助手"
+          className={`${mascotStyles.orbButton} group relative flex size-14 shrink-0 items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 ${
+            dragging ? "scale-105 cursor-grabbing" : "cursor-grab"
+          }`}
+          onClick={(event) => {
+            if (drag.consumeClick(event.detail)) return;
+            setOpen(true);
+          }}
+          onKeyDown={drag.onKeyDown}
+          onLostPointerCapture={drag.onLostPointerCapture}
+          onPointerCancel={drag.onPointerCancel}
+          onPointerDown={drag.onPointerDown}
+          onPointerMove={drag.onPointerMove}
+          onPointerUp={drag.onPointerUp}
+          style={{ touchAction: "none" }}
+          tabIndex={open ? -1 : 0}
+          title="AI 学习助手（可拖动位置 · Alt+A）"
+          type="button"
         >
-          <button
-            aria-expanded={open}
-            aria-haspopup="dialog"
-            aria-label="打开 AI 学习助手"
-            className={`${mascotStyles.orbButton} group relative flex size-14 shrink-0 items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 ${
-              dragging ? "scale-105 cursor-grabbing" : "cursor-grab"
-            }`}
-            onClick={(event) => {
-              if (drag.consumeClick(event.detail)) return;
-              setOpen(true);
-            }}
-            onKeyDown={drag.onKeyDown}
-            onLostPointerCapture={drag.onLostPointerCapture}
-            onPointerCancel={drag.onPointerCancel}
-            onPointerDown={drag.onPointerDown}
-            onPointerMove={drag.onPointerMove}
-            onPointerUp={drag.onPointerUp}
-            style={{ touchAction: "none" }}
-            title="AI 学习助手（可拖动位置 · Alt+A）"
-            type="button"
+          {!dragging ? (
+            <span aria-hidden="true" className={mascotStyles.pulseRing} />
+          ) : null}
+          <StarlightOrbitRing />
+          <TeacherAssistantMascot className="size-[52px] shrink-0" />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute right-[68px] rounded-full bg-slate-900/90 px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-white opacity-0 shadow-md backdrop-blur-xs transition-opacity duration-150 group-hover:opacity-100"
           >
-            {!dragging ? (
-              <span aria-hidden="true" className={mascotStyles.pulseRing} />
-            ) : null}
-            <StarlightOrbitRing />
-            <TeacherAssistantMascot className="size-[52px] shrink-0" />
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute right-[68px] rounded-full bg-slate-900/90 px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-white opacity-0 shadow-md backdrop-blur-xs transition-opacity duration-150 group-hover:opacity-100"
-            >
-              AI 学习助手 · {areaLabel}
-            </span>
-            <span
-              aria-hidden="true"
-              className="absolute top-0.5 right-0.5 size-3 rounded-full border-2 border-white bg-emerald-500 shadow-xs"
-            />
-          </button>
-        </div>
-      ) : null}
+            AI 学习助手 · {areaLabel}
+          </span>
+          <span
+            aria-hidden="true"
+            className="absolute top-0.5 right-0.5 size-3 rounded-full border-2 border-white bg-emerald-500 shadow-xs"
+          />
+        </button>
+      </div>
     </>
   );
 }

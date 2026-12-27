@@ -34,18 +34,30 @@ export function TeacherAssistantConversation({
   classroomId,
   area,
   onNavigate,
+  onBusyChange,
 }: {
   alerts: TeacherAssistantAlert[];
   courseId?: string;
   classroomId?: string;
   area?: AssistantTopic;
   onNavigate: () => void;
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const questionId = useId();
   const field = useRef<HTMLTextAreaElement>(null);
   const response = useRef<HTMLElement>(null);
+  const thinkingRef = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState("");
   const [question, setQuestion] = useState("");
+  const [pendingQuestion, setPendingQuestion] = useState("");
+  const [history, setHistory] = useState<
+    Array<{
+      id: string;
+      question: string;
+      message: string;
+      cards?: TeacherAssistantResult["cards"];
+    }>
+  >([]);
   const [reply, setReply] = useState<TeacherAssistantResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -54,15 +66,26 @@ export function TeacherAssistantConversation({
   const [rememberedCourseId, setRememberedCourseId] = useState(courseId);
   const [classChoice, setClassChoice] = useState("");
   const [announcement, setAnnouncement] = useState("");
-  const [copiedReply, setCopiedReply] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   useEffect(() => {
     setRememberedCourseId(courseId);
   }, [courseId]);
 
   useEffect(() => {
-    if (reply) response.current?.scrollIntoView({ block: "start" });
-  }, [reply]);
+    onBusyChange?.(busy);
+  }, [busy, onBusyChange]);
+
+  useEffect(() => {
+    if (busy) {
+      thinkingRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "end",
+      });
+    } else if (reply) {
+      response.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [busy, reply]);
 
   async function plan(
     input: Pick<TeacherAssistantRequest, "text" | "topic" | "selectedCourseId">,
@@ -76,6 +99,7 @@ export function TeacherAssistantConversation({
     }
     setError("");
     setInvalid(false);
+    setPendingQuestion(input.text.trim());
     setBusy(true);
     setAnnouncement("正在查找合适的入口。");
     try {
@@ -99,6 +123,17 @@ export function TeacherAssistantConversation({
         setAnnouncement("");
         return;
       }
+      if (reply && question) {
+        setHistory((prev) => [
+          ...prev.slice(-5),
+          {
+            id: `${Date.now()}-${prev.length}`,
+            question,
+            message: reply.message,
+            cards: reply.cards,
+          },
+        ]);
+      }
       setQuestion(input.text);
       setDraft("");
       setCourseChoice("");
@@ -110,6 +145,7 @@ export function TeacherAssistantConversation({
       setAnnouncement(result.data.message);
     } finally {
       setBusy(false);
+      setPendingQuestion("");
     }
   }
 
@@ -176,89 +212,158 @@ export function TeacherAssistantConversation({
   const state = reply?.evaluation?.state;
   return (
     <div className="flex h-full flex-col">
-      <div className="flex min-h-0 flex-1 flex-col justify-around gap-(--assistant-section) overflow-y-auto overscroll-contain px-(--assistant-inset) pt-(--assistant-section) pb-(--assistant-gap) [&>*]:shrink-0">
+      <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto overscroll-contain px-4 pt-3.5 pb-4 [scrollbar-color:#cbd5e1_transparent] [scrollbar-width:thin] [&>*]:shrink-0">
         <TeacherAssistantShortcuts
           alerts={alerts}
           busy={busy}
           onNavigate={onNavigate}
           onAsk={(text) => void plan({ text })}
         />
-        {busy && !reply ? (
-          <div
-            className="ai-bubble-pop space-y-2 rounded-2xl border border-sky-100 bg-gradient-to-b from-sky-50/50 to-white px-4 py-3"
-            role="status"
-          >
-            <div className="flex items-center gap-2 text-xs font-semibold">
-              <Sparkles
-                aria-hidden="true"
-                className="size-3.5 animate-spin text-sky-600"
-              />
-              <span className="ai-shimmer-text">
-                正在结合当前课程与教务状态为您查找入口…
-              </span>
-            </div>
-            <div className="space-y-1.5 pt-0.5">
-              <div className="ai-shimmer-bar h-1.5 w-[88%] rounded-full" />
-              <div className="ai-shimmer-bar h-1.5 w-[64%] rounded-full" />
-            </div>
+        {history.length > 0 ? (
+          <div className="space-y-3.5 pt-1 text-[13.5px] leading-6 text-slate-700">
+            {history.map((turn) => (
+              <div key={turn.id} className="space-y-3">
+                <div className="flex justify-end">
+                  <p className="ai-user-bubble max-w-[86%] rounded-2xl rounded-br-sm px-3.5 py-2 break-words text-white">
+                    {turn.question}
+                  </p>
+                </div>
+                <div className="flex items-start gap-2.5">
+                  <span
+                    aria-hidden="true"
+                    className="ai-star-avatar mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white"
+                  >
+                    ✦
+                  </span>
+                  <div className="min-w-0 flex-1 space-y-2.5 rounded-2xl rounded-tl-sm border border-slate-200/90 bg-slate-50/85 p-3.5">
+                    <p className="text-slate-800">{turn.message}</p>
+                    {turn.cards?.map((card) => (
+                      <Link
+                        href={card.href}
+                        key={card.href}
+                        onNavigate={onNavigate}
+                        className="block rounded-xl border border-sky-200/90 bg-white px-3 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition hover:-translate-y-0.5 hover:border-sky-300 hover:bg-sky-50/60"
+                      >
+                        <span className="flex items-center justify-between gap-2 text-[13px] font-semibold text-sky-800">
+                          {card.label}
+                          <ArrowUpRight
+                            className="size-3.5 shrink-0 text-sky-600"
+                            aria-hidden="true"
+                          />
+                        </span>
+                        <span className="mt-0.5 block text-xs leading-5 text-slate-500">
+                          {card.detail}
+                        </span>
+                      </Link>
+                    ))}
+                    <div className="flex items-center justify-end border-t border-dashed border-slate-200 pt-2">
+                      <button
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11.5px] font-medium text-slate-600 transition hover:border-sky-300 hover:text-sky-700"
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(turn.message);
+                          setCopiedId(turn.id);
+                          window.setTimeout(
+                            () =>
+                              setCopiedId((prev) =>
+                                prev === turn.id ? null : prev,
+                              ),
+                            1800,
+                          );
+                        }}
+                        type="button"
+                      >
+                        {copiedId === turn.id ? (
+                          <>
+                            <Check
+                              aria-hidden="true"
+                              className="size-3 text-emerald-600"
+                            />
+                            已复制
+                          </>
+                        ) : (
+                          <>
+                            <Copy aria-hidden="true" className="size-3" />
+                            复制答复
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
         ) : null}
         {reply ? (
           <section
             ref={response}
             aria-label="助手回复"
-            className="ai-bubble-pop scroll-mt-3 space-y-3 border-t border-slate-200 pt-3 text-sm leading-6 text-slate-700"
+            className="ai-bubble-pop scroll-mt-3 space-y-3 pt-1 text-[13.5px] leading-6 text-slate-700"
           >
             <div className="flex justify-end">
-              <p className="max-w-[88%] rounded-2xl rounded-br-sm bg-gradient-to-br from-sky-600 to-blue-600 px-3.5 py-2 break-words text-white shadow-xs">
+              <p className="ai-user-bubble max-w-[86%] rounded-2xl rounded-br-sm px-3.5 py-2 break-words text-white">
                 {question}
               </p>
             </div>
-            <div className="rounded-2xl rounded-bl-sm border border-slate-200/90 bg-slate-50/80 p-3.5">
-              <p className="text-slate-800">{reply.message}</p>
-              <div className="mt-2.5 flex items-center justify-end gap-2 border-t border-dashed border-slate-200 pt-2">
-                <button
-                  className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium text-slate-500 transition hover:bg-white hover:text-sky-700"
-                  onClick={() => {
-                    void navigator.clipboard?.writeText(reply.message);
-                    setCopiedReply(true);
-                    window.setTimeout(() => setCopiedReply(false), 1800);
-                  }}
-                  type="button"
-                >
-                  {copiedReply ? (
-                    <>
-                      <Check aria-hidden="true" className="size-3 text-emerald-600" />
-                      已复制
-                    </>
-                  ) : (
-                    <>
-                      <Copy aria-hidden="true" className="size-3" />
-                      复制答复
-                    </>
-                  )}
-                </button>
+            <div className="flex items-start gap-2.5">
+              <span
+                aria-hidden="true"
+                className="ai-star-avatar mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white"
+              >
+                ✦
+              </span>
+              <div className="min-w-0 flex-1 space-y-2.5 rounded-2xl rounded-tl-sm border border-slate-200/90 bg-slate-50/85 p-3.5">
+                <p className="text-slate-800">{reply.message}</p>
+                {reply.cards?.map((card) => (
+                  <Link
+                    href={card.href}
+                    key={card.href}
+                    onNavigate={onNavigate}
+                    className="block rounded-xl border border-sky-200/90 bg-white px-3 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition hover:-translate-y-0.5 hover:border-sky-300 hover:bg-sky-50/60"
+                  >
+                    <span className="flex items-center justify-between gap-2 text-[13px] font-semibold text-sky-800">
+                      {card.label}
+                      <ArrowUpRight
+                        className="size-3.5 shrink-0 text-sky-600"
+                        aria-hidden="true"
+                      />
+                    </span>
+                    <span className="mt-0.5 block text-xs leading-5 text-slate-500">
+                      {card.detail}
+                    </span>
+                  </Link>
+                ))}
+                <div className="flex items-center justify-end gap-2 border-t border-dashed border-slate-200 pt-2">
+                  <button
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11.5px] font-medium text-slate-600 transition hover:border-sky-300 hover:text-sky-700"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(reply.message);
+                      setCopiedId("latest");
+                      window.setTimeout(
+                        () =>
+                          setCopiedId((prev) =>
+                            prev === "latest" ? null : prev,
+                          ),
+                        1800,
+                      );
+                    }}
+                    type="button"
+                  >
+                    {copiedId === "latest" ? (
+                      <>
+                        <Check aria-hidden="true" className="size-3 text-emerald-600" />
+                        已复制
+                      </>
+                    ) : (
+                      <>
+                        <Copy aria-hidden="true" className="size-3" />
+                        复制答复
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
             </div>
-            {reply.cards?.map((card) => (
-              <Link
-                href={card.href}
-                key={card.href}
-                onNavigate={onNavigate}
-                className="block rounded-xl border border-sky-200/90 bg-white px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition hover:border-sky-300 hover:bg-sky-50/60"
-              >
-                <span className="flex items-center justify-between gap-2 font-semibold text-sky-800">
-                  {card.label}
-                  <ArrowUpRight
-                    className="size-4 shrink-0"
-                    aria-hidden="true"
-                  />
-                </span>
-                <span className="mt-1 block text-xs leading-5 text-slate-600">
-                  {card.detail}
-                </span>
-              </Link>
-            ))}
             {reply.topics?.length ? (
               <div className="flex flex-wrap gap-2">
                 {reply.topics.map((topic) => (
@@ -388,12 +493,50 @@ export function TeacherAssistantConversation({
             ) : null}
           </section>
         ) : null}
+        {busy ? (
+          <div
+            ref={thinkingRef}
+            className="ai-bubble-pop space-y-2.5 pt-1"
+            role="status"
+          >
+            {pendingQuestion ? (
+              <div className="flex justify-end">
+                <p className="ai-user-bubble max-w-[86%] rounded-2xl rounded-br-sm px-3.5 py-2 text-[13.5px] break-words text-white">
+                  {pendingQuestion}
+                </p>
+              </div>
+            ) : null}
+            <div className="flex items-start gap-2.5">
+              <span
+                aria-hidden="true"
+                className="ai-star-avatar mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white"
+              >
+                ✦
+              </span>
+              <div className="min-w-0 flex-1 space-y-2 rounded-2xl rounded-tl-sm border border-sky-100 bg-gradient-to-b from-sky-50/60 to-white px-4 py-3">
+                <div className="flex items-center gap-2 text-xs font-semibold">
+                  <Sparkles
+                    aria-hidden="true"
+                    className="size-3.5 animate-spin text-sky-600"
+                  />
+                  <span className="ai-shimmer-text">
+                    正在结合当前课程与教务状态为您查找入口…
+                  </span>
+                </div>
+                <div className="space-y-1.5 pt-0.5">
+                  <div className="ai-shimmer-bar h-1.5 w-[88%] rounded-full" />
+                  <div className="ai-shimmer-bar h-1.5 w-[64%] rounded-full" />
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : null}
       </div>
       <div role="status" className="sr-only">
         {announcement}
       </div>
       <form
-        className="shrink-0 px-(--assistant-inset) pt-(--assistant-gap)"
+        className="shrink-0 border-t border-slate-100 bg-white px-3.5 pt-2.5 pb-2"
         onSubmit={(event) => {
           event.preventDefault();
           void plan({ text: draft });
@@ -402,7 +545,7 @@ export function TeacherAssistantConversation({
         {error ? (
           <p
             id={`${questionId}-error`}
-            className="mb-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800"
+            className="mb-2 rounded-lg bg-red-50 px-3 py-1.5 text-xs text-red-800"
             role="alert"
           >
             {error}
@@ -411,12 +554,12 @@ export function TeacherAssistantConversation({
         <label className="sr-only" htmlFor={questionId}>
           你想做什么？
         </label>
-        <div className="rounded-2xl border border-slate-300 bg-white p-3 shadow-[0_4px_18px_rgba(2,132,199,0.06)] transition-shadow focus-within:border-sky-500 focus-within:ring-3 focus-within:ring-sky-500/12">
+        <div className="flex items-end gap-2 rounded-2xl border-[1.5px] border-slate-300/90 bg-slate-50/80 px-3 py-1.5 transition-all duration-150 focus-within:border-sky-500 focus-within:bg-white focus-within:ring-4 focus-within:ring-sky-500/12">
           <textarea
             ref={field}
             id={questionId}
             name="question"
-            className="block w-full resize-none bg-transparent leading-6"
+            className="block min-w-0 flex-1 resize-none bg-transparent text-[13.5px] text-slate-900 placeholder:text-slate-400"
             data-teacher-assistant-input
             rows={5}
             maxLength={questionLimit}
@@ -424,7 +567,7 @@ export function TeacherAssistantConversation({
             disabled={busy}
             aria-invalid={invalid || undefined}
             aria-describedby={invalid ? `${questionId}-error` : undefined}
-            placeholder="例如，如何导出成绩台账？"
+            placeholder="输入问题或找页面…（Enter 发送）"
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.shiftKey) {
                 event.preventDefault();
@@ -443,19 +586,24 @@ export function TeacherAssistantConversation({
               setError("");
             }}
           />
-          <div className="mt-2 flex items-center justify-between gap-2">
-            <span className="pl-1 text-xs text-slate-500 tabular-nums">
-              {draft.length} / {questionLimit}
-            </span>
-            <button
-              className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-600 px-4 text-sm font-semibold text-white shadow-xs transition hover:brightness-95 disabled:opacity-60"
-              disabled={busy}
-              type="submit"
-            >
-              <Send className="size-4" aria-hidden="true" />
-              {busy ? "正在查找" : "发送问题"}
-            </button>
-          </div>
+          <button
+            className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition-all duration-200 disabled:opacity-60 ${
+              draft.trim() && !busy
+                ? "ai-send-btn-ready scale-[1.02] text-white hover:brightness-105 active:scale-95"
+                : "bg-slate-200 text-slate-500 hover:bg-slate-300/80"
+            }`}
+            disabled={busy}
+            type="submit"
+          >
+            <Send className="size-3.5" aria-hidden="true" />
+            <span>{busy ? "查找中" : "发送问题"}</span>
+          </button>
+        </div>
+        <div className="mt-1.5 flex items-center justify-between px-1 text-[11px] text-slate-400">
+          <span>Enter 发送 · Shift+Enter 换行 · Alt+A 唤起</span>
+          <span className="tabular-nums">
+            {draft.length} / {questionLimit}
+          </span>
         </div>
       </form>
     </div>

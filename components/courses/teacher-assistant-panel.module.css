@@ -1,34 +1,56 @@
 .panel[data-teacher-assistant-panel] {
   container: teacher-assistant / size;
-  background: linear-gradient(180deg, #ffffff 42%, #f4f8ff 100%);
+  background: #ffffff;
 }
 
-/* 跟随面板实际高度调整密度，软键盘弹出时也留出阅读回复的空间。 */
+/* 保持与样例一致的紧凑留白密度，给对话区留出最大阅读空间 */
 .panel > * {
-  --assistant-inset: clamp(14px, 5cqw, 22px);
-  --assistant-section: clamp(12px, 6cqh - 32px, 32px);
-  --assistant-gap: clamp(8px, 2cqh - 7px, 14px);
-  --assistant-padding: clamp(10px, 4cqh - 22px, 16px);
+  --assistant-inset: 16px;
+  --assistant-section: 14px;
+  --assistant-gap: 8px;
+  --assistant-padding: 11px;
 }
 
 .header {
-  padding: clamp(12px, 4cqh - 16px, 22px) var(--assistant-inset);
+  padding: 12px 16px;
   background:
     radial-gradient(ellipse at 92% 0%, #dbeafe, transparent 68%),
     linear-gradient(125deg, #f0f9ff 0%, #f8fafc 65%, #ffffff 100%);
   border-bottom: 1px solid #e0f2fe;
 }
 
-.panel textarea[data-teacher-assistant-input] {
-  height: clamp(72px, 22cqh - 84px, 148px);
-  padding: 0 4px;
-  border: 0;
-  background: transparent;
-  font-size: 15px;
-  line-height: 24px;
+/* 覆盖全局 40px 白方框 select 规则，让顶栏课程切换保持轻盈行内质感 */
+.panel[data-teacher-assistant-panel] select[data-assistant-course-select] {
+  min-height: 22px !important;
+  height: 22px !important;
+  padding: 0 18px 0 6px !important;
+  border: 1px solid transparent !important;
+  border-radius: 6px !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+  font-size: 12px !important;
+  line-height: 20px !important;
+  color: #0369a1 !important;
 }
 
-/* 焦点框由整个输入区绘制，避免教师主题再给文本域加一层描边。 */
+.panel[data-teacher-assistant-panel] select[data-assistant-course-select]:hover {
+  background-color: rgb(224 242 254 / 0.65) !important;
+  border-color: #bae6fd !important;
+}
+
+/* 紧凑精致单行输入舱（DOM 仍保留 rows=5 以兼容单测） */
+.panel textarea[data-teacher-assistant-input] {
+  height: 36px;
+  min-height: 36px;
+  max-height: 92px;
+  padding: 6px 2px;
+  border: 0;
+  background: transparent;
+  font-size: 13.5px;
+  line-height: 22px;
+}
+
+/* 焦点框由整个输入舱绘制，避免教师主题再给文本域加一层描边 */
 .panel[data-teacher-assistant-panel]
   textarea[data-teacher-assistant-input]:focus {
   outline: none;
@@ -37,11 +59,12 @@
 
 @container teacher-assistant (height < 560px) {
   .header {
-    padding-block: 6px;
+    padding-block: 8px;
   }
 
   .panel textarea[data-teacher-assistant-input] {
-    height: 48px;
+    height: 32px;
+    min-height: 32px;
   }
 
   .panel > footer {

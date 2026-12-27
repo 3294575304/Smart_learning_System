@@ -552,6 +552,37 @@ textarea[data-validation-invalid],
   }
 }
 
+@keyframes aiDrawerPop {
+  from {
+    opacity: 0;
+    transform: translate3d(14px, 22px, 0) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes aiBackdropFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes aiStaggerIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .ai-shimmer-text {
   background: linear-gradient(90deg, #0369a1 0%, #38bdf8 45%, #2563eb 90%);
   background-size: 200% 100%;
@@ -576,9 +607,36 @@ textarea[data-validation-invalid],
   vertical-align: middle;
 }
 
+/* 统一双端 AI 气泡/星芒头像/激活发送按钮的纯正星辉蓝渐变，不受教师端全局扁平主题拍平 */
+.ai-user-bubble {
+  background: linear-gradient(135deg, #0284c7 0%, #2563eb 100%) !important;
+  box-shadow: 0 4px 12px rgb(2 132 199 / 0.22);
+}
+
+.ai-star-avatar {
+  background: linear-gradient(135deg, #0284c7 0%, #2563eb 52%, #4f46e5 100%) !important;
+  box-shadow: 0 2px 8px rgb(37 99 235 / 0.28);
+}
+
+.ai-send-btn-ready {
+  background: linear-gradient(135deg, #0284c7 0%, #2563eb 100%) !important;
+  box-shadow: 0 4px 12px rgb(2 132 199 / 0.28);
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .ai-bubble-pop {
     animation: aiBubblePop 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .ai-drawer-pop {
+    transform-origin: bottom right;
+    animation: aiDrawerPop 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .ai-backdrop-fade {
+    animation: aiBackdropFade 200ms ease-out both;
+  }
+  .ai-stagger-item {
+    animation: aiStaggerIn 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: calc(var(--ai-stagger, 0) * 45ms + 50ms);
   }
   .ai-shimmer-text {
     animation: aiSweepBg 1.8s linear infinite;

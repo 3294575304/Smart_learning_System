@@ -117,20 +117,21 @@ export function TeacherAssistantShortcuts({
           试着问我
         </h3>
         <div className="grid gap-(--assistant-gap)">
-          {assistantStarters.map((starter) => (
+          {assistantStarters.map((starter, idx) => (
             <button
               key={starter.label}
+              style={{ "--ai-stagger": idx + 1 } as React.CSSProperties}
               type="button"
-              className="group flex w-full items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 py-(--assistant-padding) text-left text-sm text-slate-800 transition-colors hover:border-indigo-300 hover:text-indigo-700 disabled:opacity-50"
+              className="ai-stagger-item group flex w-full items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 py-(--assistant-padding) text-left text-sm text-slate-800 transition-all duration-150 hover:translate-x-0.5 hover:border-sky-300 hover:bg-sky-50/50 hover:text-sky-800 disabled:opacity-50"
               disabled={busy}
               onClick={() => onAsk(starter.text)}
             >
-              <span className="w-16 shrink-0 rounded-md bg-indigo-50 py-1 text-center text-xs font-medium text-indigo-700">
+              <span className="w-16 shrink-0 rounded-md bg-sky-50 py-1 text-center text-xs font-semibold text-sky-700">
                 {starter.label}
               </span>
               {starter.text}
               <ChevronRight
-                className="ml-auto size-4 shrink-0 text-slate-400 group-hover:text-indigo-600"
+                className="ml-auto size-4 shrink-0 text-slate-400 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-sky-600"
                 aria-hidden="true"
               />
             </button>
