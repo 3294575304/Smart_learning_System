@@ -723,6 +723,7 @@ model User {
   role                               Role
   status                             UserStatus              @default(ACTIVE)
   schoolId                           String?
+  collegeId                          String?
   mustChangePassword                 Boolean                 @default(false)
   passwordChangedAt                  DateTime?
   lastLoginAt                        DateTime?
@@ -732,6 +733,7 @@ model User {
 
   profile                            UserProfile?
   school                             School?                              @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  college                            AccreditationCollege?                @relation("CollegeTeachers", fields: [collegeId], references: [id], onDelete: SetNull)
   taughtClassrooms                   Classroom[]                          @relation("ClassroomTeacher")
   taughtCourses                      Course[]                             @relation("CourseTeacher")
   classMemberships                   ClassMembership[]                    @relation("ClassMembershipStudent")
@@ -1155,6 +1157,7 @@ model QuestionCourseCategory {
   examPaperDrafts ExamPaperDraft[]
   id              String           @id @default(cuid())
   schoolId        String?
+  collegeId       String?
   name            String           @db.VarChar(100)
   // 同校课程号唯一由迁移中的部分唯一索引保证（排除 schoolId/courseNo 为空的历史行）。
   courseNo        String?          @db.VarChar(50)
@@ -1164,12 +1167,14 @@ model QuestionCourseCategory {
   updatedAt       DateTime         @updatedAt
 
   school         School?                       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  college        AccreditationCollege?         @relation("CollegeQuestionCategories", fields: [collegeId], references: [id], onDelete: SetNull)
   courses        Course[]
   questions      Question[]
   sharedBaseline CourseCategorySharedBaseline?
 
   @@unique([schoolId, normalizedName])
   @@index([schoolId, isActive, name])
+  @@index([schoolId, collegeId, isActive])
 }
 
 model CourseCategorySharedBaseline {
@@ -4364,8 +4369,10 @@ model AccreditationCollege {
   createdById  String
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
-  school       School @relation(fields: [schoolId], references: [id], onDelete: Restrict)
-  workspaces   AccreditationWorkspace[]
+  school             School @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  workspaces         AccreditationWorkspace[]
+  teachers           User[] @relation("CollegeTeachers")
+  questionCategories QuestionCourseCategory[] @relation("CollegeQuestionCategories")
   @@unique([schoolId, name])
 }
 

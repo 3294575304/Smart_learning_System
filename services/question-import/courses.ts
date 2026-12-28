@@ -72,8 +72,24 @@ export async function listQuestionImportCourses(
   actorId: string,
 ): Promise<QuestionImportCourseOption[]> {
   const schoolId = await requireUserSchoolId(actorId);
+  const actor = await prisma.user.findUnique({
+    where: { id: actorId },
+    select: { role: true, collegeId: true },
+  });
   return prisma.questionCourseCategory.findMany({
-    where: { schoolId, isActive: true },
+    where: {
+      schoolId,
+      isActive: true,
+      ...(actor?.role === "TEACHER"
+        ? {
+            OR: [
+              { collegeId: null },
+              ...(actor.collegeId ? [{ collegeId: actor.collegeId }] : []),
+              { courses: { some: { teacherId: actorId } } },
+            ],
+          }
+        : {}),
+    },
     orderBy: [{ name: "asc" }, { id: "asc" }],
     select: { id: true, name: true },
   });

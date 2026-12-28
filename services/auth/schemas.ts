@@ -51,7 +51,7 @@ export const loginSchema = z.object({
 
 export const adminLoginSchema = z.object({
   ...loginCaptchaFields,
-  email: normalizedEmailSchema,
+  email: loginIdentifierSchema,
   password: z
     .string()
     .min(1, "请输入密码")
@@ -86,6 +86,7 @@ export const registerSchema = z
 export const teacherRegisterSchema = z
   .object({
     schoolId: z.string().trim().min(1, "请选择已有学校"),
+    collegeId: z.string().trim().max(100).optional().default(""),
     username: z
       .string()
       .transform(normalizeStudentNo)

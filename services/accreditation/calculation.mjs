@@ -178,16 +178,8 @@ export function validatePlan(p) {
       p.points.some((pt) => Number(pt.id.split("-")[0]) === i + 1),
     ) ||
       p.points.some(
-        (pt) =>
-          Math.abs(pt.supports.reduce((a, s) => a + s.weight, 0) - 1) > 1e-6 ||
-          pt.supports.some(
-            (s) =>
-              !s.goals.length ||
-              Math.abs(s.goals.reduce((a, g) => a + g.weight, 0) - 1) > 1e-6,
-          ),
+        (pt) => Math.abs(pt.supports.reduce((a, s) => a + s.weight, 0) - 1) > 1e-6,
       ))
   )
-    throw Error(
-      "确认方案前，请核对每项毕业要求的观测点、权重合计及全部课程目标映射",
-    );
+    throw Error("定版前请确保每项毕业要求均有观测点且各观测点课程权重合计为 1.00");
 }

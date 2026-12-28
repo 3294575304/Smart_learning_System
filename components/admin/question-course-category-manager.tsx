@@ -10,12 +10,15 @@ export interface AdminCourseCategory {
   id: string;
   name: string;
   courseNo: string | null;
+  collegeId?: string | null;
+  college?: { id: string; name: string } | null;
   isActive: boolean;
   _count: { courses: number; questions: number };
 }
 
 interface Props {
   categories: AdminCourseCategory[];
+  colleges?: Array<{ id: string; name: string }>;
   onChange: (next: AdminCourseCategory[]) => void;
 }
 
@@ -38,9 +41,14 @@ function matchesQuery(category: AdminCourseCategory, query: string) {
   );
 }
 
-export function QuestionCourseCategoryManager({ categories, onChange }: Props) {
+export function QuestionCourseCategoryManager({
+  categories,
+  colleges = [],
+  onChange,
+}: Props) {
   const [name, setName] = useState("");
   const [courseNo, setCourseNo] = useState("");
+  const [collegeId, setCollegeId] = useState<string>("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -55,11 +63,16 @@ export function QuestionCourseCategoryManager({ categories, onChange }: Props) {
   function resetForm() {
     setName("");
     setCourseNo("");
+    setCollegeId("");
     setEditingId(null);
     setConfirm(null);
   }
 
-  async function submitSave(payload: { name: string; courseNo: string }) {
+  async function submitSave(payload: {
+    name: string;
+    courseNo: string;
+    collegeId?: string | null;
+  }) {
     setPending(true);
     setError(null);
     setNotice(null);
@@ -120,7 +133,11 @@ export function QuestionCourseCategoryManager({ categories, onChange }: Props) {
         return;
       }
     }
-    await submitSave({ name: trimmedName, courseNo: trimmedCourseNo });
+    await submitSave({
+      name: trimmedName,
+      courseNo: trimmedCourseNo,
+      collegeId: collegeId || null,
+    });
   }
 
   async function toggle(category: AdminCourseCategory) {
@@ -190,6 +207,23 @@ export function QuestionCourseCategoryManager({ categories, onChange }: Props) {
             value={courseNo}
           />
         </label>
+        {colleges.length > 0 && (
+          <label className="min-w-44 space-y-1">
+            <span className="text-sm font-medium">归属学院（边界控制）</span>
+            <select
+              className="w-full rounded-md border bg-white px-3 py-2 text-sm"
+              value={collegeId}
+              onChange={(event) => setCollegeId(event.target.value)}
+            >
+              <option value="">全校公共课</option>
+              {colleges.map((col) => (
+                <option key={col.id} value={col.id}>
+                  {col.name}专属
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <button
           className="mt-6 rounded-md bg-sky-700 px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
           disabled={pending}
@@ -230,6 +264,7 @@ export function QuestionCourseCategoryManager({ categories, onChange }: Props) {
                 void submitSave({
                   name: confirm.name,
                   courseNo: confirm.courseNo,
+                  collegeId: collegeId || null,
                 })
               }
               type="button"
@@ -308,6 +343,16 @@ export function QuestionCourseCategoryManager({ categories, onChange }: Props) {
                           待补课程号
                         </span>
                       )}
+                      <span
+                        className={
+                          "rounded px-2 py-0.5 text-xs font-medium " +
+                          (category.college
+                            ? "bg-indigo-50 text-indigo-700"
+                            : "bg-emerald-50 text-emerald-700")
+                        }
+                      >
+                        {category.college ? `${category.college.name}专属` : "全校公共课"}
+                      </span>
                     </p>
                     <p className="text-xs text-slate-500">
                       {category._count.courses} 条开课 ·{" "}
@@ -322,6 +367,7 @@ export function QuestionCourseCategoryManager({ categories, onChange }: Props) {
                         setEditingId(category.id);
                         setName(category.name);
                         setCourseNo(category.courseNo ?? "");
+                        setCollegeId(category.collegeId ?? "");
                         setConfirm(null);
                         setError(null);
                       }}

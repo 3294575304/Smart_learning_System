@@ -47,21 +47,51 @@ export function buildBreadcrumbs(
     studentScope?: { courseId?: string | null; classroomId?: string | null };
     /** 从考试报告进入完整答卷时，把报告补成真实父级。 */
     reportCrumb?: { href: string; label: string } | null;
+    /** 院级或专业级认证管理员视角，用于统一面包屑与侧栏文案。 */
+    accreditationScope?: "college" | "major" | null;
   },
 ): BreadcrumbItem[] {
   const segments = pathname.split("/").filter(Boolean);
   const labels = getSegmentLabels(pathname, segmentLabels);
 
-  if (
-    ["teacher", "admin"].includes(segments[0]) &&
-    segments[1] === "accreditation"
-  ) {
-    const root: [string, string] = [
-      "/" + segments[0] + "/accreditation",
-      "工程教育认证",
+  if (segments[0] === "admin" && segments[1] === "governance") {
+    const root: [string, string] = ["/admin", labels.admin ?? "校级驾驶舱"];
+    const leaf = segments[2];
+    return leaf
+      ? trail(root, [pathname, labels[leaf] ?? leaf])
+      : trail(root);
+  }
+
+  if (segments[0] === "admin" && segments[1] === "accreditation") {
+    const schoolRoot: [string, string] = [
+      "/admin",
+      labels.admin ?? "校级驾驶舱",
     ];
-    return segments[2]
-      ? trail(root, [pathname, getDashboardPageTitle(pathname, [])])
+    const workRoot: [string, string] = [
+      "/admin/accreditation/home",
+      "单专业穿透工作区",
+    ];
+    return segments[2] && segments[2] !== "home"
+      ? trail(schoolRoot, workRoot, [
+          pathname,
+          getDashboardPageTitle(pathname, []),
+        ])
+      : trail(schoolRoot, workRoot);
+  }
+
+  if (segments[0] === "teacher" && segments[1] === "accreditation") {
+    const isCollege = context?.accreditationScope === "college";
+    const root: [string, string] = [
+      "/teacher/accreditation/home",
+      isCollege ? "院级评价管理" : "专业评价管理",
+    ];
+    return segments[2] && segments[2] !== "home"
+      ? trail(root, [
+          pathname,
+          getDashboardPageTitle(pathname, [], {
+            accreditationScope: context?.accreditationScope,
+          }),
+        ])
       : trail(root);
   }
 

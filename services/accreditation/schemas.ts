@@ -43,6 +43,7 @@ export const planSchema = z.object({
               course: courseName,
               weight,
               originalWeight: weight.optional(),
+              level: z.enum(["H", "M", "L", "待核对"]).optional(),
               page: z.number().int().optional(),
               goals: z.array(z.object({ id, weight })).max(30),
             }),
@@ -60,6 +61,10 @@ export const planSchema = z.object({
         teacherId: z.string().max(100).default(""),
         sourceCourseId: z.string().max(100).optional(),
         teacher: z.string().max(100).default(""),
+        category: z.enum(["CORE", "PRACTICE", "PUBLIC"]).optional(),
+        syllabusName: z.string().max(255).optional(),
+        syllabusUploadedAt: z.string().max(64).optional(),
+        syllabusSummary: z.string().max(1000).optional(),
         goals: z.array(goal).max(30),
       }),
     )
@@ -78,14 +83,112 @@ export interface Cycle {
   scores: Record<string, Record<string, number | null>>;
   submitted: Record<string, string | null>;
   bindings: Record<string, Binding>;
+  cohort?: {
+    course: string;
+    className: string;
+    term: string;
+    count: number;
+    goals: { code: string; participants: number; value: string | null }[];
+  }[];
+  reviews?: Record<
+    string,
+    { status: "通过" | "退回"; by: string; reason: string; stamp: string }
+  >;
+  authors?: Record<string, string>;
+  phase?: "院级审核" | "已退回" | "已发布";
+  submittedBy?: string;
+  tasks?: {
+    id: string;
+    course: string;
+    description: string;
+    due: string;
+    feedback?: string;
+    done?: boolean;
+  }[];
   archivedReport?: Report;
   archivedAt?: string;
   sourceVersions?: unknown;
 }
-export type State = Plan & { cycles: Cycle[]; audit: unknown[] };
+export type State = Plan & {
+  approval?: {
+    by: string;
+    status: "待审核" | "已通过" | "已退回";
+    reason: string;
+  };
+  cycles: Cycle[];
+  audit: unknown[];
+};
 const base = { workspaceId: id, revision: z.number().int().nonnegative() };
 const reason = z.string().trim().min(1).max(2000);
 export const actionSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("roster"),
+    collegeId: id,
+    userIds: z.array(id).max(3000),
+    reason,
+  }),
+  z.object({
+    action: z.literal("decision"),
+    ...base,
+    approve: z.boolean(),
+    reason,
+  }),
+  z.object({
+    action: z.literal("remind"),
+    ...base,
+    cycleId: id,
+    targetCourse: courseName,
+    reason,
+  }),
+  z.object({
+    action: z.literal("review"),
+    ...base,
+    cycleId: id,
+    courses: z.array(courseName).min(1).max(500),
+    approve: z.boolean(),
+    reason,
+  }),
+  z.object({
+    action: z.literal("workflow"),
+    ...base,
+    cycleId: id,
+    step: z.enum(["submit", "publish", "return"]),
+    reason,
+  }),
+  z.object({
+    action: z.literal("importScores"),
+    ...base,
+    cycleId: id,
+    rows: z
+      .array(z.object({ course: courseName, scores: z.record(weight) }))
+      .min(1)
+      .max(500),
+    reason,
+  }),
+  z.object({
+    action: z.literal("task"),
+    ...base,
+    cycleId: id,
+    targetCourse: courseName,
+    due: z.string().date(),
+    reason,
+  }),
+  z.object({
+    action: z.literal("feedback"),
+    ...base,
+    cycleId: id,
+    targetCourse: courseName,
+    taskId: id,
+    reason,
+  }),
+  z.object({
+    action: z.literal("accept"),
+    ...base,
+    cycleId: id,
+    targetCourse: courseName,
+    taskId: id,
+    reason,
+  }),
   z.object({
     action: z.literal("college"),
     name: z.string().trim().min(1).max(100),
@@ -93,22 +196,96 @@ export const actionSchema = z.discriminatedUnion("action", [
   }),
   z.object({
     action: z.literal("collegeManagers"),
+    expires: z.string().date().optional(),
     collegeId: id,
     managerIds: z.array(id).max(100),
     reason,
   }),
   z.object({
     action: z.literal("workspace"),
+    template: z.enum(["computer", "security"]).optional(),
     collegeId: id,
     name: z.string().trim().min(1).max(100),
   }),
   z.object({
     action: z.literal("managers"),
+    expires: z.string().date().optional(),
     ...base,
     userIds: z.array(id).max(100),
     reason,
   }),
   z.object({ action: z.literal("plan"), ...base, plan: planSchema, reason }),
+  z.object({
+    action: z.literal("finalizePlan"),
+    ...base,
+    mode: z.enum(["lock", "unlock"]),
+    reason,
+  }),
+  z.object({
+    action: z.literal("syncCourseSyllabus"),
+    ...base,
+    targetCourse: courseName,
+    category: z.enum(["CORE", "PRACTICE", "PUBLIC"]).optional(),
+    teacherId: z.string().max(100).optional(),
+    syllabusName: z.string().max(255).optional(),
+    syllabusSummary: z.string().max(1000).optional(),
+    goals: z.array(goal).max(30).optional(),
+    syncToTeacherCourse: z.boolean().optional(),
+    reason,
+  }),
+  z.object({
+    action: z.literal("patchPoint"),
+    ...base,
+    pointId: z.string().regex(/^\d+-\d+$/),
+    supports: z
+      .array(z.object({ course: courseName, weight }))
+      .min(1)
+      .max(100),
+    reason,
+  }),
+  z.object({
+    action: z.literal("patchCourseObj"),
+    ...base,
+    cycleId: id,
+    targetCourse: courseName,
+    objectives: z
+      .array(
+        z.object({
+          id: goal.shape.id,
+          name: z.string().trim().min(1).max(300),
+          alpha: weight,
+          score: weight,
+        }),
+      )
+      .min(1)
+      .max(30),
+    reason,
+  }),
+  z.object({
+    action: z.literal("patchCourseObjBatch"),
+    ...base,
+    cycleId: id,
+    items: z
+      .array(
+        z.object({
+          targetCourse: courseName,
+          objectives: z
+            .array(
+              z.object({
+                id: goal.shape.id,
+                name: z.string().trim().min(1).max(300),
+                alpha: weight,
+                score: weight,
+              }),
+            )
+            .min(1)
+            .max(30),
+        }),
+      )
+      .min(1)
+      .max(200),
+    reason,
+  }),
   z.object({
     action: z.literal("cycle"),
     ...base,

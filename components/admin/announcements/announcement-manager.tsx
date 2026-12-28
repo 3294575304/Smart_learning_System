@@ -1,6 +1,7 @@
 "use client";
 
 import { FieldRequirement } from "@/components/ui/field-requirement";
+import { adminConfirm } from "@/components/ui/admin-dialog";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { AnnouncementStatus, AnnouncementTargetType } from "@prisma/client";
 import { Megaphone, Pencil, Send } from "lucide-react";
@@ -138,7 +139,13 @@ export function AnnouncementManager({
   });
 
   async function publish(announcement: AnnouncementView) {
-    if (!window.confirm(`确认发布公告“${announcement.title}”吗？`)) return;
+    const confirmed = await adminConfirm({
+      title: "发布系统公告",
+      message: `确认发布公告「${announcement.title}」吗？发布后目标受众将收到系统通知。`,
+      confirmLabel: "确认发布",
+      tone: "primary",
+    });
+    if (!confirmed) return;
     setPendingId(announcement.id);
     setRequestError(null);
     setMessage(null);

@@ -5,5 +5,5 @@ import { canManageAccreditation } from "@/services/accreditation/access";
 export default async function Page() {
   const user = await requirePageRole(Role.TEACHER);
   if (!(await canManageAccreditation(user))) redirect("/teacher/courses");
-  redirect("/teacher/accreditation/instances");
+  redirect("/teacher/accreditation/home");
 }

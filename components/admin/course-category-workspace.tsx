@@ -12,6 +12,7 @@ import { PageHeader } from "@/components/dashboard/page-header";
 
 interface Props {
   initialCategories: AdminCourseCategory[];
+  colleges?: Array<{ id: string; name: string }>;
 }
 
 function sortCategories(items: AdminCourseCategory[]) {
@@ -29,7 +30,10 @@ function mergeCategories(
   ]);
 }
 
-export function CourseCategoryWorkspace({ initialCategories }: Props) {
+export function CourseCategoryWorkspace({
+  initialCategories,
+  colleges = [],
+}: Props) {
   const [categories, setCategories] = useState(initialCategories);
   const [importOpen, setImportOpen] = useState(false);
 
@@ -58,6 +62,7 @@ export function CourseCategoryWorkspace({ initialCategories }: Props) {
       />
       <QuestionCourseCategoryManager
         categories={categories}
+        colleges={colleges}
         onChange={setCategories}
       />
       <CourseCategoryImportDialog

@@ -8,6 +8,7 @@ export interface AuthenticatedUser {
   mustChangePassword: boolean;
   accreditationManager?: boolean;
   accreditationManagementOnly?: boolean;
+  accreditationScope?: "college" | "major" | null;
   schoolName?: string | null;
   schoolLogoUrl?: string | null;
   schoolNameImageUrl?: string | null;

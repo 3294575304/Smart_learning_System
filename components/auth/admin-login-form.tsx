@@ -93,9 +93,9 @@ export function AdminLoginForm() {
         icon={IdCard}
         id="email"
         label="管理员账号"
-        placeholder="请输入管理员邮箱"
+        placeholder="请输入管理员邮箱 / 账号 / 工号"
         registration={register("email")}
-        type="email"
+        type="text"
       />
       <AuthField
         className={styles.field}

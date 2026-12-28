@@ -49,6 +49,20 @@ export async function getAvailableSchools(): Promise<SchoolOption[]> {
   });
 }
 
+export async function getAvailableCollegesBySchool(): Promise<
+  Record<string, Array<{ id: string; name: string }>>
+> {
+  const colleges = await prisma.accreditationCollege.findMany({
+    orderBy: [{ name: "asc" }, { createdAt: "asc" }],
+    select: { id: true, name: true, schoolId: true },
+  });
+  const map: Record<string, Array<{ id: string; name: string }>> = {};
+  for (const col of colleges) {
+    (map[col.schoolId] ??= []).push({ id: col.id, name: col.name });
+  }
+  return map;
+}
+
 function schoolImageExtension(
   data: Buffer,
   declaredType: string,

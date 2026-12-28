@@ -214,6 +214,11 @@ function ArchivedCourseCard({
               />
               <h3 className="text-[17px] font-bold tracking-tight break-words">
                 {course.name}
+                {course.description?.startsWith("[专业下发]") && (
+                  <span className="ml-2 inline-flex align-middle items-center rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700 ring-1 ring-indigo-200">
+                    专业下发
+                  </span>
+                )}
               </h3>
             </div>
             <p className="text-xs text-slate-500">
@@ -270,6 +275,11 @@ function ArchivedCourseCard({
         />
         <h3 className="text-[15px] font-bold tracking-tight break-words">
           {course.name}
+          {course.description?.startsWith("[专业下发]") && (
+            <span className="ml-2 inline-flex align-middle items-center rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700 ring-1 ring-indigo-200">
+              专业下发
+            </span>
+          )}
         </h3>
       </div>
       <p className="mt-1 text-xs text-slate-500">
@@ -954,6 +964,11 @@ export function TeacherCourseList({
                                   />
                                   <h3 className="text-[15px] font-bold tracking-tight break-words">
                                     {course.name}
+                                    {course.description?.startsWith("[专业下发]") && (
+                                      <span className="ml-2 inline-flex align-middle items-center rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700 ring-1 ring-indigo-200">
+                                        专业下发
+                                      </span>
+                                    )}
                                   </h3>
                                 </Link>
                               </div>

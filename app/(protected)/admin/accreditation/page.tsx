@@ -4,6 +4,6 @@ import { requirePageRole } from "@/services/auth/page-authorization";
 import { canManageAccreditation } from "@/services/accreditation/access";
 export default async function Page() {
   const user = await requirePageRole(Role.ADMIN);
-  if (!(await canManageAccreditation(user))) redirect("/admin/courses");
-  redirect("/admin/accreditation/instances");
+  if (!(await canManageAccreditation(user))) redirect("/admin");
+  redirect("/admin/accreditation/home");
 }

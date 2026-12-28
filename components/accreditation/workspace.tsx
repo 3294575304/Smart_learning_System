@@ -1,26 +1,34 @@
 "use client";
 
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type ChangeEvent,
-} from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { AiEvaluationWizard } from "./ai-evaluation-wizard";
+import { AttainmentVisualizations } from "./attainment-visualizations";
+import { CourseObjectivesTable } from "./course-objectives-table";
+import { EvaluationReportBoard } from "./evaluation-report-board";
+import { InstancesBoard } from "./instances-board";
+import { PlanVersionHub } from "./plan-version-hub";
+import { PointsGroupedView } from "./points-grouped-view";
+import { TieredAccountProvisioning } from "./tiered-account-provisioning";
+import { Workflow } from "./workflow";
 import type { Report } from "@/services/accreditation/calculation.mjs";
 import {
+  ArrowLeft,
+  ArrowUpRight,
   BookOpenCheck,
+  Building2,
   GraduationCap,
   Network,
   ShieldCheck,
   Download,
-  Upload,
   Plus,
   X,
   RefreshCw,
 } from "lucide-react";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { StatCard } from "@/components/dashboard/stat-card";
+import { adminConfirm, adminPrompt } from "@/components/ui/admin-dialog";
 import type { readAccreditation } from "@/services/accreditation/service";
 import {
   courseSourceChanged,
@@ -30,18 +38,31 @@ import {
 
 type Payload = Awaited<ReturnType<typeof readAccreditation>>;
 const actionLabels: Record<string, string> = {
+  remind: "教师催报",
+  review: "课程复核",
+  decision: "方案审批",
+  workflow: "报告流转",
+  importScores: "批量导入",
+  task: "改进分派",
+  feedback: "改进反馈",
+  accept: "验收",
   manual: "手工报送",
   managers: "专业授权",
   archive: "归档",
   export: "导出",
   plan: "培养方案修订",
+  finalizePlan: "培养方案定版",
+  syncCourseSyllabus: "教学大纲关联与教师端同步",
+  patchPoint: "观测点权重局部修订",
+  patchCourseObj: "单课 OBJ 增量保存",
+  patchCourseObjBatch: "批量合并保存课程 OBJ",
   binding: "正式结果绑定",
   cycle: "新建批次",
 };
 const button =
   "inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:border-sky-300 hover:bg-sky-50 disabled:cursor-not-allowed disabled:opacity-40";
 const primary =
-  button + " !border-slate-900 !bg-slate-900 !text-white hover:!bg-slate-800";
+  button + " !border-sky-700 !bg-sky-700 !text-white hover:!bg-sky-800";
 const field =
   "min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100";
 const card = "rounded-xl border border-slate-200 bg-white p-5 shadow-sm";
@@ -71,32 +92,64 @@ export function AccreditationWorkspace({
   const [selected, setSelected] = useState("");
   const [cycleId, setCycleId] = useState("");
   const [tab, setTab] = useState(initialTab);
-  function navigateTab(section: string) {
-    setTab(section);
-    if (!preview) {
-      const prefix = window.location.pathname.startsWith("/admin/")
-        ? "/admin"
-        : "/teacher";
-      window.history.replaceState(
-        null,
-        "",
-        prefix + "/accreditation/" + section + window.location.search,
-      );
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const rawStepParam = Number(searchParams.get("step"));
+  const wizardStepFromUrl: 1 | 2 | 3 | 4 =
+    rawStepParam === 2 || rawStepParam === 3 || rawStepParam === 4
+      ? rawStepParam
+      : 1;
+  const fromWizardStep: 1 | 2 | 3 | 4 | null =
+    searchParams.get("from") === "wizard" ? wizardStepFromUrl : null;
+  const planSubTabFromUrl: "versions" | "syllabus" =
+    searchParams.get("subTab") === "syllabus" ? "syllabus" : "versions";
+  const WIZARD_STEP_TITLES: Record<1 | 2 | 3 | 4, string> = {
+    1: "上传培养方案",
+    2: "核对权重并定版",
+    3: "导入课程 OBJ",
+    4: "达成预览与报告",
+  };
+  function navigateTab(
+    section: string,
+    id = selected,
+    batch = cycleId,
+    extraParams?: Record<string, string | undefined>,
+  ) {
+    if (preview) {
+      setTab(section);
+      if (batch !== cycleId) void load(id, batch);
+      return;
     }
+    const url = new URL(window.location.href);
+    url.pathname = url.pathname.replace(
+      /\/accreditation(?:\/[^/]*)?$/,
+      "/accreditation/" + section,
+    );
+    if (id) url.searchParams.set("workspaceId", id);
+    if (batch) url.searchParams.set("cycleId", batch);
+    else url.searchParams.delete("cycleId");
+    url.searchParams.delete("from");
+    url.searchParams.delete("step");
+    url.searchParams.delete("subTab");
+    if (extraParams) {
+      for (const [k, v] of Object.entries(extraParams)) {
+        if (v) url.searchParams.set(k, v);
+      }
+    }
+    router.push(url.pathname + url.search);
   }
   const [resultCourse, setResultCourse] = useState("");
-  const [pointSearch, setPointSearch] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<Plan | null>(null);
   const [courseEdit, setCourseEdit] = useState("");
   const [reason, setReason] = useState("");
-  const [collegeName, setCollegeName] = useState("");
+  const [template, setTemplate] = useState("");
   const [majorName, setMajorName] = useState("");
   const [collegeId, setCollegeId] = useState("");
+  const [until, setUntil] = useState("");
   const [grantIds, setGrantIds] = useState<string[]>([]);
-  const [collegeGrantIds, setCollegeGrantIds] = useState<string[]>([]);
   const latest = useRef(0);
   const [loading, setLoading] = useState(false);
   const load = useCallback(
@@ -129,6 +182,7 @@ export function AccreditationWorkspace({
           }
           setCycleId(next.workspace.cycleId);
           setGrantIds(next.workspace.managerIds);
+          setUntil(next.workspace.expires ?? "");
         }
         setCollegeId((prev) => prev || next.colleges[0]?.id || "");
       } catch (e) {
@@ -144,10 +198,6 @@ export function AccreditationWorkspace({
     const query = new URLSearchParams(window.location.search);
     void load(query.get("workspaceId") ?? "", query.get("cycleId") ?? "");
   }, [load]);
-  useEffect(() => {
-    const college = data?.colleges.find((c) => c.id === collegeId);
-    setCollegeGrantIds(college?.managerIds ?? []);
-  }, [data?.colleges, collegeId]);
   const workspace = data?.workspace,
     state = workspace?.state;
   const cycle = state?.cycles.find((c) => c.id === workspace?.cycleId),
@@ -155,14 +205,22 @@ export function AccreditationWorkspace({
   const manager = workspace?.manager ?? false;
   async function mutate(
     input: Record<string, unknown>,
-    onExport?: (report: Report) => void,
+    onExport?: (
+      report: Report & {
+        scores?: Record<string, Record<string, number | null>>;
+        statuses?: Record<string, string>;
+      },
+    ) => void,
   ) {
     if (busy || loading) return false;
     if (
       (input.action === "collegeManagers" || input.action === "managers") &&
-      !window.confirm(
-        "确认替换当前管理员授权名单？移除的账号将失去对应管理权限。",
-      )
+      !(await adminConfirm({
+        title: "替换管理员授权名单",
+        message: "确认替换当前管理员授权名单？移除的账号将失去对应管理权限。",
+        confirmLabel: "确认替换",
+        tone: "warning",
+      }))
     )
       return false;
     if (
@@ -176,9 +234,13 @@ export function AccreditationWorkspace({
           return courseSourceChanged(old, next);
         }),
       ) &&
-      !window.confirm(
-        "变更任课教师、关联课程或课程目标会清除受影响课程在所有未归档批次中的报送和绑定，确认保存？",
-      )
+      !(await adminConfirm({
+        title: "变更方案源课程提示",
+        message:
+          "变更任课教师、关联课程或课程目标会清除受影响课程在所有未归档批次中的报送和绑定，确认保存？",
+        confirmLabel: "确认保存",
+        tone: "warning",
+      }))
     )
       return false;
     setBusy(true);
@@ -201,10 +263,16 @@ export function AccreditationWorkspace({
         throw Error(result.error || "保存失败");
       if (input.action === "export" && onExport) onExport(result.data.report);
       if (input.action === "college") {
-        setCollegeName("");
         setCollegeId(result.data.id);
       }
-      if (input.action === "workspace") setMajorName("");
+      if (input.action === "workspace") {
+        setMajorName("");
+        setTemplate("");
+      }
+      if (!preview && input.action === "workspace" && tab !== "permissions") {
+        navigateTab("permissions", result.data.id, "");
+        return true;
+      }
       const id = input.action === "workspace" ? result.data.id : selected;
       await load(id, input.action === "workspace" ? "" : cycleId);
       setDraft(null);
@@ -217,58 +285,6 @@ export function AccreditationWorkspace({
       return false;
     } finally {
       setBusy(false);
-    }
-  }
-  async function importPlan(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    if (!file || !state) return;
-    setBusy(true);
-    try {
-      if (!file.size || file.size > 20 * 1024 * 1024)
-        throw Error("请选择 20 MB 以内的非空文件");
-      const isPdf = /\.pdf$/i.test(file.name);
-      if (
-        (!isPdf && !/\.json$/i.test(file.name)) ||
-        (file.type &&
-          !(
-            isPdf
-              ? ["application/pdf"]
-              : ["application/json", "text/json", "text/plain"]
-          ).includes(file.type))
-      )
-        throw Error("请选择 PDF 或 JSON 培养方案");
-      if (isPdf && (await file.slice(0, 5).text()) !== "%PDF-")
-        throw Error("PDF 文件内容无效");
-      let incoming: unknown;
-      if (isPdf) {
-        const { extractPDF } =
-          await import("@/services/accreditation/pdf-import.mjs");
-        incoming = await extractPDF(
-          await file.arrayBuffer(),
-          file.name,
-          (n, all) => setNotice(`正在提取培养方案 ${n}/${all} 页`),
-        );
-      } else incoming = JSON.parse((await file.text()).replace(/^\uFEFF/, ""));
-      setDraft(
-        planSchema.parse({
-          threshold: state.threshold,
-          source: file.name,
-          ...(incoming as object),
-          name: state.name,
-          version: state.version,
-          confirmed: false,
-        }),
-      );
-      setCourseEdit("");
-      setReason("导入培养方案：" + file.name);
-      setNotice("已进入核对区，尚未写入。请确认权重、教师分配与课程目标映射。");
-    } catch (e) {
-      setNotice(
-        "导入失败：" + (e instanceof Error ? e.message : "请核对文件格式"),
-      );
-    } finally {
-      setBusy(false);
-      event.target.value = "";
     }
   }
   function edit(course = "") {
@@ -298,7 +314,17 @@ export function AccreditationWorkspace({
       (report) => {
         const rows: (string | number | null)[][] = [
           ["专业", state.name, "批次", cycle.name],
-          ["状态", report.ready ? "完整评价" : "未完成，不可作为正式结果"],
+          [
+            "状态",
+            cycle.locked
+              ? "已归档"
+              : cycle.phase === "已发布"
+                ? "已发布"
+                : report.ready
+                  ? "试算，未经发布"
+                  : "未完成，不可作为正式结果",
+          ],
+          ["版本", state.version, "阈值", state.threshold],
           ["毕业要求", "名称", "达成度", "最低观测点"],
         ];
         report.requirements.forEach((r) =>
@@ -308,6 +334,38 @@ export function AccreditationWorkspace({
         report.points.forEach((p) =>
           rows.push([p.id, p.value, p.issues.join("；")]),
         );
+        rows.push(
+          [],
+          [
+            "指标点",
+            "课程",
+            "强度",
+            "课程权重",
+            "目标",
+            "目标分配",
+            "占指标比重",
+            "目标达成度",
+            "贡献值",
+            "复核状态",
+          ],
+        );
+        for (const p of state.points)
+          for (const t of p.supports)
+            for (const g of t.goals) {
+              const a = (report.scores ?? cycle.scores)[t.course]?.[g.id];
+              rows.push([
+                p.id,
+                t.course,
+                t.level ?? "",
+                t.weight,
+                g.id,
+                g.weight,
+                t.weight * g.weight,
+                a ?? null,
+                a == null ? null : a * t.weight * g.weight,
+                (report.statuses ?? workspace?.statuses)?.[t.course] ?? "",
+              ]);
+            }
         saveFile(
           state.name + "-" + cycle.name + ".csv",
           rows
@@ -339,48 +397,102 @@ export function AccreditationWorkspace({
         )}
       </div>
     );
-  const college = data.colleges.find((c) => c.id === collegeId);
+  const isSchoolAdmin = data.user.role === "ADMIN";
+  const isCollegeAdmin =
+    !isSchoolAdmin &&
+    Boolean(
+      workspace?.collegeManager || (!workspace && data.colleges.length > 0),
+    );
+  const isMajorAdmin = !isSchoolAdmin && !isCollegeAdmin && manager;
 
-  const tabs = manager
-    ? [
-        ["instances", "专业实例"],
-        ["overview", "毕业要求达成度"],
-        ["points", "指标点管理"],
-        ["plan", "培养方案"],
-        ["courses", "课程结果汇总"],
-        ["permissions", "专业与权限"],
-        ["audit", "操作记录"],
-      ]
+  const tabs: [string, string][] = manager
+    ? isCollegeAdmin
+      ? [
+          ...(preview ? [] : ([["home", "院级评价驾驶舱"]] as [string, string][])),
+          ["permissions", "本院专业与授权"],
+          ["plan", "培养方案审核"],
+          ["overview", "达成度审核发布"],
+          ["improvement", "本院持续改进督办"],
+          ["audit", "本院审计与追溯"],
+        ]
+      : [
+          ...(preview
+            ? []
+            : [
+                [
+                  "home",
+                  isSchoolAdmin ? "单专业概览" : "专业总览",
+                ] as [string, string],
+              ]),
+          ...(isSchoolAdmin
+            ? ([
+                ["plan", "培养方案与大纲"],
+                ["points", "指标点管理"],
+                ["instances", "专业实例"],
+                ["courses", "课程目标达成数据"],
+                ["overview", "毕业要求达成度"],
+                ["improvement", "毕业要求评价报告"],
+                ["audit", "评价记录与追溯"],
+              ] as [string, string][])
+            : ([
+                ["wizard", "AI 评价向导"],
+                ["plan", "培养方案与大纲"],
+                ["points", "指标点管理"],
+                ["instances", "专业实例"],
+                ["courses", "课程目标达成数据"],
+                ["overview", "毕业要求达成度"],
+                ["improvement", "毕业要求评价报告"],
+                ["audit", "评价记录与追溯"],
+              ] as [string, string][])),
+        ]
     : [
-        ["courses", "课程结果汇总"],
-        ...(data.user.role === "ADMIN" || data.colleges.length
-          ? [["permissions", "学院与专业"]]
+        ["courses", "课程目标达成数据"],
+        ...(isCollegeAdmin
+          ? ([["permissions", "本院专业与授权"]] as [string, string][])
           : []),
       ];
   const currentTab =
-    !workspace && (data.user.role === "ADMIN" || data.colleges.length > 0)
+    !workspace && isCollegeAdmin
       ? "permissions"
-      : tabs.some((t) => t[0] === tab)
-        ? tab
-        : tabs[0][0];
+      : !workspace && isSchoolAdmin
+        ? "permissions"
+        : tabs.some((t) => t[0] === tab)
+          ? tab
+          : isSchoolAdmin && tab === "permissions"
+            ? "permissions"
+            : tabs[0][0];
+  const currentTabTitle =
+    tabs.find((t) => t[0] === currentTab)?.[1] ??
+    (currentTab === "permissions" ? "组织与授权引导" : "工程教育认证");
+  // 院级/专业管理员左侧边栏已展示完整功能菜单，正文不再重复堆叠第二排横向 Tab。
+  const showInlineTabs = preview || isSchoolAdmin;
+  const roleBadgeText = isSchoolAdmin
+    ? "校级监管穿透"
+    : isCollegeAdmin
+      ? "院级管理员"
+      : isMajorAdmin
+        ? "专业管理员"
+        : "任课教师";
   return (
     <div className="accreditation-workspace w-full min-w-0 space-y-5">
       <PageHeader
-        eyebrow="教学质量 / 专业评价"
-        title={
-          currentTab === "instances"
-            ? "专业实例"
-            : currentTab === "points"
-              ? "指标点管理"
-              : currentTab === "courses"
-                ? "课程结果汇总"
-                : currentTab === "overview"
-                  ? "专业达成度"
-                  : "工程教育认证"
+        eyebrow={
+          isSchoolAdmin
+            ? "校级监管 · 单专业穿透工作区"
+            : isCollegeAdmin
+              ? "院级评价管理端"
+              : "专业评价管理端"
         }
-        description="按专业和年级组织评价，汇总课程目标结果，追溯毕业要求达成情况。"
+        title={currentTabTitle}
+        description={
+          isSchoolAdmin
+            ? "以校级只读/监管穿透视角查看单专业评价进度、培养方案与达成度明细；全校建制与分级授权请在校级治理模块操作。"
+            : isCollegeAdmin
+              ? "统管本院专业建设、专业管理员授权、培养方案审核与达成度报告发布归档。"
+              : "按专业和年级组织评价，维护培养方案与课程目标映射，汇总课程达成度结果。"
+        }
         actions={
-          <>
+          <div className="flex flex-wrap items-center gap-2">
             <button
               className={button}
               disabled={busy || loading}
@@ -399,9 +511,49 @@ export function AccreditationWorkspace({
                 导出报告
               </button>
             )}
-          </>
+            {isSchoolAdmin && !preview && (
+              <Link href="/admin" className={button}>
+                <ArrowLeft size={16} />
+                返回校级驾驶舱
+              </Link>
+            )}
+          </div>
         }
       />
+      {isSchoolAdmin && !preview && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-200/80 bg-sky-50/70 px-4 py-3 text-xs text-sky-900">
+          <div className="flex items-center gap-2">
+            <Building2 aria-hidden="true" className="size-4 shrink-0 text-sky-700" />
+            <span>
+              当前处于<strong>校级单专业穿透视角</strong>
+              。学院新建、院级授权与全校合规拦截已统一归口至校级治理中心，避免重复配置。
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/admin/governance/organization"
+              className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-white px-2.5 py-1 font-semibold text-sky-800 hover:bg-sky-100"
+            >
+              学院与专业架构
+              <ArrowUpRight aria-hidden="true" className="size-3" />
+            </Link>
+            <Link
+              href="/admin/governance/grants"
+              className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-white px-2.5 py-1 font-semibold text-sky-800 hover:bg-sky-100"
+            >
+              角色与分级授权
+              <ArrowUpRight aria-hidden="true" className="size-3" />
+            </Link>
+            <Link
+              href="/admin/governance/compliance"
+              className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-white px-2.5 py-1 font-semibold text-sky-800 hover:bg-sky-100"
+            >
+              合规审查
+              <ArrowUpRight aria-hidden="true" className="size-3" />
+            </Link>
+          </div>
+        </div>
+      )}
       {error && (
         <div
           role="alert"
@@ -429,7 +581,7 @@ export function AccreditationWorkspace({
       )}
       <div className={card + " flex flex-wrap items-center gap-4 !p-4"}>
         <label className="flex items-center gap-3 text-sm text-slate-500">
-          专业
+          当前专业
           <select
             className={field}
             disabled={busy || loading}
@@ -467,219 +619,240 @@ export function AccreditationWorkspace({
             </select>
           </label>
         )}
-        <span className="ml-auto rounded-md bg-sky-50 px-3 py-1 text-xs text-sky-700">
-          {data.user.role === "ADMIN"
-            ? "学校管理员"
-            : workspace?.collegeManager ||
-                (!workspace && data.colleges.length > 0)
-              ? "学院管理员"
-              : manager
-                ? "专业管理员"
-                : "任课教师"}{" "}
-          · {data.user.name}
+        <span
+          className={
+            "ml-auto inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold " +
+            (isSchoolAdmin
+              ? "border-slate-200 bg-slate-100 text-slate-800"
+              : isCollegeAdmin
+                ? "border-indigo-200 bg-indigo-50 text-indigo-800"
+                : "border-sky-200 bg-sky-50 text-sky-800")
+          }
+        >
+          {roleBadgeText} · {data.user.name}
         </span>
       </div>
-      <div className="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1">
-        {tabs.map(([id, name]) => (
-          <button
-            key={id}
-            onClick={() => navigateTab(id)}
-            className={
-              "rounded-lg px-4 py-2 text-sm " +
-              (currentTab === id
-                ? "bg-white font-medium text-sky-700 shadow-sm"
-                : "text-slate-500 hover:bg-white/60")
-            }
-          >
-            {name}
-          </button>
-        ))}
-      </div>
+      {showInlineTabs && (
+        <div className="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1">
+          {tabs.map(([id, name]) => (
+            <button
+              key={id}
+              onClick={() => navigateTab(id)}
+              className={
+                "rounded-lg px-4 py-2 text-sm transition " +
+                (currentTab === id
+                  ? "bg-white font-semibold text-sky-700 shadow-sm"
+                  : "text-slate-600 hover:bg-white/60 hover:text-slate-900")
+              }
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+      )}
+      {!preview && currentTab !== "wizard" && fromWizardStep && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-gradient-to-r from-indigo-50/90 via-sky-50/80 to-white px-4 py-3 shadow-xs">
+          <div className="flex flex-wrap items-center gap-2.5 text-xs text-indigo-950">
+            <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-[11px] font-bold text-white">
+              来自 AI 评价向导
+            </span>
+            <span>
+              你正在处理向导{" "}
+              <strong>
+                步骤 0{fromWizardStep}（{WIZARD_STEP_TITLES[fromWizardStep]}）
+              </strong>{" "}
+              的关联事项；完成后可一键原路返回，不会丢失当前步骤进度。
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                navigateTab("wizard", selected, cycleId, {
+                  step: String(fromWizardStep),
+                })
+              }
+              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-sky-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:brightness-105"
+            >
+              <ArrowLeft className="size-3.5" />
+              返回 AI 评价向导（继续步骤 {fromWizardStep}）
+            </button>
+            {fromWizardStep < 4 && (
+              <button
+                type="button"
+                onClick={() =>
+                  navigateTab("wizard", selected, cycleId, {
+                    step: String(fromWizardStep + 1),
+                  })
+                }
+                className="inline-flex items-center gap-1 rounded-xl border border-indigo-200 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-800 transition hover:bg-indigo-50"
+              >
+                直接进入向导步骤 {fromWizardStep + 1} →
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+      {!preview &&
+        workspace &&
+        !["instances", "courses", "improvement", "plan"].includes(currentTab) && (
+          <Workflow
+            key={selected + cycleId + workspace.revision + currentTab}
+            data={data}
+            save={mutate}
+            tab={currentTab}
+            busy={busy || loading}
+            open={(section, id, batch) => {
+              setResultCourse("");
+              navigateTab(section, id, batch);
+            }}
+          />
+        )}
       {!workspace && (
         <div className={card + " py-8 text-center text-sm text-slate-500"}>
           尚无已分配的专业。
           {data.user.role === "ADMIN"
-            ? "请先建立学院和专业。"
-            : "学院管理员可授权专业管理员，并在培养方案中分配任课教师。"}
+            ? "请先建立学院，添加学院教师并授权院级管理员，再建立专业、指定专业管理员。"
+            : "请先建立专业并指定专业管理员。教师库由校级管理员维护。"}
         </div>
       )}
+      {manager && state && cycle && report && currentTab === "wizard" && (
+        <AiEvaluationWizard
+          state={state}
+          cycle={cycle}
+          report={report}
+          initialStep={wizardStepFromUrl}
+          busy={busy || loading}
+          onApplyParsedPlan={async (parsed) => {
+            const nextPlan = planSchema.parse({
+              threshold: state.threshold,
+              source: parsed.source,
+              requirements: parsed.requirements,
+              points: parsed.points,
+              courses: parsed.courses,
+              name: state.name,
+              version: parsed.version || state.version,
+              confirmed: false,
+            });
+            const ok = await mutate({
+              action: "plan",
+              plan: nextPlan,
+              reason: "AI 评价向导解析培养方案：" + parsed.source,
+            });
+            if (ok) {
+              setNotice(
+                `已将《${parsed.source}》解析结果保存为当前版本草稿（${parsed.requirements.length} 项要求 · ${parsed.points.length} 观测点），请在步骤 2 核对权重并定版。`,
+              );
+            }
+            return ok;
+          }}
+          onFinalizePlan={async (mode, saveReason) => {
+            const ok = await mutate({
+              action: "finalizePlan",
+              mode,
+              reason: saveReason,
+            });
+            if (ok) {
+              setNotice(
+                mode === "lock"
+                  ? `已定版「${state.name} · ${state.version}」为当前学期生效培养方案。`
+                  : "已解除方案定版，当前方案恢复为可修订草稿。",
+              );
+            }
+            return ok;
+          }}
+          onSaveCourseObjBatch={async (items, saveReason) => {
+            const ok = await mutate({
+              action: "patchCourseObjBatch",
+              cycleId: cycle.id,
+              items,
+              reason: saveReason,
+            });
+            if (ok) {
+              setNotice(
+                `已一次性合并保存 ${items.length} 门课程 OBJ 达成度，全部受影响观测点与毕业要求已实时重算。`,
+              );
+            }
+            return ok;
+          }}
+          onSavePoint={async (pointId, supports, saveReason) => {
+            const ok = await mutate({
+              action: "patchPoint",
+              pointId,
+              supports,
+              reason: saveReason,
+            });
+            if (ok) {
+              setNotice(
+                `已单独保存观测点 ${pointId} 支撑权重，无需重传整份培养方案，达成度图表已增量重算。`,
+              );
+            }
+            return ok;
+          }}
+          onSaveCourseObj={async (courseName, objectives, saveReason) => {
+            const ok = await mutate({
+              action: "patchCourseObj",
+              cycleId: cycle.id,
+              targetCourse: courseName,
+              objectives,
+              reason: saveReason,
+            });
+            if (ok) {
+              const affected = state.points
+                .filter((p) => p.supports.some((s) => s.course === courseName))
+                .map((p) => p.id);
+              setNotice(
+                `已单独保存《${courseName}》OBJ 分值，增量重算观测点：${affected.join("、") || "无"}。`,
+              );
+            }
+            return ok;
+          }}
+          onNavigate={(section, options) =>
+            navigateTab(section, selected, cycleId, {
+              from: options?.fromStep ? "wizard" : undefined,
+              step: options?.fromStep ? String(options.fromStep) : undefined,
+              subTab: options?.subTab,
+            })
+          }
+        />
+      )}
       {manager && state && currentTab === "instances" && (
-        <section className={card}>
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="font-semibold text-slate-900">专业实例列表</h2>
-              <p className="mt-1 text-sm text-slate-500">
-                每个实例对应一个年级或评价批次，课程结果分别归集。
-              </p>
-            </div>
-            <button
-              className={button}
-              onClick={() => navigateTab("permissions")}
-            >
-              <Plus size={16} />
-              新建评价实例
-            </button>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 text-slate-500">
-                <tr>
-                  {[
-                    "实例编号",
-                    "专业实例",
-                    "培养方案",
-                    "支撑课程",
-                    "已关联课程",
-                    "指标点",
-                    "状态",
-                    "操作",
-                  ].map((x) => (
-                    <th
-                      className="px-4 py-3 font-medium whitespace-nowrap"
-                      key={x}
-                    >
-                      {x}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {state.cycles.map((c) => (
-                  <tr key={c.id} className="border-t border-slate-100">
-                    <td className="px-4 py-4 font-mono text-xs text-slate-500">
-                      {c.id.length > 12 ? c.id.slice(0, 8) : c.id}
-                    </td>
-                    <td className="px-4 py-4 font-medium">
-                      {c.name} · {state.name}
-                    </td>
-                    <td className="px-4 py-4 text-slate-500">
-                      {state.version}
-                    </td>
-                    <td className="px-4 py-4">{state.courses.length}</td>
-                    <td className="px-4 py-4">
-                      {Object.keys(c.bindings ?? {}).length}
-                    </td>
-                    <td className="px-4 py-4">{state.points.length}</td>
-                    <td className="px-4 py-4">
-                      <span className="rounded-md bg-slate-100 px-2 py-1 text-xs text-slate-600">
-                        {c.locked ? "已归档" : "评价中"}
-                      </span>
-                    </td>
-                    <td className="px-4 py-4">
-                      <div className="flex gap-4">
-                        <button
-                          className="font-medium whitespace-nowrap text-sky-700"
-                          onClick={() => {
-                            navigateTab("courses");
-                            void load(selected, c.id);
-                          }}
-                        >
-                          管理课程
-                        </button>
-                        <button
-                          className="font-medium whitespace-nowrap text-sky-700"
-                          onClick={() => {
-                            navigateTab("overview");
-                            void load(selected, c.id);
-                          }}
-                        >
-                          查看达成度
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
+        <InstancesBoard
+          state={state}
+          activeCycleId={cycleId}
+          busy={busy || loading}
+          onSelectCycle={(id) => void load(selected, id)}
+          onNavigateCourses={(id) => navigateTab("courses", selected, id)}
+          onNavigateOverview={(id) => navigateTab("overview", selected, id)}
+          onCreateCycle={(name, saveReason) =>
+            mutate({ action: "cycle", name, reason: saveReason })
+          }
+        />
       )}
       {manager && state && currentTab === "points" && (
-        <section className={card}>
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="font-semibold text-slate-900">毕业要求指标点</h2>
-              <p className="mt-1 text-sm text-slate-500">
-                核对指标点、课程支撑关系和权重，毕业要求取所属指标点最低值。
-              </p>
-            </div>
-            <input
-              className={field}
-              placeholder="搜索编号、描述或课程"
-              aria-label="搜索指标点"
-              value={pointSearch}
-              onChange={(e) => setPointSearch(e.target.value)}
-            />
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 text-slate-500">
-                <tr>
-                  {[
-                    "指标点",
-                    "毕业要求",
-                    "指标点描述",
-                    "支撑课程",
-                    "权重合计",
-                    "操作",
-                  ].map((x) => (
-                    <th
-                      className="px-4 py-3 font-medium whitespace-nowrap"
-                      key={x}
-                    >
-                      {x}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {state.points
-                  .filter((p) =>
-                    (
-                      p.id +
-                      p.description +
-                      p.supports.map((s) => s.course).join("")
-                    ).includes(pointSearch),
-                  )
-                  .map((p) => {
-                    const sum = p.supports.reduce((n, s) => n + s.weight, 0);
-                    return (
-                      <tr key={p.id} className="border-t border-slate-100">
-                        <td className="px-4 py-4 font-medium">{p.id}</td>
-                        <td className="px-4 py-4">
-                          {state.requirements[Number(p.id.split("-")[0]) - 1]}
-                        </td>
-                        <td className="min-w-64 px-4 py-4 text-slate-500">
-                          {p.description}
-                        </td>
-                        <td className="px-4 py-4">{p.supports.length}</td>
-                        <td
-                          className={
-                            "px-4 py-4 tabular-nums " +
-                            (Math.abs(sum - 1) > 1e-6
-                              ? "text-amber-700"
-                              : "text-slate-600")
-                          }
-                        >
-                          {sum.toFixed(2)}
-                          {Math.abs(sum - 1) > 1e-6 ? " · 待核对" : ""}
-                        </td>
-                        <td className="px-4 py-4">
-                          <button
-                            className="font-medium whitespace-nowrap text-sky-700"
-                            onClick={() => edit()}
-                            disabled={state.cycles.some((c) => c.locked)}
-                          >
-                            支撑关系与权重
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-              </tbody>
-            </table>
-          </div>
-        </section>
+        <PointsGroupedView
+          state={state}
+          busy={busy || loading}
+          disabled={state.cycles.some(
+            (c) =>
+              c.locked || c.phase === "已发布" || c.phase === "院级审核",
+          )}
+          onEditFullPlan={() => edit()}
+          onSavePoint={async (pointId, supports, saveReason) => {
+            const ok = await mutate({
+              action: "patchPoint",
+              pointId,
+              supports,
+              reason: saveReason,
+            });
+            if (ok) {
+              setNotice(
+                `已单独保存观测点 ${pointId} 支撑权重，无需重传整份培养方案，达成度图表已增量重算。`,
+              );
+            }
+            return ok;
+          }}
+        />
       )}
       {manager && state && report && currentTab === "overview" && (
         <>
@@ -713,67 +886,6 @@ export function AccreditationWorkspace({
               hint={state.confirmed ? "方案已确认" : "方案待确认"}
             />
           </div>
-          <div className={card}>
-            <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="font-semibold text-slate-800">毕业要求达成度</h2>
-                <p className="mt-1 text-sm text-slate-500">
-                  多班按有效参评人数汇总；缺失、过期或重复学生阻断正式评价。
-                </p>
-              </div>
-              <button
-                className={primary}
-                disabled={busy || !report.ready || cycle?.locked}
-                onClick={() => {
-                  if (
-                    window.confirm(
-                      "归档将冻结本批次结果、来源和共享培养方案。后续修订需新建专业版本，确认归档？",
-                    )
-                  )
-                    void mutate({
-                      action: "archive",
-                      cycleId,
-                      reason: "核对正式成绩来源和毕业要求结果后归档",
-                    });
-                }}
-              >
-                {cycle?.locked ? "已归档" : "归档评价快照"}
-              </button>
-            </div>
-            <div className="overflow-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-slate-50 text-slate-500">
-                  <tr>
-                    {["毕业要求", "达成度", "最低观测点", "状态"].map((h) => (
-                      <th className="p-3 font-medium" key={h}>
-                        {h}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {report.requirements.map((r) => (
-                    <tr className="border-t border-slate-100" key={r.id}>
-                      <td className="p-3">
-                        {r.id}. {r.name}
-                      </td>
-                      <td className="p-3 font-semibold text-sky-800 tabular-nums">
-                        {value(r.value)}
-                      </td>
-                      <td className="p-3">{r.minimum.join("、") || "—"}</td>
-                      <td className="p-3">
-                        {r.value === null
-                          ? "待完成"
-                          : r.value >= state.threshold
-                            ? "达到阈值"
-                            : "低于阈值"}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
           {workspace.sourceProblems.length > 0 && (
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-7 text-amber-800">
               {workspace.sourceProblems.map((p) => (
@@ -781,186 +893,135 @@ export function AccreditationWorkspace({
               ))}
             </div>
           )}
-          {report.points.map((p) => (
-            <details className={card + " !py-3"} key={p.id}>
-              <summary className="cursor-pointer text-sm font-medium text-slate-700">
-                观测点 {p.id} · {value(p.value)}
-              </summary>
-              <p className="mt-3 text-sm text-slate-500">{p.description}</p>
-              {p.details.map((s, i) => (
-                <p className="mt-2 text-sm text-slate-600" key={i}>
-                  {s.course} × {s.weight}：{value(s.value)}{" "}
-                  {s.errors.join("；")}
-                </p>
-              ))}
-            </details>
-          ))}
+          <AttainmentVisualizations
+            state={state}
+            cycle={cycle}
+            report={report}
+            busy={busy || loading}
+            canArchive={Boolean(
+              report.ready &&
+                !cycle?.locked &&
+                (preview ||
+                  (workspace?.collegeManager && cycle?.phase === "已发布")),
+            )}
+            onArchive={async () => {
+              const confirmed = await adminConfirm({
+                title: "归档评价批次",
+                message:
+                  "归档将冻结本批次结果、来源和共享培养方案。后续修订需新建专业版本，确认归档？",
+                confirmLabel: "确认归档",
+                tone: "danger",
+              });
+              if (confirmed)
+                void mutate({
+                  action: "archive",
+                  cycleId,
+                  reason: "核对正式成绩来源和毕业要求结果后归档",
+                });
+            }}
+          />
         </>
       )}
       {manager && state && currentTab === "plan" && (
-        <>
-          <div
-            className={
-              card + " flex flex-wrap items-center justify-between gap-4"
+        <PlanVersionHub
+          key={planSubTabFromUrl}
+          state={state}
+          cycles={state.cycles}
+          teachers={data.teachers}
+          initialSubTab={planSubTabFromUrl}
+          busy={busy || loading}
+          locked={state.cycles.some(
+            (c) =>
+              c.locked || c.phase === "已发布" || c.phase === "院级审核",
+          )}
+          onExportPlan={() =>
+            void mutate(
+              {
+                action: "export",
+                format: "plan",
+                cycleId,
+                reason: "导出培养方案",
+              },
+              () =>
+                saveFile(
+                  state.name + "-培养方案.json",
+                  JSON.stringify(planSchema.parse(state), null, 2),
+                ),
+            )
+          }
+          onFinalizePlan={async (mode, saveReason) => {
+            const ok = await mutate({
+              action: "finalizePlan",
+              mode,
+              reason: saveReason,
+            });
+            if (ok) {
+              setNotice(
+                mode === "lock"
+                  ? `已定版「${state.name} · ${state.version}」为当前学期生效培养方案。`
+                  : "已解除方案定版，当前方案恢复为可修订草稿。",
+              );
             }
-          >
-            <div>
-              <h2 className="font-semibold">
-                {state.name} · {state.version}
-              </h2>
-              <p className="mt-2 text-sm text-slate-500">{state.source}</p>
-              {state.cycles.some((c) => c.locked) && (
-                <p className="mt-2 text-sm text-amber-800">
-                  已有批次归档。修订培养方案请新建专业版本。
-                </p>
-              )}
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <label className={button}>
-                <Upload size={16} />
-                导入培养方案
-                <input
-                  type="file"
-                  accept=".pdf,.json"
-                  hidden
-                  onChange={importPlan}
-                  disabled={busy || state.cycles.some((c) => c.locked)}
-                />
-              </label>
-              <button
-                className={button}
-                disabled={busy || loading}
-                onClick={() =>
-                  void mutate(
-                    {
-                      action: "export",
-                      format: "plan",
-                      cycleId,
-                      reason: "导出培养方案",
-                    },
-                    () =>
-                      saveFile(
-                        state.name + "-培养方案.json",
-                        JSON.stringify(planSchema.parse(state), null, 2),
-                      ),
-                  )
-                }
-              >
-                导出方案
-              </button>
-              <button
-                className={primary}
-                disabled={state.cycles.some((c) => c.locked)}
-                onClick={() => edit()}
-              >
-                编辑权重与确认
-              </button>
-            </div>
-          </div>
-          <div className="grid gap-4 lg:grid-cols-2">
-            {state.courses.map((c) => (
-              <section className={card} key={c.name}>
-                <h3 className="font-medium text-slate-800">{c.name}</h3>
-                <p className="mt-2 text-sm text-slate-500">
-                  教师：
-                  {data.teachers.find((t) => t.id === c.teacherId)?.name ||
-                    "待分配"}{" "}
-                  · {c.goals.length} 个课程目标
-                </p>
-                <button
-                  className={button + " mt-4"}
-                  disabled={state.cycles.some((cycle) => cycle.locked)}
-                  onClick={() => edit(c.name)}
-                >
-                  课程目标与观测点映射
-                </button>
-              </section>
-            ))}
-          </div>
-        </>
+            return ok;
+          }}
+          onSyncCourseSyllabus={async (payload) => {
+            const ok = await mutate({
+              action: "syncCourseSyllabus",
+              ...payload,
+            });
+            if (ok) {
+              setNotice(
+                payload.syncToTeacherCourse && payload.teacherId
+                  ? `已保存《${payload.targetCourse}》教学大纲并同步至教师端「课程管理」（专业下发）。`
+                  : `已更新《${payload.targetCourse}》大纲与课程配置。`,
+              );
+            }
+            return ok;
+          }}
+          onGoWizard={() => navigateTab("wizard")}
+          onGoPoints={() => navigateTab("points")}
+          onGoInstances={() => navigateTab("instances")}
+        />
       )}
       {manager && state && cycle && currentTab === "courses" && (
         <>
-          <div className={card}>
-            <h2 className="font-semibold text-slate-900">课程达成结果汇总</h2>
-            <p className="mt-2 text-sm leading-6 text-slate-500">
-              专业管理员配置课程、教学班与目标对应关系后，自动读取当前正式成绩版本。任课教师只在自己的课程内补录，汇总结果在此统一管理。
-            </p>
-          </div>
-          <section className={card + " overflow-x-auto"}>
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 text-slate-500">
-                <tr>
-                  {[
-                    "支撑课程",
-                    "任课教师",
-                    "关联教学课程",
-                    "课程目标",
-                    "数据来源",
-                    "状态",
-                    "操作",
-                  ].map((x) => (
-                    <th
-                      className="px-4 py-3 font-medium whitespace-nowrap"
-                      key={x}
-                    >
-                      {x}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {state.courses.map((c) => (
-                  <tr key={c.name} className="border-t border-slate-100">
-                    <td className="px-4 py-4 font-medium">{c.name}</td>
-                    <td className="px-4 py-4 text-slate-600">
-                      {data.teachers.find((t) => t.id === c.teacherId)?.name ||
-                        "待分配"}
-                    </td>
-                    <td className="px-4 py-4 text-slate-500">
-                      {data.sourceCourses.find(
-                        (sc) => sc.id === c.sourceCourseId,
-                      )?.name || "待关联"}
-                    </td>
-                    <td className="px-4 py-4">{c.goals.length}</td>
-                    <td className="px-4 py-4">
-                      {cycle.bindings?.[c.name]
-                        ? "自动汇总"
-                        : cycle.submitted[c.name]
-                          ? "课程填报"
-                          : "待配置"}
-                    </td>
-                    <td className="px-4 py-4">
-                      <span className="rounded-md bg-slate-100 px-2 py-1 text-xs text-slate-600">
-                        {cycle.submitted[c.name] ? "已归集" : "待完善"}
-                      </span>
-                    </td>
-                    <td className="px-4 py-4">
-                      <div className="flex gap-4">
-                        <button
-                          className="font-medium whitespace-nowrap text-sky-700"
-                          disabled={state.cycles.some((c) => c.locked)}
-                          onClick={() => edit(c.name)}
-                        >
-                          配置课程
-                        </button>
-                        <button
-                          className="font-medium whitespace-nowrap text-sky-700"
-                          onClick={() =>
-                            setResultCourse(
-                              resultCourse === c.name ? "" : c.name,
-                            )
-                          }
-                        >
-                          结果与来源
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
+          <CourseObjectivesTable
+            state={state}
+            cycle={cycle}
+            statuses={workspace?.statuses ?? {}}
+            sourceProblems={workspace?.sourceProblems ?? []}
+            locked={state.cycles.some(
+              (cy) =>
+                cy.locked ||
+                cy.phase === "已发布" ||
+                cy.phase === "院级审核",
+            )}
+            busy={busy || loading}
+            onGoWizardBatch={() => navigateTab("wizard")}
+            onOpenLegacyBinding={(name) =>
+              setResultCourse(resultCourse === name ? "" : name)
+            }
+            onSaveCourseObj={async (courseName, objectives, saveReason) => {
+              const ok = await mutate({
+                action: "patchCourseObj",
+                cycleId: cycle.id,
+                targetCourse: courseName,
+                objectives,
+                reason: saveReason,
+              });
+              if (ok) {
+                const affected = state.points
+                  .filter((p) =>
+                    p.supports.some((s) => s.course === courseName),
+                  )
+                  .map((p) => p.id);
+                setNotice(
+                  `已单独保存《${courseName}》OBJ 达成度，仅增量重算观测点：${affected.join("、") || "无"}。`,
+                );
+              }
+              return ok;
+            }}
+          />
           {state.courses
             .filter((c) => c.name === resultCourse)
             .map((c) => (
@@ -977,141 +1038,249 @@ export function AccreditationWorkspace({
                 onSave={mutate}
               />
             ))}
-          {workspace?.sourceProblems.map((p) => (
-            <p className="text-sm text-amber-700" key={p}>
-              {p}
-            </p>
-          ))}
         </>
       )}
       {currentTab === "permissions" && (
         <div className="space-y-5">
-          {data.user.role === "ADMIN" && (
-            <section className={card}>
-              <h2 className="mb-4 font-semibold">建立学院</h2>
-              <p className="mb-3 text-sm text-slate-500">
-                复用本校教师账号授予学院管理权限，不新建第二套账号。
-              </p>
-              <input
-                className={field}
-                placeholder="学院名称"
-                value={collegeName}
-                onChange={(e) => setCollegeName(e.target.value)}
-              />
-              <button
-                className={primary + " ml-3"}
-                disabled={busy || !collegeName.trim()}
-                onClick={() =>
-                  void mutate({
-                    action: "college",
-                    name: collegeName,
-                    managerIds: [],
-                  })
-                }
-              >
-                建立学院
-              </button>
-            </section>
-          )}
-          {data.colleges.length > 0 && (
-            <section className={card}>
-              <h2 className="mb-4 font-semibold">学院与专业</h2>
-              <select
-                className={field + " mb-4 w-full"}
-                value={collegeId}
-                onChange={(e) => {
-                  setCollegeId(e.target.value);
-                  setCollegeGrantIds(
-                    data.colleges.find((c) => c.id === e.target.value)
-                      ?.managerIds || [],
-                  );
-                }}
-              >
-                {data.colleges.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-              <div className="flex flex-wrap gap-3">
-                <input
-                  className={field}
-                  placeholder="专业名称（版本修订可另建条目）"
-                  value={majorName}
-                  onChange={(e) => setMajorName(e.target.value)}
-                />
-                <button
-                  className={primary}
-                  disabled={busy || !majorName.trim()}
-                  onClick={() =>
-                    void mutate({
-                      action: "workspace",
-                      collegeId,
-                      name: majorName,
-                    })
-                  }
-                >
-                  <Plus size={16} />
-                  建立专业
-                </button>
+          {isSchoolAdmin ? (
+            <section className={card + " space-y-4"}>
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">
+                  校级组织建制与分级授权已集中至校级治理中心
+                </h2>
+                <p className="mt-1.5 text-sm text-slate-500">
+                  为避免校级管理员在多处重复维护学院、专业与授权名单，学院建制、院级教师库与四级授权请统一前往以下专属模块处理：
+                </p>
               </div>
-              {data.user.role === "ADMIN" && college && (
-                <div className="mt-5">
-                  <h3 className="mb-3 text-sm font-medium">学院管理员</h3>
-                  <TeacherChecks
-                    teachers={data.teachers}
-                    ids={collegeGrantIds}
-                    onChange={setCollegeGrantIds}
-                  />
+              <div className="flex flex-wrap gap-3">
+                <Link href="/admin/governance/organization" className={primary}>
+                  前往学院与专业架构
+                  <ArrowUpRight size={16} />
+                </Link>
+                <Link href="/admin/governance/grants" className={button}>
+                  前往角色与分级授权
+                  <ArrowUpRight size={16} />
+                </Link>
+                <Link href="/admin" className={button}>
+                  <ArrowLeft size={16} />
+                  返回校级驾驶舱
+                </Link>
+              </div>
+            </section>
+          ) : (
+            <div className="space-y-5">
+              {data.colleges.length > 0 && (
+                <TieredAccountProvisioning
+                  mode="college"
+                  colleges={data.colleges.map((c) => ({
+                    id: c.id,
+                    name: c.name,
+                  }))}
+                  workspaces={data.workspaces.map((w) => ({
+                    id: w.id,
+                    name: w.name,
+                    collegeId: w.collegeId,
+                  }))}
+                  onProvisioned={() => void load(selected, cycleId)}
+                />
+              )}
+              <div className="grid items-start gap-5 lg:grid-cols-2">
+              {data.colleges.length > 0 && (
+                <section className={card + " space-y-4"}>
+                  <div>
+                    <h2 className="font-semibold text-slate-900">
+                      本院专业建制
+                    </h2>
+                    <p className="mt-1 text-xs text-slate-500">
+                      选择所属学院后，可新建本院专业并套用 2026 版工程教育培养方案模板。
+                    </p>
+                  </div>
+                  <label className="block text-xs font-medium text-slate-600">
+                    所属学院
+                    <select
+                      className={field + " mt-1.5 w-full"}
+                      value={collegeId}
+                      onChange={(e) => setCollegeId(e.target.value)}
+                    >
+                      {data.colleges.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <div className="space-y-3 rounded-xl border border-slate-100 bg-slate-50/70 p-4">
+                    <p className="text-xs font-semibold text-slate-700">
+                      新增本院专业
+                    </p>
+                    <input
+                      className={field + " w-full"}
+                      placeholder="专业名称（例如：软件工程、人工智能）"
+                      value={majorName}
+                      onChange={(e) => setMajorName(e.target.value)}
+                    />
+                    <select
+                      className={field + " w-full"}
+                      value={
+                        template ||
+                        (majorName.includes("信息安全")
+                          ? "security"
+                          : majorName.includes("计算机科学与技术")
+                            ? "computer"
+                            : "")
+                      }
+                      onChange={(e) => setTemplate(e.target.value)}
+                      aria-label="初始培养方案"
+                    >
+                      <option value="">选择初始培养方案模板</option>
+                      <option value="computer">
+                        计算机科学与技术 · 2026 版
+                      </option>
+                      <option value="security">信息安全 · 2026 版</option>
+                    </select>
+                    <button
+                      className={primary + " w-full"}
+                      disabled={
+                        busy ||
+                        !majorName.trim() ||
+                        (!template &&
+                          !/信息安全|计算机科学与技术/.test(majorName))
+                      }
+                      onClick={() =>
+                        void mutate({
+                          action: "workspace",
+                          collegeId,
+                          name: majorName,
+                          template: template || undefined,
+                        })
+                      }
+                    >
+                      <Plus size={16} />
+                      建立专业
+                    </button>
+                  </div>
+                </section>
+              )}
+              {workspace?.collegeManager && (
+                <section className={card + " space-y-4"}>
+                  <div>
+                    <h2 className="font-semibold text-slate-900">
+                      专业管理员授权 · {state?.name}
+                    </h2>
+                    <p className="mt-1 text-xs text-slate-500">
+                      从本院教师库中选择专业管理员，支持教师兼任并按授权截止日期自动管控。
+                    </p>
+                  </div>
+                  {(() => {
+                    const currentWsCollegeId = data.workspaces.find(
+                      (w) => w.id === workspace.id,
+                    )?.collegeId;
+                    const collegeAdminIds = new Set(
+                      data.colleges.find((c) => c.id === currentWsCollegeId)
+                        ?.managerIds ?? [],
+                    );
+                    const candidateTeachers = data.teachers.filter(
+                      (t) =>
+                        (workspace.staffIds?.includes(t.id) ||
+                          workspace.managerIds.includes(t.id)) &&
+                        (!collegeAdminIds.has(t.id) ||
+                          workspace.managerIds.includes(t.id)),
+                    );
+                    return candidateTeachers.length > 0 ? (
+                      <TeacherChecks
+                        teachers={candidateTeachers}
+                        ids={grantIds}
+                        onChange={setGrantIds}
+                      />
+                    ) : (
+                      <p className="rounded-lg border border-dashed border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-500">
+                        本院暂无可授权的任课教师，请联系校级管理员在「学院与专业架构」中添加院内教师。
+                      </p>
+                    );
+                  })()}
+                  <p className="text-[11px] text-slate-400">
+                    已自动排除院级管理员账号，确保专业提交与院级审核职责分离。
+                  </p>
+                  <label className="block text-xs font-medium text-slate-600">
+                    授权有效期至（留空长期有效）
+                    <input
+                      type="date"
+                      className={field + " mt-1.5 block w-full sm:w-56"}
+                      value={until}
+                      onChange={(e) => setUntil(e.target.value)}
+                    />
+                  </label>
                   <button
-                    className={button + " mt-3"}
+                    className={primary}
                     disabled={busy}
                     onClick={() =>
                       void mutate({
-                        action: "collegeManagers",
-                        collegeId,
-                        managerIds: collegeGrantIds,
-                        reason: "学校管理员配置学院管理范围",
+                        action: "managers",
+                        userIds: grantIds,
+                        expires: until || undefined,
+                        reason: "学院管理员配置本专业管理权限",
                       })
                     }
                   >
-                    保存学院授权
+                    保存专业授权
                   </button>
-                </div>
+                </section>
               )}
-            </section>
-          )}
-          {workspace?.collegeManager && (
-            <section className={card}>
-              <h2 className="mb-3 font-semibold">当前专业管理员</h2>
-              <TeacherChecks
-                teachers={data.teachers}
-
-                ids={grantIds}
-                onChange={setGrantIds}
-              />
-              <button
-                className={primary + " mt-4"}
-                disabled={busy}
-                onClick={() =>
-                  void mutate({
-                    action: "managers",
-                    userIds: grantIds,
-                    reason: "学院管理员配置本专业管理权限",
-                  })
-                }
-              >
-                保存专业授权
-              </button>
-            </section>
-          )}
-          {manager && (
-            <section className={card}>
-              <h2 className="mb-3 font-semibold">新建评价批次</h2>
-              <NewCycle busy={busy} onSave={mutate} />
-            </section>
+            </div>
+            </div>
           )}
         </div>
+      )}
+      {manager && state && cycle && report && currentTab === "improvement" && (
+        <EvaluationReportBoard
+          state={state}
+          cycle={cycle}
+          report={report}
+          isCollegeAdmin={isCollegeAdmin}
+          busy={busy || loading}
+          onExportReport={exportReport}
+          onAssignTask={async (courseName) => {
+            const due = await adminPrompt({
+              title: `分派改进任务 · ${courseName}`,
+              label: "改进截止日期",
+              inputType: "date",
+              confirmLabel: "下一步",
+            });
+            if (!due) return;
+            const taskReason = await adminPrompt({
+              title: `分派改进任务 · ${courseName}`,
+              label: "待改进指标、原因和措施",
+              inputType: "textarea",
+              placeholder: "请填写具体薄弱指标、原因分析与改进措施…",
+              confirmLabel: "确认分派",
+            });
+            if (!taskReason) return;
+            void mutate({
+              action: "task",
+              cycleId: cycle.id,
+              targetCourse: courseName,
+              due,
+              reason: taskReason,
+            });
+          }}
+          onAcceptTask={async (courseName, taskId) => {
+            const acceptReason = await adminPrompt({
+              title: `验收改进任务 · ${courseName}`,
+              label: "验收意见",
+              inputType: "textarea",
+              placeholder: "请填写验收结论与佐证情况…",
+              confirmLabel: "确认验收",
+            });
+            if (!acceptReason) return;
+            void mutate({
+              action: "accept",
+              cycleId: cycle.id,
+              targetCourse: courseName,
+              taskId,
+              reason: acceptReason,
+            });
+          }}
+        />
       )}
       {manager && currentTab === "audit" && (
         <section className={card}>
@@ -1266,14 +1435,20 @@ export function AccreditationWorkspace({
                         })
                       }
                     />
-                    确认培养方案及全部课程目标映射
+                    确认培养方案及全部课程目标映射，保存后提交院级审核
                   </label>
                 </>
               ) : (
                 <CourseConfig
                   plan={draft}
                   name={courseEdit}
-                  teachers={data.teachers}
+                  teachers={data.teachers.filter(
+                    (t) =>
+                      preview ||
+                      workspace?.staffIds?.includes(t.id) ||
+                      state?.courses.some((c) => c.teacherId === t.id) ||
+                      data.user.role === "ADMIN",
+                  )}
                   workspaceId={preview ? "" : selected}
                   sourceCourses={data.sourceCourses}
                   update={updateDraft}
@@ -1351,34 +1526,6 @@ function TeacherChecks({
           {t.name}
         </label>
       ))}
-    </div>
-  );
-}
-function NewCycle({
-  busy,
-  onSave,
-}: {
-  busy: boolean;
-  onSave: (input: Record<string, unknown>) => Promise<boolean>;
-}) {
-  const [name, setName] = useState("");
-  return (
-    <div className="flex flex-wrap gap-3">
-      <input
-        className={field}
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        placeholder="例如：2026级 / 2030届"
-      />
-      <button
-        className={primary}
-        disabled={busy || !name.trim()}
-        onClick={() =>
-          void onSave({ action: "cycle", name, reason: "新建独立评价批次" })
-        }
-      >
-        新建批次
-      </button>
     </div>
   );
 }
@@ -1539,19 +1686,25 @@ function CourseConfig({
           />
           <button
             className={button}
-            onClick={() =>
-              window.confirm("删除此目标及其观测点映射？保存后生效。") &&
-              update((p) => {
-                p.courses[index].goals.splice(i, 1);
-                p.points.forEach((pt) =>
-                  pt.supports
-                    .filter((s) => s.course === name)
-                    .forEach((s) => {
-                      s.goals = s.goals.filter((m) => m.id !== g.id);
-                    }),
-                );
-              })
-            }
+            onClick={async () => {
+              const confirmed = await adminConfirm({
+                title: "删除课程目标",
+                message: "删除此目标及其观测点映射？保存后生效。",
+                confirmLabel: "确认删除",
+                tone: "danger",
+              });
+              if (confirmed)
+                update((p) => {
+                  p.courses[index].goals.splice(i, 1);
+                  p.points.forEach((pt) =>
+                    pt.supports
+                      .filter((s) => s.course === name)
+                      .forEach((s) => {
+                        s.goals = s.goals.filter((m) => m.id !== g.id);
+                      }),
+                  );
+                });
+            }}
           >
             删除
           </button>
@@ -1753,11 +1906,16 @@ function CourseResult({
             ? !course.goals.every((g) => typeof scores[g.id] === "number")
             : !ids.length || !course.goals.every((g) => mapping[g.id]?.trim()))
         }
-        onClick={() => {
+        onClick={async () => {
           if (
             ((manual && binding) ||
               (!manual && !binding && cycle.submitted[course.name])) &&
-            !window.confirm("更换来源将替换当前报送结果或自动绑定，确认继续？")
+            !(await adminConfirm({
+              title: "更换成绩来源",
+              message: "更换来源将替换当前报送结果或自动绑定，确认继续？",
+              confirmLabel: "确认更换",
+              tone: "warning",
+            }))
           )
             return;
           void onSave(

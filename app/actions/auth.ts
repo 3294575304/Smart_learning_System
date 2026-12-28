@@ -1,14 +1,15 @@
 "use server";
 
-import { Role, UserStatus } from "@prisma/client";
+import { Role } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
+import { isAccreditationManagementOnly } from "@/services/accreditation/access";
+import { authenticateAdminLogin } from "@/services/auth/admin-login";
 import {
   getErrorStatus,
   getSafeErrorMessage,
   roleHomePath,
 } from "@/services/auth/authorization";
-import { verifyPassword } from "@/services/auth/password";
 import { validateLoginCaptcha } from "@/services/auth/captcha";
 import { authenticateLogin } from "@/services/auth/login";
 import type { LoginActionResult } from "@/services/auth/login-result";
@@ -190,21 +191,12 @@ export async function adminLoginAction(
     };
   }
 
-  const user = await prisma.user.findUnique({
-    where: { email: parsed.data.email },
+  const authentication = await authenticateAdminLogin({
+    identifier: parsed.data.email,
+    password: parsed.data.password,
   });
-  const passwordIsValid = await verifyPassword(
-    parsed.data.password,
-    user?.passwordHash ?? null,
-  );
 
-  if (
-    !user ||
-    (user.role !== Role.ADMIN && user.role !== Role.SUPER_ADMIN) ||
-    !passwordIsValid ||
-    user.status !== UserStatus.ACTIVE ||
-    user.deletedAt
-  ) {
+  if (authentication.status === "rejected") {
     return {
       success: false,
       error: "账号或密码错误，或管理员账号当前不可用",
@@ -214,17 +206,17 @@ export async function adminLoginAction(
 
   try {
     await prisma.user.update({
-      where: { id: user.id },
+      where: { id: authentication.user.id },
       data: { lastLoginAt: new Date() },
     });
-    await createSession(user.id);
+    await createSession(authentication.user.id);
 
     return {
       success: true,
       data: {
-        redirectTo: user.mustChangePassword
+        redirectTo: authentication.user.mustChangePassword
           ? "/change-initial-password"
-          : roleHomePath(user.role),
+          : authentication.redirectTo,
       },
     };
   } catch (error: unknown) {
@@ -390,6 +382,14 @@ export async function logoutAction(): Promise<ActionResult<RedirectResult>> {
     return { success: false, error: "登录状态已失效", status: 401 };
   }
 
+  const returnToAdminLogin =
+    user.role === Role.ADMIN ||
+    user.role === Role.SUPER_ADMIN ||
+    (await isAccreditationManagementOnly(user));
+
   await destroyCurrentSession();
-  return { success: true, data: { redirectTo: "/login" } };
+  return {
+    success: true,
+    data: { redirectTo: returnToAdminLogin ? "/admin-login" : "/login" },
+  };
 }

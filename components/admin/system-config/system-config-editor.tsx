@@ -7,6 +7,7 @@ import { useForm } from "react-hook-form";
 import { Fragment } from "react";
 
 import { requestAdminApi } from "@/components/admin/request-api";
+import { adminConfirm } from "@/components/ui/admin-dialog";
 import { SchoolBindingSettings } from "@/components/admin/system-config/school-binding-settings";
 import type { AdminSchoolBindingView } from "@/services/schools/service";
 import {
@@ -44,9 +45,21 @@ function useUnsavedChangesWarning(isDirty: boolean) {
     const linkClick = (event: MouseEvent) => {
       const target = event.target;
       const link = target instanceof Element ? target.closest("a[href]") : null;
-      if (!link || window.confirm("当前分类有未保存修改，确认离开吗？")) return;
+      if (!link) return;
+      const href = link.getAttribute("href");
+      if (!href) return;
       event.preventDefault();
       event.stopPropagation();
+      void adminConfirm({
+        title: "离开未保存的页面",
+        message: "当前分类有未保存修改，确认离开吗？未保存的更改将会丢失。",
+        confirmLabel: "确认离开",
+        tone: "warning",
+      }).then((confirmed) => {
+        if (confirmed) {
+          window.location.assign(href);
+        }
+      });
     };
     window.addEventListener("beforeunload", beforeUnload);
     document.addEventListener("click", linkClick, true);
@@ -84,9 +97,13 @@ function ConfigCategoryForm({
       keys.includes("maintenanceMode") &&
       !initialValues.maintenanceMode &&
       values.maintenanceMode &&
-      !window.confirm(
-        "开启维护模式后，教师和学生将无法访问业务页面与接口。管理员仍可进入后台。确认开启吗？",
-      )
+      !(await adminConfirm({
+        title: "开启系统维护模式",
+        message:
+          "开启维护模式后，教师和学生将无法访问业务页面与接口。管理员仍可进入后台。确认开启吗？",
+        confirmLabel: "确认开启",
+        tone: "danger",
+      }))
     ) {
       return;
     }
@@ -94,9 +111,13 @@ function ConfigCategoryForm({
       keys.includes("aiAnalysisEnabled") &&
       initialValues.aiAnalysisEnabled &&
       !values.aiAnalysisEnabled &&
-      !window.confirm(
-        "关闭后系统不会再调用 AI Provider，新的学情分析将使用规则能力。确认关闭吗？",
-      )
+      !(await adminConfirm({
+        title: "关闭 AI 学情分析",
+        message:
+          "关闭后系统不会再调用 AI Provider，新的学情分析将使用规则能力。确认关闭吗？",
+        confirmLabel: "确认关闭",
+        tone: "warning",
+      }))
     ) {
       return;
     }

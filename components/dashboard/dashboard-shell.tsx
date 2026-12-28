@@ -4,6 +4,7 @@ import { examListContext } from "@/services/exams/classroom-navigation";
 
 import { Role } from "@prisma/client";
 import {
+  ArrowLeftRight,
   ChevronDown,
   ChevronRight,
   GraduationCap,
@@ -13,6 +14,7 @@ import {
   PanelLeftOpen,
   Search,
   Settings,
+  ShieldCheck,
   Users,
   UserPlus,
   X,
@@ -46,6 +48,7 @@ import {
   getDashboardPageTitle,
   isNavigationItemActive,
   NAVIGATION,
+  ADMIN_FOOTER_NAVIGATION,
   filterAccreditationNavigation,
   STUDENT_FOOTER_NAVIGATION,
   TEACHER_FOOTER_NAVIGATION,
@@ -55,6 +58,7 @@ import { NotificationIndicator } from "@/components/notifications/notification-i
 import { TeacherCommandPalette } from "@/components/dashboard/teacher-command-palette";
 import { WorkspaceSearch } from "@/components/dashboard/workspace-search";
 import { NavigationProgress } from "@/components/ui/navigation-progress";
+import { AdminDialogHost } from "@/components/ui/admin-dialog";
 import { cn } from "@/lib/utils";
 import { readTeacherClassroomListFilters } from "@/lib/teacher-classroom-list-route";
 import type { AuthenticatedUser } from "@/services/auth/types";
@@ -72,7 +76,7 @@ interface DashboardShellProps {
 
 const ROLE_LABELS: Record<Role, string> = {
   SUPER_ADMIN: "超级管理员",
-  ADMIN: "管理员",
+  ADMIN: "校级管理员",
   TEACHER: "教师",
   STUDENT: "学生",
 };
@@ -83,7 +87,13 @@ function displayUserName(user: AuthenticatedUser): string {
   return displayName || user.email || "用户";
 }
 
-function Breadcrumbs({ pathname }: { pathname: string }) {
+function Breadcrumbs({
+  pathname,
+  accreditationScope,
+}: {
+  pathname: string;
+  accreditationScope?: "college" | "major" | null;
+}) {
   const searchParams = useSearchParams();
   const classroomId = searchParams.get("classroomId");
   const returnTo = searchParams.get("returnTo");
@@ -129,6 +139,7 @@ function Breadcrumbs({ pathname }: { pathname: string }) {
       status: searchParams.get("status"),
       courseId: searchParams.get("courseId"),
     }),
+    accreditationScope,
   }).map((crumb) =>
     classroomId &&
     crumb.href.startsWith("/student/courses/") &&
@@ -209,9 +220,11 @@ function Breadcrumbs({ pathname }: { pathname: string }) {
 function ContextPageTitle({
   pathname,
   groups,
+  accreditationScope,
 }: {
   pathname: string;
   groups: NavigationGroup[];
+  accreditationScope?: "college" | "major" | null;
 }) {
   const query = useSearchParams();
   const reportReturn = query.get("reportReturn");
@@ -221,12 +234,14 @@ function ContextPageTitle({
         studentId: query.get("studentId"),
         view: query.get("view"),
         source: query.get("source"),
+        accreditationScope,
         reportCrumb:
           reportReturn &&
           /^\/student\/exams\/[^/?#]+\/report(\?|$)/.test(reportReturn)
             ? { href: reportReturn.split("#")[0], label: "考试报告" }
             : null,
-      }).at(-1)?.label ?? getDashboardPageTitle(pathname, groups)}
+      }).at(-1)?.label ??
+        getDashboardPageTitle(pathname, groups, { accreditationScope })}
     </p>
   );
 }
@@ -286,6 +301,8 @@ function SidebarNavigation({
             {group.items.map((item) => {
               const Icon = item.icon;
               const active = isNavigationItemActive(pathname, item);
+              const isAiWizardItem =
+                item.href === "/teacher/accreditation/wizard";
               const badge = badges?.[item.href];
               const accessibleLabel = badge
                 ? `${item.label}（${badge} 项待处理）`
@@ -299,9 +316,13 @@ function SidebarNavigation({
                     compact
                       ? "justify-center px-0 py-2.5"
                       : "gap-2.5 px-2.5 py-2",
-                    active
-                      ? "bg-brand-soft text-brand-strong"
-                      : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                    isAiWizardItem
+                      ? active
+                        ? "ai-nav-item-active"
+                        : "ai-nav-item"
+                      : active
+                        ? "bg-brand-soft text-brand-strong"
+                        : "text-muted-foreground hover:bg-muted hover:text-foreground",
                   )}
                   href={
                     item.href.includes("/accreditation/")
@@ -317,6 +338,9 @@ function SidebarNavigation({
                     <span className="workspace-item-label min-w-0 flex-1 truncate">
                       {item.label}
                     </span>
+                  ) : null}
+                  {isAiWizardItem && !compact && !collapsed ? (
+                    <span className="ai-nav-pill shrink-0">AI</span>
                   ) : null}
                   {badge ? (
                     collapsed ? (
@@ -361,30 +385,62 @@ export function DashboardShell({
   const accountMenuRef = useRef<HTMLDivElement>(null);
   const menuDialogRef = useRef<HTMLDivElement>(null);
   const menuOpenButtonRef = useRef<HTMLButtonElement>(null);
+  const canSwitchTeacherIdentity =
+    user.role === Role.TEACHER &&
+    user.accreditationManager === true &&
+    user.accreditationManagementOnly !== true;
+  const inAccreditationIdentity =
+    user.role === Role.TEACHER &&
+    user.accreditationManager === true &&
+    (user.accreditationManagementOnly === true ||
+      pathname.startsWith("/teacher/accreditation"));
   const navigationGroups = useMemo(
     () =>
       filterAccreditationNavigation(
         NAVIGATION[user.role],
         user.accreditationManager === true,
-        user.accreditationManagementOnly === true,
+        inAccreditationIdentity,
+        canSwitchTeacherIdentity,
+        user.accreditationScope,
       ),
-    [user.role, user.accreditationManager, user.accreditationManagementOnly],
+    [
+      user.role,
+      user.accreditationManager,
+      inAccreditationIdentity,
+      canSwitchTeacherIdentity,
+      user.accreditationScope,
+    ],
   );
+  const accreditationRoleLabel =
+    user.accreditationScope === "college" ? "院级管理员" : "专业管理员";
+  const roleDisplayLabel =
+    user.role === Role.TEACHER && user.accreditationManagementOnly
+      ? accreditationRoleLabel
+      : user.role === Role.TEACHER && inAccreditationIdentity
+        ? `${accreditationRoleLabel}（兼任）`
+        : ROLE_LABELS[user.role];
   const footerGroups =
     user.role === Role.STUDENT
       ? STUDENT_FOOTER_NAVIGATION
       : user.role === Role.TEACHER
-        ? TEACHER_FOOTER_NAVIGATION
-        : null;
+        ? user.accreditationManagementOnly
+          ? null
+          : TEACHER_FOOTER_NAVIGATION
+        : user.role === Role.ADMIN
+          ? ADMIN_FOOTER_NAVIGATION
+          : null;
   const userName = displayUserName(user);
   const schoolName = user.schoolName?.trim() || platformName;
   const compactWorkspace = user.role !== Role.STUDENT;
   const isSuperAdmin = user.role === Role.SUPER_ADMIN;
-  const railClass = sidebarCollapsed ? "w-[56px]" : "w-[204px]";
-  const railOffsetClass = sidebarCollapsed ? "lg:pl-[56px]" : "lg:pl-[204px]";
+  const railClass = sidebarCollapsed ? "w-[56px]" : "w-[220px]";
+  const railOffsetClass = sidebarCollapsed ? "lg:pl-[56px]" : "lg:pl-[220px]";
   const currentPageTitle = useMemo(
-    () => getDashboardPageTitle(pathname, navigationGroups),
-    [navigationGroups, pathname],
+    () =>
+      getDashboardPageTitle(pathname, navigationGroups, {
+        accreditationScope: user.accreditationScope,
+      }),
+    [navigationGroups, pathname, user.accreditationScope],
   );
 
   useEffect(() => {
@@ -647,11 +703,15 @@ export function DashboardShell({
                 <ContextPageTitle
                   pathname={pathname}
                   groups={navigationGroups}
+                  accreditationScope={user.accreditationScope}
                 />
               </Suspense>
             </div>
             <Suspense fallback={null}>
-              <Breadcrumbs pathname={pathname} />
+              <Breadcrumbs
+                pathname={pathname}
+                accreditationScope={user.accreditationScope}
+              />
             </Suspense>
           </div>
 
@@ -722,7 +782,7 @@ export function DashboardShell({
                         {user.email}
                       </p>
                       <p className="mt-0.5 text-xs text-sky-700">
-                        {ROLE_LABELS[user.role]}
+                        {roleDisplayLabel}
                       </p>
                     </div>
                   </div>
@@ -813,6 +873,70 @@ export function DashboardShell({
             pathname={pathname}
           />
           <div className="mt-auto border-t border-slate-200/80">
+            {canSwitchTeacherIdentity && (
+              <div className={sidebarCollapsed ? "p-2" : "px-2.5 pt-2.5 pb-1"}>
+                <Link
+                  href={
+                    inAccreditationIdentity
+                      ? "/teacher"
+                      : "/teacher/accreditation/home"
+                  }
+                  title={
+                    inAccreditationIdentity
+                      ? "当前：院级/专业管理端 · 点击切回任课教师"
+                      : "当前：任课教师 · 点击切换至院级/专业管理端"
+                  }
+                  className={cn(
+                    "group flex items-center rounded-xl border transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600",
+                    inAccreditationIdentity
+                      ? "border-indigo-200/90 bg-gradient-to-r from-indigo-50/90 to-white text-indigo-800 hover:border-indigo-300"
+                      : "border-sky-200/90 bg-gradient-to-r from-sky-50/90 to-white text-sky-800 hover:border-sky-300",
+                    sidebarCollapsed
+                      ? "mx-auto size-9 justify-center p-0"
+                      : "gap-2 px-2.5 py-2",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "inline-flex size-7 shrink-0 items-center justify-center rounded-lg",
+                      inAccreditationIdentity
+                        ? "bg-indigo-100 text-indigo-700"
+                        : "bg-sky-100 text-sky-700",
+                    )}
+                  >
+                    {inAccreditationIdentity ? (
+                      <ShieldCheck aria-hidden="true" className="size-3.5" />
+                    ) : (
+                      <GraduationCap aria-hidden="true" className="size-3.5" />
+                    )}
+                  </span>
+                  {!sidebarCollapsed && (
+                    <>
+                      <span className="min-w-0 flex-1 leading-tight">
+                        <span className="block text-[10px] font-medium text-slate-500">
+                          {inAccreditationIdentity
+                            ? user.accreditationScope === "college"
+                              ? "院级管理端"
+                              : "专业管理端"
+                            : "任课教师"}
+                        </span>
+                        <span className="block truncate text-xs font-bold">
+                          {inAccreditationIdentity
+                            ? "切回教师工作台"
+                            : user.accreditationScope === "college"
+                              ? "切换至院级端"
+                              : "切换至专业端"}
+                        </span>
+                      </span>
+                      <ArrowLeftRight
+                        aria-hidden="true"
+                        className="size-3.5 shrink-0 opacity-70 transition-transform group-hover:scale-110"
+                      />
+                    </>
+                  )}
+                </Link>
+              </div>
+            )}
             <div
               className="teacher-clock w-[203px]"
               aria-hidden={sidebarCollapsed}
@@ -898,6 +1022,36 @@ export function DashboardShell({
               />
             </div>
             <div className="border-t border-slate-200/80">
+              {canSwitchTeacherIdentity && (
+                <div className="px-3 pt-3 pb-1">
+                  <Link
+                    href={
+                      inAccreditationIdentity
+                        ? "/teacher"
+                        : "/teacher/accreditation/home"
+                    }
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={cn(
+                      "flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-xs font-bold transition",
+                      inAccreditationIdentity
+                        ? "border-indigo-200 bg-indigo-50/70 text-indigo-800"
+                        : "border-sky-200 bg-sky-50/70 text-sky-800",
+                    )}
+                  >
+                    {inAccreditationIdentity ? (
+                      <ShieldCheck aria-hidden="true" className="size-4 shrink-0" />
+                    ) : (
+                      <GraduationCap aria-hidden="true" className="size-4 shrink-0" />
+                    )}
+                    <span className="flex-1">
+                      {inAccreditationIdentity
+                        ? "当前：院级/专业管理端 · 切回教师端"
+                        : "当前：任课教师 · 切换至管理端"}
+                    </span>
+                    <ArrowLeftRight aria-hidden="true" className="size-3.5 shrink-0" />
+                  </Link>
+                </div>
+              )}
               <TeacherTermClock />
               {footerGroups && (
                 <SidebarNavigation
@@ -996,6 +1150,7 @@ export function DashboardShell({
       {!pathname.endsWith("/knowledge-graph") && !accountMenuOpen && (
         <BackToTop />
       )}
+      <AdminDialogHost />
 
       {user.role === Role.STUDENT && joinClassroomDialogOpen ? (
         <div

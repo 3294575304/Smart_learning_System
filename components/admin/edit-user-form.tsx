@@ -8,6 +8,7 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 
 import { requestAdminApi } from "@/components/admin/request-api";
+import { adminConfirm } from "@/components/ui/admin-dialog";
 import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
 import {
   ROLE_LABELS,
@@ -26,6 +27,7 @@ const formFields = [
   "email",
   "studentNo",
   "teacherNo",
+  "collegeId",
   "role",
   "status",
 ] as const;
@@ -36,9 +38,11 @@ const inputClassName =
 export function EditUserForm({
   user,
   currentAdminId,
+  colleges = [],
 }: {
   user: AdminUserView;
   currentAdminId: string;
+  colleges?: Array<{ id: string; name: string }>;
 }) {
   const router = useRouter();
   const isSelf = user.id === currentAdminId;
@@ -57,6 +61,7 @@ export function EditUserForm({
       email: user.email ?? "",
       studentNo: user.summary.studentNo ?? "",
       teacherNo: user.summary.teacherNo ?? "",
+      collegeId: user.collegeId ?? "",
       role: user.role,
       status: user.status,
     },
@@ -84,9 +89,12 @@ export function EditUserForm({
     if (
       user.status === UserStatus.ACTIVE &&
       input.status === UserStatus.INACTIVE &&
-      !window.confirm(
-        `确认禁用“${user.displayName ?? user.email ?? user.id}”吗？该用户的现有登录会话会立即失效。`,
-      )
+      !(await adminConfirm({
+        title: "禁用用户账号",
+        message: `确认禁用「${user.displayName ?? user.email ?? user.id}」吗？该用户的现有登录会话会立即失效。`,
+        confirmLabel: "确认禁用",
+        tone: "danger",
+      }))
     ) {
       return;
     }
@@ -97,7 +105,9 @@ export function EditUserForm({
       status: input.status,
       ...(input.role === Role.ADMIN ? { email: input.email } : {}),
       ...(input.role === Role.STUDENT ? { studentNo: input.studentNo } : {}),
-      ...(input.role === Role.TEACHER ? { teacherNo: input.teacherNo } : {}),
+      ...(input.role === Role.TEACHER
+        ? { teacherNo: input.teacherNo, collegeId: input.collegeId || null }
+        : {}),
     };
     const result = await requestAdminApi<AdminUserView>(
       `/api/admin/users/${user.id}`,
@@ -115,7 +125,6 @@ export function EditUserForm({
       }
       return;
     }
-    window.alert("用户资料已保存。");
     router.push("/admin/users");
     router.refresh();
   });
@@ -204,6 +213,24 @@ export function EditUserForm({
             />
           </Field>
         )}
+        {role === Role.TEACHER && colleges.length > 0 ? (
+          <Field
+            label="所属学院（同步加入院级教师库并控制可选课程号）"
+            message={errors.collegeId?.message}
+          >
+            <select
+              {...register("collegeId")}
+              className={`${inputClassName} bg-white`}
+            >
+              <option value="">暂未归属学院（仅可见全校公共课）</option>
+              {colleges.map((col) => (
+                <option key={col.id} value={col.id}>
+                  {col.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        ) : null}
         <Field label="状态" message={errors.status?.message}>
           <select
             {...register("status")}

@@ -4,9 +4,12 @@ import {
   Bell,
   BookOpenCheck,
   BrainCircuit,
+  Building2,
   ClipboardCheck,
   ClipboardList,
+  FileCheck2,
   FolderTree,
+  GraduationCap,
   Home,
   MapPinned,
   Library,
@@ -17,6 +20,7 @@ import {
   Settings,
   ShieldCheck,
   Sparkles,
+  UserCheck,
   Users,
 } from "lucide-react";
 import type { ComponentType } from "react";
@@ -60,12 +64,44 @@ export const NAVIGATION: Record<Role, NavigationGroup[]> = {
   ADMIN: [
     {
       label: "总览",
-      items: [{ href: "/admin", label: "平台概览", icon: ShieldCheck }],
+      items: [{ href: "/admin", label: "校级驾驶舱", icon: ShieldCheck }],
     },
     {
-      label: "教学与资源治理",
+      label: "组织与四级授权",
       items: [
-        { href: "/admin/users", label: "用户管理", icon: Users },
+        {
+          href: "/admin/governance/organization",
+          label: "学院与专业架构",
+          icon: Building2,
+        },
+        {
+          href: "/admin/governance/grants",
+          label: "角色与分级授权",
+          icon: UserCheck,
+        },
+        { href: "/admin/users", label: "全校师生名录", icon: Users },
+      ],
+    },
+    {
+      label: "专业评价监管",
+      items: [
+        {
+          href: "/admin/governance/compliance",
+          label: "培养方案合规审查",
+          icon: FileCheck2,
+        },
+        {
+          href: "/admin/accreditation/home",
+          label: "单专业穿透工作区",
+          icon: GraduationCap,
+          relatedPaths: ["/admin/accreditation"],
+        },
+        { href: "/admin/audit-logs", label: "评价追溯与审计", icon: ScrollText },
+      ],
+    },
+    {
+      label: "教学资源治理",
+      items: [
         { href: "/admin/questions", label: "共享题库", icon: Library },
         {
           href: "/admin/question-course-categories",
@@ -74,19 +110,6 @@ export const NAVIGATION: Record<Role, NavigationGroup[]> = {
           relatedPaths: ["/admin/course-templates"],
         },
         { href: "/admin/classrooms", label: "班级治理", icon: School },
-        {
-          href: "/admin/accreditation",
-          label: "工程教育认证",
-          icon: ShieldCheck,
-        },
-      ],
-    },
-    {
-      label: "平台运维",
-      items: [
-        { href: "/admin/audit-logs", label: "审计日志", icon: ScrollText },
-        { href: "/admin/announcements", label: "系统公告", icon: Megaphone },
-        { href: "/admin/system-config", label: "系统配置", icon: Settings },
       ],
     },
   ],
@@ -189,6 +212,15 @@ export const TEACHER_FOOTER_NAVIGATION: NavigationGroup[] = [
   { items: [{ href: "/teacher/settings", label: "设置", icon: Settings }] },
 ];
 
+export const ADMIN_FOOTER_NAVIGATION: NavigationGroup[] = [
+  {
+    items: [
+      { href: "/admin/announcements", label: "系统公告", icon: Megaphone },
+      { href: "/admin/system-config", label: "系统配置", icon: Settings },
+    ],
+  },
+];
+
 export const SEGMENT_LABELS: Readonly<Record<string, string>> = {
   "super-admin": "超级管理员工作台",
   schools: "合作学校和管理员",
@@ -196,9 +228,13 @@ export const SEGMENT_LABELS: Readonly<Record<string, string>> = {
   "new-admin": "新建高校管理员",
   showcase: "系统应用情况",
   "development-logs": "系统开发日志",
-  admin: "平台概览",
-  users: "用户管理",
-  "audit-logs": "审计日志",
+  admin: "校级驾驶舱",
+  governance: "四级治理",
+  organization: "学院与专业架构",
+  grants: "角色与分级授权",
+  compliance: "培养方案合规审查",
+  users: "全校师生名录",
+  "audit-logs": "评价追溯与审计",
   "system-config": "系统配置",
   announcements: "系统公告",
   "course-templates": "课程模板",
@@ -361,14 +397,20 @@ export function getStudentPageLabel(pathname: string): string | undefined {
 export function getDashboardPageTitle(
   pathname: string,
   groups: NavigationGroup[],
-  context?: { studentId?: string | null; view?: string | null },
+  context?: {
+    studentId?: string | null;
+    view?: string | null;
+    accreditationScope?: "college" | "major" | null;
+  },
 ): string {
   if (/^\/teacher\/assignments\/[^/]+\/submissions\/[^/]+$/.test(pathname))
     return "个人作答详情";
   if (/^\/(admin|teacher)\/accreditation(?:\/|$)/.test(pathname)) {
-    return (
-      accreditationLabels[pathname.split("/").at(-1) ?? ""] ?? "工程教育认证"
-    );
+    const seg = pathname.split("/").at(-1) ?? "";
+    const scope = pathname.startsWith("/admin/")
+      ? "school"
+      : (context?.accreditationScope ?? "major");
+    return getAccreditationSectionLabel(seg, scope);
   }
   const studentLabel = getStudentPageLabel(pathname);
   if (studentLabel) return studentLabel;
@@ -398,25 +440,55 @@ export function getDashboardPageTitle(
 }
 
 const accreditationLabels: Record<string, string> = {
-  permissions: "学院与专业管理",
-  plan: "培养方案管理",
+  home: "专业总览",
+  wizard: "AI 评价向导",
+  permissions: "本院专业与授权",
+  plan: "培养方案与大纲",
   instances: "专业实例",
   points: "指标点管理",
-  courses: "课程结果汇总",
+  courses: "课程目标达成数据",
   overview: "毕业要求达成度",
+  improvement: "毕业要求评价报告",
   audit: "评价记录与追溯",
 };
+
+const collegeAccreditationLabels: Record<string, string> = {
+  home: "院级评价驾驶舱",
+  permissions: "本院专业与授权",
+  plan: "培养方案审核",
+  overview: "达成度审核发布",
+  improvement: "本院持续改进督办",
+  audit: "本院审计与追溯",
+};
+
+export function getAccreditationSectionLabel(
+  section: string,
+  scope?: "college" | "major" | "school" | null,
+): string {
+  if (scope === "college" && collegeAccreditationLabels[section]) {
+    return collegeAccreditationLabels[section];
+  }
+  return accreditationLabels[section] ?? "工程教育认证";
+}
 
 export function filterAccreditationNavigation(
   groups: NavigationGroup[],
   canManage: boolean,
   managementOnly = false,
+  hideTeacherMenuEntry = false,
+  scope?: "college" | "major" | null,
 ): NavigationGroup[] {
   const schoolAdmin = groups.some((group) =>
-    group.items.some((item) => item.href === "/admin/accreditation"),
+    group.items.some(
+      (item) =>
+        item.href === "/admin/accreditation" ||
+        item.href === "/admin/accreditation/home",
+    ),
   );
-  if (!schoolAdmin && !(canManage && managementOnly)) {
-    if (canManage) return groups;
+  // 校级管理员已有独立的「组织与四级授权 / 专业评价监管」侧栏，不再重复追加 8 项专业端菜单
+  if (schoolAdmin) return groups;
+  if (!(canManage && managementOnly)) {
+    if (canManage && !hideTeacherMenuEntry) return groups;
     return groups.map((group) => ({
       ...group,
       items: group.items.filter(
@@ -424,36 +496,69 @@ export function filterAccreditationNavigation(
       ),
     }));
   }
-  const base = schoolAdmin ? "/admin/accreditation" : "/teacher/accreditation";
+  const base = "/teacher/accreditation";
+  const isCollegeAdmin = scope === "college";
   const entry = (
     section: string,
     icon: NavigationItem["icon"],
+    customLabel?: string,
   ): NavigationItem => ({
-    label: accreditationLabels[section],
+    label: customLabel ?? accreditationLabels[section],
     href: base + "/" + section,
     icon,
   });
-  const existing = schoolAdmin
-    ? groups.map((group) => ({
-        ...group,
-        items: group.items.filter((item) => item.href !== base),
-      }))
-    : [];
+  if (isCollegeAdmin) {
+    return [
+      {
+        label: "本院总览",
+        items: [entry("home", BarChart3, "院级评价驾驶舱")],
+      },
+      {
+        label: "组织与审核",
+        items: [
+          entry("permissions", School, "本院专业与授权"),
+          entry("plan", FileCheck2, "培养方案审核"),
+          entry("overview", GraduationCap, "达成度审核发布"),
+        ],
+      },
+      {
+        label: "督办与追溯",
+        items: [
+          entry("improvement", ClipboardCheck, "本院持续改进督办"),
+          entry("audit", ScrollText, "本院审计与追溯"),
+        ],
+      },
+    ];
+  }
   return [
-    ...existing,
     {
-      label: "基础管理",
-      items: [entry("permissions", School), entry("plan", Library)],
-    },
-    {
-      label: "专业评价",
+      label: "工作台",
       items: [
-        entry("instances", FolderTree),
-        entry("points", MapPinned),
-        entry("courses", ClipboardList),
-        entry("overview", BarChart3),
+        entry("home", BarChart3, "专业总览"),
+        entry("wizard", Sparkles, "AI 评价向导"),
       ],
     },
-    { label: "评价管理", items: [entry("audit", ScrollText)] },
+    {
+      label: "方案与指标",
+      items: [
+        entry("plan", Library, "培养方案与大纲"),
+        entry("points", MapPinned, "指标点管理"),
+      ],
+    },
+    {
+      label: "评价与计算",
+      items: [
+        entry("instances", FolderTree, "专业实例"),
+        entry("courses", ClipboardList, "课程目标达成数据"),
+        entry("overview", GraduationCap, "毕业要求达成度"),
+      ],
+    },
+    {
+      label: "追溯与改进",
+      items: [
+        entry("improvement", ClipboardCheck, "毕业要求评价报告"),
+        entry("audit", ScrollText, "评价记录与追溯"),
+      ],
+    },
   ];
 }

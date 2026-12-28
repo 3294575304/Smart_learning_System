@@ -753,7 +753,74 @@ textarea[data-validation-invalid],
   animation: slWorkspacePanelFade 130ms ease-out both;
 }
 
+/* ── AI 评价向导侧栏专属特色样式 & 向导微动效 ── */
+.ai-nav-item {
+  background: linear-gradient(135deg, #eef2ff 0%, #f0f9ff 100%) !important;
+  color: #4338ca !important;
+  border: 1px solid rgba(99, 102, 241, 0.22);
+  box-shadow: 0 1px 3px rgba(79, 70, 229, 0.08);
+  transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ai-nav-item:hover {
+  background: linear-gradient(135deg, #e0e7ff 0%, #e0f2fe 100%) !important;
+  border-color: rgba(79, 70, 229, 0.42);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(79, 70, 229, 0.14);
+}
+.ai-nav-item-active {
+  background: linear-gradient(135deg, #4338ca 0%, #0284c7 100%) !important;
+  color: #ffffff !important;
+  border: 1px solid transparent;
+  box-shadow: 0 4px 14px rgba(67, 56, 202, 0.28);
+}
+.ai-nav-item-active svg {
+  color: #ffffff !important;
+}
+.ai-nav-pill {
+  background: linear-gradient(135deg, #4f46e5, #0ea5e9);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  letter-spacing: 0.02em;
+}
+.ai-nav-item-active .ai-nav-pill {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+@keyframes wizardFadeSlide {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.wizard-panel-enter {
+  animation: wizardFadeSlide 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes aiShimmerBar {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+.ai-progress-shimmer {
+  background: linear-gradient(90deg, #4338ca 0%, #0ea5e9 50%, #4338ca 100%);
+  background-size: 200% 100%;
+  animation: aiShimmerBar 1.8s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .wizard-panel-enter,
+  .ai-progress-shimmer,
   [data-chart-motion],
   .notif-shimmer-bar,
   .notif-card-enter,

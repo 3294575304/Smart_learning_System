@@ -13,6 +13,8 @@ export interface AdminUserView {
   id: string;
   displayName: string | null;
   email: string | null;
+  collegeId: string | null;
+  collegeName: string | null;
   role: AdminManagedRole;
   status: UserStatus;
   lastLoginAt: Date | null;

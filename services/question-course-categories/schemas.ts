@@ -16,6 +16,7 @@ export const questionCourseCategoryInputSchema = z
   .object({
     name: z.string().trim().min(1, "课程名称不能为空").max(100),
     courseNo: courseNoSchema,
+    collegeId: z.string().trim().max(100).nullable().optional(),
   })
   .strict();
 

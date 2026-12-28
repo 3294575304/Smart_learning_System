@@ -11,6 +11,8 @@ import {
 const adminUserSelect = Prisma.validator<Prisma.UserSelect>()({
   id: true,
   email: true,
+  collegeId: true,
+  college: { select: { id: true, name: true } },
   role: true,
   status: true,
   lastLoginAt: true,
@@ -197,6 +199,7 @@ export async function updateAdminManagedUser(
     email?: string | null;
     studentNo?: string | null;
     teacherNo?: string | null;
+    collegeId?: string | null;
     role?: Role;
     schoolId?: string;
     status?: UserStatus;
@@ -206,6 +209,13 @@ export async function updateAdminManagedUser(
     where: { id: userId },
     data: {
       ...(input.email ? { email: input.email } : {}),
+      ...(input.collegeId !== undefined
+        ? {
+            college: input.collegeId
+              ? { connect: { id: input.collegeId } }
+              : { disconnect: true },
+          }
+        : {}),
       ...(input.role
         ? {
             role: input.role,

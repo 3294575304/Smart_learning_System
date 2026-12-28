@@ -115,6 +115,18 @@ export async function registerTeacherAccount(
         throw new TeacherRegistrationError("请选择有效学校", 400, {
           schoolId: ["请选择有效学校"],
         });
+      let boundCollege: { id: string; name: string; audit: unknown } | null = null;
+      if (input.collegeId) {
+        boundCollege = await transaction.accreditationCollege.findFirst({
+          where: { id: input.collegeId, schoolId: school.id },
+          select: { id: true, name: true, audit: true },
+        });
+        if (!boundCollege) {
+          throw new TeacherRegistrationError("所选学院不属于该学校", 400, {
+            collegeId: ["请选择该校下有效学院"],
+          });
+        }
+      }
       const identifierOwner = await transaction.user.findFirst({
         where: {
           OR: [
@@ -129,7 +141,7 @@ export async function registerTeacherAccount(
         throw new TeacherRegistrationError("该账号已被使用", 409, {
           username: ["该账号已被使用"],
         });
-      // 教师自主注册直接创建可用账号：不再经过管理员启用环节。
+      // 教师自主注册直接创建可用账号：不再经过管理员启用环节；若选择学院则同步写入院级教师库。
       const user = await transaction.user.create({
         data: {
           passwordHash,
@@ -137,6 +149,7 @@ export async function registerTeacherAccount(
           role: Role.TEACHER,
           status: UserStatus.ACTIVE,
           schoolId: school.id,
+          collegeId: boundCollege?.id ?? null,
           profile: {
             create: {
               displayName: input.displayName,
@@ -145,11 +158,45 @@ export async function registerTeacherAccount(
         },
         select: { id: true },
       });
+      if (boundCollege) {
+        const auditArr = Array.isArray(boundCollege.audit)
+          ? boundCollege.audit
+          : [];
+        const latestRoster = [...auditArr]
+          .reverse()
+          .find(
+            (x) =>
+              x &&
+              typeof x === "object" &&
+              !Array.isArray(x) &&
+              (x as { action?: string }).action === "roster",
+          ) as { userIds?: string[] } | undefined;
+        const nextUserIds = Array.from(
+          new Set([...(latestRoster?.userIds ?? []), user.id]),
+        );
+        await transaction.accreditationCollege.update({
+          where: { id: boundCollege.id },
+          data: {
+            audit: [
+              ...auditArr,
+              {
+                action: "roster",
+                by: user.id,
+                at: new Date().toISOString(),
+                reason: `教师自主注册自动归属「${boundCollege.name}」`,
+                userIds: nextUserIds,
+              },
+            ],
+          },
+        });
+      }
       await writeUserAuditLog(transaction, {
         actorId: user.id,
         action: AuditAction.USER_CREATED,
         targetId: user.id,
-        summary: "教师完成自主注册",
+        summary: boundCollege
+          ? `教师完成自主注册并归属「${boundCollege.name}」`
+          : "教师完成自主注册",
         beforeData: null,
         afterData: {
           schoolId: school.id,

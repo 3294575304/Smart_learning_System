@@ -1,5 +1,6 @@
 import {
   canManageAccreditation,
+  getUserAccreditationScope,
   isAccreditationManagementOnly,
 } from "@/services/accreditation/access";
 import { Role } from "@prisma/client";
@@ -19,16 +20,22 @@ export default async function TeacherLayout({
   children: ReactNode;
 }) {
   const teacher = await requirePageRole(Role.TEACHER);
-  const [config, accreditationManager, accreditationManagementOnly] =
-    await Promise.all([
-      getPublicSystemConfig(),
-      canManageAccreditation(teacher),
-      isAccreditationManagementOnly(teacher),
-    ]);
+  const [
+    config,
+    accreditationManager,
+    accreditationManagementOnly,
+    accreditationScope,
+  ] = await Promise.all([
+    getPublicSystemConfig(),
+    canManageAccreditation(teacher),
+    isAccreditationManagementOnly(teacher),
+    getUserAccreditationScope(teacher),
+  ]);
   const user = {
     ...teacher,
     accreditationManager,
     accreditationManagementOnly,
+    accreditationScope,
   };
   return (
     // 外层再挂一次 data-shell-role：ToastHost 与教师助手浮层渲染在
@@ -44,7 +51,11 @@ export default async function TeacherLayout({
         platformAnnouncement={config.platformAnnouncement}
         platformName={config.platformName}
         title={
-          user.accreditationManagementOnly ? "专业评价工作区" : "教师工作台"
+          user.accreditationManagementOnly
+            ? user.accreditationScope === "college"
+              ? "院级评价管理端"
+              : "专业评价管理端"
+            : "教师工作台"
         }
         user={user}
       >

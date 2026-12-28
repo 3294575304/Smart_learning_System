@@ -13,12 +13,15 @@ export default async function Page({
   const { section } = await params;
   if (
     ![
+      "home",
+      "wizard",
       "instances",
       "points",
       "courses",
       "overview",
       "plan",
       "permissions",
+      "improvement",
       "audit",
     ].includes(section)
   )

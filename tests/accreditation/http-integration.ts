@@ -244,6 +244,14 @@ async function exercise() {
     revision: 0,
     userIds: [major.id],
   };
+  await request(c, grant, 403);
+  await request(a, {
+    action: "roster",
+    collegeId,
+    userIds: [major.id, teacher.id],
+    reason,
+  });
+  await request(c, { ...grant, expires: "2000-01-01" }, 422);
   await request(c, grant);
   await request(m, { ...grant, revision: 1 }, 403);
   await request(o, undefined, 404, api + "?workspaceId=" + workspaceId);
@@ -364,17 +372,51 @@ async function exercise() {
   assert.equal(stale.workspace?.sourceProblems.length, 1);
   await request(m, archive, 409);
   await source.calculate(next, 2, 0.85);
-  await request(m, archive);
+  const decision = {
+    ...scoped,
+    action: "decision",
+    approve: true,
+    revision: 4,
+  };
+  await request(m, decision, 403);
+  await request(c, decision);
+  const review = {
+    ...scoped,
+    action: "review",
+    approve: true,
+    courses: ["程序设计"],
+    revision: 5,
+  };
+  await request(m, review, 403);
+  await request(c, review);
+  await request(m, {
+    ...scoped,
+    action: "workflow",
+    step: "submit",
+    revision: 6,
+  });
+  await request(
+    m,
+    { ...scoped, action: "workflow", step: "publish", revision: 7 },
+    403,
+  );
+  await request(c, {
+    ...scoped,
+    action: "workflow",
+    step: "publish",
+    revision: 7,
+  });
+  await request(c, { ...archive, revision: 8 });
   await source.publish(3);
   const locked = await request<Payload>(m);
   assert.equal(locked.workspace?.report.minimum, 0.85);
   assert.equal(locked.workspace?.state.cycles[0].locked, true);
-  await request(m, { ...manual, revision: 5 }, 409);
-  await request(m, { ...scoped, action: "plan", plan, revision: 5 }, 409);
+  await request(m, { ...manual, revision: 9 }, 409);
+  await request(m, { ...scoped, action: "plan", plan, revision: 9 }, 409);
   const exported = await request<{ report: { minimum: number } }>(m, {
     ...scoped,
     action: "export",
-    revision: 5,
+    revision: 9,
   });
   assert.equal(exported.report.minimum, 0.85);
   assert.equal(
@@ -383,8 +425,116 @@ async function exercise() {
     }),
     1,
   );
-  await request(c, { ...grant, userIds: [], revision: 6 });
+  await request(c, { ...grant, userIds: [], revision: 10 }, 409);
+  await request(c, { ...grant, userIds: [teacher.id], revision: 10 });
   await request(m, undefined, 403);
+  const sec = await request(c, { ...create, name: "信息安全" });
+  const secData = await request<Payload>(
+    c,
+    undefined,
+    200,
+    api + "?workspaceId=" + sec.id,
+  );
+  assert.equal(secData.workspace?.state.courses.length, 54);
+  assert.equal(
+    secData.workspace?.state.points.flatMap((p) => p.supports).length,
+    110,
+  );
+  const object = { ...scoped, workspaceId: second.id, revision: 1 };
+  await request(c, {
+    ...object,
+    action: "plan",
+    plan: { ...plan, name: "电子" },
+  });
+  await request(c, {
+    ...object,
+    revision: 2,
+    action: "remind",
+    targetCourse: "程序设计",
+  });
+  await request(c, {
+    ...object,
+    revision: 3,
+    action: "task",
+    targetCourse: "程序设计",
+    due: "2030-01-01",
+  });
+  const changes = await request<Payload>(
+    c,
+    undefined,
+    200,
+    api + "?workspaceId=" + second.id,
+  );
+  const taskId = changes.workspace?.state.cycles[0].tasks?.[0].id;
+  assert.ok(taskId);
+  await request(
+    t,
+    {
+      ...object,
+      revision: 4,
+      action: "feedback",
+      targetCourse: "程序设计",
+      taskId,
+    },
+    200,
+    courseApi,
+  );
+  await request(c, {
+    ...object,
+    revision: 5,
+    action: "accept",
+    targetCourse: "程序设计",
+    taskId,
+  });
+  await request(
+    c,
+    {
+      ...object,
+      revision: 6,
+      action: "importScores",
+      rows: [{ course: "程序设计", scores: { bad: 0.5 } }],
+    },
+    422,
+  );
+  await request(c, {
+    ...object,
+    revision: 6,
+    action: "importScores",
+    rows: [{ course: "程序设计", scores: { G1: 0.5 } }],
+  });
+  const reviewImport = {
+    ...object,
+    revision: 7,
+    action: "review",
+    approve: false,
+    courses: ["程序设计"],
+  };
+  await request(c, reviewImport, 403);
+  await request(a, reviewImport);
+  const returned = await request<{
+    items: { workspaceId: string; status: string; review: string }[];
+  }>(t, undefined, 200, courseApi);
+  const entry = returned.items.find((x) => x.workspaceId === second.id);
+  assert.equal(entry?.status, "退回");
+  assert.equal(entry?.review, reason);
+  await request(
+    t,
+    { ...manual, workspaceId: second.id, revision: 8 },
+    200,
+    courseApi,
+  );
+  const corrected = await request<Payload>(
+    c,
+    undefined,
+    200,
+    api + "?workspaceId=" + second.id,
+  );
+  assert.equal(corrected.workspace?.statuses["程序设计"], "待复核");
+  assert.ok(
+    await db.notification.count({
+      where: { recipientId: teacher.id, title: "专业评价 · 课程报送提醒" },
+    }),
+  );
   const file = { fileVersionId: course.id, checksumSha256: "d".repeat(64) };
   const job = await db.backgroundJob.create({
     data: {

@@ -169,6 +169,7 @@ export const updateAdminUserSchema = z
     email: optionalEmailSchema,
     studentNo: studentNoSchema,
     teacherNo: teacherNoSchema,
+    collegeId: z.string().trim().max(100).nullable().optional(),
     role: adminManagedRoleSchema.optional(),
     status: z.nativeEnum(UserStatus).optional(),
   })

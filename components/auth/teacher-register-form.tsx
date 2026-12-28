@@ -25,17 +25,25 @@ import styles from "./login-space.module.css";
 
 const fields = [
   "schoolId",
+  "collegeId",
   "username",
   "displayName",
   "password",
   "confirmPassword",
 ] as const;
 
-export function TeacherRegisterForm({ schools }: { schools: SchoolOption[] }) {
+export function TeacherRegisterForm({
+  schools,
+  collegesBySchool = {},
+}: {
+  schools: SchoolOption[];
+  collegesBySchool?: Record<string, Array<{ id: string; name: string }>>;
+}) {
   const [serverError, setServerError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const {
     register,
+    watch,
     setValue,
     handleSubmit,
     setError,
@@ -44,12 +52,17 @@ export function TeacherRegisterForm({ schools }: { schools: SchoolOption[] }) {
     resolver: zodResolver(teacherRegisterSchema),
     defaultValues: {
       schoolId: "",
+      collegeId: "",
       username: "",
       displayName: "",
       password: "",
       confirmPassword: "",
     },
   });
+  const selectedSchoolId = watch("schoolId");
+  const schoolColleges = selectedSchoolId
+    ? (collegesBySchool[selectedSchoolId] ?? [])
+    : [];
   const onSubmit = handleSubmit(async (input) => {
     setServerError(null);
     const result = await requestApi<{ message: string }>(
@@ -99,10 +112,38 @@ export function TeacherRegisterForm({ schools }: { schools: SchoolOption[] }) {
         label="学校"
         options={schools}
         registration={register("schoolId")}
-        onSelectSchool={(value) =>
-          setValue("schoolId", value, { shouldValidate: !!errors.schoolId })
-        }
+        onSelectSchool={(value) => {
+          setValue("schoolId", value, { shouldValidate: !!errors.schoolId });
+          setValue("collegeId", "");
+        }}
       />
+      {schoolColleges.length > 0 && (
+        <div className={`${styles.field} ${styles.fullWidth}`}>
+          <label
+            htmlFor="collegeId"
+            className="mb-1 block text-xs font-semibold text-slate-700"
+          >
+            所属学院（用于匹配本院课程号与专业教学任务）
+          </label>
+          <select
+            id="collegeId"
+            {...register("collegeId")}
+            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
+          >
+            <option value="">暂不指定（注册后仅可见全校公共课）</option>
+            {schoolColleges.map((col) => (
+              <option key={col.id} value={col.id}>
+                {col.name}
+              </option>
+            ))}
+          </select>
+          {errors.collegeId?.message ? (
+            <p className="mt-1 text-xs text-rose-600">
+              {errors.collegeId.message}
+            </p>
+          ) : null}
+        </div>
+      )}
       <AuthField
         className={styles.field}
         autoComplete="username"

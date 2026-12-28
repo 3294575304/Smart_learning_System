@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState, useCallback } from "react";
+import { adminConfirm, adminPrompt } from "@/components/ui/admin-dialog";
 import type { readCourseContributions } from "@/services/accreditation/service";
 type Item = Awaited<
   ReturnType<typeof readCourseContributions>
@@ -89,8 +90,27 @@ function Result({
     [reason, setReason] = useState(""),
     [busy, setBusy] = useState(false),
     [notice, setNotice] = useState("");
-  async function submit() {
-    if (item.submitted && !window.confirm("确认替换本课程本批次已报送的结果？"))
+  async function submit(taskId?: string) {
+    const feedback = taskId
+      ? await adminPrompt({
+          title: "填写改进反馈与证据",
+          label: "改进措施落实情况与佐证说明",
+          inputType: "textarea",
+          placeholder: "请填写改进完成情况及对应证明材料说明…",
+          confirmLabel: "提交反馈",
+        })
+      : null;
+    if (taskId && !feedback) return;
+    if (
+      !taskId &&
+      item.submitted &&
+      !(await adminConfirm({
+        title: "替换已报送结果",
+        message: "确认替换本课程本批次已报送的结果？",
+        confirmLabel: "确认替换",
+        tone: "warning",
+      }))
+    )
       return;
     setBusy(true);
     try {
@@ -98,13 +118,14 @@ function Result({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          action: "manual",
+          action: taskId ? "feedback" : "manual",
+          taskId,
           workspaceId: item.workspaceId,
           revision: item.revision,
           cycleId: item.cycleId,
           targetCourse: item.targetCourse,
           scores,
-          reason,
+          reason: feedback || reason,
         }),
       });
       const b = await r.json();
@@ -123,7 +144,7 @@ function Result({
       </h3>
       <p className="mt-2 text-sm text-slate-500">
         {item.locked
-          ? "已归档"
+          ? item.phase || "已冻结"
           : item.automatic
             ? "自动汇总正式结果"
             : item.submitted
@@ -190,6 +211,25 @@ function Result({
               </button>
             </>
           )}
+          <p>
+            专业复核 · {item.status} {item.review}
+          </p>
+          {item.tasks.map((t) => (
+            <div className="my-2 rounded-lg bg-sky-50 p-3" key={t.id}>
+              {t.description} · 截止 {t.due}{" "}
+              {t.done ? (
+                "已验收"
+              ) : (
+                <button
+                  className="text-sky-700"
+                  disabled={busy}
+                  onClick={() => void submit(t.id)}
+                >
+                  {t.feedback ? "更新反馈" : "提交改进反馈"}
+                </button>
+              )}
+            </div>
+          ))}
           {item.automatic && (
             <p className="mt-3 text-sm text-slate-500">
               无需重复填写，成绩发布后自动更新；需要补录时由专业管理员调整汇总来源。

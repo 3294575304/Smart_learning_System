@@ -5,7 +5,7 @@ import { Building2 } from "lucide-react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { AuthReadonlyField } from "../../components/auth/auth-readonly-field";
-import { loginSchema } from "@/services/auth/schemas";
+import { adminLoginSchema, loginSchema } from "@/services/auth/schemas";
 
 const captcha = { captchaId: "a".repeat(48), captchaAnswer: "ACD67" };
 
@@ -80,6 +80,22 @@ test("学校识别成功后回显校名并给出只读提示", () => {
   assert.match(html, /data-state="resolved"/);
   assert.match(html, /role="status"/);
   assert.doesNotMatch(html, /登录时自动识别/);
+});
+
+test("管理员登录 Schema 同时支持管理员邮箱与院级/专业管理员账号或工号", () => {
+  const byEmail = adminLoginSchema.parse({
+    ...captcha,
+    email: " Admin@Nuist.edu.cn ",
+    password: "Admin123!",
+  });
+  assert.equal(byEmail.email, "admin@nuist.edu.cn");
+
+  const byUsername = adminLoginSchema.parse({
+    ...captcha,
+    email: " se_college_admin ",
+    password: "SoftAdmin@2026",
+  });
+  assert.equal(byUsername.email, "SE_COLLEGE_ADMIN");
 });
 
 test("未识别到学校时进入显式失败态，而不是停留占位", () => {

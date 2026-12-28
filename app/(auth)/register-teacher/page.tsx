@@ -7,7 +7,10 @@ import styles from "@/components/auth/login-space.module.css";
 import { roleHomePath } from "@/services/auth/authorization";
 import { getCurrentUser } from "@/services/auth/session";
 import { getPublicSystemConfig } from "@/services/system-config/service";
-import { getAvailableSchools } from "@/services/schools/service";
+import {
+  getAvailableCollegesBySchool,
+  getAvailableSchools,
+} from "@/services/schools/service";
 
 export default async function TeacherRegisterPage() {
   const user = await getCurrentUser();
@@ -17,9 +20,10 @@ export default async function TeacherRegisterPage() {
         ? "/change-initial-password"
         : roleHomePath(user.role),
     );
-  const [config, schools] = await Promise.all([
+  const [config, schools, collegesBySchool] = await Promise.all([
     getPublicSystemConfig(),
     getAvailableSchools(),
+    getAvailableCollegesBySchool(),
   ]);
   if (config.maintenanceMode) redirect("/maintenance");
   return (
@@ -32,7 +36,10 @@ export default async function TeacherRegisterPage() {
       wide
     >
       {config.allowSelfRegistration ? (
-        <TeacherRegisterForm schools={schools} />
+        <TeacherRegisterForm
+          schools={schools}
+          collegesBySchool={collegesBySchool}
+        />
       ) : (
         <>
           <div className={styles.announcement} role="status">

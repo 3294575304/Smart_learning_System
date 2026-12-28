@@ -76,6 +76,8 @@ function toAdminUserView(record: AdminUserRecord): AdminUserView {
       record.email ??
       accountIdentifierLabel(record),
     email: record.email,
+    collegeId: record.collegeId,
+    collegeName: record.college?.name ?? null,
     role: record.role,
     status: record.status,
     lastLoginAt: record.lastLoginAt,
@@ -410,11 +412,29 @@ export async function updateAdminUser(
         throw new AdminUserOperationError("该学号或工号已被其他用户使用");
       }
 
+      let nextCollegeId = before.collegeId;
+      if (input.collegeId !== undefined) {
+        if (!input.collegeId) {
+          nextCollegeId = null;
+        } else {
+          const targetCol = await transaction.accreditationCollege.findFirst({
+            where: { id: input.collegeId, schoolId },
+            select: { id: true },
+          });
+          if (!targetCol) {
+            throw new AdminUserOperationError("所选学院不属于本校");
+          }
+          nextCollegeId = targetCol.id;
+        }
+      }
+      const collegeChanged = nextCollegeId !== before.collegeId;
+
       const basicChanged =
         nextEmail !== before.email ||
         nextStudentNo !== currentStudentNo ||
         nextTeacherNo !== currentTeacherNo ||
-        nextDisplayName !== (before.profile?.displayName ?? before.email);
+        nextDisplayName !== (before.profile?.displayName ?? before.email) ||
+        collegeChanged;
       const statusChanged = nextStatus !== before.status;
       if (!basicChanged && !roleChanged && !statusChanged) return before;
 
@@ -427,10 +447,52 @@ export async function updateAdminUser(
               teacherNo: nextTeacherNo,
             }
           : {}),
+        ...(collegeChanged ? { collegeId: nextCollegeId } : {}),
         ...(roleChanged ? { role: nextRole } : {}),
         ...(roleChanged ? { schoolId } : {}),
         ...(statusChanged ? { status: nextStatus } : {}),
       });
+
+      if (collegeChanged && nextRole === Role.TEACHER) {
+        if (nextCollegeId) {
+          const targetCol = await transaction.accreditationCollege.findFirst({
+            where: { id: nextCollegeId, schoolId },
+            select: { id: true, name: true, audit: true },
+          });
+          if (targetCol) {
+            const prevAudit = Array.isArray(targetCol.audit)
+              ? targetCol.audit
+              : [];
+            const lastRoster = [...prevAudit]
+              .reverse()
+              .find(
+                (x) =>
+                  x &&
+                  typeof x === "object" &&
+                  !Array.isArray(x) &&
+                  (x as { action?: string }).action === "roster",
+              ) as { userIds?: string[] } | undefined;
+            const nextIds = Array.from(
+              new Set([...(lastRoster?.userIds ?? []), userId]),
+            );
+            await transaction.accreditationCollege.update({
+              where: { id: targetCol.id },
+              data: {
+                audit: [
+                  ...prevAudit,
+                  {
+                    action: "roster",
+                    by: actorId,
+                    at: new Date().toISOString(),
+                    reason: `校级师生名录将教师归属至「${targetCol.name}」`,
+                    userIds: nextIds,
+                  },
+                ] as Prisma.InputJsonValue,
+              },
+            });
+          }
+        }
+      }
       if (statusChanged && nextStatus === UserStatus.INACTIVE) {
         await deleteUserSessions(transaction, userId);
       }

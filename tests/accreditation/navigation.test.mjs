@@ -33,7 +33,7 @@ test("导航过滤不修改共享导航", () => {
 
 test("专业管理账号无教学课程时只显示专业评价，不要求建课", () => {
   const result = paths(visible(NAVIGATION.TEACHER, true, true));
-  assert.equal(result.length, 7);
+  assert.equal(result.length, 8);
   assert.ok(result.every((p) => p.startsWith("/teacher/accreditation/")));
 });
 

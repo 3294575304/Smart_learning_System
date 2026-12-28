@@ -1,4 +1,4 @@
-import { canManageAccreditation } from "./access";
+import { canManageAccreditation, grantEnd, validGrant } from "./access";
 import { assertRole } from "@/services/auth/policy";
 import "server-only";
 import { Prisma, Role } from "@prisma/client";
@@ -14,7 +14,51 @@ import {
   type State,
   type Action,
 } from "./schemas";
-import seed from "./seed.json";
+import seed from "./computer.json";
+import security from "./security.json";
+import type { Cycle } from "./schemas";
+function roster(audit: Prisma.JsonValue): string[] {
+  if (!Array.isArray(audit)) return [];
+  const record = [...audit]
+    .reverse()
+    .find(
+      (x) =>
+        x &&
+        typeof x === "object" &&
+        !Array.isArray(x) &&
+        x.action === "roster",
+    ) as { userIds?: string[] } | undefined;
+  return record?.userIds ?? [];
+}
+function stamp(c: Cycle, name: string, sources: unknown) {
+  return JSON.stringify([
+    c.submitted[name],
+    Object.entries(c.scores[name] ?? {}).sort(),
+    Array.isArray(sources)
+      ? sources
+          .filter((s) => s.targetCourse === name)
+          .map((s) => s.runId)
+          .sort()
+      : [],
+  ]);
+}
+function statuses(c: Cycle, s: State, sources: unknown) {
+  return Object.fromEntries(
+    s.courses.map(({ name }) => {
+      const r = c.reviews?.[name];
+      return [
+        name,
+        !c.submitted[name]
+          ? "待报送"
+          : c.locked
+            ? "通过"
+            : r && r.stamp === stamp(c, name, sources)
+              ? r.status
+              : "待复核",
+      ];
+    }),
+  );
+}
 
 type Tx = Prisma.TransactionClient;
 function check(
@@ -27,13 +71,24 @@ function check(
 const json = (data: unknown) =>
   JSON.parse(JSON.stringify(data)) as Prisma.InputJsonValue;
 const decode = (value: Prisma.JsonValue) => value as unknown as State;
-function initial(name: string): State {
-  return { ...createPlan(seed), name };
+function initial(name: string, template?: "computer" | "security"): State {
+  const useSecurity = template
+    ? template === "security"
+    : name.includes("信息安全");
+  return {
+    ...createPlan(useSecurity ? security : seed),
+    name,
+    source:
+      (useSecurity ? "信息安全" : "计算机科学与技术") +
+      " · 2026 版人才培养方案 · 表 1 / 表 2",
+  };
 }
 const isCollegeManager = (
   user: AuthenticatedUser,
-  college: { managerIds: string[] },
-) => user.role === Role.ADMIN || college.managerIds.includes(user.id);
+  college: { managerIds: string[]; audit: Prisma.JsonValue },
+) =>
+  user.role === Role.ADMIN ||
+  (college.managerIds.includes(user.id) && validGrant(college.audit));
 async function teachers(tx: Tx, schoolId: string, ids: string[]) {
   const distinct = [...new Set(ids)];
   const count = await tx.user.count({
@@ -61,7 +116,9 @@ async function workspace(
   check(row, "认证资源不存在", 404);
   const state = decode(row.data);
   const collegeManager = isCollegeManager(user, row.college);
-  const manager = collegeManager || row.managerIds.includes(user.id);
+  const manager =
+    collegeManager ||
+    (row.managerIds.includes(user.id) && validGrant(row.college.audit, row.id));
   if (courseId) {
     check(
       state.courses.some(
@@ -92,12 +149,13 @@ async function liveState(
     },
     cycle = next.cycles.find((c) => c.id === cycleId);
   check(cycle, "评价批次不存在", 404);
-  if (cycle.locked)
+  if (cycle.locked || cycle.phase === "已发布")
     return {
       state: next,
       problems: [] as string[],
       sources: cycle.sourceVersions ?? [],
     };
+  cycle.cohort = [];
   const bindings = Object.fromEntries(
       Object.entries(cycle.bindings ?? {}).filter(
         ([name]) => !visibleCourses || visibleCourses.has(name),
@@ -111,8 +169,16 @@ async function liveState(
     select: {
       id: true,
       currentPublicationId: true,
-      course: { select: { id: true, teacherId: true } },
-      classroom: { select: { courseId: true, teacherId: true, id: true } },
+      course: { select: { id: true, teacherId: true, term: true } },
+      classroom: {
+        select: {
+          courseId: true,
+          teacherId: true,
+          id: true,
+          name: true,
+          _count: { select: { memberships: { where: { status: "ACTIVE" } } } },
+        },
+      },
     },
   });
   const publications = books.flatMap((b) =>
@@ -198,6 +264,23 @@ async function liveState(
           );
         }
       }
+      cycle.cohort.push(
+        ...selected.map(({ book, run }) => ({
+          course: name,
+          className: book.classroom.name,
+          term: book.course.term,
+          count: book.classroom._count.memberships,
+          goals: run.results
+            .filter((r) =>
+              Object.values(binding.goalMap).includes(r.outcomeCode),
+            )
+            .map((r) => ({
+              code: r.outcomeCode,
+              participants: r.participantCount,
+              value: r.attainmentIndex?.toString() ?? null,
+            })),
+        })),
+      );
       cycle.scores[name] = values;
       cycle.submitted[name] = new Date(
         Math.max(...selected.map(({ run }) => run.calculatedAt.getTime())),
@@ -227,7 +310,19 @@ export async function readTeacherCourseOptions(
   check(await canManageAccreditation(user));
   return prisma.$transaction(async (tx) => {
     const schoolId = await requireUserSchoolId(user.id, tx);
-    await workspace(tx, user, schoolId, workspaceId);
+    const { row, state, collegeManager } = await workspace(
+      tx,
+      user,
+      schoolId,
+      workspaceId,
+    );
+    check(
+      user.role === Role.ADMIN ||
+        roster(row.college.audit).includes(teacherId) ||
+        state.courses.some((c) => c.teacherId === teacherId) ||
+        (collegeManager && row.college.managerIds.includes(teacherId)),
+      "教师不在本院授权范围",
+    );
     return tx.course.findMany({
       where: {
         teacherId,
@@ -256,6 +351,7 @@ export async function readAccreditation(
       select: {
         id: true,
         name: true,
+        audit: true,
         managerIds: true,
         workspaces: {
           select: { id: true, name: true, managerIds: true },
@@ -268,7 +364,8 @@ export async function readAccreditation(
       college.workspaces
         .filter(
           (w) =>
-            isCollegeManager(user, college) || w.managerIds.includes(user.id),
+            isCollegeManager(user, college) ||
+            (w.managerIds.includes(user.id) && validGrant(college.audit, w.id)),
         )
         .map((w) => ({
           id: w.id,
@@ -290,8 +387,26 @@ export async function readAccreditation(
         user.role === Role.ADMIN ||
         colleges.some((c) => isCollegeManager(user, c)),
     );
+    const pool = [
+      ...new Set([
+        ...colleges
+          .filter(
+            (c) =>
+              isCollegeManager(user, c) || c.id === selected?.row.collegeId,
+          )
+          .flatMap((c) => [
+            ...roster(c.audit),
+            ...c.managerIds,
+            ...c.workspaces
+              .filter((w) => isCollegeManager(user, c) || w.id === id)
+              .flatMap((w) => w.managerIds),
+          ]),
+        ...(selected?.state.courses.map((c) => c.teacherId) ?? []),
+      ]),
+    ];
     const staff = await tx.user.findMany({
       where: {
+        ...(user.role === Role.ADMIN ? {} : { id: { in: pool } }),
         schoolId,
         role: Role.TEACHER,
         status: "ACTIVE",
@@ -321,9 +436,14 @@ export async function readAccreditation(
       },
       select: { id: true, name: true, term: true, teacherId: true },
     });
+    const linked =
+      selected?.state.courses.flatMap((c) =>
+        c.sourceCourseId ? [c.sourceCourseId] : [],
+      ) ?? [];
     const ownBooks = await tx.courseGradebook.findMany({
       where: {
         course: {
+          id: { in: linked },
           teacherId: { in: assignedTeacherIds },
           teacher: { schoolId },
         },
@@ -348,8 +468,36 @@ export async function readAccreditation(
     });
     const collegeOptions = colleges
       .filter((c) => isCollegeManager(user, c))
-      .map((c) => ({ id: c.id, name: c.name, managerIds: c.managerIds }));
+      .map((c) => ({
+        id: c.id,
+        name: c.name,
+        managerIds: c.managerIds,
+        staffIds: roster(c.audit),
+        expires: grantEnd(c.audit),
+      }));
+    const rows = await tx.accreditationWorkspace.findMany({
+      where: { id: { in: accessible.map((w) => w.id) } },
+      select: { id: true, data: true, managerIds: true },
+    });
+    const summaries = rows.flatMap((r) => {
+      const s = decode(r.data);
+      return s.cycles.map((c) => ({
+        id: r.id,
+        cycleId: c.id,
+        name: c.name,
+        version: s.version,
+        managers: r.managerIds,
+        plan: s.approval?.status ?? "草稿",
+        phase: c.locked ? "已归档" : (c.phase ?? "采集中"),
+        total: s.courses.length,
+        received: s.courses.filter(
+          (t) => c.submitted[t.name] || c.bindings?.[t.name],
+        ).length,
+        automatic: Object.keys(c.bindings ?? {}).length,
+      }));
+    });
     const base = {
+      summaries,
       user: {
         id: user.id,
         role: user.role,
@@ -395,9 +543,12 @@ export async function readAccreditation(
         managerIds: row.managerIds,
         collegeManager,
         manager: true,
+        expires: grantEnd(row.college.audit, row.id),
+        staffIds: roster(row.college.audit),
         state: live.state,
         cycleId: active,
         report,
+        statuses: statuses(cycle!, state, live.sources),
         sourceProblems: live.problems,
         events,
       },
@@ -421,9 +572,18 @@ async function applyAction(
     async (tx) => {
       const schoolId = await requireUserSchoolId(user.id, tx);
       if (courseId) {
-        check(input.action === "manual");
+        check(input.action === "manual" || input.action === "feedback");
         await requireOwnedCourse(tx, user, schoolId, courseId);
       }
+      if (
+        (input.action === "collegeManagers" || input.action === "managers") &&
+        input.expires
+      )
+        check(
+          Date.parse(input.expires + "T23:59:59.999+08:00") > Date.now(),
+          "授权日期已过期",
+          422,
+        );
       if (input.action === "college") {
         check(user.role === Role.ADMIN);
         await teachers(tx, schoolId, input.managerIds);
@@ -444,13 +604,77 @@ async function applyAction(
           },
         });
       }
-      if (input.action === "workspace" || input.action === "collegeManagers") {
+      if (
+        input.action === "roster" ||
+        input.action === "workspace" ||
+        input.action === "collegeManagers"
+      ) {
         const college = await tx.accreditationCollege.findFirst({
           where: { id: input.collegeId, schoolId },
         });
         check(college, "学院不存在", 404);
+        if (input.action === "roster") {
+          check(user.role === Role.ADMIN);
+          await teachers(tx, schoolId, input.userIds);
+          const members = await tx.accreditationWorkspace.findMany({
+            where: { collegeId: college.id },
+            select: { data: true, managerIds: true },
+          });
+          const removed = roster(college.audit).filter(
+            (id) => !input.userIds.includes(id),
+          );
+          check(
+            !members.some((w) =>
+              removed.some(
+                (id) =>
+                  w.managerIds.includes(id) ||
+                  decode(w.data).courses.some((c) => c.teacherId === id),
+              ),
+            ),
+            "请先交接专业权限和课程",
+            409,
+          );
+          const updatedCollege = await tx.accreditationCollege.update({
+            where: { id: college.id },
+            data: {
+              audit: json([
+                ...(Array.isArray(college.audit) ? college.audit : []),
+                {
+                  action: "roster",
+                  by: user.id,
+                  at: new Date().toISOString(),
+                  userIds: input.userIds,
+                  reason: input.reason,
+                },
+              ]),
+            },
+          });
+          if (input.userIds.length > 0) {
+            await tx.user.updateMany({
+              where: { id: { in: input.userIds }, schoolId, role: Role.TEACHER },
+              data: { collegeId: college.id },
+            });
+          }
+          if (removed.length > 0) {
+            await tx.user.updateMany({
+              where: {
+                id: { in: removed },
+                schoolId,
+                role: Role.TEACHER,
+                collegeId: college.id,
+              },
+              data: { collegeId: null },
+            });
+          }
+          return updatedCollege;
+        }
         if (input.action === "collegeManagers") {
           check(user.role === Role.ADMIN);
+          check(
+            !college.managerIds.length || input.managerIds.length,
+            "请先选定接任院级管理员",
+            409,
+          );
           await teachers(tx, schoolId, input.managerIds);
           return tx.accreditationCollege.update({
             where: { id: college.id },
@@ -462,6 +686,7 @@ async function applyAction(
                   at: new Date().toISOString(),
                   by: user.id,
                   action: "managers",
+                  expires: input.expires,
                   before: college.managerIds,
                   after: input.managerIds,
                   reason: input.reason,
@@ -480,7 +705,7 @@ async function applyAction(
           data: {
             collegeId: college.id,
             name: input.name,
-            data: json(initial(input.name)),
+            data: json(initial(input.name, input.template)),
             createdById: user.id,
           },
         });
@@ -498,8 +723,64 @@ async function applyAction(
         { report: ReturnType<typeof evaluate>; sources: unknown } | undefined;
       if (input.action === "managers") {
         check(collegeManager);
+        check(
+          !row.managerIds.length || input.userIds.length,
+          "请先选定接任专业管理员",
+          409,
+        );
+        check(
+          user.role === Role.ADMIN ||
+            input.userIds.every(
+              (id) =>
+                roster(row.college.audit).includes(id) ||
+                row.managerIds.includes(id),
+            ),
+          "只能授权本院教师",
+        );
         await teachers(tx, schoolId, input.userIds);
+        await tx.accreditationCollege.update({
+          where: { id: row.collegeId },
+          data: {
+            audit: json([
+              ...(Array.isArray(row.college.audit) ? row.college.audit : []),
+              {
+                action: "professionalGrant",
+                workspaceId: row.id,
+                by: user.id,
+                at: new Date().toISOString(),
+                expires: input.expires,
+                managerIds: input.userIds,
+              },
+            ]),
+          },
+        });
+      } else if (input.action === "decision") {
+        check(collegeManager);
+        check(state.approval?.status === "待审核", "方案尚未提交", 409);
+        check(state.approval.by !== user.id, "不能审核本人提交的方案");
+        state.approval = {
+          status: input.approve ? "已通过" : "已退回",
+          by: user.id,
+          reason: input.reason,
+        };
       } else if (input.action === "plan") {
+        check(
+          !state.cycles.some(
+            (c) => c.phase === "院级审核" || c.phase === "已发布",
+          ),
+          "送审或发布后不能修改方案",
+          409,
+        );
+        check(
+          user.role === Role.ADMIN ||
+            input.plan.courses.every(
+              (c) =>
+                !c.teacherId ||
+                roster(row.college.audit).includes(c.teacherId) ||
+                state.courses.some((old) => old.teacherId === c.teacherId),
+            ),
+          "只能分配本院教师",
+        );
         check(
           !state.cycles.some((c) => c.locked),
           "已归档版本不能修改，请新建专业版本",
@@ -552,6 +833,245 @@ async function applyAction(
             }
           }
         Object.assign(state, planSchema.parse(input.plan));
+        state.approval = input.plan.confirmed
+          ? { status: "待审核", by: user.id, reason: input.reason }
+          : undefined;
+        for (const c of state.cycles) {
+          c.reviews = {};
+          c.phase = undefined;
+        }
+      } else if (input.action === "finalizePlan") {
+        check(
+          !state.cycles.some(
+            (c) => c.locked || c.phase === "已发布" || c.phase === "院级审核",
+          ),
+          "批次已送审、发布或归档，方案已冻结不可变更定版状态",
+          409,
+        );
+        if (input.mode === "lock") {
+          const badPoints = state.points.filter(
+            (pt) =>
+              Math.abs(
+                pt.supports.reduce((sum, s) => sum + s.weight, 0) - 1,
+              ) > 0.0005,
+          );
+          check(
+            badPoints.length === 0,
+            `仍有 ${badPoints.length} 个观测点权重和不为 1.00（${badPoints.map((p) => p.id).join("、")}），请先修正后再定版`,
+            422,
+          );
+          const missingReq = state.requirements.findIndex(
+            (_, idx) =>
+              !state.points.some((pt) => Number(pt.id.split("-")[0]) === idx + 1),
+          );
+          check(
+            missingReq === -1,
+            `毕业要求 ${missingReq + 1} 尚无关联观测点，暂不可定版`,
+            422,
+          );
+          state.confirmed = true;
+          state.approval = {
+            status: "已通过",
+            by: user.id,
+            reason: input.reason,
+          };
+        } else {
+          state.confirmed = false;
+          state.approval = undefined;
+        }
+      } else if (input.action === "syncCourseSyllabus") {
+        check(
+          !state.cycles.some(
+            (c) => c.locked || c.phase === "已发布" || c.phase === "院级审核",
+          ),
+          "批次已送审、发布或归档，不可变更教学大纲或下发课程",
+          409,
+        );
+        const course = state.courses.find((c) => c.name === input.targetCourse);
+        check(course, "支撑课程不存在：" + input.targetCourse, 404);
+
+        if (input.category) {
+          course.category = input.category;
+        }
+        if (input.syllabusName !== undefined) {
+          course.syllabusName = input.syllabusName;
+          course.syllabusUploadedAt = new Date().toISOString();
+        }
+        if (input.syllabusSummary !== undefined) {
+          course.syllabusSummary = input.syllabusSummary;
+        }
+        if (input.goals && input.goals.length > 0) {
+          course.goals = input.goals;
+          // 同步默认均分 alpha 至尚未配置目标映射的观测点支撑项
+          const count = input.goals.length;
+          const baseWeight = Number((1 / count).toFixed(4));
+          const defaultGoals = input.goals.map((g, idx) => ({
+            id: g.id,
+            weight:
+              idx === count - 1
+                ? Number((1 - baseWeight * (count - 1)).toFixed(4))
+                : baseWeight,
+          }));
+          for (const pt of state.points) {
+            for (const sup of pt.supports) {
+              if (sup.course === course.name && sup.goals.length === 0) {
+                sup.goals = defaultGoals;
+              }
+            }
+          }
+        }
+
+        if (input.teacherId !== undefined) {
+          if (!input.teacherId) {
+            course.teacherId = "";
+            course.teacher = "";
+            course.sourceCourseId = undefined;
+          } else {
+            const teacherRow = await tx.user.findFirst({
+              where: {
+                id: input.teacherId,
+                schoolId,
+                role: Role.TEACHER,
+                status: "ACTIVE",
+                deletedAt: null,
+              },
+              select: {
+                id: true,
+                username: true,
+                profile: { select: { displayName: true } },
+              },
+            });
+            check(teacherRow, "所选任课教师不存在或未启用", 422);
+            course.teacherId = teacherRow.id;
+            course.teacher =
+              teacherRow.profile?.displayName || teacherRow.username || teacherRow.id;
+
+            const effectiveCategory = course.category ?? "CORE";
+            if (
+              input.syncToTeacherCourse !== false &&
+              effectiveCategory !== "PUBLIC"
+            ) {
+              // 规则：先查找该教师是否已有同名课程（Bind-or-Create 避免重复建课）
+              const existingCourse = await tx.course.findFirst({
+                where: {
+                  teacherId: teacherRow.id,
+                  name: course.name,
+                },
+                select: { id: true },
+              });
+              if (existingCourse) {
+                course.sourceCourseId = existingCourse.id;
+              } else {
+                const template = await tx.courseTemplate.findFirst({
+                  where: {
+                    isActive: true,
+                    OR: [{ schoolId }, { schoolId: null, isBuiltin: true }],
+                  },
+                  orderBy: [{ schoolId: "desc" }, { createdAt: "asc" }],
+                  select: { id: true },
+                });
+                check(template, "系统尚无可用课程模板，请先联系管理员初始化课程模板", 422);
+
+                const normalizedName = course.name.trim().toLowerCase();
+                let category = await tx.questionCourseCategory.findFirst({
+                  where: { schoolId, normalizedName },
+                  select: { id: true, courseNo: true },
+                });
+                if (!category) {
+                  const shortCode =
+                    "ACC-" +
+                    Array.from(course.name)
+                      .reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) % 999983, 17)
+                      .toString(36)
+                      .toUpperCase()
+                      .slice(0, 6);
+                  category = await tx.questionCourseCategory.create({
+                    data: {
+                      schoolId,
+                      collegeId: row.collegeId,
+                      name: course.name.slice(0, 100),
+                      normalizedName: normalizedName.slice(0, 100),
+                      courseNo: shortCode,
+                      isActive: true,
+                    },
+                    select: { id: true, courseNo: true },
+                  });
+                }
+
+                const termLabel =
+                  state.cycles.find((c) => !c.locked)?.name ??
+                  state.version ??
+                  "2026级";
+                const createdCourse = await tx.course.create({
+                  data: {
+                    templateId: template.id,
+                    questionCategoryId: category.id,
+                    teacherId: teacherRow.id,
+                    courseNo:
+                      category.courseNo ||
+                      "ACC-" + crypto.randomUUID().slice(0, 6).toUpperCase(),
+                    term: termLabel.slice(0, 50),
+                    name: course.name.slice(0, 100),
+                    description: `[专业下发] 由「${state.name} · ${state.version}」培养方案关联教学大纲自动同步创建${course.syllabusName ? `（大纲：${course.syllabusName}）` : ""}`,
+                    status: "ACTIVE",
+                  },
+                  select: { id: true },
+                });
+                course.sourceCourseId = createdCourse.id;
+
+                await tx.notification.create({
+                  data: {
+                    recipientId: teacherRow.id,
+                    type: "COURSE_ANNOUNCEMENT",
+                    sourceType: "COURSE",
+                    sourceId: createdCourse.id,
+                    title: `专业下发课程：${course.name}`,
+                    content: `专业管理员已按《${state.name} · ${state.version}》培养方案为您创建并关联课程《${course.name}》，请前往「课程管理」完善教学大纲与班级信息。`,
+                    actionUrl: `/teacher/courses/${createdCourse.id}`,
+                    deduplicationKey: "accreditation-sync:" + crypto.randomUUID(),
+                  },
+                });
+              }
+            }
+          }
+        }
+      } else if (input.action === "patchPoint") {
+        check(
+          !state.cycles.some(
+            (c) => c.locked || c.phase === "已发布" || c.phase === "院级审核",
+          ),
+          "批次已送审、发布或归档，不可局部修订观测点权重",
+          409,
+        );
+        const point = state.points.find((p) => p.id === input.pointId);
+        check(point, "观测点不存在", 404);
+        const weightSum = input.supports.reduce((sum, s) => sum + s.weight, 0);
+        check(
+          Math.abs(weightSum - 1) <= 0.0005,
+          `观测点 ${input.pointId} 权重合计须为 1.00，当前为 ${weightSum.toFixed(2)}`,
+          422,
+        );
+        point.supports = input.supports.map((nextSupport) => {
+          const prev = point.supports.find(
+            (s) => s.course === nextSupport.course,
+          );
+          if (!state.courses.some((c) => c.name === nextSupport.course)) {
+            state.courses.push({
+              name: nextSupport.course,
+              teacher: "",
+              teacherId: "",
+              goals: [],
+            });
+          }
+          return {
+            course: nextSupport.course,
+            weight: Number(nextSupport.weight.toFixed(4)),
+            originalWeight: prev?.originalWeight ?? nextSupport.weight,
+            level: prev?.level,
+            page: prev?.page ?? point.page,
+            goals: prev?.goals ?? [],
+          };
+        });
       } else if (input.action === "cycle") {
         check(
           !state.cycles.some((c) => c.name === input.name),
@@ -569,9 +1089,287 @@ async function applyAction(
       } else {
         const cycle = state.cycles.find((c) => c.id === input.cycleId);
         check(cycle, "批次不存在", 404);
-        check(!cycle.locked || input.action === "export", "该批次已归档", 409);
+        const followup =
+          input.action === "task" ||
+          input.action === "accept" ||
+          input.action === "feedback";
+        check(
+          followup ||
+            input.action === "export" ||
+            (!cycle.locked &&
+              (input.action === "archive" ||
+                input.action === "workflow" ||
+                !["院级审核", "已发布"].includes(cycle.phase ?? ""))),
+          "本批次已送审或冻结",
+          409,
+        );
+        async function notifyTeacher(
+          name: string,
+          title: string,
+          reason: string,
+        ) {
+          const target = state.courses.find((c) => c.name === name);
+          check(
+            target?.teacherId && target.sourceCourseId,
+            "请先关联教学课程",
+            422,
+          );
+          const owned = await tx.course.findFirst({
+            where: {
+              id: target.sourceCourseId,
+              teacherId: target.teacherId,
+              teacher: { schoolId, status: "ACTIVE", deletedAt: null },
+            },
+            select: { id: true },
+          });
+          check(owned, "课程或教师已变更", 409);
+          await tx.notification.create({
+            data: {
+              recipientId: target.teacherId,
+              type: "COURSE_ANNOUNCEMENT",
+              sourceType: "COURSE",
+              sourceId: owned.id,
+              title,
+              content:
+                state.name + " · " + cycle!.name + " · " + name + "：" + reason,
+              actionUrl: "/teacher/courses/" + owned.id,
+              deduplicationKey: "accreditation:" + crypto.randomUUID(),
+            },
+          });
+        }
         cycle.bindings ??= {};
-        if (input.action === "export" || input.action === "archive") {
+        if (input.action === "remind") {
+          await notifyTeacher(
+            input.targetCourse,
+            "专业评价 · 课程报送提醒",
+            input.reason,
+          );
+        } else if (
+          input.action === "task" ||
+          input.action === "accept" ||
+          input.action === "feedback"
+        ) {
+          const target = state.courses.find(
+            (x) => x.name === input.targetCourse,
+          );
+          check(
+            target?.teacherId && target.sourceCourseId,
+            "请先分配教师和教学课程",
+            422,
+          );
+          cycle.tasks ??= [];
+          if (input.action === "task")
+            check(target.goals.length, "请先配置课程目标", 422);
+          if (input.action === "task")
+            await notifyTeacher(
+              target.name,
+              "专业评价 · 改进任务",
+              input.due + " " + input.reason,
+            );
+          if (input.action === "task")
+            cycle.tasks.push({
+              id: crypto.randomUUID(),
+              description: input.reason,
+              due: input.due,
+              course: target.name,
+            });
+          else {
+            const task = cycle.tasks.find(
+              (t) => t.id === input.taskId && t.course === target.name,
+            );
+            check(task && !task.done, "任务不存在或已验收", 409);
+            if (input.action === "feedback") {
+              check(
+                courseId &&
+                  target.teacherId === user.id &&
+                  target.sourceCourseId === courseId,
+              );
+              task.feedback = input.reason;
+            } else {
+              check(task.feedback && target.teacherId !== user.id);
+              task.done = true;
+            }
+          }
+        } else if (input.action === "patchCourseObj") {
+          const course = state.courses.find(
+            (c) => c.name === input.targetCourse,
+          );
+          check(course, "支撑课程不存在：" + input.targetCourse, 404);
+          const alphaSum = input.objectives.reduce(
+            (sum, obj) => sum + obj.alpha,
+            0,
+          );
+          check(
+            Math.abs(alphaSum - 1) <= 0.005,
+            `课程目标分配比例 α 合计须为 1.00，当前为 ${alphaSum.toFixed(2)}`,
+            422,
+          );
+          const uniqueIds = new Set(input.objectives.map((o) => o.id));
+          check(
+            uniqueIds.size === input.objectives.length,
+            "课程目标编号不能重复",
+            422,
+          );
+          // 1. 局部更新本课程的 OBJ 列表
+          course.goals = input.objectives.map((o) => ({
+            id: o.id,
+            name: o.name,
+          }));
+          // 2. 同步本课程在所有关联观测点中的 OBJ 分配比例 α（不影响其他课程）
+          for (const pt of state.points) {
+            for (const sup of pt.supports) {
+              if (sup.course === course.name) {
+                sup.goals = input.objectives.map((o) => ({
+                  id: o.id,
+                  weight: Number(o.alpha.toFixed(4)),
+                }));
+              }
+            }
+          }
+          // 3. 写入本批次该课程的 OBJ 达成度分值（仅影响该课）
+          delete (cycle.bindings ?? {})[course.name];
+          cycle.scores[course.name] = Object.fromEntries(
+            input.objectives.map((o) => [o.id, Number(o.score.toFixed(4))]),
+          );
+          cycle.submitted[course.name] = new Date().toISOString();
+          (cycle.authors ??= {})[course.name] = user.id;
+          delete cycle.reviews?.[course.name];
+        } else if (input.action === "patchCourseObjBatch") {
+          const nowIso = new Date().toISOString();
+          for (const item of input.items) {
+            const course = state.courses.find(
+              (c) => c.name === item.targetCourse,
+            );
+            check(course, "支撑课程不存在：" + item.targetCourse, 404);
+            const alphaSum = item.objectives.reduce(
+              (sum, obj) => sum + obj.alpha,
+              0,
+            );
+            check(
+              Math.abs(alphaSum - 1) <= 0.005,
+              `《${item.targetCourse}》课程目标分配比例 α 合计须为 1.00，当前为 ${alphaSum.toFixed(2)}`,
+              422,
+            );
+            const uniqueIds = new Set(item.objectives.map((o) => o.id));
+            check(
+              uniqueIds.size === item.objectives.length,
+              `《${item.targetCourse}》课程目标编号不能重复`,
+              422,
+            );
+            course.goals = item.objectives.map((o) => ({
+              id: o.id,
+              name: o.name,
+            }));
+            for (const pt of state.points) {
+              for (const sup of pt.supports) {
+                if (sup.course === course.name) {
+                  sup.goals = item.objectives.map((o) => ({
+                    id: o.id,
+                    weight: Number(o.alpha.toFixed(4)),
+                  }));
+                }
+              }
+            }
+            delete (cycle.bindings ?? {})[course.name];
+            cycle.scores[course.name] = Object.fromEntries(
+              item.objectives.map((o) => [o.id, Number(o.score.toFixed(4))]),
+            );
+            cycle.submitted[course.name] = nowIso;
+            (cycle.authors ??= {})[course.name] = user.id;
+            delete cycle.reviews?.[course.name];
+          }
+        } else if (input.action === "importScores") {
+          check(
+            new Set(input.rows.map((r) => r.course)).size === input.rows.length,
+            "课程重复",
+            422,
+          );
+          for (const r of input.rows) {
+            const c = state.courses.find((x) => x.name === r.course);
+            check(
+              c &&
+                c.goals.length &&
+                c.goals.length === Object.keys(r.scores).length &&
+                c.goals.every((g) => typeof r.scores[g.id] === "number"),
+              "课程或目标与方案不一致：" + r.course,
+              422,
+            );
+            check(
+              !cycle.bindings[r.course],
+              "请先核对平台正式绑定：" + r.course,
+              409,
+            );
+            cycle.scores[r.course] = r.scores;
+            cycle.submitted[r.course] = new Date().toISOString();
+            (cycle.authors ??= {})[r.course] = user.id;
+            delete cycle.reviews?.[r.course];
+          }
+        } else if (input.action === "review" || input.action === "workflow") {
+          const live = await liveState(tx, state, cycle.id, schoolId);
+          const current = live.state.cycles.find((x) => x.id === cycle.id)!;
+          const status = statuses(current, state, live.sources);
+          if (input.action === "review") {
+            check(
+              new Set(input.courses).size === input.courses.length,
+              "请勿重复复核同一课程",
+              422,
+            );
+            for (const name of input.courses) {
+              const course = state.courses.find((c) => c.name === name);
+              check(course && current.submitted[name], "请先完成课程报送", 409);
+              check(
+                user.id !== course.teacherId &&
+                  user.id !== cycle.authors?.[name],
+                "请由其他管理员复核本人课程或导入结果",
+              );
+              if (!input.approve && course.sourceCourseId)
+                await notifyTeacher(name, "专业评价 · 退回补正", input.reason);
+              (cycle.reviews ??= {})[name] = {
+                by: user.id,
+                status: input.approve ? "通过" : "退回",
+                reason: input.reason,
+                stamp: stamp(current, name, live.sources),
+              };
+            }
+          } else {
+            const submitting = input.step === "submit";
+            check(
+              submitting
+                ? !cycle.phase || cycle.phase === "已退回"
+                : cycle.phase === "院级审核",
+              "评价阶段已变化",
+              409,
+            );
+            if (!submitting)
+              check(
+                collegeManager && cycle.submittedBy !== user.id,
+                "须由其他院级或校级管理员审核",
+              );
+            if (input.step === "return") cycle.phase = "已退回";
+            else {
+              const report = evaluate(live.state, cycle.id);
+              check(
+                state.approval?.status === "已通过" &&
+                  report.ready &&
+                  !live.problems.length &&
+                  state.points.every((p) =>
+                    p.supports.every((c) => status[c.course] === "通过"),
+                  ),
+                "请先完成方案审批、课程复核并处理来源变更",
+                409,
+              );
+              if (submitting) {
+                cycle.phase = "院级审核";
+                cycle.submittedBy = user.id;
+              } else
+                Object.assign(cycle, current, {
+                  phase: "已发布",
+                  archivedReport: report,
+                  sourceVersions: live.sources,
+                });
+            }
+          }
+        } else if (input.action === "export" || input.action === "archive") {
           const live = await liveState(tx, state, cycle.id, schoolId);
           const report = cycle.archivedReport ?? evaluate(live.state, cycle.id);
           if (live.problems.length) {
@@ -579,10 +1377,20 @@ async function applyAction(
             report.minimum = null;
           }
           if (input.action === "export") {
-            exported = { report, sources: live.sources };
+            const current = live.state.cycles.find((x) => x.id === cycle.id)!;
+            exported = {
+              report: Object.assign({}, report, {
+                scores: current.scores,
+                statuses: statuses(current, state, live.sources),
+              }),
+              sources: live.sources,
+            };
           } else {
             check(
-              report.ready && !live.problems.length,
+              collegeManager &&
+                cycle.phase === "已发布" &&
+                report.ready &&
+                !live.problems.length,
               "方案或课程结果未齐备，不能归档",
               409,
             );
@@ -615,7 +1423,10 @@ async function applyAction(
               409,
             );
           }
+          delete cycle.reviews?.[target.name];
+          (cycle.authors ??= {})[target.name] = user.id;
           if (input.action === "binding") {
+            check(target.sourceCourseId, "请先关联教学课程", 422);
             check(
               new Set(input.gradebookIds).size === input.gradebookIds.length,
               "成绩台账重复",
@@ -779,7 +1590,18 @@ export async function readCourseContributions(
             revision: row.revision,
             cycleId: cycle.id,
             cycleName: cycle.name,
-            locked: cycle.locked,
+            locked:
+              cycle.locked ||
+              cycle.phase === "院级审核" ||
+              cycle.phase === "已发布",
+            tasks: cycle.tasks?.filter((t) => t.course === course.name) ?? [],
+            phase: cycle.locked ? "已归档" : cycle.phase,
+            review:
+              cycle.reviews?.[course.name]?.stamp ===
+              stamp(cycle, course.name, live.sources)
+                ? cycle.reviews?.[course.name]?.reason
+                : undefined,
+            status: statuses(cycle, state, live.sources)[course.name],
             targetCourse: course.name,
             goals: course.goals,
             scores: cycle.scores[course.name] ?? {},
@@ -800,6 +1622,9 @@ export async function submitCourseContribution(
   input: Action,
 ) {
   assertRole(user, [Role.TEACHER]);
-  check(input.action === "manual", "课程端只允许提交本人课程目标结果");
+  check(
+    input.action === "manual" || input.action === "feedback",
+    "课程端只允许提交本人课程目标结果",
+  );
   return applyAction(user, input, courseId);
 }

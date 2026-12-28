@@ -3,6 +3,7 @@ import {
   AuditTargetType,
   CourseStatus,
   Prisma,
+  Role,
 } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
@@ -21,6 +22,8 @@ const categorySelect = {
   id: true,
   name: true,
   courseNo: true,
+  collegeId: true,
+  college: { select: { id: true, name: true } },
   normalizedName: true,
   isActive: true,
   createdAt: true,
@@ -45,9 +48,14 @@ export async function createTeacherCourseCategory(
   context: AuditRequestContext,
 ) {
   await assertCourseNoAvailable(transaction, schoolId, input.courseNo);
+  const actor = await transaction.user.findUnique({
+    where: { id: actorId },
+    select: { collegeId: true },
+  });
   const created = await transaction.questionCourseCategory.create({
     data: {
       schoolId,
+      collegeId: actor?.collegeId ?? null,
       name: input.name,
       courseNo: input.courseNo,
       normalizedName: normalizedName(input.name),
@@ -76,9 +84,27 @@ export async function listQuestionCourseCategories(
   activeOnly = true,
 ) {
   const schoolId = await requireUserSchoolId(userId);
+  const actor = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { role: true, collegeId: true },
+  });
+  const collegeBoundaryWhere: Prisma.QuestionCourseCategoryWhereInput =
+    actor?.role === Role.TEACHER
+      ? {
+          OR: [
+            { collegeId: null },
+            ...(actor.collegeId ? [{ collegeId: actor.collegeId }] : []),
+            { courses: { some: { teacherId: userId } } },
+          ],
+        }
+      : {};
   return prisma.questionCourseCategory.findMany({
-    where: { schoolId, ...(activeOnly ? { isActive: true } : {}) },
-    orderBy: [{ name: "asc" }, { courseNo: "asc" }, { id: "asc" }],
+    where: {
+      schoolId,
+      ...(activeOnly ? { isActive: true } : {}),
+      ...collegeBoundaryWhere,
+    },
+    orderBy: [{ collegeId: "asc" }, { name: "asc" }, { courseNo: "asc" }, { id: "asc" }],
     select: categorySelect,
   });
 }
@@ -89,22 +115,45 @@ export async function requireActiveQuestionCourseCategory(
   client: Prisma.TransactionClient | typeof prisma = prisma,
 ) {
   const schoolId = await requireUserSchoolId(userId, client);
-  const category = await client.questionCourseCategory.findFirst({
-    where: { id: categoryId },
-    select: {
-      id: true,
-      schoolId: true,
-      name: true,
-      courseNo: true,
-      normalizedName: true,
-      isActive: true,
-    },
-  });
+  const [actor, category] = await Promise.all([
+    client.user.findUnique({
+      where: { id: userId },
+      select: { role: true, collegeId: true },
+    }),
+    client.questionCourseCategory.findFirst({
+      where: { id: categoryId },
+      select: {
+        id: true,
+        schoolId: true,
+        collegeId: true,
+        name: true,
+        courseNo: true,
+        normalizedName: true,
+        isActive: true,
+      },
+    }),
+  ]);
   if (!category || !category.isActive) {
     throw new GovernanceOperationError("课程分类不存在或已停用", 400);
   }
   if (category.schoolId !== schoolId) {
     throw new GovernanceOperationError("课程分类不存在或已停用", 400);
+  }
+  if (
+    actor?.role === Role.TEACHER &&
+    category.collegeId !== null &&
+    category.collegeId !== actor.collegeId
+  ) {
+    const ownedInCat = await client.course.findFirst({
+      where: { teacherId: userId, questionCategoryId: category.id },
+      select: { id: true },
+    });
+    if (!ownedInCat) {
+      throw new GovernanceOperationError(
+        "无权使用外院专属课程号，请选择本院课程或全校公共课程",
+        403,
+      );
+    }
   }
   return category;
 }
@@ -140,10 +189,22 @@ export async function createQuestionCourseCategory(
     return await prisma.$transaction(async (transaction) => {
       const schoolId = await requireUserSchoolId(actorId, transaction);
       await assertCourseNoAvailable(transaction, schoolId, input.courseNo);
+      const validCollegeId = input.collegeId
+        ? (
+            await transaction.accreditationCollege.findFirst({
+              where: { id: input.collegeId, schoolId },
+              select: { id: true },
+            })
+          )?.id ?? null
+        : null;
+      if (input.collegeId && !validCollegeId) {
+        throw new GovernanceOperationError("所选学院不属于本校", 400);
+      }
 
       const created = await transaction.questionCourseCategory.create({
         data: {
           schoolId,
+          collegeId: validCollegeId,
           name: input.name,
           courseNo: input.courseNo,
           normalizedName: normalizedName(input.name),
@@ -333,6 +394,22 @@ export async function updateQuestionCourseCategory(
             })
           : [];
 
+      let collegeUpdate: { collegeId: string | null } | Record<string, never> = {};
+      if (input.collegeId !== undefined) {
+        if (!input.collegeId) {
+          collegeUpdate = { collegeId: null };
+        } else {
+          const validCollege = await transaction.accreditationCollege.findFirst({
+            where: { id: input.collegeId, schoolId },
+            select: { id: true },
+          });
+          if (!validCollege) {
+            throw new GovernanceOperationError("所选学院不属于本校", 400);
+          }
+          collegeUpdate = { collegeId: validCollege.id };
+        }
+      }
+
       const after = await transaction.questionCourseCategory.update({
         where: { id: categoryId },
         data: {
@@ -340,6 +417,7 @@ export async function updateQuestionCourseCategory(
           normalizedName: normalizedName(input.name),
           ...(input.courseNo === undefined ? {} : { courseNo: input.courseNo }),
           ...(input.isActive === undefined ? {} : { isActive: input.isActive }),
+          ...collegeUpdate,
         },
         select: categorySelect,
       });
