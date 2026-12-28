@@ -1,3 +1,4 @@
+import { AssignmentStateRefresh } from "@/components/assignments/state-refresh";
 import { assignmentTaskReturn } from "@/services/student-experience/activity-query";
 import { readHomeReturn } from "@/services/student-experience/home-navigation";
 import { StudentHomeBack } from "@/components/dashboard/student-home-back";
@@ -176,7 +177,7 @@ export default async function ResultPage({ params, searchParams }: Props) {
       ? await getStudentExamReview(student.id, result.id)
       : null;
     const answers = [
-      ...(result.isPublished ? result.answers : result.submittedAnswers),
+      ...(result.answers.length ? result.answers : result.submittedAnswers),
       ...(result.examAnswerSheet?.unansweredQuestions ?? []),
     ].sort((a, b) => a.sortOrder - b.sortOrder);
     const grades = new Map(
@@ -226,6 +227,9 @@ export default async function ResultPage({ params, searchParams }: Props) {
             )}
           </div>
         </div>
+        {result.gradingInProgress && (
+          <AssignmentStateRefresh judging renderedAt={Date.now()} />
+        )}
         {result.examReceipt && (
           <>
             <section
@@ -297,46 +301,63 @@ export default async function ResultPage({ params, searchParams }: Props) {
                   {result.maxScore ?? "—"}
                 </p>
               </div>
-              <dl className="border-line-soft grid grid-cols-3 gap-5 border-t pt-5 sm:gap-7 lg:min-w-[21rem] lg:border-t-0 lg:border-l lg:pt-0 lg:pl-7">
-                <div>
-                  <dt className="text-ink-muted text-[11px]">题目数</dt>
-                  <dd className="text-ink mt-1 text-lg font-semibold tabular-nums">
-                    {result.answers.length}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-ink-muted text-[11px]">满分题</dt>
-                  <dd className="text-ink mt-1 text-lg font-semibold tabular-nums">
-                    {
-                      result.answers.filter(
-                        (answer) => answer.isCorrect === true,
-                      ).length
-                    }
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-ink-muted text-[11px]">待批改</dt>
-                  <dd className="text-ink mt-1 text-lg font-semibold tabular-nums">
-                    {
-                      result.answers.filter((answer) => answer.score === null)
-                        .length
-                    }
-                  </dd>
-                </div>
-              </dl>
+              {result.paperHidden ? (
+                <p className="text-ink-muted text-sm">
+                  教师未开放查卷，仅显示本次分数。
+                </p>
+              ) : (
+                <dl className="border-line-soft grid grid-cols-3 gap-5 border-t pt-5 sm:gap-7 lg:min-w-[21rem] lg:border-t-0 lg:border-l lg:pt-0 lg:pl-7">
+                  <div>
+                    <dt className="text-ink-muted text-[11px]">题目数</dt>
+                    <dd className="text-ink mt-1 text-lg font-semibold tabular-nums">
+                      {result.answers.length}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-ink-muted text-[11px]">满分题</dt>
+                    <dd className="text-ink mt-1 text-lg font-semibold tabular-nums">
+                      {
+                        result.answers.filter(
+                          (answer) => answer.isCorrect === true,
+                        ).length
+                      }
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-ink-muted text-[11px]">待批改</dt>
+                    <dd className="text-ink mt-1 text-lg font-semibold tabular-nums">
+                      {
+                        result.answers.filter((answer) => answer.score === null)
+                          .length
+                      }
+                    </dd>
+                  </div>
+                </dl>
+              )}
             </div>
           </section>
         ) : (
           <div className="bg-warn-soft rounded-xl border border-amber-200 p-6">
             <p className="text-warn font-medium">
-              {result.status === "GRADED"
-                ? "批改已完成，等待公布成绩"
-                : result.examReceipt
-                  ? "成绩待公布"
-                  : "作业已提交成功"}
+              {result.gradingInProgress
+                ? "已交卷，正在自动批改"
+                : result.status === "GRADED"
+                  ? "批改已完成，等待公布成绩"
+                  : result.examReceipt
+                    ? "成绩待公布"
+                    : "作业已提交成功"}
             </p>
             <p className="text-ink-body mt-2 text-sm leading-6">
-              可以回看本次提交的答案。成绩和反馈将在教师公布后显示。
+              {result.gradingInProgress
+                ? "评分完成后本页会自动更新。"
+                : result.status === "PENDING_REVIEW"
+                  ? "答卷待教师审核，完成后可查看成绩。"
+                  : "成绩将在教师公布后显示。"}
+              {result.paperHidden
+                ? "教师未开放查卷，仅显示批改后的分数。"
+                : result.answers.length > 0
+                  ? "下方可查看原卷、参考答案和解析。"
+                  : "可以回看本次提交的答案。"}
             </p>
           </div>
         )}
@@ -446,6 +467,16 @@ export default async function ResultPage({ params, searchParams }: Props) {
                       unoptimized
                     />
                   ))}
+                  {graded?.reviewOptions?.length ? (
+                    <ul className="mt-3 space-y-2 text-sm">
+                      {graded.reviewOptions.map((option) => (
+                        <li key={option.id} className="flex gap-2">
+                          <span className="font-medium">{option.label}.</span>
+                          <QuestionText text={option.content} />
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
                   <dl
                     className={`mt-4 grid gap-3 text-sm ${graded ? "md:grid-cols-2" : ""}`}
                   >
@@ -541,7 +572,7 @@ export default async function ResultPage({ params, searchParams }: Props) {
             }))}
           />
         ) : null}
-        {result.isPublished ? (
+        {result.isPublished && !result.paperHidden ? (
           <LearningAnalysisCard
             knowledgePointLabels={Object.fromEntries(
               result.answers.flatMap((answer) =>

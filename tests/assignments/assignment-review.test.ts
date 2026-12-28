@@ -52,7 +52,8 @@ test("作业预览包含多班发布设置、完整题干和实际题序配分�
     "30",
     "完整题干",
     "选项内容",
-    "修改基本信息",
+    "修改作业安排",
+    "自动出分，交卷后仅显示分数",
     "修改题目与配分",
   ])
     assert.ok(html.includes(text), text);
@@ -85,4 +86,18 @@ test("直接任务预览展示任务、教师附件、学生附件策略和教�
   ])
     assert.ok(html.includes(text), text);
   assert.ok(!html.includes("题目预览"));
+});
+
+test("开启查卷时明确说明学生可以查看原卷和评分参考", () => {
+  const html = renderToStaticMarkup(
+    React.createElement(AssignmentReview, {
+      ...base,
+      allowPaperReview: true,
+      task: { prompt: "说明思路", referenceAnswer: "标准答案", points: 100 },
+      questions: [],
+    }),
+  );
+  assert.match(html, /自动出分，交卷后可看原卷、答案及解析/);
+  assert.match(html, /交卷后学生可见/);
+  assert.doesNotMatch(html, /仅教师可见/);
 });

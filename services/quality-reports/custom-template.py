@@ -1415,11 +1415,19 @@ def run():
         body = value_text(fields, "improvementMeasures")
         content = text(improvement)
         offset = content.find(body) if body else -1
-        if (payload.get("comparison") or {}).get("rows") and offset > 0 and content[:offset].strip():
+        comparison = payload.get("comparison") or {}
+        if (comparison.get("rows") or (comparison and "\n" in body)) and offset > 0 and content[:offset].strip():
             body_paragraph = append_paragraph_after(improvement, improvement)
             replace_span(improvement, offset, len(content), "")
             replace_span(body_paragraph, 0, offset, "")
             improvement = body_paragraph
+        # 两轮建议用独立段落，保留模板中标题、图表和正文的先后顺序。
+        if comparison and "\n" in body and text(improvement).strip() == body:
+            cursor = improvement
+            for index, line in enumerate(body.splitlines()):
+                if index:
+                    cursor = append_paragraph_after(cursor, improvement)
+                set_paragraph_text(cursor, line)
         with tempfile.TemporaryDirectory(prefix="qr-compare-") as directory:
             for pair in comparison_charts(payload.get("comparison"), directory):
                 picture = etree.Element(W + "p")

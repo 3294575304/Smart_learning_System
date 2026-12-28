@@ -70,6 +70,10 @@ test("课程总结在初稿和重试时均展开学习成果和教学实施，�
     assert.match(prompt, /回顾学习成果/);
     assert.match(prompt, /回顾教学实施/);
     assert.match(prompt, /不从低分推断学习态度/);
+    assert.match(prompt, /正文直接陈述结论/);
+    assert.match(prompt, /禁止仅删除推测词后把猜测写成事实/);
+    assert.match(prompt, /全班均分，不能代表不及格学生/);
+    assert.doesNotMatch(prompt, /指出需要结合哪些作答|撰写初稿/);
   }
 });
 
@@ -79,12 +83,12 @@ test("报告 AI 只接收去标识化聚合并接受严格结构文字", async (
     provider((input) => {
       serializedInput = JSON.stringify(input);
       return {
-        gradeAnalysis: `${baseline.gradeAnalysis}后续可结合具体作答安排讲评。`,
+        gradeAnalysis: baseline.gradeAnalysis,
         outcomeAnalysis: "当前没有目标达成数据，因此不作达成结论。",
         outcomeDetails: [],
         studentEvaluation: "学生评价",
         courseSummary:
-          "1. 教学内容与授课方式对课程目标的支撑需结合课堂资料核实。2. 考核方式与教学大纲的一致性、目标对应关系及评分标准待补充确认。3. 当前缺少课程目标达成数据，不作达成结论。4. 学生评价问卷未提供，暂不能进行客观达成与学生自评比较。",
+          "本课程采用期末考试考核学生的学习成果，考试成绩占总评成绩的全部权重。班级总评平均分为80.00分，参评学生均已及格，本次没有不及格学生。",
         improvementMeasures:
           "1. 结合具体作答情况整理典型错误，安排集中讲评，并让学生独立完成订正。2. 围绕课程学习要求设计递进练习，为基础不同的学生提供相应的练习材料。3. 增加答疑与反馈机会，帮助学生解决独立练习时遇到的问题。",
       };
@@ -98,7 +102,7 @@ test("报告 AI 只接收去标识化聚合并接受严格结构文字", async (
   assert.doesNotMatch(serializedInput, /20260001|不会发送给 AI/u);
 });
 
-test("独立报告没有正式大纲时可接受有依据的四点总结", async () => {
+test("独立报告没有正式大纲时可接受基于考核事实的总结", async () => {
   const standaloneSource: QualityReportSourceSnapshot = {
     ...source,
     syllabus: {
@@ -130,12 +134,12 @@ test("独立报告没有正式大纲时可接受有依据的四点总结", async
       publishedSyllabus = (raw as QualityReportAIInput).dataAvailability
         .publishedSyllabus;
       return {
-        gradeAnalysis: `${standaloneBaseline.gradeAnalysis}教师可结合实际作答安排讲评。`,
-        outcomeAnalysis: "当前没有目标达成数据，具体表现仍需补充评价资料。",
+        gradeAnalysis: standaloneBaseline.gradeAnalysis,
+        outcomeAnalysis: "本次未对课程目标达成情况作出评价。",
         outcomeDetails: [],
         studentEvaluation: "本次未纳入问卷数据。",
         courseSummary:
-          "1. 教学内容与授课方式对课程目标的支撑，还需结合实际授课记录核实。2. 考核项目与课程目标已有对应关系，评分标准待教师结合细则核实。3. 课程目标达成情况尚缺完整数据，不能作出达成结论。4. 学生评价问卷未提供，暂不能比较课程目标达成与学生自评。",
+          "本课程采用期末考试考核学生的学习成果，考试成绩占总评成绩的全部权重。班级总评平均分为80.00分，参评学生均已及格，本次没有不及格学生。",
         improvementMeasures:
           "1. 结合具体作答整理典型错误，安排集中讲评并让学生独立订正。2. 围绕课程目标设计基础到综合的递进练习，观察学生完成情况。3. 针对练习中的共性问题提供答疑，并及时调整下一次讲解重点。",
       };
@@ -310,7 +314,9 @@ test(
         /Python|编程|算法设计|模块开发/u,
       );
       assert.match(messages, /主题标签和提及次数不能证明褒贬/u);
-      assert.match(messages, /相对弱项与未达标/u);
+      assert.match(messages, /相对弱项与未达成/u);
+      assert.match(messages, /只重点关注不及格学生/u);
+      assert.doesNotMatch(messages, /意味着|达标|人数最多的分数段/u);
       assert.match(messages, /知识类.*能力类.*素养类/u);
       assert.match(messages, /belowBasicRate/u);
       assert.match(messages, /aboveHighRate/u);
@@ -408,7 +414,7 @@ test("模型收到文风修复原因后可成功重写，无需凑满旧版字�
       return {
         ...input.deterministicBaseline,
         gradeAnalysis: options.validationError
-          ? "成绩分析待补充。"
+          ? "本次无可统计的总评成绩。"
           : "本次纳入0名有效学生。",
       };
     },
@@ -422,7 +428,7 @@ test("模型收到文风修复原因后可成功重写，无需凑满旧版字�
   assert.equal(repairMessages.length, 2);
   assert.match(repairMessages[1] ?? "", /自然总结/u);
   assert.equal(result.fallbackUsed, false);
-  assert.equal(result.output.gradeAnalysis, "成绩分析待补充。");
+  assert.equal(result.output.gradeAnalysis, "本次无可统计的总评成绩。");
 });
 
 test("小样本问卷不发送细分数据，也不接受模型编造的学生评价", async () => {
@@ -537,6 +543,139 @@ test("AI 成绩分析超出版面预算时重试后降级，不截断教师或�
   assert.deepEqual(result.output, baseline);
 });
 
+test("AI 把及格分数段列为重点时只回退违规段落，保留其他分析并统一措辞", async () => {
+  const sample = {
+    ...source,
+    students: [59, 60, 65, 69].map((score, index) => ({
+      ...source.students[0],
+      studentNo: String(index),
+      totalScore: score,
+      componentScores: { final: score },
+    })),
+  };
+  const stats = calculateQualityReportStatistics(sample);
+  const draft = buildDeterministicNarrative(sample, stats);
+  let received: QualityReportAIInput | undefined;
+  const result = await executeQualityReportNarrative(
+    provider((raw) => {
+      received = raw as QualityReportAIInput;
+      return {
+        ...received.deterministicBaseline,
+        gradeAnalysis: draft.gradeAnalysis + "还应重点关注60至69分的学生。",
+        outcomeAnalysis: "均值达标并不意味着所有学生都达标。",
+      };
+    }),
+    sample,
+    stats,
+    draft,
+  );
+  assert.deepEqual(received?.statistics.distribution, [
+    { label: "<60", count: 1, ratio: 0.25 },
+  ]);
+  assert.equal(result.errorCode, "AI_NARRATIVE_PARTIAL");
+  assert.equal(result.output.gradeAnalysis, draft.gradeAnalysis);
+  assert.match(result.output.gradeAnalysis, /共1名学生不及格/u);
+  assert.equal(
+    result.output.outcomeAnalysis,
+    "均值达成并不表明所有学生都达成。",
+  );
+});
+
+test("最终成绩分析按全班均分直接给出分差，拒绝臆断不及格学生的失分原因", async () => {
+  const stats = {
+    ...statistics,
+    participantCount: 96,
+    mean: 75.7,
+    passRate: 0.8438,
+    excellentRate: 0.1563,
+    distribution: [{ label: "<60", count: 15, ratio: 0.1563 }],
+    componentMeans: [
+      { code: "coursework", name: "课程作业", weight: 0.5, mean: 78.59 },
+      { code: "midterm", name: "期中考试", weight: 0.5, mean: 70.68 },
+    ],
+  };
+  const sample = { ...source, components: stats.componentMeans };
+  const draft = buildDeterministicNarrative(sample, stats);
+  assert.equal(
+    draft.gradeAnalysis,
+    "班级总评平均分为75.70分，及格率84.38%，优秀率15.63%，共15名学生不及格，不及格率15.63%。全班“课程作业”平均分为78.59分，“期中考试”平均分为70.68分，后者低7.91分。",
+  );
+  const endings = [
+    "不及格学生的问题可能集中在期中考试所反映的循环、函数与组合数据结构综合运用方面，需结合其平时作业与实验完成情况进一步了解困难所在。",
+    "需结合其平时作业与实验完成情况，进一步了解困难所在。",
+    "不及格学生的问题集中在循环、函数与组合数据结构综合运用方面。",
+  ];
+  const feedback: string[] = [];
+  const result = await executeQualityReportNarrative(
+    {
+      ...provider(() => ({})),
+      writeQualityReportNarrative: async (input, options) => {
+        if (options.validationError) feedback.push(options.validationError);
+        return {
+          ...input.deterministicBaseline,
+          gradeAnalysis: draft.gradeAnalysis + endings.shift(),
+          courseSummary:
+            "本课程通过课程作业和期中考试考查学生的学习成果。全班课程作业的平均分高于期中考试，两个考核环节的平均成绩相差7.91分。",
+        };
+      },
+    },
+    sample,
+    stats,
+    draft,
+  );
+  assert.equal(endings.length, 0);
+  assert.equal(feedback.length, 2);
+  assert.match(feedback[0], /最终报告.*删除推测/u);
+  assert.equal(result.errorCode, "AI_NARRATIVE_PARTIAL");
+  assert.equal(result.output.gradeAnalysis, draft.gradeAnalysis);
+  assert.match(result.output.courseSummary, /两个考核环节/u);
+});
+
+test("分析与总结省略后续核实任务，持续改进中保留具体教学行动", async () => {
+  const result = await executeQualityReportNarrative(
+    provider((raw) => ({
+      ...(raw as QualityReportAIInput).deterministicBaseline,
+      outcomeAnalysis: "课程目标的达成情况仍需结合课堂表现进一步分析。",
+      courseSummary:
+        "教学活动围绕课程目标开展，课程考核采用期末考试。班级总评成绩与课程教学内容的具体对应关系，还需结合答卷进一步核实。",
+      improvementMeasures:
+        "下一轮在课堂中演示分支判断的执行过程，指导学生对照不同输入记录运行结果。实验课上让学生独立设计边界样例，在作业讲评时比较两种解法并订正。",
+    })),
+    source,
+    statistics,
+    baseline,
+  );
+  assert.equal(result.output.outcomeAnalysis, baseline.outcomeAnalysis);
+  assert.equal(result.output.courseSummary, baseline.courseSummary);
+  assert.match(result.output.improvementMeasures, /独立设计边界样例/u);
+  assert.doesNotMatch(
+    JSON.stringify(result.output),
+    /进一步核实|进一步分析|待补充/u,
+  );
+});
+
+test("历史报告中的旧分段建议不进入新稿，计划和本轮观察分开", () => {
+  const history = {
+    term: "2025",
+    problem:
+      "低分段需重点关注。需结合平时作业进一步了解困难所在。边界分析不足。",
+    plan: "增加异常输入练习。",
+    action: "增加异常输入练习。",
+    result: "能完成基础练习并不意味着课程目标已达标。",
+    values: [],
+  };
+  const text = comparisonText(
+    { ...source, history },
+    baseline.improvementMeasures,
+  );
+  assert.match(
+    text,
+    /边界分析不足。\n增加异常输入练习。\n（2）本轮改进措施与成效\n能完成基础练习并不表明课程目标已达成。/u,
+  );
+  assert.equal(text.match(/增加异常输入练习/gu)?.length, 1);
+  assert.doesNotMatch(text, /分段|意味着|达标|进一步了解/u);
+});
+
 test("对比初稿分别传入计划、实施和观察，隐去身份并交由程序插入数值", async () => {
   const history = {
     term: "2025",
@@ -552,14 +691,14 @@ test("对比初稿分别传入计划、实施和观察，隐去身份并交由�
     provider((input) => {
       received = input as QualityReportAIInput;
       return {
-        gradeAnalysis: `${baseline.gradeAnalysis}后续可结合具体作答安排讲评。`,
+        gradeAnalysis: baseline.gradeAnalysis,
         outcomeAnalysis: "当前没有目标达成数据，因此不作达成结论。",
         outcomeDetails: [],
         studentEvaluation: "学生评价",
         courseSummary:
-          "1. 教学内容与授课方式对课程目标的支撑需结合课堂资料核实。2. 考核方式与教学大纲的一致性、目标对应关系及评分标准待补充确认。3. 当前缺少课程目标达成数据，不作达成结论。4. 学生评价问卷未提供，暂不能进行客观达成与学生自评比较。",
+          "本课程采用期末考试考核学生的学习成果，考试成绩占总评成绩的全部权重。班级总评平均分为80.00分，参评学生均已及格，本次没有不及格学生。",
         improvementMeasures:
-          "【落实与成效】\n针对模块拆分困难，本轮先试行代码评审，观察到接口描述更完整，分组联调尚待核实。\n【本轮问题】\n目前还缺少能够判断学生独立开展模块联调的材料。\n【改进方向】\n下一轮在实验课中加入多模块联调任务，用统一评分表检查接口和测试覆盖。",
+          "【上一轮问题与计划】\n上一轮学生在模块拆分上存在困难，原计划安排分组联调。\n【本轮落实与成效】\n本轮先试行代码评审，观察到接口描述更完整。\n【本轮问题】\n目前还缺少能够判断学生独立开展模块联调的材料。\n【改进方向】\n下一轮在实验课中加入多模块联调任务，用统一评分表检查接口和测试覆盖。",
       };
     }),
     sample,
@@ -574,9 +713,9 @@ test("对比初稿分别传入计划、实施和观察，隐去身份并交由�
   const text = comparisonText(sample, result.output.improvementMeasures);
   assert.match(
     text,
-    /试行代码评审[\s\S]*暂不判断变化[\s\S]*本次教学存在的问题[\s\S]*多模块联调任务/u,
+    /上一轮教学问题与改进计划\n上一轮学生.*分组联调。\n（2）本轮改进措施与成效\n本轮先试行代码评审[\s\S]*本轮教学存在的问题[\s\S]*多模块联调任务/u,
   );
-  assert.doesNotMatch(text, /【落实与成效】/u);
+  assert.doesNotMatch(text, /【|】/u);
 });
 
 test("其他章节校验失败仍保留独立通过校验的改进分析，排除数据复核套话", async () => {
@@ -593,7 +732,7 @@ test("其他章节校验失败仍保留独立通过校验的改进分析，排�
     executeQualityReportNarrative(
       provider(() => ({
         improvementMeasures:
-          "【落实与成效】上一轮指出学生在模块拆分中难以确定职责边界。\n【本轮问题】现有课堂资料仍不足以判断学生独立调试的表现。\n【改进方向】" +
+          "【上一轮问题与计划】上一轮指出学生在模块拆分中难以确定职责边界。\n【本轮落实与成效】本轮缺少可以说明模块化训练实施情况的记录。\n【本轮问题】现有课堂资料仍不足以判断学生独立调试的表现。\n【改进方向】" +
           next,
       })),
       sample,

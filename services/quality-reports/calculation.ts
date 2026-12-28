@@ -7,6 +7,7 @@ import { calculateReportOutcomeScores } from "./outcome-calculation";
 import {
   buildGradeDistributionSummary,
   buildGradeComposition,
+  hasUnresolvedAnalysis,
   normalizeQualityReportNarrative,
 } from "@/services/quality-reports/presentation";
 
@@ -243,7 +244,7 @@ function buildStudentEvaluation(
             .slice(0, 3)
             .map((item) => "“" + item.label + "”")
             .join("、")}等学习任务的自我评价较为接近，未表现出明显的强弱差异。`
-        : `本次学生自评主要涉及${subjects(high)}，可结合后续课堂反馈进一步了解学生在哪些环节仍需要帮助。`;
+        : `本次学生自评主要涉及${subjects(high)}。`;
   const followUp = contrast
     ? "总体上，学生对各项学习要求的信心并不均衡，自评相对较低的内容是学生感到把握不足的方面。"
     : "总体上，问卷反映了学生对自身学习情况的判断。";
@@ -263,7 +264,7 @@ function buildStudentEvaluation(
       ? `问卷中，学生对${positive.map((item) => item.title).join("、")}的评价较好。`
       : "",
     needsAttention.length
-      ? `学生对${needsAttention.map((item) => item.title).join("、")}的评价偏低，后续教学需要重视这些方面的意见。`
+      ? `学生对${needsAttention.map((item) => item.title).join("、")}的评价偏低。`
       : "",
     survey.themes.length
       ? `学生反馈涉及${survey.themes
@@ -282,7 +283,7 @@ function buildStudentEvaluation(
         ? "总体上，参与问卷的学生对本课程评价良好。"
         : overall >= 3
           ? "总体上，参与问卷的学生对本课程评价尚可，教学内容与学习支持仍有改进空间。"
-          : "总体上，参与问卷的学生对本课程评价偏低，需要进一步了解学习中的困难，调整教学安排。";
+          : "总体上，参与问卷的学生对本课程评价偏低。";
   const paragraphs = [comments.join(""), conclusion].filter(Boolean);
   return paragraphs.join("\n") || "问卷已纳入，但未包含可归纳的评价内容。";
 }
@@ -292,11 +293,15 @@ export function buildDeterministicNarrative(
   stats: QualityReportStatistics,
 ) {
   const ranked = stats.componentMeans
-    .filter((item) => item.mean !== null)
-    .sort((left, right) => (left.mean ?? 0) - (right.mean ?? 0));
+    .filter(
+      (item): item is typeof item & { mean: number } => item.mean !== null,
+    )
+    .sort((left, right) => left.mean - right.mean);
   const weakest = ranked[0];
   const strongest = ranked[ranked.length - 1];
-  const hasDifference = weakest && strongest && weakest.mean !== strongest.mean;
+  const difference =
+    weakest && strongest ? round(strongest.mean - weakest.mean) : 0;
+  const hasDifference = difference >= 1;
   const evaluated = stats.outcomes.filter(
     (item) => item.attainmentIndex !== null && item.threshold !== null,
   );
@@ -306,46 +311,11 @@ export function buildDeterministicNarrative(
   const label = (item: { code: string }) =>
     `课程目标${source.outcomes.findIndex((outcome) => outcome.code === item.code) + 1}`;
   const outcomeAnalysis = outcomeOverview(stats.outcomes);
-  const peakCount = Math.max(
-    0,
-    ...stats.distribution.map((bucket) => bucket.count),
-  );
-  const peaks = stats.distribution.filter(
-    (bucket) => bucket.count === peakCount,
-  );
-  const peakLabel = peaks
-    .map((bucket) =>
-      bucket.label === "<60" ? "60分以下" : bucket.label + "分",
-    )
-    .join("、");
-  const distribution =
-    peakCount && peaks.length < stats.distribution.length
-      ? `${peakLabel}${peaks.length > 1 ? "各有" : "有"}${peakCount}人，${peaks.length > 1 ? "各" : ""}占${((peaks[0]?.ratio ?? 0) * 100).toFixed(2)}%。`
-      : "";
-  const borderline =
-    stats.distribution.find((bucket) => bucket.label === "60-69")?.count ?? 0;
-  const failed =
-    stats.distribution.find((bucket) => bucket.label === "<60")?.count ?? 0;
-  const support = [
-    failed ? `${failed}名未及格学生` : "",
-    borderline ? `${borderline}名处于60至69分段的学生` : "",
-  ]
-    .filter(Boolean)
-    .join("和");
   const gradeAnalysis =
-    stats.mean === null
-      ? "成绩分析待补充。"
-      : [
-          buildGradeDistributionSummary(stats),
-          distribution,
-          hasDifference &&
-          Math.abs(Number(strongest.mean) - Number(weakest.mean)) >= 1
-            ? `“${strongest.name}”平均为${strongest.mean?.toFixed(2)}分，“${weakest.name}”平均为${weakest.mean?.toFixed(2)}分。学生在不同考核环节中的表现并不均衡。`
-            : "",
-          support
-            ? `班级中有${support}，这部分学生的表现与班级整体水平应分别看待。`
-            : "",
-        ].join("");
+    buildGradeDistributionSummary(stats) +
+    (hasDifference
+      ? `全班“${strongest.name}”平均分为${strongest.mean.toFixed(2)}分，“${weakest.name}”平均分为${weakest.mean.toFixed(2)}分，后者低${difference.toFixed(2)}分。`
+      : "");
   const outcomeDetails = stats.outcomes.map((item) => ({
     code: item.code,
     analysis: outcomeDetail(item, label(item)),
@@ -454,7 +424,8 @@ export function buildDeterministicNarrative(
       ?.trim();
     return sentence &&
       sentence.length <= 160 &&
-      !/待补充|待核实|^(无|暂无)$/u.test(sentence)
+      !hasUnresolvedAnalysis(sentence) &&
+      !/^(无|暂无)$/u.test(sentence)
       ? sentence + "。"
       : "";
   };
@@ -495,10 +466,10 @@ export function buildDeterministicNarrative(
       studentEvaluation,
       courseSummary: summary.length
         ? summary.map((text, index) => `${index + 1}. ${text}`).join("\n")
-        : "课程总结待补充。",
+        : "本次未形成课程学习成果评价。",
       improvementMeasures: measures.length
         ? measures.map((text, index) => `${index + 1}. ${text}`).join("\n")
-        : "持续改进措施待补充。",
+        : "本次未列出具体改进措施。",
     },
     source.outcomes,
   );

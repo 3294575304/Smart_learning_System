@@ -197,14 +197,16 @@ with tempfile.TemporaryDirectory(dir=root) as temp:
     doc.save(template)
     _, roots = custom.load(template)
     slots, _ = custom.discover(roots)
+    measures = ["（1）上一轮教学问题与改进计划", "分步训练", "（2）本轮改进措施与成效", "课堂练习反馈"]
     for rows in ([], [{"label":"1.1", "previous":0, "current":0.75, "currentSurvey":0.87}]):
         payload.write_text(json.dumps({
-            "fields":{"improvementMeasures":"分步训练"},
+            "fields":{"improvementMeasures":"\n".join(measures)},
             "mappings":[{"slotId":slots[0]["id"],"field":"improvementMeasures"}],
             "comparison":{"previousTerm":"2025", "currentTerm":"2026", "rows":rows},
         }),encoding="utf-8")
         sys.argv = ["custom", "render", str(template), str(output), str(payload)]
         custom.run()
+        assert [p.text for p in Document(output).paragraphs[-len(measures):]] == measures
         with zipfile.ZipFile(output) as result:
             xml = result.read("word/document.xml").decode()
             assert xml.count("report:comparison") == 2 * int(bool(rows))

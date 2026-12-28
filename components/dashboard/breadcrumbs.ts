@@ -1,4 +1,5 @@
 import {
+  getDashboardPageTitle,
   getSegmentLabels,
   getStudentPageLabel,
   SEGMENT_LABELS,
@@ -50,6 +51,19 @@ export function buildBreadcrumbs(
 ): BreadcrumbItem[] {
   const segments = pathname.split("/").filter(Boolean);
   const labels = getSegmentLabels(pathname, segmentLabels);
+
+  if (
+    ["teacher", "admin"].includes(segments[0]) &&
+    segments[1] === "accreditation"
+  ) {
+    const root: [string, string] = [
+      "/" + segments[0] + "/accreditation",
+      "工程教育认证",
+    ];
+    return segments[2]
+      ? trail(root, [pathname, getDashboardPageTitle(pathname, [])])
+      : trail(root);
+  }
 
   if (segments[0] === "teacher") {
     const root: [string, string] = ["/teacher", labels.teacher ?? "教师工作台"];

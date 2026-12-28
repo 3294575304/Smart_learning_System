@@ -1,5 +1,6 @@
 "use client";
 
+import { gradingPolicyLabel } from "@/components/assignments/paper-review-setting";
 import { EditorDialog } from "@/components/assignments/editor-dialog";
 import type { ExamCreateInput } from "@/services/exams/schemas";
 import { examTypeLabel } from "@/services/exams/exam-types";
@@ -92,11 +93,7 @@ export function ExamPublicationDialog({
             </div>
             <div className="min-w-0 sm:col-span-2">
               <dt className="text-slate-600">成绩发布</dt>
-              <dd>
-                {exam.autoPublishOnGraded
-                  ? "批改完成自动发布（仅适用于可自动批改内容；含简答题时须人工审阅后再发布）"
-                  : "人工确认后手动发布"}
-              </dd>
+              <dd>{gradingPolicyLabel(exam.allowPaperReview, exam.type)}</dd>
             </div>
           </dl>
           <p className="mt-3 text-sm text-slate-700">

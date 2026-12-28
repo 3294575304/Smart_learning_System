@@ -35,6 +35,7 @@ export async function lockAssignmentLifecycle(
       dueAt: true,
       updatedAt: true,
       allowResubmission: true,
+      allowPaperReview: true,
       classroom: { select: { id: true, status: true } },
     },
   });

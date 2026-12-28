@@ -22,6 +22,7 @@ const eslintConfig = [
       "outputs/**",
       "artifacts/**",
       "node_modules/**",
+      "public/accreditation/pdf.worker.min.mjs",
       "coverage/**",
       "docs/visualizations/**",
       "next-env.d.ts",

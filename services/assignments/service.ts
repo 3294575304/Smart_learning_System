@@ -62,7 +62,7 @@ import {
   AssignmentRevokedError,
 } from "@/services/assignments/errors";
 import {
-  canAutoPublishSubmission,
+  usesIndividualGrading,
   gradeAnswer,
   savedAnswerInput,
 } from "@/services/assignments/grading";
@@ -90,11 +90,13 @@ import { freezeAssignmentQuestionConcepts } from "@/services/concept-mastery/ass
 import { freezeAssignmentProgrammingConfigs } from "@/services/programming-questions/assignment-snapshot";
 import { createFormalProgrammingAttempt } from "@/services/programming-attempts/service";
 import { appendAssessmentLearningEventsAndProjectEvidence } from "@/services/learning-events/assessment";
-import { recalculateStudentCourseConceptMastery } from "@/services/concept-mastery/service";
+import { recomputeSubmission } from "./submission-grading";
 import {
-  notifyAssignmentGradesPublished,
-  notifyAssignmentPublished,
-} from "@/services/notifications/events/assignment";
+  enqueueShortAnswerGrading,
+  SHORT_ANSWER_JOB,
+} from "./short-answer-jobs";
+
+import { notifyAssignmentPublished } from "@/services/notifications/events/assignment";
 
 const teacherAssignmentInclude = {
   _count: {
@@ -181,6 +183,7 @@ function teacherView(
     totalPoints: assignment.totalPoints.toNumber(),
     allowResubmission: assignment.allowResubmission,
     autoPublishOnGraded: assignment.autoPublishOnGraded,
+    allowPaperReview: assignment.allowPaperReview ?? false,
     allowAttachments: assignment.allowAttachments,
     submissionTask:
       assignment.submissionTask as TeacherAssignmentView["submissionTask"],
@@ -1058,7 +1061,8 @@ export async function createDraftInTransaction(
       title: input.title,
       description: input.description || null,
       allowResubmission: input.allowResubmission,
-      autoPublishOnGraded: input.autoPublishOnGraded ?? false,
+      autoPublishOnGraded: true,
+      allowPaperReview: input.allowPaperReview ?? false,
       allowAttachments: input.allowAttachments ?? false,
       submissionTask: input.submissionTask ?? Prisma.DbNull,
       publishedAt: input.publishedAt,
@@ -1146,7 +1150,7 @@ export async function copyHistoricalAssignment(
           : `${source.title.slice(0, 116)}（副本）`,
         description: source.description ?? "",
         allowResubmission: source.allowResubmission,
-        autoPublishOnGraded: source.autoPublishOnGraded,
+        allowPaperReview: source.allowPaperReview ?? false,
         allowAttachments: source.allowAttachments,
         submissionTask: task,
         objectiveCodes: source.courseObjectives.map(
@@ -1220,7 +1224,8 @@ export async function updateDraftAssignment(
         title: input.title,
         description: input.description || null,
         allowResubmission: input.allowResubmission,
-        autoPublishOnGraded: input.autoPublishOnGraded ?? false,
+        autoPublishOnGraded: true,
+        allowPaperReview: input.allowPaperReview ?? false,
         allowAttachments: input.allowAttachments ?? false,
         submissionTask: input.submissionTask ?? Prisma.DbNull,
         publishedAt: input.publishedAt,
@@ -1287,7 +1292,8 @@ export async function updateDraftAssignmentBatch(
           title: input.title,
           description: input.description || null,
           allowResubmission: input.allowResubmission,
-          autoPublishOnGraded: input.autoPublishOnGraded ?? false,
+          autoPublishOnGraded: true,
+          allowPaperReview: input.allowPaperReview ?? false,
           allowAttachments: input.allowAttachments ?? false,
           submissionTask: input.submissionTask ?? Prisma.DbNull,
           publishedAt: input.publishedAt,
@@ -1408,7 +1414,14 @@ export async function publishInTransaction(
   });
   await transaction.assignment.update({
     where: { id: assignmentId },
-    data: { status: AssignmentStatus.PUBLISHED, totalPoints },
+    data: {
+      status: AssignmentStatus.PUBLISHED,
+      totalPoints,
+      ...(!assignment.examSessionId && {
+        allowPaperReview: assignment.allowPaperReview ?? false,
+        autoPublishOnGraded: true,
+      }),
+    },
   });
   await notifyAssignmentPublished(
     {
@@ -1559,10 +1572,16 @@ export async function getStudentAssignment(
     : null;
   const examExhausted =
     examAttempts?.remainingAttempts === 0 && !examAttempts.hasInProgress;
+  const paperHidden =
+    assignment.allowPaperReview === false &&
+    assignment.submissions.some((item) => item.status !== "IN_PROGRESS") &&
+    !assignment.submissions.some((item) => item.status === "IN_PROGRESS");
   return {
+    paperHidden,
+    questionCount: assignment.questions.length,
     id: assignment.id,
     title: assignment.title,
-    description: assignment.description ?? "",
+    description: paperHidden ? "" : (assignment.description ?? ""),
     classroomName: assignment.classroom.name,
     totalPoints: assignment.totalPoints.toNumber(),
     publishedAt: assignment.publishedAt,
@@ -1599,24 +1618,26 @@ export async function getStudentAssignment(
           cancelledAt: assignment.examSession.cancelledAt,
         }
       : null,
-    questions: assignment.questions.map((question) => ({
-      id: question.id,
-      title: question.titleSnapshot,
-      content: question.contentSnapshot,
-      type: question.typeSnapshot,
-      sortOrder: question.sortOrder,
-      points: question.points.toNumber(),
-      images: question.examImages.map((image) => ({
-        id: image.id,
-        url: `/api/assignment-question-images/${image.id}`,
-      })),
-      options: question.optionSnapshots.map((option) => ({
-        id: option.id,
-        label: option.labelSnapshot,
-        content: option.contentSnapshot,
-        sortOrder: option.sortOrder,
-      })),
-    })),
+    questions: paperHidden
+      ? []
+      : assignment.questions.map((question) => ({
+          id: question.id,
+          title: question.titleSnapshot,
+          content: question.contentSnapshot,
+          type: question.typeSnapshot,
+          sortOrder: question.sortOrder,
+          points: question.points.toNumber(),
+          images: question.examImages.map((image) => ({
+            id: image.id,
+            url: `/api/assignment-question-images/${image.id}`,
+          })),
+          options: question.optionSnapshots.map((option) => ({
+            id: option.id,
+            label: option.labelSnapshot,
+            content: option.contentSnapshot,
+            sortOrder: option.sortOrder,
+          })),
+        })),
     attempts: assignment.submissions.map((submission) => ({
       ...submission,
       score:
@@ -1797,6 +1818,9 @@ export async function getStudentSubmissionDraft(
     studentId,
     submission.id,
   );
+  const hideDraft =
+    submission.status !== "IN_PROGRESS" &&
+    submission.assignment.allowPaperReview === false;
   return {
     id: submission.id,
     assignmentId: submission.assignmentId,
@@ -1809,47 +1833,51 @@ export async function getStudentSubmissionDraft(
     examSessionId: submission.assignment.examSessionId,
     dueAt: work.dueAt,
     serverNow: new Date(),
-    canWrite: work.canWrite,
+    canWrite: submission.status === "IN_PROGRESS" && work.canWrite,
     writeBlockedReason: work.reason,
     makeupKind: work.grant?.kind ?? null,
-    questions: submission.assignment.questions.map((question) => ({
-      id: question.id,
-      title: question.titleSnapshot,
-      content: question.contentSnapshot,
-      type: question.typeSnapshot,
-      sortOrder: question.sortOrder,
-      points: question.points.toNumber(),
-      programming: question.programmingConfigSnapshot?.configRevision.testCases
-        .length
-        ? {
-            language: judgeLanguage(
-              question.programmingConfigSnapshot.configRevision
-                .executorRuleVersion,
-            ),
-            samples:
-              question.programmingConfigSnapshot.configRevision.testCases,
-          }
-        : null,
-      images: question.examImages.map((image) => ({
-        id: image.id,
-        url: `/api/assignment-question-images/${image.id}`,
-      })),
-      options: question.optionSnapshots.map((option) => ({
-        id: option.id,
-        label: option.labelSnapshot,
-        content: option.contentSnapshot,
-        sortOrder: option.sortOrder,
-      })),
-    })),
-    answers: submission.answers.map((answer) => ({
-      assignmentQuestionId: answer.assignmentQuestionId,
-      textAnswer: answer.textAnswer,
-      booleanAnswer: answer.booleanAnswer,
-      optionIds: answer.selectedOptions.map(
-        (selection) => selection.assignmentQuestionOptionId,
-      ),
-      responseTimeMs: answer.responseTimeMs,
-    })),
+    questions: hideDraft
+      ? []
+      : submission.assignment.questions.map((question) => ({
+          id: question.id,
+          title: question.titleSnapshot,
+          content: question.contentSnapshot,
+          type: question.typeSnapshot,
+          sortOrder: question.sortOrder,
+          points: question.points.toNumber(),
+          programming: question.programmingConfigSnapshot?.configRevision
+            .testCases.length
+            ? {
+                language: judgeLanguage(
+                  question.programmingConfigSnapshot.configRevision
+                    .executorRuleVersion,
+                ),
+                samples:
+                  question.programmingConfigSnapshot.configRevision.testCases,
+              }
+            : null,
+          images: question.examImages.map((image) => ({
+            id: image.id,
+            url: `/api/assignment-question-images/${image.id}`,
+          })),
+          options: question.optionSnapshots.map((option) => ({
+            id: option.id,
+            label: option.labelSnapshot,
+            content: option.contentSnapshot,
+            sortOrder: option.sortOrder,
+          })),
+        })),
+    answers: hideDraft
+      ? []
+      : submission.answers.map((answer) => ({
+          assignmentQuestionId: answer.assignmentQuestionId,
+          textAnswer: answer.textAnswer,
+          booleanAnswer: answer.booleanAnswer,
+          optionIds: answer.selectedOptions.map(
+            (selection) => selection.assignmentQuestionOptionId,
+          ),
+          responseTimeMs: answer.responseTimeMs,
+        })),
   };
 }
 
@@ -2069,8 +2097,13 @@ export async function saveStudentAnswers(
 }
 
 const gradingSubmissionInclude = {
+  attachments: {
+    where: { deletedAt: null },
+    select: { assignmentQuestionId: true },
+  },
   assignment: {
     include: {
+      examSession: { select: { type: true } },
       classroom: {
         select: {
           status: true,
@@ -2105,7 +2138,7 @@ export async function submitStudentAssignment(
   mode: "STUDENT" | "EXAM_AUTO" | "EXAM_EXIT" = "STUDENT",
   exitAnswers?: AutosaveAnswersData,
 ): Promise<SubmissionResultView> {
-  const teacherId = await runAssignmentSerializable(
+  const completed = await runAssignmentSerializable(
     async (transaction) => {
       const submission = await transaction.submission.findFirst({
         where: { id: submissionId, studentId, assignment: { deletedAt: null } },
@@ -2221,10 +2254,12 @@ export async function submitStudentAssignment(
           answer,
         ]),
       );
-      let earned = new Prisma.Decimal(0);
-      let requiresManualReview = false;
+      const individual = usesIndividualGrading(submission.assignment);
+      const attached = new Set(
+        submission.attachments.map((a) => a.assignmentQuestionId),
+      );
+
       const answerIds: string[] = [];
-      const answerStatuses: GradingStatus[] = [];
       for (const question of submission.assignment.questions) {
         const currentAnswer = answerMap.get(question.id);
         const savedInput = savedAnswerInput(
@@ -2245,13 +2280,15 @@ export async function submitStudentAssignment(
           },
           savedInput,
         );
-        if (result.score !== null) earned = earned.add(result.score);
-        answerStatuses.push(result.gradingStatus);
-        if (result.gradingStatus === GradingStatus.MANUAL_REVIEW_REQUIRED) {
-          requiresManualReview = true;
-        }
-        if (question.typeSnapshot === QuestionType.PYTHON_PROGRAMMING) {
-          requiresManualReview = true;
+        const shortText =
+          individual &&
+          question.typeSnapshot === "SHORT_ANSWER" &&
+          !attached.has(question.id);
+        const empty = !currentAnswer?.textAnswer?.trim();
+        if (shortText && empty) {
+          result.gradingStatus = GradingStatus.AUTO_GRADED;
+          result.score = 0;
+          result.isCorrect = false;
         }
         const persisted = await transaction.studentAnswer.upsert({
           where: {
@@ -2281,6 +2318,14 @@ export async function submitStudentAssignment(
           select: { id: true },
         });
         answerIds.push(persisted.id);
+        if (shortText && !empty && question.referenceAnswerSnapshot?.trim()) {
+          await enqueueShortAnswerGrading(
+            transaction,
+            persisted.id,
+            studentId,
+            submission.assignment.classroom.courseId,
+          );
+        }
         if (question.typeSnapshot === QuestionType.PYTHON_PROGRAMMING) {
           await createFormalProgrammingAttempt(transaction, {
             studentAnswerId: persisted.id,
@@ -2302,65 +2347,18 @@ export async function submitStudentAssignment(
           });
         }
       }
-      const maxScore = submission.assignment.totalPoints;
-      const percentage = maxScore.gt(0)
-        ? earned.div(maxScore).mul(100).toDecimalPlaces(2)
-        : new Prisma.Decimal(0);
-      const shouldAutoPublish =
-        !requiresManualReview &&
-        canAutoPublishSubmission({
-          autoPublishOnGraded: submission.assignment.autoPublishOnGraded,
-          isExam: Boolean(submission.assignment.examSessionId),
-          questionTypes: submission.assignment.questions.map(
-            (q) => q.typeSnapshot,
-          ),
-          answerStatuses,
-        });
-      await transaction.submission.update({
-        where: { id: submissionId },
-        data: {
-          status: requiresManualReview
-            ? SubmissionStatus.PENDING_REVIEW
-            : shouldAutoPublish
-              ? SubmissionStatus.PUBLISHED
-              : SubmissionStatus.GRADED,
-          gradedAt: requiresManualReview ? null : now,
-          publishedAt: shouldAutoPublish ? now : null,
-          score: earned,
-          maxScore,
-          percentage,
-        },
-      });
+      await recomputeSubmission(transaction, submissionId, now);
       await appendAssessmentLearningEventsAndProjectEvidence(
         transaction,
         answerIds,
       );
-      if (shouldAutoPublish) {
-        await notifyAssignmentGradesPublished(
-          [
-            {
-              recipientId: studentId,
-              submissionId,
-              assignmentTitle: submission.assignment.title,
-              isExam: false,
-            },
-          ],
-          transaction,
-        );
-        if (submission.assignment.classroom.courseId) {
-          await recalculateStudentCourseConceptMastery(
-            transaction,
-            studentId,
-            submission.assignment.classroom.courseId,
-          );
-        }
-      }
-      return submission.assignment.teacherId;
+      return { teacherId: submission.assignment.teacherId };
     },
     "提交状态已发生变化，请刷新后重试",
     30_000,
   );
-  if (teacherId) notifyWorkspace(teacherId);
+  if (completed) notifyWorkspace(completed.teacherId);
+
   return getStudentSubmissionResult(studentId, submissionId);
 }
 
@@ -2389,6 +2387,7 @@ export async function getStudentSubmissionResult(
           title: true,
           status: true,
           examSessionId: true,
+          allowPaperReview: true,
           _count: { select: { questions: true } },
           totalPoints: true,
           classroom: {
@@ -2459,6 +2458,30 @@ export async function getStudentSubmissionResult(
     throw new AssignmentOperationError("作业尚未提交", 409);
   }
   const isPublished = submission.status === SubmissionStatus.PUBLISHED;
+  const paperHidden = submission.assignment.allowPaperReview === false;
+  const showSolutions =
+    !paperHidden &&
+    (isPublished || submission.assignment.allowPaperReview === true);
+  const gradingInProgress =
+    !isPublished &&
+    submission.assignment.allowPaperReview !== null &&
+    (submission.answers.some((a) =>
+      a.programmingAttempts.some(
+        (job) => job.status === "PENDING" || job.status === "RUNNING",
+      ),
+    ) ||
+      !!(await prisma.backgroundJob.findFirst({
+        where: {
+          type: SHORT_ANSWER_JOB,
+          status: { in: ["PENDING", "RUNNING"] },
+          idempotencyKey: {
+            in: submission.answers
+              .filter((a) => a.gradingStatus === "MANUAL_REVIEW_REQUIRED")
+              .map((a) => a.id),
+          },
+        },
+        select: { id: true },
+      })));
   const answeredQuestions = new Set<string>();
   let missingExamQuestions: SubmissionResultView["submittedAnswers"] = [];
   if (submission.assignment.examSessionId) {
@@ -2470,7 +2493,10 @@ export async function getStudentSubmissionResult(
     for (const attachment of submission.attachments) {
       answeredQuestions.add(attachment.assignmentQuestionId);
     }
-    if (submission.answers.length < submission.assignment._count.questions) {
+    if (
+      !paperHidden &&
+      submission.answers.length < submission.assignment._count.questions
+    ) {
       const missing = await prisma.assignmentQuestion.findMany({
         where: {
           assignmentId: submission.assignmentId,
@@ -2511,14 +2537,15 @@ export async function getStudentSubmissionResult(
           answeredCount: answeredQuestions.size,
         }
       : null,
-    ...(submission.assignment.examSessionId && {
-      examAnswerSheet: {
-        examId: submission.assignment.examSessionId,
-        totalPoints: submission.assignment.totalPoints.toNumber(),
-        answeredQuestionIds: [...answeredQuestions],
-        unansweredQuestions: missingExamQuestions,
-      },
-    }),
+    ...(!paperHidden &&
+      submission.assignment.examSessionId && {
+        examAnswerSheet: {
+          examId: submission.assignment.examSessionId,
+          totalPoints: submission.assignment.totalPoints.toNumber(),
+          answeredQuestionIds: [...answeredQuestions],
+          unansweredQuestions: missingExamQuestions,
+        },
+      }),
     id: submission.id,
     assignmentId: submission.assignmentId,
     assignmentTitle: submission.assignment.title,
@@ -2529,28 +2556,32 @@ export async function getStudentSubmissionResult(
     maxScore: isPublished ? decimalNumber(submission.maxScore) : null,
     percentage: isPublished ? decimalNumber(submission.percentage) : null,
     isPublished,
-    submittedAnswers: isPublished
-      ? []
-      : submission.answers.map((answer) => ({
-          assignmentQuestionId: answer.assignmentQuestionId,
-          title: answer.assignmentQuestion.titleSnapshot,
-          content: answer.assignmentQuestion.contentSnapshot,
-          images: answer.assignmentQuestion.examImages.map((image) => ({
-            id: image.id,
-            url: `/api/assignment-question-images/${image.id}`,
+    paperHidden,
+    gradingInProgress,
+    submittedAnswers:
+      showSolutions || paperHidden
+        ? []
+        : submission.answers.map((answer) => ({
+            assignmentQuestionId: answer.assignmentQuestionId,
+            title: answer.assignmentQuestion.titleSnapshot,
+            content: answer.assignmentQuestion.contentSnapshot,
+            images: answer.assignmentQuestion.examImages.map((image) => ({
+              id: image.id,
+              url: `/api/assignment-question-images/${image.id}`,
+            })),
+            type: answer.assignmentQuestion.typeSnapshot,
+            sortOrder: answer.assignmentQuestion.sortOrder,
+            studentAnswer: formatStudentAnswer(
+              answer,
+              answer.assignmentQuestion.typeSnapshot,
+            ),
           })),
-          type: answer.assignmentQuestion.typeSnapshot,
-          sortOrder: answer.assignmentQuestion.sortOrder,
-          studentAnswer: formatStudentAnswer(
-            answer,
-            answer.assignmentQuestion.typeSnapshot,
-          ),
-        })),
-    attachments: submission.assignment.classroom.memberships.length
-      ? submission.attachments
-      : [],
+    attachments:
+      !paperHidden && submission.assignment.classroom.memberships.length
+        ? submission.attachments
+        : [],
     programmingAttempts:
-      submission.assignment.examSessionId && !isPublished
+      paperHidden || (submission.assignment.examSessionId && !isPublished)
         ? []
         : submission.answers.flatMap((answer) =>
             answer.programmingAttempts.flatMap((attempt) =>
@@ -2559,7 +2590,7 @@ export async function getStudentSubmissionResult(
                 : [],
             ),
           ),
-    answers: isPublished
+    answers: showSolutions
       ? submission.answers.map((answer) => ({
           id: answer.id,
           assignmentQuestionId: answer.assignmentQuestionId,
@@ -2580,17 +2611,19 @@ export async function getStudentSubmissionResult(
             answer.assignmentQuestion.typeSnapshot,
           ),
           correctAnswer: formatCorrectAnswer(answer.assignmentQuestion),
-          ...(submission.assignment.examSessionId &&
-            answer.assignmentQuestion.sortOrder === reviewQuestionNumber && {
-              reviewOptions: answer.assignmentQuestion.optionSnapshots.map(
-                (option) => ({
-                  id: option.id,
-                  label: option.labelSnapshot,
-                  content: option.contentSnapshot,
-                  isCorrect: option.isCorrectSnapshot,
-                }),
-              ),
-            }),
+          ...((submission.assignment.allowPaperReview === true ||
+            (submission.assignment.examSessionId &&
+              answer.assignmentQuestion.sortOrder ===
+                reviewQuestionNumber)) && {
+            reviewOptions: answer.assignmentQuestion.optionSnapshots.map(
+              (option) => ({
+                id: option.id,
+                label: option.labelSnapshot,
+                content: option.contentSnapshot,
+                isCorrect: option.isCorrectSnapshot,
+              }),
+            ),
+          }),
           explanation: answer.assignmentQuestion.explanationSnapshot,
           teacherFeedback: answer.teacherFeedback,
           knowledgePoints:

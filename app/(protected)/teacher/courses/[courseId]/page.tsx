@@ -1,3 +1,4 @@
+import { CourseContribution } from "@/components/accreditation/course-contribution";
 import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
 import { CourseStatus, Role } from "@prisma/client";
 import { BookOpen, Calendar, School, Users } from "lucide-react";
@@ -222,6 +223,7 @@ export default async function TeacherCourseDetailPage({
           />
         </>
       )}
+      <CourseContribution courseId={course.id} />
     </section>
   );
 }

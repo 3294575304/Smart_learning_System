@@ -72,6 +72,12 @@ async function access(
     throw new ResourceNotFoundError("作答记录不存在");
   if (actor.role === Role.STUDENT && submission.assignment.status === "REVOKED")
     throw new AssignmentRevokedError();
+  if (
+    actor.role === Role.STUDENT &&
+    submission.status !== "IN_PROGRESS" &&
+    submission.assignment.allowPaperReview === false
+  )
+    throw new ResourceNotFoundError("作答记录不存在");
   if (edit) {
     if (
       actor.role !== Role.STUDENT ||

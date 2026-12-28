@@ -132,9 +132,12 @@ export function SubmissionGradingWorkspace({
     try {
       const response = await requestAssignmentApi<{
         publishedAt: string | null;
-      }>(`/api/teacher/assignments/${submission.assignment.id}/publish-results`, {
-        method: "POST",
-      });
+      }>(
+        `/api/teacher/assignments/${submission.assignment.id}/publish-results`,
+        {
+          method: "POST",
+        },
+      );
       if (!response.success) {
         setPublishError(response.error);
         return;
@@ -628,7 +631,9 @@ export function SubmissionGradingWorkspace({
           >
             {shown.map((q) => {
               const answer = q.answer;
-              const manual = q.type === "SHORT_ANSWER";
+              const manual =
+                q.type === "SHORT_ANSWER" &&
+                answer?.gradingStatus !== "AUTO_GRADED";
               const programming = q.type === "PYTHON_PROGRAMMING";
               const canEdit =
                 !!answer &&

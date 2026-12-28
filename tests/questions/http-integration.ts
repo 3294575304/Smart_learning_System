@@ -202,8 +202,27 @@ async function main(): Promise<void> {
     );
     const aiCourse = await prisma.course.findFirstOrThrow({
       where: { teacherId: teacher.id, questionCategoryId: category.id },
-      select: { id: true },
+      select: { id: true, name: true, courseNo: true },
     });
+    const courses = await requestJson(
+      `/teacher/courses?keyword=${encodeURIComponent(aiCourse.courseNo)}&status=ACTIVE`,
+      teacherCookie,
+    );
+    assert.equal(courses.status, 200);
+    const entry = (await courses.text()).match(
+      /href="(\/teacher\/questions\?[^"]*&amp;from=courses[^"]*)"/u,
+    );
+    assert.ok(entry, "课程管理应提供本课程的题库入口");
+    const workbench = await requestJson(
+      entry[1].replaceAll("&amp;", "&"),
+      teacherCookie,
+    );
+    assert.equal(workbench.status, 200);
+    const html = await workbench.text();
+    assert.ok(html.includes(`${aiCourse.name} · 题目总量`));
+    assert.ok(html.includes("返回我的课程"));
+    assert.ok(!html.includes("创建 / 编辑题目"));
+
     const aiBatch = await prisma.aIQuestionGenerationBatch.create({
       data: {
         courseId: aiCourse.id,

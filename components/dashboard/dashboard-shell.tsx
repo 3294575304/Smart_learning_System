@@ -46,6 +46,7 @@ import {
   getDashboardPageTitle,
   isNavigationItemActive,
   NAVIGATION,
+  filterAccreditationNavigation,
   STUDENT_FOOTER_NAVIGATION,
   TEACHER_FOOTER_NAVIGATION,
   type NavigationGroup,
@@ -248,7 +249,14 @@ function SidebarNavigation({
   onNavigate?: () => void;
 }) {
   // 全角色侧栏仅裁切可见区域，保留分组和图标的纵向位置。
-  const courseId = useSearchParams().get("courseId");
+  const searchParams = useSearchParams();
+  const courseId = searchParams.get("courseId");
+  const workspaceId = searchParams.get("workspaceId");
+  const cycleId = searchParams.get("cycleId");
+  const accreditationScope =
+    pathname.includes("/accreditation/") && workspaceId && cycleId
+      ? "?" + new URLSearchParams({ workspaceId, cycleId })
+      : "";
   const compact = collapsed && !stableLayout;
   return (
     <nav
@@ -295,7 +303,11 @@ function SidebarNavigation({
                       ? "bg-brand-soft text-brand-strong"
                       : "text-muted-foreground hover:bg-muted hover:text-foreground",
                   )}
-                  href={teacherModuleHref(item.href, pathname, courseId)}
+                  href={
+                    item.href.includes("/accreditation/")
+                      ? item.href + accreditationScope
+                      : teacherModuleHref(item.href, pathname, courseId)
+                  }
                   key={item.href}
                   onClick={onNavigate}
                   title={collapsed ? accessibleLabel : undefined}
@@ -349,7 +361,15 @@ export function DashboardShell({
   const accountMenuRef = useRef<HTMLDivElement>(null);
   const menuDialogRef = useRef<HTMLDivElement>(null);
   const menuOpenButtonRef = useRef<HTMLButtonElement>(null);
-  const navigationGroups = NAVIGATION[user.role];
+  const navigationGroups = useMemo(
+    () =>
+      filterAccreditationNavigation(
+        NAVIGATION[user.role],
+        user.accreditationManager === true,
+        user.accreditationManagementOnly === true,
+      ),
+    [user.role, user.accreditationManager, user.accreditationManagementOnly],
+  );
   const footerGroups =
     user.role === Role.STUDENT
       ? STUDENT_FOOTER_NAVIGATION
@@ -639,7 +659,8 @@ export function DashboardShell({
             <Suspense fallback={null}>
               <WorkspaceSearch action="/student/search" />
             </Suspense>
-          ) : user.role === Role.TEACHER ? (
+          ) : user.role === Role.TEACHER &&
+            !user.accreditationManagementOnly ? (
             <Suspense fallback={null}>
               <TeacherCommandPalette teacherId={user.id} />
             </Suspense>

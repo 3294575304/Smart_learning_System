@@ -18,6 +18,13 @@ assert "OBJ" not in text.upper()
 assert "本次纳入" not in text and "特殊状态或缺失数据" not in text
 assert "同口径" not in text and "不相互替代" not in text
 assert "有效学生" not in text
+assert "共2名学生不及格" in text
+assert all(term not in text for term in ("需重点关注", "进一步了解", "需结合", "待补充", "可能集中"))
+assert "低分段" not in text and "达标" not in text and "意味着" not in text
+outcome_cell = doc.tables[5].cell(5, 0)
+assert outcome_cell.paragraphs[1].text == base.tables[5].cell(5, 0).paragraphs[1].text
+assert "考核方式及所占权重" in outcome_cell.tables[0].cell(0, 1).text
+assert "计算说明" not in text and "注：A 为" not in text and "平均贡献分" not in text
 goal_figures = [p for p in doc.tables[5].cell(5, 0).paragraphs if p._p.xpath(".//w:drawing") and p.text.startswith("课程目标")]
 assert len(goal_figures) == 3
 assert all(p.paragraph_format.keep_together is True for p in goal_figures)

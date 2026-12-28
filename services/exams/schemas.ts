@@ -54,6 +54,7 @@ export type TeacherExamStudentQuery = z.infer<
 
 const examCreateFieldsSchema = z.object({
   ...examAttemptRulesSchema.shape,
+  allowPaperReview: z.boolean().optional(),
   requestId: z.string().uuid(),
   courseId: z.string().cuid(),
   classroomIds: z

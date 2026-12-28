@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import type { StudentAssignmentListQuery } from "./schemas";
 import { EFFECTIVE_SUBMISSION_STATUSES } from "./reporting";
-import { publishedResultsWhere } from "./work-access";
+import { classPublishedResultsWhere } from "./work-access";
 
 /** Mirrors studentAssignmentState and studentWorkWindow before database pagination. */
 export function studentAssignmentListWhere(
@@ -31,7 +31,7 @@ export function studentAssignmentListWhere(
     },
   };
   const unpublished: Prisma.AssignmentWhereInput = {
-    submissions: { none: publishedResultsWhere },
+    submissions: { none: classPublishedResultsWhere },
   };
   const effectiveGrant: Prisma.AssignmentWhereInput = {
     AND: [grant, unpublished],

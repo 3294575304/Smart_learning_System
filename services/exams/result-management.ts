@@ -97,6 +97,11 @@ export async function setExamResultPublication(
         })
       : null;
     if (!exam) throw new ResourceNotFoundError("考试不存在");
+    if (assignment.allowPaperReview !== null)
+      throw new AssignmentOperationError(
+        "平时考试逐份自动出分，不能改为统一公布",
+        409,
+      );
     if (
       exam.cancelledAt ||
       !["PUBLISHED", "CLOSED"].includes(assignment.status)

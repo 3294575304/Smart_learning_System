@@ -967,7 +967,10 @@ async function main() {
     1,
   );
   await assert.rejects(() => revoke(work.id, otherTeacher.id), /作业不存在/);
-  await assert.rejects(() => revoke(draft.id), /成绩公布或台账/);
+  await assert.rejects(
+    () => revoke(draft.id),
+    /已有成绩公布或形成性评价数据关联/,
+  );
   await assert.rejects(() => revoke(otherClass.id), /仅可撤销/);
   await revoke(work.id);
   await revoke(work.id);
@@ -1186,6 +1189,11 @@ async function main() {
   );
   const publicationRace = await createDraftAssignment(teacher.id, sourceInput);
   await publishAssignment(teacher.id, publicationRace.id);
+  // Model a pre-upgrade assignment whose results are still published as a class.
+  await prisma.assignment.update({
+    where: { id: publicationRace.id },
+    data: { allowPaperReview: null, autoPublishOnGraded: false },
+  });
   const publicationAttempt = await startOrResumeAttempt(
     student.id,
     publicationRace.id,
@@ -1576,6 +1584,11 @@ async function main() {
     }),
   );
   await publishAssignment(teacher.id, large.id);
+  // Model a pre-upgrade assignment whose results are still published as a class.
+  await prisma.assignment.update({
+    where: { id: large.id },
+    data: { allowPaperReview: null, autoPublishOnGraded: false },
+  });
   const largeAttempt = await startOrResumeAttempt(
     student.id,
     large.id,
@@ -1814,7 +1827,7 @@ async function main() {
           type: type as "MIDTERM_EXAM" | "FINAL_EXAM",
           fullScore: 100,
           weight: 50,
-          sourceType: "MANUAL",
+          sourceType: "PLATFORM_ASSIGNMENT",
           sortOrder: index + 1,
           sourceJson: [],
           rubricJson: [],
@@ -1922,6 +1935,11 @@ async function main() {
     dueAt: new Date(Date.now() + 60_000),
   });
   await publishAssignment(teacher.id, overdueTask.id);
+  // Model a pre-upgrade assignment whose results are still published as a class.
+  await prisma.assignment.update({
+    where: { id: overdueTask.id },
+    data: { allowPaperReview: null, autoPublishOnGraded: false },
+  });
   const overdueDraft = await startOrResumeAttempt(
     student.id,
     overdueTask.id,

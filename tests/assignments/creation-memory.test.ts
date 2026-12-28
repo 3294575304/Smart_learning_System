@@ -60,7 +60,7 @@ test("未填完的作业恢复班级、顺序、分值、附件，重新核对�
   assert.equal(value.resumeStep, 2);
   assert.deepEqual(value.files, draft.files);
   assert.deepEqual(value.task, draft.task);
-  assert.equal(value.fields.autoPublishOnGraded, false);
+  assert.equal(value.fields.allowPaperReview, false);
 });
 test("不恢复已失效课程、班级、跨分类题目和旧目标", () => {
   const raw = JSON.stringify(draft);

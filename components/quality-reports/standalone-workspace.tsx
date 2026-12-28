@@ -1,7 +1,10 @@
 "use client";
 import { moveTabFocus } from "@/components/ui/tab-list-keys";
 
-import { SurveyAttainmentFields } from "./survey-attainment-fields";
+import {
+  buildManualSurvey,
+  SurveyAttainmentFields,
+} from "./survey-attainment-fields";
 import { manualSurveySchema } from "@/services/quality-reports/manual-survey";
 import { ReportFlow, ReportSteps } from "./report-flow";
 import { weightedTotal } from "@/services/quality-reports/grade-summary";
@@ -248,6 +251,13 @@ export function StandaloneQualityReportWorkspace({
 
   const applySyllabus = useCallback(
     (result: SyllabusResult) => {
+      if (result.provider === "mock") {
+        setSyllabusApplied(false);
+        setSyllabusError(
+          "当前使用测试解析，结果不会自动填入课程信息。请配置真实 AI 接口后重新解析，或手工录入课程目标和考核权重。",
+        );
+        return;
+      }
       const info = result.courseInfo;
       const extracted: Partial<CourseInfoForm> = {};
       const assign = (
@@ -494,15 +504,7 @@ export function StandaloneQualityReportWorkspace({
     Boolean(template.templateMappingConfirmed);
 
   const manualSurvey = useMemo(
-    () =>
-      surveyMode === "MANUAL"
-        ? {
-            outcomes: outcomes.map((item) => ({
-              code: item.code.trim(),
-              attainment: Number(item.surveyValue || NaN),
-            })),
-          }
-        : undefined,
+    () => (surveyMode === "MANUAL" ? buildManualSurvey(outcomes) : undefined),
     [outcomes, surveyMode],
   );
   const surveyFields = manualSurvey && (
@@ -1121,7 +1123,25 @@ export function StandaloneQualityReportWorkspace({
                         ) : null}
                       </div>
                     ) : null}
-                    {syllabusResult ? (
+                    {syllabusResult?.provider === "mock" ? (
+                      <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                        <p>请按真实教学大纲手工填写课程目标和考核权重。</p>
+                        <button
+                          type="button"
+                          className="mt-2 font-medium underline"
+                          onClick={() => {
+                            setSyllabusJob(null);
+                            setSyllabusApplied(false);
+                            setSyllabusError("");
+                            setSuccess(
+                              "已切换手工录入。已填内容保留，请核对并替换之前的测试目标。",
+                            );
+                          }}
+                        >
+                          切换手工录入，保留已填内容
+                        </button>
+                      </div>
+                    ) : syllabusResult ? (
                       <div className="rounded-lg border border-amber-200/80 bg-amber-50/60 px-3 py-2.5 text-xs text-amber-900">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="font-medium">

@@ -33,6 +33,7 @@ import {
   matchesFilterKeyword,
 } from "@/lib/list-filter";
 import { withTeacherReturnOrigin } from "@/lib/teacher-return-origin";
+import { courseQuestionWorkbenchHref } from "@/lib/teacher-workbench-course";
 import type {
   TeacherCourseDeletionResult,
   TeacherCourseListItem,
@@ -869,7 +870,7 @@ export function TeacherCourseList({
                                   <Link
                                     className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-white hover:text-slate-900"
                                     href={shortcutHref(
-                                      `/teacher/questions?courseId=${encodeURIComponent(course.id)}`,
+                                      courseQuestionWorkbenchHref(course.id),
                                     )}
                                   >
                                     课程题库
@@ -1078,7 +1079,7 @@ export function TeacherCourseList({
                           <Link
                             className="tt-side-list-item"
                             href={shortcutHref(
-                              `/teacher/questions?courseId=${encodeURIComponent(latestCourse.id)}`,
+                              courseQuestionWorkbenchHref(latestCourse.id),
                             )}
                           >
                             <span className="truncate">

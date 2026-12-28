@@ -73,3 +73,6 @@ __pycache__/
 /deploy-package-*.tar.gz
 
 /Smart_learning_sys.zip
+
+# Copied from the installed pdfjs-dist during dev/build.
+/public/accreditation/pdf.worker.min.mjs

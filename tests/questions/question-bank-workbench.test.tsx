@@ -46,12 +46,15 @@ test("题库工作台展示总数和全部题型，并保留创建编辑入口�
     html,
     /href="\/teacher\/questions\/ai"[^>]*>[\s\S]*?立即 AI 出题/u,
   );
-  assert.match(html, /创建 \/ 编辑题目/u);
+  assert.match(html, /href="\/teacher\/questions\/new"[^>]*>[\s\S]*?添加题目/u);
+  assert.match(
+    html,
+    /href="\/teacher\/questions\?view=manage&amp;from=course"[^>]*>查看全部题目/u,
+  );
   assert.match(html, /已覆盖 2\/6 种题型/u);
   assert.match(html, /尚未覆盖 · 建议补充/u);
   assert.match(html, /题型分布与题量对比/u);
   assert.match(html, /题库分类数据汇总/u);
-  assert.match(html, /view=manage&amp;from=course/u);
   for (const type of [
     "SINGLE_CHOICE",
     "MULTIPLE_CHOICE",

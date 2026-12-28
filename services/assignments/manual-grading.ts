@@ -1,3 +1,4 @@
+import { recomputeSubmission } from "./submission-grading";
 import { summarizeSubmission } from "./submission-summary";
 import { countUsableGrants, usableGrantWindow } from "./work-access";
 import { assignmentCapabilities } from "./capabilities";
@@ -182,7 +183,9 @@ function detailFromRecord(
       correctAnswer: formatCorrectAnswer(answer.assignmentQuestion),
       automaticScore:
         answer.assignmentQuestion.typeSnapshot === QuestionType.SHORT_ANSWER
-          ? null
+          ? answer.gradingStatus === "AUTO_GRADED"
+            ? decimalNumber(answer.score)
+            : null
           : answer.assignmentQuestion.typeSnapshot ===
               QuestionType.PYTHON_PROGRAMMING
             ? (() => {
@@ -197,7 +200,8 @@ function detailFromRecord(
               })()
             : decimalNumber(answer.score),
       manualScore:
-        answer.assignmentQuestion.typeSnapshot === QuestionType.SHORT_ANSWER ||
+        (answer.assignmentQuestion.typeSnapshot === QuestionType.SHORT_ANSWER &&
+          answer.graderId !== null) ||
         (answer.assignmentQuestion.typeSnapshot ===
           QuestionType.PYTHON_PROGRAMMING &&
           answer.graderId !== null)
@@ -708,7 +712,8 @@ export async function completeSubmissionGrading(
       if (question.typeSnapshot === QuestionType.SHORT_ANSWER) {
         if (
           !answer ||
-          answer.gradingStatus !== GradingStatus.GRADED ||
+          (answer.gradingStatus !== GradingStatus.GRADED &&
+            answer.gradingStatus !== GradingStatus.AUTO_GRADED) ||
           answer.score === null ||
           answer.score.lt(0) ||
           answer.score.gt(question.points)
@@ -805,7 +810,6 @@ export async function completeSubmissionGrading(
           score,
           maxScore: question.points,
           isCorrect: result.isCorrect,
-          teacherFeedback: null,
           gradedAt: now,
         },
         create: {
@@ -850,6 +854,9 @@ export async function completeSubmissionGrading(
         "提交批改状态已发生变化，请刷新后重试",
       );
     }
+    if (submission.assignment.allowPaperReview !== null) {
+      await recomputeSubmission(transaction, submissionId, now);
+    }
     await appendAssessmentLearningEventsAndProjectEvidence(
       transaction,
       answerIds,
@@ -865,7 +872,10 @@ export async function completeSubmissionGrading(
         score: decimalNumber(submission.score),
       },
       afterData: {
-        status: SubmissionStatus.GRADED,
+        status:
+          submission.assignment.allowPaperReview !== null
+            ? "PUBLISHED"
+            : "GRADED",
         score: totalScore.toNumber(),
         maxScore: submission.assignment.totalPoints.toNumber(),
         percentage: percentage.toNumber(),
@@ -1148,6 +1158,7 @@ export async function getAssignmentPublicationState(
       publishedAt: true,
       dueAt: true,
       examSession: { select: { endsAt: true, cancelledAt: true } },
+      allowPaperReview: true,
       examPublication: { select: { completedAt: true } },
       classroom: {
         select: {
@@ -1246,6 +1257,7 @@ export async function getAssignmentPublicationState(
           : "暂无可公布成绩"
         : null);
   return {
+    individualGrading: assignment.allowPaperReview !== null,
     ...(refreshAt ? { refreshAt } : {}),
     ...(availableAt ? { availableAt } : {}),
     blockedReason,

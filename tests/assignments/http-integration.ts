@@ -496,9 +496,24 @@ async function main(): Promise<void> {
       answers: Array<{ score: number }>;
     }>;
     assert.equal(result.data.id, attempt.data.id);
-    assert.equal(result.data.isPublished, false);
-    assert.equal(result.data.score, null);
-    assert.equal(result.data.maxScore, null);
+    assert.equal(result.data.isPublished, true);
+    assert.equal(result.data.score, 15);
+    assert.equal(result.data.maxScore, 15);
+    const frozenDraft = await (
+      await requestJson(
+        `/api/student/submissions/${attempt.data.id}`,
+        studentCookie,
+      )
+    ).json();
+    assert.deepEqual(frozenDraft.data.questions, []);
+    assert.deepEqual(frozenDraft.data.answers, []);
+    const closedPaper = await (
+      await requestJson(
+        `/api/student/assignments/${assignmentId}`,
+        studentCookie,
+      )
+    ).json();
+    assert.deepEqual(closedPaper.data.questions, []);
     assert.deepEqual(result.data.answers, []);
 
     const repeatResponse = await requestJson(
@@ -542,7 +557,7 @@ async function main(): Promise<void> {
     const stored = await prisma.submission.findUniqueOrThrow({
       where: { id: attempt.data.id },
     });
-    assert.equal(stored.status, SubmissionStatus.GRADED);
+    assert.equal(stored.status, SubmissionStatus.PUBLISHED);
     assert.ok(stored.submittedAt);
     assert.equal(
       (
@@ -569,10 +584,7 @@ async function main(): Promise<void> {
     assert.equal(publishedObjective.data.isPublished, true);
     assert.equal(publishedObjective.data.score, 15);
     assert.equal(publishedObjective.data.maxScore, 15);
-    assert.deepEqual(
-      publishedObjective.data.answers.map((answer) => answer.score),
-      [10, 5],
-    );
+    assert.deepEqual(publishedObjective.data.answers, []);
 
     const manualInput = {
       ...input,
@@ -605,6 +617,11 @@ async function main(): Promise<void> {
       ).status,
       200,
     );
+    // Exercise a frozen pre-upgrade paper through its original manual publication workflow.
+    await prisma.assignment.update({
+      where: { id: manualAssignmentId },
+      data: { allowPaperReview: null, autoPublishOnGraded: false },
+    });
     const manualAttemptResponse = await requestJson(
       `/api/student/assignments/${manualAssignmentId}/attempts`,
       studentCookie,

@@ -3,12 +3,14 @@
 export function AiTaskProgressCard({
   title,
   progress,
-  stages,
+  stages = [],
+  statusLabel,
   subtitle,
 }: {
   title: string;
   progress: number;
-  stages: string[];
+  stages?: string[];
+  statusLabel?: string;
   subtitle?: string;
 }) {
   const clamped = Math.max(0, Math.min(100, Math.round(progress)));
@@ -19,21 +21,31 @@ export function AiTaskProgressCard({
 
   return (
     <div
-      role="status"
-      aria-label={`${title} ${clamped}%`}
+      aria-live="off"
       className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 sm:p-6"
     >
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0 space-y-1.5">
-          <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#0369a1]">
-            <span className="relative inline-flex size-2.5 items-center justify-center">
-              <span className="absolute -inset-0.5 animate-ping rounded-full bg-sky-400/50" />
-              <span className="relative size-2 rounded-full bg-[#0369a1]" />
+          <div
+            role="status"
+            className="inline-flex items-center gap-2 text-xs font-semibold text-[#0369a1]"
+          >
+            <span
+              aria-hidden="true"
+              className="relative inline-flex size-2.5 items-center justify-center"
+            >
+              {clamped < 100 && (
+                <span className="absolute -inset-0.5 animate-ping rounded-full bg-sky-400/50 motion-reduce:animate-none" />
+              )}
+              <span
+                className={`relative size-2 rounded-full ${clamped >= 100 ? "bg-emerald-600" : "bg-[#0369a1]"}`}
+              />
             </span>
             <span>
-              {clamped >= 100
-                ? "初稿已就绪 · 即将进入审核"
-                : "AI 正在生成报告"}
+              {statusLabel ??
+                (clamped >= 100
+                  ? "初稿已就绪 · 即将进入审核"
+                  : "AI 正在生成报告")}
             </span>
           </div>
           <h3 className="text-base font-bold tracking-tight text-slate-900 sm:text-lg">
@@ -52,6 +64,7 @@ export function AiTaskProgressCard({
       {/* 极细光点领跑进度尺 + 流光扫光 */}
       <div
         role="progressbar"
+        aria-label={title}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={clamped}
@@ -65,15 +78,17 @@ export function AiTaskProgressCard({
             aria-hidden="true"
             className="absolute top-1/2 -right-0.5 size-2.5 -translate-y-1/2 rounded-full bg-sky-400 shadow-[0_0_10px_rgba(14,165,233,0.85),0_0_4px_#ffffff]"
           />
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 overflow-hidden rounded-full"
-          >
+          {clamped < 100 && (
             <span
-              className="block h-full w-full bg-gradient-to-r from-transparent via-white/75 to-transparent"
-              style={{ animation: "aiShimmer 1.6s ease-in-out infinite" }}
-            />
-          </span>
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 overflow-hidden rounded-full motion-reduce:hidden"
+            >
+              <span
+                className="block h-full w-full bg-gradient-to-r from-transparent via-white/75 to-transparent"
+                style={{ animation: "aiShimmer 1.6s ease-in-out infinite" }}
+              />
+            </span>
+          )}
         </div>
       </div>
 
@@ -152,13 +167,15 @@ export function AiTaskProgressCard({
                         <i
                           className="block w-0.5 rounded-full bg-[#0369a1]"
                           style={{
-                            animation: "aiEqBar 0.9s ease-in-out 0.18s infinite",
+                            animation:
+                              "aiEqBar 0.9s ease-in-out 0.18s infinite",
                           }}
                         />
                         <i
                           className="block w-0.5 rounded-full bg-[#0369a1]"
                           style={{
-                            animation: "aiEqBar 0.9s ease-in-out 0.36s infinite",
+                            animation:
+                              "aiEqBar 0.9s ease-in-out 0.36s infinite",
                           }}
                         />
                       </span>
@@ -180,9 +197,7 @@ export function AiTaskProgressCard({
         </div>
       ) : null}
 
-      {subtitle ? (
-        <p className="text-xs text-slate-500">{subtitle}</p>
-      ) : null}
+      {subtitle ? <p className="text-xs text-slate-500">{subtitle}</p> : null}
     </div>
   );
 }

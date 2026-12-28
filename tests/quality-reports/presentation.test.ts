@@ -33,6 +33,31 @@ test("正文目标编号按冻结顺序展示，保留关联 code 和数值且�
   );
 });
 
+test("统一生成正文用词，保留表达标准、关联编号和教师审定稿", () => {
+  const text = "整体达标并不意味着每个人都达标，部分学生未达标。说明表达标准。";
+  const narrative = {
+    gradeAnalysis: text,
+    outcomeAnalysis: text,
+    outcomeDetails: [{ code: "OBJ-1", analysis: text }],
+    studentEvaluation: text,
+    courseSummary: text,
+    improvementMeasures: text,
+  };
+  const result = normalizeQualityReportNarrative(narrative, []);
+  const expected =
+    "整体达成并不表明每个人都达成，部分学生未达成。说明表达标准。";
+  for (const [key, value] of Object.entries(result)) {
+    if (key !== "outcomeDetails") assert.equal(value, expected);
+  }
+  assert.deepEqual(result.outcomeDetails, [
+    { code: "OBJ-1", analysis: expected },
+  ]);
+  assert.deepEqual(
+    normalizeQualityReportNarrative(narrative, [], { reviewed: true }),
+    narrative,
+  );
+});
+
 test("待办与审核按班级独立编号，课程第九份可为本班第七份", () => {
   const reports = [9, 8, 7, 6, 5, 4, 3, 2, 1].map((versionNumber) => ({
     id: String(versionNumber),

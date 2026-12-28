@@ -13,6 +13,11 @@ import { EFFECTIVE_SUBMISSION_STATUSES } from "./reporting";
 export const publishedResultsWhere = {
   OR: [{ status: "PUBLISHED" as const }, { publishedAt: { not: null } }],
 };
+// A personal grade must never close the work window for the rest of the class.
+export const classPublishedResultsWhere = {
+  ...publishedResultsWhere,
+  assignment: { allowPaperReview: null },
+} satisfies Prisma.SubmissionWhereInput;
 export async function readStudentWorkAccess(
   assignmentId: string,
   studentId: string,
@@ -34,7 +39,9 @@ export async function readStudentWorkAccess(
         where: { studentId, status: "ACTIVE" },
         orderBy: { createdAt: "desc" },
       },
-      _count: { select: { submissions: { where: publishedResultsWhere } } },
+      _count: {
+        select: { submissions: { where: classPublishedResultsWhere } },
+      },
     },
   });
   if (!assignment) throw new ResourceNotFoundError("作业不存在");
@@ -82,7 +89,9 @@ export async function assertStudentWorkAccess(
       where: { assignmentId, studentId, status: "ACTIVE" },
       orderBy: { createdAt: "desc" },
     }),
-    tx.submission.count({ where: { assignmentId, ...publishedResultsWhere } }),
+    tx.submission.count({
+      where: { assignmentId, ...classPublishedResultsWhere },
+    }),
   ]);
   const window = studentWorkWindow(
     assignment,

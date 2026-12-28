@@ -1,4 +1,4 @@
-import { publishedResultsWhere } from "@/services/assignments/work-access";
+import { classPublishedResultsWhere } from "@/services/assignments/work-access";
 import "server-only";
 
 import {
@@ -51,7 +51,7 @@ export async function runAssignmentDueReminders(
         publishedAt: { lte: now },
         dueAt: { gt: now, lte: dueBefore },
         classroom: { status: ClassroomStatus.ACTIVE },
-        submissions: { none: publishedResultsWhere },
+        submissions: { none: classPublishedResultsWhere },
       },
       orderBy: [{ dueAt: "asc" }, { id: "asc" }],
       take: ASSIGNMENT_REMINDER_ASSIGNMENT_LIMIT,
@@ -111,7 +111,7 @@ export async function runAssignmentDueReminders(
           deletedAt: null,
           publishedAt: { lte: now },
           classroom: { status: "ACTIVE" },
-          submissions: { none: publishedResultsWhere },
+          submissions: { none: classPublishedResultsWhere },
         },
       },
       take: ASSIGNMENT_REMINDER_ASSIGNMENT_LIMIT,

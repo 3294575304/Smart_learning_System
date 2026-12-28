@@ -139,8 +139,23 @@ export async function queueStandaloneSyllabusParse(
       throw error;
     }
   }
+  // 切换到真实解析服务后，同一份文件必须能重新解析。
+  const provider = createAIProvider({
+    capability: "syllabus_parse",
+    actorId: teacherId,
+    requestId: fileVersionId,
+  });
   const baseKey = createHash("sha256")
-    .update(JSON.stringify([teacherId, hash, hint, SYLLABUS_PARSER_VERSION]))
+    .update(
+      JSON.stringify([
+        teacherId,
+        hash,
+        hint,
+        SYLLABUS_PARSER_VERSION,
+        provider.name,
+        provider.model,
+      ]),
+    )
     .digest("hex");
   const priorJob = await prisma.backgroundJob.findUnique({
     where: {
@@ -222,6 +237,11 @@ export async function verifyStandaloneSyllabusReference(
     result.checksumSha256 !== reference.checksumSha256
   )
     throw new ResourceNotFoundError("大纲解析来源不存在或无权访问。");
+  if (result.provider === "mock")
+    throw new QualityReportOperationError(
+      "测试解析结果不能作为教学大纲依据，请配置真实解析接口后重新解析，或移除解析引用并手工录入。",
+      422,
+    );
   return {
     ...reference,
     parserVersion:

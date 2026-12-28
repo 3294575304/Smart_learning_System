@@ -387,7 +387,7 @@ test("课程建设集中在原清单，四个工作台分类不重复提供建�
   );
   assert.match(
     html,
-    /href="\/teacher\/questions\?courseId=course-a&amp;from=course"[\s\S]*题库管理/u,
+    /href="\/teacher\/questions\?courseId=course-a&amp;view=workbench&amp;from=course"[\s\S]*题库管理/u,
   );
   assert.ok(
     html.includes("题目关联") &&
@@ -582,7 +582,10 @@ test("题目入口独立于准备区域并始终可见，班级操作进入独�
       tools,
       /href="\/teacher\/courses\/course-a\/question-mapping"/u,
     );
-    assert.match(tools, /href="\/teacher\/questions\?courseId=course-a"/u);
+    assert.match(
+      tools,
+      /href="\/teacher\/questions\?courseId=course-a&amp;view=workbench"/u,
+    );
     assert.match(
       tools,
       /id="course-content-coverage"[^>]*href="\/teacher\/courses\/course-a\/content-coverage"/u,

@@ -1,3 +1,4 @@
+import { reviewablePaperWhere } from "@/services/assignments/paper-visibility";
 import { groupKnowledgeChapters } from "@/services/knowledge-graph/chapter-groups";
 import "server-only";
 import { readRadarMetrics } from "./radar";
@@ -684,7 +685,10 @@ async function snapshotView(
                     r.assignmentQuestionId ? [r.assignmentQuestionId] : [],
                   ),
               },
-              assignment: { classroom: { courseId: snapshot.course.id } },
+              assignment: {
+                ...reviewablePaperWhere,
+                classroom: { courseId: snapshot.course.id },
+              },
             },
             select: { id: true, titleSnapshot: true },
           }),

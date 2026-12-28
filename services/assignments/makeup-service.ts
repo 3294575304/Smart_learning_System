@@ -11,7 +11,7 @@ import {
   lockAssignmentLifecycle,
   touchAssignmentLifecycle,
 } from "./lifecycle-lock";
-import { publishedResultsWhere } from "./work-access";
+import { classPublishedResultsWhere } from "./work-access";
 import {
   extendAssignmentSchema,
   issueMakeupSchema,
@@ -43,7 +43,7 @@ async function editable(
     throw new AssignmentOperationError("作业尚未开放或缺少截止时间", 409);
   if (
     await tx.submission.count({
-      where: { assignmentId, ...publishedResultsWhere },
+      where: { assignmentId, ...classPublishedResultsWhere },
     })
   )
     throw new AssignmentOperationError(
@@ -372,7 +372,9 @@ export async function getAssignmentMakeupManagement(
           },
         },
       },
-      _count: { select: { submissions: { where: publishedResultsWhere } } },
+      _count: {
+        select: { submissions: { where: classPublishedResultsWhere } },
+      },
       makeupGrants: {
         orderBy: { createdAt: "desc" },
         include: {

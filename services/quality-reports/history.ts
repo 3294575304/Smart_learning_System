@@ -1,4 +1,9 @@
 import type { QualityReportSourceSnapshot } from "./schemas";
+import {
+  describesGradeBands,
+  hasUnresolvedAnalysis,
+  normalizeReportWording,
+} from "./presentation";
 type Source = QualityReportSourceSnapshot;
 export function previousValues(source: Source) {
   return source.outcomes.flatMap((o) => {
@@ -37,17 +42,14 @@ export function comparisonText(source: Source, measures: string) {
   const python = /python/iu.test(source.course.name);
   const issue = weakest
     ? focus +
+      "的平均达成度为" +
+      weakest.average.toFixed(4) +
       (gap === null
-        ? "是本轮平均达成度相对较低的目标。"
+        ? "。"
         : gap < 0
-          ? "尚未达到预期要求。"
-          : "的平均达成度为" +
-            weakest.average.toFixed(4) +
-            "，已达到课程要求。") +
-      (python
-        ? "在程序设计中，能按示例写出循环和条件判断，并不意味着能独立解决实际问题。教学中还需关注学生面对新的数据和业务规则时，能否把需求分解为可执行的步骤，选择合适的数据结构，并用边界样例检验自己的方案。"
-        : "后续教学可重点关注学生换到新情境后，能否独立选择方法并说明判断依据。")
-    : "现有材料尚不能判断学生在哪个学习环节遇到困难。";
+          ? "，未达到课程要求。"
+          : "，已达到课程要求。")
+    : "本轮未记录具体的教学问题。";
   const next = python
     ? "1. 课堂案例教学。以图书借阅记录为例，先让学生手工推演同一本书多次借还后的状态，再比较用列表逐条检索和用字典按书号查找的差异。教师结合两种解法讲解数据结构的选择如何影响程序的组织方式。\n2. 模块化实验。将借阅管理程序拆分为记录读取、借还校验和统计输出三个模块。学生先约定每个函数的输入、返回值和异常处理方式，再分组联调。遇到重复归还或书号不存在的情况，要求学生定位出错环节并解释修改理由。\n3. 作业讲评与迁移。选取同一任务的两种典型实现，围绕函数职责是否清晰、异常输入能否正确处理开展互评。讲评后将情境换为实验器材借用，增加预约冲突规则，让学生独立调整原方案，提交修改说明及能验证新规则的测试用例。"
     : "1. 围绕" +
@@ -65,7 +67,7 @@ export function comparisonText(source: Source, measures: string) {
   });
   const main = changes.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta))[0];
   const change = !main
-    ? "两轮缺少可直接比较的同一目标数据，暂不判断变化。"
+    ? "两轮没有可直接比较的同一课程目标数据。"
     : main.delta === 0
       ? compared.length === source.outcomes.length
         ? "本轮各课程目标的平均达成度均与上一轮持平。"
@@ -80,46 +82,49 @@ export function comparisonText(source: Source, measures: string) {
         Math.abs(main.delta).toFixed(4) +
         "。";
   const parts = comparisonParts(measures);
-  const priorIssue = (h.problem ?? "")
-    .split(/[。\n]/u)
-    .find(
-      (line) =>
-        /困难|不足|薄弱|有待|提升空间|较弱|尚需|待提高|不够|欠缺/u.test(line) &&
-        !/核实|核查|复核|评分记录/u.test(line),
-    );
+  const statements = (...notes: (string | undefined)[]) =>
+    notes
+      .flatMap((note) => issueSentences(note ?? ""))
+      .filter(
+        (line) => !describesGradeBands(line) && !hasUnresolvedAnalysis(line),
+      )
+      .join("\n");
+  const previous = statements(h.problem, h.plan);
   const action = h.action && h.action.trim() !== h.plan?.trim() ? h.action : "";
-  return [
-    "（1）上一轮教学的问题及本次教学改进",
-    ...(parts
-      ? [parts.implementation, ...(!compared.length ? [change] : [])]
-      : [
-          priorIssue
-            ? priorIssue.trim().replace(/^\d+[．.、]\s*/u, "") + "。"
-            : "",
-          action,
-          h.result,
-          change,
-        ]),
-    "（2）本次教学存在的问题",
-    parts?.issues ?? issue,
-    "（3）持续改进方法",
-    parts?.next ?? next,
-  ]
-    .filter(Boolean)
-    .join("\n");
+  return normalizeReportWording(
+    [
+      "（1）上一轮教学问题与改进计划",
+      parts?.previous ?? (previous || "上一轮未记录具体教学问题和改进计划。"),
+      "（2）本轮改进措施与成效",
+      ...(parts
+        ? [parts.implementation]
+        : [statements(action, h.result), change]),
+      "（3）本轮教学存在的问题",
+      parts?.issues ?? issue,
+      "（4）持续改进方法",
+      parts?.next ?? next,
+    ]
+      .filter(Boolean)
+      .join("\n"),
+  );
 }
 export function comparisonParts(text: string) {
   const sections = text
     .trim()
     .match(
-      /^【落实与成效】\s*([\s\S]+?)\s*【本轮问题】\s*([\s\S]+?)\s*【改进方向】\s*([\s\S]+)$/u,
+      /^【上一轮问题与计划】\s*([\s\S]+?)\s*【本轮落实与成效】\s*([\s\S]+?)\s*【本轮问题】\s*([\s\S]+?)\s*【改进方向】\s*([\s\S]+)$/u,
     );
-  if (!sections || sections.slice(1).some((v) => v.trim().length < 15))
+  if (
+    !sections ||
+    sections.slice(1).some((v) => v.trim().length < 15) ||
+    /本轮|本次教学/u.test(sections[1])
+  )
     return null;
   return {
-    implementation: sections[1].trim(),
-    issues: sections[2].trim(),
-    next: sections[3].trim(),
+    previous: sections[1].trim(),
+    implementation: sections[2].trim(),
+    issues: sections[3].trim(),
+    next: sections[4].trim(),
   };
 }
 export const attachmentHeading =

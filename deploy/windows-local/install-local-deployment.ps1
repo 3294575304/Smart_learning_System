@@ -223,20 +223,7 @@ foreach ($definition in $allTaskDefinitions) {
   Stop-ScheduledTask -TaskName $definition.Name -ErrorAction SilentlyContinue
 }
 Start-Sleep -Seconds 1
-$deploymentProcesses = Get-CimInstance Win32_Process | Where-Object {
-  ($_.Name -eq "node.exe" -and (
-    $_.CommandLine -like "*$RepoRoot\node_modules\next\dist\bin\next start -H 127.0.0.1 -p *" -or
-    $_.CommandLine -like "*$RepoRoot\node_modules\next\dist\bin\next start -H ::1 -p 3000*" -or
-    $_.CommandLine -like "*$RepoRoot\.data\programming-judge-worker-build\main.js*" -or
-    $_.CommandLine -like "*$RepoRoot\.data\background-worker-build\main.js*"
-  )) -or
-  ($_.Name -eq "ssh.exe" -and
-    $_.CommandLine -like "*-L 18788:127.0.0.1:8788*" -and
-    $_.CommandLine -like "*root@$SandboxHost*")
-}
-foreach ($process in $deploymentProcesses) {
-  Stop-Process -Id $process.ProcessId -Force -ErrorAction Stop
-}
+& (Join-Path $PSScriptRoot "stop-repository-processes.ps1") -RepoRoot $RepoRoot -SandboxHost $SandboxHost
 
 $preferredAppPort = 3000
 if (Test-Path -LiteralPath $configPath) {

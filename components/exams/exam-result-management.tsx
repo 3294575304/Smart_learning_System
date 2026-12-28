@@ -70,7 +70,9 @@ export function ExamResultManagement({
               成绩已全部公布（{publication.publishedCount} 份）
             </strong>
             <span className="text-slate-500 tabular-nums">
-              当前策略：{modes[policy?.mode ?? "MANUAL"]}
+              {publication.individualGrading
+                ? "每份答卷批改完成后自动出分"
+                : modes[policy?.mode ?? "MANUAL"]}
               {policy?.completedAt
                 ? ` · 已于 ${chinaTime(policy.completedAt)} 公布`
                 : ""}
@@ -103,9 +105,7 @@ export function ExamResultManagement({
               份
             </span>
             {policy ? (
-              <span className="text-slate-500">
-                （{modes[policy.mode]}）
-              </span>
+              <span className="text-slate-500">（{modes[policy.mode]}）</span>
             ) : null}
           </>
         )}

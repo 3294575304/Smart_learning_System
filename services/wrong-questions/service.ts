@@ -1,3 +1,4 @@
+import { reviewablePaperWhere } from "@/services/assignments/paper-visibility";
 import { activeCourse } from "@/services/courses/active-enrollment";
 import { sourcePages } from "./source-pages";
 import { reviewChapterConcepts } from "@/services/review/chapters";
@@ -144,6 +145,7 @@ function accessibleSourceWhere(
               studentId,
               status: SubmissionStatus.PUBLISHED,
               assignment: {
+                ...reviewablePaperWhere,
                 classroom: {
                   memberships: {
                     some: {

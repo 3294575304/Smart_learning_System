@@ -387,7 +387,7 @@ async function main() {
         headers: { cookie: teacherCookie, "content-type": "application/json" },
         body: JSON.stringify({
           expectedRevision: current.revision,
-          type: "REGULAR",
+          type: "MIDTERM",
           title: "HTTP 试卷考试",
           startsAt: new Date(Date.now() + 120_000).toISOString(),
           endsAt: new Date(Date.now() + 3_600_000).toISOString(),
@@ -415,7 +415,7 @@ async function main() {
           where: { id: result.data.id },
         })
       ).type,
-      "REGULAR",
+      "MIDTERM",
     );
     assert.equal((await publish()).status, 201);
     assert.equal(
@@ -805,7 +805,7 @@ async function main() {
       /status=AWAITING/,
     );
     const recordBeforePublish = await (await studentPage(recordHref)).text();
-    assert.match(recordBeforePublish, /等待教师公布成绩/);
+    assert.match(recordBeforePublish, /等待教师审核并公布成绩/);
     assert.doesNotMatch(recordBeforePublish, /查看交卷回执|查看成绩与答卷/);
     // 路由过渡的 Suspense 占位也会输出交卷记录，只检查一份列表。
     const attemptList = recordBeforePublish.match(
@@ -843,6 +843,9 @@ async function main() {
       where: { assignmentId: assignment.id },
       data: { scheduledAt: cutoff },
     });
+    assert.equal(await publishDueExamResults(), 0);
+    const completeUrl = `${base}/api/teacher/assignments/${assignment.id}/submissions/${attempt.id}/complete`;
+    assert.equal((await write(completeUrl, teacherCookie, {})).status, 200);
     assert.equal(await publishDueExamResults(), 1);
     const reportPage = await studentPage(reportPath);
     assert.equal(reportPage.status, 200);
@@ -1053,10 +1056,17 @@ async function main() {
       exitSnapshot,
     );
     assert.equal(exitCollection.status, 200);
-    assert.equal(
-      (await exitCollection.json()).data.examReceipt.reason,
-      "PAGE_EXIT",
-    );
+    const exitResult = (await exitCollection.json()).data;
+    assert.equal(exitResult.examReceipt.reason, "PAGE_EXIT");
+    assert.equal(exitResult.score, 100);
+    assert.equal(exitResult.isPublished, true);
+    assert.deepEqual(exitResult.answers, []);
+    assert.deepEqual(exitResult.submittedAnswers, []);
+    const scoreOnly = await (
+      await studentPage(`/student/submissions/${firstExitAttempt.id}/result`)
+    ).text();
+    assert.match(scoreOnly, /教师未开放查卷/);
+    assert.doesNotMatch(scoreOnly, /测试解析|退出自动交卷测试/);
     for (const path of [
       "/student/tasks?kind=exam",
       "/student/exams",

@@ -11,7 +11,7 @@ import { listStudentResults } from "@/services/dashboard/student-dashboard";
 const STATUS_LABELS: Record<SubmissionStatus, string> = {
   IN_PROGRESS: "作答中",
   SUBMITTED: "已提交",
-  PENDING_REVIEW: "待教师批改",
+  PENDING_REVIEW: "批改中或待复核",
   GRADED: "待发布",
   PUBLISHED: "已发布",
   WITHDRAWN: "已撤回",

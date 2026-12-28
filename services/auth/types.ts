@@ -6,6 +6,8 @@ export interface AuthenticatedUser {
   role: Role;
   displayName: string | null;
   mustChangePassword: boolean;
+  accreditationManager?: boolean;
+  accreditationManagementOnly?: boolean;
   schoolName?: string | null;
   schoolLogoUrl?: string | null;
   schoolNameImageUrl?: string | null;

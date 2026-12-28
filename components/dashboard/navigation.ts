@@ -74,6 +74,11 @@ export const NAVIGATION: Record<Role, NavigationGroup[]> = {
           relatedPaths: ["/admin/course-templates"],
         },
         { href: "/admin/classrooms", label: "班级治理", icon: School },
+        {
+          href: "/admin/accreditation",
+          label: "工程教育认证",
+          icon: ShieldCheck,
+        },
       ],
     },
     {
@@ -108,6 +113,11 @@ export const NAVIGATION: Record<Role, NavigationGroup[]> = {
         },
         { href: "/teacher/exams", label: "考试管理", icon: ClipboardCheck },
         { href: "/teacher/results", label: "学情分析", icon: BarChart3 },
+        {
+          href: "/teacher/accreditation",
+          label: "工程教育认证",
+          icon: ShieldCheck,
+        },
       ],
     },
   ],
@@ -355,6 +365,11 @@ export function getDashboardPageTitle(
 ): string {
   if (/^\/teacher\/assignments\/[^/]+\/submissions\/[^/]+$/.test(pathname))
     return "个人作答详情";
+  if (/^\/(admin|teacher)\/accreditation(?:\/|$)/.test(pathname)) {
+    return (
+      accreditationLabels[pathname.split("/").at(-1) ?? ""] ?? "工程教育认证"
+    );
+  }
   const studentLabel = getStudentPageLabel(pathname);
   if (studentLabel) return studentLabel;
   if (/^\/teacher\/assignments\/students\/[^/]+$/.test(pathname))
@@ -380,4 +395,65 @@ export function getDashboardPageTitle(
     ? labels[relatedPath.split("/").filter(Boolean).at(-1) ?? ""]
     : undefined;
   return relatedLabel ?? match.label;
+}
+
+const accreditationLabels: Record<string, string> = {
+  permissions: "学院与专业管理",
+  plan: "培养方案管理",
+  instances: "专业实例",
+  points: "指标点管理",
+  courses: "课程结果汇总",
+  overview: "毕业要求达成度",
+  audit: "评价记录与追溯",
+};
+
+export function filterAccreditationNavigation(
+  groups: NavigationGroup[],
+  canManage: boolean,
+  managementOnly = false,
+): NavigationGroup[] {
+  const schoolAdmin = groups.some((group) =>
+    group.items.some((item) => item.href === "/admin/accreditation"),
+  );
+  if (!schoolAdmin && !(canManage && managementOnly)) {
+    if (canManage) return groups;
+    return groups.map((group) => ({
+      ...group,
+      items: group.items.filter(
+        (item) => item.href !== "/teacher/accreditation",
+      ),
+    }));
+  }
+  const base = schoolAdmin ? "/admin/accreditation" : "/teacher/accreditation";
+  const entry = (
+    section: string,
+    icon: NavigationItem["icon"],
+  ): NavigationItem => ({
+    label: accreditationLabels[section],
+    href: base + "/" + section,
+    icon,
+  });
+  const existing = schoolAdmin
+    ? groups.map((group) => ({
+        ...group,
+        items: group.items.filter((item) => item.href !== base),
+      }))
+    : [];
+  return [
+    ...existing,
+    {
+      label: "基础管理",
+      items: [entry("permissions", School), entry("plan", Library)],
+    },
+    {
+      label: "专业评价",
+      items: [
+        entry("instances", FolderTree),
+        entry("points", MapPinned),
+        entry("courses", ClipboardList),
+        entry("overview", BarChart3),
+      ],
+    },
+    { label: "评价管理", items: [entry("audit", ScrollText)] },
+  ];
 }

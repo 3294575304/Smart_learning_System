@@ -297,7 +297,7 @@ export default async function StudentAssignmentsPage({ searchParams }: Props) {
                       : assignment.latestSubmissionStatus === "GRADED"
                         ? "批改完成 · 成绩待发布"
                         : assignment.latestSubmissionStatus === "PENDING_REVIEW"
-                          ? "已提交 · 待教师批改或复核"
+                          ? "已提交 · 批改中或待复核"
                           : "已提交 · 等待批改"}
                   </p>
                 ) : null}

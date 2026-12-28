@@ -19,6 +19,7 @@ import {
   CourseSetupBlockedHint,
   CourseSetupNextStepPopover,
 } from "@/components/courses/course-setup-guide-controls";
+import { courseQuestionWorkbenchHref } from "@/lib/teacher-workbench-course";
 import type {
   CourseSetupProgress,
   CourseSetupStep,
@@ -169,7 +170,7 @@ export function CourseSetupChecklist({
       id: "question-bank",
       title: "题库管理",
       description: "维护本课程题库题目",
-      href: `/teacher/questions?courseId=${encodeURIComponent(courseId)}`,
+      href: courseQuestionWorkbenchHref(courseId),
       icon: BookOpenCheck,
     },
     {

@@ -117,6 +117,7 @@ export async function buildQualityReportDocx(
     const normalized = normalizeQualityReportNarrative(
       narrative,
       source.outcomes,
+      options,
     );
     const calculatedCodes = new Set(
       statistics.outcomes
@@ -319,7 +320,11 @@ export async function buildQualityReportDocx(
         source,
         comparison,
         statistics,
-        narrative: normalizeQualityReportNarrative(narrative, source.outcomes),
+        narrative: normalizeQualityReportNarrative(
+          narrative,
+          source.outcomes,
+          options,
+        ),
         reviewed: options.reviewed,
       }),
       "utf8",

@@ -1,3 +1,7 @@
+import { executeShortAnswerJob } from "@/services/assignments/short-answer-worker";
+import { SHORT_ANSWER_JOB } from "@/services/assignments/short-answer-jobs";
+import { saveManualAnswerGrade } from "@/services/assignments/manual-grading";
+import { completeSubmissionGrading } from "@/services/assignments/manual-grading";
 import { getStudentExamTasks } from "@/services/dashboard/student-exam-tasks";
 import { getStudentClassAnalytics } from "@/services/dashboard/student-class-analytics";
 import { getStudentExamClassAverage } from "@/services/exams/student-score-context";
@@ -631,9 +635,9 @@ async function main() {
   assert.equal(liveProgress[firstLive.id].participated, 1);
   assert.deepEqual(liveProgress[secondLive.id], {
     participated: 1,
-    pending: 0,
+    pending: 1,
     published: 0,
-    ready: 1,
+    ready: 0,
   });
   const cutoff = new Date(Date.now() - 1000);
   await prisma.examSession.update({
@@ -680,6 +684,12 @@ async function main() {
     { mode: "WHEN_READY" },
     { ipAddress: null, userAgent: "exam-integration" },
   );
+  assert.equal(await publishDueExamResults(), 0);
+  for (const id of [manual.id, timed.id])
+    await completeSubmissionGrading(teacher.id, secondLive.id, id, {
+      ipAddress: null,
+      userAgent: "exam-integration",
+    });
   assert.equal(await publishDueExamResults(), 2);
   assert.equal(await publishDueExamResults(), 0);
   const publishedRecord = await readManualRecord();
@@ -703,6 +713,8 @@ async function main() {
   });
   const retryExam = await createExamSession(teacher.id, {
     ...input,
+    type: "REGULAR",
+    allowPaperReview: false,
     requestId: randomUUID(),
     classroomIds: [first.id],
     startsAt: new Date(Date.now() - 60_000),
@@ -747,6 +759,13 @@ async function main() {
     submitStudentAssignment(student.id, firstTry.id, "EXAM_EXIT", exitAnswers),
   ]);
   assert.equal(exitResult.examReceipt?.reason, "PAGE_EXIT");
+  assert.equal(exitResult.isPublished, true);
+  assert.equal(exitResult.score, 100);
+  assert.deepEqual(exitResult.answers, []);
+  assert.equal(exitResult.examAnswerSheet, undefined);
+  await assert.rejects(
+    getStudentExamReport(student.id, retryExam.id, first.id),
+  );
   assert.equal(exitResult.examReceipt?.answeredCount, 1);
   assert.equal(repeatedExit.examReceipt?.reason, "PAGE_EXIT");
   assert.equal((await task())?.remainingAttempts, 1);
@@ -1797,6 +1816,12 @@ async function main() {
       .programmingAttempts,
     [],
   );
+  await completeSubmissionGrading(
+    teacher.id,
+    programmingAssignment.id,
+    programmingSubmission.id,
+    audit,
+  );
   const programmingCutoff = new Date(Date.now() - 1000);
   await prisma.$transaction([
     prisma.examSession.update({
@@ -2028,6 +2053,95 @@ async function main() {
     await listPublishedExamScores([first.id], student.id)
   ).filter(({ type }) => type === "REGULAR");
   assert.equal(regularScores.length, 2);
+  const short = await prisma.question.create({
+    data: {
+      creatorId: teacher.id,
+      questionCategoryId: category.id,
+      title: "简答题智能阅卷",
+      content: "简述栈的特点",
+      type: "SHORT_ANSWER",
+      status: "ACTIVE",
+      referenceAnswer: "后进先出",
+      explanation: "最后入栈的元素最先出栈",
+    },
+  });
+  const shortExam = await createExamSession(teacher.id, {
+    ...input,
+    requestId: randomUUID(),
+    type: "REGULAR",
+    title: "智能批改",
+    allowPaperReview: true,
+    classroomIds: [first.id],
+    allowedAttempts: 3,
+    startsAt: new Date(Date.now() - 60000),
+    endsAt: new Date(Date.now() + 3600000),
+    questions: [{ questionId: short.id, points: 10 }],
+  });
+  const paper = shortExam.assignments[0];
+  await prisma.question.update({
+    where: { id: short.id },
+    data: { referenceAnswer: "题库新版本" },
+  });
+  for (const value of ["后进先出", "需要教师复核", ""]) {
+    const draft = await startOrResumeAttempt(
+      student.id,
+      paper.id,
+      randomUUID(),
+    );
+    await saveStudentAnswers(student.id, draft.id, {
+      version: 0,
+      answers: [
+        { kind: "TEXT", assignmentQuestionId: draft.questions[0].id, value },
+      ],
+    });
+    const result = await submitStudentAssignment(student.id, draft.id);
+    const repeated = await submitStudentAssignment(student.id, draft.id);
+    assert.equal(result.answers[0].correctAnswer, "后进先出");
+    assert.equal(result.answers[0].explanation, "最后入栈的元素最先出栈");
+    assert.equal(repeated.gradingInProgress, !!value);
+    const jobs = await prisma.backgroundJob.findMany({
+      where: { type: SHORT_ANSWER_JOB, idempotencyKey: result.answers[0].id },
+    });
+    assert.equal(jobs.length, value ? 1 : 0);
+    if (!value) {
+      assert.equal(result.score, 0);
+      assert.equal(result.isPublished, true);
+      continue;
+    }
+    assert.equal(result.score, null);
+    assert.equal(result.isPublished, false);
+    const job = jobs[0];
+    const claimed = await claimBackgroundJobById(job.id, {
+      workerId: "exam-test",
+      executorVersion: "test-v1",
+      acceptedTypes: [SHORT_ANSWER_JOB],
+      leaseDurationMs: 60000,
+    });
+    assert.ok(claimed?.currentLeaseId);
+    await executeShortAnswerJob(job.id, claimed.currentLeaseId, job.input);
+    const graded = await getStudentSubmissionResult(student.id, draft.id);
+    assert.equal(graded.gradingInProgress, false);
+    if (value === "后进先出") {
+      assert.equal(graded.isPublished, true);
+      assert.equal(graded.score, 10);
+      assert.equal(graded.answers[0].gradingStatus, "AUTO_GRADED");
+    } else {
+      assert.equal(graded.isPublished, false);
+      assert.equal(graded.score, null);
+      await saveManualAnswerGrade(
+        teacher.id,
+        paper.id,
+        draft.id,
+        result.answers[0].id,
+        { score: 4, feedback: "复核" },
+      );
+      await completeSubmissionGrading(teacher.id, paper.id, draft.id, audit);
+      assert.equal(
+        (await getStudentSubmissionResult(student.id, draft.id)).score,
+        4,
+      );
+    }
+  }
   console.log("Exam integration passed");
 }
 main()

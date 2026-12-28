@@ -5,14 +5,22 @@ import { QuestionType } from "@prisma/client";
 import { Sparkles } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  examGenerationProgress,
+  type ExamGenerationRun,
+} from "@/components/exams/exam-generation-progress";
+import {
   CandidateReview,
   readableFailure,
   type BatchDetail,
 } from "@/components/questions/ai-question-workspace";
 import { requestQuestionApi } from "@/components/questions/request-api";
+import { AiJobProgress } from "@/components/ui/ai-job-progress";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { planExamGenerationBatches } from "@/services/exams/ai-generation-plan";
-import { isAiBatchTerminalStatus } from "@/services/ai-question-generation/presenters";
+import {
+  isAiBatchTerminalStatus,
+  presentAiBatchStatus,
+} from "@/services/ai-question-generation/presenters";
 import { QUESTION_TYPE_LABELS } from "@/services/questions/constants";
 
 export function ExamAIGeneration({
@@ -51,18 +59,27 @@ export function ExamAIGeneration({
   const [confirmAllOpen, setConfirmAllOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [notice, setNotice] = useState("");
-  const [submitted, setSubmitted] = useState(0);
-  const [planned, setPlanned] = useState(0);
+  const [run, setRun] = useState<ExamGenerationRun | null>(null);
+  const submitted = run?.ids.length ?? 0;
+  const planned = run?.planned ?? 0;
+  const progress = run && examGenerationProgress(run, batches, busy);
   const [conceptSelections, setConceptSelections] = useState<
     Record<string, string>
   >({});
   const [editingIds, setEditingIds] = useState<Record<string, boolean>>({});
   const requestKeys = useRef<string[]>([]);
+  const reads = useRef(new Map<string, AbortController>());
 
   const loadBatch = useCallback(async (id: string) => {
+    reads.current.get(id)?.abort();
+    const controller = new AbortController();
+    reads.current.set(id, controller);
     const result = await requestQuestionApi<BatchDetail>(
       `/api/teacher/ai-question-batches/${id}`,
+      { signal: controller.signal },
     );
+    if (controller.signal.aborted) return;
+    reads.current.delete(id);
     if (result.success) setBatches((old) => ({ ...old, [id]: result.data }));
     else setError(result.error);
   }, []);
@@ -70,12 +87,14 @@ export function ExamAIGeneration({
     if (!storageKey) return;
     try {
       const saved = JSON.parse(readCreationDraft(storageKey) ?? "[]");
-      if (Array.isArray(saved) && saved.every((id) => typeof id === "string"))
+      if (Array.isArray(saved) && saved.every((id) => typeof id === "string")) {
         setBatchIds(saved);
+        for (const id of saved) void loadBatch(id);
+      }
     } catch {
       setError("无法读取本机 AI 出题记录。");
     }
-  }, [storageKey]);
+  }, [storageKey, loadBatch]);
   useEffect(() => {
     if (!storageKey || !batchIds.length) return;
     try {
@@ -85,13 +104,32 @@ export function ExamAIGeneration({
     }
   }, [storageKey, batchIds]);
   useEffect(() => {
-    if (!batchIds.length) return;
-    for (const id of batchIds) void loadBatch(id);
+    const activeIds = batchIds.filter(
+      (id) => !isAiBatchTerminalStatus(batches[id]?.status),
+    );
+    if (!activeIds.length) return;
     const timer = window.setInterval(() => {
-      for (const id of batchIds) void loadBatch(id);
+      for (const id of activeIds) {
+        if (!reads.current.has(id)) void loadBatch(id);
+      }
     }, 3000);
     return () => window.clearInterval(timer);
-  }, [batchIds, loadBatch]);
+  }, [batchIds, batches, loadBatch]);
+
+  useEffect(() => {
+    if (run || !batchIds.length || batchIds.some((id) => !batches[id])) return;
+    const ids = batchIds.filter(
+      (id) => !isAiBatchTerminalStatus(batches[id].status),
+    );
+    if (ids.length) {
+      setRun({
+        key: "restored",
+        ids,
+        planned: ids.length,
+        requested: ids.reduce((sum, id) => sum + batches[id].requestedCount, 0),
+      });
+    }
+  }, [batchIds, batches, run]);
 
   const pendingCount = batchIds.reduce((sum, id) => {
     const batch = batches[id];
@@ -146,8 +184,12 @@ export function ExamAIGeneration({
       requestKeys.current = plan.map(() => crypto.randomUUID());
     setBusy(true);
     setError("");
-    setPlanned(plan.length);
-    setSubmitted(0);
+    setRun({
+      key: requestKeys.current[0],
+      ids: [],
+      planned: plan.length,
+      requested: total,
+    });
     for (const [index, batchCounts] of plan.entries()) {
       const form = new FormData();
       form.set(
@@ -178,7 +220,10 @@ export function ExamAIGeneration({
       setBatchIds((old) =>
         old.includes(result.data.id) ? old : [...old, result.data.id],
       );
-      setSubmitted(index + 1);
+      setRun(
+        (previous) =>
+          previous && { ...previous, ids: [...previous.ids, result.data.id] },
+      );
       void loadBatch(result.data.id);
     }
     requestKeys.current = [];
@@ -187,13 +232,33 @@ export function ExamAIGeneration({
 
   async function retry(id: string) {
     setBusy(true);
+    setError("");
+    setRun({
+      key: crypto.randomUUID(),
+      ids: [id],
+      planned: 1,
+      requested: batches[id].requestedCount,
+    });
     const result = await requestQuestionApi(
       `/api/teacher/ai-question-batches/${id}/retry`,
       { method: "POST" },
     );
     setBusy(false);
-    if (!result.success) setError(result.error);
-    else void loadBatch(id);
+    if (!result.success) {
+      setError(result.error);
+      return;
+    }
+    setBatches((old) => ({
+      ...old,
+      [id]: {
+        ...old[id],
+        status: "PENDING",
+        job: null,
+        failureDetails: [],
+        failedCount: 0,
+      },
+    }));
+    void loadBatch(id);
   }
 
   async function confirmAll() {
@@ -283,7 +348,9 @@ export function ExamAIGeneration({
         >
           <Sparkles aria-hidden="true" className="size-3.5" />
           {busy
-            ? `正在提交 ${submitted}/${planned} 批…`
+            ? submitted === planned
+              ? "正在提交重试…"
+              : `正在提交 ${submitted}/${planned} 批…`
             : shortages.length
               ? `AI 补齐缺口（${total} 题）`
               : `AI 生成候选题（${total} 题）`}
@@ -301,6 +368,17 @@ export function ExamAIGeneration({
           </button>
         ) : null}
       </div>
+      {run && progress && (
+        <AiJobProgress
+          key={run.key}
+          title="AI 生成候选题"
+          phase={progress.phase}
+          reported={progress.reported}
+          runningLabel="正在生成并校验题目"
+          successLabel="候选题生成完成"
+          subtitle={`已生成 ${progress.generated} / ${run.requested} 道题 · ${progress.phase === "succeeded" ? "请在下方审核候选题" : "进度自动更新"}`}
+        />
+      )}
       {reviewCount > 0 && !canConfirmAll && (
         <p className="text-xs text-slate-600">
           {Object.values(editingIds).some(Boolean)
@@ -326,7 +404,7 @@ export function ExamAIGeneration({
       {batchIds.length > 0 && (
         <div className="space-y-4">
           <h3 className="text-sm font-semibold">
-            本次组卷待审核题目（{pendingCount} 道）
+            本次组卷待审核题目（{reviewCount} 道）
           </h3>
           {batchIds.map((id, index) => {
             const batch = batches[id];
@@ -335,19 +413,19 @@ export function ExamAIGeneration({
                 <p className="text-sm">
                   第 {index + 1} 批 ·{" "}
                   {batch
-                    ? `${batch.status} · 已生成 ${batch.generatedCount}/${batch.requestedCount} · 失败 ${batch.failedCount}`
+                    ? `${presentAiBatchStatus(batch.status).label} · 已生成 ${batch.generatedCount}/${batch.requestedCount} · 失败 ${batch.failedCount}`
                     : "正在读取任务…"}
                 </p>
-                {batch && (
-                  <div className="h-2 overflow-hidden rounded bg-slate-200">
-                    <div
-                      className="ui-job-progress h-full bg-violet-600"
-                      style={{
-                        width: `${batch.job?.progress ?? (isAiBatchTerminalStatus(batch.status) ? 100 : 0)}%`,
-                      }}
+                {batch &&
+                  !isAiBatchTerminalStatus(batch.status) &&
+                  (batchIds.length > 1 || !progress) && (
+                    <progress
+                      className="h-1.5 w-full accent-violet-600"
+                      aria-label={`第 ${index + 1} 批后台进度`}
+                      max={100}
+                      value={Math.min(99, batch.job?.progress ?? 0)}
                     />
-                  </div>
-                )}
+                  )}
                 {batch?.failureDetails.length ? (
                   <ul className="text-sm text-amber-800">
                     {batch.failureDetails.map((item) => (

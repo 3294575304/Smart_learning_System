@@ -13,6 +13,7 @@ export type AICapability =
   | "graph_enhance"
   | "question_mapping"
   | "objective_classify"
+  | "short_answer_grading"
   | "course_diagnosis"
   | "student_analysis"
   | "learning_assistant"

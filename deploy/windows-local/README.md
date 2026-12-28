@@ -35,7 +35,13 @@ powershell -ExecutionPolicy Bypass -File deploy/windows-local/install-local-depl
 
 本地开发可传入 `-Dev`。Web 使用 Next.js 开发服务器，保存页面、组件、样式或 API 后即可更新。两个 worker 仍使用构建产物，修改其源码后需要重新构建并重启。
 
-根目录的本机 `start-all.ps1` 默认使用开发服务器，直接运行后保存改动即可在浏览器刷新查看。需要启动生产构建时传入 `-Production`。正在运行的生产服务器需要重启一次，切换到开发模式后才会启用热更新。
+本机启停脚本的默认模式和参数以本机文件为准。若启动时需要重新生成 Prisma Client，先停止本项目的计划任务，再调用下列命令清理残留服务。确认生成成功后再清理旧构建。
+
+```powershell
+& (Join-Path $RepoRoot "deploy/windows-local/stop-repository-processes.ps1") -RepoRoot $RepoRoot -SandboxHost $SandboxHost -IncludeDevelopment
+```
+
+`$RepoRoot` 为仓库根目录，`$SandboxHost` 与安装脚本的隧道目标一致。对于用相对路径启动的 Next.js 和 worker，脚本只停止已加载本仓库 Prisma 引擎的服务。其他项目、Prisma Studio 和普通脚本会保留。如果生成仍报 `query_engine-windows.dll.node` 重命名失败，请检查这些程序是否仍在使用本仓库。
 
 默认任务为 `Zhixue-Next` 和 `Zhixue-Background-Worker`；启用远程沙箱后还会启动 `Zhixue-SSH-Tunnel` 和 `Zhixue-Judge-Worker`。任务不注册登录、定时或失败重启触发器，只在运行本机部署流程时启动；停止后不会自行恢复。任务通过 `IgnoreNew` 保持单实例。运行时配置保存在被 Git 忽略的 `.data/local-deployment/service-config.json`，安装脚本会为该文件单独关闭 ACL 继承，仅允许当前用户和 SYSTEM 读取；日志保存在同目录的 `logs` 下。脚本不会输出远程执行器密钥或后台任务密钥。
 

@@ -70,12 +70,26 @@ async function resourceAccess(actor: Actor, assignmentId: string) {
     },
     select: {
       submissionTask: true,
+      allowPaperReview: true,
+      submissions: {
+        where: { studentId: actor.id, status: { not: "WITHDRAWN" } },
+        orderBy: { attemptNumber: "desc" },
+        take: 1,
+        select: { status: true },
+      },
       classroom: { select: { courseId: true } },
       teacherId: true,
     },
   });
   if (!assignment) throw new ResourceNotFoundError("作业不存在");
-  const task = assignmentTaskSchema.safeParse(assignment.submissionTask);
+  const hidden =
+    actor.role === "STUDENT" &&
+    assignment.allowPaperReview === false &&
+    assignment.submissions.length &&
+    assignment.submissions[0].status !== "IN_PROGRESS";
+  const task = assignmentTaskSchema.safeParse(
+    hidden ? null : assignment.submissionTask,
+  );
   return { ...assignment, ids: task.success ? task.data.resourceFileIds : [] };
 }
 

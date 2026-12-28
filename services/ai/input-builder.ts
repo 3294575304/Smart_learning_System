@@ -1,3 +1,4 @@
+import { reviewablePaperWhere } from "@/services/assignments/paper-visibility";
 import "server-only";
 
 import { AIRecordStatus, SubmissionStatus } from "@prisma/client";
@@ -107,7 +108,11 @@ export async function buildStudentAnalysisInput(
     where: {
       id: submissionId,
       studentId,
-      assignment: { deletedAt: null, status: { not: "REVOKED" } },
+      assignment: {
+        ...reviewablePaperWhere,
+        deletedAt: null,
+        status: { not: "REVOKED" },
+      },
     },
     include: {
       student: { include: { profile: true } },
@@ -150,7 +155,13 @@ export async function buildStudentAnalysisInput(
       orderBy: { knowledgePointId: "asc" },
     }),
     prisma.wrongQuestion.findMany({
-      where: { studentId, assignmentQuestionId: { not: null } },
+      where: {
+        studentId,
+        assignmentQuestionId: { not: null },
+        studentAnswer: {
+          submission: { status: "PUBLISHED", assignment: reviewablePaperWhere },
+        },
+      },
       orderBy: { firstWrongAt: "desc" },
       take: MAX_RECENT_ERRORS,
       include: {

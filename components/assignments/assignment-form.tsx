@@ -1,4 +1,8 @@
 "use client";
+import {
+  gradingPolicyLabel,
+  PaperReviewSetting,
+} from "@/components/assignments/paper-review-setting";
 import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
 import { CreationMemoryNotice } from "@/components/ui/creation-memory-notice";
 import {
@@ -84,7 +88,7 @@ const formSchema = z.object({
   publishedAt: z.string().min(1, "请选择发布时间"),
   dueAt: z.string().min(1, "请选择截止时间"),
   allowResubmission: z.boolean(),
-  autoPublishOnGraded: z.boolean(),
+  allowPaperReview: z.boolean(),
 });
 
 type FormValues = z.infer<typeof formSchema>;
@@ -434,7 +438,7 @@ function AssignmentEditor({
       dueAt: datetimeLocal(defaultDueAt),
       allowResubmission:
         assignment?.allowResubmission ?? defaultAllowResubmission,
-      autoPublishOnGraded: assignment?.autoPublishOnGraded ?? true,
+      allowPaperReview: assignment?.allowPaperReview ?? false,
     },
   });
 
@@ -1305,7 +1309,7 @@ function AssignmentEditor({
             publishedAt={form.watch("publishedAt")}
             dueAt={form.watch("dueAt")}
             allowResubmission={form.watch("allowResubmission")}
-            autoPublishOnGraded={form.watch("autoPublishOnGraded")}
+            allowPaperReview={form.watch("allowPaperReview")}
             allowAttachments={allowAttachments}
             task={assignmentType === "task" ? task : undefined}
             resources={resourceFiles}
@@ -1393,7 +1397,14 @@ function AssignmentEditor({
                     <input
                       className="h-10 w-full min-w-0 rounded-lg border px-3 font-normal"
                       placeholder="例如：第三章 循环结构巩固练习（Tab 补全）"
-onKeyDown={event=>completePlaceholderExampleOnTab(event,example=>form.setValue("title",example,{shouldValidate:true,shouldDirty:true}))}
+                      onKeyDown={(event) =>
+                        completePlaceholderExampleOnTab(event, (example) =>
+                          form.setValue("title", example, {
+                            shouldValidate: true,
+                            shouldDirty: true,
+                          }),
+                        )
+                      }
                       {...form.register("title")}
                     />
                     {form.formState.errors.title?.message ? (
@@ -1560,23 +1571,12 @@ onKeyDown={event=>completePlaceholderExampleOnTab(event,example=>form.setValue("
                     />
                   </div>
 
-                  {/* 第 3 行：浅灰规则条（自动发布 + 重复提交） */}
+                  {/* 第 3 行：浅灰规则条（交卷查卷 + 重复提交） */}
                   <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200/90 bg-slate-50/70 px-3.5 py-2.5 sm:col-span-2 xl:col-span-3">
-                    <label className="flex cursor-pointer items-start gap-2.5 text-sm">
-                      <input
-                        type="checkbox"
-                        className="mt-0.5 size-4 shrink-0 accent-sky-700"
-                        {...form.register("autoPublishOnGraded")}
-                      />
-                      <span className="min-w-0">
-                        <span className="block font-medium text-slate-900">
-                          批改完成自动发布
-                        </span>
-                        <span className="block text-xs text-slate-500">
-                          仅客观题/自动判题生效，简答题仍须人工审阅
-                        </span>
-                      </span>
-                    </label>
+                    <PaperReviewSetting
+                      multipleAttempts={form.watch("allowResubmission")}
+                      {...form.register("allowPaperReview")}
+                    />
                     <label className="flex cursor-pointer items-start gap-2.5 text-sm">
                       <input
                         type="checkbox"
@@ -1750,21 +1750,10 @@ onKeyDown={event=>completePlaceholderExampleOnTab(event,example=>form.setValue("
                     </label>
                   </div>
                   <div className="rounded-lg border border-slate-200/90 bg-slate-50/70 px-3.5 py-2.5">
-                    <label className="flex cursor-pointer items-start gap-2.5 text-sm">
-                      <input
-                        type="checkbox"
-                        className="mt-0.5 size-4 shrink-0 accent-sky-700"
-                        {...form.register("autoPublishOnGraded")}
-                      />
-                      <span className="min-w-0">
-                        <span className="block font-medium text-slate-900">
-                          批改完成自动发布
-                        </span>
-                        <span className="block text-xs text-slate-500">
-                          仅客观题/自动判题生效，简答题仍须人工审阅
-                        </span>
-                      </span>
-                    </label>
+                    <PaperReviewSetting
+                      multipleAttempts={form.watch("allowResubmission")}
+                      {...form.register("allowPaperReview")}
+                    />
                   </div>
                 </>
               )}
@@ -1863,12 +1852,13 @@ onKeyDown={event=>completePlaceholderExampleOnTab(event,example=>form.setValue("
                   <div className="grid gap-4 sm:grid-cols-[1fr_160px]">
                     <label className="block text-sm">
                       <span>
-                        评分参考（仅教师可见）
+                        参考答案（开启查卷后学生可见）
                         <FieldRequirement optional />
                       </span>
                       <textarea
                         className="mt-2 min-h-24 w-full rounded-lg border p-3"
                         maxLength={10000}
+                        placeholder="供 AI 对照评分。未填写参考答案或学生提交了附件时，由教师复核。"
                         value={task.referenceAnswer}
                         onChange={(event) =>
                           setTask({
@@ -3247,14 +3237,7 @@ onKeyDown={event=>completePlaceholderExampleOnTab(event,example=>form.setValue("
                   : "仅允许提交一次"}
               </dd>
               <dt className="text-slate-500">成绩发布</dt>
-              <dd>
-                {confirmation.input.autoPublishOnGraded
-                  ? confirmation.input.submissionTask ||
-                    selected.some((item) => item.type === "SHORT_ANSWER")
-                    ? "已开启自动发布（含简答题/任务题，须人工审阅后再发布）"
-                    : "批改完成自动发布（客观题/自动判题）"
-                  : "人工确认后手动发布"}
-              </dd>
+              <dd>{gradingPolicyLabel(confirmation.input.allowPaperReview)}</dd>
             </dl>
             {confirmation.resourceNames.length ? (
               <ul className="mt-3 space-y-1 rounded-lg bg-slate-50 p-3 text-xs">

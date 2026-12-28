@@ -18,6 +18,7 @@ export async function readAssignmentQuestionImage(
             select: {
               teacherId: true,
               deletedAt: true,
+              allowPaperReview: true,
               status: true,
               examSession: { select: { cancelledAt: true, startsAt: true } },
               classroom: {
@@ -30,7 +31,8 @@ export async function readAssignmentQuestionImage(
               },
               submissions: {
                 where: { studentId: actor.id, status: { not: "WITHDRAWN" } },
-                select: { id: true },
+                orderBy: { attemptNumber: "desc" },
+                select: { status: true },
                 take: 1,
               },
             },
@@ -49,6 +51,9 @@ export async function readAssignmentQuestionImage(
     !assignment.examSession?.cancelledAt &&
     assignment.examSession &&
     assignment.examSession.startsAt <= new Date() &&
+    (assignment.allowPaperReview !== false ||
+      !assignment.submissions.length ||
+      assignment.submissions[0].status === "IN_PROGRESS") &&
     (assignment.classroom.memberships.length > 0 ||
       assignment.submissions.length > 0);
   if (!image || assignment?.deletedAt || (!teacher && !student))

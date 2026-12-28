@@ -10,7 +10,7 @@ import type { StudentAssignmentListQuery } from "./schemas";
 import type { StudentAssignmentListItem } from "./types";
 import { studentAssignmentListWhere } from "./student-list-query";
 import { studentWorkWindow } from "./work-window";
-import { publishedResultsWhere } from "./work-access";
+import { classPublishedResultsWhere } from "./work-access";
 
 export const STUDENT_ASSIGNMENT_PAGE_SIZE = 8;
 const include = Prisma.validator<Prisma.AssignmentInclude>()({
@@ -24,7 +24,10 @@ const include = Prisma.validator<Prisma.AssignmentInclude>()({
   },
   makeupGrants: { orderBy: { createdAt: "desc" } },
   _count: {
-    select: { questions: true, submissions: { where: publishedResultsWhere } },
+    select: {
+      questions: true,
+      submissions: { where: classPublishedResultsWhere },
+    },
   },
   submissions: {
     orderBy: { attemptNumber: "desc" },

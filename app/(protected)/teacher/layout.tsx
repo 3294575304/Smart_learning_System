@@ -1,3 +1,7 @@
+import {
+  canManageAccreditation,
+  isAccreditationManagementOnly,
+} from "@/services/accreditation/access";
 import { Role } from "@prisma/client";
 import type { ReactNode } from "react";
 
@@ -14,26 +18,42 @@ export default async function TeacherLayout({
 }: {
   children: ReactNode;
 }) {
-  const user = await requirePageRole(Role.TEACHER);
-  const config = await getPublicSystemConfig();
+  const teacher = await requirePageRole(Role.TEACHER);
+  const [config, accreditationManager, accreditationManagementOnly] =
+    await Promise.all([
+      getPublicSystemConfig(),
+      canManageAccreditation(teacher),
+      isAccreditationManagementOnly(teacher),
+    ]);
+  const user = {
+    ...teacher,
+    accreditationManager,
+    accreditationManagementOnly,
+  };
   return (
     // 外层再挂一次 data-shell-role：ToastHost 与教师助手浮层渲染在
     // DashboardShell 之外，需要同一作用域才能继承教师皮肤令牌。
     <div data-shell-role={Role.TEACHER} data-workspace-theme="staff">
-      <TeacherEntranceCurtain
-        platformName={config.platformName}
-        teacherName={user.displayName ?? ""}
-      />
+      {!user.accreditationManagementOnly && (
+        <TeacherEntranceCurtain
+          platformName={config.platformName}
+          teacherName={user.displayName ?? ""}
+        />
+      )}
       <DashboardShell
         platformAnnouncement={config.platformAnnouncement}
         platformName={config.platformName}
-        title="教师工作台"
+        title={
+          user.accreditationManagementOnly ? "专业评价工作区" : "教师工作台"
+        }
         user={user}
       >
         <TeacherRouteTransition>{children}</TeacherRouteTransition>
       </DashboardShell>
       <ToastHost />
-      <TeacherAssistantSurface teacherId={user.id} />
+      {!user.accreditationManagementOnly && (
+        <TeacherAssistantSurface teacherId={user.id} />
+      )}
     </div>
   );
 }

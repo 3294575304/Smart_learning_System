@@ -29,10 +29,8 @@ import {
 import { needsProgrammingScoreReview } from "@/services/programming-attempts/review-policy";
 import { prisma } from "@/lib/prisma";
 import { AssignmentOperationError } from "@/services/assignments/errors";
-import { canAutoPublishSubmission } from "@/services/assignments/grading";
+import { recomputeSubmission } from "@/services/assignments/submission-grading";
 import { runAssignmentSerializable } from "@/services/assignments/transactions";
-import { recalculateStudentCourseConceptMastery } from "@/services/concept-mastery/service";
-import { notifyAssignmentGradesPublished } from "@/services/notifications/events/assignment";
 import {
   writeGovernanceAuditLog,
   writeTeachingAuditLog,
@@ -472,84 +470,6 @@ export async function getProgrammingAttemptPayload(attemptId: string) {
   });
 }
 
-async function recomputeSubmission(
-  transaction: Prisma.TransactionClient,
-  submissionId: string,
-  gradedAt: Date,
-) {
-  const submission = await transaction.submission.findUniqueOrThrow({
-    where: { id: submissionId },
-    include: {
-      assignment: {
-        select: {
-          title: true,
-          totalPoints: true,
-          examSessionId: true,
-          autoPublishOnGraded: true,
-          classroom: { select: { courseId: true } },
-          questions: { select: { typeSnapshot: true } },
-        },
-      },
-      answers: { select: { score: true, gradingStatus: true } },
-    },
-  });
-  const earned = submission.answers.reduce(
-    (sum, answer) => sum.add(answer.score ?? 0),
-    new Prisma.Decimal(0),
-  );
-  const unfinished = submission.answers.some(
-    (answer) =>
-      answer.gradingStatus === GradingStatus.UNGRADED ||
-      answer.gradingStatus === GradingStatus.MANUAL_REVIEW_REQUIRED,
-  );
-  const shouldAutoPublish =
-    !unfinished &&
-    canAutoPublishSubmission({
-      autoPublishOnGraded: submission.assignment.autoPublishOnGraded,
-      isExam: Boolean(submission.assignment.examSessionId),
-      questionTypes: submission.assignment.questions.map((q) => q.typeSnapshot),
-      answerStatuses: submission.answers.map((a) => a.gradingStatus),
-    });
-  const maxScore = submission.assignment.totalPoints;
-  await transaction.submission.update({
-    where: { id: submissionId },
-    data: {
-      status: unfinished
-        ? SubmissionStatus.PENDING_REVIEW
-        : shouldAutoPublish
-          ? SubmissionStatus.PUBLISHED
-          : SubmissionStatus.GRADED,
-      score: earned,
-      maxScore,
-      percentage: maxScore.gt(0)
-        ? earned.div(maxScore).mul(100).toDecimalPlaces(2)
-        : 0,
-      gradedAt: unfinished ? null : gradedAt,
-      publishedAt: shouldAutoPublish ? gradedAt : null,
-    },
-  });
-  if (shouldAutoPublish) {
-    await notifyAssignmentGradesPublished(
-      [
-        {
-          recipientId: submission.studentId,
-          submissionId,
-          assignmentTitle: submission.assignment.title,
-          isExam: false,
-        },
-      ],
-      transaction,
-    );
-    if (submission.assignment.classroom.courseId) {
-      await recalculateStudentCourseConceptMastery(
-        transaction,
-        submission.studentId,
-        submission.assignment.classroom.courseId,
-      );
-    }
-  }
-}
-
 async function projectJudgeResult(
   transaction: Prisma.TransactionClient,
   job: { id: string; type: string; input: Prisma.JsonValue },
@@ -667,6 +587,7 @@ async function projectJudgeResult(
     },
   });
   if (attempt.kind === ProgrammingAttemptKind.FORMAL_JUDGE) {
+    let individual = false;
     if (attempt.studentAnswer) {
       const submission = await transaction.submission.findUniqueOrThrow({
         where: { id: attempt.studentAnswer.submissionId },
@@ -692,16 +613,19 @@ async function projectJudgeResult(
           reason: access.reason,
         };
       }
+      individual = access.assignment.allowPaperReview !== null;
       await touchAssignmentLifecycle(transaction, submission.assignmentId);
     }
-    const requiresScoreReview = rows.some((row) =>
-      needsProgrammingScoreReview(
-        row.errorType,
-        earned.toNumber(),
-        attempt.maxScore.toNumber(),
-        attempt.sourceCode,
-      ),
-    );
+    const requiresScoreReview =
+      !individual &&
+      rows.some((row) =>
+        needsProgrammingScoreReview(
+          row.errorType,
+          earned.toNumber(),
+          attempt.maxScore.toNumber(),
+          attempt.sourceCode,
+        ),
+      );
     if (attempt.studentAnswerId && attempt.studentAnswer) {
       // Keep raw test-case scores in the judge record; the paper owns the answer's full score.
       const maxScore = attempt.studentAnswer.assignmentQuestion.points;
@@ -881,7 +805,12 @@ export async function getStudentProgrammingAttempt(
       assignmentQuestion: {
         select: {
           assignment: {
-            select: { status: true, examSessionId: true, deletedAt: true },
+            select: {
+              status: true,
+              examSessionId: true,
+              deletedAt: true,
+              allowPaperReview: true,
+            },
           },
         },
       },
@@ -894,9 +823,11 @@ export async function getStudentProgrammingAttempt(
   )
     throw new ResourceNotFoundError("判题记录不存在");
   if (
-    attempt.assignmentQuestion?.assignment.examSessionId &&
     attempt.kind === ProgrammingAttemptKind.FORMAL_JUDGE &&
-    attempt.studentAnswer?.submission.status !== SubmissionStatus.PUBLISHED
+    (attempt.assignmentQuestion?.assignment.allowPaperReview === false ||
+      (attempt.assignmentQuestion?.assignment.examSessionId &&
+        attempt.studentAnswer?.submission.status !==
+          SubmissionStatus.PUBLISHED))
   )
     throw new ResourceNotFoundError("判题记录不存在");
   if (attempt.recommendation)

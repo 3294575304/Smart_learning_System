@@ -176,7 +176,9 @@ export default async function StudentExamRecordPage({
                           className={examActionClass}
                           href={answerHref(attempt.id)}
                         >
-                          查看答卷
+                          {record.allowPaperReview === false
+                            ? "查看结果"
+                            : "查看答卷"}
                         </Link>
                       )}
                     </div>
@@ -226,7 +228,9 @@ export default async function StudentExamRecordPage({
                 )}
               </p>
               <p className="mt-2 text-xs text-slate-600">
-                判分明细、错题解析与知识点对比在「考试报告」里。
+                {record.allowPaperReview === false
+                  ? "教师未开放查卷，仅显示本次分数。"
+                  : "判分明细、错题解析与知识点对比在「考试报告」里。"}
               </p>
               {attempts.length > 1 &&
                 record.scoreView.attemptNumber !== null && (
@@ -244,7 +248,11 @@ export default async function StudentExamRecordPage({
           ) : record.submission ? (
             <>
               <p className="text-muted-foreground mt-3 text-sm leading-6">
-                答卷已提交，等待教师公布成绩。公布后可查看判分、解析与教师反馈。
+                {record.allowPaperReview === null
+                  ? "答卷已提交，等待教师审核并公布成绩。"
+                  : record.allowPaperReview
+                    ? "答卷已提交，可立即查看原卷和答案解析，批改完成后显示分数。"
+                    : "答卷已提交，批改完成后仅显示分数。"}
               </p>
               {record.scorePublishAt && (
                 <p className="mt-2 text-sm text-slate-700">
@@ -259,7 +267,11 @@ export default async function StudentExamRecordPage({
           )}
           {resultHref && (
             <Link className={`mt-4 ${examActionClass}`} href={resultHref}>
-              {record.canViewReport ? "查看成绩与答卷" : "查看答卷与反馈"}
+              {record.allowPaperReview === false
+                ? "查看分数"
+                : record.canViewReport
+                  ? "查看成绩与答卷"
+                  : "查看答卷与反馈"}
             </Link>
           )}
         </section>

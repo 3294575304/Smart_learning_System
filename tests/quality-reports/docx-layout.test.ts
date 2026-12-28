@@ -125,6 +125,7 @@ test("真实 DOCX 保留模板字体与私有字段边界，图表比例和坐�
           term: "2024–2025 学年",
           values: [{ code: "OBJ-1", average: 0.7033, survey: 0.9 }],
           problem: "程序边界分析不足。",
+          plan: "增加异常输入练习。",
           action: "增设边界测试。",
         };
         const withHistory = { ...source, history };
@@ -164,6 +165,11 @@ test("真实 DOCX 保留模板字体与私有字段边界，图表比例和坐�
         );
         assert.match(improvementMeasures, /下降0.2366/u);
         assert.match(extractHistory(improvementMeasures).problem, /课程目标1/u);
+        assert.doesNotMatch(
+          extractHistory(improvementMeasures).problem,
+          /增加异常输入练习|增设边界测试/u,
+        );
+        assert.match(extractHistory(improvementMeasures).action, /借阅记录/u);
         const compared = path.join(temp, "prior.docx");
         await writeFile(
           compared,
@@ -180,11 +186,12 @@ test("真实 DOCX 保留模板字体与私有字段边界，图表比例和坐�
             "-c",
             [
               "import sys,io,zipfile",
+              "from docx import Document",
               "from PIL import Image",
               "def check(file,flag):",
               " z=zipfile.ZipFile(file)",
               " text=z.read('word/document.xml').decode()",
-              " for key in ['上一轮教学的问题及本次教学改进','本次教学存在的问题','持续改进方法','report:comparison','增设边界测试','0.7033']:",
+              " for key in ['上一轮教学问题与改进计划','本轮改进措施与成效','本轮教学存在的问题','持续改进方法','report:comparison','增设边界测试','0.7033']:",
               "  assert (key in text)==flag,key",
               " assert '复核平均达成度' not in text and '复核个体未达标情况' not in text",
               " imgs=[Image.open(io.BytesIO(z.read(n))).convert('RGB') for n in z.namelist() if n.startswith('word/media/') and n.endswith('.png')]",
@@ -195,7 +202,13 @@ test("真实 DOCX 保留模板字体与私有字段边界，图表比例和坐�
               " assert text.count('report:comparison')==2*int(flag)",
               " if flag: assert any((189,81,76) in im.getdata() for im in pair)",
               " if flag: assert not any((229,124,44) in im.getdata() for im in pair)",
-              " if flag: assert text.index('2.持续改进措施：') < text.index('report:comparison') < text.index('两期课程目标达成情况对比') < text.index('上一轮教学的问题及本次教学改进')",
+              " if flag:",
+              "  assert text.index('2.持续改进措施：') < text.index('report:comparison') < text.index('两期课程目标达成情况对比') < text.index('上一轮教学问题与改进计划')",
+              "  paragraphs=Document(file).tables[6].cell(5,0).paragraphs",
+              "  lines=[p.text for p in paragraphs]",
+              "  i=lines.index('（1）上一轮教学问题与改进计划')",
+              "  assert lines[i+1:i+5]==['程序边界分析不足。','增加异常输入练习。','（2）本轮改进措施与成效','增设边界测试。']",
+              "  assert all(paragraphs[j].paragraph_format.keep_with_next for j in (i,i+3))",
               "check(sys.argv[1],False)",
               "check(sys.argv[2],True)",
             ].join("\n"),

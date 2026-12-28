@@ -1,3 +1,4 @@
+import type { ShortAnswerInput } from "@/services/assignments/short-answer-grading";
 import type { LearningAssistantInput } from "@/services/learning-assistant/schemas";
 import type { StudentAnalysisInput } from "@/services/ai/schemas";
 import type { SyllabusParseInput } from "@/services/syllabus-parsing/schemas";
@@ -171,6 +172,11 @@ export interface AIProvider {
 
   parseExamPaper?(
     input: ExamPaperAIInput,
+    options: AIProviderOptions,
+  ): Promise<unknown>;
+
+  gradeShortAnswer?(
+    input: ShortAnswerInput,
     options: AIProviderOptions,
   ): Promise<unknown>;
 

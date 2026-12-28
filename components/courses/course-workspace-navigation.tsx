@@ -27,6 +27,7 @@ import React, { useEffect, useState } from "react";
 import { withClassroomQuery } from "@/lib/course-classroom";
 import { rememberCourseEntryKind } from "@/lib/course-entry-transition";
 import { withTeacherReturnOrigin } from "@/lib/teacher-return-origin";
+import { courseQuestionWorkbenchHref } from "@/lib/teacher-workbench-course";
 
 const COLLAPSED_CLASSROOM_LIMIT = 5;
 const CLASSROOM_COLLAPSE_THRESHOLD = 6;
@@ -327,7 +328,7 @@ export function CourseWorkspaceNavigation({
     if (!group.classroomScoped) {
       if (path === "/teacher/questions") {
         return withTeacherReturnOrigin(
-          `/teacher/questions?courseId=${encodeURIComponent(courseId)}`,
+          courseQuestionWorkbenchHref(courseId),
           returnOrigin,
         );
       }

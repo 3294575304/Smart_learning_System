@@ -81,7 +81,7 @@ export function assignmentGradedTemplate(input: {
   if (input.isExam)
     return template(
       "考试成绩已公布",
-      `考试《${plainText(input.assignmentTitle, 80)}》成绩已公布，可查看得分、错题解析与教师反馈。`,
+      `考试《${plainText(input.assignmentTitle, 80)}》成绩已公布，可前往成绩页面查看得分。`,
     );
   return template(
     "作业已批改",

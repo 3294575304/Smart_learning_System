@@ -35,7 +35,11 @@
     "test:programming-runtime": "tsx tests/programming-attempts/real-runtime.ts",
     "build:sandbox-executor": "tsc -p services/sandbox-executor-server/tsconfig.json",
     "build:programming-judge-worker": "tsc -p services/programming-judge-worker/tsconfig.json",
-    "build:background-worker": "esbuild services/background-worker/main.ts --bundle --platform=node --format=esm --target=node20 --conditions=react-server --packages=external --outfile=.data/background-worker-build/main.js"
+    "build:background-worker": "esbuild services/background-worker/main.ts --bundle --platform=node --format=esm --target=node20 --conditions=react-server --packages=external --outfile=.data/background-worker-build/main.js",
+    "accreditation:prepare": "node scripts/prepare-accreditation.mjs",
+    "predev": "node scripts/prepare-accreditation.mjs",
+    "prebuild": "node scripts/prepare-accreditation.mjs",
+    "test:accreditation": "node --import tsx --test tests/accreditation/*.test.mjs"
   },
   "engines": {
     "node": ">=20.9.0"

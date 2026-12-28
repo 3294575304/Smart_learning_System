@@ -5,6 +5,8 @@ import { Prisma, type BackgroundJob } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
 import { pruneAIProviderAttemptLogs } from "@/services/ai/governance";
+import { SHORT_ANSWER_JOB } from "@/services/assignments/short-answer-jobs";
+import { executeShortAnswerJob } from "@/services/assignments/short-answer-worker";
 import { finalizeExpiredExams } from "@/services/exams/expiry";
 import { publishDueExamResults } from "@/services/exams/result-management";
 import { deliverMissingAssignmentGradeNotifications } from "@/services/notifications/events/assignment";
@@ -68,6 +70,7 @@ import { executeClaimedSyllabusParseJob } from "@/services/syllabus-parsing/serv
 
 const WORKER_VERSION = "persistent-long-task-worker-v1";
 const ACCEPTED_TYPES = [
+  SHORT_ANSWER_JOB,
   QUALITY_REPORT_JOB_TYPE,
   KNOWLEDGE_GRAPH_JOB_TYPE,
   KNOWLEDGE_GRAPH_AI_ENHANCEMENT_JOB_TYPE,
@@ -350,6 +353,8 @@ export class PersistentLongTaskWorker {
   }
 
   private async dispatch(job: BackgroundJob, leaseId: string) {
+    if (job.type === SHORT_ANSWER_JOB)
+      return executeShortAnswerJob(job.id, leaseId, job.input);
     if (job.type === QUALITY_REPORT_JOB_TYPE) {
       const input = qualityReportJobInputSchema.parse(job.input);
       await executeClaimedQualityReportJob(

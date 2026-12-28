@@ -37,6 +37,7 @@ export interface TeacherAssignmentView {
   totalPoints: number;
   allowResubmission: boolean;
   autoPublishOnGraded?: boolean;
+  allowPaperReview?: boolean;
   publishedAt: Date | null;
   dueAt: Date | null;
   objectiveCodes?: string[];
@@ -115,6 +116,8 @@ export interface SubmissionResultView {
   maxScore: number | null;
   percentage: number | null;
   isPublished: boolean;
+  paperHidden: boolean;
+  gradingInProgress: boolean;
   submittedAnswers: SubmittedAnswerView[];
   attachments: Array<{
     id: string;

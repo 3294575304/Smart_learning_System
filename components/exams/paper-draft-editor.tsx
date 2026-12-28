@@ -1,5 +1,6 @@
 "use client";
 
+import { PaperReviewSetting } from "@/components/assignments/paper-review-setting";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FieldRequirement } from "@/components/ui/field-requirement";
 import { validateMarkedFields } from "@/lib/form-validation";
@@ -736,7 +737,9 @@ export function PaperDraftEditor({
   const [autoSubmitOnExit, setAutoSubmitOnExit] = useState(
     initial.autoSubmitOnExit,
   );
-  const [autoPublishOnGraded, setAutoPublishOnGraded] = useState(true);
+  const [allowPaperReview, setAllowPaperReview] = useState(
+    initial.allowPaperReview,
+  );
   const [classroomIds, setClassroomIds] = useState(initial.classroomIds);
   const [busy, setBusy] = useState(false);
   const [confirmReviewAll, setConfirmReviewAll] = useState(false);
@@ -784,6 +787,7 @@ export function PaperDraftEditor({
         allowedSwitches,
         allowedAttempts,
         autoSubmitOnExit,
+        allowPaperReview: type === "REGULAR" && allowPaperReview,
         classroomIds,
       });
       await refresh();
@@ -860,6 +864,7 @@ export function PaperDraftEditor({
       allowedSwitches !== draft.allowedSwitches ||
       allowedAttempts !== draft.allowedAttempts ||
       autoSubmitOnExit !== draft.autoSubmitOnExit ||
+      (type === "REGULAR" && allowPaperReview !== draft.allowPaperReview) ||
       classroomIds.length !== draft.classroomIds.length ||
       classroomIds.some((id) => !draft.classroomIds.includes(id));
     if (settingsChanged || dirtyQuestions.length) {
@@ -881,7 +886,7 @@ export function PaperDraftEditor({
         allowedSwitches: draft.allowedSwitches,
         allowedAttempts: draft.allowedAttempts,
         autoSubmitOnExit: draft.autoSubmitOnExit,
-        autoPublishOnGraded,
+        allowPaperReview: draft.allowPaperReview,
         classroomIds: draft.classroomIds,
         questions: draft.questions.map((row) => ({
           questionId: row.id,
@@ -906,7 +911,7 @@ export function PaperDraftEditor({
         expectedRevision: publication.revision,
         requestId: publication.exam.requestId,
         labelUnmappedBankQuestions,
-        autoPublishOnGraded,
+        allowPaperReview: publication.exam.allowPaperReview,
       });
       router.replace("/teacher/exams");
       router.refresh();
@@ -1053,24 +1058,12 @@ export function PaperDraftEditor({
               fieldClass="mt-1 w-full rounded border p-2"
             />
             <div className="rounded-lg border border-slate-200/90 bg-slate-50/70 px-3.5 py-2.5 sm:col-span-2">
-              <label className="flex cursor-pointer items-start gap-2.5 text-sm">
-                <input
-                  type="checkbox"
-                  className="mt-0.5 size-4 shrink-0 accent-sky-700"
-                  checked={autoPublishOnGraded}
-                  onChange={(event) =>
-                    setAutoPublishOnGraded(event.target.checked)
-                  }
-                />
-                <span className="min-w-0">
-                  <span className="block font-medium text-slate-900">
-                    批改完成自动发布
-                  </span>
-                  <span className="block text-xs text-slate-500">
-                    仅客观题/自动判题生效，简答题仍须人工审阅
-                  </span>
-                </span>
-              </label>
+              <PaperReviewSetting
+                examType={type}
+                multipleAttempts={allowedAttempts > 1}
+                checked={allowPaperReview}
+                onChange={(event) => setAllowPaperReview(event.target.checked)}
+              />
             </div>
             <fieldset className="sm:col-span-2">
               <legend className="text-sm">

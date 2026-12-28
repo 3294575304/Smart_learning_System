@@ -138,7 +138,7 @@ export default async function StudentAssignmentPage({
             {assignment.description || (exam ? "暂无考试说明" : "暂无作业说明")}
           </p>
           <p className="text-ink-soft mt-2 text-sm">
-            {assignment.classroomName} · {assignment.questions.length} 题 ·{" "}
+            {assignment.classroomName} · {assignment.questionCount} 题 ·{" "}
             百分制展示 · 原始满分 {assignment.totalPoints} 分
           </p>
           {exam ? (
@@ -331,24 +331,30 @@ export default async function StudentAssignmentPage({
             )}
           </section>
         ) : null}
-        <section className="border-line bg-card rounded-xl border p-5">
-          <h2 className="text-ink text-[15px] font-semibold">题目概览</h2>
-          <ol className="mt-3 space-y-2">
-            {assignment.questions.map((question) => (
-              <li
-                className="flex justify-between gap-4 text-sm"
-                key={question.id}
-              >
-                <span className="text-ink-body min-w-0">
-                  {question.sortOrder}. {question.title}
-                </span>
-                <span className="text-ink-soft shrink-0 tabular-nums">
-                  {question.points} 分
-                </span>
-              </li>
-            ))}
-          </ol>
-        </section>
+        {assignment.paperHidden ? (
+          <p className="text-sm text-slate-500">
+            教师未开放查卷，批改完成后可查看分数。
+          </p>
+        ) : (
+          <section className="border-line bg-card rounded-xl border p-5">
+            <h2 className="text-ink text-[15px] font-semibold">题目概览</h2>
+            <ol className="mt-3 space-y-2">
+              {assignment.questions.map((question) => (
+                <li
+                  className="flex justify-between gap-4 text-sm"
+                  key={question.id}
+                >
+                  <span className="text-ink-body min-w-0">
+                    {question.sortOrder}. {question.title}
+                  </span>
+                  <span className="text-ink-soft shrink-0 tabular-nums">
+                    {question.points} 分
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
       </section>
     );
   } catch (error: unknown) {

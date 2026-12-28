@@ -36,6 +36,7 @@ export async function getStudentExamRecord(
     select: {
       id: true,
       publishedAt: true,
+      allowPaperReview: true,
       dueAt: true,
       classroomId: true,
       classroom: {
@@ -133,15 +134,16 @@ export async function getStudentExamRecord(
     switchGroups.map((group) => [group.submissionId, group._count._all]),
   );
   // 教师反馈按题统计：记录页据此标记「哪次答卷有反馈」。
-  const feedbackRows = published.length
-    ? await prisma.studentAnswer.findMany({
-        where: {
-          submissionId: { in: published.map((attempt) => attempt.id) },
-          teacherFeedback: { not: null },
-        },
-        select: { submissionId: true, teacherFeedback: true },
-      })
-    : [];
+  const feedbackRows =
+    row.allowPaperReview !== false && published.length
+      ? await prisma.studentAnswer.findMany({
+          where: {
+            submissionId: { in: published.map((attempt) => attempt.id) },
+            teacherFeedback: { not: null },
+          },
+          select: { submissionId: true, teacherFeedback: true },
+        })
+      : [];
   const feedbackByAttempt = new Map<string, number>();
   for (const row of feedbackRows) {
     if (!row.teacherFeedback?.trim()) continue;
@@ -167,7 +169,7 @@ export async function getStudentExamRecord(
   const latest = latestEffectiveAttempt(attempts);
   return {
     ...record,
-    canViewReport: reports.has(row.id),
+    canViewReport: row.allowPaperReview !== false && reports.has(row.id),
     exam: row.examSession,
     ...examAttemptAvailability(
       row.examSession.allowedAttempts,

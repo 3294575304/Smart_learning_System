@@ -1,3 +1,7 @@
+import {
+  SHORT_ANSWER_PROMPT,
+  type ShortAnswerInput,
+} from "@/services/assignments/short-answer-grading";
 import { z } from "zod";
 import {
   assistantCatalog,
@@ -378,6 +382,22 @@ export class OpenAICompatibleProvider implements AIProvider {
         ],
         options.signal,
         12_000,
+      )
+    ).content;
+  }
+
+  async gradeShortAnswer(
+    input: ShortAnswerInput,
+    options: AIProviderOptions,
+  ): Promise<unknown> {
+    return (
+      await this.completeJson(
+        [
+          { role: "system", content: SHORT_ANSWER_PROMPT },
+          { role: "user", content: JSON.stringify(input) },
+        ],
+        options.signal,
+        2400,
       )
     ).content;
   }

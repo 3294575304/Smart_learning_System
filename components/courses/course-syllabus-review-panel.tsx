@@ -58,6 +58,7 @@ import {
 } from "@/components/courses/syllabus-review-helpers";
 import { presentSyllabusWarnings } from "@/components/courses/syllabus-warnings-presenter";
 import { EmptyState } from "@/components/dashboard/empty-state";
+import { AiJobProgress } from "@/components/ui/ai-job-progress";
 import { AutoResizeTextarea } from "@/components/ui/auto-resize-textarea";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -106,6 +107,7 @@ export function CourseSyllabusReviewPanel({
   const [loading, setLoading] = useState(true);
   const [noSyllabusYet, setNoSyllabusYet] = useState(false);
   const [parsing, setParsing] = useState(false);
+  const [progressDraftId, setProgressDraftId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -150,13 +152,19 @@ export function CourseSyllabusReviewPanel({
 
   const load = useCallback(
     async (silent = false) => {
-      if (!silent) setLoading(true);
-      setError(null);
+      if (!silent) {
+        setLoading(true);
+        setError(null);
+      }
       const result = await requestApi<ParseState>(
         `/api/teacher/courses/${courseId}/syllabus/parse`,
       );
       if (!silent) setLoading(false);
       if (!result.success) {
+        if (silent && (result.status === 0 || result.status >= 500)) {
+          setError(result.error);
+          return null;
+        }
         setState(null);
         setStructure(null);
         if (result.status === 409 || result.code === "SYLLABUS_NOT_FOUND") {
@@ -168,8 +176,13 @@ export function CourseSyllabusReviewPanel({
         }
         return null;
       }
+      setError(null);
       setNoSyllabusYet(false);
       setState(result.data);
+      const draft = result.data.current;
+      if (draft && shouldPollSyllabusParse(draft.status)) {
+        setProgressDraftId(draft.id);
+      }
       const editable =
         result.data.review?.structure ??
         (result.data.current?.hasFieldSourceRefs
@@ -215,7 +228,14 @@ export function CourseSyllabusReviewPanel({
   useEffect(() => {
     const status = state?.current?.status;
     if (!shouldPollSyllabusParse(status)) return;
-    const timer = window.setInterval(() => void load(true), 2_000);
+    let reading = false;
+    const timer = window.setInterval(() => {
+      if (reading) return;
+      reading = true;
+      void load(true).finally(() => {
+        reading = false;
+      });
+    }, 2_000);
     return () => window.clearInterval(timer);
   }, [load, state]);
 
@@ -419,14 +439,17 @@ export function CourseSyllabusReviewPanel({
   async function parse() {
     setParsing(true);
     setError(null);
-    const result = await requestApi<unknown>(
+    setNotice(null);
+    const result = await requestApi<{ draft: DraftView }>(
       `/api/teacher/courses/${courseId}/syllabus/parse`,
       { method: "POST" },
     );
     setParsing(false);
     if (!result.success) return setError(result.error);
-    setNotice("教学大纲已进入持久化后台队列，解析完成后可审核保存。");
-    await load();
+    const { draft } = result.data;
+    setProgressDraftId(draft.id);
+    setState((previous) => previous && { ...previous, current: draft });
+    if (draft.status === "SUCCEEDED") await load(true);
   }
 
   async function save(reloadAfter = true): Promise<string | null> {
@@ -638,11 +661,32 @@ export function CourseSyllabusReviewPanel({
           </button>
         </div>
       ) : null}
-      {current?.status === "PROCESSING" || current?.status === "PENDING" ? (
-        <p className="mt-4 flex items-center gap-2 rounded-lg bg-[#f0f9ff] p-4 text-sm text-[#0369a1]">
-          <RefreshCw className="h-4 w-4 animate-spin" />
-          解析正在进行，请稍后刷新。
-        </p>
+      {parsing ||
+      shouldPollSyllabusParse(current?.status) ||
+      (current?.status === "SUCCEEDED" &&
+        current.id === progressDraftId &&
+        !state?.review) ? (
+        <div className="mt-4">
+          <AiJobProgress
+            title="AI 解析教学大纲"
+            phase={
+              parsing
+                ? "submitting"
+                : current?.status === "PENDING"
+                  ? "queued"
+                  : current?.status === "SUCCEEDED"
+                    ? "succeeded"
+                    : "running"
+            }
+            runningLabel="正在提取大纲结构"
+            successLabel="解析完成"
+            subtitle={
+              current?.status === "SUCCEEDED"
+                ? "请对照原文核对下方解析结果，确认后再发布。"
+                : "将提取课程目标、章节知识点与考核占比。进度自动更新。"
+            }
+          />
+        </div>
       ) : null}
 
       {state?.published.currentPublishedStructure &&

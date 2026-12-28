@@ -21,7 +21,7 @@ export function outcomeOverview(outcomes: QualityReportOutcomeStatistics[]) {
     (item): item is Evaluated =>
       item.attainmentIndex !== null && item.threshold !== null,
   );
-  if (!evaluated.length) return "课程目标达成情况待补充。";
+  if (!evaluated.length) return "本次未对课程目标达成情况作出评价。";
   const label = (item: QualityReportOutcomeStatistics) =>
     "课程目标" + (outcomes.indexOf(item) + 1);
   const names = (group: QualityReportOutcomeStatistics[]) =>
@@ -55,7 +55,7 @@ export function outcomeOverview(outcomes: QualityReportOutcomeStatistics[]) {
   const comparison =
     compare(met, "达到") +
     compare(below, "低于") +
-    (missing.length ? names(missing) + "的达成情况待补充。" : "");
+    (missing.length ? names(missing) + "未纳入本次达成评价。" : "");
   const lowest = Math.min(...values.map(Number));
   const focus = below.length
     ? below
@@ -65,7 +65,7 @@ export function outcomeOverview(outcomes: QualityReportOutcomeStatistics[]) {
         )
       : [];
   const focusSentence = focus.length
-    ? `${names(focus)}${below.length ? "尚未达标" : "虽已达标，但达成度相对较低"}，需要进一步巩固${focus.map((item) => item.title.replace(/目标$/u, "")).join("和")}方面的学习成果。`
+    ? `${names(focus)}${below.length ? "尚未达成" : "虽已达成，但达成度相对较低"}，对应的学习内容为${focus.map((item) => item.title.replace(/目标$/u, "")).join("和")}。`
     : "";
   const abilities = met.length
     ? "从班级整体表现看，学生在" +
@@ -87,7 +87,7 @@ export function outcomeOverview(outcomes: QualityReportOutcomeStatistics[]) {
   return (
     intro +
     comparison +
-    (focus.length ? names(focus) + "对应的学习要求仍需重点关注。" : "")
+    (focus.length && !below.length ? names(focus) + "的达成度相对较低。" : "")
   );
 }
 
@@ -148,7 +148,7 @@ export function outcomeDetail(
   label: string,
 ) {
   if (item.attainmentIndex === null || item.threshold === null)
-    return label + "的达成情况待补充。";
+    return label + "未纳入本次达成评价。";
   const {
     attainmentIndex,
     threshold,
@@ -176,11 +176,7 @@ export function outcomeDetail(
     aboveThresholdRate === null || aboveHighRate === null
       ? ""
       : `个体达成度达到0.80的占${percent(aboveHighRate)}，达到期望值${threshold.toFixed(2)}的占${percent(aboveThresholdRate)}${belowBasicRate ? "，低于0.60的占" + percent(belowBasicRate) : ""}。`;
-  if (aboveThresholdRate === null)
-    return (
-      head +
-      `该目标的要求是“${ability}”。尚缺个体数据，无法判断不同学生的表现差异。`
-    );
+  if (aboveThresholdRate === null) return head + `该目标的要求是“${ability}”。`;
   const group =
     aboveThresholdRate === 1
       ? "全体参评学生"
@@ -198,7 +194,7 @@ export function outcomeDetail(
         ? "全班在这一目标上的表现均达到较高水平。"
         : ""
       : attainmentIndex >= threshold
-        ? "尽管班级整体已达标，仍有部分学生对这一要求的掌握不够充分。"
+        ? "尽管班级整体已达成这一目标，仍有部分学生对这一要求的掌握不够充分。"
         : "从班级整体看，这一方面的学习成果与课程预期仍有差距。";
   return head + rates + interpretation + meaning + gap;
 }

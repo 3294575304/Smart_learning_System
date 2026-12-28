@@ -1,7 +1,8 @@
+import { isAccreditationManagementOnly } from "@/services/accreditation/access";
 import { Role } from "@prisma/client";
 import { ArrowRight, BookOpenCheck } from "lucide-react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { PageHeader } from "@/components/dashboard/page-header";
@@ -20,6 +21,8 @@ interface Props {
 
 export default async function TeacherPage({ searchParams }: Props) {
   const teacher = await requirePageRole(Role.TEACHER);
+  if (await isAccreditationManagementOnly(teacher))
+    redirect("/teacher/accreditation");
   const query = teacherDashboardQuerySchema.safeParse(await searchParams);
   if (!query.success) notFound();
   let dashboard;

@@ -1,3 +1,4 @@
+import { gradingPolicyLabel } from "./paper-review-setting";
 import React from "react";
 import { ASSIGNMENT_CATEGORY_LABELS } from "@/services/assignments/category";
 import type { AssignmentCategory } from "@prisma/client";
@@ -5,14 +6,6 @@ import { QUESTION_TYPE_LABELS } from "@/services/questions/constants";
 import type { QuestionType } from "@prisma/client";
 
 const SECTION_CN_NUMERALS = ["一", "二", "三", "四", "五", "六", "七", "八"];
-const TYPE_ORDER: QuestionType[] = [
-  "SINGLE_CHOICE",
-  "MULTIPLE_CHOICE",
-  "TRUE_FALSE",
-  "FILL_BLANK",
-  "SHORT_ANSWER",
-  "PYTHON_PROGRAMMING",
-];
 
 interface AssignmentReviewProps {
   title: string;
@@ -23,7 +16,7 @@ interface AssignmentReviewProps {
   publishedAt: string;
   dueAt: string;
   allowResubmission: boolean;
-  autoPublishOnGraded?: boolean;
+  allowPaperReview?: boolean;
   allowAttachments: boolean;
   task?: { prompt: string; referenceAnswer?: string; points: number };
   resources: Array<{ id: string; name: string }>;
@@ -42,20 +35,28 @@ interface AssignmentReviewProps {
 
 export function AssignmentReview(props: AssignmentReviewProps) {
   const formatDate = (value: string) => value.replace("T", " ");
-  const hasShortAnswer = props.questions.some((q) => q.type === "SHORT_ANSWER");
-  const publishPolicyLabel = (props.autoPublishOnGraded ?? true)
-    ? props.task || hasShortAnswer
-      ? "已开启自动发布（含简答题/任务题，须教师人工审阅后再发布）"
-      : "批改完成自动发布（客观题/自动判题）"
-    : "人工确认后手动发布";
+  const publishPolicyLabel = gradingPolicyLabel(props.allowPaperReview);
 
-  // 按题型分组形成整卷结构预览（与考试端第 3 步对齐）
-  const groupedSections = TYPE_ORDER.map((type) => {
-    const items = props.questions.filter((q) => q.type === type);
-    const pointsSum =
-      Math.round(items.reduce((sum, item) => sum + item.points, 0) * 100) / 100;
-    return { type, items, pointsSum };
-  }).filter((section) => section.items.length > 0);
+  // 表单已按教师选择排好题序。仅将相邻同类题归组，避免预览与学生原卷题号不一致。
+  const groupedSections: Array<{
+    type: QuestionType;
+    items: AssignmentReviewProps["questions"];
+    pointsSum: number;
+  }> = [];
+  for (const question of props.questions) {
+    const previous = groupedSections.at(-1);
+    if (previous?.type === question.type) {
+      previous.items.push(question);
+      previous.pointsSum =
+        Math.round((previous.pointsSum + question.points) * 100) / 100;
+    } else {
+      groupedSections.push({
+        type: question.type,
+        items: [question],
+        pointsSum: question.points,
+      });
+    }
+  }
 
   let runningIndex = 0;
 
@@ -71,7 +72,7 @@ export function AssignmentReview(props: AssignmentReviewProps) {
             <div>
               <h2 className="font-semibold text-slate-950">作业安排核对</h2>
               <p className="mt-0.5 text-xs text-slate-500">
-                请确认基本信息、发布时间与自动发布规则。
+                请确认基本信息、发布时间与查卷规则。
               </p>
             </div>
           </div>
@@ -126,8 +127,7 @@ export function AssignmentReview(props: AssignmentReviewProps) {
         <div
           className="border-b border-slate-100 px-5 py-4"
           style={{
-            background:
-              "linear-gradient(135deg, #f8fbff 0%, #ffffff 70%)",
+            background: "linear-gradient(135deg, #f8fbff 0%, #ffffff 70%)",
           }}
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -144,7 +144,7 @@ export function AssignmentReview(props: AssignmentReviewProps) {
                     <span>满分 {props.totalPoints} 分</span>
                     {groupedSections.map((sec) => (
                       <span
-                        key={sec.type}
+                        key={sec.items[0].id}
                         className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-700"
                       >
                         {QUESTION_TYPE_LABELS[sec.type]} {sec.items.length} 题（
@@ -190,7 +190,8 @@ export function AssignmentReview(props: AssignmentReviewProps) {
             {props.task.referenceAnswer ? (
               <details className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
                 <summary className="cursor-pointer text-xs font-medium text-slate-700">
-                  评分参考（仅教师可见）
+                  评分参考（
+                  {props.allowPaperReview ? "交卷后学生可见" : "仅教师可见"}）
                 </summary>
                 <p className="mt-2 text-sm break-words whitespace-pre-wrap text-slate-700">
                   {props.task.referenceAnswer}
@@ -201,7 +202,7 @@ export function AssignmentReview(props: AssignmentReviewProps) {
         ) : (
           <div className="divide-y divide-slate-100">
             {groupedSections.map((section, sectionIdx) => (
-              <div key={section.type} className="p-5">
+              <div key={section.items[0].id} className="p-5">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-sm font-bold text-slate-900">
                     {SECTION_CN_NUMERALS[sectionIdx] ?? sectionIdx + 1}、
@@ -226,7 +227,7 @@ export function AssignmentReview(props: AssignmentReviewProps) {
                             </span>
                             {question.title}
                           </p>
-                          <span className="shrink-0 rounded-md bg-white px-2 py-0.5 text-xs font-semibold text-slate-600 ring-1 ring-slate-200 tabular-nums">
+                          <span className="shrink-0 rounded-md bg-white px-2 py-0.5 text-xs font-semibold text-slate-600 tabular-nums ring-1 ring-slate-200">
                             {question.points} 分
                           </span>
                         </div>

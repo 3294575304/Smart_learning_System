@@ -18,6 +18,7 @@ export interface ExamPublicationIssue {
     | "autoSubmitOnExit"
     | "allowedAttempts"
     | "autoPublishOnGraded"
+    | "allowPaperReview"
     | "questions"
     | "form";
   message: string;
@@ -34,6 +35,7 @@ const FIELD_MESSAGES: Record<string, string> = {
   autoSubmitOnExit: "请选择退出考试时的交卷规则。",
   allowedAttempts: "允许考试次数须为 1 至 20 的整数。",
   autoPublishOnGraded: "请选择批改完成后的发布方式。",
+  allowPaperReview: "请选择交卷后是否允许查卷。",
   questions: "请选择 1 至 200 道不同的题目，每题分值须大于 0 且不超过 10000。",
 };
 

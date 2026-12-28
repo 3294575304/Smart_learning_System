@@ -1883,12 +1883,11 @@ function ReportContent({
                             ))}
                           </div>
                         </div>
-                        {surveyMode === "MANUAL" && (
-                          <SurveyAttainmentFields
-                            key={gradebookId}
-                            surveyTargets={surveyTargets}
-                          />
-                        )}
+                        <SurveyAttainmentFields
+                          key={gradebookId}
+                          active={surveyMode === "MANUAL"}
+                          surveyTargets={surveyTargets}
+                        />
                         {surveyMode === "PLATFORM" && (
                           <label className="block space-y-1 text-sm">
                             已结束且有汇总的平台问卷

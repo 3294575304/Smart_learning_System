@@ -2,7 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { activityHref } from "@/services/student-experience/activity-query";
 import { studentTaskHref } from "@/services/student-experience/task-scope";
-import { publishedResultsWhere } from "@/services/assignments/work-access";
+import { classPublishedResultsWhere } from "@/services/assignments/work-access";
 import { examAttemptAvailability } from "@/services/exams/attempt-policy";
 import type { StudentTaskItem } from "./student-task-overview";
 
@@ -23,7 +23,7 @@ export async function getStudentExamTasks(
         ...(scope ? { courseId: scope.courseId } : {}),
         memberships: { some: { studentId, status: "ACTIVE" } },
       },
-      submissions: { none: publishedResultsWhere },
+      submissions: { none: classPublishedResultsWhere },
     },
     select: {
       id: true,

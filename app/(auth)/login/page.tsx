@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { ShieldCheck } from "lucide-react";
@@ -20,7 +21,39 @@ export default async function LoginPage() {
         : roleHomePath(user.role),
     );
   }
-  const config = await getPublicSystemConfig();
+  let config: Awaited<ReturnType<typeof getPublicSystemConfig>>;
+  try {
+    config = await getPublicSystemConfig();
+  } catch (error) {
+    if (
+      process.env.NODE_ENV === "production" ||
+      process.env.LOCAL_ACCREDITATION_PREVIEW !== "1" ||
+      !(error instanceof Prisma.PrismaClientInitializationError)
+    )
+      throw error;
+    return (
+      <SpaceAuthLayout
+        platformName="智学课堂"
+        title="本地系统尚未完成初始化"
+        description="教师登录需要先连接数据库并创建教师账号。"
+        entryLabel="本地部署状态"
+      >
+        <div className="space-y-5 text-sm leading-7 text-slate-600">
+          <p>
+            网页服务已启动，但 PostgreSQL
+            数据库尚未连接，因此课程管理、班级管理和真实账号登录暂不可用。
+          </p>
+          <p>当前的认证效果预览使用演示数据，仅用于查看界面和计算流程。</p>
+          <Link
+            href="/local-preview"
+            className="block rounded-xl bg-sky-700 px-4 py-3 text-center font-semibold text-white"
+          >
+            返回认证效果预览
+          </Link>
+        </div>
+      </SpaceAuthLayout>
+    );
+  }
   const sso = getSSOConfig();
 
   return (

@@ -833,6 +833,7 @@ model School {
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 
+  accreditationColleges    AccreditationCollege[]
   admins                   User[]
   courseTemplates          CourseTemplate[]
   questionCourseCategories QuestionCourseCategory[]
@@ -2998,6 +2999,8 @@ model Assignment {
   totalPoints         Decimal                 @default(0) @db.Decimal(10, 2)
   allowResubmission   Boolean                 @default(false)
   autoPublishOnGraded Boolean                 @default(false)
+  /// Null preserves the original release workflow for historical papers and teacher-reviewed exams.
+  allowPaperReview    Boolean?
   publishedAt         DateTime?
   dueAt               DateTime?
   closedAt            DateTime?
@@ -3101,6 +3104,7 @@ model ExamPaperDraft {
   allowedSwitches    Int       @default(2)
   autoSubmitOnExit   Boolean   @default(false)
   allowedAttempts    Int       @default(1)
+  allowPaperReview   Boolean   @default(false)
   classroomIds       String[]  @default([])
   provider           String?   @db.VarChar(100)
   model              String?   @db.VarChar(191)
@@ -4348,4 +4352,47 @@ model PracticeSetManagement {
 
   @@unique([studentId, cycleKey])
   @@index([studentId, trashedAt, endedAt])
+}
+
+// 工程教育认证只读取已发布的教学数据。
+model AccreditationCollege {
+  audit        Json @default("[]")
+  id           String @id @default(cuid())
+  schoolId     String
+  name         String @db.VarChar(100)
+  managerIds   String[] @default([])
+  createdById  String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  school       School @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  workspaces   AccreditationWorkspace[]
+  @@unique([schoolId, name])
+}
+
+model AccreditationWorkspace {
+  id          String @id @default(cuid())
+  collegeId   String
+  name        String @db.VarChar(100)
+  revision    Int @default(0)
+  managerIds  String[] @default([])
+  data        Json
+  createdById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  college     AccreditationCollege @relation(fields: [collegeId], references: [id], onDelete: Restrict)
+  events      AccreditationEvent[]
+
+  @@index([collegeId])
+}
+
+model AccreditationEvent {
+  id          String @id @default(cuid())
+  workspaceId String
+  actorId     String
+  action      String @db.VarChar(60)
+  reason      String @db.Text
+  snapshot    Json
+  createdAt   DateTime @default(now())
+  workspace   AccreditationWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  @@index([workspaceId, createdAt])
 }

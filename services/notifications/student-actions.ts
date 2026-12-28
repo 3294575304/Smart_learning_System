@@ -138,6 +138,7 @@ export async function withStudentNotificationActions<
             classroomId: true,
             status: true,
             title: true,
+            allowPaperReview: true,
             publishedAt: true,
             dueAt: true,
             classroom: { select: { courseId: true, status: true } },
@@ -178,12 +179,14 @@ export async function withStudentNotificationActions<
   );
   const reports = await availableStudentExamReports(
     recipientId,
-    [...examByAssignment.values()].map((assignment) => ({
-      id: assignment.id,
-      classroomId: assignment.classroomId,
-      endsAt: assignment.exam.endsAt,
-      hasPublishedScore: assignment.submissions.length > 0,
-    })),
+    [...examByAssignment.values()]
+      .filter((a) => a.allowPaperReview !== false)
+      .map((assignment) => ({
+        id: assignment.id,
+        classroomId: assignment.classroomId,
+        endsAt: assignment.exam.endsAt,
+        hasPublishedScore: assignment.submissions.length > 0,
+      })),
     now,
   );
   const byAssignment = new Map(

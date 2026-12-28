@@ -1,4 +1,8 @@
 "use client";
+import {
+  gradingPolicyLabel,
+  PaperReviewSetting,
+} from "@/components/assignments/paper-review-setting";
 import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
 import { CreationMemoryNotice } from "@/components/ui/creation-memory-notice";
 import {
@@ -229,7 +233,7 @@ function ExamEditor({
   const [allowedSwitches, setAllowedSwitches] = useState(2);
   const [allowedAttempts, setAllowedAttempts] = useState(1);
   const [autoSubmitOnExit, setAutoSubmitOnExit] = useState(true);
-  const [autoPublishOnGraded, setAutoPublishOnGraded] = useState(true);
+  const [allowPaperReview, setAllowPaperReview] = useState(false);
   const [questionType, setQuestionType] = useState("");
   const [conceptId, setConceptId] = useState("");
   const [objectiveCode, setObjectiveCode] = useState("");
@@ -399,7 +403,7 @@ function ExamEditor({
         allowedSwitches: number;
         allowedAttempts?: number;
         autoSubmitOnExit?: boolean;
-        autoPublishOnGraded?: boolean;
+        allowPaperReview?: boolean;
         pickMode?: "auto" | "bank";
         targetPoints?: number;
         scoreMode?: ExamScoreMode;
@@ -461,7 +465,7 @@ function ExamEditor({
       setAllowedSwitches(draft.allowedSwitches);
       setAllowedAttempts(draft.allowedAttempts ?? 1);
       setAutoSubmitOnExit(draft.autoSubmitOnExit ?? true);
-      setAutoPublishOnGraded(draft.autoPublishOnGraded ?? true);
+      setAllowPaperReview(draft.allowPaperReview ?? false);
       if (draft.pickMode === "auto" || draft.pickMode === "bank")
         setPickMode(draft.pickMode);
       if (typeof draft.targetPoints === "number" && draft.targetPoints > 0)
@@ -551,7 +555,7 @@ function ExamEditor({
       allowedSwitches,
       allowedAttempts,
       autoSubmitOnExit,
-      autoPublishOnGraded,
+      allowPaperReview,
     });
     // Do not leave an empty exam with stale default dates just by opening the page.
     if (lastSnapshot.current === null) {
@@ -592,7 +596,7 @@ function ExamEditor({
     allowedSwitches,
     allowedAttempts,
     autoSubmitOnExit,
-    autoPublishOnGraded,
+    allowPaperReview,
   ]);
 
   function rescore(items: Selected[]) {
@@ -936,7 +940,7 @@ function ExamEditor({
           allowedSwitches,
           allowedAttempts,
           autoSubmitOnExit,
-          autoPublishOnGraded,
+          allowPaperReview,
         },
         availableClassrooms.map(({ id }) => id),
       );
@@ -1055,7 +1059,7 @@ function ExamEditor({
       allowedSwitches,
       allowedAttempts,
       autoSubmitOnExit,
-      autoPublishOnGraded,
+      allowPaperReview,
       questions: rows.map(({ questionId, points, scoringObjectiveCode }) => ({
         questionId,
         points,
@@ -1274,8 +1278,13 @@ function ExamEditor({
                 </span>
                 <input
                   id="exam-field-title"
-placeholder="例如：第一章 单元测试（Tab 补全）"
-onKeyDown={event=>completePlaceholderExampleOnTab(event,example=>{setTitle(example);clearFieldError("title")})}
+                  placeholder="例如：第一章 单元测试（Tab 补全）"
+                  onKeyDown={(event) =>
+                    completePlaceholderExampleOnTab(event, (example) => {
+                      setTitle(example);
+                      clearFieldError("title");
+                    })
+                  }
                   className={`${examField} ${fieldErrors.title ? examFieldInvalid : ""}`}
                   value={title}
                   aria-invalid={fieldErrors.title ? true : undefined}
@@ -1452,23 +1461,14 @@ onKeyDown={event=>completePlaceholderExampleOnTab(event,example=>{setTitle(examp
                 attemptsError={fieldErrors.allowedAttempts}
               />
               <div className="rounded-lg border border-slate-200/90 bg-slate-50/70 px-3.5 py-2.5 sm:col-span-2 xl:col-span-3">
-                <label className="flex cursor-pointer items-start gap-2.5 text-sm">
-                  <input
-                    id="exam-field-auto-publish"
-                    type="checkbox"
-                    className="mt-0.5 size-4 shrink-0 accent-sky-700"
-                    checked={autoPublishOnGraded}
-                    onChange={(e) => setAutoPublishOnGraded(e.target.checked)}
-                  />
-                  <span className="min-w-0">
-                    <span className="block font-medium text-slate-900">
-                      批改完成自动发布
-                    </span>
-                    <span className="block text-xs text-slate-500">
-                      仅客观题/自动判题生效，简答题仍须人工审阅
-                    </span>
-                  </span>
-                </label>
+                <PaperReviewSetting
+                  examType={type}
+                  multipleAttempts={allowedAttempts > 1}
+                  checked={allowPaperReview}
+                  onChange={(event) =>
+                    setAllowPaperReview(event.target.checked)
+                  }
+                />
               </div>
               <div className="border-border border-t sm:col-span-2 xl:col-span-3" />
               <fieldset
@@ -2339,14 +2339,7 @@ onKeyDown={event=>completePlaceholderExampleOnTab(event,example=>{setTitle(examp
                       ? "自动交卷并计 1 次"
                       : "保留作答，可继续考试",
                   ],
-                  [
-                    "成绩发布",
-                    autoPublishOnGraded
-                      ? selected.some((item) => item.type === "SHORT_ANSWER")
-                        ? "已开启自动发布（含简答题，须教师人工审阅后再发布）"
-                        : "批改完成自动发布（考试结束收卷后自动公布）"
-                      : "人工确认后手动发布",
-                  ],
+                  ["成绩发布", gradingPolicyLabel(allowPaperReview, type)],
                 ].map(([label, value]) => (
                   <div key={label} className="min-w-0">
                     <dt className="text-muted-foreground">{label}</dt>

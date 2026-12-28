@@ -7,6 +7,12 @@ const modules = new Set([
   "/teacher/exams",
   "/teacher/results",
 ]);
+
+export function courseQuestionWorkbenchHref(courseId: string) {
+  const params = new URLSearchParams({ courseId, view: "workbench" });
+  return `/teacher/questions?${params}`;
+}
+
 export function teacherModuleHref(
   href: string,
   pathname: string,
@@ -17,7 +23,7 @@ export function teacherModuleHref(
     pathname.match(/^\/teacher\/courses\/([a-zA-Z0-9_-]+)/)?.[1] ??
     (modules.has(pathname) ? courseId : null);
   if (!current) return href;
-  const params = new URLSearchParams({ courseId: current });
-  if (href === "/teacher/questions") params.set("view", "workbench");
-  return href + "?" + params.toString();
+  if (href === "/teacher/questions")
+    return courseQuestionWorkbenchHref(current);
+  return href + "?" + new URLSearchParams({ courseId: current });
 }

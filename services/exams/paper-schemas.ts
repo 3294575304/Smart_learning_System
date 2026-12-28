@@ -7,6 +7,7 @@ import { examAttemptRulesSchema } from "./schemas";
 
 export const paperDraftConfigSchema = z.object({
   ...examAttemptRulesSchema.partial().shape,
+  allowPaperReview: z.boolean().optional(),
   expectedRevision: z.number().int().positive(),
   type: z.nativeEnum(ExamType),
   title: z.string().trim().max(120),
@@ -69,6 +70,7 @@ export const paperDraftPublishSchema = z.object({
   requestId: z.string().uuid(),
   labelUnmappedBankQuestions: z.boolean().default(false),
   autoPublishOnGraded: z.boolean().default(false),
+  allowPaperReview: z.boolean().optional(),
 });
 
 export type PaperDraftQuestion = z.output<typeof paperDraftQuestionSchema>;

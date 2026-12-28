@@ -53,6 +53,7 @@ export type Report = ReportItem & { courseName: string; historyTerm?: string };
 export type SourceRef = { page: number; quote?: string; verified?: boolean };
 
 export type SyllabusResult = {
+  provider?: string;
   fileVersionId: string;
   checksumSha256: string;
   fileName: string;

@@ -207,8 +207,8 @@ test("降级报告不含统计处理套话，单项考核不强行比较强弱",
   assert.equal(narrative.gradeComposition, "期末考试 100%");
   assert.doesNotMatch(JSON.stringify(narrative), REPORT_PROCESS_LANGUAGE);
   assert.doesNotMatch(narrative.gradeAnalysis, /最高|最低|相对薄弱/u);
-  assert.match(narrative.gradeAnalysis, /各有1人，各占50\.00%/u);
-  assert.match(narrative.gradeAnalysis, /1名未及格学生/u);
+  assert.doesNotMatch(narrative.gradeAnalysis, /各有1人|分段|90-100/u);
+  assert.match(narrative.gradeAnalysis, /共1名学生不及格/u);
   assert.doesNotMatch(narrative.gradeAnalysis, /同类题复测/u);
   assert.equal(narrative.studentEvaluation, "本次未纳入问卷数据。");
 });
@@ -223,6 +223,46 @@ test("特殊状态与缺失成绩不进入成绩分布分母", () => {
     result.distribution.map((item) => item.count),
     [1, 0, 0, 0, 1],
   );
+});
+
+test("两个入口均保留分布统计，只关注不及格学生，60分及以上不算入", () => {
+  for (const standalone of [true, false]) {
+    for (const scores of [
+      [59.99, 60, 65, 69],
+      [60, 65, 69],
+    ]) {
+      const sample = {
+        ...source,
+        sourceReference: { standalone },
+        sourceType: standalone
+          ? QualityReportSourceType.UPLOAD
+          : QualityReportSourceType.PLATFORM,
+        students: scores.map((score, index) => ({
+          ...source.students[0],
+          studentNo: String(index),
+          totalScore: score,
+          componentScores: { final: score },
+        })),
+      };
+      const stats = calculateQualityReportStatistics(sample);
+      const { gradeAnalysis, courseSummary } = buildDeterministicNarrative(
+        sample,
+        stats,
+      );
+      assert.equal(
+        stats.distribution.find((item) => item.label === "60-69")?.count,
+        3,
+      );
+      for (const text of [gradeAnalysis, courseSummary]) {
+        assert.doesNotMatch(text, /分数段|分段|60[-至]69/u);
+        if (scores.includes(59.99)) assert.match(text, /共1名学生不及格/u);
+        else {
+          assert.match(text, /无不及格学生/u);
+          assert.doesNotMatch(text, /重点关注/u);
+        }
+      }
+    }
+  }
 });
 
 test("成绩分布说明使用程序统计值且不作模糊等级判断", () => {
@@ -242,7 +282,7 @@ test("成绩分布说明使用程序统计值且不作模糊等级判断", () =>
   });
   assert.equal(
     summary,
-    "班级总评平均分75.70分，及格率84.38%，优秀率15.63%，不及格率15.63%，成绩分布较分散，低分段需重点关注。",
+    "班级总评平均分为75.70分，及格率84.38%，优秀率15.63%，共10名学生不及格，不及格率15.63%。",
   );
   assert.doesNotMatch(summary, /中等偏上/u);
 });
@@ -335,7 +375,7 @@ test("已识别课程目标但缺少达成度时不会误报为全部达标", ()
     withUncalculatedOutcome,
     calculateQualityReportStatistics(withUncalculatedOutcome),
   );
-  assert.match(narrative.outcomeAnalysis, /达成情况待补充/u);
+  assert.match(narrative.outcomeAnalysis, /未对课程目标达成情况作出评价/u);
   assert.doesNotMatch(narrative.outcomeAnalysis, /均达到/u);
 });
 
@@ -542,7 +582,7 @@ test("目标分析区分达标、相对薄弱和不同能力，低分比例不�
   );
   assert.match(
     result.outcomeAnalysis,
-    /课程目标1、课程目标2虽已达标.*相对较低/u,
+    /课程目标1、课程目标2虽已达成.*相对较低/u,
   );
   assert.match(result.outcomeAnalysis, /Python.*算法.*计算思维/u);
   assert.match(

@@ -56,6 +56,7 @@ const CAPABILITY_LABELS: Record<string, string> = {
   quality_report: "教学质量报告",
   graph_enhance: "知识图谱增强",
   question_mapping: "题目知识点映射",
+  short_answer_grading: "简答题阅卷",
   objective_classify: "课程目标分类",
   course_diagnosis: "课程学情诊断",
   student_analysis: "学生个体分析",

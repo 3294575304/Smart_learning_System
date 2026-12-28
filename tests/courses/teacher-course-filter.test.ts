@@ -291,6 +291,14 @@ test("课程卡片的四个快捷入口均返回原筛选列表", () => {
     (match) =>
       new URL(match[1].replaceAll("&amp;", "&"), "https://example.test"),
   );
+  const questionLinks = links.filter(
+    (url) => url.pathname === "/teacher/questions",
+  );
+  assert.equal(questionLinks.length, 2, "课程卡片和侧栏均提供题库入口");
+  for (const link of questionLinks) {
+    assert.equal(link.searchParams.get("courseId"), activePython.id);
+    assert.equal(link.searchParams.get("view"), "workbench");
+  }
   for (const path of [
     "/teacher/courses/k1/classrooms",
     "/teacher/courses/k1/syllabus",
@@ -299,8 +307,6 @@ test("课程卡片的四个快捷入口均返回原筛选列表", () => {
   ]) {
     const link = links.find((url) => url.pathname === path);
     assert.ok(link, path);
-    if (path === "/teacher/questions")
-      assert.equal(link.searchParams.get("courseId"), "k1");
     const origin = resolveTeacherReturnOrigin(
       Object.fromEntries(link.searchParams),
     );

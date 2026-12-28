@@ -28,36 +28,43 @@ export function isAutoGradableQuestionType(type: QuestionType): boolean {
   return AUTO_GRADABLE_QUESTION_TYPES.includes(type);
 }
 
-/**
- * 判断一次作业提交是否满足「批改完成自动发布」条件：
- * 1. 作业已开启 autoPublishOnGraded，且非考试（考试须受考后统一公布窗口约束）；
- * 2. 作业不含任何简答题（SHORT_ANSWER 无论是否勾选都必须保留教师人工审阅）；
- * 3. 所有题目均已完成自动批改或判题（无 UNGRADED / MANUAL_REVIEW_REQUIRED）。
- */
-export function canAutoPublishSubmission(params: {
-  autoPublishOnGraded: boolean;
-  isExam: boolean;
-  questionTypes: readonly QuestionType[];
-  answerStatuses: readonly GradingStatus[];
-}): boolean {
-  if (!params.autoPublishOnGraded || params.isExam) return false;
-  if (params.questionTypes.includes(QuestionType.SHORT_ANSWER)) return false;
-  return params.answerStatuses.every(
-    (status) =>
-      status === GradingStatus.AUTO_GRADED || status === GradingStatus.GRADED,
+/** Null means the publication predates individual score release, or requires exam review. */
+export function usesIndividualGrading(assignment: {
+  allowPaperReview: boolean | null;
+  examSession: { type: string } | null;
+}) {
+  return (
+    assignment.allowPaperReview !== null &&
+    (!assignment.examSession || assignment.examSession.type === "REGULAR")
   );
 }
 
-/**
- * 判断一场考试是否可在创建时启用「批改完成自动发布（ExamResultPublication.WHEN_READY）」：
- * 仅对不含简答题（纯客观题/可自动判题）的考试生效；含简答题时须保留教师人工审阅与手动发布。
- */
-export function canAutoPublishExamSession(params: {
-  autoPublishOnGraded: boolean;
-  questionTypes: readonly QuestionType[];
-}): boolean {
-  if (!params.autoPublishOnGraded) return false;
-  return !params.questionTypes.includes(QuestionType.SHORT_ANSWER);
+export function submissionGradeStatus(
+  assignment: Parameters<typeof usesIndividualGrading>[0] & {
+    autoPublishOnGraded: boolean;
+    questions: readonly { typeSnapshot: QuestionType }[];
+  },
+  answers: readonly { gradingStatus: GradingStatus; score: unknown }[],
+) {
+  if (
+    !answers.length ||
+    answers.length !== assignment.questions.length ||
+    answers.some(
+      (a) =>
+        a.score == null ||
+        (a.gradingStatus !== "GRADED" && a.gradingStatus !== "AUTO_GRADED"),
+    )
+  )
+    return "PENDING_REVIEW";
+  if (usesIndividualGrading(assignment)) return "PUBLISHED";
+  if (assignment.examSession && assignment.examSession.type !== "REGULAR")
+    return "PENDING_REVIEW";
+  // Preserve previously published homework's original release settings.
+  return !assignment.examSession &&
+    assignment.autoPublishOnGraded &&
+    !assignment.questions.some((q) => q.typeSnapshot === "SHORT_ANSWER")
+    ? "PUBLISHED"
+    : "GRADED";
 }
 
 export interface StoredGradingAnswer {

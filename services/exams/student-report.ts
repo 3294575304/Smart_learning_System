@@ -99,6 +99,7 @@ export async function getStudentExamReport(
         select: {
           id: true,
           classroomId: true,
+          allowPaperReview: true,
           classroom: {
             select: {
               name: true,
@@ -132,7 +133,8 @@ export async function getStudentExamReport(
   });
   if (!exam) throw new ResourceNotFoundError("考试不存在");
   const assignment = exam.assignments[0];
-  if (!assignment) throw new ResourceNotFoundError("考试不存在");
+  if (!assignment || assignment.allowPaperReview === false)
+    throw new ResourceNotFoundError("考试不存在");
   const {
     latestPublished,
     ledgerByStudent,

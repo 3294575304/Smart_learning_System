@@ -213,12 +213,19 @@ def reported_attainment(outcome):
     return computed if computed is not None else outcome.get("attainmentIndex")
 
 
+IMPROVEMENT_HEADINGS = {
+    "（1）上一轮教学问题与改进计划", "（2）本轮改进措施与成效",
+    "（3）本轮教学存在的问题", "（4）持续改进方法",
+    "（1）上一轮教学的问题及本次教学改进", "（2）本次教学存在的问题", "（3）持续改进方法",
+}
+
+
 def add_multiline_text(cell, text, size=10.5):
     lines = [line.strip() for line in str(text).splitlines() if line.strip()]
     for line in lines:
         paragraph = cell.add_paragraph()
         format_paragraph(paragraph, line=1.5)
-        add_text(paragraph, line, size=size, bold=line in ("（1）上一轮教学的问题及本次教学改进", "（2）本次教学存在的问题", "（3）持续改进方法"))
+        add_text(paragraph, line, size=size, bold=line in IMPROVEMENT_HEADINGS)
 
 
 def cover_field(paragraph_index, value):
@@ -367,7 +374,7 @@ add_text(paragraph, "1.课程目标达成情况——定量统计", bold=True)
 add_text(paragraph, "（评分标准与课程大纲保持一致）")
 paragraph = outcome_cell.add_paragraph()
 format_paragraph(paragraph, line=1.2, keep_next=True)
-add_text(paragraph, "注：A 为各考核方式平均分按课程目标占比加权后的合计，B 为对应满分加权合计，达成度=A/B；结果保留2位小数。", size=9)
+add_text(paragraph, "注：达成度计算结果保留2位小数。", size=9)
 outcomes = statistics.get("outcomes", [])
 components = source.get("components", [])
 if outcomes:
@@ -450,9 +457,6 @@ if outcomes:
                     numeric = row_index >= 2 and column >= component_start and bool(re.fullmatch(r"[\d.%—]+", run.text))
                     apply_run_font(run, size=12 if numeric else 10.5, bold=bool(run.bold) and not numeric)
     style_table(outcome_table, header_rows=2, widths=target_widths)
-    note = outcome_cell.add_paragraph()
-    format_paragraph(note, before=3, line=1.2)
-    add_text(note, "计算说明：先按每名学生的有效考核分项计算目标成绩，免修分项排除并重分配权重，再汇总班级平均。A为按目标满分B折算的班级平均贡献分，A/B为平均目标成绩百分比。", size=9)
 paragraph = outcome_cell.add_paragraph()
 format_paragraph(paragraph, before=5, line=1.2, keep_next=True)
 add_text(paragraph, "2.课程目标达成情况——定性分析", bold=True)
@@ -569,7 +573,9 @@ for table_index, row_index in ((5, 1), (5, 3), (5, 5), (6, 1), (6, 5), (6, 7)):
     row = doc.tables[table_index].rows[row_index]
     row.height = None
     for paragraph in row.cells[0].paragraphs:
-        paragraph.paragraph_format.keep_with_next = False
+        paragraph.paragraph_format.keep_with_next = (
+            table_index == 6 and row_index == 5 and paragraph.text in IMPROVEMENT_HEADINGS
+        )
 
 # Attach each appendix to the preceding narrative instead of creating a page
 # containing only the appendix. The following section uses pageBreakBefore,

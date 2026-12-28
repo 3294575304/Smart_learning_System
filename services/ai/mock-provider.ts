@@ -1,3 +1,4 @@
+import type { ShortAnswerInput } from "@/services/assignments/short-answer-grading";
 import { generateRuleBasedAnalysis } from "@/services/ai/fallback";
 import type { AIProvider, AIProviderOptions } from "@/services/ai/provider";
 import type { StudentAnalysisInput } from "@/services/ai/schemas";
@@ -332,6 +333,20 @@ export class MockAIProvider implements AIProvider {
         answerSource: draft.answer ? "SOURCE" : "MISSING",
         confidence: 0.5,
       })),
+    };
+  }
+
+  async gradeShortAnswer(
+    input: ShortAnswerInput,
+    options: AIProviderOptions,
+  ): Promise<unknown> {
+    options.signal.throwIfAborted();
+    const exact = input.referenceAnswer === input.studentAnswer;
+    return {
+      criteria: [
+        { point: "与参考答案一致", weight: 1, coverage: exact ? 1 : 0 },
+      ],
+      confidence: exact ? 1 : 0,
     };
   }
 

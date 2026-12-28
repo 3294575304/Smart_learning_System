@@ -10,7 +10,7 @@ export const creationMemorySchema = z.object({
     publishedAt: z.string(),
     dueAt: z.string(),
     allowResubmission: z.boolean(),
-    autoPublishOnGraded: z.boolean(),
+    allowPaperReview: z.boolean().default(false),
   }),
   courseId: z.string(),
   classroomIds: z.array(z.string()),

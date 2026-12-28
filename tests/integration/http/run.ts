@@ -55,6 +55,7 @@ async function main(): Promise<void> {
     "tests/recommendations/http-integration.ts",
     "tests/notifications/http-integration.ts",
     "tests/wrong-questions/http-integration.ts",
+    "tests/accreditation/http-integration.ts",
   ];
   const requestedSuites = process.env.HTTP_INTEGRATION_SUITES?.split(",")
     .map((suite) => suite.trim())

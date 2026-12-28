@@ -1,5 +1,5 @@
 import "server-only";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import {
   AuditAction,
   AuditTargetType,
@@ -8,7 +8,6 @@ import {
 } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { AssignmentOperationError } from "@/services/assignments/errors";
-import { canAutoPublishExamSession } from "@/services/assignments/grading";
 import {
   createDraftInTransaction,
   publishInTransaction,
@@ -378,6 +377,7 @@ export async function createExamSessionInTransaction(
       endsAt: input.endsAt,
       allowedSwitches: input.allowedSwitches,
       ...rules,
+      autoPublishOnGraded: input.type === "REGULAR",
       questionUses: {
         create: questions.map((question) => ({
           questionId: question.id,
@@ -390,10 +390,7 @@ export async function createExamSessionInTransaction(
       },
     },
   });
-  const enableExamAutoPublish = canAutoPublishExamSession({
-    autoPublishOnGraded: rules.autoPublishOnGraded,
-    questionTypes: questions.map((question) => question.type),
-  });
+  const regular = input.type === "REGULAR";
   for (const classroomId of [...input.classroomIds].sort()) {
     const assignmentId = await createDraftInTransaction(tx, teacherId, {
       title: input.title,
@@ -402,7 +399,7 @@ export async function createExamSessionInTransaction(
       publishedAt: input.startsAt,
       dueAt: input.endsAt,
       allowResubmission: rules.allowedAttempts > 1,
-      autoPublishOnGraded: rules.autoPublishOnGraded,
+      allowPaperReview: regular && input.allowPaperReview,
       allowAttachments: false,
       questions: input.questions.map((item, index) => ({
         ...item,
@@ -411,21 +408,13 @@ export async function createExamSessionInTransaction(
     });
     await tx.assignment.update({
       where: { id: assignmentId },
-      data: { examSessionId: session.id },
+      data: {
+        examSessionId: session.id,
+        autoPublishOnGraded: regular,
+        allowPaperReview: regular ? (input.allowPaperReview ?? false) : null,
+      },
     });
     await publishInTransaction(tx, teacherId, assignmentId);
-    if (enableExamAutoPublish) {
-      await tx.examResultPublication.create({
-        data: {
-          assignmentId,
-          mode: "WHEN_READY",
-          scheduledAt: null,
-          revision: randomUUID(),
-          completedAt: null,
-          checkedAt: null,
-        },
-      });
-    }
     const snapshots = await tx.assignmentQuestion.findMany({
       where: { assignmentId },
       select: { id: true, questionId: true },
@@ -463,7 +452,9 @@ export async function createExamSessionInTransaction(
       startsAt: input.startsAt.toISOString(),
       endsAt: input.endsAt.toISOString(),
       questionCount: input.questions.length,
+      allowPaperReview: regular && (input.allowPaperReview ?? false),
       ...rules,
+      autoPublishOnGraded: input.type === "REGULAR",
     },
     context,
   });

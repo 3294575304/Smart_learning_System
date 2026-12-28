@@ -577,6 +577,7 @@ async function main(): Promise<void> {
       "POST",
       {
         title: `Python 判题联调-${suffix}`,
+        allowPaperReview: true,
         description: "验证公开运行、隐藏判题和证据投影",
         classroomId: classroom.id,
         publishedAt: new Date(Date.now() - 60_000).toISOString(),
@@ -735,7 +736,7 @@ async function main(): Promise<void> {
       ]);
     assert.equal(storedAnswer.score?.toNumber(), 10);
     assert.equal(storedAnswer.gradingStatus, "AUTO_GRADED");
-    assert.equal(storedSubmission.status, SubmissionStatus.GRADED);
+    assert.equal(storedSubmission.status, SubmissionStatus.PUBLISHED);
     assert.equal(storedResults.length, 2);
     assert.equal(
       storedResults.find(

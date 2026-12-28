@@ -1,3 +1,4 @@
+import { reviewablePaperWhere } from "@/services/assignments/paper-visibility";
 import {
   activeMembership,
   activeClassroom,
@@ -241,6 +242,7 @@ async function resolveSource(
       id: source.id,
       assignment: {
         status: { in: [AssignmentStatus.PUBLISHED, AssignmentStatus.CLOSED] },
+        ...reviewablePaperWhere,
         classroom: activeClassroom(actor.id),
       },
     },

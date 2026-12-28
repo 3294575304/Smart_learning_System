@@ -208,6 +208,7 @@ export async function getPaperDraft(teacherId: string, draftId: string) {
       endsAt: true,
       allowedSwitches: true,
       allowedAttempts: true,
+      allowPaperReview: true,
       autoSubmitOnExit: true,
       classroomIds: true,
       publishedExamId: true,
@@ -318,6 +319,8 @@ export async function updatePaperDraftConfig(
         endsAt: input.endsAt,
         allowedSwitches: input.allowedSwitches,
         allowedAttempts: input.allowedAttempts,
+        allowPaperReview:
+          input.type === "REGULAR" && (input.allowPaperReview ?? false),
         autoSubmitOnExit: input.autoSubmitOnExit,
         classroomIds: input.classroomIds,
         revision: { increment: 1 },
