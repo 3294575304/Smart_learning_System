@@ -14,6 +14,7 @@ import {
   UserStatus,
 } from "@prisma/client";
 
+import { authenticateAdminLogin } from "@/services/auth/admin-login";
 import { SESSION_COOKIE_NAME } from "@/services/auth/constants";
 import { assertIsolatedIntegrationEnvironment } from "../integration/database";
 
@@ -23,6 +24,10 @@ interface ApiSuccess<T> {
 }
 
 interface UserView {
+  loginAccount: string | null;
+  loginPath: string;
+  managerRoles: string[];
+  updatedAt: string;
   id: string;
   displayName: string;
   email: string | null;
@@ -804,6 +809,9 @@ async function main(): Promise<void> {
     createdUserIds.push(secondTeacher.data.id);
     assert.equal(secondTeacher.data.email, null);
 
+    assert.equal((await requestJson("/api/auth/initial-password",await sessionCookie(secondTeacher.data.id),"POST",{
+      currentPassword:"Student123!", password:"Teacher123!",confirmPassword:"Teacher123!"
+    })).status,200);
     const bindEmailAddress = `bound-teacher-${testSuffix}@example.com`;
     const secondTeacherCookie = await sessionCookie(secondTeacher.data.id);
     assert.equal(
@@ -819,7 +827,7 @@ async function main(): Promise<void> {
       (
         await requestJson("/api/account/email", secondTeacherCookie, "PATCH", {
           email: teacher.email,
-          currentPassword: "Student123!",
+          currentPassword: "Teacher123!",
         })
       ).status,
       409,
@@ -839,7 +847,7 @@ async function main(): Promise<void> {
       "PATCH",
       {
         email: bindEmailAddress.toUpperCase(),
-        currentPassword: "Student123!",
+        currentPassword: "Teacher123!",
       },
     );
     assert.equal(bindResponse.status, 200);
@@ -891,6 +899,19 @@ async function main(): Promise<void> {
     assert.equal(
       (await requestJson("/api/auth/session", targetCookie)).status,
       401,
+    );
+    assert.equal(
+      (
+        await requestJson(
+          `/api/admin/users/${created.data.id}/reset-password`,
+          adminCookie,
+          "POST",
+          {
+            updatedAt: new Date().toISOString(),
+          },
+        )
+      ).status,
+      409,
     );
     const inactiveList = await requestJson(
       `/api/admin/users?keyword=${encodeURIComponent(createdTeacherNo)}&status=INACTIVE`,
@@ -1029,6 +1050,189 @@ async function main(): Promise<void> {
       ),
       true,
     );
+
+    // 分级建号没有邮箱、工号时也能按账号找到、改名、重置并登录。
+    assert.ok(admin.schoolId);
+    const college = await prisma.accreditationCollege.create({
+      data: {
+        name: `名录测试学院-${testSuffix}`,
+        schoolId: admin.schoolId,
+        createdById: admin.id,
+        workspaces: {
+          create: { name: "测试专业", data: {}, createdById: admin.id },
+        },
+      },
+      include: { workspaces: true },
+    });
+    for (const kind of ["COLLEGE_ADMIN", "MAJOR_ADMIN"]) {
+      const username = `${kind}-${testSuffix}`.toUpperCase();
+      const provisioned = await requestJson(
+        "/api/accreditation/accounts",
+        adminCookie,
+        "POST",
+        {
+          kind,
+          username,
+          displayName: "名录管理员",
+          collegeId: college.id,
+          workspaceId: college.workspaces[0].id,
+        },
+      );
+      assert.equal(provisioned.status, 201);
+      const {
+        data: { userId, tempPassword: initial },
+      } = (await provisioned.json()) as ApiSuccess<{
+        userId: string;
+        tempPassword: string;
+      }>;
+      createdUserIds.push(userId);
+      const path = `/api/admin/users/${userId}`;
+      const reset = path + "/reset-password";
+      const search = `/api/admin/users?keyword=${username.toLowerCase()}&role=${kind}`;
+      const list = (await (
+        await requestJson(search, adminCookie)
+      ).json()) as ApiSuccess<UserListResult>;
+      assert.equal(list.data.pagination.total, 1);
+      const item = list.data.items[0];
+      assert.equal(item.loginAccount, username);
+      assert.equal(item.loginPath, "/admin-login");
+      assert.deepEqual(item.managerRoles, [kind]);
+      assert.equal(JSON.stringify(item).includes(initial), false);
+      assert.equal("passwordHash" in item, false);
+      assert.equal(
+        (
+          await requestJson(path, adminCookie, "PATCH", {
+            username: secondTeacherNo,
+          })
+        ).status,
+        409,
+      );
+      const renamed = username + "-NEW";
+      const patch = await requestJson(path, adminCookie, "PATCH", {
+        username: renamed.toLowerCase(),
+      });
+      assert.equal(patch.status, 200);
+      const { data: changed } = (await patch.json()) as ApiSuccess<UserView>;
+      assert.equal(changed.loginAccount, renamed);
+      assert.deepEqual(changed.managerRoles, [kind]);
+      const reveal = () => requestJson(path+"/initial-password",adminCookie,"POST",{});
+      assert.equal((await requestJson(path+"/initial-password",teacherCookie,"POST",{})).status,403);
+      const first = await reveal();
+      assert.match(first.headers.get("cache-control") ?? "", /no-store/);
+      assert.ok((await first.json()).data.tempPassword===initial);
+      const body = { updatedAt: changed.updatedAt, ...(kind==="COLLEGE_ADMIN"?{newPassword:"Manual-12345!"}:{}) };
+      assert.equal(
+        (await requestJson(reset, undefined, "POST", body)).status,
+        401,
+      );
+      assert.equal(
+        (await requestJson(reset, teacherCookie, "POST", body)).status,
+        403,
+      );
+      assert.equal(
+        (await requestJson(reset, adminCookie, "POST", {})).status,
+        400,
+      );
+      await sessionCookie(userId);
+      const response = await requestJson(reset, adminCookie, "POST", body);
+      assert.equal(response.status, 200);
+      assert.match(response.headers.get("cache-control") ?? "", /no-store/);
+      const { data: receipt } = (await response.json()) as ApiSuccess<{
+        account: string;
+        tempPassword: string;
+        loginPath: string;
+      }>;
+      assert.equal(receipt.account, renamed);
+      if(body.newPassword) assert.ok(receipt.tempPassword===body.newPassword);
+      assert.ok((await (await reveal()).json()).data.tempPassword===receipt.tempPassword);
+      assert.equal(receipt.loginPath, "/admin-login");
+      assert.equal(
+        (await requestJson(reset, adminCookie, "POST", body)).status,
+        409,
+      );
+      assert.equal(await prisma.authSession.count({ where: { userId } }), 0);
+      const login = (password: string) =>
+        authenticateAdminLogin({ identifier: renamed, password });
+      assert.equal((await login(initial)).status, "rejected");
+      const firstLogin = await login(receipt.tempPassword);
+      assert.equal(firstLogin.status, "authenticated");
+      assert.ok(firstLogin.user.mustChangePassword);
+      const logs = await prisma.auditLog.findMany({
+        where: { targetId: userId },
+      });
+      assert.ok(logs.some((log) => log.summary.includes("重置登录密码")));
+      assert.equal(JSON.stringify(logs).includes(receipt.tempPassword), false);
+      const password = "Changed-Login-2026!";
+      assert.equal(
+        (
+          await requestJson(
+            "/api/auth/initial-password",
+            await sessionCookie(userId),
+            "POST",
+            {
+              currentPassword: receipt.tempPassword,
+              password,
+              confirmPassword: password,
+            },
+          )
+        ).status,
+        200,
+      );
+      assert.equal((await login(receipt.tempPassword)).status, "rejected");
+      assert.equal((await reveal()).status,409);
+      assert.equal(await prisma.initialCredential.count({where:{userId}}),0);
+      const nextLogin = await login(password);
+      assert.equal(nextLogin.status, "authenticated");
+      assert.equal(nextLogin.user.mustChangePassword, false);
+    }
+    // 过期授权不再显示管理员入口，也不能通过角色筛选命中。
+    await prisma.accreditationCollege.update({
+      where: { id: college.id },
+      data: {
+        audit: [
+          { action: "managers", expires: "2000-01-01" },
+          {
+            action: "professionalGrant",
+            workspaceId: college.workspaces[0].id,
+            expires: "2000-01-01",
+          },
+        ],
+      },
+    });
+    for (const role of ["COLLEGE_ADMIN", "MAJOR_ADMIN"]) {
+      const keyword = role + "-" + testSuffix;
+      const path = "/api/admin/users?keyword=" + keyword;
+      const result = (await (
+        await requestJson(path, adminCookie)
+      ).json()) as ApiSuccess<UserListResult>;
+      assert.equal(result.data.items[0].loginPath, "/login");
+      assert.deepEqual(result.data.items[0].managerRoles, []);
+      const filtered = (await (
+        await requestJson(path + "&role=" + role, adminCookie)
+      ).json()) as ApiSuccess<UserListResult>;
+      assert.equal(filtered.data.pagination.total, 0);
+    }
+    const version = { updatedAt: admin.updatedAt.toISOString() };
+    const resetAsAdmin = (id: string) =>
+      requestJson(
+        `/api/admin/users/${id}/reset-password`,
+        adminCookie,
+        "POST",
+        version,
+      );
+    assert.equal((await resetAsAdmin(admin.id)).status, 403);
+    const outside = await prisma.user.create({
+      data: {
+        role: Role.TEACHER,
+        passwordHash: teacher.passwordHash,
+        school: {
+          create: { key: "outside-" + testSuffix, name: "名录测试外校" },
+        },
+      },
+    });
+    createdUserIds.push(outside.id);
+    assert.equal((await resetAsAdmin(outside.id)).status, 404);
+    assert.equal((await resetAsAdmin("cm12345678901234567890123")).status, 404);
 
     const governanceQuestion = await prisma.question.findFirstOrThrow({
       where: {

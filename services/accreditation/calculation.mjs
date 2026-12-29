@@ -33,6 +33,10 @@ export function createPlan(seed) {
     audit: [],
   };
 }
+export function equalGoalWeights(goals) {
+  return goals.map(({ id }) => ({ id, weight: 1 / goals.length }));
+}
+
 export function evaluate(plan, cycleId) {
   const cycle = plan.cycles.find((c) => c.id === cycleId);
   if (!cycle) throw Error("评价批次不存在");
@@ -46,7 +50,13 @@ export function evaluate(plan, cycleId) {
       issues.push("课程权重合计须为1，当前" + sum.toFixed(3));
     const details = p.supports.map((s) => {
       const c = effective.courses.find((c) => c.name === s.course);
-      const gs = s.goals || [];
+      // A missing OBJ allocation defaults to the course mean. Never replace
+      // a partial allocation, or recalculate a frozen version under a new rule.
+      const gs = !s.goals?.length && c?.goals.length &&
+        !cycle.locked && !cycle.archivedReport && !cycle.snapshot &&
+        cycle.phase !== "已发布" && cycle.phase !== "院级审核"
+        ? equalGoalWeights(c.goals)
+        : s.goals || [];
       let result = 0;
       const errors = [];
       if (
@@ -69,7 +79,7 @@ export function evaluate(plan, cycleId) {
       if (errors.length)
         issues.push(s.course + "：" + [...new Set(errors)].join("、"));
       else value += s.weight * result;
-      return { ...s, value: errors.length ? null : result, errors };
+      return { ...s, goals: gs, value: errors.length ? null : result, errors };
     });
     return { ...p, sum, value: issues.length ? null : value, issues, details };
   });
@@ -87,8 +97,10 @@ export function evaluate(plan, cycleId) {
       points: ps.map((p) => p.id),
     };
   });
+  const approval = cycle.plan ? cycle.planApproval : plan.approval;
   const ready =
     effective.confirmed &&
+    (!approval || approval.status === "已通过") &&
     points.length > 0 &&
     requirements.every((r) => r.value !== null);
   return {

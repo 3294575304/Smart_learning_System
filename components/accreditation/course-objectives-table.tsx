@@ -98,6 +98,7 @@ export function CourseObjectivesTable({
   readOnly = false,
   allowReview = !readOnly,
   locked,
+  reviewLocked = locked,
   busy,
   collaborationCount = 0,
   pendingCollaborationCount = 0,
@@ -120,6 +121,7 @@ export function CourseObjectivesTable({
   readOnly?: boolean;
   allowReview?: boolean;
   locked: boolean;
+  reviewLocked?: boolean;
   busy: boolean;
   collaborationCount?: number;
   pendingCollaborationCount?: number;
@@ -150,7 +152,7 @@ export function CourseObjectivesTable({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const canWrite = !locked && !readOnly;
-  const canDoReview = !locked && allowReview;
+  const canDoReview = !reviewLocked && allowReview;
 
   const teacherNameMap = useMemo(
     () => new Map(teachers.map((t) => [t.id, t.name])),
@@ -194,8 +196,8 @@ export function CourseObjectivesTable({
         (cycle.authors?.[course.name] === currentUserId ||
           course.teacherId === currentUserId);
       const reviewDisabledReason = !canDoReview
-        ? locked
-          ? "当前批次已送审或冻结，不可复核"
+        ? reviewLocked
+          ? "当前批次已发布或归档，不可复核"
           : "当前为只读监管视图"
         : reviewStatus === "待报送"
           ? "课程尚未报送数据"
@@ -225,7 +227,15 @@ export function CourseObjectivesTable({
         belowThreshold,
       };
     });
-  }, [state, cycle, statuses, teacherNameMap, currentUserId, canDoReview, locked]);
+  }, [
+    state,
+    cycle,
+    statuses,
+    teacherNameMap,
+    currentUserId,
+    canDoReview,
+    reviewLocked,
+  ]);
 
   const counts = useMemo(() => {
     const waitingSubmit = rows.filter((r) => r.reviewStatus === "待报送").length;
@@ -463,8 +473,17 @@ export function CourseObjectivesTable({
           <div className="flex flex-wrap items-center gap-2 text-slate-600">
             <Database className="size-3.5 text-sky-700" />
             <span>
-              本页聚焦<strong>课程目标（OBJ）采集、证据核验与交叉复核</strong>
-              ；指标点权重与 α 映射规则请在「指标点管理」维护。
+              {allowReview ? (
+                <>
+                  本页聚焦<strong>课程目标（OBJ）采集、证据核验与交叉复核</strong>
+                  ；指标点权重与 α 映射规则请在「指标点管理」维护。
+                </>
+              ) : (
+                <>
+                  本页聚焦<strong>课程目标（OBJ）采集、数据核对与佐证维护</strong>
+                  ；全部课程采齐并提交院级审核后，由院级管理员统一复核。
+                </>
+              )}
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -777,7 +796,9 @@ export function CourseObjectivesTable({
                 <th className="w-[13%] px-3 py-2.5 font-semibold">
                   来源 / 参评证据
                 </th>
-                <th className="w-[10%] px-3 py-2.5 font-semibold">复核状态</th>
+                <th className="w-[10%] px-3 py-2.5 font-semibold">
+                  {allowReview ? "复核状态" : "院级复核"}
+                </th>
                 <th className="px-3 py-2.5 text-right font-semibold">操作</th>
               </tr>
             </thead>

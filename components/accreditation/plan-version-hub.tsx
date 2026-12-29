@@ -129,7 +129,7 @@ export function PlanVersionHub({
   }) => Promise<boolean>;
   onGoWizard: () => void;
   onGoPoints: () => void;
-  onGoInstances: () => void;
+  onGoInstances: (cycleId?: string) => void;
 }) {
   const [subTab, setSubTab] = useState<"versions" | "syllabus">(initialSubTab);
   const [categoryFilter, setCategoryFilter] = useState<"ALL" | CourseCategory>("ALL");
@@ -459,7 +459,7 @@ export function PlanVersionHub({
                     onClick={async () => {
                       const confirmed = await adminConfirm({
                         title: "提交院级审核",
-                        message: `确认将「${state.name} · ${state.version}」（${state.points.length}/${state.points.length} 观测点权重已通过校验）提交院级审核？\n\n请先完成逐指标 OBJ 分配。由其他院级或校级管理员审核后生效。`,
+                        message: `确认将「${state.name} · ${state.version}」（${state.points.length}/${state.points.length} 观测点权重已通过校验）提交院级审核？\n\n请先确认逐指标 OBJ 分配已完成；提交后将进入院级审定，如需修改可随时撤回草稿。`,
                         confirmLabel: "确认送审",
                         tone: "primary",
                       });
@@ -672,7 +672,7 @@ export function PlanVersionHub({
                         <button
                           type="button"
                           className="font-semibold text-sky-700 hover:underline"
-                          onClick={onGoInstances}
+                          onClick={() => onGoInstances(c.id)}
                         >
                           查看该届实例
                         </button>

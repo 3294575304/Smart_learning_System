@@ -177,3 +177,21 @@ test("不同届次绑定独立培养方案版本时按各自权重独立计算",
   assert.ok(Math.abs(r2026.minimum - 0.78) < 1e-6);
   assert.ok(Math.abs(r2025.minimum - 0.66) < 1e-6);
 });
+
+test("方案送审期间保留各项试算分，审核通过后才显示正式最低值",()=>{
+ const plan=filled();
+ const c=plan.cycles[0];
+ plan.approval={status:"待审核"};
+ const preview=evaluate(plan,c.id);
+ assert.equal(preview.ready,false);
+ assert.equal(preview.minimum,null);
+ assert.ok(preview.requirements.every(r=>r.value!==null));
+ plan.approval.status="已通过";
+ assert.equal(evaluate(plan,c.id).ready,true);
+ const {cycles,...independent}=plan;
+ c.plan=independent;
+ c.planApproval={status:"待审核"};
+ assert.equal(evaluate(plan,c.id).minimum,null);
+ c.planApproval.status="已通过";
+ assert.equal(evaluate(plan,c.id).ready,true);
+});

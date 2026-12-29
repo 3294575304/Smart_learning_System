@@ -1,3 +1,4 @@
+import { initialReceipt } from "@/services/auth/initial-credential";
 import { assertSchoolMembership } from "@/services/schools/membership-scope";
 import {
   AuditAction,
@@ -2583,6 +2584,7 @@ async function applyExecutableImportRow(
         data: {
           email: email || null,
           passwordHash,
+          initialCredential: initialReceipt(initialPassword,passwordHash),
           role: Role.STUDENT,
           status: UserStatus.ACTIVE,
           schoolId,

@@ -101,6 +101,20 @@
   color: #ffffff;
   box-shadow: 0 4px 12px -4px rgb(15 23 42 / 0.28);
 }
+/* 校级管理员侧栏选中态统一采用品牌智学蓝，并与异常阻断角标清晰分层 */
+[data-shell-role="ADMIN"] aside nav a[aria-current="page"] {
+  background: linear-gradient(135deg, #0369a1 0%, #0284c7 100%);
+  color: #ffffff;
+  box-shadow: 0 4px 12px -4px rgb(3 105 161 / 0.34);
+}
+[data-shell-role="ADMIN"]
+  aside
+  nav
+  a[href="/admin/governance/compliance"]:not([aria-current="page"])
+  .workspace-nav-badge {
+  background: #ffe4e6;
+  color: #be123c;
+}
 [data-shell-role] aside nav a[aria-current="page"] svg {
   color: #ffffff;
   opacity: 1;

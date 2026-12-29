@@ -11,6 +11,7 @@ import { requestAdminApi } from "@/components/admin/request-api";
 import { adminConfirm } from "@/components/ui/admin-dialog";
 import { completePlaceholderExampleOnTab } from "@/components/ui/complete-placeholder-example";
 import {
+  MANAGER_LABELS,
   ROLE_LABELS,
   USER_STATUS_LABELS,
 } from "@/components/admin/user-labels";
@@ -24,6 +25,7 @@ import type { AdminUserView } from "@/services/admin/users/types";
 
 const formFields = [
   "displayName",
+  "username",
   "email",
   "studentNo",
   "teacherNo",
@@ -58,6 +60,8 @@ export function EditUserForm({
     resolver: zodResolver(updateAdminUserSchema),
     defaultValues: {
       displayName: user.displayName ?? "",
+      username:
+        user.role === Role.TEACHER ? (user.username ?? undefined) : undefined,
       email: user.email ?? "",
       studentNo: user.summary.studentNo ?? "",
       teacherNo: user.summary.teacherNo ?? "",
@@ -98,6 +102,17 @@ export function EditUserForm({
     ) {
       return;
     }
+    if (
+      input.username &&
+      input.username !== user.username &&
+      input.role === Role.TEACHER &&
+      !(await adminConfirm({
+        title: "修改登录账号",
+        message: `确认将「${user.username}」改为「${input.username}」吗？该用户将退出所有设备。已绑定的工号和邮箱仍可登录。`,
+        confirmLabel: "确认修改",
+      }))
+    )
+      return;
     setServerError(null);
     const payload = {
       displayName: input.displayName,
@@ -106,7 +121,13 @@ export function EditUserForm({
       ...(input.role === Role.ADMIN ? { email: input.email } : {}),
       ...(input.role === Role.STUDENT ? { studentNo: input.studentNo } : {}),
       ...(input.role === Role.TEACHER
-        ? { teacherNo: input.teacherNo, collegeId: input.collegeId || null }
+        ? {
+            teacherNo: input.teacherNo,
+            collegeId: input.collegeId || null,
+            ...(input.username !== user.username
+              ? { username: input.username }
+              : {}),
+          }
         : {}),
     };
     const result = await requestAdminApi<AdminUserView>(
@@ -139,7 +160,19 @@ export function EditUserForm({
         <Field label="姓名" message={errors.displayName?.message}>
           <input {...register("displayName")} className={inputClassName} />
         </Field>
-        <Field label="角色" message={errors.role?.message}>
+        <Field
+          label="基础角色"
+          message={errors.role?.message}
+          hint={
+            user.managerRoles.length
+              ? "当前授权：" +
+                user.managerRoles
+                  .map((role) => MANAGER_LABELS[role])
+                  .join("、") +
+                "。请在「角色与分级授权」中调整。"
+              : undefined
+          }
+        >
           <select
             {...register("role")}
             className={`${inputClassName} bg-white disabled:bg-sky-100/70`}
@@ -152,6 +185,19 @@ export function EditUserForm({
             ))}
           </select>
         </Field>
+        {role === Role.TEACHER && user.username ? (
+          <Field
+            label="登录账号"
+            message={errors.username?.message}
+            hint={`登录入口 ${user.loginPath}，账号字母自动转为大写。`}
+          >
+            <input
+              {...register("username")}
+              autoComplete="off"
+              className={inputClassName}
+            />
+          </Field>
+        ) : null}
         {role === Role.STUDENT ? (
           <Field
             label="学号"
@@ -182,9 +228,11 @@ export function EditUserForm({
             label="工号"
             message={errors.teacherNo?.message}
             hint={
-              user.role === Role.TEACHER && !user.summary.teacherNo
-                ? "当前账号还没有工号，建议补录后教师才能用工号登录。"
-                : "教师用工号 + 密码登录。"
+              user.username
+                ? "工号可作为另一个登录账号，未填写时可直接用登录账号登录。"
+                : user.role === Role.TEACHER && !user.summary.teacherNo
+                  ? "当前账号还没有工号，建议补录后教师才能用工号登录。"
+                  : "教师用工号 + 密码登录。"
             }
           >
             <input

@@ -1,7 +1,23 @@
 "use client";
+import { previewMinimum, courseProgress } from "@/services/accreditation/helpers";
 
-import { useMemo, useState, type ChangeEvent } from "react";
-import { ArrowRight, CalendarRange, Download, History, Plus, Upload } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from "react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  CalendarRange,
+  CheckCircle2,
+  Copy,
+  Download,
+  FileText,
+  History,
+  Loader2,
+  Plus,
+  Sparkles,
+  Upload,
+  UploadCloud,
+  X,
+} from "lucide-react";
 import { AdminModal } from "@/components/ui/admin-modal";
 import { evaluate } from "@/services/accreditation/calculation.mjs";
 import {
@@ -9,7 +25,20 @@ import {
   resolveCyclePlan,
   summarizeCoursePointMappings,
 } from "@/services/accreditation/helpers";
-import type { Plan, State } from "@/services/accreditation/schemas";
+import { planSchema, type Plan, type State } from "@/services/accreditation/schemas";
+
+interface ParsedCyclePlan {
+  referenceReport?: Plan["referenceReport"];
+  usedAI: boolean;
+  source: string;
+  name?: string;
+  version?: string;
+  requirements: string[];
+  points: Plan["points"];
+  courses: Plan["courses"];
+  anomalies: string[];
+  diagnosticNote?: string;
+}
 
 const btn =
   "inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:border-sky-300 hover:bg-sky-50 disabled:opacity-40";
@@ -35,7 +64,11 @@ export function InstancesBoard({
   onCreateCycle: (
     name: string,
     reason: string,
-    options?: { planVersion?: string; copyFromCycleId?: string },
+    options?: {
+      planVersion?: string;
+      copyFromCycleId?: string;
+      plan?: Plan;
+    },
   ) => Promise<boolean>;
   onImportHistoricalCycle?: (payload: {
     name: string;
@@ -53,8 +86,188 @@ export function InstancesBoard({
   const [showNew, setShowNew] = useState(false);
   const [newName, setNewName] = useState("");
   const [newPlanVersion, setNewPlanVersion] = useState("");
+  const [planSourceMode, setPlanSourceMode] = useState<"upload" | "copy">("upload");
   const [copyFromCycleId, setCopyFromCycleId] = useState("");
   const [newReason, setNewReason] = useState("");
+  const [draggingNewPlan, setDraggingNewPlan] = useState(false);
+  const [parsingNewPlan, setParsingNewPlan] = useState(false);
+  const [newPlanProgress, setNewPlanProgress] = useState(0);
+  const [newPlanStage, setNewPlanStage] = useState("");
+  const [newPlanError, setNewPlanError] = useState("");
+  const [parsedNewPlan, setParsedNewPlan] = useState<ParsedCyclePlan | null>(null);
+  const [uploadedPlanMeta, setUploadedPlanMeta] = useState<{
+    name: string;
+    sizeLabel: string;
+  } | null>(null);
+  const newPlanAbortRef = useRef<AbortController | null>(null);
+  const newPlanInputRef = useRef<HTMLInputElement | null>(null);
+
+  function resetNewCycleForm() {
+    newPlanAbortRef.current?.abort();
+    newPlanAbortRef.current = null;
+    setNewName("");
+    setNewPlanVersion("");
+    setCopyFromCycleId("");
+    setNewReason("");
+    setParsingNewPlan(false);
+    setNewPlanProgress(0);
+    setNewPlanStage("");
+    setNewPlanError("");
+    setParsedNewPlan(null);
+    setUploadedPlanMeta(null);
+  }
+
+  async function handleParseNewCyclePlan(file: File) {
+    if (!/\.(pdf|docx?)$/iu.test(file.name)) {
+      setNewPlanError("请选择 PDF 或 Word（.doc/.docx）格式的培养方案文件");
+      return;
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      setNewPlanError("文件大小超过 20 MB，请压缩后重新上传");
+      return;
+    }
+
+    newPlanAbortRef.current?.abort();
+    const abortController = new AbortController();
+    newPlanAbortRef.current = abortController;
+
+    setParsingNewPlan(true);
+    setNewPlanError("");
+    setParsedNewPlan(null);
+    setNewPlanProgress(6);
+    setNewPlanStage(`正在上传《${file.name}》…`);
+
+    const safetyTimer = window.setTimeout(() => abortController.abort(), 120_000);
+    let targetPercent = 12;
+    let finished = false;
+    const smoothTimer = window.setInterval(() => {
+      setNewPlanProgress((curr) => {
+        if (finished) return 100;
+        if (curr < targetPercent) {
+          const delta = Math.max(0.4, (targetPercent - curr) * 0.22);
+          return Number(Math.min(targetPercent, curr + delta).toFixed(1));
+        }
+        if (curr < 94) {
+          return Number(Math.min(94, curr + 0.18).toFixed(1));
+        }
+        return curr;
+      });
+    }, 120);
+
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const response = await fetch("/api/accreditation/ai/parse-plan", {
+        method: "POST",
+        headers: { Accept: "text/event-stream" },
+        body: form,
+        signal: abortController.signal,
+      });
+
+      let finalData: ParsedCyclePlan | null = null;
+      const contentType = response.headers.get("content-type") ?? "";
+      if (contentType.includes("text/event-stream") && response.body) {
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let sseBuffer = "";
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          sseBuffer += decoder.decode(value, { stream: true });
+          const frames = sseBuffer.split("\n\n");
+          sseBuffer = frames.pop() ?? "";
+          for (const frame of frames) {
+            const dataLine = frame
+              .split("\n")
+              .find((l) => l.startsWith("data:"));
+            if (!dataLine) continue;
+            const evt = JSON.parse(dataLine.slice(5).trim()) as {
+              type: "progress" | "result" | "error";
+              percent?: number;
+              stage?: string;
+              data?: ParsedCyclePlan;
+              error?: string;
+            };
+            if (evt.type === "progress") {
+              if (typeof evt.percent === "number") {
+                targetPercent = Math.max(targetPercent, evt.percent);
+              }
+              if (evt.stage) setNewPlanStage(evt.stage);
+            } else if (evt.type === "error") {
+              throw new Error(evt.error || "培养方案解析失败");
+            } else if (evt.type === "result" && evt.data) {
+              finalData = evt.data;
+            }
+          }
+        }
+      } else {
+        const payload = (await response.json()) as {
+          success?: boolean;
+          error?: string;
+          data?: ParsedCyclePlan;
+        };
+        if (!response.ok || !payload.success || !payload.data) {
+          throw new Error(payload.error || "培养方案解析失败");
+        }
+        finalData = payload.data;
+      }
+
+      if (!finalData) {
+        throw new Error("未收到解析结果，请重新上传重试");
+      }
+
+      finished = true;
+      setNewPlanProgress(100);
+      setNewPlanStage(
+        `${finalData.usedAI ? "AI 识别完成" : "结构提取完成"}：${finalData.requirements.length} 条毕业要求 · ${finalData.points.length} 个观测点 · ${finalData.courses.length} 门支撑课程`,
+      );
+      setParsedNewPlan(finalData);
+      setUploadedPlanMeta({
+        name: file.name,
+        sizeLabel:
+          file.size >= 1024 * 1024
+            ? `${(file.size / 1024 / 1024).toFixed(2)} MB`
+            : `${Math.max(1, Math.round(file.size / 1024))} KB`,
+      });
+
+      const detectedYear =
+        finalData.version?.match(/(20\d{2})/)?.[1] ??
+        file.name.match(/(20\d{2})/)?.[1];
+      if (!newPlanVersion.trim()) {
+        setNewPlanVersion(
+          finalData.version?.trim() || (detectedYear ? `${detectedYear}版` : ""),
+        );
+      }
+      if (!newName.trim() && detectedYear) {
+        setNewName(`${detectedYear}级`);
+      }
+    } catch (e) {
+      const aborted = e instanceof DOMException && e.name === "AbortError";
+      setNewPlanError(
+        aborted
+          ? "已取消本次解析或等待超时，可重新上传培养方案文件。"
+          : e instanceof Error
+            ? e.message
+            : "培养方案解析失败，请检查文件格式",
+      );
+      setNewPlanProgress(0);
+    } finally {
+      window.clearInterval(smoothTimer);
+      window.clearTimeout(safetyTimer);
+      if (newPlanAbortRef.current === abortController) {
+        newPlanAbortRef.current = null;
+      }
+      setParsingNewPlan(false);
+    }
+  }
+
+  function handleDropNewPlan(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    setDraggingNewPlan(false);
+    if (parsingNewPlan) return;
+    const file = event.dataTransfer.files?.[0];
+    if (file) void handleParseNewCyclePlan(file);
+  }
   const [histOpen, setHistOpen] = useState(false);
   const [histName, setHistName] = useState("2023级");
   const [histVersion, setHistVersion] = useState("2023版");
@@ -120,10 +333,11 @@ export function InstancesBoard({
     }
   }
 
+  useEffect(() => { if (activeCycleId) setFocusedId(activeCycleId); }, [activeCycleId]);
   const summaries = useMemo(() => {
     return state.cycles.map((c) => {
       const cyclePlan = c.plan ?? state;
-      const submittedCount = Object.values(c.submitted ?? {}).filter(Boolean).length;
+      const submittedCount = courseProgress(cyclePlan, c).received;
       const pct = cyclePlan.courses.length
         ? Math.round((submittedCount / cyclePlan.courses.length) * 100)
         : 0;
@@ -140,7 +354,7 @@ export function InstancesBoard({
             (r) => r.value !== null && r.value >= cyclePlan.threshold,
           ).length
         : 0;
-      const minVal = rep?.minimum ?? null;
+      const minVal = rep ? previewMinimum(rep) : null;
       const boundVersion =
         c.plan?.version ||
         c.planVersion ||
@@ -155,7 +369,7 @@ export function InstancesBoard({
         cycle: c,
         submittedCount,
         totalCourses: cyclePlan.courses.length,
-        totalReqs: cyclePlan.requirements.length,
+        totalReqs: rep?.requirements.length ?? cyclePlan.requirements.length,
         boundVersion,
         isIndependentPlan: Boolean(c.plan),
         pct,
@@ -288,12 +502,212 @@ export function InstancesBoard({
       </div>
 
       {showNew && (
-        <div className="space-y-2.5 rounded-2xl border border-sky-200 bg-sky-50/60 p-4">
+        <div className="space-y-4 rounded-2xl border border-sky-200 bg-sky-50/50 p-4">
+          {/* 第一行：培养方案来源切换 */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="inline-flex rounded-xl border border-sky-200/80 bg-white p-1">
+              <button
+                type="button"
+                onClick={() => setPlanSourceMode("upload")}
+                className={
+                  "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition " +
+                  (planSourceMode === "upload"
+                    ? "bg-sky-700 text-white shadow-xs"
+                    : "text-slate-600 hover:text-slate-900")
+                }
+              >
+                <Sparkles className="size-3.5" />
+                上传培养方案 AI 识别
+              </button>
+              <button
+                type="button"
+                onClick={() => setPlanSourceMode("copy")}
+                className={
+                  "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition " +
+                  (planSourceMode === "copy"
+                    ? "bg-sky-700 text-white shadow-xs"
+                    : "text-slate-600 hover:text-slate-900")
+                }
+              >
+                <Copy className="size-3.5" />
+                从已有届次 / 基准复制
+              </button>
+            </div>
+            <span className="text-[11px] text-slate-500">
+              {planSourceMode === "upload"
+                ? "适合新建历史届次或新版方案：直接上传该届 PDF/Word 培养方案，自动识别毕业要求、观测点与支撑课程。"
+                : "适合沿用已有培养方案结构的届次：复制独立副本后仍可单独修订权重与课程目标。"}
+            </span>
+          </div>
+
+          {/* 方案来源区域 */}
+          {planSourceMode === "upload" ? (
+            <div className="space-y-2.5">
+              <input
+                ref={newPlanInputRef}
+                type="file"
+                accept=".pdf,.doc,.docx"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (file) void handleParseNewCyclePlan(file);
+                }}
+              />
+              {parsingNewPlan ? (
+                <div className="rounded-xl border border-indigo-200 bg-white p-3.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-indigo-700">
+                      <Loader2 className="size-4 animate-spin" />
+                      <span>{newPlanStage || "正在识别培养方案…"}</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold text-indigo-700 tabular-nums">
+                        {Math.round(newPlanProgress)}%
+                      </span>
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50"
+                        onClick={() => newPlanAbortRef.current?.abort()}
+                      >
+                        <X className="size-3" />
+                        取消
+                      </button>
+                    </div>
+                  </div>
+                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-indigo-100">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-indigo-600 to-sky-500 transition-[width] duration-200"
+                      style={{ width: `${Math.min(100, Math.max(4, newPlanProgress))}%` }}
+                    />
+                  </div>
+                </div>
+              ) : parsedNewPlan && uploadedPlanMeta ? (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <CheckCircle2 className="size-4 shrink-0 text-emerald-600" />
+                    <div className="min-w-0 text-xs">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="truncate font-semibold text-slate-900">
+                          {uploadedPlanMeta.name}
+                        </span>
+                        <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                          {parsedNewPlan.usedAI ? "AI 识别成功" : "结构提取成功"} ·{" "}
+                          {uploadedPlanMeta.sizeLabel}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-slate-600">
+                        已识别 {parsedNewPlan.requirements.length} 条毕业要求 ·{" "}
+                        {parsedNewPlan.points.length} 个观测点 ·{" "}
+                        {parsedNewPlan.courses.length} 门支撑课程
+                        {parsedNewPlan.anomalies.length > 0 && (
+                          <span className="ml-2 inline-flex items-center gap-0.5 font-medium text-amber-700">
+                            <AlertTriangle className="size-3" />
+                            {parsedNewPlan.anomalies.length} 处权重/支撑项待创建后核对
+                          </span>
+                        )}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      className={btn}
+                      onClick={() => newPlanInputRef.current?.click()}
+                    >
+                      <FileText className="size-3.5 text-sky-700" />
+                      重新上传
+                    </button>
+                    <button
+                      type="button"
+                      className="rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-slate-600"
+                      title="清除已识别方案"
+                      onClick={() => {
+                        setParsedNewPlan(null);
+                        setUploadedPlanMeta(null);
+                        setNewPlanError("");
+                      }}
+                    >
+                      <X className="size-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDraggingNewPlan(true);
+                  }}
+                  onDragLeave={() => setDraggingNewPlan(false)}
+                  onDrop={handleDropNewPlan}
+                  onClick={() => newPlanInputRef.current?.click()}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      newPlanInputRef.current?.click();
+                    }
+                  }}
+                  className={
+                    "flex cursor-pointer flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed px-4 py-3 transition " +
+                    (draggingNewPlan
+                      ? "border-sky-500 bg-sky-100/60"
+                      : "border-sky-300 bg-white/90 hover:border-sky-400 hover:bg-white")
+                  }
+                >
+                  <div className="flex items-center gap-3">
+                    <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-700 ring-1 ring-sky-200/80">
+                      <UploadCloud className="size-4" />
+                    </span>
+                    <div className="text-xs">
+                      <p className="font-semibold text-slate-800">
+                        点击或拖拽上传该届培养方案（PDF / Word）
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-slate-500">
+                        与「培养方案 AI 解析」同源引擎，自动提取毕业要求、观测点权重矩阵与支撑课程（≤ 20 MB）
+                      </p>
+                    </div>
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 rounded-lg bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-700 ring-1 ring-sky-200">
+                    <Upload className="size-3.5" />
+                    选择培养方案文件
+                  </span>
+                </div>
+              )}
+
+              {newPlanError && (
+                <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                  {newPlanError}
+                </p>
+              )}
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-medium text-slate-600">复制来源：</span>
+              <select
+                className="min-w-64 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 outline-none focus:border-sky-500"
+                value={copyFromCycleId}
+                onChange={(e) => setCopyFromCycleId(e.target.value)}
+              >
+                <option value="">默认从当前专业基准复制独立方案</option>
+                {state.cycles
+                  .filter((c) => c.phase !== "历史补录")
+                  .map((c) => (
+                    <option key={c.id} value={c.id}>
+                      基于「{c.name}（{c.plan?.version || c.planVersion || state.version}）」复制独立方案
+                    </option>
+                  ))}
+              </select>
+            </div>
+          )}
+
+          {/* 第二行：届次基础信息与提交按钮 */}
           <div className="flex flex-wrap items-center gap-3">
             <input
               type="text"
               className="w-40 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-sky-500"
-              placeholder="届次年级（如 2027级）"
+              placeholder="届次年级（如 2022级）"
               value={newName}
               onChange={(e) => {
                 const v = e.target.value;
@@ -306,58 +720,87 @@ export function InstancesBoard({
             <input
               type="text"
               className="w-44 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-sky-500"
-              placeholder="绑定培养方案版本（如 2027版）"
+              placeholder="绑定培养方案版本（如 2022版）"
               value={newPlanVersion}
               onChange={(e) => setNewPlanVersion(e.target.value)}
             />
-            <select
-              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 outline-none focus:border-sky-500"
-              value={copyFromCycleId}
-              onChange={(e) => setCopyFromCycleId(e.target.value)}
-            >
-              <option value="">默认从当前专业基准复制独立方案</option>
-              {state.cycles
-                .filter((c) => c.phase !== "历史补录")
-                .map((c) => (
-                  <option key={c.id} value={c.id}>
-                    基于「{c.name}（{c.plan?.version || c.planVersion || state.version}）」复制独立方案
-                  </option>
-                ))}
-            </select>
             <input
               type="text"
               className="min-w-56 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-sky-500"
-              placeholder="创建依据（如 启动 2027 级独立培养方案与毕业要求评价）"
+              placeholder="创建依据（选填，留空自动生成审计说明）"
               value={newReason}
               onChange={(e) => setNewReason(e.target.value)}
             />
             <button
               type="button"
-              disabled={busy || !newName.trim() || !newReason.trim()}
+              disabled={
+                busy ||
+                parsingNewPlan ||
+                !newName.trim() ||
+                (planSourceMode === "upload" && !parsedNewPlan)
+              }
               className={primaryBtn}
               onClick={async () => {
-                const ok = await onCreateCycle(
-                  newName.trim(),
-                  newReason.trim(),
-                  {
-                    planVersion: newPlanVersion.trim() || undefined,
-                    copyFromCycleId: copyFromCycleId || undefined,
-                  },
-                );
+                const trimmedName = newName.trim();
+                const resolvedVersion =
+                  newPlanVersion.trim() ||
+                  (planSourceMode === "upload"
+                    ? parsedNewPlan?.version?.trim()
+                    : undefined) ||
+                  (trimmedName.endsWith("级")
+                    ? trimmedName.replace(/级$/u, "版")
+                    : state.version);
+                const resolvedReason =
+                  newReason.trim() ||
+                  (planSourceMode === "upload" && parsedNewPlan
+                    ? `上传《${parsedNewPlan.source}》识别并创建 ${trimmedName}（${resolvedVersion}）独立培养方案`
+                    : `启动 ${trimmedName}（${resolvedVersion}）独立培养方案与毕业要求评价`);
+
+                let planPayload: Plan | undefined;
+                if (planSourceMode === "upload" && parsedNewPlan) {
+                  try {
+                    planPayload = planSchema.parse({
+                      threshold: state.threshold,
+                      source: parsedNewPlan.source,
+                      referenceReport: parsedNewPlan.referenceReport,
+                      requirements: parsedNewPlan.requirements,
+                      points: parsedNewPlan.points,
+                      courses: parsedNewPlan.courses,
+                      name: state.name,
+                      version: resolvedVersion,
+                      confirmed: false,
+                    });
+                  } catch (err) {
+                    setNewPlanError(
+                      err instanceof Error
+                        ? `识别结果校验未通过：${err.message}`
+                        : "识别结果校验未通过，请重新上传",
+                    );
+                    return;
+                  }
+                }
+
+                const ok = await onCreateCycle(trimmedName, resolvedReason, {
+                  planVersion: resolvedVersion,
+                  copyFromCycleId:
+                    planSourceMode === "copy"
+                      ? copyFromCycleId || undefined
+                      : undefined,
+                  plan: planPayload,
+                });
                 if (ok) {
-                  setNewName("");
-                  setNewPlanVersion("");
-                  setCopyFromCycleId("");
-                  setNewReason("");
+                  resetNewCycleForm();
                   setShowNew(false);
                 }
               }}
             >
-              确认创建独立届次
+              {planSourceMode === "upload"
+                ? "确认创建并绑定识别方案"
+                : "确认创建独立届次"}
             </button>
           </div>
           <p className="text-[11px] text-slate-500">
-            每个新建届次均持有独立的培养方案版本副本，可单独修订权重、大纲与课程目标，与历史归档届次完全隔离互不锁死。
+            每个新建届次均持有独立的培养方案版本副本，互不影响历史或现行届次；创建后可直接切入该届次核对权重与导入课程成绩。
           </p>
         </div>
       )}
@@ -396,7 +839,7 @@ export function InstancesBoard({
                     isIndependentPlan,
                     pct,
                     passReqs,
-                    minVal,
+                    rep, minVal,
                   }) => (
                     <tr key={cycle.id} className="hover:bg-slate-50/60">
                       <td className="px-3 py-3 font-bold text-slate-900">
@@ -419,14 +862,14 @@ export function InstancesBoard({
                               : "bg-sky-100 text-sky-800")
                           }
                         >
-                          {cycle.locked ? "已归档" : cycle.phase ?? "评价中"}
+                          {cycle.phase === "历史补录" ? "历史补录" : cycle.locked ? "已归档" : cycle.phase ?? "评价中"}
                         </span>
                       </td>
                       <td className="px-3 py-3 text-slate-600 tabular-nums">
-                        {submittedCount}/{totalCourses}（{pct}%）
+                        {cycle.phase === "历史补录" ? "仅汇总" : `${submittedCount}/${totalCourses}（${pct}%）`}
                       </td>
                       <td className="px-3 py-3 font-bold tabular-nums">
-                        {minVal !== null ? minVal.toFixed(4) : "待完成"}
+                        {minVal !== null ? minVal.toFixed(4) + (rep?.minimum == null ? "（试算）" : "") : "待完成"}
                       </td>
                       <td className="px-3 py-3 tabular-nums">
                         {passReqs} / {totalReqs}
@@ -464,7 +907,7 @@ export function InstancesBoard({
               isIndependentPlan,
               pct,
               passReqs,
-              minVal,
+              rep, minVal,
             }) => {
               const active = focused?.cycle.id === cycle.id;
               return (
@@ -491,7 +934,7 @@ export function InstancesBoard({
                           : "bg-sky-100 text-sky-800")
                       }
                     >
-                      {cycle.locked ? "已归档快照" : cycle.phase ?? "评价中"}
+                      {cycle.phase === "历史补录" ? "历史补录" : cycle.locked ? "已归档快照" : cycle.phase ?? "评价中"}
                     </span>
                     <span className="text-[11px] font-medium text-slate-500">
                       绑定：{boundVersion}
@@ -509,12 +952,12 @@ export function InstancesBoard({
                           "ml-1 tabular-nums " +
                           (minVal === null
                             ? "text-slate-400"
-                            : minVal >= state.threshold
+                            : minVal >= (cycle.plan ?? state).threshold
                               ? "text-emerald-700"
                               : "text-rose-700")
                         }
                       >
-                        {minVal !== null ? minVal.toFixed(3) : "待完成"}
+                        {minVal !== null ? minVal.toFixed(4) + (rep?.minimum == null ? "（试算）" : "") : "待完成"}
                       </strong>
                     </span>
                     <span className="tabular-nums">
@@ -533,7 +976,7 @@ export function InstancesBoard({
                   <div className="mt-1.5 flex justify-between text-[11px] text-slate-500 tabular-nums">
                     <span>课程目标达成数据归集</span>
                     <span>
-                      {submittedCount} / {totalCourses} 门（{pct}%）
+                      {cycle.phase === "历史补录" ? "仅汇总" : `${submittedCount} / ${totalCourses} 门（${pct}%）`}
                     </span>
                   </div>
                 </button>
@@ -544,7 +987,7 @@ export function InstancesBoard({
       )}
 
       {/* 选中年度的实景快照明细 */}
-      {focused && (
+      {focused && focused.cycle.phase !== "历史补录" && (
         <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -604,7 +1047,7 @@ export function InstancesBoard({
                               key={o.id}
                               className={
                                 "rounded-md px-2 py-0.5 font-medium tabular-nums " +
-                                (o.score !== null && o.score < state.threshold
+                                (o.score !== null && o.score < (focused?.cycle.plan ?? state).threshold
                                   ? "bg-rose-50 text-rose-800"
                                   : "bg-indigo-50 text-indigo-800")
                               }
@@ -643,7 +1086,7 @@ export function InstancesBoard({
                       {row.minObj !== null ? (
                         <span
                           className={
-                            row.minObj >= state.threshold
+                            row.minObj >= (focused?.cycle.plan ?? state).threshold
                               ? "text-emerald-700"
                               : "text-rose-700"
                           }

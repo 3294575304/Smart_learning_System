@@ -66,6 +66,24 @@ export function IncrementalPointEditor({
   const sum = draftSupports.reduce((acc, s) => acc + s.weight, 0);
   const valid = Math.abs(sum - 1) <= 1e-6;
 
+  function applyEqualInitialWeights() {
+    const count = draftSupports.length;
+    if (count === 0) return;
+    const base = Math.floor((100 / count)) / 100;
+    const remainder = Number((1 - base * count).toFixed(2));
+    setDraftSupports((prev) =>
+      prev.map((s, idx) => ({
+        ...s,
+        weight: Number((idx === 0 ? base + remainder : base).toFixed(2)),
+      })),
+    );
+    setReason((prev) =>
+      prev.trim()
+        ? prev
+        : "原文档未注明定量支撑权重，先按支撑课程均分初值并人工核定",
+    );
+  }
+
   const modal =
     open && typeof document !== "undefined"
       ? createPortal(
@@ -172,7 +190,7 @@ export function IncrementalPointEditor({
                               {s.course}
                             </p>
                             <p className="text-[11px] text-slate-400 tabular-nums">
-                              PDF 原始权重 {s.originalWeight.toFixed(2)}
+                              原始权重 {s.originalWeight.toFixed(2)}
                               {changed ? " · 已修改" : ""}
                             </p>
                           </div>
@@ -208,15 +226,15 @@ export function IncrementalPointEditor({
                   })}
                 </div>
 
-                {/* 修订依据 */}
+                {/* 修订依据（选填） */}
                 <div>
                   <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                    本次局部权重修订依据（必填，将写入追溯审计）
+                    本次局部权重修订依据（选填）
                   </label>
                   <textarea
                     rows={2}
                     className={field + " w-full resize-none"}
-                    placeholder="例如：核对 2026 版培养方案附表 1 原件，修正权重合计至 1.00"
+                    placeholder="选填：如核对 2026 版培养方案附表 1 原件，修正权重合计至 1.00（留空将自动记录默认说明）"
                     value={reason}
                     onChange={(e) => setReason(e.target.value)}
                   />
@@ -225,19 +243,33 @@ export function IncrementalPointEditor({
 
               {/* 弹窗底栏 */}
               <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/80 px-5 py-3.5">
-                <button
-                  type="button"
-                  disabled={busy}
-                  className={btn}
-                  onClick={() =>
-                    setDraftSupports((prev) =>
-                      prev.map((s) => ({ ...s, weight: s.originalWeight })),
-                    )
-                  }
-                >
-                  <RotateCcw className="size-3.5" />
-                  还原 PDF 原始值
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className={btn}
+                    onClick={() =>
+                      setDraftSupports((prev) =>
+                        prev.map((s) => ({ ...s, weight: s.originalWeight })),
+                      )
+                    }
+                  >
+                    <RotateCcw className="size-3.5" />
+                    还原原始值
+                  </button>
+                  {!valid && draftSupports.length > 0 && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      className="inline-flex items-center justify-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-40"
+                      onClick={applyEqualInitialWeights}
+                      title="当原文档缺少支撑权重时，可先一键均分至合计 1.00 再按实际微调"
+                    >
+                      <Sparkles className="size-3.5" />
+                      均分初值(1.00)
+                    </button>
+                  )}
+                </div>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
@@ -249,7 +281,7 @@ export function IncrementalPointEditor({
                   </button>
                   <button
                     type="button"
-                    disabled={busy || !valid || !reason.trim()}
+                    disabled={busy || !valid}
                     className={primaryBtn}
                     onClick={async () => {
                       const ok = await onSavePoint(
@@ -258,7 +290,7 @@ export function IncrementalPointEditor({
                           course: s.course,
                           weight: s.weight,
                         })),
-                        reason.trim(),
+                        reason.trim() || "局部微调观测点支撑课程权重",
                       );
                       if (ok) setOpen(false);
                     }}
@@ -403,9 +435,25 @@ export function CourseReportObjPanel({
             上传该课程的 PDF/Word 质量报告自动提取各 OBJ 达成度分值；核对后点击「单独保存本课程」将实时重算上述受影响观测点。指标点内 α 权重请在「指标点管理」单独核定。
           </p>
         </div>
-        <label className={primaryBtn + " cursor-pointer"}>
+        <label
+          className={
+            primaryBtn +
+            (disabled || parsing || busy
+              ? " cursor-not-allowed opacity-40"
+              : " cursor-pointer")
+          }
+          title={
+            disabled
+              ? "当前批次已送审或冻结，暂不可重新上传"
+              : "上传或替换本课程的 PDF/Word 质量报告"
+          }
+        >
           <FileUp className="size-3.5" />
-          {parsing ? "AI 正在解析报告…" : "上传质量报告 (PDF/DOCX)"}
+          {parsing
+            ? "AI 正在解析报告…"
+            : cycle.submitted[course.name]
+              ? "重新上传替换本课报告 (PDF/DOCX)"
+              : "上传质量报告 (PDF/DOCX)"}
           <input
             type="file"
             accept=".pdf,.doc,.docx"

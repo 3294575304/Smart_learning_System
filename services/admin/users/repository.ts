@@ -1,5 +1,6 @@
 import "server-only";
 
+import { initialReceipt } from "@/services/auth/initial-credential";
 import { Prisma, Role, UserStatus } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
@@ -11,6 +12,9 @@ import {
 const adminUserSelect = Prisma.validator<Prisma.UserSelect>()({
   id: true,
   email: true,
+  username: true,
+  mustChangePassword: true,
+  initialCredential: { select: { userId: true } },
   collegeId: true,
   college: { select: { id: true, name: true } },
   role: true,
@@ -49,17 +53,25 @@ type DatabaseClient = typeof prisma | Prisma.TransactionClient;
 export async function loadAdminUserPage(
   query: AdminUserListQuery,
   schoolId: string,
+  managerIds?: string[],
 ): Promise<{
   total: number;
   records: AdminUserRecord[];
 }> {
+  if (managerIds && query.status === UserStatus.INACTIVE)
+    return { total: 0, records: [] };
   const where: Prisma.UserWhereInput = {
     schoolId,
     deletedAt: null,
-    role: query.role ?? { in: [...ADMIN_MANAGED_ROLES] },
+    role:
+      query.role === "COLLEGE_ADMIN" || query.role === "MAJOR_ADMIN"
+        ? Role.TEACHER
+        : (query.role ?? { in: [...ADMIN_MANAGED_ROLES] }),
+    ...(managerIds ? { id: { in: managerIds } } : {}),
     ...(query.keyword
       ? {
           OR: [
+            { username: { contains: query.keyword, mode: "insensitive" } },
             {
               email: { contains: query.keyword, mode: "insensitive" },
             },
@@ -90,7 +102,11 @@ export async function loadAdminUserPage(
           ],
         }
       : {}),
-    ...(query.status ? { status: query.status } : {}),
+    ...(managerIds
+      ? { status: UserStatus.ACTIVE }
+      : query.status
+        ? { status: query.status }
+        : {}),
   };
   const orderBy = {
     [query.sortBy]: query.sortOrder,
@@ -168,6 +184,7 @@ export async function createAdminManagedUser(
     studentNo: string | null;
     teacherNo: string | null;
     passwordHash: string;
+    password: string;
     role: Role;
     schoolId: string;
   },
@@ -176,6 +193,11 @@ export async function createAdminManagedUser(
     data: {
       email: input.email,
       passwordHash: input.passwordHash,
+      mustChangePassword: input.role !== Role.ADMIN,
+      initialCredential:
+        input.role === Role.ADMIN
+          ? undefined
+          : initialReceipt(input.password, input.passwordHash),
       role: input.role,
       status: UserStatus.ACTIVE,
       school: { connect: { id: input.schoolId } },
@@ -195,6 +217,7 @@ export async function updateAdminManagedUser(
   transaction: Prisma.TransactionClient,
   userId: string,
   input: {
+    username?: string;
     displayName?: string | null;
     email?: string | null;
     studentNo?: string | null;
@@ -208,6 +231,7 @@ export async function updateAdminManagedUser(
   return transaction.user.update({
     where: { id: userId },
     data: {
+      ...(input.username ? { username: input.username } : {}),
       ...(input.email ? { email: input.email } : {}),
       ...(input.collegeId !== undefined
         ? {

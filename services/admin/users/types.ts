@@ -9,7 +9,15 @@ export interface AdminUserRoleSummary {
   submissionCount: number;
 }
 
+export type ManagerRole = "COLLEGE_ADMIN" | "MAJOR_ADMIN";
+
 export interface AdminUserView {
+  username: string | null;
+  loginAccount: string | null;
+  loginPath: "/admin-login" | "/login";
+  managerRoles: ManagerRole[];
+  mustChangePassword: boolean;
+  canViewInitial: boolean;
   id: string;
   displayName: string | null;
   email: string | null;

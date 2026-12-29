@@ -1,4 +1,5 @@
 "use client";
+import { previewMinimum } from "@/services/accreditation/helpers";
 
 import { useMemo, useState } from "react";
 import { Download } from "lucide-react";
@@ -92,10 +93,7 @@ export function EvaluationReportBoard({
       compared.length > 0
         ? compared.reduce((s, r) => s + (r.delta ?? 0), 0) / compared.length
         : null;
-    const minVal =
-      scored.length > 0
-        ? Math.min(...scored.map((r) => r.curr ?? 1))
-        : null;
+    const minVal = previewMinimum(report);
     return {
       total: rows.length,
       passCount,
@@ -104,7 +102,7 @@ export function EvaluationReportBoard({
       avgDelta,
       minVal,
     };
-  }, [rows]);
+  }, [rows, report]);
 
   const openTasksCount = (cycle.tasks ?? []).filter((t) => !t.done).length;
   const today = new Date().toISOString().slice(0, 10);
@@ -200,7 +198,7 @@ export function EvaluationReportBoard({
         </div>
         <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
           <div className="text-xs font-semibold text-slate-500">
-            本期最低达成度
+            本期最低达成度{stats.minVal !== null && report.minimum == null && "（试算）"}
           </div>
           <div
             className={

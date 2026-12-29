@@ -1,8 +1,9 @@
 import { Role } from "@prisma/client";
 import { AuditLogFilters } from "@/components/admin/audit-log-filters";
 import { AuditLogList } from "@/components/admin/audit-log-list";
-import { PageHeader } from "@/components/dashboard/page-header";
+import { SchoolAccreditationAuditView } from "@/components/admin/governance/school-accreditation-audit-view";
 import { PageIndex } from "@/components/dashboard/page-index";
+import { readSchoolAccreditationAudit } from "@/services/accreditation/school-audit";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import {
   auditLogListQuerySchema,
@@ -24,6 +25,7 @@ function firstValues(values: Record<string, string | string[] | undefined>) {
 
 function pageHref(query: AuditLogListQuery, page: number): string {
   const params = new URLSearchParams({
+    tab: "system",
     page: String(page),
     pageSize: String(query.pageSize),
   });
@@ -40,19 +42,39 @@ export default async function AuditLogsPage({
   searchParams,
 }: AuditLogsPageProps) {
   const admin = await requirePageRole(Role.ADMIN);
-  const parsed = auditLogListQuerySchema.safeParse(
-    firstValues(await searchParams),
-  );
+  const rawParams = firstValues(await searchParams);
+
+  const parsed = auditLogListQuerySchema.safeParse(rawParams);
   const query = parsed.success
     ? parsed.data
     : auditLogListQuerySchema.parse({});
-  const logs = await listAuditLogs(admin.id, query);
-  return (
-    <section className="space-y-6">
-      <PageHeader
-        description="查看管理员对用户账号和系统配置执行的重要操作。日志仅提供查询，不提供修改或删除。"
-        title="管理操作审计"
-      />
+
+  const initialTab =
+    rawParams.tab === "system" ||
+    Boolean(rawParams.keyword || rawParams.action || rawParams.actorId || rawParams.page)
+      ? "system"
+      : "accreditation";
+
+  const evalFilters = {
+    collegeId: rawParams.collegeId ?? "",
+    workspaceId: rawParams.workspaceId ?? "",
+    action: rawParams.evalAction ?? "",
+    highRiskOnly: rawParams.highRisk === "1",
+    keyword: rawParams.evalKeyword ?? "",
+    page: Math.max(1, Number(rawParams.evalPage) || 1),
+    pageSize: 25,
+  };
+
+  const [accreditationAudit, logs] = await Promise.all([
+    readSchoolAccreditationAudit(admin, evalFilters),
+    listAuditLogs(admin.id, query),
+  ]);
+
+  const systemAuditSlot = (
+    <>
+      <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-2.5 text-xs text-slate-600">
+        查看管理员对用户账号、角色与系统配置执行的重要操作。日志仅提供查询，不提供修改或删除。
+      </div>
       <AuditLogFilters query={query} />
       <div className="flex items-center justify-between text-sm text-gray-500">
         <span>共 {logs.pagination.total} 条记录</span>
@@ -70,6 +92,22 @@ export default async function AuditLogsPage({
           totalPages={logs.pagination.totalPages}
         />
       ) : null}
-    </section>
+    </>
+  );
+
+  return (
+    <SchoolAccreditationAuditView
+      accreditationAudit={accreditationAudit}
+      initialTab={initialTab}
+      initialFilters={{
+        collegeId: evalFilters.collegeId,
+        workspaceId: evalFilters.workspaceId,
+        action: evalFilters.action,
+        highRiskOnly: evalFilters.highRiskOnly,
+        keyword: evalFilters.keyword,
+      }}
+      systemAuditSlot={systemAuditSlot}
+      systemAuditTotal={logs.pagination.total}
+    />
   );
 }

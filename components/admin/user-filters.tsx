@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useRef } from "react";
 
 import {
+  MANAGER_LABELS,
   ROLE_LABELS,
   USER_STATUS_LABELS,
 } from "@/components/admin/user-labels";
@@ -43,7 +44,7 @@ export function UserFilters({ query }: { query: AdminUserListQuery }) {
       method="get"
     >
       <input
-        className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 shadow-xs transition outline-none placeholder:text-slate-400 focus:border-sky-400 focus:ring-2 focus:ring-sky-500/15"
+        className="h-9 min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 shadow-xs transition outline-none placeholder:text-slate-500 focus:border-sky-400 focus:ring-2 focus:ring-sky-500/15"
         defaultValue={query.keyword}
         maxLength={100}
         name="keyword"
@@ -53,7 +54,8 @@ export function UserFilters({ query }: { query: AdminUserListQuery }) {
             event.currentTarget.form?.requestSubmit();
           }
         }}
-        placeholder="搜索姓名或邮箱"
+        aria-label="搜索姓名、登录账号、学号、工号或邮箱"
+        placeholder="搜索姓名、登录账号、学号、工号或邮箱"
       />
       <SystemSelect
         ariaLabel="筛选角色"
@@ -62,9 +64,18 @@ export function UserFilters({ query }: { query: AdminUserListQuery }) {
         onChange={(next) => submitWith("role", next)}
         options={[
           { value: "", label: "全部角色" },
+          ...Object.entries(MANAGER_LABELS).map(([value, label]) => ({
+            value,
+            label,
+          })),
           ...ADMIN_MANAGED_ROLES.map((role) => ({
             value: role,
-            label: ROLE_LABELS[role],
+            label:
+              role === "ADMIN"
+                ? "校级管理员"
+                : role === "TEACHER"
+                  ? "教师（含管理授权）"
+                  : ROLE_LABELS[role],
           })),
         ]}
         prefixLabel="角色"

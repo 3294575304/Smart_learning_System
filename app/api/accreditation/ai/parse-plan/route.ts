@@ -1,6 +1,7 @@
 import { Role } from "@prisma/client";
 import { apiError, apiSuccess } from "@/lib/api-response";
 import { canManageAccreditation } from "@/services/accreditation/access";
+import { parseApplicationFormDocx } from "@/services/accreditation/application-form-parser";
 import { parseTrainingPlanWithAI } from "@/services/accreditation/ai-parser";
 import { accreditationFailure } from "@/services/accreditation/http";
 import { requireAuthenticatedUser } from "@/services/auth/authorization";
@@ -27,6 +28,17 @@ export async function POST(request: Request) {
       return apiError("请选择 20 MB 以内的 PDF 或 Word 培养方案文件", 400);
     }
     const buffer = Buffer.from(await file.arrayBuffer());
+    if (form.get("referenceOnly") === "true") {
+      const parsed = parseApplicationFormDocx(buffer, file.name);
+      if (!parsed?.referenceReport?.length) {
+        return apiError("未识别到原表 6，请选择包含评价依据和表 6 的原申请书 DOCX。", 422);
+      }
+      return apiSuccess(
+        { requirements: parsed.requirements, referenceReport: parsed.referenceReport },
+        200,
+        { "Cache-Control": "private, no-store" },
+      );
+    }
     const wantsStream =
       request.headers.get("accept")?.includes("text/event-stream") ?? false;
 

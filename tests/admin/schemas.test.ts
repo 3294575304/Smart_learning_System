@@ -5,6 +5,7 @@ import { AuditAction, Role, UserStatus } from "@prisma/client";
 import {
   adminUserListQuerySchema,
   createAdminUserSchema,
+  resetAdminUserPasswordSchema,
   updateAdminUserSchema,
 } from "@/services/admin/users/schemas";
 import { auditLogListQuerySchema } from "@/services/audit/schemas";
@@ -107,6 +108,30 @@ test("更新用户只接受白名单字段且至少包含一个字段", () => {
   });
   assert.equal(blankFields.displayName, undefined);
   assert.equal(blankFields.email, undefined);
+});
+
+test("分级角色仅用于筛选，登录账号规范化且不允许直接提交密码", () => {
+  for (const role of ["COLLEGE_ADMIN", "MAJOR_ADMIN"]) {
+    assert.equal(adminUserListQuerySchema.parse({ role }).role, role);
+    assert.equal(updateAdminUserSchema.safeParse({ role }).success, false);
+  }
+  assert.equal(
+    updateAdminUserSchema.parse({ username: "  ａｂ-c " }).username,
+    "AB-C",
+  );
+  for (const username of [" ", "foo＠bar", "x".repeat(51)]) {
+    assert.equal(updateAdminUserSchema.safeParse({ username }).success, false);
+  }
+  const updatedAt = new Date().toISOString();
+  assert.equal(
+    resetAdminUserPasswordSchema.safeParse({ updatedAt }).success,
+    true,
+  );
+  assert.equal(
+    resetAdminUserPasswordSchema.safeParse({ updatedAt, password: "anything" })
+      .success,
+    false,
+  );
 });
 
 test("审计查询校验操作类型、时间范围和分页", () => {

@@ -92,7 +92,7 @@ export const NAVIGATION: Record<Role, NavigationGroup[]> = {
         },
         {
           href: "/admin/accreditation/home",
-          label: "单专业穿透工作区",
+          label: "单专业穿透核查",
           icon: GraduationCap,
           relatedPaths: ["/admin/accreditation"],
         },

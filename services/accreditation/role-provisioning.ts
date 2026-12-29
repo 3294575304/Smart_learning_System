@@ -1,6 +1,7 @@
 import "server-only";
 
-import crypto from "node:crypto";
+import { initialReceipt } from "@/services/auth/initial-credential";
+import { generateTempPassword } from "@/services/auth/temp-password";
 import {
   AuditAction,
   AuditTargetType,
@@ -50,15 +51,6 @@ export interface CreatedAccountCredential {
   roleLabel: string;
   collegeName: string;
   workspaceName?: string;
-}
-
-function generateTempPassword(): string {
-  const upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
-  const lower = "abcdefghjkmnpqrstuvwxyz";
-  const digits = "23456789";
-  const pick = (pool: string, count: number) =>
-    Array.from({ length: count }, () => pool[crypto.randomInt(pool.length)]).join("");
-  return `${pick(upper, 3)}${pick(lower, 4)}@${pick(digits, 4)}`;
 }
 
 function latestRosterIds(audit: Prisma.JsonValue): string[] {
@@ -205,6 +197,7 @@ export async function createTieredAccount(
         username: normalizedUsername,
         email: normalizedEmail,
         passwordHash,
+        initialCredential: initialReceipt(tempPassword,passwordHash),
         role: Role.TEACHER,
         status: UserStatus.ACTIVE,
         schoolId,
@@ -509,6 +502,7 @@ export async function batchImportCollegeTeachersFromFile(
           username: item.username,
           email: item.email,
           passwordHash: item.passwordHash,
+          initialCredential: initialReceipt(item.tempPassword,item.passwordHash),
           role: Role.TEACHER,
           status: UserStatus.ACTIVE,
           schoolId,

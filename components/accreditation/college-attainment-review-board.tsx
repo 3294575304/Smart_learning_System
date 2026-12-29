@@ -1,4 +1,5 @@
 "use client";
+import { previewMinimum, publicationChecks } from "@/services/accreditation/helpers";
 
 import { useMemo, useState } from "react";
 import {
@@ -122,6 +123,8 @@ export function CollegeAttainmentReviewBoard({
     ["待本院确认", "待审批"].includes(t.status),
   );
 
+  const minimum = previewMinimum(report);
+  const checks = publicationChecks(state, cycle, report, statuses, sourceProblems);
   const planApproved =
     state.approval?.status === "已通过" && Boolean(state.approval.submittedBy);
   const allCoursesApproved =
@@ -196,22 +199,22 @@ export function CollegeAttainmentReviewBoard({
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
           <div className="text-xs font-semibold text-slate-500">
-            本期最低达成度
+            本期最低达成度{minimum !== null && report.minimum == null && "（试算）"}
           </div>
           <div
             className={
               "mt-1.5 text-xl font-extrabold tabular-nums " +
-              (report.minimum !== null && report.minimum >= state.threshold
+              (minimum !== null && minimum >= state.threshold
                 ? "text-emerald-700"
-                : report.minimum !== null
+                : minimum !== null
                   ? "text-rose-700"
                   : "text-slate-400")
             }
           >
-            {report.minimum !== null ? report.minimum.toFixed(4) : "待完成"}
+            {minimum !== null ? minimum.toFixed(4) : "待完成"}
           </div>
           <p className="mt-0.5 text-[11px] text-slate-500">
-            {weakestReq
+            {weakestReq && minimum !== null
               ? `GR${weakestReq.id}（最低指标 ${weakestReq.minimum.join("、")}）`
               : `达标阈值 ${state.threshold.toFixed(2)}`}
           </p>
@@ -475,8 +478,24 @@ export function CollegeAttainmentReviewBoard({
                           </button>
                         </div>
                       ) : (
-                        <span className="text-[11px] text-slate-400">
-                          {r.status === "通过" ? "已复核" : "—"}
+                        <span
+                          className={
+                            "text-[11px] " +
+                            (r.status === "待复核"
+                              ? "font-semibold text-amber-700"
+                              : "text-slate-400")
+                          }
+                          title={
+                            r.status === "待复核"
+                              ? "该课程由您本人任课或导入，按交叉复核规则须由其他管理员复核"
+                              : undefined
+                          }
+                        >
+                          {r.status === "通过"
+                            ? "已复核"
+                            : r.status === "待复核"
+                              ? "本人报送·须交叉复核"
+                              : "—"}
                         </span>
                       )}
                     </td>
@@ -593,6 +612,7 @@ export function CollegeAttainmentReviewBoard({
         </div>
 
         <div className="flex flex-wrap gap-2">
+          {reportPendingPublish && !checks.ready && <span className="text-xs text-amber-800">{checks.issues.join(" · ")}</span>}
           {reportPendingPublish && collegeManager && (
               <>
                 <button
@@ -606,7 +626,7 @@ export function CollegeAttainmentReviewBoard({
                 </button>
                 <button
                   type="button"
-                  disabled={busy}
+                  disabled={busy || !checks.ready}
                   className={primaryBtn}
                   onClick={() => void handlePublishOrReturn("publish")}
                 >
@@ -615,6 +635,15 @@ export function CollegeAttainmentReviewBoard({
                 </button>
               </>
             )}
+          {!reportPendingPublish && !reportPublished && (
+            <button
+              type="button"
+              className={btnCls}
+              onClick={() => onGoApprovalWizard(planApproved ? "2" : "1")}
+            >
+              待专业端提交终审 · 前往审批向导 →
+            </button>
+          )}
           {reportPublished && !cycle.locked && collegeManager && (
             <button
               type="button"

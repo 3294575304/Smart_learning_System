@@ -7,6 +7,11 @@ export const ROLE_LABELS: Record<Role, string> = {
   STUDENT: "学生",
 };
 
+export const MANAGER_LABELS = {
+  COLLEGE_ADMIN: "院级管理员",
+  MAJOR_ADMIN: "专业管理员",
+} as const;
+
 export const USER_STATUS_LABELS: Record<UserStatus, string> = {
   ACTIVE: "启用",
   INACTIVE: "停用",

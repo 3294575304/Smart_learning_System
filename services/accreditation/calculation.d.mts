@@ -1,3 +1,4 @@
+export function equalGoalWeights(goals: readonly {id:string}[]): {id:string;weight:number}[];
 export interface Report {
   ready: boolean;
   minimum: number | null;

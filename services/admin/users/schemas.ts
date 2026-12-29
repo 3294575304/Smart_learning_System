@@ -78,7 +78,9 @@ export const adminUserListQuerySchema = z
     ),
     role: z.preprocess(
       (value) => (value === "" ? undefined : value),
-      adminManagedRoleSchema.optional(),
+      z
+        .enum([...ADMIN_MANAGED_ROLES, "COLLEGE_ADMIN", "MAJOR_ADMIN"])
+        .optional(),
     ),
     status: z.preprocess(
       (value) => (value === "" ? undefined : value),
@@ -166,6 +168,17 @@ export const createAdminUserSchema = z
 export const updateAdminUserSchema = z
   .object({
     displayName: optionalDisplayNameSchema,
+    username: z
+      .string()
+      .transform(normalizeStudentNo)
+      .pipe(
+        z
+          .string()
+          .min(1, "请填写登录账号")
+          .max(50, "登录账号最多 50 个字符")
+          .refine((value) => !value.includes("@"), "登录账号不能包含 @"),
+      )
+      .optional(),
     email: optionalEmailSchema,
     studentNo: studentNoSchema,
     teacherNo: teacherNoSchema,
@@ -178,6 +191,13 @@ export const updateAdminUserSchema = z
     (input) => Object.values(input).some((value) => value !== undefined),
     "至少需要提供一个可修改字段",
   );
+
+export const resetAdminUserPasswordSchema = z
+  .object({
+    updatedAt: z.string().datetime(),
+    newPassword: initialPasswordSchema.optional(),
+  })
+  .strict();
 
 export type AdminUserListQuery = z.output<typeof adminUserListQuerySchema>;
 export type CreateAdminUserInput = z.input<typeof createAdminUserSchema>;

@@ -2,6 +2,10 @@ import "server-only";
 
 import { z } from "zod";
 import {
+  parseApplicationFormDocx,
+  type ApplicationFormReferenceReq,
+} from "@/services/accreditation/application-form-parser";
+import {
   parseSpreadsheetWorkbook,
   parsedRowValues,
 } from "@/services/student-imports/spreadsheet-parser";
@@ -74,10 +78,12 @@ export interface ParsedMultiCourseReportResult {
 }
 
 export interface ParsedTrainingPlanResult {
+  documentMode?: "plan" | "application_weighted" | "application_unweighted";
   usedAI: boolean;
   source: string;
   name?: string;
   version?: string;
+  threshold?: number;
   requirements: string[];
   points: Array<{
     id: string;
@@ -98,7 +104,10 @@ export interface ParsedTrainingPlanResult {
     teacherId: string;
     goals: Array<{ id: string; name: string }>;
   }>;
+  extractedCourseScores?: ParsedCourseReportResult[];
+  referenceReport?: ApplicationFormReferenceReq[];
   anomalies: string[];
+  diagnosticNote?: string;
 }
 
 export interface ParsedCourseReportResult {
@@ -120,6 +129,7 @@ async function callJsonAI<T>(
   userPrompt: string,
   schema: z.ZodType<T>,
   onStreamProgress?: (streamedChars: number) => void,
+  timeoutMs = 75_000,
 ): Promise<T | null> {
   const provider =
     process.env.AI_PROVIDER?.trim() ||
@@ -133,7 +143,7 @@ async function callJsonAI<T>(
 
   const endpoint = baseUrl.replace(/\/+$/, "") + "/chat/completions";
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 90_000);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const useStream = Boolean(onStreamProgress);
     const response = await fetch(endpoint, {
@@ -312,7 +322,23 @@ export async function parseTrainingPlanWithAI(
   fileName: string,
   onProgress?: ParseProgressCallback,
 ): Promise<ParsedTrainingPlanResult> {
-  onProgress?.(10, `正在提取《${fileName}》文本层与页码结构…`);
+  onProgress?.(10, `正在检测《${fileName}》文档类型与表格结构…`);
+
+  // 优先检测是否为《工程教育认证申请书》（表 4 / 表 5 评价依据表）：毫秒级 XML 表格精准提取，不截断不漏行
+  const appForm = parseApplicationFormDocx(buffer, fileName);
+  if (appForm) {
+    onProgress?.(
+      55,
+      `已识别为《工程教育认证申请书》，精准提取 ${appForm.requirements.length} 项毕业要求、${appForm.points.length} 个观测点与 ${appForm.courses.length} 门课程…`,
+    );
+    onProgress?.(
+      92,
+      `正在反算 ${appForm.extractedCourseScores.length} 门课程 OBJ 达成度并校验权重…`,
+    );
+    return appForm;
+  }
+
+  onProgress?.(14, `正在提取《${fileName}》文本层与页码结构…`);
   const extracted = await extractSyllabusText(buffer, fileName);
   onProgress?.(
     24,
@@ -329,7 +355,7 @@ export async function parseTrainingPlanWithAI(
   const promptText = selectedPages
     .map((p) => `--- 第 ${p.pageNumber} 页 ---\n${p.text}`)
     .join("\n\n")
-    .slice(0, 32_000);
+    .slice(0, 48_000);
 
   onProgress?.(
     34,
@@ -337,7 +363,7 @@ export async function parseTrainingPlanWithAI(
   );
 
   const aiResult = await callJsonAI(
-    `你是高校工程教育专业认证（OBE）人才培养方案解析专家。请从提供的培养方案文本中，严格提取毕业要求（requirements 数组，不含编号）与附表 1 中的所有观测点（points 数组，包含 id 如 "1-1"、description、page 页码、supports 数组含 course、weight 0~1小数、可选 level "H"|"M"|"L"|"待核对"）。严格忠于原文权重，绝不擅自修改权重数值。仅返回 JSON 对象。`,
+    `你是高校工程教育专业认证（OBE）人才培养方案解析专家。请从提供的培养方案文本中，严格提取毕业要求（requirements 数组，不含编号）与附表 1 中的所有观测点（points 数组，包含 id 如 "1-1"、description、page 页码、supports 数组含 course、weight 0~1小数、可选 level "H"|"M"|"L"|"待核对"）。严格忠于原文权重，若原文档（如《认证申请书》评价依据表）未提供课程对指标点的支撑权重 W，请将 weight 设为 0、level 设为 "待核对"，绝不擅自编造权重数值。仅返回 JSON 对象。`,
     `文件名：${fileName}\n\n请解析以下培养方案内容并返回 JSON（字段：name, version, requirements, points）：\n${promptText}`,
     aiPlanResponseSchema,
     (chars) => {
@@ -348,15 +374,20 @@ export async function parseTrainingPlanWithAI(
         `AI 正在流式提取观测点与支撑课程权重（已解析 ${chars} 字符）…`,
       );
     },
+    85_000,
   );
 
   onProgress?.(92, "正在校验全部观测点权重合计（= 1.00）并生成合规初审报告…");
   const data = aiResult ?? fallbackExtractPlanFromPages(extracted.pages);
   const courseSet = new Set<string>();
   const anomalies: string[] = [];
+  let zeroWeightPointCount = 0;
 
   const points = data.points.map((pt) => {
     const sum = pt.supports.reduce((acc, s) => acc + s.weight, 0);
+    if (sum <= 1e-6) {
+      zeroWeightPointCount += 1;
+    }
     if (Math.abs(sum - 1) > 1e-6) {
       anomalies.push(
         `观测点 ${pt.id} 原始权重合计为 ${sum.toFixed(2)}（≠ 1.00），需人工核对。`,
@@ -380,6 +411,12 @@ export async function parseTrainingPlanWithAI(
     };
   });
 
+  const isLikelyMissingWeightsDoc =
+    points.length > 0 && zeroWeightPointCount >= Math.ceil(points.length * 0.5);
+  const diagnosticNote = isLikelyMissingWeightsDoc
+    ? `检测到 ${zeroWeightPointCount}/${points.length} 个观测点支撑权重为 0%：当前上传文件疑似为《工程教育认证申请书》或不含附表 1 权重表的文档（文中仅含课程考核占比或达成评价值，缺少课程对指标点的支撑权重 W）。系统严格遵循防编造原则保留 0%，建议改传含「附表 1 课程支撑权重」的人才培养方案，或在步骤 2 逐项微调补齐。`
+    : undefined;
+
   return {
     usedAI: Boolean(aiResult),
     source: `${fileName}（${aiResult ? "AI 结构化解析" : "文本规则提取"}，需人工核对）`,
@@ -394,6 +431,7 @@ export async function parseTrainingPlanWithAI(
       goals: [],
     })),
     anomalies,
+    diagnosticNote,
   };
 }
 
@@ -499,6 +537,8 @@ function extractCoursesFromSpreadsheet(
     string,
     Array<{ id: string; name: string; score: number; alpha?: number }>
   >();
+  type Entries = NonNullable<ReturnType<typeof grouped.get>>;
+  const repeated: Array<[string, Entries]> = [];
 
   for (const sheet of workbook.sheets) {
     if (!sheet.rows.length) continue;
@@ -534,7 +574,7 @@ function extractCoursesFromSpreadsheet(
       lastCourse = courseName;
 
       if (wideObjCols.length > 0) {
-        const list = grouped.get(courseName) ?? [];
+        const list: Entries = [];
         for (const col of wideObjCols) {
           const val = parseScoreToken(cells[col.idx] ?? "");
           if (val === null) continue;
@@ -544,7 +584,10 @@ function extractCoursesFromSpreadsheet(
             list.push({ id, name: col.h, score: val });
           }
         }
-        if (list.length) grouped.set(courseName, list);
+        if (list.length) {
+          if (grouped.has(courseName)) repeated.push([courseName,list]);
+          else grouped.set(courseName,list);
+        }
       } else if (scoreCol >= 0) {
         const val = parseScoreToken(cells[scoreCol] ?? "");
         if (val === null) continue;
@@ -556,20 +599,21 @@ function extractCoursesFromSpreadsheet(
           : rawObj || `OBJ-${list.length + 1}`;
         const alphaVal =
           alphaCol >= 0 ? parseScoreToken(cells[alphaCol] ?? "") : null;
-        if (!list.some((x) => x.id === id)) {
-          list.push({
-            id,
-            name: rawObj || `课程目标 ${list.length + 1}`,
-            score: val,
-            alpha: alphaVal ?? undefined,
-          });
+        const entry = {id,name: rawObj || `课程目标 ${list.length+1}`,score:val,alpha:alphaVal??undefined};
+        const existing=list.find(x=>x.id===id);
+        if(!existing)list.push(entry);
+        else {
+          const alternative=repeated.find(([name,rows])=>name===courseName&&!rows.some(x=>x.id===id));
+          if(alternative)alternative[1].push(entry);
+          else repeated.push([courseName,[entry]]);
         }
         grouped.set(courseName, list);
       }
     }
   }
 
-  return [...grouped.entries()].map(([courseName, objectives]) => ({
+  // Preserve conflicting rows for review instead of silently retaining the first score.
+  return [...grouped.entries(),...repeated].map(([courseName, objectives]) => ({
     usedAI: false,
     courseName,
     summary: `已从汇总表格《${fileName}》解析 ${objectives.length} 项 OBJ 达成度。`,
@@ -585,6 +629,8 @@ function fallbackExtractMultiCoursesFromText(
   const results: ParsedCourseReportResult[] = [];
   const objPattern =
     /(?:OBJ[-_ ]?(\d+)|课程目标\s*(\d+))[^\n0-9]{0,36}?(?:达成度|达成值|得分|评价值)?\s*[:：=]?\s*(0\.\d{1,4}|1(?:\.0{1,4})?|\d{2}(?:\.\d{1,2})?\s*%)/giu;
+  const singleScorePattern =
+    /(?:评价值|达成度|达成值|目标达成度)\s*[:：=]?\s*(0\.\d{1,4}|1(?:\.0{1,4})?|\d{2}(?:\.\d{1,2})?\s*%)/iu;
 
   if (expectedCourses.length > 0) {
     // 按培养方案中的课程名定位各课程文本段落
@@ -612,6 +658,15 @@ function fallbackExtractMultiCoursesFromText(
           found.push({ id, name: `课程目标 ${num}`, score: val });
         }
       }
+      if (found.length === 0) {
+        const singleMatch = slice.match(singleScorePattern);
+        if (singleMatch) {
+          const val = parseScoreToken(singleMatch[1]);
+          if (val !== null) {
+            found.push({ id: "OBJ-1", name: "课程综合达成评价值", score: val });
+          }
+        }
+      }
       if (found.length > 0) {
         results.push({
           usedAI: false,
@@ -637,6 +692,20 @@ export async function parseConsolidatedCourseReportsWithAI(
   expectedCourses: string[] = [],
   onProgress?: ParseProgressCallback,
 ): Promise<ParsedMultiCourseReportResult> {
+  // 若用户直接在步骤 3 上传《工程教育认证申请书（表 4 / 表 5）》，直接秒级提取全部课程 OBJ 达成度
+  const appForm = parseApplicationFormDocx(buffer, fileName);
+  if (appForm && appForm.extractedCourseScores.length > 0) {
+    onProgress?.(
+      92,
+      `已从认证申请书表格精准提取 ${appForm.extractedCourseScores.length} 门课程的 OBJ 达成度…`,
+    );
+    return {
+      usedAI: false,
+      fileName,
+      courses: appForm.extractedCourseScores,
+    };
+  }
+
   const isSpreadsheet = /\.(xlsx|xls|csv)$/iu.test(fileName);
   if (isSpreadsheet) {
     onProgress?.(25, `正在解析汇总表格《${fileName}》的全部工作表…`);
@@ -658,25 +727,43 @@ export async function parseConsolidatedCourseReportsWithAI(
     `已读取 ${extracted.pageCount} 页（${fullText.length} 字符），正在分块调用 AI 提取全部课程 OBJ 分值…`,
   );
 
-  // 将超长汇总文档按 20,000 字符分块，逐块流式提取并合并全部课程（轻松覆盖 54 门课程）
+  // 将超长汇总文档按 20,000 字符分块（最多处理前 6 段避免长文档超时卡死），逐块流式提取并单块失败自动规则兜底
   const chunkSize = 20_000;
+  const maxChunks = 6;
   const chunks: string[] = [];
-  for (let offset = 0; offset < fullText.length; offset += chunkSize) {
+  for (
+    let offset = 0;
+    offset < fullText.length && chunks.length < maxChunks;
+    offset += chunkSize
+  ) {
     chunks.push(fullText.slice(offset, offset + chunkSize));
   }
 
   const merged = new Map<string, ParsedCourseReportResult>();
   let anyAI = false;
+  let consecutiveFailures = 0;
   const courseHint =
     expectedCourses.length > 0
       ? `培养方案支撑课程清单（请尽量将提取出的课程名规范匹配到此清单）：${expectedCourses.join("、")}`
       : "";
 
   for (let ci = 0; ci < chunks.length; ci++) {
+    // 若前 2 段均超时或未启用 AI，直接切入规则兜底避免白白等待后续分段
+    if (consecutiveFailures >= 2) {
+      onProgress?.(
+        84,
+        "AI 服务响应较慢，已自动切换本地高速规则引擎提取剩余课程…",
+      );
+      break;
+    }
     const chunkBasePct = 28 + Math.round((ci / chunks.length) * 60);
     const chunkSpan = Math.max(8, Math.round(60 / chunks.length));
+    onProgress?.(
+      chunkBasePct,
+      `正在解析汇总报告第 ${ci + 1}/${chunks.length} 段…`,
+    );
     const aiChunk = await callJsonAI(
-      `你是高校工程教育专业认证（OBE）汇总课程质量报告提取专家。用户上传的一份文档可能包含 1 门或多达 54 门课程的达成度数据。请逐门提取文档中出现的每一门课程及其全部课程目标（OBJ-1、OBJ-2…）、目标名称、达成度分值（统一转为 0~1 小数，如 84.2% -> 0.842）和目标内部分配比例 alpha（若未注明则返回 0，禁止推断或均分）。严格忠于原文数值，绝不编造未出现的课程。仅返回 JSON 对象 { "courses": [...] }。`,
+      `你是高校工程教育专业认证（OBE）汇总课程质量报告提取专家。用户上传的一份文档可能包含 1 门或多达 54 门课程的达成度数据。请逐门提取文档中出现的每一门课程及其全部课程目标（OBJ-1、OBJ-2…，若仅给出课程综合评价值/达成度则记录为 OBJ-1）、目标名称、达成度分值（统一转为 0~1 小数，如 84.2% -> 0.842）和目标内部分配比例 alpha（若未注明则返回 0，禁止推断或均分）。严格忠于原文数值，绝不编造未出现的课程。仅返回 JSON 对象 { "courses": [...] }。`,
       `文件名：${fileName}\n${courseHint}\n\n文档片段（第 ${ci + 1}/${chunks.length} 段）：\n${chunks[ci]}`,
       aiMultiCourseReportSchema,
       (chars) => {
@@ -689,14 +776,15 @@ export async function parseConsolidatedCourseReportsWithAI(
           `AI 正在流式提取汇总报告（第 ${ci + 1}/${chunks.length} 段，已生成 ${chars} 字符）…`,
         );
       },
+      45_000,
     );
 
     if (aiChunk?.courses.length) {
       anyAI = true;
+      consecutiveFailures = 0;
       for (const item of aiChunk.courses) {
         const key = item.courseName.trim();
-        if (!merged.has(key)) {
-          merged.set(key, {
+        merged.set(JSON.stringify([key,item.objectives]), {
             usedAI: true,
             courseName: key,
             summary:
@@ -704,8 +792,9 @@ export async function parseConsolidatedCourseReportsWithAI(
               `AI 从《${fileName}》提取 ${item.objectives.length} 项 OBJ 达成度。`,
             objectives: normalizeAlphas(item.objectives),
           });
-        }
       }
+    } else {
+      consecutiveFailures += 1;
     }
   }
 

@@ -25,13 +25,27 @@ const goal = z.object({
     .refine((key) => !Object.hasOwn(Object.prototype, key)),
   name: z.string().trim().min(1).max(300),
 });
+const requirementsSchema = z.array(z.string().min(1).max(300)).min(1).max(30);
+const referenceReportSchema = z
+  .array(z.object({
+    id: z.number().int().min(1).max(30),
+    name: z.string().trim().min(1).max(3000),
+    value: weight,
+  }))
+  .min(1)
+  .max(30)
+  .refine(
+    (rows) => new Set(rows.map((row) => row.id)).size === rows.length,
+    "原表 6 的毕业要求编号不能重复",
+  );
 export const planSchema = z.object({
   name: z.string().trim().min(1).max(100),
   version: z.string().trim().min(1).max(100),
   source: z.string().max(500),
   threshold: weight,
   confirmed: z.boolean(),
-  requirements: z.array(z.string().min(1).max(300)).min(1).max(30),
+  requirements: requirementsSchema,
+  referenceReport: referenceReportSchema.optional(),
   points: z
     .array(
       z.object({
@@ -44,6 +58,7 @@ export const planSchema = z.object({
               course: courseName,
               weight,
               originalWeight: weight.optional(),
+              equalObjFallback: z.boolean().optional(),
               level: z.enum(["H", "M", "L", "待核对"]).optional(),
               page: z.number().int().optional(),
               goals: z.array(z.object({ id, weight })).max(30),
@@ -71,7 +86,10 @@ export const planSchema = z.object({
     )
     .min(1)
     .max(500),
-});
+}).refine(
+  (plan) => !plan.referenceReport?.some((row) => row.id > plan.requirements.length),
+  "原表 6 的编号超出当前毕业要求范围",
+);
 export type Plan = z.infer<typeof planSchema>;
 export interface Binding {
   gradebookIds: string[];
@@ -163,6 +181,11 @@ export type State = Plan & {
   };
   cycles: Cycle[];
   audit: unknown[];
+  emergencyGrant?: {
+    by: string;
+    until: string;
+    reason: string;
+  };
 };
 const base = { workspaceId: id, revision: z.number().int().nonnegative() };
 const reason = z.string().trim().min(1).max(2000);
@@ -292,7 +315,16 @@ export const actionSchema = z.discriminatedUnion("action", [
     action: z.literal("plan"),
     ...base,
     cycleId: id.optional(),
+    importDocument: z.boolean().optional(),
     plan: planSchema,
+    reason,
+  }),
+  z.object({
+    action: z.literal("restoreReferenceReport"),
+    ...base,
+    cycleId: id,
+    requirements: requirementsSchema,
+    referenceReport: referenceReportSchema,
     reason,
   }),
   z.object({
@@ -349,6 +381,23 @@ export const actionSchema = z.discriminatedUnion("action", [
       )
       .min(1)
       .max(100),
+    reason: z
+      .string()
+      .trim()
+      .max(2000)
+      .optional()
+      .transform((v) => v || "局部微调观测点支撑课程权重"),
+  }),
+  z.object({
+    action: z.literal("batchEqualizeZeroWeights"),
+    ...base,
+    cycleId: id.optional(),
+    reason,
+  }),
+  z.object({
+    action: z.literal("emergencyIntervention"),
+    ...base,
+    mode: z.enum(["unlock", "lock"]),
     reason,
   }),
   z.object({
@@ -400,6 +449,7 @@ export const actionSchema = z.discriminatedUnion("action", [
     name: z.string().trim().min(1).max(100),
     planVersion: z.string().trim().max(100).optional(),
     copyFromCycleId: id.optional(),
+    plan: planSchema.optional(),
     reason,
   }),
   z.object({

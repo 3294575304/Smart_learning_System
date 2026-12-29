@@ -13,23 +13,12 @@ import {
 import { adminPrompt } from "@/components/ui/admin-dialog";
 import type { Cycle, State } from "@/services/accreditation/schemas";
 
-interface MajorSummaryItem {
-  id: string;
-  name: string;
-  version: string;
-  plan: string;
-  cycleId: string;
-}
-
 interface Props {
   state: State;
   cycle: Cycle;
-  workspaceId: string;
-  collegeMajors: MajorSummaryItem[];
   currentUserId: string;
   collegeManager: boolean;
   busy: boolean;
-  onSelectMajor: (workspaceId: string, cycleId: string) => void;
   onExportPlan: () => void;
   onDecision: (approve: boolean, reason: string) => Promise<boolean>;
   onGoApprovalWizard: (step: "1" | "2" | "3" | "4") => void;
@@ -60,11 +49,8 @@ const CATEGORY_LABEL: Record<"CORE" | "PRACTICE" | "PUBLIC", string> = {
 export function CollegePlanReviewBoard({
   state,
   cycle,
-  workspaceId,
-  collegeMajors,
   collegeManager,
   busy,
-  onSelectMajor,
   onExportPlan,
   onDecision,
   onGoApprovalWizard,
@@ -97,6 +83,20 @@ export function CollegePlanReviewBoard({
   const coursesWithGoalsCount = useMemo(
     () => state.courses.filter((c) => c.goals.length > 0).length,
     [state.courses],
+  );
+  const missingObjMappingCount = useMemo(
+    () =>
+      state.points.reduce(
+        (acc, pt) =>
+          acc +
+          pt.supports.filter(
+            (s) =>
+              !s.goals.length ||
+              Math.abs(s.goals.reduce((a, g) => a + g.weight, 0) - 1) > 1e-6,
+          ).length,
+        0,
+      ),
+    [state.points],
   );
 
   const groupedPoints = useMemo(() => {
@@ -142,55 +142,7 @@ export function CollegePlanReviewBoard({
 
   return (
     <div className="space-y-5">
-      {/* 1. 本院多专业方案审核快速切换条（仅本院包含 2 个及以上专业时展示，避免单专业冗余） */}
-      {collegeMajors.length > 1 && (
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {collegeMajors.map((m) => {
-            const active = m.id === workspaceId;
-            return (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => onSelectMajor(m.id, m.cycleId)}
-                className={
-                  "flex items-center justify-between gap-3 rounded-2xl border-[1.5px] px-4 py-3 text-left transition " +
-                  (active
-                    ? "border-sky-600 bg-gradient-to-b from-sky-50/70 to-white shadow-xs"
-                    : "border-slate-200/90 bg-white hover:border-sky-300")
-                }
-              >
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="truncate text-sm font-extrabold text-slate-900">
-                      {m.name} · {m.version}
-                    </span>
-                    <span
-                      className={
-                        "rounded-full px-2 py-0.5 text-[10.5px] font-bold " +
-                        (m.plan === "已通过"
-                          ? "bg-emerald-100 text-emerald-800"
-                          : m.plan === "待审核"
-                            ? "bg-amber-100 text-amber-800"
-                            : "bg-slate-100 text-slate-600")
-                      }
-                    >
-                      {m.plan}
-                    </span>
-                  </div>
-                  <p className="mt-0.5 text-[11px] text-slate-500">
-                    {active ? "当前正在审查该专业培养方案" : "点击切换审查"}
-                  </p>
-                </div>
-                <span className="shrink-0 text-xs font-semibold text-sky-700">
-                  {active ? "当前" : "切换 →"}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {/* 2. 方案合规体检 4 卡 */}
+      {/* 1. 方案合规体检 4 卡 */}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
           <div className="text-xs font-semibold text-slate-500">
@@ -532,6 +484,22 @@ export function CollegePlanReviewBoard({
       )}
 
       {/* 4. 底部院级审定结论栏 */}
+      {planPending &&
+        collegeManager &&
+        (badWeightPoints.length > 0 || missingObjMappingCount > 0) && (
+          <div className="rounded-xl border border-amber-300 bg-amber-50/90 px-4 py-3 text-xs text-amber-950">
+            <strong className="font-bold">
+              前置合规拦截提示：
+            </strong>
+            {badWeightPoints.length > 0
+              ? `存在 ${badWeightPoints.length} 个指标点权重和不为 1.00（${badWeightPoints.slice(0, 4).map((p) => p.id).join("、")}）；`
+              : ""}
+            {missingObjMappingCount > 0
+              ? `尚有 ${missingObjMappingCount} 处指标点—课程 OBJ 分配权重未核定；`
+              : ""}
+            直接点击「审核通过」会被合规门禁拦截，建议先「退回专业修订」补齐后再送审。
+          </div>
+        )}
       <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-200 bg-gradient-to-r from-slate-50 to-sky-50/70 p-4 shadow-xs">
         {planPending && collegeManager ? (
           <>

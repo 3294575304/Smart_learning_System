@@ -92,7 +92,7 @@ test("校级管理员侧栏包含四级治理完整分组、不重复注入专�
     adminAccCrumbs.map((c) => [c.href, c.label, c.linkable]),
     [
       ["/admin", "校级驾驶舱", true],
-      ["/admin/accreditation/home", "单专业穿透工作区", true],
+      ["/admin/accreditation/home", "单专业穿透核查", true],
       ["/admin/accreditation/overview", "毕业要求达成度", false],
     ],
   );

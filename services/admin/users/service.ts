@@ -9,6 +9,12 @@ import {
   UserStatus,
 } from "@prisma/client";
 
+import {
+  initialReceipt,
+  openReceipt,
+} from "@/services/auth/initial-credential";
+import { loadManagerRoles } from "./manager-roles";
+import { generateTempPassword } from "@/services/auth/temp-password";
 import { prisma } from "@/lib/prisma";
 import { AdminUserOperationError } from "@/services/admin/users/errors";
 import { requireAdminSchoolId } from "@/services/admin/school-scope";
@@ -37,11 +43,15 @@ import type {
   UpdateAdminUserData,
 } from "@/services/admin/users/schemas";
 import type {
+  ManagerRole,
   AdminUserListResult,
   AdminUserView,
   RoleBoundRecordCounts,
 } from "@/services/admin/users/types";
-import { ResourceNotFoundError } from "@/services/auth/policy";
+import {
+  AuthorizationError,
+  ResourceNotFoundError,
+} from "@/services/auth/policy";
 import { hashPassword } from "@/services/auth/password";
 import { writeUserAuditLog } from "@/services/audit/repository";
 import type {
@@ -55,22 +65,46 @@ function isAdminManagedRole(role: Role): role is AdminManagedRole {
   return ADMIN_MANAGED_ROLES.some((managedRole) => managedRole === role);
 }
 
-function accountIdentifierLabel(record: AdminUserRecord): string {
+function loginAccount(record: AdminUserRecord) {
   return (
+    record.username ??
     record.profile?.studentNo ??
     record.profile?.teacherNo ??
-    record.email ??
-    "未绑定登录邮箱"
+    record.email
   );
 }
 
-function toAdminUserView(record: AdminUserRecord): AdminUserView {
+function accountIdentifierLabel(record: AdminUserRecord): string {
+  return loginAccount(record) ?? "未设置登录账号";
+}
+
+function toAdminUserView(
+  record: AdminUserRecord,
+  grants: ManagerRole[] = [],
+): AdminUserView {
   if (!isAdminManagedRole(record.role)) {
     throw new ResourceNotFoundError("用户不存在");
   }
 
+  const managerRoles =
+    record.role === Role.TEACHER && record.status === UserStatus.ACTIVE
+      ? grants
+      : [];
   return {
     id: record.id,
+    username: record.username,
+    loginAccount: loginAccount(record),
+    loginPath:
+      record.role === Role.ADMIN || managerRoles.length > 0
+        ? "/admin-login"
+        : "/login",
+    managerRoles,
+    mustChangePassword: record.mustChangePassword,
+    canViewInitial:
+      !!record.initialCredential &&
+      record.mustChangePassword &&
+      record.role !== Role.ADMIN &&
+      record.status === UserStatus.ACTIVE,
     displayName:
       record.profile?.displayName ??
       record.email ??
@@ -95,6 +129,7 @@ function toAdminUserView(record: AdminUserRecord): AdminUserView {
 
 function auditSnapshot(record: AdminUserRecord): AuditUserSnapshot {
   return {
+    username: record.username,
     displayName: record.profile?.displayName ?? record.email,
     email: record.email,
     studentNo: record.profile?.studentNo ?? null,
@@ -145,6 +180,9 @@ function mapUniqueConflict(error: unknown): never {
     const target = Array.isArray(error.meta?.target)
       ? error.meta.target.join(",")
       : String(error.meta?.target ?? "");
+    if (target.includes("username")) {
+      throw new AdminUserOperationError("该登录账号已被其他用户使用");
+    }
     if (target.includes("teacherNo")) {
       throw new AdminUserOperationError("该工号已被其他用户使用");
     }
@@ -248,9 +286,30 @@ export async function listAdminUsers(
   query: AdminUserListQuery,
 ): Promise<AdminUserListResult> {
   const schoolId = await requireAdminSchoolId(actorId);
-  const { total, records } = await loadAdminUserPage(query, schoolId);
+  const tier =
+    query.role === "COLLEGE_ADMIN" || query.role === "MAJOR_ADMIN"
+      ? query.role
+      : null;
+  const schoolRoles = tier ? await loadManagerRoles(schoolId) : null;
+  const ids =
+    tier && schoolRoles
+      ? [...schoolRoles]
+          .filter(([, roles]) => roles.includes(tier))
+          .map(([id]) => id)
+      : undefined;
+  const { total, records } = await loadAdminUserPage(query, schoolId, ids);
+  const roles =
+    schoolRoles ??
+    (await loadManagerRoles(
+      schoolId,
+      records
+        .filter((user) => user.role === Role.TEACHER)
+        .map((user) => user.id),
+    ));
   return {
-    items: records.map(toAdminUserView),
+    items: records.map((record) =>
+      toAdminUserView(record, roles.get(record.id)),
+    ),
     pagination: {
       page: query.page,
       pageSize: query.pageSize,
@@ -267,7 +326,8 @@ export async function getAdminUser(
   const schoolId = await requireAdminSchoolId(actorId);
   const user = await findAdminUserById(userId, schoolId);
   if (!user) throw new ResourceNotFoundError("用户不存在");
-  return toAdminUserView(user);
+  const roles = await loadManagerRoles(schoolId, [userId]);
+  return toAdminUserView(user, roles.get(userId));
 }
 
 export async function createAdminUser(
@@ -298,6 +358,7 @@ export async function createAdminUser(
         studentNo: studentNo ?? null,
         teacherNo: teacherNo ?? null,
         passwordHash,
+        password: input.password,
         role: input.role,
         schoolId,
       });
@@ -348,6 +409,31 @@ export async function updateAdminUser(
         input.teacherNo !== undefined ? input.teacherNo : currentTeacherNo;
       const roleChanged = nextRole !== before.role;
       const nextEmail = input.email ?? before.email;
+      const usernameChanged =
+        input.username !== undefined && input.username !== before.username;
+      if (usernameChanged) {
+        if (
+          before.role !== Role.TEACHER ||
+          nextRole !== Role.TEACHER ||
+          !before.username
+        ) {
+          throw new AdminUserOperationError(
+            "只能修改已有的教师或分级管理员登录账号",
+            400,
+          );
+        }
+        if (
+          await findUserWithAccountIdentifier(
+            transaction,
+            input.username ?? null,
+            userId,
+          )
+        ) {
+          throw new AdminUserOperationError(
+            "该登录账号与已有账号、学号或工号重复，请换一个",
+          );
+        }
+      }
       const nextDisplayName =
         input.displayName ?? before.profile?.displayName ?? before.email ?? "";
       const activeAdminCount =
@@ -430,17 +516,24 @@ export async function updateAdminUser(
       const collegeChanged = nextCollegeId !== before.collegeId;
 
       const basicChanged =
+        usernameChanged ||
         nextEmail !== before.email ||
         nextStudentNo !== currentStudentNo ||
         nextTeacherNo !== currentTeacherNo ||
         nextDisplayName !== (before.profile?.displayName ?? before.email) ||
         collegeChanged;
       const statusChanged = nextStatus !== before.status;
-      if (!basicChanged && !roleChanged && !statusChanged) return before;
+      if (!basicChanged && !roleChanged && !statusChanged) {
+        return toAdminUserView(
+          before,
+          (await loadManagerRoles(schoolId, [userId], transaction)).get(userId),
+        );
+      }
 
       const after = await updateAdminManagedUser(transaction, userId, {
         ...(basicChanged
           ? {
+              ...(usernameChanged ? { username: input.username } : {}),
               email: nextEmail,
               displayName: nextDisplayName,
               studentNo: nextStudentNo,
@@ -462,19 +555,20 @@ export async function updateAdminUser(
           ? before.collegeId
           : undefined;
       if (isDeactivating || oldCollegeIdToRevoke) {
-        const affectedColleges = await transaction.accreditationCollege.findMany({
-          where: {
-            schoolId,
-            ...(oldCollegeIdToRevoke ? { id: oldCollegeIdToRevoke } : {}),
-          },
-          select: {
-            id: true,
-            name: true,
-            managerIds: true,
-            audit: true,
-            workspaces: { select: { id: true, managerIds: true } },
-          },
-        });
+        const affectedColleges =
+          await transaction.accreditationCollege.findMany({
+            where: {
+              schoolId,
+              ...(oldCollegeIdToRevoke ? { id: oldCollegeIdToRevoke } : {}),
+            },
+            select: {
+              id: true,
+              name: true,
+              managerIds: true,
+              audit: true,
+              workspaces: { select: { id: true, managerIds: true } },
+            },
+          });
         const nowIso = new Date().toISOString();
         const revokeReason = isDeactivating
           ? `账号已停用，自动回收认证管理权限与名册归属`
@@ -535,7 +629,11 @@ export async function updateAdminUser(
         }
       }
 
-      if (collegeChanged && nextRole === Role.TEACHER && nextStatus === UserStatus.ACTIVE) {
+      if (
+        collegeChanged &&
+        nextRole === Role.TEACHER &&
+        nextStatus === UserStatus.ACTIVE
+      ) {
         if (nextCollegeId) {
           const targetCol = await transaction.accreditationCollege.findFirst({
             where: { id: nextCollegeId, schoolId },
@@ -575,7 +673,12 @@ export async function updateAdminUser(
           }
         }
       }
-      if (statusChanged && nextStatus === UserStatus.INACTIVE) {
+      if (roleChanged && nextRole === Role.ADMIN)
+        await transaction.initialCredential.deleteMany({ where: { userId } });
+      if (
+        usernameChanged ||
+        (statusChanged && nextStatus === UserStatus.INACTIVE)
+      ) {
         await deleteUserSessions(transaction, userId);
       }
 
@@ -617,10 +720,114 @@ export async function updateAdminUser(
           context,
         });
       }
-      return after;
+      const roles = await loadManagerRoles(schoolId, [userId], transaction);
+      return toAdminUserView(after, roles.get(userId));
     });
-    return toAdminUserView(updated);
+    return updated;
   } catch (error: unknown) {
     return mapUniqueConflict(error);
   }
+}
+
+export async function resetAdminUserPassword(
+  actorId: string,
+  userId: string,
+  updatedAt: string,
+  context: AuditRequestContext,
+  newPassword?: string,
+) {
+  const tempPassword = newPassword ?? generateTempPassword();
+  const passwordHash = await hashPassword(tempPassword);
+  return serializableTransaction(async (transaction) => {
+    const schoolId = await requireAdminSchoolId(actorId, transaction);
+    const user = await findAdminUserById(userId, schoolId, transaction);
+    if (!user) throw new ResourceNotFoundError("用户不存在");
+    if (user.role === Role.ADMIN || actorId === userId) {
+      throw new AuthorizationError("校级管理员请在个人设置中修改自己的密码");
+    }
+    if (user.status !== UserStatus.ACTIVE) {
+      throw new AdminUserOperationError("请先启用该账号再重置密码");
+    }
+    const account = loginAccount(user);
+    if (!account)
+      throw new AdminUserOperationError("请先编辑用户，补充登录账号");
+    const result = await transaction.user.updateMany({
+      where: { id: userId, updatedAt: new Date(updatedAt) },
+      data: {
+        passwordHash,
+        passwordChangedAt: new Date(),
+        mustChangePassword: true,
+      },
+    });
+    if (result.count !== 1)
+      throw new AdminUserOperationError("用户信息已变化，请刷新名录后重试");
+    const receipt = initialReceipt(tempPassword, passwordHash);
+    if (!receipt)
+      throw new AdminUserOperationError("未配置初始密码密钥，请联系运维人员");
+    await transaction.initialCredential.upsert({
+      where: { userId },
+      create: { userId, ...receipt.create },
+      update: receipt.create,
+    });
+    await deleteUserSessions(transaction, userId);
+    await writeUserAuditLog(transaction, {
+      actorId,
+      action: AuditAction.USER_UPDATED,
+      targetId: userId,
+      summary: `重置登录密码：${user.profile?.displayName ?? account}（${account}）`,
+      beforeData: null,
+      afterData: null,
+      context,
+    });
+    const roles = await loadManagerRoles(schoolId, [userId], transaction);
+    return {
+      account,
+      tempPassword,
+      loginPath: toAdminUserView(user, roles.get(userId)).loginPath,
+    };
+  });
+}
+
+export async function viewInitialPassword(
+  actorId: string,
+  userId: string,
+  context: AuditRequestContext,
+) {
+  return serializableTransaction(async (transaction) => {
+    const schoolId = await requireAdminSchoolId(actorId, transaction);
+    const user = await findAdminUserById(userId, schoolId, transaction);
+    if (!user) throw new ResourceNotFoundError("用户不存在");
+    if (user.role === Role.ADMIN) throw new AuthorizationError();
+    if (
+      user.status !== UserStatus.ACTIVE ||
+      !user.mustChangePassword ||
+      !user.initialCredential
+    )
+      throw new AdminUserOperationError("初始密码已失效或未留存，请刷新名录。");
+    const receipt = await transaction.initialCredential.findUnique({
+      where: { userId },
+      select: { envelope: true, user: { select: { passwordHash: true } } },
+    });
+    const tempPassword =
+      receipt && openReceipt(receipt.envelope, receipt.user.passwordHash);
+    if (!tempPassword)
+      throw new AdminUserOperationError(
+        "无法读取初始密码，请联系运维人员或重置密码。",
+      );
+    await writeUserAuditLog(transaction, {
+      actorId,
+      action: AuditAction.USER_UPDATED,
+      targetId: userId,
+      summary: "查看初始密码",
+      beforeData: null,
+      afterData: null,
+      context,
+    });
+    const roles = await loadManagerRoles(schoolId, [userId], transaction);
+    return {
+      account: loginAccount(user),
+      tempPassword,
+      loginPath: toAdminUserView(user, roles.get(userId)).loginPath,
+    };
+  });
 }

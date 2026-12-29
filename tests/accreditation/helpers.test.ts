@@ -3,6 +3,7 @@ import test from "node:test";
 import { createPlan } from "@/services/accreditation/calculation.mjs";
 import computerSeed from "@/services/accreditation/computer.json";
 import {
+  previewMinimum, courseProgress, publicationChecks,
   formatAttainment,
   matchCourseName,
   normalizeCourseName,
@@ -219,4 +220,53 @@ test("P0-4 & P1-4: 数据来源结构汇总与小数格式化统一口径", () =
   assert.equal(formatAttainment(0.7, 4), "0.7000");
   assert.equal(formatAttainment(0.7156, 3), "0.716");
   assert.equal(formatAttainment(null, 4), "待完成");
+});
+
+test("草稿试算只在全部毕业要求出分后展示，保留零分及正式值", () => {
+  const trial = (values: (number | null)[], minimum: number | null = null) =>
+    previewMinimum({
+      minimum,
+      requirements: values.map((value, i) => ({
+        id: i + 1, name: String(i + 1), value, points: [], minimum: [],
+      })),
+    });
+  assert.equal(trial([0.76, 0.66754, 0.82])?.toFixed(4), "0.6675");
+  assert.equal(trial([0, 0.8]), 0);
+  assert.equal(trial([null, 0.8]), null);
+  assert.equal(trial([]), null);
+  assert.equal(trial([0.8], 0.7), 0.7);
+});
+
+test("报送只统计本届次有效课程，已绑定未同步不等于已入库", () => {
+ const state=createPlan(computerSeed);
+ const cycle=state.cycles[0];
+ const plan={courses:state.courses.slice(0,2)};
+ const [first,second]=plan.courses;
+ cycle.submitted={removed:"old",[first.name]:"ok"};
+ cycle.bindings={[second.name]:{gradebookIds:["g"],goalMap:{}}};
+ assert.deepEqual(courseProgress(plan,cycle),{total:2,received:1,missing:0,waitingSource:1,complete:false});
+ cycle.submitted[second.name]="synced";
+ assert.equal(courseProgress(plan,cycle).complete,true);
+ assert.equal(courseProgress({courses:[]},cycle).complete,false);
+});
+
+test("课程全通过后，待外院确认、学籍异常和来源变化仍需独立检查",()=>{
+ const state=createPlan(computerSeed);
+ const cycle=state.cycles[0];
+ state.approval={status:"已通过",submittedBy:"a",by:"b",reason:"ok"};
+ state.points=state.points.slice(0,1);
+ const statuses=Object.fromEntries(state.courses.map(c=>[c.name,"通过"]));
+ const report={ready:true,requirements:[],points:[],issues:0,minimum:0.7};
+ const check=(errors:string[]=[])=>publicationChecks(state,cycle,report,statuses,errors);
+ assert.equal(check().ready,true);
+ cycle.collaborations=[{id:"1",course:"x",by:"a",at:"now",reason:"r",collegeId:"2",status:"待审批",signature:"s"}];
+ assert.equal(check().reviewReady,false);
+ cycle.collaborations=[];
+ cycle.exceptions=[{key:"x",person:"demo",course:"c",classroom:"a",issues:["缺成绩"]}];
+ assert.equal(check().ready,false);
+ cycle.checks={x:{by:"a",at:"now",confirmed:true,reason:"核定"}};
+ assert.equal(check().ready,true);
+ assert.equal(check(["源成绩已变更"]).ready,false);
+ report.ready=false;
+ assert.equal(check().ready,false);
 });

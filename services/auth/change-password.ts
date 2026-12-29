@@ -99,6 +99,9 @@ export async function changePassword(
       );
     }
 
+    await transaction.initialCredential.deleteMany({
+      where: { userId: user.id },
+    });
     await transaction.studentIdentity.updateMany({
       where: {
         userId: user.id,
@@ -176,13 +179,24 @@ export async function changeInitialPassword(
 
   const passwordHash = await hashPassword(input.password);
   await prisma.$transaction(async (transaction) => {
-    await transaction.user.update({
-      where: { id: user.id },
+    const update = await transaction.user.updateMany({
+      where: {
+        id: user.id,
+        passwordHash: user.passwordHash,
+        mustChangePassword: true,
+        status: UserStatus.ACTIVE,
+      },
       data: {
         passwordHash,
         mustChangePassword: false,
         passwordChangedAt: new Date(),
       },
+    });
+    if (update.count !== 1) {
+      throw new ChangeInitialPasswordError("密码已发生变化，请重新登录后再试");
+    }
+    await transaction.initialCredential.deleteMany({
+      where: { userId: user.id },
     });
     await transaction.studentIdentity.updateMany({
       where: {

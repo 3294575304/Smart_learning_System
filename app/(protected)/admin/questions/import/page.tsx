@@ -13,15 +13,8 @@ export default async function AdminQuestionImportPage() {
     <section className="mx-auto max-w-5xl space-y-4 pb-8">
       <header className="relative overflow-hidden rounded-2xl border border-sky-100 bg-gradient-to-br from-white via-sky-50 to-cyan-50 px-5 py-5 shadow-sm sm:px-6 sm:py-6">
         <div className="pointer-events-none absolute -top-20 -right-16 h-56 w-56 rounded-full bg-sky-200/30 blur-3xl" />
-        <div className="relative">
-          <Link
-            className="inline-flex items-center gap-1.5 rounded-full border border-sky-100 bg-white/80 px-3 py-1.5 text-sm text-slate-600 shadow-sm transition hover:border-sky-200 hover:text-sky-700"
-            href="/admin/questions"
-          >
-            <ArrowLeft aria-hidden="true" className="size-4" />
-            返回共享题库管理
-          </Link>
-          <div className="mt-4 flex items-start gap-3">
+        <div className="relative flex flex-wrap items-start justify-between gap-4">
+          <div className="flex items-start gap-3">
             <div className="hidden size-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500 to-cyan-500 text-white shadow-md shadow-sky-200 sm:flex">
               <FileStack aria-hidden="true" className="size-5" />
             </div>
@@ -41,6 +34,13 @@ export default async function AdminQuestionImportPage() {
               </p>
             </div>
           </div>
+          <Link
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-sky-200/80 bg-white/90 px-3 text-xs font-semibold text-slate-700 shadow-xs transition hover:border-sky-300 hover:bg-white hover:text-sky-800"
+            href="/admin/questions"
+          >
+            <ArrowLeft aria-hidden="true" className="size-3.5" />
+            返回共享题库管理
+          </Link>
         </div>
       </header>
       <AdminQuestionFileImport courses={courses} />

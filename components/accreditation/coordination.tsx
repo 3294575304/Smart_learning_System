@@ -1,4 +1,5 @@
 "use client";
+import { previewMinimum } from "@/services/accreditation/helpers";
 import { useState } from "react";
 import type { readAccreditation } from "@/services/accreditation/service";
 import type { Cycle } from "@/services/accreditation/schemas";
@@ -375,7 +376,7 @@ function Compare({
     const out = new Map<string, number | string | null>();
     if (!x) return out;
     const r = x.archivedReport ?? report;
-    out.set("最低达成度", r.minimum);
+    out.set("最低达成度", previewMinimum(r));
     for (const q of r.requirements) {
       out.set("毕业要求 " + q.id, q.value);
       out.set("要求名称 " + q.id, q.name);
@@ -439,7 +440,7 @@ function Compare({
               {versions.map((x) => (
                 <option key={x.id} value={x.id}>
                   对照 · {x.name}
-                  {!x.archivedReport ? "（实时）" : ""}
+                  {!x.archivedReport ? "（实时试算）" : ""}
                 </option>
               ))}
             </select>

@@ -325,9 +325,18 @@ foreach ($definition in $taskDefinitions) {
   $scriptPath = Join-Path $PSScriptRoot $definition.Script
   $arguments = "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$scriptPath`" -ConfigPath `"$configPath`""
   $action = New-ScheduledTaskAction -Execute $powershellExecutable -Argument $arguments -WorkingDirectory $RepoRoot
-  # No trigger is registered: these tasks only run when start-all.ps1 (or the
-  # operator) starts them explicitly, and they stay stopped after stop-all.ps1.
-  $task = New-ScheduledTask -Action $action -Principal $principal -Settings $settings
+  if ($definition.Name -eq "Zhixue-Background-Worker") {
+    # Keep the existing non-elevated interactive identity. An explicit stop
+    # stays in effect until the next sign-in or application startup.
+    $workerTrigger = New-ScheduledTaskTrigger -AtLogOn -User $currentUser
+    $workerSettings = New-ScheduledTaskSettingsSet `
+      -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -DontStopOnIdleEnd `
+      -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew `
+      -StartWhenAvailable -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1)
+    $task = New-ScheduledTask -Action $action -Principal $principal -Settings $workerSettings -Trigger $workerTrigger
+  } else {
+    $task = New-ScheduledTask -Action $action -Principal $principal -Settings $settings
+  }
   Register-ScheduledTask -TaskName $definition.Name -InputObject $task -Force | Out-Null
 }
 

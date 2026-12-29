@@ -1,4 +1,5 @@
 "use client";
+import { previewMinimum, publicationChecks } from "@/services/accreditation/helpers";
 
 import { useMemo, useState } from "react";
 import {
@@ -66,6 +67,8 @@ export function CollegeApprovalWizard({
   onNavigate,
 }: Props) {
   // === 计算各步骤真实状态 ===
+  const minimum = previewMinimum(report);
+  const checks = publicationChecks(state, cycle, report, statuses, sourceProblems);
   const planApproved =
     state.approval?.status === "已通过" && Boolean(state.approval.submittedBy);
   const planPending = state.approval?.status === "待审核";
@@ -165,22 +168,15 @@ export function CollegeApprovalWizard({
     if (initialStep && initialStep >= 1 && initialStep <= 4) {
       return initialStep as StepNum;
     }
+    if (reportPublished) return 4;
     if (!planApproved) return 1;
-    if (
-      !allCoursesApproved ||
-      pendingHomeCollabs.length > 0 ||
-      uncheckedExceptions.length > 0
-    ) {
-      return 2;
-    }
+    if (!checks.reviewReady) return 2;
     if (!reportPublished) return 3;
     return 4;
   }, [
     initialStep,
     planApproved,
-    allCoursesApproved,
-    pendingHomeCollabs.length,
-    uncheckedExceptions.length,
+    checks.reviewReady,
     reportPublished,
   ]);
 
@@ -197,9 +193,7 @@ export function CollegeApprovalWizard({
 
   const doneCount = [
     planApproved,
-    allCoursesApproved &&
-      pendingHomeCollabs.length === 0 &&
-      uncheckedExceptions.length === 0,
+    checks.reviewReady,
     reportPublished,
     reportArchived,
   ].filter(Boolean).length;
@@ -242,7 +236,7 @@ export function CollegeApprovalWizard({
     const valid = report.requirements.filter(
       (r): r is typeof r & { value: number } => r.value !== null,
     );
-    if (!valid.length) return null;
+    if (!valid.length || valid.length !== report.requirements.length) return null;
     return valid.reduce((min, cur) => (cur.value < min.value ? cur : min));
   }, [report.requirements]);
 
@@ -287,13 +281,11 @@ export function CollegeApprovalWizard({
       title: "课程复核与跨院审批",
       desc: "批量复核课程 OBJ 与确认跨院协作",
       done:
-        allCoursesApproved &&
-        pendingHomeCollabs.length === 0 &&
-        uncheckedExceptions.length === 0,
-      badge: allCoursesApproved
+        checks.reviewReady,
+      badge: checks.reviewReady
         ? `${approvedCourseCount}/${state.courses.length} 通过 ✓`
-        : `${pendingReviewCourses.length} 门待复核`,
-      badgeCls: allCoursesApproved
+        : pendingReviewCourses.length ? `${pendingReviewCourses.length} 门待复核` : checks.issues[0] || "待核对",
+      badgeCls: checks.reviewReady
         ? "bg-emerald-100 text-emerald-800"
         : pendingReviewCourses.length > 0
           ? "bg-amber-100 text-amber-800"
@@ -304,7 +296,7 @@ export function CollegeApprovalWizard({
       title: "达成度审核发布",
       desc: `审定 ${state.requirements.length} 项毕业要求并正式发布`,
       done: reportPublished,
-      badge: reportPublished
+      badge: cycle.phase === "历史补录" ? "历史补录" : reportPublished
         ? "已发布 ✓"
         : reportPendingPublish
           ? "待院级发布"
@@ -692,6 +684,31 @@ export function CollegeApprovalWizard({
             </table>
           </div>
 
+          {/* 步骤 01 审批前置阻断定位提示 */}
+          {planPending &&
+            collegeManager &&
+            (badWeightPoints.length > 0 || missingObjMappingCount > 0) && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50/90 px-4 py-3 text-xs text-amber-950">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
+                  <div>
+                    <strong className="font-bold">
+                      前置门禁提示：直接点击「审核通过」将被合规校验拦截
+                    </strong>
+                    <p className="mt-0.5 text-amber-900/90">
+                      {badWeightPoints.length > 0
+                        ? `存在 ${badWeightPoints.length} 个指标点权重和不为 1.00（${badWeightPoints.slice(0, 4).map((p) => p.id).join("、")}）；`
+                        : ""}
+                      {missingObjMappingCount > 0
+                        ? `尚有 ${missingObjMappingCount} 处课程 OBJ 分配权重未核定；`
+                        : ""}
+                      建议点击「退回专业修订」，通知专业管理员补齐后再重新送审。
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+
           {/* 步骤 01 底部审批栏 */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
             {planApproved ? (
@@ -996,8 +1013,24 @@ export function CollegeApprovalWizard({
                           </button>
                         </div>
                       ) : (
-                        <span className="text-[11px] text-slate-400">
-                          {r.status === "通过" ? "已复核" : "—"}
+                        <span
+                          className={
+                            "text-[11px] " +
+                            (r.status === "待复核"
+                              ? "font-semibold text-amber-700"
+                              : "text-slate-400")
+                          }
+                          title={
+                            r.status === "待复核"
+                              ? "该课程由您本人任课或导入，按交叉复核规则须由其他管理员复核"
+                              : undefined
+                          }
+                        >
+                          {r.status === "通过"
+                            ? "已复核"
+                            : r.status === "待复核"
+                              ? "本人报送·须交叉复核"
+                              : "—"}
                         </span>
                       )}
                     </td>
@@ -1097,11 +1130,11 @@ export function CollegeApprovalWizard({
           <div className="grid gap-3 md:grid-cols-3">
             <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-3.5">
               <div className="text-xs font-semibold text-slate-500">
-                本期最低毕业要求
+                本期最低毕业要求{minimum !== null && report.minimum == null && "（试算）"}
               </div>
               <div className="mt-1 text-lg font-extrabold text-slate-900 tabular-nums">
-                {report.minimum !== null
-                  ? `${report.minimum.toFixed(4)}（GR${weakestReq?.id ?? ""}）`
+                {minimum !== null
+                  ? `${minimum.toFixed(4)}（GR${weakestReq?.id ?? ""}）`
                   : "待完成"}
               </div>
               <p className="mt-0.5 text-[11px] text-slate-500">
@@ -1113,35 +1146,28 @@ export function CollegeApprovalWizard({
             <div
               className={
                 "rounded-xl border p-3.5 " +
-                (planApproved &&
-                allCoursesApproved &&
-                sourceProblems.length === 0
+                (checks.ready
                   ? "border-emerald-200 bg-emerald-50/50"
                   : "border-amber-200 bg-amber-50/50")
               }
             >
               <div className="text-xs font-semibold text-slate-500">
-                前置发布门禁自检
+                发布条件检查
               </div>
               <div
                 className={
                   "mt-1 text-lg font-extrabold " +
-                  (planApproved &&
-                  allCoursesApproved &&
-                  sourceProblems.length === 0
+                  (checks.ready
                     ? "text-emerald-700"
                     : "text-amber-700")
                 }
               >
-                {planApproved &&
-                allCoursesApproved &&
-                sourceProblems.length === 0
-                  ? "全部门禁已通过 ✓"
-                  : "尚有前置项未完成"}
+                {checks.ready
+                  ? "数据核对通过 ✓"
+                  : "尚有待核对项"}
               </div>
               <p className="mt-0.5 text-[11px] text-slate-600">
-                方案{planApproved ? "已过" : "未过"} · 课程 {approvedCourseCount}/
-                {state.courses.length} · 来源异常 {sourceProblems.length} 项
+                {checks.ready ? "方案、课程及数据来源已核对" : checks.issues.join(" · ")}
               </p>
             </div>
 
@@ -1198,7 +1224,7 @@ export function CollegeApprovalWizard({
                   </button>
                   <button
                     type="button"
-                    disabled={busy}
+                    disabled={busy || !checks.ready}
                     className={primaryBtn}
                     onClick={() => void handleReportWorkflow("publish")}
                   >
@@ -1209,17 +1235,42 @@ export function CollegeApprovalWizard({
               </>
             ) : (
               <>
-                <span className="inline-flex items-center gap-1.5 text-xs text-amber-800">
-                  <AlertTriangle className="size-3.5" />
-                  需完成步骤 01/02 并由专业管理员在「毕业要求达成度」提交送审后，即可在此一键发布。
-                </span>
-                <button
-                  type="button"
-                  className={btnCls}
-                  onClick={() => setStep(2)}
-                >
-                  ← 返回步骤 02
-                </button>
+                <div className="flex flex-col gap-1 text-xs text-amber-900">
+                  <span className="inline-flex items-center gap-1.5 font-bold">
+                    <AlertTriangle className="size-3.5 text-amber-600" />
+                    当前暂不可执行院级正式发布，卡点定位如下：
+                  </span>
+                  <span className="text-[11px] text-amber-800">
+                    {!planApproved ? "① 培养方案尚未通过步骤 01 审批；" : ""}
+                    {!allCoursesApproved
+                      ? `② 课程复核进度 ${approvedCourseCount}/${state.courses.length} 门（尚有未通过课程）；`
+                      : ""}
+                    {sourceProblems.length > 0
+                      ? `③ 存在 ${sourceProblems.length} 项正式成绩来源异常；`
+                      : ""}
+                    {checks.ready
+                      ? "前置门禁已就绪，请等待专业管理员在「毕业要求达成度」点击「提交院级终审」后即可一键发布。"
+                      : "请先完成上述前置节点，再由专业端提交院级终审。"}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {!planApproved && (
+                    <button
+                      type="button"
+                      className={btnCls}
+                      onClick={() => setStep(1)}
+                    >
+                      去步骤 01 审定方案
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className={btnCls}
+                    onClick={() => setStep(2)}
+                  >
+                    ← 返回步骤 02 复核课程
+                  </button>
+                </div>
               </>
             )}
           </div>

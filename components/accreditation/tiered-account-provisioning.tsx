@@ -108,6 +108,7 @@ export function TieredAccountProvisioning({
   async function handleCreateSingle() {
     setError("");
     setLastCredential(null);
+    setCopied(false);
     setBusy(true);
     try {
       const kind =
@@ -436,11 +437,16 @@ export function TieredAccountProvisioning({
                 </div>
                 <button
                   type="button"
-                  onClick={() => {
+                  onClick={async () => {
                     const text = `账号：${lastCredential.username}\n初始密码：${lastCredential.tempPassword}\n所属：${lastCredential.collegeName}${lastCredential.workspaceName ? " / " + lastCredential.workspaceName : ""}\n登录入口：${lastCredential.roleLabel === "本院教师" ? "/login" : "/admin-login"}`;
-                    void navigator.clipboard?.writeText(text);
-                    setCopied(true);
-                    setTimeout(() => setCopied(false), 2000);
+                    try {
+                      await navigator.clipboard.writeText(text);
+                      setCopied(true);
+                      setError("");
+                      setTimeout(() => setCopied(false), 2000);
+                    } catch {
+                      setError("浏览器未允许复制，请选中下方账号和初始密码手动复制。");
+                    }
                   }}
                   className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-800"
                 >
@@ -455,6 +461,7 @@ export function TieredAccountProvisioning({
                   )}
                 </button>
               </div>
+              <p className="mt-2">本人修改密码前，校级管理员可在「全校师生名录」查看或重置初始密码。</p>
               <div className="mt-2 grid gap-2 sm:grid-cols-3">
                 <div className="rounded-lg bg-white/90 px-3 py-2">
                   <span className="text-slate-500">登录账号：</span>

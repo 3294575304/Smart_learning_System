@@ -1,4 +1,5 @@
 import { Role } from "@prisma/client";
+import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
@@ -31,10 +32,7 @@ export default async function AdminQuestionDetailPage({ params }: PageProps) {
     <section className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <Link className="text-sm text-gray-500" href="/admin/questions">
-            ← 返回共享题库管理
-          </Link>
-          <h1 className="mt-2 text-2xl font-semibold">{question.title}</h1>
+          <h1 className="text-2xl font-semibold">{question.title}</h1>
           <p className="mt-2 text-sm text-gray-500">
             {QUESTION_TYPE_LABELS[question.type]} · 课程目标{" "}
             {formatDefaultObjectiveKind(question.defaultObjectiveKind)} ·{" "}
@@ -48,7 +46,16 @@ export default async function AdminQuestionDetailPage({ params }: PageProps) {
                   : "已停用"}
           </p>
         </div>
-        <QuestionGovernanceAction question={question} />
+        <div className="flex flex-wrap items-center gap-2">
+          <QuestionGovernanceAction question={question} />
+          <Link
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:border-sky-300 hover:bg-sky-50 hover:text-sky-800"
+            href="/admin/questions"
+          >
+            <ArrowLeft aria-hidden="true" className="size-3.5" />
+            返回共享题库管理
+          </Link>
+        </div>
       </div>
       <div className="rounded-xl border bg-white p-6">
         <dl className="grid gap-4 text-sm sm:grid-cols-3">

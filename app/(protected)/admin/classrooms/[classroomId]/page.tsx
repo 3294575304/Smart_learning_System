@@ -1,5 +1,6 @@
 import { CLASSROOM_STATUS_LABELS } from "@/services/classrooms/presentation";
 import { Role } from "@prisma/client";
+import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
@@ -28,16 +29,22 @@ export default async function AdminClassroomDetailPage({ params }: PageProps) {
     <section className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <Link className="text-sm text-gray-500" href="/admin/classrooms">
-            ← 返回班级治理
-          </Link>
-          <h1 className="mt-2 text-2xl font-semibold">{classroom.name}</h1>
+          <h1 className="text-2xl font-semibold">{classroom.name}</h1>
           <p className="mt-2 text-sm text-gray-500">
             {CLASSROOM_STATUS_LABELS[classroom.status]} · 创建于{" "}
             {classroom.createdAt.toLocaleString("zh-CN")}
           </p>
         </div>
-        <ClassroomGovernanceAction classroom={classroom} />
+        <div className="flex flex-wrap items-center gap-2">
+          <ClassroomGovernanceAction classroom={classroom} />
+          <Link
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:border-sky-300 hover:bg-sky-50 hover:text-sky-800"
+            href="/admin/classrooms"
+          >
+            <ArrowLeft aria-hidden="true" className="size-3.5" />
+            返回班级治理
+          </Link>
+        </div>
       </div>
       {classroom.closureReason ? (
         <p className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">

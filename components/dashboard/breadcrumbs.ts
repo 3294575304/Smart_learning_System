@@ -69,7 +69,7 @@ export function buildBreadcrumbs(
     ];
     const workRoot: [string, string] = [
       "/admin/accreditation/home",
-      "单专业穿透工作区",
+      "单专业穿透核查",
     ];
     return segments[2] && segments[2] !== "home"
       ? trail(schoolRoot, workRoot, [

@@ -10,6 +10,7 @@ import {
 } from "@/services/quality-reports/standalone-syllabus";
 import { assertIsolatedIntegrationEnvironment } from "../integration/database";
 import type { readAccreditation } from "@/services/accreditation/service";
+import { compareRequirements } from "@/services/accreditation/reference-report";
 
 assertIsolatedIntegrationEnvironment("HTTP_INTEGRATION_SCHEMA");
 const db = new PrismaClient();
@@ -225,10 +226,12 @@ async function exercise() {
     ).status,
     403,
   );
+  const otherReviewer = await staff();
+  const reviewer = await session(otherReviewer.id);
   const collegeInput = {
     action: "college",
     name: "工程学院",
-    managerIds: [college.id],
+    managerIds: [college.id, otherReviewer.id],
   };
   const { id: collegeId } = await request(a, collegeInput);
   await request(a, collegeInput, 409);
@@ -309,7 +312,18 @@ async function exercise() {
       },
     ],
   };
-  await request(m, { ...scoped, action: "plan", plan, revision: 1 });
+  const referenceReport = [{ id: 1, name: "工程知识", value: 0.75 }];
+  await request(m, {
+    ...scoped,
+    action: "plan",
+    importDocument: true,
+    plan: { ...plan, referenceReport },
+    revision: 1,
+  });
+  assert.deepEqual(
+    (await request<Payload>(m)).workspace?.state.referenceReport,
+    referenceReport,
+  );
   await request(m, undefined, 404, courseApi);
   await request(s, undefined, 403, courseApi);
   await request("", undefined, 401, courseApi);
@@ -341,7 +355,17 @@ async function exercise() {
   await request(t, { ...manual, scores: { G1: null } }, 422, courseApi);
   await request(t, manual, 200, courseApi);
   await request(t, manual, 409, courseApi);
-  assert.equal((await request<Payload>(m)).workspace?.report.minimum, 0);
+  // 待审核时仍展示逐项试算值，正式最低达成度要等审批通过。
+  const pending = (await request<Payload>(m)).workspace!;
+  assert.equal(pending.report.minimum, null);
+  assert.equal(pending.report.requirements[0].value, 0);
+  assert.equal(
+    compareRequirements(
+      pending.report.requirements,
+      pending.state.referenceReport,
+    )[0].difference,
+    -0.75,
+  );
   // 兼任另一专业管理员不赋予当前专业管理权限。
   const teacherOptions = await request<{ id: string }[]>(
     m,
@@ -383,7 +407,15 @@ async function exercise() {
   await request(m, archive, 409);
   await source.calculate(await source.publish(1), 1, 0.75);
   const current = await request<Payload>(m);
-  assert.equal(current.workspace?.report.minimum, 0.75);
+  assert.equal(current.workspace?.report.minimum, null);
+  assert.equal(current.workspace?.report.requirements[0].value, 0.75);
+  assert.equal(
+    compareRequirements(
+      current.workspace!.report.requirements,
+      current.workspace!.state.referenceReport,
+    )[0].status,
+    "matched",
+  );
   assert.ok(!JSON.stringify(current).includes(student.id));
   const next = await source.publish(2);
   const stale = await request<Payload>(m);
@@ -447,6 +479,11 @@ async function exercise() {
   const locked = await request<Payload>(m);
   assert.equal(locked.workspace?.report.minimum, 0.85);
   assert.equal(locked.workspace?.state.cycles[0].locked, true);
+  assert.deepEqual(locked.workspace?.state.referenceReport, referenceReport);
+  assert.deepEqual(
+    locked.workspace?.state.cycles[0].snapshot?.plan.referenceReport,
+    referenceReport,
+  );
   await request(m, { ...manual, revision: 10 }, 409);
   await request(m, { ...scoped, action: "plan", plan, revision: 10 }, 409);
   const exported = await request<{ report: { minimum: number } }>(m, {
@@ -479,6 +516,7 @@ async function exercise() {
   await request(c, {
     ...scoped,
     action: "cycle",
+    copyFromCycleId: cycleId,
     revision: 12,
     name: "下一届",
   });
@@ -509,6 +547,13 @@ async function exercise() {
     api + "?workspaceId=" + workspaceId + "&cycleId=2026",
   );
   assert.equal(afterNext.workspace?.report.minimum, 0.85);
+  const nextData = await request<Payload>(
+    c,
+    undefined,
+    200,
+    api + "?workspaceId=" + workspaceId + "&cycleId=" + nextCycle,
+  );
+  assert.equal(nextData.workspace?.state.referenceReport, undefined);
   assert.equal(
     afterNext.workspace?.state.cycles[0].scores[course.name].G1,
     0.85,
@@ -595,7 +640,8 @@ async function exercise() {
     courses: [course.name],
   };
   await request(c, reviewImport, 403);
-  await request(a, reviewImport);
+  await request(a, reviewImport, 403);
+  await request(reviewer, reviewImport);
   const returned = await request<{
     items: { workspaceId: string; status: string; review: string }[];
   }>(t, undefined, 200, courseApi);
@@ -679,7 +725,7 @@ async function exercise() {
     { ...trial, action: "decision", approve: true, revision: 2 },
     403,
   );
-  await request(a, {
+  await request(reviewer, {
     ...trial,
     action: "decision",
     approve: true,
@@ -702,7 +748,7 @@ async function exercise() {
   });
   assert.deepEqual(
     (await getTrial()).workspace?.state.points[0].supports[0].goals,
-    [],
+    [{ id: "G1", weight: 0.5 }, { id: "G2", weight: 0.5 }],
   );
   const mappings = [0.2, 0.6].map((weight, i) => ({
     pointId: "1-" + (i + 1),
@@ -727,6 +773,39 @@ async function exercise() {
     mappings.map((x) => x.goals),
   );
   const owner = await staff();
+  const restore = {
+    ...trial,
+    action: "restoreReferenceReport",
+    revision: 7,
+    requirements: trialPlan.requirements,
+    referenceReport,
+  };
+  await request(c, { ...restore, requirements: ["其他要求"] }, 422);
+  await request(c, restore);
+  await request(c, { ...restore, revision: 8 }, 409);
+  const restored = (await getTrial()).workspace!;
+  assert.deepEqual(restored.state.referenceReport, referenceReport);
+  assert.deepEqual(
+    restored.state.points.map((p) => p.supports[0].goals),
+    mappings.map((x) => x.goals),
+  );
+  const compare = (w: typeof restored) =>
+    compareRequirements(w.report.requirements, w.state.referenceReport)[0];
+  assert.equal(compare(restored).difference, -0.03);
+  await request(c, {
+    ...trial,
+    action: "patchCourseObjBatch",
+    revision: 8,
+    items: [
+      {
+        targetCourse: course.name,
+        objectives: objectives.map((o) => ({ ...o, score: 0.85 })),
+      },
+    ],
+  });
+  const updated = (await getTrial()).workspace!;
+  assert.deepEqual(updated.state.referenceReport, referenceReport);
+  assert.equal(compare(updated).difference, 0.1);
   const receiver = await session(owner.id);
   const destination = await request(a, {
     action: "college",

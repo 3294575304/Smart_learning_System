@@ -22,7 +22,7 @@ export async function GET(request: Request) {
     if (teacherId) {
       if (!workspaceId) return apiError("请先选择专业", 422);
       return apiSuccess(
-        await readTeacherCourseOptions(user, workspaceId, teacherId),
+        await readTeacherCourseOptions(user, workspaceId, teacherId, cycleId),
         200,
         { "Cache-Control": "private, no-store" },
       );

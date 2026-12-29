@@ -28,6 +28,7 @@ export interface CollegeMajorBoardItem {
   reviewedCourses: number;
   reportPhase: string;
   minimumAttainment: number | null;
+  trial?: boolean;
   threshold: number;
 }
 
@@ -78,7 +79,7 @@ export function CollegeMajorsBoard({
     }
     return (
       (m.minimumAttainment !== null && m.minimumAttainment < m.threshold) ||
-      m.planStatus !== "已通过"
+      m.planStatus === "已退回" || m.reportPhase === "已退回"
     );
   };
 
@@ -92,7 +93,7 @@ export function CollegeMajorsBoard({
       0,
     );
     const belowThreshold = items.filter(
-      (m) => m.minimumAttainment !== null && m.minimumAttainment < m.threshold,
+      (m) => isDone(m) && m.minimumAttainment !== null && m.minimumAttainment < m.threshold,
     ).length;
     const pct =
       totalCourses > 0 ? Math.round((receivedCourses / totalCourses) * 100) : 0;
@@ -192,7 +193,7 @@ export function CollegeMajorsBoard({
           {
             label: "已发布 / 低于阈值",
             value: `${stats.done} / ${stats.belowThreshold}`,
-            hint: "实时联动各专业达标阈值",
+            hint: "仅统计已发布或已归档的报告",
             tone: stats.belowThreshold > 0 ? "text-rose-700" : "text-emerald-700",
             icon: CheckCircle2,
             iconClass:
@@ -399,7 +400,7 @@ export function CollegeMajorsBoard({
                         }
                       >
                         {m.minimumAttainment !== null
-                          ? m.minimumAttainment.toFixed(3)
+                          ? m.minimumAttainment.toFixed(4) + (m.trial ? "（试算）" : "")
                           : "待完成"}
                       </span>
                     </div>

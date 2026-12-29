@@ -196,3 +196,39 @@ export function summarizeDataSourceBreakdown(
     total: plan.courses.length,
   };
 }
+
+/** 仅供预览。正式汇总、导出和发布仍使用 evaluate 的 minimum 和 ready。 */
+export function previewMinimum(report: Pick<import("./calculation.mjs").Report, "minimum" | "requirements">): number | null {
+  if (report.minimum != null) return report.minimum;
+  const values = report.requirements.map(r => r.value);
+  if (!values.length || !values.every((v): v is number => typeof v === "number" && Number.isFinite(v))) return null;
+  return Math.min(...values);
+}
+
+export function courseProgress(plan: Pick<Plan,"courses">, cycle: Pick<Cycle,"submitted"|"bindings">) {
+  const total = plan.courses.length;
+  let received = 0, waitingSource = 0;
+  for (const {name} of plan.courses) {
+    if (cycle.submitted[name]) received++;
+    else if (cycle.bindings?.[name]) waitingSource++;
+  }
+  return { total, received, waitingSource, missing: total - received - waitingSource, complete: total > 0 && received === total };
+}
+
+export function publicationChecks(plan: State, cycle: Cycle, report: import("./calculation.mjs").Report, statuses: Record<string,string>, sourceProblems: string[]) {
+  const open = (cycle.collaborations ?? []).filter(t => t.status === "待本院确认" || t.status === "待审批");
+  const pending = (cycle.exceptions ?? []).filter(e => !cycle.checks?.[e.key]?.confirmed);
+  const required = new Set(plan.points.flatMap(p => p.supports.map(s => s.course)));
+  const coursesReady = required.size > 0 && [...required].every(name => statuses[name] === "通过");
+  const reviewReady = coursesReady && !pending.length && !open.length && !sourceProblems.length;
+  const issues = [
+    !coursesReady && "支撑课程尚未全部复核",
+    pending.length > 0 && "特殊学籍待核对",
+    open.length > 0 && "跨院协作待确认",
+    sourceProblems.length > 0 && "成绩来源异常",
+    plan.points.some(p => p.supports.some(s => s.level === "待核对")) && "支撑等级待核对",
+    (!plan.approval?.submittedBy || plan.approval.status !== "已通过") && "方案待审批",
+    !report.ready && "正式评价结果未就绪",
+  ].filter(Boolean);
+  return {reviewReady, issues, ready: issues.length === 0};
+}
