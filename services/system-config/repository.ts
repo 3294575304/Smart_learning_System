@@ -14,6 +14,7 @@ const systemConfigSelect = Prisma.validator<Prisma.SystemConfigSelect>()({
   maintenanceMode: true,
   maintenanceMessage: true,
   allowSelfRegistration: true,
+  accreditationAccountPolicy: true,
   assignmentDefaultDueDays: true,
   assignmentAutosaveDelayMs: true,
   aiAnalysisEnabled: true,

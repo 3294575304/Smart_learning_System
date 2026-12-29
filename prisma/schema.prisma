@@ -822,6 +822,7 @@ model User {
   @@index([schoolId])
   @@index([mustChangePassword])
   @@index([createdAt])
+  @@index([collegeId])
 }
 
 model School {
@@ -1030,8 +1031,9 @@ model SystemConfig {
   platformAnnouncement      String   @default("") @db.Text
   maintenanceMode           Boolean  @default(false)
   maintenanceMessage        String   @default("系统维护中，请稍后再试。")
-  allowSelfRegistration     Boolean  @default(true)
-  assignmentDefaultDueDays  Int      @default(7)
+  allowSelfRegistration      Boolean  @default(true)
+  accreditationAccountPolicy String   @default("COLLEGE_AUTONOMOUS")
+  assignmentDefaultDueDays   Int      @default(7)
   assignmentAutosaveDelayMs Int      @default(900)
   aiAnalysisEnabled         Boolean  @default(true)
   updatedById               String?

@@ -60,15 +60,24 @@ export function EvaluationReportBoard({
       const delta = curr !== null && prev !== null ? curr - prev : null;
       const lowestPointId = req.minimum[0] ?? "";
       const lowestPoint = report.points.find((p) => p.id === lowestPointId);
-      const mainCourse = lowestPoint?.details[0]?.course ?? "";
+      // P2-2: 优先选取最低指标点中达成度最低（平分时权重最大）的短板课程，不再机械取第一门
+      const rankedSupports = [...(lowestPoint?.details ?? [])].sort((a, b) => {
+        const av = a.value ?? -1;
+        const bv = b.value ?? -1;
+        if (Math.abs(av - bv) > 1e-6) return av - bv;
+        return b.weight - a.weight;
+      });
+      const mainCourse = rankedSupports[0]?.course ?? "";
       return {
         id: req.id,
         name: req.name,
+        shortName: req.name.split(/[：:]/)[0],
         curr,
         prev,
         delta,
         minimumText: req.minimum.join("、") || "—",
         mainCourse,
+        supportCandidates: rankedSupports.map((s) => s.course),
         pass: curr !== null && curr >= threshold,
       };
     });
@@ -229,7 +238,7 @@ export function EvaluationReportBoard({
         </div>
 
         <div className="overflow-x-auto">
-          <div className="relative min-w-[660px] rounded-xl border border-slate-100 bg-gradient-to-b from-slate-50/50 to-white px-4 pt-7 pb-3 pl-11">
+          <div className="relative min-w-[760px] rounded-xl border border-slate-100 bg-gradient-to-b from-slate-50/50 to-white px-4 pt-9 pb-3 pl-11">
             {[1, 0.8, 0.6, 0.4].map((tick) => (
               <div
                 key={tick}
@@ -242,18 +251,14 @@ export function EvaluationReportBoard({
               </div>
             ))}
             <div
-              className="pointer-events-none absolute right-4 left-11 z-10 border-t-[1.5px] border-dashed border-rose-500"
+              className="pointer-events-none absolute right-4 left-11 z-10 border-t-[1.5px] border-dashed border-rose-400/90"
               style={{ bottom: `${28 + threshold * 180}px` }}
-            >
-              <span className="absolute -top-5 right-1 rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700">
-                达标线 {threshold.toFixed(2)}
-              </span>
-            </div>
+            />
 
             <div
-              className="relative z-10 grid h-[212px] items-end gap-2 border-b border-slate-300"
+              className="relative z-10 grid h-[206px] items-end gap-2 border-b border-slate-300"
               style={{
-                gridTemplateColumns: `repeat(${rows.length}, minmax(44px, 1fr))`,
+                gridTemplateColumns: `repeat(${rows.length}, minmax(${baselineCycle ? 62 : 48}px, 1fr))`,
               }}
             >
               {rows.map((r) => {
@@ -273,59 +278,69 @@ export function EvaluationReportBoard({
                     }
                     title={
                       showPrev && r.prev !== null
-                        ? `${r.id}. ${r.name}：本期 ${r.curr?.toFixed(4) ?? "待完成"} / 前期 ${r.prev.toFixed(4)}`
+                        ? `${r.id}. ${r.name}：${baselineCycle?.name ?? "前期"} ${r.prev.toFixed(4)} / 本期 ${r.curr?.toFixed(4) ?? "待完成"}`
                         : `${r.id}. ${r.name}：本期 ${r.curr?.toFixed(4) ?? "待完成"}`
                     }
                     className={
-                      "group flex h-full flex-col items-center justify-end rounded-t-lg transition " +
+                      "group flex h-full items-end justify-center rounded-t-lg px-0.5 transition " +
                       (active ? "bg-sky-50/70" : "hover:bg-slate-50/70")
                     }
                   >
-                    <span
-                      className={
-                        "mb-1 text-[11px] font-bold tabular-nums " +
-                        (r.curr === null
-                          ? "text-slate-400"
-                          : warn
-                            ? "text-orange-600"
-                            : "text-slate-700")
-                      }
-                    >
-                      {r.curr !== null ? r.curr.toFixed(3) : "—"}
-                    </span>
-                    <div className="flex h-[180px] items-end gap-1">
-                      {showPrev && (
-                        <div
-                          className="w-3 rounded-t bg-slate-300 transition-[height] duration-300"
-                          style={{ height: `${prevH}px` }}
-                        />
+                    <div className="flex h-full items-end gap-1.5">
+                      {showPrev && r.prev !== null && (
+                        <div className="flex flex-col items-center justify-end">
+                          <span className="mb-1 text-[10px] leading-none font-semibold text-slate-400 tabular-nums">
+                            {r.prev.toFixed(3)}
+                          </span>
+                          <div
+                            className="w-4 rounded-t bg-slate-300 transition-[height] duration-300 group-hover:bg-slate-400/80"
+                            style={{ height: `${prevH}px` }}
+                          />
+                        </div>
                       )}
-                      <div
-                        className={
-                          (showPrev ? "w-5 " : "w-7 ") +
-                          "rounded-t transition-[height] duration-300 " +
-                          (r.curr === null
-                            ? "bg-slate-200"
-                            : warn
-                              ? "bg-orange-500 group-hover:bg-orange-600"
-                              : "bg-sky-700 group-hover:bg-sky-800")
-                        }
-                        style={{ height: `${currH}px` }}
-                      />
+                      <div className="flex flex-col items-center justify-end">
+                        <span
+                          className={
+                            "mb-1 text-[10.5px] leading-none font-bold tabular-nums " +
+                            (r.curr === null
+                              ? "text-slate-400"
+                              : warn
+                                ? "text-orange-600"
+                                : "text-slate-700")
+                          }
+                        >
+                          {r.curr !== null ? r.curr.toFixed(3) : "—"}
+                        </span>
+                        <div
+                          className={
+                            (showPrev ? "w-4.5 " : "w-7 ") +
+                            "rounded-t transition-[height] duration-300 " +
+                            (r.curr === null
+                              ? "bg-slate-200"
+                              : warn
+                                ? "bg-orange-500 group-hover:bg-orange-600"
+                                : "bg-sky-700 group-hover:bg-sky-800")
+                          }
+                          style={{ height: `${currH}px` }}
+                        />
+                      </div>
                     </div>
                   </button>
                 );
               })}
             </div>
             <div
-              className="mt-2 grid gap-2 text-center text-xs font-bold text-slate-600"
+              className="mt-2 grid gap-2 text-center text-[11px] font-bold text-slate-600"
               style={{
-                gridTemplateColumns: `repeat(${rows.length}, minmax(44px, 1fr))`,
+                gridTemplateColumns: `repeat(${rows.length}, minmax(${baselineCycle ? 62 : 48}px, 1fr))`,
               }}
             >
               {rows.map((r) => (
-                <div key={r.id} title={`${r.id}. ${r.name}`}>
-                  {r.id}
+                <div key={r.id} title={`${r.id}. ${r.name}`} className="truncate">
+                  GR{r.id}
+                  <span className="block truncate text-[10px] font-normal text-slate-400">
+                    {r.shortName.slice(0, 4)}
+                  </span>
                 </div>
               ))}
             </div>
@@ -346,6 +361,10 @@ export function EvaluationReportBoard({
           <span className="inline-flex items-center gap-1.5">
             <i className="inline-block size-2.5 rounded-xs bg-orange-500" />
             橙色：本期低于阈值
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <i className="inline-block w-4 border-t-[1.5px] border-dashed border-rose-400" />
+            红色虚线：达标阈值（{threshold.toFixed(2)}）
           </span>
         </div>
       </section>
@@ -381,22 +400,34 @@ export function EvaluationReportBoard({
       {subTab === "compare" ? (
         <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full min-w-[880px] text-left text-xs">
               <thead className="border-y border-slate-200 bg-slate-50 text-slate-500">
                 <tr>
-                  <th className="px-3 py-2.5 font-semibold">毕业要求</th>
-                  <th className="px-3 py-2.5 font-semibold">本期</th>
+                  <th className="min-w-[260px] px-3 py-2.5 font-semibold">
+                    毕业要求
+                  </th>
+                  <th className="whitespace-nowrap px-3 py-2.5 font-semibold">
+                    本期
+                  </th>
                   {baselineCycle && (
                     <>
-                      <th className="px-3 py-2.5 font-semibold">
+                      <th className="whitespace-nowrap px-3 py-2.5 font-semibold">
                         前期（{baselineCycle.name}）
                       </th>
-                      <th className="px-3 py-2.5 font-semibold">较前期变化</th>
+                      <th className="whitespace-nowrap px-3 py-2.5 font-semibold">
+                        较前期变化
+                      </th>
                     </>
                   )}
-                  <th className="px-3 py-2.5 font-semibold">最低指标点</th>
-                  <th className="px-3 py-2.5 font-semibold">达标判定</th>
-                  <th className="px-3 py-2.5 text-right font-semibold">操作</th>
+                  <th className="whitespace-nowrap px-3 py-2.5 font-semibold">
+                    最低指标点
+                  </th>
+                  <th className="whitespace-nowrap px-3 py-2.5 font-semibold">
+                    达标判定
+                  </th>
+                  <th className="whitespace-nowrap px-3 py-2.5 text-right font-semibold">
+                    操作
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -409,12 +440,12 @@ export function EvaluationReportBoard({
                         : "hover:bg-slate-50/60"
                     }
                   >
-                    <td className="px-3 py-3 font-bold text-slate-900">
+                    <td className="px-3 py-3 leading-5 font-bold text-slate-900">
                       {r.id} {r.name}
                     </td>
                     <td
                       className={
-                        "px-3 py-3 font-extrabold tabular-nums " +
+                        "whitespace-nowrap px-3 py-3 font-extrabold tabular-nums " +
                         (r.curr === null
                           ? "text-slate-400"
                           : r.pass
@@ -426,14 +457,14 @@ export function EvaluationReportBoard({
                     </td>
                     {baselineCycle && (
                       <>
-                        <td className="px-3 py-3 text-slate-500 tabular-nums">
+                        <td className="whitespace-nowrap px-3 py-3 text-slate-500 tabular-nums">
                           {r.prev !== null ? r.prev.toFixed(4) : "无记录"}
                         </td>
-                        <td className="px-3 py-3 tabular-nums">
+                        <td className="whitespace-nowrap px-3 py-3 tabular-nums">
                           {r.delta !== null ? (
                             <span
                               className={
-                                "rounded-full px-2 py-0.5 font-bold " +
+                                "inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 font-bold " +
                                 (r.delta >= 0
                                   ? "bg-emerald-50 text-emerald-700"
                                   : "bg-rose-50 text-rose-700")
@@ -448,38 +479,40 @@ export function EvaluationReportBoard({
                         </td>
                       </>
                     )}
-                    <td className="px-3 py-3">
-                      <span className="rounded bg-sky-50 px-2 py-0.5 font-mono font-bold text-sky-800">
+                    <td className="whitespace-nowrap px-3 py-3">
+                      <span className="inline-flex items-center whitespace-nowrap rounded bg-sky-50 px-2 py-0.5 font-mono font-bold text-sky-800">
                         {r.minimumText}
                       </span>
                     </td>
-                    <td className="px-3 py-3">
+                    <td className="whitespace-nowrap px-3 py-3">
                       {r.curr === null ? (
-                        <span className="rounded-full bg-slate-100 px-2 py-0.5 font-semibold text-slate-500">
+                        <span className="inline-flex items-center whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-0.5 font-semibold text-slate-500">
                           待完成
                         </span>
                       ) : r.pass ? (
-                        <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-bold text-emerald-800">
+                        <span className="inline-flex items-center whitespace-nowrap rounded-full bg-emerald-100 px-2.5 py-0.5 font-bold text-emerald-800">
                           ✓ 达标
                         </span>
                       ) : (
-                        <span className="rounded-full bg-orange-100 px-2 py-0.5 font-bold text-orange-800">
+                        <span className="inline-flex items-center whitespace-nowrap rounded-full bg-orange-100 px-2.5 py-0.5 font-bold text-orange-800">
                           低于阈值
                         </span>
                       )}
                     </td>
-                    <td className="px-3 py-3 text-right">
+                    <td className="whitespace-nowrap px-3 py-3 text-right">
                       {r.mainCourse && (!r.pass || (r.delta !== null && r.delta < 0)) ? (
                         <button
                           type="button"
                           disabled={busy}
                           onClick={() => onAssignTask(r.mainCourse)}
-                          className={btn}
+                          className={btn + " whitespace-nowrap"}
                         >
                           分派改进
                         </button>
                       ) : (
-                        <span className="text-slate-400">稳健</span>
+                        <span className="whitespace-nowrap text-slate-400">
+                          稳健
+                        </span>
                       )}
                     </td>
                   </tr>

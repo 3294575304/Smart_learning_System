@@ -7,6 +7,12 @@ import type { AuthenticatedUser } from "@/services/auth/types";
 import { requireUserSchoolId } from "@/services/schools/tenant";
 import { grantEnd } from "./access";
 import { evaluate } from "./calculation.mjs";
+import {
+  resolveCycleApproval,
+  resolveCyclePlan,
+  summarizeDataSourceBreakdown,
+} from "./helpers";
+import { liveState } from "./service";
 import type { Cycle, State } from "./schemas";
 import {
   classifyGrantStatus,
@@ -35,23 +41,35 @@ function readRoster(audit: Prisma.JsonValue): string[] {
 }
 
 function summarizeCycle(state: State, cycle: Cycle): SchoolMajorCycleSummary {
+  const effPlan = resolveCyclePlan(state, cycle);
   const report = cycle.archivedReport ?? evaluate(state, cycle.id);
-  const receivedCourses = state.courses.filter(
-    (c) => Boolean(cycle.submitted[c.name] || cycle.bindings?.[c.name]),
+  // P0-02 & P0-04: 使用该届次有效方案 effPlan，且仅将经 liveState 实时解析后真正具备有效报送结果的课程计入已接收
+  const receivedCourses = effPlan.courses.filter((c) =>
+    Boolean(cycle.submitted[c.name]),
   ).length;
-  const reviewedCourses = state.courses.filter((c) => {
+  const reviewedCourses = effPlan.courses.filter((c) => {
     if (!cycle.submitted[c.name]) return false;
     if (cycle.locked) return true;
     return cycle.reviews?.[c.name]?.status === "通过";
   }).length;
+  const breakdown = summarizeDataSourceBreakdown(effPlan, cycle);
   return {
     id: cycle.id,
     name: cycle.name,
     locked: cycle.locked,
-    phase: cycle.locked ? "已归档" : (cycle.phase ?? "采集中"),
-    totalCourses: state.courses.length,
+    phase:
+      cycle.phase === "历史补录"
+        ? "历史补录"
+        : cycle.locked
+          ? "已归档"
+          : (cycle.phase ?? "采集中"),
+    totalCourses: effPlan.courses.length,
     receivedCourses,
     reviewedCourses,
+    boundCourses: Object.keys(cycle.bindings ?? {}).length,
+    directCourses: breakdown.directCount,
+    manualOrReportCourses:
+      breakdown.manualOrReportCount + breakdown.collaborationCount,
     ready: report.ready,
     minimumAttainment: report.minimum,
     issueCount: report.issues,
@@ -60,10 +78,12 @@ function summarizeCycle(state: State, cycle: Cycle): SchoolMajorCycleSummary {
 
 export async function readSchoolGovernanceOverview(
   user: AuthenticatedUser,
+  options?: { cycleName?: string },
 ): Promise<SchoolGovernanceOverview> {
   assertRole(user, [Role.ADMIN]);
   const schoolId = await requireUserSchoolId(user.id);
   const nowMs = Date.now();
+  const requestedCycleName = options?.cycleName?.trim() || null;
 
   const [school, collegesRaw, teacherRows, recentEventsRaw] = await Promise.all([
     prisma.school.findUnique({
@@ -137,15 +157,19 @@ export async function readSchoolGovernanceOverview(
   );
 
   const anomalies: SchoolComplianceAnomaly[] = [];
+  const cycleNameSet = new Set<string>();
   let totalSupports = 0;
   let receivedCourses = 0;
   let totalCourses = 0;
+  let directCourses = 0;
+  let manualOrReportCourses = 0;
   let grantSlotsTotal = 0;
   let grantSlotsFilled = 0;
   let expiringOrVacantGrantCount = 0;
   let belowThresholdMajorCount = 0;
 
-  const colleges: SchoolCollegeOverview[] = collegesRaw.map((college) => {
+  const colleges: SchoolCollegeOverview[] = await Promise.all(
+    collegesRaw.map(async (college) => {
     const collegeExpires = grantEnd(college.audit);
     const collegeGrant = classifyGrantStatus(
       college.managerIds,
@@ -183,8 +207,32 @@ export async function readSchoolGovernanceOverview(
       });
     }
 
-    const majors: SchoolMajorOverview[] = college.workspaces.map((ws) => {
-      const state = ws.data as unknown as State;
+    const majors: SchoolMajorOverview[] = await Promise.all(
+      college.workspaces.map(async (ws) => {
+      const rawState = ws.data as unknown as State;
+      for (const c of rawState.cycles) {
+        if (c.name) cycleNameSet.add(c.name);
+      }
+      const activeRawCandidate =
+        (requestedCycleName
+          ? rawState.cycles.find((c) => c.name === requestedCycleName)
+          : undefined) ??
+        rawState.cycles.find((c) => !c.locked) ??
+        rawState.cycles[0] ??
+        null;
+      // P0-04: 对当前选中未归档批次执行与专业端完全一致的 liveState 实时成绩解析，消除校/院/专业口径差异
+      const state: State =
+        activeRawCandidate && !activeRawCandidate.locked
+          ? (
+              await liveState(
+                prisma,
+                rawState,
+                activeRawCandidate.id,
+                schoolId,
+                { id: college.id, audit: college.audit },
+              )
+            ).state
+          : rawState;
       const wsExpires = grantEnd(college.audit, ws.id);
       const wsGrant = classifyGrantStatus(ws.managerIds, wsExpires, nowMs);
       grantSlotsTotal += 1;
@@ -222,10 +270,18 @@ export async function readSchoolGovernanceOverview(
 
       const cycles = state.cycles.map((c) => summarizeCycle(state, c));
       const activeRawCycle =
-        state.cycles.find((c) => !c.locked) ?? state.cycles[0] ?? null;
+        (requestedCycleName
+          ? state.cycles.find((c) => c.name === requestedCycleName)
+          : undefined) ??
+        state.cycles.find((c) => !c.locked) ??
+        state.cycles[0] ??
+        null;
       const activeCycle = activeRawCycle
         ? (cycles.find((c) => c.id === activeRawCycle.id) ?? null)
         : null;
+      // P0-02: 严格使用当前选中届次的有效方案与审批状态，避免独立届次方案在校级视图被顶层方案覆盖
+      const effPlan = resolveCyclePlan(state, activeRawCycle);
+      const effApproval = resolveCycleApproval(state, activeRawCycle);
 
       const report = activeRawCycle
         ? (activeRawCycle.archivedReport ?? evaluate(state, activeRawCycle.id))
@@ -237,6 +293,8 @@ export async function readSchoolGovernanceOverview(
         workspaceId: ws.id,
         majorName: ws.name,
         state,
+        plan: effPlan,
+        approvalStatus: effApproval?.status ?? "草稿",
         cycleId: activeRawCycle?.id,
         minimumAttainment: activeCycle?.minimumAttainment ?? null,
       });
@@ -245,12 +303,12 @@ export async function readSchoolGovernanceOverview(
       if (
         activeCycle?.minimumAttainment !== null &&
         activeCycle?.minimumAttainment !== undefined &&
-        activeCycle.minimumAttainment < state.threshold
+        activeCycle.minimumAttainment < effPlan.threshold
       ) {
         belowThresholdMajorCount += 1;
       }
 
-      const supportCount = state.points.reduce(
+      const supportCount = effPlan.points.reduce(
         (acc, p) => acc + p.supports.length,
         0,
       );
@@ -258,12 +316,14 @@ export async function readSchoolGovernanceOverview(
       if (activeCycle) {
         receivedCourses += activeCycle.receivedCourses;
         totalCourses += activeCycle.totalCourses;
+        directCourses += activeCycle.directCourses ?? 0;
+        manualOrReportCourses += activeCycle.manualOrReportCourses ?? 0;
       }
 
       const reportPointMap = new Map(
         (report?.points ?? []).map((pt) => [pt.id, pt]),
       );
-      const points: SchoolMajorPointDetail[] = state.points.map((planPt) => {
+      const points: SchoolMajorPointDetail[] = effPlan.points.map((planPt) => {
         const evalPt = reportPointMap.get(planPt.id);
         const evalDetailMap = new Map(
           (evalPt?.details ?? []).map((d) => [d.course, d]),
@@ -303,11 +363,11 @@ export async function readSchoolGovernanceOverview(
         collegeId: college.id,
         collegeName: college.name,
         name: ws.name,
-        version: state.version,
-        source: state.source,
-        threshold: state.threshold,
-        confirmed: state.confirmed,
-        approvalStatus: state.approval?.status ?? "草稿",
+        version: effPlan.version,
+        source: effPlan.source,
+        threshold: effPlan.threshold,
+        confirmed: effPlan.confirmed,
+        approvalStatus: effApproval?.status ?? "草稿",
         managerIds: ws.managerIds,
         managers: ws.managerIds
           .map((id) => teacherMap.get(id))
@@ -315,10 +375,10 @@ export async function readSchoolGovernanceOverview(
         expires: wsExpires,
         grantStatus: wsGrant.status,
         daysUntilExpiry: wsGrant.daysUntilExpiry,
-        requirementCount: state.requirements.length,
-        pointCount: state.points.length,
+        requirementCount: effPlan.requirements.length,
+        pointCount: effPlan.points.length,
         supportCount,
-        courseCount: state.courses.length,
+        courseCount: effPlan.courses.length,
         blockingAnomalyCount: majorAnomalies.filter(
           (a) => a.severity === "BLOCKING",
         ).length,
@@ -330,7 +390,8 @@ export async function readSchoolGovernanceOverview(
         requirements: report?.requirements ?? [],
         points,
       };
-    });
+    }),
+    );
 
     return {
       id: college.id,
@@ -345,7 +406,8 @@ export async function readSchoolGovernanceOverview(
       daysUntilExpiry: collegeGrant.daysUntilExpiry,
       majors,
     };
-  });
+  }),
+  );
 
   // 严重度排序：阻断级 > 核对级 > 授权治理预警
   const severityOrder = { BLOCKING: 0, WARNING: 1, GOVERNANCE: 2 } as const;
@@ -353,10 +415,16 @@ export async function readSchoolGovernanceOverview(
 
   const majorCount = colleges.reduce((sum, c) => sum + c.majors.length, 0);
 
+  const availableCycleNames = [...cycleNameSet].sort((a, b) =>
+    b.localeCompare(a, "zh-CN"),
+  );
+
   return {
     generatedAt: new Date().toISOString(),
     schoolName: school?.name ?? "本校",
     userName: user.displayName ?? user.email ?? "校级管理员",
+    availableCycleNames,
+    selectedCycleName: requestedCycleName,
     colleges,
     anomalies,
     teachers,
@@ -384,6 +452,8 @@ export async function readSchoolGovernanceOverview(
       totalSupports,
       receivedCourses,
       totalCourses,
+      directCourses,
+      manualOrReportCourses,
       courseReportPercent:
         totalCourses > 0
           ? Math.round((receivedCourses / totalCourses) * 100)

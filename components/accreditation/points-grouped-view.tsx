@@ -45,7 +45,7 @@ export function PointsGroupedView({
     for (const p of state.points) {
       const sum = p.supports.reduce((acc, s) => acc + s.weight, 0);
       if (
-        Math.abs(sum - 1) > 0.0005 ||
+        Math.abs(sum - 1) > 1e-6 ||
         p.supports.some((s) => s.level === "待核对")
       ) {
         init.add(Number(p.id.split("-")[0]));
@@ -82,7 +82,7 @@ export function PointsGroupedView({
       state.points.filter((p) => {
         const sum = p.supports.reduce((acc, s) => acc + s.weight, 0);
         return (
-          Math.abs(sum - 1) > 0.0005 ||
+          Math.abs(sum - 1) > 1e-6 ||
           p.supports.some((s) => s.level === "待核对")
         );
       }).length,
@@ -99,7 +99,7 @@ export function PointsGroupedView({
           if (Number(p.id.split("-")[0]) !== reqNo) return false;
           const sum = p.supports.reduce((acc, s) => acc + s.weight, 0);
           const hasIssue =
-            Math.abs(sum - 1) > 0.0005 ||
+            Math.abs(sum - 1) > 1e-6 ||
             p.supports.some((s) => s.level === "待核对");
           if (filterMode === "ISSUE" && !hasIssue) return false;
           if (q) {
@@ -123,7 +123,7 @@ export function PointsGroupedView({
           issueCount: pts.filter((p) => {
             const sum = p.supports.reduce((acc, s) => acc + s.weight, 0);
             return (
-              Math.abs(sum - 1) > 0.0005 ||
+              Math.abs(sum - 1) > 1e-6 ||
               p.supports.some((s) => s.level === "待核对")
             );
           }).length,
@@ -140,10 +140,10 @@ export function PointsGroupedView({
           <div>
             <h2 className="text-base font-bold text-slate-900">
               毕业要求与指标点权重矩阵（{state.requirements.length} 项毕业要求 ·{" "}
-              {state.points.length} 个观测点）
+              {state.points.length} 个指标点）
             </h2>
             <p className="mt-0.5 text-xs text-slate-500">
-              按毕业要求分组去重展示，直观呈现各支撑课程权重占比条；支持单观测点局部微调并单独保存。
+              按毕业要求分组去重展示，直观呈现各支撑课程权重占比条；支持单指标点局部微调并单独保存。
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -181,7 +181,7 @@ export function PointsGroupedView({
             className={
               "rounded-lg px-2.5 py-1 text-xs font-semibold transition " +
               (filterMode === "ALL" && selectedReq === "ALL"
-                ? "bg-slate-900 text-white"
+                ? "bg-sky-700 text-white shadow-xs"
                 : "bg-slate-100 text-slate-600 hover:bg-slate-200")
             }
           >
@@ -277,7 +277,7 @@ export function PointsGroupedView({
                     {group.shortName}
                   </h3>
                   <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-600 ring-1 ring-slate-200">
-                    {group.points.length} 个观测点
+                    {group.points.length} 个指标点
                   </span>
                   {group.issueCount > 0 ? (
                     <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-700 ring-1 ring-rose-200">
@@ -314,7 +314,7 @@ export function PointsGroupedView({
             <div className="divide-y divide-slate-100">
               {group.points.map((p) => {
                 const sum = p.supports.reduce((acc, s) => acc + s.weight, 0);
-                const bad = Math.abs(sum - 1) > 0.0005;
+                const bad = Math.abs(sum - 1) > 1e-6;
                 return (
                   <div
                     key={p.id}
@@ -403,7 +403,7 @@ export function PointsGroupedView({
                             : "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200")
                         }
                       >
-                        合计 {sum.toFixed(2)} {bad ? "· 异常" : "✓"}
+                        合计 {Number(sum.toPrecision(12))} {bad ? "· 异常" : "✓"}
                       </span>
                       <IncrementalPointEditor
                         point={p}

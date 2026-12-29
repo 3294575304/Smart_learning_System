@@ -18,6 +18,9 @@ import {
   parseSpreadsheetWorkbook,
   parsedRowValues,
 } from "@/services/student-imports/spreadsheet-parser";
+import { findSystemConfig } from "@/services/system-config/repository";
+import { resolveSystemConfigValues } from "@/services/system-config/values";
+import { validGrant } from "./access";
 import { AccreditationError } from "./errors";
 
 export const createTieredAccountSchema = z.object({
@@ -120,10 +123,18 @@ export async function createTieredAccount(
     }
 
     const isSchoolAdmin = actor.role === Role.ADMIN;
-    const isCollegeAdminOfTarget =
+    const hasCollegeGrant =
       actor.role === Role.TEACHER && college.managerIds.includes(actor.id);
+    if (hasCollegeGrant && !validGrant(college.audit)) {
+      throw new AccreditationError(
+        "您的院级管理员授权已到期，请联系校级管理员续期后再操作",
+        403,
+      );
+    }
+    const isCollegeAdminOfTarget =
+      hasCollegeGrant && validGrant(college.audit);
 
-    // 严格分级权限边界检查
+    // 严格分级权限边界检查 + P0-10 校级建号治理策略校验
     if (input.kind === "COLLEGE_ADMIN") {
       if (!isSchoolAdmin) {
         throw new AccreditationError("仅校级管理员可创建独立院级管理员账号", 403);
@@ -131,6 +142,24 @@ export async function createTieredAccount(
     } else {
       if (!isSchoolAdmin && !isCollegeAdminOfTarget) {
         throw new AccreditationError("无权跨学院创建本院教师或专业管理员账号", 403);
+      }
+      if (!isSchoolAdmin) {
+        const cfg = resolveSystemConfigValues(await findSystemConfig(tx));
+        if (cfg.accreditationAccountPolicy === "SCHOOL_ONLY") {
+          throw new AccreditationError(
+            "当前学校已启用「校级集中建号」策略，院级不可直接创建账号，请联系校级管理员统一办理",
+            403,
+          );
+        }
+        if (
+          cfg.accreditationAccountPolicy === "HYBRID" &&
+          input.kind === "MAJOR_ADMIN"
+        ) {
+          throw new AccreditationError(
+            "当前学校已启用「混合治理」策略，专业管理员建号须由校级管理员执行",
+            403,
+          );
+        }
       }
     }
 
@@ -357,10 +386,30 @@ export async function batchImportCollegeTeachersFromFile(
     }
 
     const isSchoolAdmin = actor.role === Role.ADMIN;
-    const isCollegeAdminOfTarget =
+    const hasCollegeGrant =
       actor.role === Role.TEACHER && college.managerIds.includes(actor.id);
+    if (hasCollegeGrant && !validGrant(college.audit)) {
+      throw new AccreditationError(
+        "您的院级管理员授权已到期，请联系校级管理员续期后再操作",
+        403,
+      );
+    }
+    const isCollegeAdminOfTarget =
+      hasCollegeGrant && validGrant(college.audit);
     if (!isSchoolAdmin && !isCollegeAdminOfTarget) {
       throw new AccreditationError("仅校级管理员或本院管理员可批量导入本院教师", 403);
+    }
+    if (!isSchoolAdmin) {
+      const cfg = resolveSystemConfigValues(await findSystemConfig(tx));
+      if (
+        cfg.accreditationAccountPolicy === "SCHOOL_ONLY" ||
+        cfg.accreditationAccountPolicy === "HYBRID"
+      ) {
+        throw new AccreditationError(
+          "当前学校建号治理策略要求批量导入教师须由校级管理员执行",
+          403,
+        );
+      }
     }
 
     const existingUsers = await tx.user.findMany({

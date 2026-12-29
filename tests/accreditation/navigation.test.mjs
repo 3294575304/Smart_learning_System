@@ -22,7 +22,7 @@ test("授权管理员显示认证入口", () =>
 test("学校管理员入口不受教师导航过滤影响", () =>
   assert.ok(
     paths(visible(NAVIGATION.ADMIN, false)).includes(
-      "/admin/accreditation/instances",
+      "/admin/accreditation/home",
     ),
   ));
 test("导航过滤不修改共享导航", () => {
@@ -33,25 +33,27 @@ test("导航过滤不修改共享导航", () => {
 
 test("专业管理账号无教学课程时只显示专业评价，不要求建课", () => {
   const result = paths(visible(NAVIGATION.TEACHER, true, true));
-  assert.equal(result.length, 8);
+  assert.equal(result.length, 9);
   assert.ok(result.every((p) => p.startsWith("/teacher/accreditation/")));
 });
 
-test("管理端按基础管理、专业评价和评价管理分组，导航无课程教学", () => {
-  for (const groups of [
-    visible(NAVIGATION.TEACHER, true, true),
-    visible(NAVIGATION.ADMIN, false),
-  ]) {
-    assert.deepEqual(
-      groups.slice(-3).map((g) => g.label),
-      ["基础管理", "专业评价", "评价管理"],
-    );
-    const entries = paths(groups);
-    assert.ok(!entries.includes("/teacher/courses"));
-    assert.ok(entries.some((p) => p.endsWith("/points")));
-    assert.ok(entries.some((p) => p.endsWith("/courses")));
-    assert.ok(entries.some((p) => p.endsWith("/audit")));
+test("专业与学院按职责分组，院级审核不包含专业录入入口", () => {
+  const major = visible(NAVIGATION.TEACHER, true, true, false, "major");
+  const college = visible(NAVIGATION.TEACHER, true, true, false, "college");
+  assert.deepEqual(
+    major.map((g) => g.label),
+    ["工作台", "方案与指标", "评价与计算", "追溯与改进"],
+  );
+  assert.deepEqual(
+    college.map((g) => g.label),
+    ["本院总览", "组织与审核", "督办与追溯"],
+  );
+  for (const key of ["points", "courses", "wizard"]) {
+    assert.ok(paths(major).includes("/teacher/accreditation/" + key));
+    assert.ok(!paths(college).includes("/teacher/accreditation/" + key));
   }
+  for (const key of ["plan", "overview", "audit"])
+    assert.ok(paths(college).includes("/teacher/accreditation/" + key));
 });
 
 test("学校管理员保留原有教学治理与运维入口", () => {

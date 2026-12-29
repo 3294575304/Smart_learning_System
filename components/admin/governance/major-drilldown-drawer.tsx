@@ -20,7 +20,17 @@ function downloadMajorCsv(major: SchoolMajorOverview) {
     ["学院", major.collegeName, "专业", major.name],
     ["培养方案版本", major.version, "达标阈值", major.threshold],
     [],
-    ["指标点", "支撑课程", "支撑等级", "PDF权重(W)", "OBJ编号", "OBJ分配(α)", "有效权重(β)", "目标达成度(A)"],
+    [
+      "指标点",
+      "支撑课程",
+      "支撑等级",
+      "PDF权重(W)",
+      "OBJ编号",
+      "OBJ分配(α)",
+      "有效权重(β)",
+      "目标达成度(A)",
+      "映射状态",
+    ],
   ];
   for (const pt of major.points) {
     for (const sup of pt.supports) {
@@ -29,11 +39,12 @@ function downloadMajorCsv(major: SchoolMajorOverview) {
           pt.id,
           sup.course,
           sup.level ?? "",
-          sup.weight,
+          sup.weight.toFixed(4),
           "未细分OBJ",
-          1,
-          sup.weight,
-          sup.value ?? "",
+          "",
+          "",
+          "",
+          "待核定OBJ映射",
         ]);
       } else {
         for (const g of sup.goals) {
@@ -41,11 +52,12 @@ function downloadMajorCsv(major: SchoolMajorOverview) {
             pt.id,
             sup.course,
             sup.level ?? "",
-            sup.weight,
+            sup.weight.toFixed(4),
             g.id,
-            g.weight,
-            Number((sup.weight * g.weight).toFixed(4)),
-            g.score ?? "",
+            g.weight.toFixed(4),
+            (sup.weight * g.weight).toFixed(4),
+            g.score != null ? g.score.toFixed(4) : "",
+            "已核定",
           ]);
         }
       }
@@ -387,7 +399,7 @@ export function MajorDrilldownDrawer({
           </button>
           <Link
             href={`/admin/accreditation/overview?workspaceId=${encodeURIComponent(major.id)}${cycleParam}`}
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-slate-900 px-4 text-xs font-semibold text-white transition hover:bg-slate-800"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-sky-700 px-4 text-xs font-semibold text-white transition hover:bg-sky-800"
           >
             进入单专业认证工作区
             <ArrowUpRight aria-hidden="true" className="size-3.5" />

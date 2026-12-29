@@ -78,7 +78,7 @@ test("0是合法达成度，空值不是", () => {
 test("权重错误阻止方案确认", () => {
   const p = filled();
   p.points[0].supports[0].weight = 0.4;
-  assert.throws(() => validatePlan(p), /确认方案前/);
+  assert.throws(() => validatePlan(p), /定版前.*权重合计/);
 });
 test("未提交数据不能形成正式结果", () => {
   const p = filled();
@@ -114,4 +114,66 @@ test("新建专业的基准与其他专业相互独立", () => {
     b.points[0].supports[0].weight,
   );
   assert.deepEqual(b.cycles[0].bindings, {});
+});
+test("不同届次绑定独立培养方案版本时按各自权重独立计算", () => {
+  const base = {
+    name: "测试专业",
+    version: "2026版",
+    source: "2026培养方案",
+    threshold: 0.6,
+    confirmed: true,
+    requirements: ["工程知识"],
+    courses: [
+      { name: "课A", teacher: "", teacherId: "", goals: [{ id: "OBJ-1", name: "目标1" }] },
+      { name: "课B", teacher: "", teacherId: "", goals: [{ id: "OBJ-1", name: "目标1" }] },
+    ],
+    points: [
+      {
+        id: "1-1",
+        description: "指标1-1",
+        supports: [
+          { course: "课A", weight: 0.6, goals: [{ id: "OBJ-1", weight: 1 }] },
+          { course: "课B", weight: 0.4, goals: [{ id: "OBJ-1", weight: 1 }] },
+        ],
+      },
+    ],
+  };
+  const plan2025 = structuredClone(base);
+  plan2025.version = "2025版";
+  plan2025.points[0].supports[0].weight = 0.2;
+  plan2025.points[0].supports[1].weight = 0.8;
+
+  const state = {
+    ...base,
+    cycles: [
+      {
+        id: "2026",
+        name: "2026级",
+        planVersion: "2026版",
+        plan: structuredClone(base),
+        locked: false,
+        scores: { 课A: { "OBJ-1": 0.9 }, 课B: { "OBJ-1": 0.6 } },
+        submitted: { 课A: "2026-01-01", 课B: "2026-01-01" },
+        bindings: {},
+      },
+      {
+        id: "2025",
+        name: "2025级",
+        planVersion: "2025版",
+        plan: plan2025,
+        locked: true,
+        scores: { 课A: { "OBJ-1": 0.9 }, 课B: { "OBJ-1": 0.6 } },
+        submitted: { 课A: "2025-07-01", 课B: "2025-07-01" },
+        bindings: {},
+      },
+    ],
+    audit: [],
+  };
+
+  const r2026 = evaluate(state, "2026");
+  const r2025 = evaluate(state, "2025");
+  // 2026级: 0.6*0.9 + 0.4*0.6 = 0.78
+  // 2025级: 0.2*0.9 + 0.8*0.6 = 0.66
+  assert.ok(Math.abs(r2026.minimum - 0.78) < 1e-6);
+  assert.ok(Math.abs(r2025.minimum - 0.66) < 1e-6);
 });

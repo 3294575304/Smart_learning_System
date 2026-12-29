@@ -357,7 +357,7 @@ export async function parseTrainingPlanWithAI(
 
   const points = data.points.map((pt) => {
     const sum = pt.supports.reduce((acc, s) => acc + s.weight, 0);
-    if (Math.abs(sum - 1) > 0.0005) {
+    if (Math.abs(sum - 1) > 1e-6) {
       anomalies.push(
         `观测点 ${pt.id} 原始权重合计为 ${sum.toFixed(2)}（≠ 1.00），需人工核对。`,
       );
@@ -400,43 +400,8 @@ export async function parseTrainingPlanWithAI(
 function normalizeAlphas(
   items: Array<{ id: string; name: string; score: number; alpha?: number }>,
 ) {
-  const validAlphaSum = items.reduce(
-    (sum, item) => sum + (typeof item.alpha === "number" ? item.alpha : 0),
-    0,
-  );
-  const hasValidAlphas =
-    items.every((item) => typeof item.alpha === "number" && item.alpha > 0) &&
-    Math.abs(validAlphaSum - 1) < 0.05;
-
-  if (hasValidAlphas) {
-    return items.map((item, idx) => {
-      if (idx === items.length - 1) {
-        const prev = items
-          .slice(0, -1)
-          .reduce(
-            (s, x) => s + Number(((x.alpha ?? 0) / validAlphaSum).toFixed(4)),
-            0,
-          );
-        return {
-          ...item,
-          alpha: Math.max(0, Number((1 - prev).toFixed(4))),
-        };
-      }
-      return {
-        ...item,
-        alpha: Number(((item.alpha ?? 0) / validAlphaSum).toFixed(4)),
-      };
-    });
-  }
-
-  const base = Number((1 / items.length).toFixed(4));
-  return items.map((item, idx) => ({
-    ...item,
-    alpha:
-      idx === items.length - 1
-        ? Number((1 - base * (items.length - 1)).toFixed(4))
-        : base,
-  }));
+  // Missing weights stay unallocated. Report percentages never define indicator mappings.
+  return items.map(item=>({...item,alpha:item.alpha??0}))
 }
 
 function fallbackExtractCourseReport(
@@ -485,7 +450,7 @@ export async function parseCourseQualityReportWithAI(
   const fullText = extracted.pages.map((p) => p.text).join("\n\n");
 
   const aiResult = await callJsonAI(
-    `你是高校课程教学质量报告（OBE 达成度分析）提取助手。请从报告中提取该课程的全部课程目标（OBJ-1、OBJ-2…）、目标名称、实际达成度分值（统一转为 0~1 小数，例如 84.2% -> 0.842），以及各目标在课程内的分配权重 alpha（若报告未说明则均分且合计为 1）。仅返回 JSON 对象。`,
+    `你是高校课程教学质量报告（OBE 达成度分析）提取助手。请从报告中提取该课程的全部课程目标（OBJ-1、OBJ-2…）、目标名称、实际达成度分值（统一转为 0~1 小数，例如 84.2% -> 0.842），以及各目标在课程内的分配权重 alpha（若未注明则返回 0，禁止推断或均分）。仅返回 JSON 对象。`,
     `文件名：${fileName}\n预期课程名：${expectedCourseName ?? "请从文档提取"}\n\n报告正文：\n${fullText.slice(0, 24_000)}`,
     aiCourseReportSchema,
   );
@@ -513,13 +478,13 @@ function parseScoreToken(raw: string): number | null {
   if (s.endsWith("%")) {
     const n = Number(s.slice(0, -1));
     return Number.isFinite(n) && n >= 0 && n <= 100
-      ? Number((n / 100).toFixed(4))
+      ? n / 100
       : null;
   }
   const n = Number(s);
   if (!Number.isFinite(n)) return null;
-  if (n >= 0 && n <= 1) return Number(n.toFixed(4));
-  if (n > 1 && n <= 100) return Number((n / 100).toFixed(4));
+  if (n >= 0 && n <= 1) return n;
+  if (n > 1 && n <= 100) return n / 100;
   return null;
 }
 
@@ -711,7 +676,7 @@ export async function parseConsolidatedCourseReportsWithAI(
     const chunkBasePct = 28 + Math.round((ci / chunks.length) * 60);
     const chunkSpan = Math.max(8, Math.round(60 / chunks.length));
     const aiChunk = await callJsonAI(
-      `你是高校工程教育专业认证（OBE）汇总课程质量报告提取专家。用户上传的一份文档可能包含 1 门或多达 54 门课程的达成度数据。请逐门提取文档中出现的每一门课程及其全部课程目标（OBJ-1、OBJ-2…）、目标名称、达成度分值（统一转为 0~1 小数，如 84.2% -> 0.842）和目标内部分配比例 alpha（若未注明则均分且合计为 1）。严格忠于原文数值，绝不编造未出现的课程。仅返回 JSON 对象 { "courses": [...] }。`,
+      `你是高校工程教育专业认证（OBE）汇总课程质量报告提取专家。用户上传的一份文档可能包含 1 门或多达 54 门课程的达成度数据。请逐门提取文档中出现的每一门课程及其全部课程目标（OBJ-1、OBJ-2…）、目标名称、达成度分值（统一转为 0~1 小数，如 84.2% -> 0.842）和目标内部分配比例 alpha（若未注明则返回 0，禁止推断或均分）。严格忠于原文数值，绝不编造未出现的课程。仅返回 JSON 对象 { "courses": [...] }。`,
       `文件名：${fileName}\n${courseHint}\n\n文档片段（第 ${ci + 1}/${chunks.length} 段）：\n${chunks[ci]}`,
       aiMultiCourseReportSchema,
       (chars) => {
@@ -792,7 +757,6 @@ const aiSyllabusSchema = z.object({
 
 function heuristicExtractSyllabusGoals(
   text: string,
-  courseName: string,
 ): Array<{ id: string; name: string }> {
   const lines = text
     .split(/\r?\n/)
@@ -815,22 +779,7 @@ function heuristicExtractSyllabusGoals(
     if (found.length >= 8) break;
   }
 
-  if (found.length > 0) return found;
-
-  return [
-    {
-      id: "OBJ-1",
-      name: `掌握《${courseName}》核心基础理论与基本分析方法`,
-    },
-    {
-      id: "OBJ-2",
-      name: `能够运用《${courseName}》专业知识解决复杂工程实际问题`,
-    },
-    {
-      id: "OBJ-3",
-      name: `具备《${courseName}》实践设计、验证评估与团队协作能力`,
-    },
-  ];
+  return found;
 }
 
 export async function parseCourseSyllabusWithAI(
@@ -872,7 +821,7 @@ export async function parseCourseSyllabusWithAI(
     }
   }
 
-  const fallbackGoals = heuristicExtractSyllabusGoals(rawText, label);
+  const fallbackGoals = heuristicExtractSyllabusGoals(rawText);
   return {
     fileName,
     summary: rawText

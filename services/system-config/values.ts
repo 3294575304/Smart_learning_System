@@ -10,6 +10,7 @@ export interface StoredSystemConfigValues {
   maintenanceMode: boolean;
   maintenanceMessage: string;
   allowSelfRegistration: boolean;
+  accreditationAccountPolicy?: string;
   assignmentDefaultDueDays: number;
   assignmentAutosaveDelayMs: number;
   aiAnalysisEnabled: boolean;
@@ -25,6 +26,9 @@ export function resolveSystemConfigValues(
     maintenanceMode: record.maintenanceMode,
     maintenanceMessage: record.maintenanceMessage,
     allowSelfRegistration: record.allowSelfRegistration,
+    accreditationAccountPolicy:
+      record.accreditationAccountPolicy ??
+      defaultSystemConfig.accreditationAccountPolicy,
     assignmentDefaultDueDays: record.assignmentDefaultDueDays,
     assignmentAutosaveDelayMs: record.assignmentAutosaveDelayMs,
     aiAnalysisEnabled: record.aiAnalysisEnabled,

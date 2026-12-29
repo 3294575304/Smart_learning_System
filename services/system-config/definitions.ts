@@ -6,6 +6,11 @@ export const systemConfigValueSchemas = {
   maintenanceMode: z.boolean(),
   maintenanceMessage: z.string().trim().min(1, "维护提示不能为空").max(500),
   allowSelfRegistration: z.boolean(),
+  accreditationAccountPolicy: z.enum([
+    "COLLEGE_AUTONOMOUS",
+    "HYBRID",
+    "SCHOOL_ONLY",
+  ]),
   assignmentDefaultDueDays: z.number().int().min(1).max(365),
   assignmentAutosaveDelayMs: z.number().int().min(500).max(10_000),
   aiAnalysisEnabled: z.boolean(),
@@ -81,6 +86,17 @@ export const systemConfigDefinitions = {
     defaultValue: true,
     editable: true,
     public: true,
+    sensitive: false,
+  },
+  accreditationAccountPolicy: {
+    category: "ACCOUNT",
+    label: "专业评价分级建号策略",
+    description:
+      "可选值：COLLEGE_AUTONOMOUS（学院自主建号与批量导入）、HYBRID（院级仅可单条建教师，批量导入与专业管理员须校级）、SCHOOL_ONLY（仅校级集中建号）。",
+    type: "STRING",
+    defaultValue: "COLLEGE_AUTONOMOUS",
+    editable: true,
+    public: false,
     sensitive: false,
   },
   assignmentDefaultDueDays: {

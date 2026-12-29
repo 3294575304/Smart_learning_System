@@ -1,11 +1,15 @@
 "use client";
-import { useState } from "react";
 import { adminPrompt } from "@/components/ui/admin-dialog";
 import {
-  University,
+  AlertTriangle,
+  ArrowRight,
   BookOpen,
-  ClipboardCheck,
   ChartColumn,
+  CheckCircle2,
+  ClipboardCheck,
+  FileCheck2,
+  Sparkles,
+  University,
 } from "lucide-react";
 import type { readAccreditation } from "@/services/accreditation/service";
 type Data = Awaited<ReturnType<typeof readAccreditation>>;
@@ -13,8 +17,14 @@ type Props = {
   data: Data;
   tab: string;
   save: (input: Record<string, unknown>) => Promise<boolean>;
-  open: (tab: string, id?: string, cycle?: string) => void;
+  open: (
+    tab: string,
+    id?: string,
+    cycle?: string,
+    extraParams?: Record<string, string | undefined>,
+  ) => void;
   busy: boolean;
+  readOnly?: boolean;
 };
 const card =
   "rounded-xl border border-slate-200 bg-white p-5 text-sm shadow-sm";
@@ -23,42 +33,25 @@ const btn =
 const primary = btn + " !bg-sky-700 !text-white";
 const line =
   "flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 py-3 last:border-none";
-type Row = { course: string; scores: Record<string, number> };
-function template(rows: Row[]) {
-  const csv = rows.flatMap((r) =>
-    Object.keys(r.scores).map((id) =>
-      [r.course, id, ""]
-        .map(
-          (s) => '"' + s.replace(/^[=+@-]/, "'$&").replaceAll('"', '""') + '"',
-        )
-        .join(","),
-    ),
-  );
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(
-    new Blob(["\ufeff课程,OBJ,达成度\r\n" + csv.join("\r\n")], {
-      type: "text/csv",
-    }),
-  );
-  a.download = "课程目标报送.csv";
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}
-export function Workflow({ data, tab, save, open, busy }: Props) {
-  const [filter, setFilter] = useState("");
-  const [search, setSearch] = useState("");
-  const [selected, setSelected] = useState<string[]>([]);
-  const [pending, setPending] = useState<Row[]>([]);
-  const [error, setError] = useState("");
+export function Workflow({
+  data,
+  tab,
+  save,
+  open,
+  busy,
+  readOnly = false,
+}: Props) {
   const w = data.workspace;
   if (!w) return null;
   const s = w.state,
     c = s.cycles.find((x) => x.id === w.cycleId)!;
   const user = data.user.id;
   const status = w.statuses;
-  const canEdit = !c.locked && c.phase !== "已发布" && c.phase !== "院级审核";
+  const canEdit =
+    !readOnly && !c.locked && c.phase !== "已发布" && c.phase !== "院级审核";
   const phase = c.locked ? "已归档" : (c.phase ?? "采集中");
   const admin = data.user.role === "ADMIN";
+  const isCollegeOnly = !admin && w.collegeManager;
   const college = data.workspaces.find((x) => x.id === w.id)?.collegeId;
   const section = admin ? "全校" : w.collegeManager ? "本院" : "本专业";
   const summary = data.summaries.filter(
@@ -85,73 +78,503 @@ export function Workflow({ data, tab, save, open, busy }: Props) {
       confirmLabel: "确认提交",
     });
     if (!reason) return;
-    if (await save({ cycleId: c.id, ...input, reason })) {
-      setPending([]);
-      setSelected([]);
-    }
+    await save({ cycleId: c.id, ...input, reason });
   };
-  const courses = s.courses.filter(
-    (t) =>
-      (!filter || status[t.name] === filter) &&
-      (t.name + names(t.teacherId)).includes(search),
-  );
-  const canReview = (n: string) =>
-    canEdit &&
-    status[n] !== "待报送" &&
-    c.authors?.[n] !== user &&
-    s.courses.find((t) => t.name === n)?.teacherId !== user;
-  const task = async (course: string) => {
-    const due = await adminPrompt({
-      title: `分派改进任务 · ${course}`,
-      label: "改进截止日期",
-      inputType: "date",
-      confirmLabel: "下一步",
-    });
-    if (due)
-      void submit(
-        { action: "task", targetCourse: course, due },
-        "填写待改进指标、原因和措施",
-      );
-  };
-  const review = (approve: boolean, list: string[]) =>
-    void submit(
-      { action: "review", approve, courses: list },
-      (approve ? "通过" : "退回") + list.length + " 门课程，请填写意见",
-    );
   if (tab === "home") {
     const total = summary.reduce((a, b) => a + b.total, 0),
       received = summary.reduce((a, b) => a + b.received, 0);
-    const tiles = [
-      {
-        label: section + "在评专业",
-        value: summary.length,
-        icon: University,
-        to: "instances",
-      },
-      {
-        label: "已绑定或报送",
-        value: received + " / " + total,
-        icon: BookOpen,
-        to: "courses",
-      },
-      {
-        label: "本专业待复核",
-        value: Object.values(status).filter((x) => x === "待复核").length,
-        icon: ClipboardCheck,
-        to: "courses",
-      },
-      {
-        label: "本专业可试算指标点",
-        value:
-          w.report.points.filter((p) => p.value != null).length +
-          " / " +
-          s.points.length,
-        icon: ChartColumn,
-        to: "overview",
-      },
-    ];
+    const isSingleMajorView = !admin && !w.collegeManager;
     const reviewed = Object.values(status).filter((x) => x === "通过").length;
-    const percent = Math.round((100 * reviewed) / s.courses.length);
+    const pendingReview = Object.values(status).filter(
+      (x) => x === "待复核",
+    ).length;
+    const returnedCount = Object.values(status).filter(
+      (x) => x === "退回",
+    ).length;
+    const unsubmittedCount = Object.values(status).filter(
+      (x) => x === "待报送",
+    ).length;
+    const percent =
+      s.courses.length > 0
+        ? Math.round((100 * reviewed) / s.courses.length)
+        : 0;
+    const readyPointCount = w.report.points.filter(
+      (p) => p.value != null,
+    ).length;
+    const scoredReqs = w.report.requirements.filter((r) => r.value != null);
+    const passReqCount = scoredReqs.filter(
+      (r) => (r.value ?? 0) >= s.threshold,
+    ).length;
+    const warnReqCount = scoredReqs.length - passReqCount;
+    const isCycleArchived = Boolean(c.locked);
+    const isPlanFinalized =
+      isCycleArchived || (s.confirmed && s.approval?.status === "已通过");
+    const planLabel = isCycleArchived
+      ? "历史归档"
+      : isPlanFinalized
+        ? "已定版生效"
+        : s.approval?.status === "待审核"
+          ? "待院级审核"
+          : "草稿（待定版）";
+
+    if (isSingleMajorView) {
+      const courseTotal = Math.max(1, s.courses.length);
+      const pApproved = Math.round((100 * reviewed) / courseTotal);
+      const pPending = Math.round((100 * pendingReview) / courseTotal);
+      const pReturned = Math.round((100 * returnedCount) / courseTotal);
+      const stop1 = pApproved;
+      const stop2 = Math.min(100, stop1 + pPending);
+      const stop3 = Math.min(100, stop2 + pReturned);
+
+      const nextAction = isCycleArchived
+        ? {
+            badge: "历史归档",
+            badgeClass: "bg-slate-100 text-slate-700",
+            title: `${c.name} 已完成评价并归档封存`,
+            desc: "该批次培养方案与达成度数据已只读封存，可随时查阅或导出正式评价报告。",
+            cta: "查看归档报告",
+            to: "report",
+          }
+        : !isPlanFinalized
+        ? {
+            badge: "建议下一步",
+            badgeClass: "bg-amber-100 text-amber-800",
+            title: `培养方案（${s.version}）尚未定版`,
+            desc: `当前指标点权重校验已就绪，前往「培养方案与大纲」一键定版后即可作为本学期评价基准。`,
+            cta: "去定版培养方案",
+            to: "plan",
+          }
+        : received < total
+          ? {
+              badge: "待补齐数据",
+              badgeClass: "bg-sky-100 text-sky-800",
+              title: `还有 ${total - received} 门支撑课程未归集 OBJ 数据`,
+              desc: "可通过「AI 评价向导」一次性上传汇总报告，或前往「课程目标达成数据」单课补录。",
+              cta: "进入 AI 评价向导",
+              to: "wizard",
+            }
+          : warnReqCount > 0
+            ? {
+                badge: "达成预警",
+                badgeClass: "bg-orange-100 text-orange-800",
+                title: `${warnReqCount} 项毕业要求当前低于达标阈值（${s.threshold.toFixed(2)}）`,
+                desc: "建议前往「毕业要求达成度」或「毕业要求评价报告」定位最低指标点并分派持续改进任务。",
+                cta: "查看达成预警与报告",
+                to: "improvement",
+              }
+            : {
+                badge: "试算齐备",
+                badgeClass: "bg-emerald-100 text-emerald-800",
+                title: `全部 ${s.points.length} 个指标点已完成试算，当前全部达标`,
+                desc:
+                  pendingReview > 0
+                    ? `尚有 ${pendingReview} 门课程处于待复核状态，可前往「课程目标达成数据」核对或查看完整图表。`
+                    : "可前往「毕业要求达成度」查看柱状图/雷达图，或导出正式评价报告。",
+                cta: "查看毕业要求达成度",
+                to: "overview",
+              };
+
+      const majorTiles = [
+        {
+          label: "培养方案状态",
+          value: planLabel,
+          hint: isCycleArchived
+            ? `已随 ${c.name} 封存 · ${s.points.length} 个指标点`
+            : `${s.version} · ${s.points.length} 个指标点`,
+          valueClass: isCycleArchived
+            ? "text-slate-700"
+            : isPlanFinalized
+              ? "text-emerald-700"
+              : "text-amber-700",
+          iconClass: isCycleArchived
+            ? "bg-slate-100 text-slate-600"
+            : isPlanFinalized
+              ? "bg-emerald-50 text-emerald-700"
+              : "bg-amber-50 text-amber-700",
+          icon: FileCheck2,
+          to: "plan",
+        },
+        {
+          label: "课程目标归集",
+          value: `${received} / ${total}`,
+          hint:
+            received === total && total > 0
+              ? "全部支撑课程已录入"
+              : `归集率 ${Math.round((100 * received) / Math.max(1, total))}%`,
+          valueClass: "text-slate-900",
+          iconClass: "bg-sky-50 text-sky-700",
+          icon: BookOpen,
+          to: "courses",
+        },
+        {
+          label: "课程复核状态",
+          value: pendingReview > 0 ? `${pendingReview} 门待复核` : `已通过 ${reviewed} 门`,
+          hint: `通过 ${reviewed} · 退回 ${returnedCount} · 待报送 ${unsubmittedCount}`,
+          valueClass: pendingReview > 0 ? "text-amber-700" : "text-emerald-700",
+          iconClass:
+            pendingReview > 0
+              ? "bg-amber-50 text-amber-700"
+              : "bg-emerald-50 text-emerald-700",
+          icon: ClipboardCheck,
+          to: "courses",
+        },
+        {
+          label: "毕业要求达成",
+          value: `${passReqCount} / ${s.requirements.length} 项`,
+          hint: `已试算指标点 ${readyPointCount}/${s.points.length} · 阈值 ${s.threshold.toFixed(2)}`,
+          valueClass:
+            warnReqCount > 0
+              ? "text-orange-600"
+              : scoredReqs.length === s.requirements.length && scoredReqs.length > 0
+                ? "text-emerald-700"
+                : "text-sky-700",
+          iconClass:
+            warnReqCount > 0
+              ? "bg-orange-50 text-orange-600"
+              : "bg-indigo-50 text-indigo-700",
+          icon: ChartColumn,
+          to: "overview",
+        },
+      ];
+
+      const workflowSteps = [
+        {
+          step: "01",
+          title: "培养方案与大纲",
+          statusText: planLabel,
+          done: isPlanFinalized,
+          to: "plan",
+        },
+        {
+          step: "02",
+          title: "课程目标归集",
+          statusText: `${received} / ${total} 门`,
+          done: total > 0 && received === total,
+          to: "courses",
+        },
+        {
+          step: "03",
+          title: "课程复核核验",
+          statusText:
+            reviewed === s.courses.length && s.courses.length > 0
+              ? "全部通过"
+              : `待复核 ${pendingReview} 门`,
+          done: s.courses.length > 0 && reviewed === s.courses.length,
+          to: "courses",
+        },
+        {
+          step: "04",
+          title: "达成度与报告",
+          statusText: c.locked ? "已归档" : (c.phase ?? "采集中"),
+          done: c.locked || c.phase === "已发布",
+          to: "overview",
+        },
+      ];
+
+      return (
+        <div className="space-y-4">
+          {/* 4 张高信息密度单专业 KPI 卡片 */}
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {majorTiles.map((t) => (
+              <button
+                key={t.label}
+                type="button"
+                className={
+                  card +
+                  " group flex items-start justify-between gap-3 text-left transition hover:border-sky-300 hover:shadow-md"
+                }
+                onClick={() => open(t.to)}
+              >
+                <div className="min-w-0">
+                  <span className="text-xs font-semibold text-slate-500">
+                    {t.label}
+                  </span>
+                  <div
+                    className={
+                      "mt-1.5 truncate text-xl font-extrabold tabular-nums " +
+                      t.valueClass
+                    }
+                  >
+                    {t.value}
+                  </div>
+                  <p className="mt-1 truncate text-[11px] text-slate-400">
+                    {t.hint}
+                  </p>
+                </div>
+                <t.icon
+                  className={
+                    "size-10 shrink-0 rounded-xl p-2 transition group-hover:scale-105 " +
+                    t.iconClass
+                  }
+                />
+              </button>
+            ))}
+          </div>
+
+          {/* 当前阶段智能引导条 */}
+          <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-200/90 bg-gradient-to-r from-sky-50/80 via-white to-white px-5 py-3.5 shadow-xs">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={
+                    "rounded-full px-2.5 py-0.5 text-[11px] font-bold " +
+                    nextAction.badgeClass
+                  }
+                >
+                  {nextAction.badge}
+                </span>
+                <strong className="text-sm font-bold text-slate-900">
+                  {nextAction.title}
+                </strong>
+              </div>
+              <p className="mt-1 text-xs text-slate-600">{nextAction.desc}</p>
+            </div>
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => open("wizard")}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-sky-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:brightness-105"
+              >
+                <Sparkles className="size-3.5" />
+                AI 评价向导
+              </button>
+              <button
+                type="button"
+                onClick={() => open(nextAction.to)}
+                className="inline-flex items-center gap-1 rounded-xl border border-sky-200 bg-white px-3.5 py-2 text-xs font-semibold text-sky-800 transition hover:bg-sky-50"
+              >
+                {nextAction.cta}
+                <ArrowRight className="size-3.5" />
+              </button>
+            </div>
+          </section>
+
+          {/* 中部双栏：左=11 项毕业要求实时达成分布，右=课程复核状态分布 */}
+          <div className="grid gap-4 xl:grid-cols-[1.5fr_1fr]">
+            <section className={card}>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">
+                    毕业要求实时达成概览 · {c.name}
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    基于已录入课程 OBJ 按培养方案权重实时试算（达标阈值{" "}
+                    {s.threshold.toFixed(2)}，点击任意项查看详细算式）。
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => open("overview")}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-sky-700 hover:underline"
+                >
+                  完整图表与矩阵
+                  <ArrowRight className="size-3.5" />
+                </button>
+              </div>
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                {w.report.requirements.map((req) => {
+                  const val = req.value;
+                  const warn = val !== null && val < s.threshold;
+                  return (
+                    <button
+                      key={req.id}
+                      type="button"
+                      onClick={() => open("overview")}
+                      className={
+                        "rounded-xl border px-3 py-2.5 text-left transition hover:border-sky-300 " +
+                        (val === null
+                          ? "border-dashed border-slate-200 bg-slate-50/70"
+                          : warn
+                            ? "border-orange-200 bg-orange-50/50"
+                            : "border-slate-200/80 bg-white")
+                      }
+                    >
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="truncate font-semibold text-slate-800">
+                          {req.id}. {req.name.split(/[：:]/)[0]}
+                        </span>
+                        <span
+                          className={
+                            "shrink-0 font-extrabold tabular-nums " +
+                            (val === null
+                              ? "text-slate-400"
+                              : warn
+                                ? "text-orange-600"
+                                : "text-sky-700")
+                          }
+                        >
+                          {val !== null ? val.toFixed(4) : "待补录"}
+                        </span>
+                      </div>
+                      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-100">
+                        <div
+                          className={
+                            "h-full rounded-full " +
+                            (val === null
+                              ? "bg-slate-200"
+                              : warn
+                                ? "bg-orange-500"
+                                : "bg-sky-600")
+                          }
+                          style={{
+                            width:
+                              val !== null
+                                ? `${Math.min(100, Math.round(val * 100))}%`
+                                : "0%",
+                          }}
+                        />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            <section className={card + " flex flex-col justify-between"}>
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">
+                    {s.name} · 课程复核分布
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    共 {s.courses.length} 门支撑课程，正式发布前需完成课程核验。
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => open("courses")}
+                  className="shrink-0 text-xs font-semibold text-sky-700 hover:underline"
+                >
+                  去核对 →
+                </button>
+              </div>
+
+              <div className="my-5 flex flex-wrap items-center justify-around gap-5">
+                <div
+                  className="grid size-32 place-items-center rounded-full"
+                  style={{
+                    background: `conic-gradient(#10b981 0% ${stop1}%, #0284c7 ${stop1}% ${stop2}%, #f43f5e ${stop2}% ${stop3}%, #e2e8f0 ${stop3}% 100%)`,
+                  }}
+                >
+                  <div className="grid size-24 place-content-center rounded-full bg-white text-center shadow-inner">
+                    <strong className="text-xl font-extrabold text-slate-900 tabular-nums">
+                      {percent}%
+                    </strong>
+                    <span className="text-[11px] text-slate-500">复核通过率</span>
+                  </div>
+                </div>
+
+                <div className="min-w-[140px] space-y-2 text-xs">
+                  {(
+                    [
+                      ["通过", reviewed, "bg-emerald-500"],
+                      ["待复核", pendingReview, "bg-sky-600"],
+                      ["退回", returnedCount, "bg-rose-500"],
+                      ["待报送", unsubmittedCount, "bg-slate-300"],
+                    ] as const
+                  ).map(([label, count, dotClass]) => (
+                    <div
+                      key={label}
+                      className="flex items-center justify-between gap-5"
+                    >
+                      <span className="inline-flex items-center gap-2 text-slate-600">
+                        <span
+                          className={"size-2 rounded-full " + dotClass}
+                        />
+                        {label}
+                      </span>
+                      <strong className="font-bold text-slate-900 tabular-nums">
+                        {count} 门
+                      </strong>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="rounded-xl bg-slate-50 px-3.5 py-2.5 text-[11px] text-slate-500">
+                {warnReqCount > 0 ? (
+                  <span className="inline-flex items-center gap-1.5 font-medium text-orange-700">
+                    <AlertTriangle className="size-3.5 shrink-0" />
+                    当前有 {warnReqCount} 项毕业要求低于 {s.threshold.toFixed(2)}，建议优先核查对应支撑课程。
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 text-slate-600">
+                    <CheckCircle2 className="size-3.5 shrink-0 text-emerald-600" />
+                    数据来源涵盖汇总报告解析、手工录入与成绩台账直连。
+                  </span>
+                )}
+              </div>
+            </section>
+          </div>
+
+          {/* 底部：当前批次 4 阶段工作流里程碑 */}
+          <section className={card}>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-slate-900">
+                当前批次评价流程里程碑 · {s.name}（{s.version} / {c.name}）
+              </h2>
+              <span className="text-xs text-slate-500">
+                负责人：{summary[0]?.managers.map(names).join("、") || "当前专业管理员"}
+              </span>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              {workflowSteps.map((st) => (
+                <button
+                  key={st.step}
+                  type="button"
+                  onClick={() => open(st.to)}
+                  className={
+                    "flex items-center justify-between gap-3 rounded-xl border px-3.5 py-3 text-left transition hover:border-sky-300 hover:bg-sky-50/40 " +
+                    (st.done
+                      ? "border-emerald-200 bg-emerald-50/30"
+                      : "border-slate-200 bg-white")
+                  }
+                >
+                  <div className="flex items-center gap-2.5">
+                    <span
+                      className={
+                        "flex size-7 shrink-0 items-center justify-center rounded-lg text-xs font-extrabold " +
+                        (st.done
+                          ? "bg-emerald-600 text-white"
+                          : "bg-slate-100 text-slate-600")
+                      }
+                    >
+                      {st.done ? "✓" : st.step}
+                    </span>
+                    <div>
+                      <div className="text-xs font-bold text-slate-900">
+                        {st.title}
+                      </div>
+                      <div
+                        className={
+                          "mt-0.5 text-[11px] font-semibold " +
+                          (st.done ? "text-emerald-700" : "text-slate-500")
+                        }
+                      >
+                        {st.statusText}
+                      </div>
+                    </div>
+                  </div>
+                  <ArrowRight className="size-3.5 shrink-0 text-slate-400" />
+                </button>
+              ))}
+            </div>
+          </section>
+        </div>
+      );
+    }
+
+    const collegeTotalCourses = summary.reduce((acc, r) => acc + r.total, 0);
+    const collegeReceivedCourses = summary.reduce(
+      (acc, r) => acc + r.received,
+      0,
+    );
+    const collegeReportPct = collegeTotalCourses
+      ? Math.round((collegeReceivedCourses / collegeTotalCourses) * 100)
+      : 0;
+    const collegeFilledManagers = summary.filter(
+      (r) => r.managers.length > 0,
+    ).length;
     const collegeTodos =
       !admin && w.collegeManager
         ? summary.flatMap((r) => {
@@ -173,7 +596,8 @@ export function Workflow({ data, tab, save, open, busy }: Props) {
                   "border-amber-200 bg-amber-50 text-amber-800",
                 title: `${wsName}（${r.version}）培养方案待院级审核`,
                 actionLabel: "去审核方案",
-                onClick: () => open("plan", r.id, r.cycleId),
+                onClick: () =>
+                  open("approval", r.id, r.cycleId, { step: "1" }),
               });
             }
             if (r.phase === "院级审核") {
@@ -184,7 +608,8 @@ export function Workflow({ data, tab, save, open, busy }: Props) {
                   "border-indigo-200 bg-indigo-50 text-indigo-800",
                 title: `${wsName}（${c.name}）达成度评价报告待审核发布`,
                 actionLabel: "去审核发布",
-                onClick: () => open("overview", r.id, r.cycleId),
+                onClick: () =>
+                  open("approval", r.id, r.cycleId, { step: "3" }),
               });
             }
             if (r.managers.length === 0) {
@@ -201,34 +626,118 @@ export function Workflow({ data, tab, save, open, busy }: Props) {
             return items;
           })
         : [];
+    const totalPendingTodos = collegeTodos.length + data.inbox.length;
+    const tiles = [
+      {
+        label: section + "在评专业",
+        value: `${summary.length} 个`,
+        hint: `管理员配置 ${collegeFilledManagers}/${summary.length}`,
+        valueClass: "text-slate-900",
+        iconClass: "bg-sky-50 text-sky-700",
+        icon: University,
+        to: isCollegeOnly ? "permissions" : "instances",
+        subTab: undefined as string | undefined,
+      },
+      {
+        label: section + "课程报告提交率",
+        value: `${collegeReportPct}%`,
+        hint: `已提交评价报告 ${collegeReceivedCourses} / ${collegeTotalCourses} 门`,
+        valueClass: "text-sky-700",
+        iconClass: "bg-indigo-50 text-indigo-700",
+        icon: BookOpen,
+        to: isCollegeOnly ? "overview" : "courses",
+        subTab: isCollegeOnly ? "courses" : undefined,
+      },
+      {
+        label: "院级待审核事项",
+        value: `${totalPendingTodos} 项`,
+        hint:
+          totalPendingTodos > 0
+            ? `含 ${collegeTodos.length} 院务 · ${data.inbox.length} 跨院`
+            : "本院待办已清零",
+        valueClass:
+          totalPendingTodos > 0 ? "text-amber-700" : "text-emerald-700",
+        iconClass:
+          totalPendingTodos > 0
+            ? "bg-amber-50 text-amber-700"
+            : "bg-emerald-50 text-emerald-700",
+        icon: ClipboardCheck,
+        to: collegeTodos[0] ? "plan" : "overview",
+        subTab: undefined as string | undefined,
+      },
+      {
+        label: `${s.name} · 指标点就绪`,
+        value: `${readyPointCount} / ${s.points.length}`,
+        hint:
+          w.report.minimum !== null
+            ? `最低达成度 ${w.report.minimum.toFixed(3)}（阈值 ${s.threshold.toFixed(2)}）`
+            : `达标阈值 ${s.threshold.toFixed(2)}`,
+        valueClass:
+          readyPointCount === s.points.length && s.points.length > 0
+            ? "text-emerald-700"
+            : "text-slate-900",
+        iconClass: "bg-emerald-50 text-emerald-700",
+        icon: ChartColumn,
+        to: "overview",
+        subTab: undefined as string | undefined,
+      },
+    ];
     return (
-      <>
+      <div className="space-y-5">
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {tiles.map((t) => (
             <button
               key={t.label}
+              type="button"
               className={
-                card + " flex justify-between text-left hover:border-sky-300"
+                card +
+                " flex items-start justify-between gap-3 text-left transition hover:-translate-y-0.5 hover:border-sky-300"
               }
-              onClick={() => open(t.to)}
+              onClick={() =>
+                open(
+                  t.to,
+                  undefined,
+                  undefined,
+                  t.subTab ? { subTab: t.subTab } : undefined,
+                )
+              }
             >
-              <div>
-                <span className="text-slate-500">{t.label}</span>
-                <div className="mt-2 text-2xl font-semibold">{t.value}</div>
+              <div className="min-w-0">
+                <span className="text-xs font-semibold text-slate-500">
+                  {t.label}
+                </span>
+                <div
+                  className={
+                    "mt-2 text-2xl font-extrabold tabular-nums " + t.valueClass
+                  }
+                >
+                  {t.value}
+                </div>
+                <p className="mt-1 truncate text-[11px] text-slate-500">
+                  {t.hint}
+                </p>
               </div>
-              <t.icon className="size-10 rounded-xl bg-sky-50 p-2 text-sky-700" />
+              <span
+                className={
+                  "flex size-10 shrink-0 items-center justify-center rounded-xl " +
+                  t.iconClass
+                }
+              >
+                <t.icon className="size-5" />
+              </span>
             </button>
           ))}
         </div>
+
         {!admin && w.collegeManager && (
           <section className={card}>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-base font-semibold text-slate-900">
-                  本院待审核与治理待办
+                <h2 className="text-[15px] font-bold text-slate-900">
+                  本院待审核与院务督办
                 </h2>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  汇总本院待审培养方案、待审达成度报告与管理员空缺专业，点击直达处理。
+                  聚焦需院级拍板审批的培养方案、达成度报告发布与管理员空缺专业，点击直达处理。
                 </p>
               </div>
               <span
@@ -245,28 +754,35 @@ export function Workflow({ data, tab, save, open, busy }: Props) {
               </span>
             </div>
             {collegeTodos.length === 0 ? (
-              <p className="rounded-lg border border-emerald-100 bg-emerald-50/50 px-3.5 py-2.5 text-xs text-emerald-800">
+              <p className="rounded-xl border border-emerald-100 bg-emerald-50/50 px-3.5 py-2.5 text-xs text-emerald-800">
                 当前本院所有专业均已配置管理员，无待审培养方案或待审达成度报告。
               </p>
             ) : (
-              <div className="divide-y divide-slate-100">
+              <div className="space-y-2">
                 {collegeTodos.map((item) => (
-                  <div key={item.key} className={line}>
+                  <div
+                    key={item.key}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/60 px-3.5 py-2.5"
+                  >
                     <div className="flex flex-wrap items-center gap-2">
                       <span
                         className={
-                          "rounded-full border px-2 py-0.5 text-xs font-semibold " +
+                          "rounded-full border px-2 py-0.5 text-[11px] font-semibold " +
                           item.badgeClass
                         }
                       >
                         {item.kind}
                       </span>
-                      <span className="font-medium text-slate-800">
+                      <span className="text-xs font-semibold text-slate-800">
                         {item.title}
                       </span>
                     </div>
-                    <button className={btn} onClick={item.onClick}>
-                      {item.actionLabel}
+                    <button
+                      type="button"
+                      className={primary + " px-3 py-1.5 text-xs"}
+                      onClick={item.onClick}
+                    >
+                      {item.actionLabel} →
                     </button>
                   </div>
                 ))}
@@ -274,131 +790,226 @@ export function Workflow({ data, tab, save, open, busy }: Props) {
             )}
           </section>
         )}
-        <div className="grid gap-4 xl:grid-cols-[1.45fr_1fr]">
+
+        <div className="grid gap-4 xl:grid-cols-[1.5fr_1fr]">
           <section className={card}>
-            <h2 className="mb-2 text-base font-semibold">
-              {section}课程归集进度 · {c.name}
-            </h2>
-            {summary.map((r) => (
-              <button
-                className="block w-full py-3 text-left"
-                key={r.id}
-                onClick={() => open("courses", r.id, r.cycleId)}
-              >
-                <div className="flex justify-between">
-                  <span>
-                    {data.workspaces.find((t) => t.id === r.id)?.name}
-                  </span>
-                  <span className="text-sky-700">
-                    {r.received} / {r.total} ›
-                  </span>
-                </div>
-                <div className="mt-2 h-2 rounded-full bg-slate-100">
-                  <div
-                    className="h-full rounded-full bg-sky-600"
-                    style={{ width: (100 * r.received) / r.total + "%" }}
-                  />
-                </div>
-              </button>
-            ))}
-            <p className="mt-3 text-xs text-slate-500">
-              仅汇总同名批次。已绑定台账计入归集进度，正式成绩有效性以课程复核为准。
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-[15px] font-bold text-slate-900">
+                  {section}专业横向监管台账 · {c.name}
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  同口径对比各专业方案审核状态、课程归集进度与报告阶段，支持一键进入审批或查看详情。
+                </p>
+              </div>
+              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 tabular-nums">
+                共 {summary.length} 个专业
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-y border-slate-200 bg-slate-50 text-[11px] text-slate-500">
+                  <tr>
+                    <th className="px-3 py-2.5 font-semibold">专业 / 版本</th>
+                    <th className="px-3 py-2.5 font-semibold">专业管理员</th>
+                    <th className="px-3 py-2.5 font-semibold">培养方案</th>
+                    <th className="px-3 py-2.5 font-semibold">课程归集</th>
+                    <th className="px-3 py-2.5 font-semibold">报告状态</th>
+                    <th className="px-3 py-2.5 text-right font-semibold">
+                      快捷操作
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {summary.map((r) => {
+                    const ws = data.workspaces.find((t) => t.id === r.id);
+                    const pct = r.total
+                      ? Math.round((100 * r.received) / r.total)
+                      : 0;
+                    const isCurrent = r.id === w.id;
+                    return (
+                      <tr
+                        key={r.id}
+                        className={
+                          isCurrent
+                            ? "bg-sky-50/50"
+                            : "transition hover:bg-slate-50/70"
+                        }
+                      >
+                        <td className="px-3 py-3">
+                          <div className="font-bold text-slate-900">
+                            {ws?.name ?? "未命名专业"}
+                          </div>
+                          <div className="text-[11px] text-slate-400">
+                            {r.version}
+                          </div>
+                        </td>
+                        <td className="px-3 py-3 text-slate-600">
+                          {r.managers.length > 0 ? (
+                            r.managers.map(names).join("、")
+                          ) : (
+                            <span className="font-semibold text-rose-600">
+                              管理员空缺
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-3 py-3">
+                          <span
+                            className={
+                              "inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold " +
+                              (r.plan === "已通过"
+                                ? "bg-emerald-50 text-emerald-700"
+                                : r.plan === "待审核"
+                                  ? "bg-amber-50 text-amber-800"
+                                  : "bg-slate-100 text-slate-600")
+                            }
+                          >
+                            {r.plan}
+                          </span>
+                        </td>
+                        <td className="px-3 py-3">
+                          <div className="flex items-center gap-2">
+                            <div className="h-2 w-20 overflow-hidden rounded-full bg-slate-100">
+                              <div
+                                className={
+                                  "h-full rounded-full " +
+                                  (pct >= 100
+                                    ? "bg-emerald-500"
+                                    : "bg-sky-600")
+                                }
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                            <span className="font-semibold text-slate-700 tabular-nums">
+                              {r.received}/{r.total}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="px-3 py-3">
+                          <span className="inline-flex rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-800">
+                            {r.phase}
+                          </span>
+                        </td>
+                        <td className="px-3 py-3 text-right">
+                          <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                            <button
+                              type="button"
+                              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-sky-300 hover:bg-sky-50 hover:text-sky-800"
+                              onClick={() => open("plan", r.id, r.cycleId)}
+                            >
+                              {r.plan === "待审核" ? "审核方案" : "查看方案"}
+                            </button>
+                            <button
+                              type="button"
+                              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-sky-300 hover:bg-sky-50 hover:text-sky-800"
+                              onClick={() => open("overview", r.id, r.cycleId)}
+                            >
+                              达成度
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-3 text-[11px] text-slate-400">
+              仅汇总同名批次有效已报送课程（与校级驾驶舱及单专业明细保持同源口径）。
             </p>
           </section>
-          <section className={card}>
-            <h2 className="text-base font-semibold">{s.name} · 复核状态</h2>
-            <div className="mt-4 flex flex-wrap items-center justify-around gap-5">
-              <div
-                className="grid size-32 place-items-center rounded-full"
-                style={{
-                  background:
-                    "conic-gradient(#0284c7 " + percent + "%,#e2e8f0 0)",
-                }}
-              >
-                <div className="grid size-24 place-content-center rounded-full bg-white text-center">
-                  <strong className="text-xl">{percent}%</strong>通过率
+
+          <section className={card + " flex flex-col justify-between"}>
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-[15px] font-bold text-slate-900">
+                    当前聚焦：{s.name} · 复核进度
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    {c.name} · 按最新正式成绩版本统计
+                  </p>
+                </div>
+                <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-bold text-sky-800">
+                  {percent}% 通过
+                </span>
+              </div>
+              <div className="mt-5 flex flex-wrap items-center justify-around gap-5">
+                <div
+                  className="grid size-28 place-items-center rounded-full"
+                  style={{
+                    background:
+                      "conic-gradient(#0284c7 " + percent + "%,#e2e8f0 0)",
+                  }}
+                >
+                  <div className="grid size-20 place-content-center rounded-full bg-white text-center">
+                    <strong className="text-lg font-extrabold text-slate-900 tabular-nums">
+                      {percent}%
+                    </strong>
+                    <span className="text-[10.5px] text-slate-500">通过率</span>
+                  </div>
+                </div>
+                <div className="min-w-[140px] space-y-2 text-xs">
+                  {(
+                    [
+                      ["通过", "bg-sky-600", "text-slate-900"],
+                      ["待复核", "bg-amber-500", "text-amber-700"],
+                      ["退回", "bg-rose-500", "text-rose-700"],
+                      ["待报送", "bg-slate-300", "text-slate-600"],
+                    ] as const
+                  ).map(([k, dot, cls]) => (
+                    <div
+                      key={k}
+                      className="flex items-center justify-between gap-6"
+                    >
+                      <span className="inline-flex items-center gap-1.5 text-slate-600">
+                        <i className={`inline-block size-2 rounded-full ${dot}`} />
+                        {k}
+                      </span>
+                      <strong className={`tabular-nums ${cls}`}>
+                        {Object.values(status).filter((x) => x === k).length} 门
+                      </strong>
+                    </div>
+                  ))}
                 </div>
               </div>
-              <div>
-                {["通过", "待复核", "退回", "待报送"].map((k) => (
-                  <div key={k} className="flex justify-between gap-6 py-2">
-                    {k}
-                    <b>
-                      {Object.values(status).filter((x) => x === k).length} 门
-                    </b>
-                  </div>
-                ))}
-              </div>
+            </div>
+
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3.5 text-xs">
+              <span className="text-slate-500">
+                最低毕业要求试算：
+                <strong className="ml-1 text-slate-900 tabular-nums">
+                  {w.report.minimum !== null
+                    ? w.report.minimum.toFixed(4)
+                    : "待完成"}
+                </strong>
+              </span>
+              <button
+                type="button"
+                className="font-semibold text-sky-700 hover:underline"
+                onClick={() => open("overview")}
+              >
+                进入达成度审核 →
+              </button>
             </div>
           </section>
         </div>
-        <section className={card}>
-          <h2 className="font-semibold">评价进度与审核</h2>
-          {summary.map((r) => (
-            <div className={line} key={r.id}>
-              <span>
-                {data.workspaces.find((t) => t.id === r.id)?.collegeName} /{" "}
-                {data.workspaces.find((t) => t.id === r.id)?.name} · {r.version}
-              </span>
-              <span>{r.managers.map(names).join("、") || "管理员空缺"}</span>
-              <button
-                className={btn}
-                onClick={() => open("plan", r.id, r.cycleId)}
-              >
-                方案 · {r.plan}
-              </button>
-              <button
-                className={btn}
-                onClick={() => open("overview", r.id, r.cycleId)}
-              >
-                报告 · {r.phase}
-              </button>
-            </div>
-          ))}
-        </section>
-      </>
+      </div>
     );
   }
-  if (tab === "instances")
-    return (
-      <section className={card}>
-        <strong>教学班与参评人数 · {c.name}</strong>
-        {!c.cohort?.length && (
-          <p className="mt-2 text-slate-500">
-            绑定正式成绩并完成达成度计算后，按班级列出各目标的有效参评人数。
-          </p>
-        )}
-        {c.cohort?.map((t) => (
-          <div className={line} key={t.course + t.className + t.term}>
-            <b>
-              {t.course} · {t.className}
-            </b>
-            <span>
-              {t.term} · 在班 {t.count} 人
-            </span>
-            <span>
-              {t.goals
-                .map(
-                  (g) => g.code + " · " + g.participants + " 人 · " + g.value,
-                )
-                .join(" / ")}
-            </span>
-          </div>
-        ))}
-        <button className={btn + " mt-3"} onClick={() => open("courses")}>
-          配置教学班
-        </button>
-      </section>
-    );
   if (tab === "plan")
     return (
       <section className={card}>
         <div className={line}>
-          <strong>培养方案 · {s.approval?.status ?? "草稿"}</strong>
-          {s.approval?.reason}
-          {w.collegeManager &&
-            s.approval?.status === "待审核" &&
-            s.approval.by !== user && (
+          <div className="flex flex-wrap items-center gap-2">
+            <strong>培养方案 · {s.approval?.status ?? "草稿"}</strong>
+            {s.approval?.reason && (
+              <span className="text-xs text-slate-500">
+                {s.approval.reason}
+              </span>
+            )}
+          </div>
+          {!readOnly && w.collegeManager && s.approval?.status === "待审核" && (
               <div className="flex gap-2">
                 {[false, true].map((a) => (
                   <button
@@ -415,7 +1026,13 @@ export function Workflow({ data, tab, save, open, busy }: Props) {
               </div>
             )}
         </div>
-        保存已确认的方案后进入院级审核。修订将重新触发课程复核。
+        <p className="text-xs text-slate-500">
+          {s.approval?.status === "待审核"
+            ? "方案已送审，核对下方指标点与支撑课程无误后，请点击右侧「审核通过」或「退回修订」。"
+            : s.approval?.status === "已通过"
+              ? "当前培养方案已通过院级审核生效；如本批次尚未送审或归档，需修订时可点击下方「解除定版」退回草稿（修订后须重新送审）。"
+              : "当前为草稿状态，点击下方「提交院级审核」送审后，院级管理员可在此处执行「审核通过 / 退回修订」。"}
+        </p>
       </section>
     );
   if (tab === "overview")
@@ -438,7 +1055,8 @@ export function Workflow({ data, tab, save, open, busy }: Props) {
               提交院级审核
             </button>
           )}
-          {w.collegeManager &&
+          {!readOnly &&
+            w.collegeManager &&
             c.phase === "院级审核" &&
             c.submittedBy !== user && (
               <div className="flex gap-2">
@@ -462,125 +1080,8 @@ export function Workflow({ data, tab, save, open, busy }: Props) {
         </p>
       </section>
     );
-  if (tab === "improvement") {
-    const lowPoints = w.report.points.filter(
-      (p) => p.value !== null && p.value < s.threshold,
-    );
-    const today = new Date().toISOString().slice(0, 10);
-    return (
-      <div className="space-y-4">
-        <section className={card}>
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <strong className="text-base text-slate-900">
-                {w.collegeManager && !admin
-                  ? `本院持续改进督办 · ${c.name}`
-                  : `持续改进闭环管理 · ${c.name}`}
-              </strong>
-              <p className="mt-0.5 text-xs text-slate-500">
-                自动关联低于阈值（{s.threshold.toFixed(2)}）的观测点与支撑课程，跟踪分派、整改反馈与验收闭环。
-              </p>
-            </div>
-            <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
-              待闭环 {(c.tasks ?? []).filter((t) => !t.done).length} 项
-            </span>
-          </div>
-          {lowPoints.length > 0 ? (
-            <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50/50 p-3.5 text-xs">
-              <p className="font-bold text-rose-800">
-                当前低于阈值的观测点（{lowPoints.length} 项）：
-              </p>
-              <div className="mt-2 space-y-2">
-                {lowPoints.map((pt) => (
-                  <div
-                    key={pt.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-100 bg-white px-3 py-2"
-                  >
-                    <span>
-                      <strong>观测点 {pt.id}</strong>（达成度{" "}
-                      <strong className="text-rose-700">
-                        {pt.value?.toFixed(4)}
-                      </strong>
-                      ）· 支撑课程：
-                      {pt.details.map((d) => d.course).join("、")}
-                    </span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {pt.details.map((d) => (
-                        <button
-                          key={d.course}
-                          className={btn}
-                          disabled={busy}
-                          onClick={() => task(d.course)}
-                        >
-                          分派改进 · {d.course}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ) : (
-            <p className="mb-4 rounded-lg border border-emerald-100 bg-emerald-50/60 px-3 py-2 text-xs text-emerald-800">
-              当前暂无低于达标阈值（{s.threshold.toFixed(2)}）的已计算观测点。
-            </p>
-          )}
-          {!c.tasks?.length ? (
-            <p className="text-slate-500">
-              暂无已分派的持续改进任务。可从上方预警观测点或课程复核列表分派改进任务。
-            </p>
-          ) : (
-            c.tasks.map((t) => (
-              <div className={line} key={t.id}>
-                <div>
-                  <strong className="text-slate-900">{t.course}</strong>
-                  <span className="ml-2 text-slate-600">{t.description}</span>
-                  <span className="ml-2 text-xs text-slate-400">
-                    截止 {t.due}
-                  </span>
-                  {t.feedback && (
-                    <p className="mt-1 text-xs text-sky-800">
-                      教师反馈：{t.feedback}
-                    </p>
-                  )}
-                </div>
-                <div className="flex items-center gap-2">
-                  {t.done ? (
-                    <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
-                      ✓ 已验收闭环
-                    </span>
-                  ) : t.feedback ? (
-                    <button
-                      className={primary}
-                      disabled={busy}
-                      onClick={() =>
-                        void submit({
-                          action: "accept",
-                          targetCourse: t.course,
-                          taskId: t.id,
-                        })
-                      }
-                    >
-                      验收闭环
-                    </button>
-                  ) : t.due < today ? (
-                    <span className="rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-700">
-                      逾期待反馈
-                    </span>
-                  ) : (
-                    <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
-                      待教师反馈
-                    </span>
-                  )}
-                </div>
-              </div>
-            ))
-          )}
-        </section>
-      </div>
-    );
-  }
-  if (tab === "permissions")
+  if (tab === "permissions") {
+    if (!admin && w.collegeManager) return null;
     return (
       <section className={card}>
         <strong>{s.name} · 教师分工</strong>
@@ -600,248 +1101,6 @@ export function Workflow({ data, tab, save, open, busy }: Props) {
         </button>
       </section>
     );
-  if (tab !== "courses") return null;
-  async function readFile(file: File) {
-    setPending([]);
-    setError("");
-    try {
-      if (file.size > 1500000) throw Error("文件超过 1.5 MB");
-      const lines = (await file.text()).trim().split(/\r?\n/);
-      if (
-        lines.shift()?.replaceAll('"', "") !== "课程,OBJ,达成度" ||
-        !lines.length
-      )
-        throw Error("请按模板填写 UTF-8 CSV");
-      const map = new Map<string, Row>();
-      for (const [index, line] of lines.entries()) {
-        const fields = line
-          .match(/(?:"(?:[^"]|"")*"|[^,"]+)(?=,|$)/g)
-          ?.map((x) => x.replace(/^"|"$/g, "").replaceAll('""', '"').trim());
-        if (
-          !fields ||
-          fields.length !== 3 ||
-          line.match(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/g)?.length !== 2
-        )
-          throw Error("格式错误，第 " + (index + 2) + " 行");
-        const [course, id, v] = fields;
-        const t = s.courses.find((t) => t.name === course);
-        if (
-          !t?.goals.some((g) => g.id === id) ||
-          !v ||
-          !Number.isFinite(+v) ||
-          +v < 0 ||
-          +v > 1 ||
-          c.bindings?.[course]
-        )
-          throw Error(
-            "请检查课程、目标、正式绑定和取值，第 " + (index + 2) + " 行",
-          );
-        const r = map.get(course) ?? {
-          course,
-          scores: {} as Record<string, number>,
-        };
-        if (Object.hasOwn(r.scores, id))
-          throw Error("重复目标 " + course + " " + id);
-        r.scores[id] = +v;
-        map.set(course, r);
-      }
-      setPending([...map.values()]);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "读取失败");
-    }
   }
-  return (
-    <section className={card}>
-      <div className={line}>
-        <strong>报送复核 · {phase}</strong>
-        {canEdit && (
-          <>
-            <button
-              className={btn}
-              onClick={() =>
-                template(
-                  s.courses
-                    .filter((t) => !c.bindings?.[t.name])
-                    .map((t) => ({
-                      course: t.name,
-                      scores: Object.fromEntries(t.goals.map((g) => [g.id, 0])),
-                    })),
-                )
-              }
-            >
-              下载 CSV 模板
-            </button>
-            <label className={btn}>
-              导入课程目标{" "}
-              <input
-                className="max-w-48"
-                type="file"
-                accept=".csv"
-                disabled={busy}
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) void readFile(file);
-                  e.target.value = "";
-                }}
-              />
-            </label>
-          </>
-        )}
-      </div>
-      {error && <p role="alert">{error}</p>}
-      {pending.length > 0 && (
-        <div className="my-3 rounded-lg bg-sky-50 p-4">
-          {pending.map((r) => (
-            <p key={r.course}>
-              {r.course} ·{" "}
-              {Object.entries(r.scores)
-                .map(
-                  ([id, v]) =>
-                    id + " " + (c.scores[r.course]?.[id] ?? "—") + " → " + v,
-                )
-                .join("，")}
-            </p>
-          ))}
-          <button
-            className={primary}
-            disabled={busy}
-            onClick={() =>
-              void submit(
-                { action: "importScores", rows: pending },
-                "填写来源、参评范围及替换依据",
-              )
-            }
-          >
-            确认替换并重新复核
-          </button>
-          <button className={btn} onClick={() => setPending([])}>
-            取消
-          </button>
-        </div>
-      )}
-      <div className={line}>
-        <input
-          className={btn}
-          placeholder="搜索课程或教师"
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setSelected([]);
-          }}
-        />
-        <select
-          className={btn}
-          aria-label="报送状态"
-          value={filter}
-          onChange={(e) => {
-            setFilter(e.target.value);
-            setSelected([]);
-          }}
-        >
-          <option value="">全部状态</option>
-          {["待报送", "待复核", "通过", "退回"].map((x) => (
-            <option key={x}>{x}</option>
-          ))}
-        </select>
-        {canEdit && (
-          <>
-            <button
-              className={btn}
-              onClick={() =>
-                setSelected(
-                  courses
-                    .filter(
-                      (t) => canReview(t.name) && status[t.name] === "待复核",
-                    )
-                    .map((t) => t.name),
-                )
-              }
-            >
-              选择待复核项
-            </button>
-            <button
-              className={primary}
-              disabled={busy || !selected.length}
-              onClick={() => review(true, selected)}
-            >
-              批量通过 ({selected.length})
-            </button>
-          </>
-        )}
-      </div>
-      <div className="max-h-96 overflow-auto">
-        {courses.map((t) => (
-          <div key={t.name} className={line}>
-            <label>
-              <input
-                type="checkbox"
-                disabled={!canReview(t.name)}
-                checked={selected.includes(t.name)}
-                onChange={(e) =>
-                  setSelected(
-                    e.target.checked
-                      ? [...selected, t.name]
-                      : selected.filter((n) => n !== t.name),
-                  )
-                }
-              />{" "}
-              {t.name} · {names(t.teacherId)}
-            </label>
-            <span className="text-slate-500">
-              {Object.entries(c.scores[t.name] ?? {})
-                .map(([id, v]) => id + " " + v)
-                .join(" / ")}
-            </span>
-            <span className="text-sky-700">{status[t.name]}</span>
-            <div className="flex gap-1">
-              {canReview(t.name) && (
-                <>
-                  <button
-                    disabled={busy}
-                    className={btn}
-                    onClick={() => review(false, [t.name])}
-                  >
-                    退回
-                  </button>
-                  <button
-                    disabled={busy}
-                    className={btn}
-                    onClick={() => review(true, [t.name])}
-                  >
-                    通过
-                  </button>
-                </>
-              )}
-              {canEdit &&
-                t.sourceCourseId &&
-                ["退回", "待报送"].includes(status[t.name]) && (
-                  <button
-                    className={btn}
-                    disabled={busy}
-                    onClick={() =>
-                      void submit(
-                        { action: "remind", targetCourse: t.name },
-                        "填写发送给任课教师的催报内容",
-                      )
-                    }
-                  >
-                    催报
-                  </button>
-                )}
-              {t.sourceCourseId && (
-                <button
-                  className={btn}
-                  disabled={busy}
-                  onClick={() => task(t.name)}
-                >
-                  分派改进
-                </button>
-              )}
-            </div>
-          </div>
-        ))}
-        {!courses.length && "暂无匹配课程"}
-      </div>
-    </section>
-  );
+  return null;
 }

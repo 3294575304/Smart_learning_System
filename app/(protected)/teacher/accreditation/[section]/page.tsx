@@ -15,6 +15,7 @@ export default async function Page({
     ![
       "home",
       "wizard",
+      "approval",
       "instances",
       "points",
       "courses",

@@ -143,7 +143,7 @@ export function PlanVersionHub({
     () =>
       state.points.filter((pt) => {
         const sum = pt.supports.reduce((acc, s) => acc + s.weight, 0);
-        return Math.abs(sum - 1) > 0.0005;
+        return Math.abs(sum - 1) > 1e-6;
       }),
     [state.points],
   );
@@ -153,7 +153,7 @@ export function PlanVersionHub({
     ? "当前学期已定版"
     : state.approval?.status === "待审核"
       ? "待审核"
-      : "草稿（待定版）";
+      : state.approval?.status??"草稿（待送审）";
 
   const archivedCycles = cycles.filter((c) => c.locked);
   const currentCycle = cycles.find((c) => !c.locked) ?? cycles[0];
@@ -452,21 +452,21 @@ export function PlanVersionHub({
                   上传新版并 AI 解析
                 </button>
 
-                {!isFinalized ? (
+                {!isFinalized && state.approval?.status!=="待审核" ? (
                   <button
                     type="button"
                     disabled={busy || locked || badPoints.length > 0}
                     onClick={async () => {
                       const confirmed = await adminConfirm({
-                        title: "定版为当前学期生效方案",
-                        message: `确认将「${state.name} · ${state.version}」（${state.points.length}/${state.points.length} 观测点权重已通过校验）定版为当前学期生效方案？\n\n定版后即可按本方案关联教学大纲、下发教师课程并归集课程目标数据；归档前随时可解除定版。`,
-                        confirmLabel: "确认定版",
+                        title: "提交院级审核",
+                        message: `确认将「${state.name} · ${state.version}」（${state.points.length}/${state.points.length} 观测点权重已通过校验）提交院级审核？\n\n请先完成逐指标 OBJ 分配。由其他院级或校级管理员审核后生效。`,
+                        confirmLabel: "确认送审",
                         tone: "primary",
                       });
                       if (confirmed) {
                         void onFinalizePlan(
                           "lock",
-                          `定版为 ${currentCycle?.name ?? "当前学期"} 生效培养方案`,
+                          `提交审核：${currentCycle?.name ?? "当前学期"} 培养方案`,
                         );
                       }
                     }}
@@ -478,28 +478,40 @@ export function PlanVersionHub({
                     }
                   >
                     <CheckCircle2 className="size-3.5" />
-                    定版为当前学期方案
+                    提交院级审核
                   </button>
                 ) : (
                   <button
                     type="button"
                     disabled={busy || locked}
                     onClick={async () => {
+                      const isPendingReview =
+                        state.approval?.status === "待审核";
                       const confirmed = await adminConfirm({
-                        title: "解除方案定版",
-                        message:
-                          "解除定版后方案将回到「草稿」状态，可重新调整结构权重后再定版。确认解除？",
-                        confirmLabel: "确认解除",
+                        title: isPendingReview
+                          ? "撤回院级送审"
+                          : "解除方案定版",
+                        message: isPendingReview
+                          ? "撤回送审后方案将回到「草稿」状态，可继续修改权重、课程大纲与 OBJ 映射后再重新提交院级审核。确认撤回？"
+                          : "解除定版后方案将回到「草稿」状态，可重新调整结构权重后再提交审核。确认解除？",
+                        confirmLabel: isPendingReview ? "确认撤回" : "确认解除",
                         tone: "warning",
                       });
                       if (confirmed) {
-                        void onFinalizePlan("unlock", "解除方案定版以继续修订");
+                        void onFinalizePlan(
+                          "unlock",
+                          isPendingReview
+                            ? "撤回送审以继续修订"
+                            : "解除方案定版以继续修订",
+                        );
                       }
                     }}
                     className={btn}
                   >
                     <Unlock className="size-3.5" />
-                    解除定版
+                    {state.approval?.status === "待审核"
+                      ? "撤回送审（修改）"
+                      : "撤回到草稿"}
                   </button>
                 )}
 
@@ -524,7 +536,7 @@ export function PlanVersionHub({
                 </div>
               </div>
               <div className="rounded-xl border border-slate-200/80 bg-white p-3.5">
-                <div className="text-xs font-semibold text-slate-500">评价观测点</div>
+                <div className="text-xs font-semibold text-slate-500">评价指标点</div>
                 <div className="mt-1 text-xl font-extrabold text-sky-700 tabular-nums">
                   {state.points.length} 个
                 </div>
@@ -543,7 +555,7 @@ export function PlanVersionHub({
                     (isFinalized ? "text-emerald-700" : "text-amber-700")
                   }
                 >
-                  {isFinalized ? "已定版生效" : "草稿"}
+                  {statusLabel}
                 </div>
               </div>
             </div>
@@ -602,7 +614,7 @@ export function PlanVersionHub({
                       {state.source}
                     </td>
                     <td className="px-3 py-3 text-slate-700 tabular-nums">
-                      {state.requirements.length} 要求 · {state.points.length} 观测点 ·{" "}
+                      {state.requirements.length} 要求 · {state.points.length} 指标点 ·{" "}
                       {state.courses.length} 课
                     </td>
                     <td className="px-3 py-3">
@@ -614,7 +626,7 @@ export function PlanVersionHub({
                             : "bg-amber-100 text-amber-800")
                         }
                       >
-                        {isFinalized ? "当前定版生效" : "草稿"}
+                        {statusLabel}
                       </span>
                     </td>
                     <td className="px-3 py-3 text-right">
@@ -648,7 +660,7 @@ export function PlanVersionHub({
                           : "历史归档版本"}
                       </td>
                       <td className="px-3 py-3 text-slate-500 tabular-nums">
-                        {state.requirements.length} 要求 · {state.points.length} 观测点 ·{" "}
+                        {state.requirements.length} 要求 · {state.points.length} 指标点 ·{" "}
                         {state.courses.length} 课
                       </td>
                       <td className="px-3 py-3">

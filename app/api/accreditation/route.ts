@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   try {
     const user = await requireAuthenticatedUser([Role.ADMIN, Role.TEACHER]);
-    const { workspaceId, cycleId, teacherId } = querySchema.parse(
+    const { workspaceId, cycleId, teacherId, revealReason } = querySchema.parse(
       Object.fromEntries(new URL(request.url).searchParams),
     );
     if (teacherId) {
@@ -28,7 +28,7 @@ export async function GET(request: Request) {
       );
     }
     return apiSuccess(
-      await readAccreditation(user, workspaceId, cycleId),
+      await readAccreditation(user, workspaceId, cycleId, revealReason),
       200,
       { "Cache-Control": "private, no-store" },
     );

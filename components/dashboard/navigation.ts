@@ -444,7 +444,7 @@ const accreditationLabels: Record<string, string> = {
   wizard: "AI 评价向导",
   permissions: "本院专业与授权",
   plan: "培养方案与大纲",
-  instances: "专业实例",
+  instances: "届次评价档案",
   points: "指标点管理",
   courses: "课程目标达成数据",
   overview: "毕业要求达成度",
@@ -454,6 +454,7 @@ const accreditationLabels: Record<string, string> = {
 
 const collegeAccreditationLabels: Record<string, string> = {
   home: "院级评价驾驶舱",
+  approval: "院级审批向导",
   permissions: "本院专业与授权",
   plan: "培养方案审核",
   overview: "达成度审核发布",
@@ -511,7 +512,10 @@ export function filterAccreditationNavigation(
     return [
       {
         label: "本院总览",
-        items: [entry("home", BarChart3, "院级评价驾驶舱")],
+        items: [
+          entry("home", BarChart3, "院级评价驾驶舱"),
+          entry("approval", ShieldCheck, "院级审批向导"),
+        ],
       },
       {
         label: "组织与审核",
@@ -548,7 +552,7 @@ export function filterAccreditationNavigation(
     {
       label: "评价与计算",
       items: [
-        entry("instances", FolderTree, "专业实例"),
+        entry("instances", FolderTree, "届次评价档案"),
         entry("courses", ClipboardList, "课程目标达成数据"),
         entry("overview", GraduationCap, "毕业要求达成度"),
       ],

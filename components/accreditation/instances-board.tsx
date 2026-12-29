@@ -1,8 +1,14 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { ArrowRight, CalendarRange, Plus } from "lucide-react";
+import { useMemo, useState, type ChangeEvent } from "react";
+import { ArrowRight, CalendarRange, Download, History, Plus, Upload } from "lucide-react";
+import { AdminModal } from "@/components/ui/admin-modal";
 import { evaluate } from "@/services/accreditation/calculation.mjs";
+import {
+  formatAttainment,
+  resolveCyclePlan,
+  summarizeCoursePointMappings,
+} from "@/services/accreditation/helpers";
 import type { Plan, State } from "@/services/accreditation/schemas";
 
 const btn =
@@ -18,6 +24,7 @@ export function InstancesBoard({
   onNavigateCourses,
   onNavigateOverview,
   onCreateCycle,
+  onImportHistoricalCycle,
 }: {
   state: State;
   activeCycleId: string;
@@ -25,7 +32,19 @@ export function InstancesBoard({
   onSelectCycle: (cycleId: string) => void;
   onNavigateCourses: (cycleId: string) => void;
   onNavigateOverview: (cycleId: string) => void;
-  onCreateCycle: (name: string, reason: string) => Promise<boolean>;
+  onCreateCycle: (
+    name: string,
+    reason: string,
+    options?: { planVersion?: string; copyFromCycleId?: string },
+  ) => Promise<boolean>;
+  onImportHistoricalCycle?: (payload: {
+    name: string;
+    planVersion?: string;
+    sourceDocument?: string;
+    archivedDate?: string;
+    requirements: Array<{ id: number; name: string; value: number }>;
+    reason: string;
+  }) => Promise<boolean>;
 }) {
   const [focusedId, setFocusedId] = useState(
     activeCycleId || state.cycles[0]?.id || "",
@@ -33,13 +52,80 @@ export function InstancesBoard({
   const [viewMode, setViewMode] = useState<"recent3" | "all">("recent3");
   const [showNew, setShowNew] = useState(false);
   const [newName, setNewName] = useState("");
+  const [newPlanVersion, setNewPlanVersion] = useState("");
+  const [copyFromCycleId, setCopyFromCycleId] = useState("");
   const [newReason, setNewReason] = useState("");
+  const [histOpen, setHistOpen] = useState(false);
+  const [histName, setHistName] = useState("2023级");
+  const [histVersion, setHistVersion] = useState("2023版");
+  const [histDate, setHistDate] = useState("2023-07-15");
+  const [histSourceDoc, setHistSourceDoc] = useState("");
+  const [histError, setHistError] = useState("");
+  const [histValues, setHistValues] = useState<Record<number, string>>(() =>
+    Object.fromEntries(state.requirements.map((_, i) => [i + 1, "0.6800"])),
+  );
+
+  function handleDownloadHistTemplate() {
+    const rows = [
+      ["毕业要求编号", "毕业要求名称", "当年达成度(0~1)"],
+      ...state.requirements.map((req, idx) => [
+        String(idx + 1),
+        req.split(/[：:]/)[0],
+        "0.6800",
+      ]),
+    ];
+    const csv = rows
+      .map((r) => r.map((c) => `"${String(c).replaceAll('"', '""')}"`).join(","))
+      .join("\r\n");
+    const url = URL.createObjectURL(
+      new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" }),
+    );
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${state.name}-历史届次达成度补录模板.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function handleHistCsvUpload(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setHistSourceDoc(file.name);
+    setHistError("");
+    if (/\.csv$/i.test(file.name)) {
+      const text = (await file.text()).replace(/^\uFEFF/, "");
+      const lines = text.split(/\r?\n/).filter((l) => l.trim());
+      const nextVals: Record<number, string> = { ...histValues };
+      let matched = 0;
+      for (let i = 1; i < lines.length; i++) {
+        const cols = lines[i]
+          .split(",")
+          .map((c) => c.trim().replace(/^"|"$/g, ""));
+        const idNum = Number(cols[0]?.replace(/[^\d]/g, ""));
+        const rawScore = cols[2] ?? cols[1] ?? "";
+        const num = Number(rawScore.replace("%", ""));
+        if (idNum >= 1 && idNum <= state.requirements.length && Number.isFinite(num)) {
+          const normalized = num > 1 ? num / 100 : num;
+          if (normalized >= 0 && normalized <= 1) {
+            nextVals[idNum] = normalized.toFixed(4);
+            matched++;
+          }
+        }
+      }
+      setHistValues(nextVals);
+      if (matched === 0) {
+        setHistError("未在 CSV 中识别到有效达成度列，可直接在下方手动核对填写。");
+      }
+    }
+  }
 
   const summaries = useMemo(() => {
     return state.cycles.map((c) => {
+      const cyclePlan = c.plan ?? state;
       const submittedCount = Object.values(c.submitted ?? {}).filter(Boolean).length;
-      const pct = state.courses.length
-        ? Math.round((submittedCount / state.courses.length) * 100)
+      const pct = cyclePlan.courses.length
+        ? Math.round((submittedCount / cyclePlan.courses.length) * 100)
         : 0;
       let rep = c.archivedReport;
       if (!rep) {
@@ -51,11 +137,32 @@ export function InstancesBoard({
       }
       const passReqs = rep
         ? rep.requirements.filter(
-            (r) => r.value !== null && r.value >= state.threshold,
+            (r) => r.value !== null && r.value >= cyclePlan.threshold,
           ).length
         : 0;
       const minVal = rep?.minimum ?? null;
-      return { cycle: c, submittedCount, pct, rep, passReqs, minVal };
+      const boundVersion =
+        c.plan?.version ||
+        c.planVersion ||
+        (c.sourceVersions &&
+        typeof c.sourceVersions === "object" &&
+        "planVersion" in c.sourceVersions &&
+        typeof (c.sourceVersions as { planVersion?: unknown }).planVersion ===
+          "string"
+          ? (c.sourceVersions as { planVersion: string }).planVersion
+          : state.version);
+      return {
+        cycle: c,
+        submittedCount,
+        totalCourses: cyclePlan.courses.length,
+        totalReqs: cyclePlan.requirements.length,
+        boundVersion,
+        isIndependentPlan: Boolean(c.plan),
+        pct,
+        rep,
+        passReqs,
+        minVal,
+      };
     });
   }, [state]);
 
@@ -76,41 +183,45 @@ export function InstancesBoard({
   const focusedCourseRows = useMemo(() => {
     if (!focused) return [];
     const c = focused.cycle;
-    return state.courses
+    const cyclePlan = resolveCyclePlan(state, c);
+    return cyclePlan.courses
       .map((course) => {
         const scores = c.scores[course.name] ?? {};
-        const firstSupport = state.points
-          .flatMap((p) => p.supports)
-          .find((s) => s.course === course.name);
+        const mapping = summarizeCoursePointMappings(
+          cyclePlan,
+          course.name,
+          scores,
+        );
         const objList = course.goals.map((g) => {
-          const alpha =
-            firstSupport?.goals.find((x) => x.id === g.id)?.weight ?? null;
           const score = scores[g.id];
           return {
             id: g.id,
-            alpha,
             score: typeof score === "number" ? score : null,
           };
         });
-        const weighted =
-          objList.length > 0 &&
-          objList.every((o) => o.alpha !== null && o.score !== null)
-            ? objList.reduce(
-                (acc, o) => acc + (o.alpha ?? 0) * (o.score ?? 0),
-                0,
-              )
+        const scoredValues = objList
+          .map((o) => o.score)
+          .filter((v): v is number => v !== null);
+        const minObj =
+          scoredValues.length > 0 ? Math.min(...scoredValues) : null;
+        const cohortEntries = (c.cohort ?? []).filter(
+          (co) => co.course === course.name,
+        );
+        const participants =
+          cohortEntries.length > 0
+            ? cohortEntries.reduce((sum, item) => sum + item.count, 0)
             : null;
-        const cohortEntry = c.cohort?.find((co) => co.course === course.name);
         return {
           name: course.name,
           submitted: Boolean(c.submitted[course.name]),
           objList,
-          weighted,
-          participants: cohortEntry?.count ?? null,
+          minObj,
+          mapping,
+          participants,
         };
       })
       .sort((a, b) => Number(b.submitted) - Number(a.submitted));
-  }, [focused, state.courses, state.points]);
+  }, [focused, state]);
 
   return (
     <div className="space-y-5">
@@ -119,10 +230,10 @@ export function InstancesBoard({
         <div>
           <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
             <CalendarRange className="size-4 text-sky-700" />
-            专业实例看板（共 {state.cycles.length} 届）
+            历届评价档案看板（共 {state.cycles.length} 届）
           </h2>
           <p className="mt-1 text-xs text-slate-500">
-            默认聚焦展示最近 3 年专业评价实景卡片，更早的历史届次可一键切至「历年全部」检索查阅。
+            默认聚焦展示最近 3 届评价档案实景卡片，更早的历史届次可一键切至「历年全部」检索查阅。
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -152,31 +263,71 @@ export function InstancesBoard({
               历年全部 ({state.cycles.length} 届)
             </button>
           </div>
+          {onImportHistoricalCycle && (
+            <button
+              type="button"
+              className={btn}
+              onClick={() => {
+                setHistError("");
+                setHistOpen(true);
+              }}
+            >
+              <History className="size-3.5 text-sky-700" />
+              补录历史归档届次
+            </button>
+          )}
           <button
             type="button"
             className={primaryBtn}
             onClick={() => setShowNew((v) => !v)}
           >
             <Plus className="size-3.5" />
-            {showNew ? "收起新建" : "新建年度实例"}
+            {showNew ? "收起新建" : "新建届次档案"}
           </button>
         </div>
       </div>
 
       {showNew && (
-        <div className="rounded-2xl border border-sky-200 bg-sky-50/60 p-4">
+        <div className="space-y-2.5 rounded-2xl border border-sky-200 bg-sky-50/60 p-4">
           <div className="flex flex-wrap items-center gap-3">
             <input
               type="text"
-              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-sky-500"
-              placeholder="批次名称（如 2027级）"
+              className="w-40 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-sky-500"
+              placeholder="届次年级（如 2027级）"
               value={newName}
-              onChange={(e) => setNewName(e.target.value)}
+              onChange={(e) => {
+                const v = e.target.value;
+                setNewName(v);
+                if (!newPlanVersion && /^\d{4}级$/.test(v.trim())) {
+                  setNewPlanVersion(v.trim().replace("级", "版"));
+                }
+              }}
             />
             <input
               type="text"
-              className="min-w-60 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-sky-500"
-              placeholder="创建依据（如 启动 2027 级专业毕业要求达成评价）"
+              className="w-44 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-sky-500"
+              placeholder="绑定培养方案版本（如 2027版）"
+              value={newPlanVersion}
+              onChange={(e) => setNewPlanVersion(e.target.value)}
+            />
+            <select
+              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 outline-none focus:border-sky-500"
+              value={copyFromCycleId}
+              onChange={(e) => setCopyFromCycleId(e.target.value)}
+            >
+              <option value="">默认从当前专业基准复制独立方案</option>
+              {state.cycles
+                .filter((c) => c.phase !== "历史补录")
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    基于「{c.name}（{c.plan?.version || c.planVersion || state.version}）」复制独立方案
+                  </option>
+                ))}
+            </select>
+            <input
+              type="text"
+              className="min-w-56 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-sky-500"
+              placeholder="创建依据（如 启动 2027 级独立培养方案与毕业要求评价）"
               value={newReason}
               onChange={(e) => setNewReason(e.target.value)}
             />
@@ -185,17 +336,29 @@ export function InstancesBoard({
               disabled={busy || !newName.trim() || !newReason.trim()}
               className={primaryBtn}
               onClick={async () => {
-                const ok = await onCreateCycle(newName.trim(), newReason.trim());
+                const ok = await onCreateCycle(
+                  newName.trim(),
+                  newReason.trim(),
+                  {
+                    planVersion: newPlanVersion.trim() || undefined,
+                    copyFromCycleId: copyFromCycleId || undefined,
+                  },
+                );
                 if (ok) {
                   setNewName("");
+                  setNewPlanVersion("");
+                  setCopyFromCycleId("");
                   setNewReason("");
                   setShowNew(false);
                 }
               }}
             >
-              确认创建实例
+              确认创建独立届次
             </button>
           </div>
+          <p className="text-[11px] text-slate-500">
+            每个新建届次均持有独立的培养方案版本副本，可单独修订权重、大纲与课程目标，与历史归档届次完全隔离互不锁死。
+          </p>
         </div>
       )}
 
@@ -224,13 +387,28 @@ export function InstancesBoard({
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {summaries.map(
-                  ({ cycle, submittedCount, pct, passReqs, minVal }) => (
+                  ({
+                    cycle,
+                    submittedCount,
+                    totalCourses,
+                    totalReqs,
+                    boundVersion,
+                    isIndependentPlan,
+                    pct,
+                    passReqs,
+                    minVal,
+                  }) => (
                     <tr key={cycle.id} className="hover:bg-slate-50/60">
                       <td className="px-3 py-3 font-bold text-slate-900">
                         {cycle.name} · {state.name}
                       </td>
                       <td className="px-3 py-3 text-slate-600">
-                        {state.version}
+                        <span>{boundVersion}</span>
+                        {isIndependentPlan && (
+                          <span className="ml-1.5 rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700">
+                            独立方案
+                          </span>
+                        )}
                       </td>
                       <td className="px-3 py-3">
                         <span
@@ -245,13 +423,13 @@ export function InstancesBoard({
                         </span>
                       </td>
                       <td className="px-3 py-3 text-slate-600 tabular-nums">
-                        {submittedCount}/{state.courses.length}（{pct}%）
+                        {submittedCount}/{totalCourses}（{pct}%）
                       </td>
                       <td className="px-3 py-3 font-bold tabular-nums">
                         {minVal !== null ? minVal.toFixed(4) : "待完成"}
                       </td>
                       <td className="px-3 py-3 tabular-nums">
-                        {passReqs} / {state.requirements.length}
+                        {passReqs} / {totalReqs}
                       </td>
                       <td className="px-3 py-3 text-right">
                         <button
@@ -277,7 +455,17 @@ export function InstancesBoard({
         /* 最近三年实景卡片网格（固定最多 3 列，清爽不溢出） */
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {recentSummaries.map(
-            ({ cycle, submittedCount, pct, passReqs, minVal }) => {
+            ({
+              cycle,
+              submittedCount,
+              totalCourses,
+              totalReqs,
+              boundVersion,
+              isIndependentPlan,
+              pct,
+              passReqs,
+              minVal,
+            }) => {
               const active = focused?.cycle.id === cycle.id;
               return (
                 <button
@@ -305,8 +493,9 @@ export function InstancesBoard({
                     >
                       {cycle.locked ? "已归档快照" : cycle.phase ?? "评价中"}
                     </span>
-                    <span className="text-[11px] font-medium text-slate-400">
-                      绑定：{state.version}
+                    <span className="text-[11px] font-medium text-slate-500">
+                      绑定：{boundVersion}
+                      {isIndependentPlan ? " · 独立版" : ""}
                     </span>
                   </div>
                   <div className="mt-2.5 text-base font-extrabold text-slate-900">
@@ -331,7 +520,7 @@ export function InstancesBoard({
                     <span className="tabular-nums">
                       达标{" "}
                       <strong>
-                        {passReqs} / {state.requirements.length}
+                        {passReqs} / {totalReqs}
                       </strong>
                     </span>
                   </div>
@@ -344,7 +533,7 @@ export function InstancesBoard({
                   <div className="mt-1.5 flex justify-between text-[11px] text-slate-500 tabular-nums">
                     <span>课程目标达成数据归集</span>
                     <span>
-                      {submittedCount} / {state.courses.length} 门（{pct}%）
+                      {submittedCount} / {totalCourses} 门（{pct}%）
                     </span>
                   </div>
                 </button>
@@ -392,11 +581,12 @@ export function InstancesBoard({
                 <tr>
                   <th className="px-3 py-2.5 font-semibold">支撑课程</th>
                   <th className="px-3 py-2.5 font-semibold">
-                    关联课程目标（OBJ）及占比
+                    课程目标（OBJ）达成度
                   </th>
+                  <th className="px-3 py-2.5 font-semibold">指标点映射</th>
                   <th className="px-3 py-2.5 font-semibold">有效参评人数</th>
                   <th className="px-3 py-2.5 text-right font-semibold">
-                    当年课程达成度
+                    最低 OBJ 值
                   </th>
                 </tr>
               </thead>
@@ -412,13 +602,17 @@ export function InstancesBoard({
                           {row.objList.map((o) => (
                             <span
                               key={o.id}
-                              className="rounded-md bg-indigo-50 px-2 py-0.5 font-medium text-indigo-800 tabular-nums"
+                              className={
+                                "rounded-md px-2 py-0.5 font-medium tabular-nums " +
+                                (o.score !== null && o.score < state.threshold
+                                  ? "bg-rose-50 text-rose-800"
+                                  : "bg-indigo-50 text-indigo-800")
+                              }
                             >
-                              {o.id}
-                              {o.alpha !== null
-                                ? ` (${Math.round(o.alpha * 100)}%)`
-                                : ""}
-                              {o.score !== null ? ` · ${o.score.toFixed(2)}` : ""}
+                              {o.id} ·{" "}
+                              {o.score !== null
+                                ? formatAttainment(o.score, 4, "—")
+                                : "—"}
                             </span>
                           ))}
                         </div>
@@ -427,21 +621,37 @@ export function InstancesBoard({
                       )}
                     </td>
                     <td className="px-3 py-2.5 text-slate-600 tabular-nums">
+                      {row.mapping.totalPoints > 0 ? (
+                        <span
+                          className={
+                            row.mapping.allConfigured
+                              ? "font-semibold text-emerald-700"
+                              : "font-semibold text-amber-700"
+                          }
+                        >
+                          {row.mapping.configuredPoints}/{row.mapping.totalPoints}{" "}
+                          指标已核定 α
+                        </span>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                    <td className="px-3 py-2.5 text-slate-600 tabular-nums">
                       {row.participants !== null ? `${row.participants} 人` : "—"}
                     </td>
                     <td className="px-3 py-2.5 text-right font-bold tabular-nums">
-                      {row.weighted !== null ? (
+                      {row.minObj !== null ? (
                         <span
                           className={
-                            row.weighted >= state.threshold
+                            row.minObj >= state.threshold
                               ? "text-emerald-700"
                               : "text-rose-700"
                           }
                         >
-                          {row.weighted.toFixed(4)}
+                          {formatAttainment(row.minObj, 4)}
                         </span>
                       ) : (
-                        <span className="text-slate-400">待录入</span>
+                        <span className="text-slate-400">待报送</span>
                       )}
                     </td>
                   </tr>
@@ -456,6 +666,193 @@ export function InstancesBoard({
           )}
         </section>
       )}
+
+      {/* 补录历史归档届次弹窗（统一 AdminModal） */}
+      <AdminModal
+        open={histOpen}
+        onClose={() => setHistOpen(false)}
+        busy={busy}
+        size="xl"
+        badge={
+          <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700">
+            <History className="size-3" />
+            历史归档快照直录
+          </span>
+        }
+        title={`补录「${state.name}」历史归档届次`}
+        description="上传往年培养方案/达成度 CSV（或直接填写当年 11 项毕业要求达成度），保存后即冻结为历史归档快照，立即用于「毕业要求评价报告」同期对比，无需重走当前学期审批流。"
+        footer={
+          <>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setHistOpen(false)}
+              className={btn}
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              disabled={busy || !histName.trim()}
+              onClick={async () => {
+                if (!onImportHistoricalCycle) return;
+                setHistError("");
+                const reqs: Array<{ id: number; name: string; value: number }> = [];
+                for (let i = 0; i < state.requirements.length; i++) {
+                  const id = i + 1;
+                  const raw = Number(histValues[id]);
+                  if (!Number.isFinite(raw) || raw < 0 || raw > 1) {
+                    setHistError(`毕业要求 GR${id} 的达成度须在 0.0000 至 1.0000 之间`);
+                    return;
+                  }
+                  reqs.push({
+                    id,
+                    name: state.requirements[i],
+                    value: Number(raw.toFixed(4)),
+                  });
+                }
+                const ok = await onImportHistoricalCycle({
+                  name: histName.trim(),
+                  planVersion: histVersion.trim() || undefined,
+                  sourceDocument: histSourceDoc.trim() || undefined,
+                  archivedDate: histDate || undefined,
+                  requirements: reqs,
+                  reason: `补录历史归档届次：${histName.trim()}（${histVersion.trim() || "往年版本"}）`,
+                });
+                if (ok) setHistOpen(false);
+              }}
+              className={primaryBtn}
+            >
+              {busy ? "正在保存…" : "保存并冻结为历史归档"}
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          {histError && (
+            <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+              {histError}
+            </p>
+          )}
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                历史届次名称
+              </label>
+              <input
+                type="text"
+                value={histName}
+                onChange={(e) => setHistName(e.target.value)}
+                placeholder="例如：2023级"
+                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-sky-500"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                对应培养方案版本
+              </label>
+              <input
+                type="text"
+                value={histVersion}
+                onChange={(e) => setHistVersion(e.target.value)}
+                placeholder="例如：2023版"
+                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-sky-500"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                历史归档日期
+              </label>
+              <input
+                type="date"
+                value={histDate}
+                onChange={(e) => setHistDate(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-sky-500"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-sky-200 bg-sky-50/50 px-4 py-3 text-xs">
+            <div className="text-slate-600">
+              <strong className="text-slate-800">可选上传往年文件：</strong>
+              上传 CSV 可自动回填下方 11 项数值，或上传往年 PDF/Word 方案作为归档来源凭证。
+              {histSourceDoc && (
+                <span className="ml-2 font-semibold text-emerald-700">
+                  已选：{histSourceDoc}
+                </span>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleDownloadHistTemplate}
+                className={btn}
+              >
+                <Download className="size-3.5" />
+                下载 CSV 模板
+              </button>
+              <label className={btn + " cursor-pointer"}>
+                <Upload className="size-3.5" />
+                上传往年 CSV / 方案
+                <input
+                  type="file"
+                  accept=".csv,.pdf,.doc,.docx"
+                  hidden
+                  onChange={(e) => void handleHistCsvUpload(e)}
+                />
+              </label>
+            </div>
+          </div>
+
+          <div>
+            <div className="mb-2 flex items-center justify-between text-xs">
+              <span className="font-bold text-slate-700">
+                当年 {state.requirements.length} 项毕业要求达成度快照（0.0000 ~ 1.0000）
+              </span>
+              <span className="text-slate-400">
+                达标阈值 {state.threshold.toFixed(2)}
+              </span>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {state.requirements.map((req, idx) => {
+                const id = idx + 1;
+                const valNum = Number(histValues[id]);
+                const warn = Number.isFinite(valNum) && valNum < state.threshold;
+                return (
+                  <div
+                    key={id}
+                    className={
+                      "flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs " +
+                      (warn
+                        ? "border-orange-200 bg-orange-50/40"
+                        : "border-slate-200 bg-white")
+                    }
+                  >
+                    <span className="truncate font-semibold text-slate-800" title={req}>
+                      GR{id}. {req.split(/[：:]/)[0]}
+                    </span>
+                    <input
+                      type="number"
+                      step="0.0001"
+                      min="0"
+                      max="1"
+                      value={histValues[id] ?? ""}
+                      onChange={(e) =>
+                        setHistValues((prev) => ({
+                          ...prev,
+                          [id]: e.target.value,
+                        }))
+                      }
+                      className="w-24 shrink-0 rounded-lg border border-slate-200 bg-white px-2 py-1 text-right font-mono font-bold text-slate-900 outline-none focus:border-sky-500"
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </AdminModal>
     </div>
   );
 }

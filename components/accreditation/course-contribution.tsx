@@ -199,7 +199,7 @@ function Result({
                 onChange={(e) => setReason(e.target.value)}
               />
               <button
-                className="mt-3 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
+                className="mt-3 rounded-lg bg-sky-700 px-4 py-2 text-sm font-medium text-white transition hover:bg-sky-800 disabled:opacity-40"
                 disabled={
                   busy ||
                   !reason.trim() ||

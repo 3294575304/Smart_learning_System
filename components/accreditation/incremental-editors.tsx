@@ -64,7 +64,7 @@ export function IncrementalPointEditor({
   }, [open, busy]);
 
   const sum = draftSupports.reduce((acc, s) => acc + s.weight, 0);
-  const valid = Math.abs(sum - 1) <= 0.0005;
+  const valid = Math.abs(sum - 1) <= 1e-6;
 
   const modal =
     open && typeof document !== "undefined"
@@ -96,7 +96,7 @@ export function IncrementalPointEditor({
                           : "bg-rose-100 text-rose-800")
                       }
                     >
-                      权重合计 {sum.toFixed(2)} {valid ? "✓" : "≠ 1.00"}
+                      权重合计 {Number(sum.toPrecision(12))} {valid ? "✓" : "≠ 1.00"}
                     </span>
                   </div>
                   <h3 className="mt-1.5 text-sm font-bold text-slate-900">
@@ -334,26 +334,8 @@ export function CourseReportObjPanel({
     const existingGoals = course.goals.length
       ? course.goals
       : [{ id: "OBJ-1", name: "课程目标 1" }];
-    const firstSupport = state.points
-      .flatMap((p) => p.supports)
-      .find((s) => s.course === course.name);
-    const defaultAlpha = Number((1 / existingGoals.length).toFixed(4));
-    return existingGoals.map((g, idx) => {
-      const mapped = firstSupport?.goals.find((x) => x.id === g.id);
-      const score = cycle.scores[course.name]?.[g.id];
-      return {
-        id: g.id,
-        name: g.name,
-        alpha:
-          mapped?.weight ??
-          (idx === existingGoals.length - 1
-            ? Number((1 - defaultAlpha * (existingGoals.length - 1)).toFixed(4))
-            : defaultAlpha),
-        score: typeof score === "number" ? score : 0.75,
-      };
-    });
+    return existingGoals.map(g=>({id:g.id,name:g.name,alpha:0,score:cycle.scores[course.name]?.[g.id]??NaN}))
   };
-
   const [rows, setRows] = useState<ObjRow[]>(initialRows);
   const [parsing, setParsing] = useState(false);
   const [parseInfo, setParseInfo] = useState("");
@@ -363,7 +345,7 @@ export function CourseReportObjPanel({
   );
 
   const alphaSum = rows.reduce((sum, r) => sum + r.alpha, 0);
-  const alphaValid = Math.abs(alphaSum - 1) <= 0.005;
+  const alphaValid = alphaSum===0||Math.abs(alphaSum - 1) <= 1e-6;
   const weightedScore = rows.reduce((sum, r) => sum + r.alpha * r.score, 0);
 
   async function handleFileUpload(event: ChangeEvent<HTMLInputElement>) {
@@ -418,7 +400,7 @@ export function CourseReportObjPanel({
             </span>
           </div>
           <p className="mt-1 text-xs text-slate-500">
-            上传该课程的 PDF/Word 质量报告自动提取各 OBJ 分值与分配比例 α，核对后点击「单独保存本课程」仅增量重算上述受影响观测点。
+            上传该课程的 PDF/Word 质量报告自动提取各 OBJ 达成度分值；核对后点击「单独保存本课程」将实时重算上述受影响观测点。指标点内 α 权重请在「指标点管理」单独核定。
           </p>
         </div>
         <label className={primaryBtn + " cursor-pointer"}>
@@ -452,7 +434,9 @@ export function CourseReportObjPanel({
             <tr>
               <th className="px-3 py-2 font-semibold">OBJ 编号</th>
               <th className="px-3 py-2 font-semibold">课程目标名称</th>
-              <th className="px-3 py-2 font-semibold">内部分配 α</th>
+              <th className="px-3 py-2 font-semibold">
+                报告考核占比参考（选填，不覆盖指标点 α）
+              </th>
               <th className="px-3 py-2 font-semibold">达成度分值 A (0~1)</th>
               <th className="px-3 py-2 text-right font-semibold">操作</th>
             </tr>
@@ -512,12 +496,12 @@ export function CourseReportObjPanel({
                     min="0"
                     max="1"
                     className={field + " w-20 tabular-nums"}
-                    value={row.score}
+                    value={Number.isFinite(row.score)?row.score:""}
                     onChange={(e) =>
                       setRows((prev) =>
                         prev.map((r, i) =>
                           i === idx
-                            ? { ...r, score: Number(e.target.value) || 0 }
+                            ? { ...r, score: e.target.value===""?NaN:Number(e.target.value) }
                             : r,
                         ),
                       )
@@ -555,7 +539,7 @@ export function CourseReportObjPanel({
                   id: `OBJ-${prev.length + 1}`,
                   name: `课程目标 ${prev.length + 1}`,
                   alpha: 0,
-                  score: 0.75,
+                  score: NaN,
                 },
               ])
             }
@@ -568,10 +552,10 @@ export function CourseReportObjPanel({
               (alphaValid ? "text-emerald-700" : "text-rose-700")
             }
           >
-            α 合计：{alphaSum.toFixed(2)} {alphaValid ? "✓" : "（须等于 1.00）"}
+            报告比例：{alphaSum===0?"未提供":alphaSum.toFixed(7)} {alphaValid ? "✓" : "（须等于 1.00）"}
           </span>
           <span className="font-semibold text-sky-800 tabular-nums">
-            课程综合达成度：{weightedScore.toFixed(4)}
+            报告参考值：{alphaSum&&Number.isFinite(weightedScore)?weightedScore.toFixed(4):"待补齐"} · 仅保存达成度，指标权重另行核定
           </span>
         </div>
 
@@ -585,7 +569,7 @@ export function CourseReportObjPanel({
           />
           <button
             type="button"
-            disabled={disabled || busy || !alphaValid || !reason.trim()}
+            disabled={disabled || busy || rows.some(r=>!Number.isFinite(r.score)||r.score<0||r.score>1)|| !alphaValid || !reason.trim()}
             className={primaryBtn}
             onClick={() => void onSaveCourseObj(course.name, rows, reason.trim())}
           >

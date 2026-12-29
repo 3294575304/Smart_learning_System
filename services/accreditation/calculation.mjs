@@ -36,14 +36,16 @@ export function createPlan(seed) {
 export function evaluate(plan, cycleId) {
   const cycle = plan.cycles.find((c) => c.id === cycleId);
   if (!cycle) throw Error("评价批次不存在");
-  const points = plan.points.map((p) => {
+  // P0-03: 优先采用该届次独立绑定的培养方案版本，未单独配置时平滑回退到工作区共享方案
+  const effective = cycle.plan ?? plan;
+  const points = effective.points.map((p) => {
     const issues = [];
     let value = 0;
     const sum = p.supports.reduce((a, s) => a + s.weight, 0);
     if (!p.supports.length || Math.abs(sum - 1) > 0.000001)
       issues.push("课程权重合计须为1，当前" + sum.toFixed(3));
     const details = p.supports.map((s) => {
-      const c = plan.courses.find((c) => c.name === s.course);
+      const c = effective.courses.find((c) => c.name === s.course);
       const gs = s.goals || [];
       let result = 0;
       const errors = [];
@@ -71,7 +73,7 @@ export function evaluate(plan, cycleId) {
     });
     return { ...p, sum, value: issues.length ? null : value, issues, details };
   });
-  const requirements = plan.requirements.map((name, i) => {
+  const requirements = effective.requirements.map((name, i) => {
     const ps = points.filter((p) => Number(p.id.split("-")[0]) === i + 1);
     const ready = ps.length > 0 && ps.every((p) => p.value !== null);
     const min = ready ? Math.min(...ps.map((p) => p.value)) : null;
@@ -86,7 +88,7 @@ export function evaluate(plan, cycleId) {
     };
   });
   const ready =
-    plan.confirmed &&
+    effective.confirmed &&
     points.length > 0 &&
     requirements.every((r) => r.value !== null);
   return {

@@ -58,40 +58,63 @@ const ACTION_LABELS: Record<string, string> = {
 
 function useSchoolGovernance(initial: SchoolGovernanceOverview) {
   const [data, setData] = useState<SchoolGovernanceOverview>(initial);
+  const [selectedCycleName, setSelectedCycleName] = useState<string>(
+    initial.selectedCycleName ?? "",
+  );
   const [refreshing, setRefreshing] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
-  const reload = useCallback(async (successMessage?: string) => {
-    setRefreshing(true);
-    setError("");
-    try {
-      const response = await fetch("/api/admin/governance/overview", {
-        cache: "no-store",
-      });
-      const payload = (await response.json()) as {
-        success?: boolean;
-        data?: SchoolGovernanceOverview;
-        error?: string;
-      };
-      if (!response.ok || !payload.success || !payload.data) {
-        throw new Error(payload.error || "刷新校级治理数据失败");
+  const reload = useCallback(
+    async (successMessage?: string, overrideCycleName?: string) => {
+      const targetCycle =
+        overrideCycleName !== undefined ? overrideCycleName : selectedCycleName;
+      setRefreshing(true);
+      setError("");
+      try {
+        const qs = targetCycle
+          ? `?cycleName=${encodeURIComponent(targetCycle)}`
+          : "";
+        const response = await fetch(`/api/admin/governance/overview${qs}`, {
+          cache: "no-store",
+        });
+        const payload = (await response.json()) as {
+          success?: boolean;
+          data?: SchoolGovernanceOverview;
+          error?: string;
+        };
+        if (!response.ok || !payload.success || !payload.data) {
+          throw new Error(payload.error || "刷新校级治理数据失败");
+        }
+        setData(payload.data);
+        if (overrideCycleName !== undefined) {
+          setSelectedCycleName(overrideCycleName);
+        }
+        if (successMessage) setNotice(successMessage);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "无法刷新数据");
+      } finally {
+        setRefreshing(false);
       }
-      setData(payload.data);
-      if (successMessage) setNotice(successMessage);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "无法刷新数据");
-    } finally {
-      setRefreshing(false);
-    }
-  }, []);
+    },
+    [selectedCycleName],
+  );
 
   const allMajors = useMemo(
     () => data.colleges.flatMap((c) => c.majors),
     [data.colleges],
   );
 
-  return { data, allMajors, refreshing, notice, setNotice, error, reload };
+  return {
+    data,
+    allMajors,
+    selectedCycleName,
+    refreshing,
+    notice,
+    setNotice,
+    error,
+    reload,
+  };
 }
 
 function GrantStatusBadge({
@@ -216,9 +239,18 @@ export function SchoolCockpitView({
 }: {
   initial: SchoolGovernanceOverview;
 }) {
-  const { data, allMajors, refreshing, notice, setNotice, error, reload } =
-    useSchoolGovernance(initial);
+  const {
+    data,
+    allMajors,
+    selectedCycleName,
+    refreshing,
+    notice,
+    setNotice,
+    error,
+    reload,
+  } = useSchoolGovernance(initial);
   const [perspective, setPerspective] = useState<"obe" | "ops">("obe");
+  const [collegeFilter, setCollegeFilter] = useState<string>("ALL");
   const [drillMajor, setDrillMajor] = useState<SchoolMajorOverview | null>(
     null,
   );
@@ -226,13 +258,69 @@ export function SchoolCockpitView({
   const [grantTarget, setGrantTarget] = useState<GrantTarget | null>(null);
   const [createCollegeOpen, setCreateCollegeOpen] = useState(false);
 
+  const visibleColleges = useMemo(
+    () =>
+      collegeFilter === "ALL"
+        ? data.colleges
+        : data.colleges.filter((c) => c.id === collegeFilter),
+    [collegeFilter, data.colleges],
+  );
+  const visibleMajors = useMemo(
+    () => visibleColleges.flatMap((c) => c.majors),
+    [visibleColleges],
+  );
+  const visibleAnomalies = useMemo(
+    () =>
+      collegeFilter === "ALL"
+        ? data.anomalies
+        : data.anomalies.filter((a) => a.collegeId === collegeFilter),
+    [collegeFilter, data.anomalies],
+  );
+  const collegeCompareRows = useMemo(
+    () =>
+      data.colleges.map((col) => {
+        const totalCourses = col.majors.reduce(
+          (acc, m) => acc + m.courseCount,
+          0,
+        );
+        const receivedCourses = col.majors.reduce(
+          (acc, m) => acc + (m.activeCycle?.receivedCourses ?? 0),
+          0,
+        );
+        const reportPct = totalCourses
+          ? Math.round((receivedCourses / totalCourses) * 100)
+          : 0;
+        const approvedPlans = col.majors.filter(
+          (m) => m.approvalStatus === "已通过",
+        ).length;
+        const planPct = col.majors.length
+          ? Math.round((approvedPlans / col.majors.length) * 100)
+          : 0;
+        return {
+          id: col.id,
+          name: col.name,
+          majorCount: col.majors.length,
+          receivedCourses,
+          totalCourses,
+          reportPct,
+          approvedPlans,
+          planPct,
+        };
+      }),
+    [data.colleges],
+  );
+
   const openMajorDrill = (major: SchoolMajorOverview, pointId?: string) => {
     setDrillPointId(pointId);
     setDrillMajor(major);
   };
 
-  const chartThreshold =
-    allMajors.length > 0 ? allMajors[0].threshold : 0.7;
+  const uniqueThresholds = useMemo(
+    () => [...new Set(allMajors.map((m) => Number(m.threshold.toFixed(4))))],
+    [allMajors],
+  );
+  const sharedThreshold =
+    uniqueThresholds.length === 1 ? uniqueThresholds[0]! : null;
 
   return (
     <section className="space-y-6">
@@ -278,6 +366,29 @@ export function SchoolCockpitView({
             </div>
             {perspective === "obe" && (
               <>
+                {data.availableCycleNames.length > 0 && (
+                  <select
+                    aria-label="按评价年级批次筛选"
+                    disabled={refreshing}
+                    value={selectedCycleName}
+                    onChange={(e) =>
+                      void reload(
+                        e.target.value
+                          ? `已切换至「${e.target.value}」横向对标视图。`
+                          : "已切换至各专业最新活跃批次视图。",
+                        e.target.value,
+                      )
+                    }
+                    className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 outline-none focus:border-sky-500 disabled:opacity-50"
+                  >
+                    <option value="">各专业最新活跃批次</option>
+                    {data.availableCycleNames.map((name) => (
+                      <option key={name} value={name}>
+                        统一按 {name} 对齐
+                      </option>
+                    ))}
+                  </select>
+                )}
                 <button
                   type="button"
                   disabled={refreshing}
@@ -293,7 +404,7 @@ export function SchoolCockpitView({
                 <button
                   type="button"
                   onClick={() => setCreateCollegeOpen(true)}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 text-xs font-semibold text-white transition hover:bg-slate-800"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-sky-700 px-3.5 text-xs font-semibold text-white transition hover:bg-sky-800"
                 >
                   <Plus aria-hidden="true" className="size-3.5" />
                   新建学院
@@ -314,6 +425,41 @@ export function SchoolCockpitView({
         <AdminDashboard />
       ) : (
         <div className="space-y-6">
+          {/* 统一筛选视角条（与院级驾驶舱保持同构风格） */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white px-4 py-3 shadow-xs">
+            <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
+              <span className="font-semibold text-slate-600">学院视角</span>
+              <select
+                aria-label="按学院筛选全校驾驶舱"
+                value={collegeFilter}
+                onChange={(e) => setCollegeFilter(e.target.value)}
+                className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-sky-500"
+              >
+                <option value="ALL">
+                  全校全部学院（{data.colleges.length} 院 · {allMajors.length}{" "}
+                  专业）
+                </option>
+                {data.colleges.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}（{c.majors.length} 专业）
+                  </option>
+                ))}
+              </select>
+              {collegeFilter !== "ALL" && (
+                <button
+                  type="button"
+                  onClick={() => setCollegeFilter("ALL")}
+                  className="font-semibold text-sky-700 hover:underline"
+                >
+                  重置全校视角
+                </button>
+              )}
+            </div>
+            <span className="rounded-full bg-sky-50 px-3 py-1 text-[11px] font-bold text-sky-800">
+              校级管理员 · 全校统筹视角
+            </span>
+          </div>
+
           {/* 4 张校级核心 KPI 卡 */}
           <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
             <Link
@@ -360,14 +506,15 @@ export function SchoolCockpitView({
 
             <div className="flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs">
               <span className="text-xs font-semibold text-slate-500">
-                全校课程归集进度
+                全校有效课程归集进度
               </span>
               <div className="my-2 text-2xl font-extrabold text-sky-700 tabular-nums">
                 {data.totals.courseReportPercent}%
               </div>
               <span className="text-xs text-slate-500 tabular-nums">
                 已归集 {data.totals.receivedCourses} / {data.totals.totalCourses}{" "}
-                门课程 · {data.totals.totalSupports} 条支撑
+                门（直连 {data.totals.directCourses} · 报告/手工{" "}
+                {data.totals.manualOrReportCourses}）
               </span>
             </div>
 
@@ -422,7 +569,7 @@ export function SchoolCockpitView({
                 <button
                   type="button"
                   onClick={() => setCreateCollegeOpen(true)}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-800"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-sky-700 px-4 text-xs font-semibold text-white hover:bg-sky-800"
                 >
                   <Plus aria-hidden="true" className="size-3.5" />
                   新建第一个学院
@@ -451,22 +598,24 @@ export function SchoolCockpitView({
                       </p>
                     </div>
                     <span className="rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-xs font-semibold text-sky-800">
-                      校级参考线 {chartThreshold.toFixed(2)}
+                      {sharedThreshold !== null
+                        ? `统一达标线 ${sharedThreshold.toFixed(2)}`
+                        : "各专业独立达标线"}
                     </span>
                   </div>
 
                   <div className="relative mt-5 flex h-52 items-end gap-5 overflow-x-auto border-b border-slate-200 px-3 pt-7 pb-2">
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute right-0 left-0 border-t-[1.5px] border-dashed border-rose-400"
-                      style={{ bottom: `${Math.round(chartThreshold * 100)}%` }}
-                    >
-                      <span className="absolute -top-5 right-1 rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10.5px] font-bold text-rose-700">
-                        达标线 {chartThreshold.toFixed(2)}
-                      </span>
-                    </div>
+                    {sharedThreshold !== null && (
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute right-0 left-0 border-t-[1.5px] border-dashed border-rose-400"
+                        style={{
+                          bottom: `${Math.round(sharedThreshold * 100)}%`,
+                        }}
+                      />
+                    )}
 
-                    {allMajors.map((major) => {
+                    {visibleMajors.map((major) => {
                       const val = major.activeCycle?.minimumAttainment ?? null;
                       const below = val !== null && val < major.threshold;
                       const barPct =
@@ -476,8 +625,22 @@ export function SchoolCockpitView({
                           key={major.id}
                           type="button"
                           onClick={() => openMajorDrill(major)}
-                          className="group flex h-full min-w-[78px] flex-1 flex-col items-center justify-end gap-1.5 focus-visible:outline-2 focus-visible:outline-sky-600"
+                          title={`${major.name}（${major.activeCycle?.name ?? ""}）：最低达成度 ${val !== null ? val.toFixed(4) : "采集中"}，达标线 ${major.threshold.toFixed(2)}`}
+                          className="group relative flex h-full min-w-[84px] flex-1 flex-col items-center justify-end gap-1.5 focus-visible:outline-2 focus-visible:outline-sky-600"
                         >
+                          {sharedThreshold === null && (
+                            <div
+                              aria-hidden="true"
+                              className="pointer-events-none absolute right-2 left-2 z-10 border-t-[1.5px] border-dashed border-rose-500"
+                              style={{
+                                bottom: `${Math.round(major.threshold * 100)}%`,
+                              }}
+                            >
+                              <span className="absolute -top-4 right-0 rounded bg-rose-50 px-1 text-[9.5px] font-bold text-rose-700">
+                                {major.threshold.toFixed(2)}
+                              </span>
+                            </div>
+                          )}
                           <span
                             className={`text-xs font-bold tabular-nums ${
                               val === null
@@ -487,7 +650,7 @@ export function SchoolCockpitView({
                                   : "text-emerald-700"
                             }`}
                           >
-                            {val !== null ? val.toFixed(2) : "采集中"}
+                            {val !== null ? val.toFixed(3) : "采集中"}
                           </span>
                           <div
                             className={`w-11 rounded-t-lg transition-transform duration-150 group-hover:scale-y-105 ${
@@ -522,23 +685,23 @@ export function SchoolCockpitView({
                       href="/admin/governance/compliance"
                       className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50"
                     >
-                      全部 ({data.anomalies.length})
+                      全部 ({visibleAnomalies.length})
                     </Link>
                   </div>
 
-                  {data.anomalies.length === 0 ? (
+                  {visibleAnomalies.length === 0 ? (
                     <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-emerald-200/70 bg-emerald-50/40 p-6 text-center">
                       <CheckCircle2
                         aria-hidden="true"
                         className="size-8 text-emerald-600"
                       />
                       <p className="mt-2 text-sm font-bold text-emerald-900">
-                        全校当前无阻断异常或授权预警
+                        当前范围内无阻断异常或授权预警
                       </p>
                     </div>
                   ) : (
                     <div className="space-y-2.5">
-                      {data.anomalies.slice(0, 4).map((anom) => {
+                      {visibleAnomalies.slice(0, 4).map((anom) => {
                         const matchedMajor = anom.workspaceId
                           ? allMajors.find((m) => m.id === anom.workspaceId)
                           : undefined;
@@ -600,6 +763,92 @@ export function SchoolCockpitView({
                   )}
                 </section>
               </div>
+
+              {/* 院际评价推进横向对比 */}
+              {collegeCompareRows.length > 0 && (
+                <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs">
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-[15px] font-bold text-slate-900">
+                        院际评价推进横向对比
+                      </h2>
+                      <p className="mt-0.5 text-xs text-slate-500">
+                        按学院维度直观对比课程有效归集率（蓝）与培养方案审核通过率（绿），点击学院可快速聚焦筛选。
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3 text-[11px] text-slate-500">
+                      <span className="inline-flex items-center gap-1.5">
+                        <i className="inline-block size-2.5 rounded-xs bg-sky-600" />
+                        课程有效归集率
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <i className="inline-block size-2.5 rounded-xs bg-emerald-500" />
+                        方案审核通过率
+                      </span>
+                    </div>
+                  </div>
+                  <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                    {collegeCompareRows.map((col) => {
+                      const active = collegeFilter === col.id;
+                      return (
+                        <button
+                          key={col.id}
+                          type="button"
+                          onClick={() =>
+                            setCollegeFilter(active ? "ALL" : col.id)
+                          }
+                          className={`rounded-xl border p-3.5 text-left transition ${
+                            active
+                              ? "border-sky-500 bg-sky-50/50 ring-1 ring-sky-200"
+                              : "border-slate-200/80 bg-slate-50/40 hover:border-sky-300 hover:bg-white"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-slate-900">
+                              {col.name}
+                            </span>
+                            <span className="text-[11px] text-slate-500 tabular-nums">
+                              {col.majorCount} 专业
+                            </span>
+                          </div>
+                          <div className="mt-2.5 space-y-2">
+                            <div>
+                              <div className="mb-1 flex justify-between text-[11px] text-slate-600 tabular-nums">
+                                <span>课程归集</span>
+                                <strong>
+                                  {col.receivedCourses}/{col.totalCourses}（
+                                  {col.reportPct}%）
+                                </strong>
+                              </div>
+                              <div className="h-1.5 overflow-hidden rounded-full bg-slate-200">
+                                <div
+                                  className="h-full rounded-full bg-sky-600"
+                                  style={{ width: `${col.reportPct}%` }}
+                                />
+                              </div>
+                            </div>
+                            <div>
+                              <div className="mb-1 flex justify-between text-[11px] text-slate-600 tabular-nums">
+                                <span>方案审核通过</span>
+                                <strong>
+                                  {col.approvedPlans}/{col.majorCount}（
+                                  {col.planPct}%）
+                                </strong>
+                              </div>
+                              <div className="h-1.5 overflow-hidden rounded-full bg-slate-200">
+                                <div
+                                  className="h-full rounded-full bg-emerald-500"
+                                  style={{ width: `${col.planPct}%` }}
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
 
               {/* 全校专业评价进度台账 */}
               <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs">
@@ -793,7 +1042,7 @@ export function SchoolOrganizationView({
                 setDefaultCollegeId(data.colleges[0]?.id);
                 setCreateMajorOpen(true);
               }}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-sky-700 px-3.5 text-xs font-semibold text-white hover:bg-sky-800 disabled:opacity-40"
             >
               <Plus aria-hidden="true" className="size-3.5" />
               新建专业
@@ -1078,13 +1327,17 @@ export function SchoolGrantsView({
   const { data, allMajors, notice, setNotice, error, reload } =
     useSchoolGovernance(initial);
   const [grantTarget, setGrantTarget] = useState<GrantTarget | null>(null);
+  const [createCollegeOpen, setCreateCollegeOpen] = useState(false);
+  const [grantsTab, setGrantsTab] = useState<"colleges" | "auth" | "accounts">(
+    "auth",
+  );
 
   return (
     <section className="space-y-6">
       <PageHeader
         eyebrow="Scoped Four-Tier Authorization"
-        title="角色与分级授权"
-        description="校级负责院级管理员正式授权及专业管理员监管与应急授权；支持教师兼任管理员角色并按有效期自动管控。"
+        title="学院建制与分级授权"
+        description="按「学院建制 → 角色授权 → 分级建号」三栏独立管理，支持教师兼任管理员并按有效期自动管控。"
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Link
@@ -1110,18 +1363,132 @@ export function SchoolGrantsView({
         onClearNotice={() => setNotice("")}
       />
 
-      <TieredAccountProvisioning
-        mode="school"
-        colleges={data.colleges.map((c) => ({ id: c.id, name: c.name }))}
-        workspaces={allMajors.map((m) => ({
-          id: m.id,
-          name: m.name,
-          collegeId: m.collegeId,
-        }))}
-        onProvisioned={() => void reload()}
-      />
+      {/* 与院级对称的直观三段式标签页 */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          role="tablist"
+          aria-label="校级建制与授权功能切换"
+          className="inline-flex flex-wrap rounded-xl bg-slate-200/75 p-1"
+        >
+          {(
+            [
+              ["colleges", "① 学院建制"],
+              ["auth", "② 院级与专业授权"],
+              ["accounts", "③ 分级建号中心"],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={grantsTab === key}
+              onClick={() => setGrantsTab(key)}
+              className={
+                "rounded-lg px-4 py-2 text-xs font-bold transition " +
+                (grantsTab === key
+                  ? "bg-white text-sky-700 shadow-xs"
+                  : "text-slate-600 hover:text-slate-900")
+              }
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <Link
+          href="/admin/system-config"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-sky-300 hover:bg-sky-50 hover:text-sky-800"
+        >
+          校级建号治理策略配置 →
+        </Link>
+      </div>
+
+      {grantsTab === "colleges" && (
+        <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-[15px] font-bold text-slate-900">
+                全校学院建制清单（{data.colleges.length} 个）
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                新建学院后可切至「② 院级与专业授权」或「③ 分级建号中心」直接配置院级管理员。
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setCreateCollegeOpen(true)}
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-sky-700 px-3.5 text-xs font-semibold text-white hover:bg-sky-800"
+            >
+              <Plus aria-hidden="true" className="size-3.5" />
+              新建学院
+            </button>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-y border-slate-200 bg-slate-50 text-[11.5px] text-slate-500">
+                <tr>
+                  <th className="px-3 py-2.5 font-semibold">学院名称</th>
+                  <th className="px-3 py-2.5 font-semibold">下属专业</th>
+                  <th className="px-3 py-2.5 font-semibold">院级管理员</th>
+                  <th className="px-3 py-2.5 font-semibold">授权状态</th>
+                  <th className="px-3 py-2.5 text-right font-semibold">操作</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {data.colleges.map((college) => (
+                  <tr key={college.id} className="hover:bg-slate-50/60">
+                    <td className="px-3 py-3 font-bold text-slate-900">
+                      {college.name}
+                    </td>
+                    <td className="px-3 py-3 text-slate-600 tabular-nums">
+                      {college.majors.length} 个
+                    </td>
+                    <td className="px-3 py-3 text-slate-700">
+                      {college.managers.length > 0
+                        ? college.managers.map((m) => m.name).join("、")
+                        : "尚未授权"}
+                    </td>
+                    <td className="px-3 py-3">
+                      <GrantStatusBadge
+                        status={college.grantStatus}
+                        expires={college.expires}
+                        daysUntilExpiry={college.daysUntilExpiry}
+                      />
+                    </td>
+                    <td className="px-3 py-3 text-right">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setGrantTarget({ kind: "college", college })
+                        }
+                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-semibold text-sky-700 hover:border-sky-300 hover:bg-sky-50"
+                      >
+                        配置授权
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {grantsTab === "accounts" && (
+        <TieredAccountProvisioning
+          mode="school"
+          colleges={data.colleges.map((c) => ({ id: c.id, name: c.name }))}
+          workspaces={allMajors.map((m) => ({
+            id: m.id,
+            name: m.name,
+            collegeId: m.collegeId,
+          }))}
+          onProvisioned={() => void reload()}
+        />
+      )}
 
       {/* 授权台账 */}
+      {grantsTab === "auth" && (
+        <div className="space-y-5">
       <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="flex items-center gap-2 text-[15px] font-bold text-slate-900">
@@ -1267,10 +1634,19 @@ export function SchoolGrantsView({
         </div>
       )}
 
+        </div>
+      )}
+
       <GovernanceGrantModal
         target={grantTarget}
         teachers={data.teachers}
         onClose={() => setGrantTarget(null)}
+        onSuccess={(msg) => void reload(msg)}
+      />
+      <CreateCollegeModal
+        open={createCollegeOpen}
+        teachers={data.teachers}
+        onClose={() => setCreateCollegeOpen(false)}
         onSuccess={(msg) => void reload(msg)}
       />
     </section>
@@ -1453,7 +1829,7 @@ export function SchoolComplianceView({
                             });
                           }
                         }}
-                        className="rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+                        className="rounded-xl bg-sky-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-800"
                       >
                         立即授权 / 续期
                       </button>
@@ -1492,6 +1868,7 @@ export function SchoolComplianceView({
         focusPointId={drillPointId}
         onClose={() => setDrillMajor(null)}
       />
+
       <GovernanceGrantModal
         target={grantTarget}
         teachers={data.teachers}

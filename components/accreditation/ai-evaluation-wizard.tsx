@@ -192,7 +192,7 @@ export function AiEvaluationWizard({
     cycle.locked || cycle.phase === "已发布" || cycle.phase === "院级审核";
   const submittedCount = Object.values(cycle.submitted).filter(Boolean).length;
   const badPoints = useMemo(
-    () => report.points.filter((p) => Math.abs(p.sum - 1) > 0.0005),
+    () => report.points.filter((p) => Math.abs(p.sum - 1) > 1e-6),
     [report.points],
   );
   const readyPointsCount = useMemo(
@@ -205,7 +205,7 @@ export function AiEvaluationWizard({
     const list: Array<{ pointId: string; message: string }> = [];
     for (const pt of state.points) {
       const sum = pt.supports.reduce((acc, s) => acc + s.weight, 0);
-      if (Math.abs(sum - 1) > 0.0005) {
+      if (Math.abs(sum - 1) > 1e-6) {
         list.push({
           pointId: pt.id,
           message: `观测点 ${pt.id} 课程权重合计为 ${sum.toFixed(2)}（≠ 1.00），请核对并补齐。`,
@@ -585,7 +585,7 @@ export function AiEvaluationWizard({
     const validItems = batchItems.filter((item) => {
       if (item.saved || !item.matchedCourse) return false;
       const alphaSum = item.objectives.reduce((s, o) => s + o.alpha, 0);
-      return Math.abs(alphaSum - 1) <= 0.005;
+      return alphaSum===0||Math.abs(alphaSum - 1) <= 1e-6;
     });
     if (validItems.length === 0) return;
 
@@ -619,7 +619,7 @@ export function AiEvaluationWizard({
     return state.points.filter((pt) => {
       const sum = pt.supports.reduce((acc, s) => acc + s.weight, 0);
       const hasIssue =
-        Math.abs(sum - 1) > 0.0005 ||
+        Math.abs(sum - 1) > 1e-6 ||
         pt.supports.some((s) => s.level === "待核对");
       if (step2Filter === "ISSUE" && !hasIssue) return false;
       if (step2Req !== "ALL" && Number(pt.id.split("-")[0]) !== step2Req) {
@@ -698,7 +698,7 @@ export function AiEvaluationWizard({
           ? `${auditIssues.length} 项异常待定位`
           : isFinalized
             ? `${state.points.length}/${state.points.length} 通过 · 已定版生效`
-            : `${state.points.length}/${state.points.length} 通过 · 待一键定版`,
+            : `${state.points.length}/${state.points.length} 通过 · 待送审`,
       status: step2State,
       badgeLabel:
         step2State === "complete"
@@ -760,29 +760,29 @@ export function AiEvaluationWizard({
         action: () => locatePointInStep2(auditIssues[0]?.pointId ?? state.points[0]!.id),
       };
     }
-    if (!isFinalized) {
+    if (!isFinalized && state.approval?.status!=="待审核") {
       return {
         stepNum: 2 as const,
-        title: "核对 31 个观测点权重并一键定版为当前学期方案",
-        detail: "当前所有观测点权重合计均为 1.00，已满足轻定版条件；定版后即可顺手关联教学大纲并批量导入课程 OBJ。",
-        cta: "立即定版当前方案",
+        title: "核对观测点和 OBJ 权重后提交院级审核",
+        detail: "请先在课程目标达成数据中逐指标核定 OBJ 比例，再提交审核。",
+        cta: "提交当前方案审核",
         action: () => {
           void (async () => {
             const confirmed = await adminConfirm({
-              title: "定版为当前学期生效方案",
-              message: `确认将「${state.name} · ${state.version}」（${state.points.length}/${state.points.length} 观测点权重已通过校验）定版为当前学期生效方案？`,
-              confirmLabel: "确认定版",
+              title: "提交院级审核",
+              message: `确认将「${state.name} · ${state.version}」（${state.points.length}/${state.points.length} 观测点权重已通过校验）提交院级审核？`,
+              confirmLabel: "确认送审",
               tone: "primary",
             });
             if (!confirmed) return;
             const ok = await onFinalizePlan(
               "lock",
-              `在 AI 评价向导中定版为 ${cycle.name} 生效培养方案`,
+              `在 AI 评价向导中提交审核：${cycle.name} 培养方案`,
             );
             if (ok) {
               setCompletionBanner({
-                title: `步骤 02 已完成：「${state.name} · ${state.version}」已定版生效`,
-                description: "全流程已解锁批量课程 OBJ 导入与正式毕业要求达成度计算。",
+                title: `步骤 02 已完成：「${state.name} · ${state.version}」已提交审核`,
+                description: "院级审核通过后生效。",
                 nextStep: 3,
                 nextLabel: "立即进入步骤 03：批量导入课程 OBJ →",
               });
@@ -812,7 +812,7 @@ export function AiEvaluationWizard({
     state.name,
     state.version,
     auditIssues,
-    isFinalized,
+    isFinalized,state.approval?.status,
     missingCourses.length,
     cycle.name,
     onFinalizePlan,
@@ -844,7 +844,7 @@ export function AiEvaluationWizard({
                     : "bg-amber-100 text-amber-800")
                 }
               >
-                {isFinalized ? "✓ 方案已定版生效" : "草稿（待定版）"}
+                {isFinalized ? "✓ 方案已定版生效" : state.approval?.status??"草稿（待送审）"}
               </span>
             </div>
             <p className="mt-2 text-xs text-slate-600">
@@ -1272,25 +1272,25 @@ export function AiEvaluationWizard({
                 <BookOpen className="size-3.5" />
                 顺手关联教学大纲
               </button>
-              {!isFinalized ? (
+              {!isFinalized && state.approval?.status!=="待审核" ? (
                 <button
                   type="button"
                   disabled={busy || locked || badPoints.length > 0}
                   onClick={async () => {
                     const confirmed = await adminConfirm({
-                      title: "定版为当前学期生效方案",
-                      message: `确认将「${state.name} · ${state.version}」（${state.points.length}/${state.points.length} 观测点权重已通过校验）定版为当前学期生效方案？`,
-                      confirmLabel: "确认定版",
+                      title: "提交院级审核",
+                      message: `确认将「${state.name} · ${state.version}」（${state.points.length}/${state.points.length} 观测点权重已通过校验）提交院级审核？`,
+                      confirmLabel: "确认送审",
                       tone: "primary",
                     });
                     if (!confirmed) return;
                     const ok = await onFinalizePlan(
                       "lock",
-                      `在 AI 评价向导中定版为 ${cycle.name} 生效培养方案`,
+                      `在 AI 评价向导中提交审核：${cycle.name} 培养方案`,
                     );
                     if (ok) {
                       setCompletionBanner({
-                        title: `步骤 02 已完成：「${state.name} · ${state.version}」已定版生效`,
+                        title: `步骤 02 已完成：「${state.name} · ${state.version}」已提交审核`,
                         description:
                           "现在可以批量导入课程质量报告或顺手关联教学大纲。",
                         nextStep: 3,
@@ -1301,7 +1301,7 @@ export function AiEvaluationWizard({
                   className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <Lock className="size-3.5" />
-                  一键定版为当前学期方案
+                  提交院级审核
                 </button>
               ) : (
                 <button
@@ -1322,7 +1322,7 @@ export function AiEvaluationWizard({
                   className={btn}
                 >
                   <Unlock className="size-3.5" />
-                  解除定版
+                  撤回到草稿
                 </button>
               )}
               <button
@@ -1413,7 +1413,7 @@ export function AiEvaluationWizard({
             ) : (
               filteredStep2Points.map((pt) => {
                 const sum = pt.supports.reduce((acc, s) => acc + s.weight, 0);
-                const bad = Math.abs(sum - 1) > 0.0005;
+                const bad = Math.abs(sum - 1) > 1e-6;
                 const focused = focusedPointId === pt.id;
                 const reqTitle =
                   state.requirements[Number(pt.id.split("-")[0]) - 1] ?? "";
@@ -1669,7 +1669,7 @@ export function AiEvaluationWizard({
                       (s, o) => s + o.alpha,
                       0,
                     );
-                    const alphaOk = Math.abs(alphaSum - 1) <= 0.005;
+                    const alphaOk = alphaSum===0||Math.abs(alphaSum - 1) <= 1e-6;
                     const courseTotal = item.objectives.reduce(
                       (s, o) => s + o.alpha * o.score,
                       0,
@@ -1719,7 +1719,7 @@ export function AiEvaluationWizard({
                           </div>
                           <div className="flex items-center gap-2">
                             <span className="font-bold text-sky-800 tabular-nums">
-                              综合：{courseTotal.toFixed(4)}
+                              {alphaSum===0?"未提供比例": "报告参考值 "+courseTotal.toFixed(4)} · 仅保存得分，指标权重另行核定
                             </span>
                             {!item.saved && (
                               <button
@@ -1817,7 +1817,7 @@ export function AiEvaluationWizard({
                           ))}
                           {!alphaOk && (
                             <span className="font-semibold text-rose-600">
-                              α 合计 {alphaSum.toFixed(2)} ≠ 1.00
+                              α 合计 {alphaSum.toFixed(7)} ≠ 1.00
                             </span>
                           )}
                         </div>
@@ -1975,7 +1975,7 @@ export function AiEvaluationWizard({
                   (isFinalized ? "text-emerald-700" : "text-amber-700")
                 }
               >
-                {isFinalized ? "已定版生效" : "草稿（待定版）"}
+                {isFinalized ? "已定版生效" : state.approval?.status??"草稿（待送审）"}
               </div>
             </div>
             <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">

@@ -70,6 +70,9 @@ export interface SchoolMajorCycleSummary {
   totalCourses: number;
   receivedCourses: number;
   reviewedCourses: number;
+  boundCourses?: number;
+  directCourses?: number;
+  manualOrReportCourses?: number;
   ready: boolean;
   minimumAttainment: number | null;
   issueCount: number;
@@ -130,6 +133,8 @@ export interface SchoolGovernanceOverview {
   generatedAt: string;
   schoolName: string;
   userName: string;
+  availableCycleNames: string[];
+  selectedCycleName: string | null;
   colleges: SchoolCollegeOverview[];
   anomalies: SchoolComplianceAnomaly[];
   teachers: TeacherRef[];
@@ -145,6 +150,8 @@ export interface SchoolGovernanceOverview {
     totalSupports: number;
     receivedCourses: number;
     totalCourses: number;
+    directCourses: number;
+    manualOrReportCourses: number;
     courseReportPercent: number;
     blockingAnomalyCount: number;
     warningAnomalyCount: number;
@@ -188,6 +195,8 @@ export function scanMajorComplianceAnomalies(input: {
   workspaceId: string;
   majorName: string;
   state: State;
+  plan?: import("./schemas").Plan;
+  approvalStatus?: string;
   cycleId?: string;
   minimumAttainment: number | null;
 }): SchoolComplianceAnomaly[] {
@@ -200,11 +209,13 @@ export function scanMajorComplianceAnomalies(input: {
     cycleId,
     minimumAttainment,
   } = input;
+  const effPlan = input.plan ?? state;
+  const approvalStatus = input.approvalStatus ?? state.approval?.status ?? "草稿";
   const anomalies: SchoolComplianceAnomaly[] = [];
 
-  for (const pt of state.points) {
+  for (const pt of effPlan.points) {
     const sum = pt.supports.reduce((acc, s) => acc + s.weight, 0);
-    if (!pt.supports.length || Math.abs(sum - 1) > 0.0005) {
+    if (!pt.supports.length || Math.abs(sum - 1) > 1e-6) {
       const pct = Math.round(sum * 1000) / 10;
       const diff = Math.round(Math.abs(1 - sum) * 1000) / 10;
       anomalies.push({
@@ -221,8 +232,8 @@ export function scanMajorComplianceAnomalies(input: {
         title: `${majorName} · 指标点 ${pt.id} 权重合计 ${pct}%`,
         detail: `原始培养方案该指标点下各支撑课程权重合计为 ${pct}%（与 100% 相差 ${diff}%）。系统已保留原始数据，阻断该专业正式发布，需专业端修订并经学院审核。`,
         sourceLabel: pt.page
-          ? `${state.version} 培养方案 · 第 ${pt.page} 页`
-          : `${state.version} 培养方案`,
+          ? `${effPlan.version} 培养方案 · 第 ${pt.page} 页`
+          : `${effPlan.version} 培养方案`,
       });
     }
 
@@ -244,8 +255,8 @@ export function scanMajorComplianceAnomalies(input: {
           detail: `课程《${sup.course}》存在定量权重（${Math.round(sup.weight * 100)}%），但对应矩阵支撑等级为「待核对」，需人工复核原始两张附表并留痕。`,
           sourceLabel:
             sup.page ?? pt.page
-              ? `${state.version} 培养方案 · 第 ${sup.page ?? pt.page} 页`
-              : `${state.version} 培养方案`,
+              ? `${effPlan.version} 培养方案 · 第 ${sup.page ?? pt.page} 页`
+              : `${effPlan.version} 培养方案`,
         });
       }
     }
@@ -254,7 +265,7 @@ export function scanMajorComplianceAnomalies(input: {
   if (
     minimumAttainment !== null &&
     Number.isFinite(minimumAttainment) &&
-    minimumAttainment < state.threshold
+    minimumAttainment < effPlan.threshold
   ) {
     anomalies.push({
       id: `${workspaceId}:attainment:${cycleId ?? "latest"}`,
@@ -266,12 +277,12 @@ export function scanMajorComplianceAnomalies(input: {
       majorName,
       cycleId,
       title: `${majorName} · 毕业要求最低达成度 ${minimumAttainment.toFixed(3)} 未达标`,
-      detail: `当前评价批次最低达成度低于设定达标线（${state.threshold.toFixed(2)}），建议校级发起持续改进督办并下钻核查薄弱指标点。`,
-      sourceLabel: `${state.version} · 达成度评价`,
+      detail: `当前评价批次最低达成度低于设定达标线（${effPlan.threshold.toFixed(2)}），建议校级发起持续改进督办并下钻核查薄弱指标点。`,
+      sourceLabel: `${effPlan.version} · 达成度评价`,
     });
   }
 
-  if (!state.confirmed) {
+  if (!effPlan.confirmed) {
     anomalies.push({
       id: `${workspaceId}:unconfirmed`,
       severity: "WARNING",
@@ -282,8 +293,8 @@ export function scanMajorComplianceAnomalies(input: {
       majorName,
       cycleId,
       title: `${majorName} · 培养方案尚未确认定稿`,
-      detail: `当前方案审批状态为「${state.approval?.status ?? "草稿"}」，需核对权重、教师分配与 OBJ 映射并经院级审批后方可正式发布达成度报告。`,
-      sourceLabel: `${state.version} 培养方案`,
+      detail: `当前方案审批状态为「${approvalStatus}」，需核对权重、教师分配与 OBJ 映射并经院级审批后方可正式发布达成度报告。`,
+      sourceLabel: `${effPlan.version} 培养方案`,
     });
   }
 

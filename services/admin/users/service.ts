@@ -453,7 +453,89 @@ export async function updateAdminUser(
         ...(statusChanged ? { status: nextStatus } : {}),
       });
 
-      if (collegeChanged && nextRole === Role.TEACHER) {
+      // P0-02: 教师转院或账号停用时，自动回收原学院/全校认证管理授权与旧院教师名册，防止残留越权
+      const isDeactivating =
+        statusChanged && nextStatus === UserStatus.INACTIVE;
+      const oldCollegeIdToRevoke = isDeactivating
+        ? null
+        : collegeChanged && before.collegeId
+          ? before.collegeId
+          : undefined;
+      if (isDeactivating || oldCollegeIdToRevoke) {
+        const affectedColleges = await transaction.accreditationCollege.findMany({
+          where: {
+            schoolId,
+            ...(oldCollegeIdToRevoke ? { id: oldCollegeIdToRevoke } : {}),
+          },
+          select: {
+            id: true,
+            name: true,
+            managerIds: true,
+            audit: true,
+            workspaces: { select: { id: true, managerIds: true } },
+          },
+        });
+        const nowIso = new Date().toISOString();
+        const revokeReason = isDeactivating
+          ? `账号已停用，自动回收认证管理权限与名册归属`
+          : `教师已调离「原学院」，自动回收旧院管理权限与名册归属`;
+
+        for (const col of affectedColleges) {
+          const prevAudit = Array.isArray(col.audit) ? col.audit : [];
+          const lastRoster = [...prevAudit]
+            .reverse()
+            .find(
+              (x) =>
+                x &&
+                typeof x === "object" &&
+                !Array.isArray(x) &&
+                (x as { action?: string }).action === "roster",
+            ) as { userIds?: string[] } | undefined;
+          const prevRosterIds = lastRoster?.userIds ?? [];
+          const inRoster = prevRosterIds.includes(userId);
+          const inManagers = col.managerIds.includes(userId);
+          if (inRoster || inManagers) {
+            const nextAudit = [...prevAudit];
+            if (inRoster) {
+              nextAudit.push({
+                action: "roster",
+                by: actorId,
+                at: nowIso,
+                reason: revokeReason,
+                userIds: prevRosterIds.filter((id) => id !== userId),
+              });
+            }
+            if (inManagers) {
+              nextAudit.push({
+                action: "managers",
+                by: actorId,
+                at: nowIso,
+                reason: revokeReason,
+                managerIds: col.managerIds.filter((id) => id !== userId),
+              });
+            }
+            await transaction.accreditationCollege.update({
+              where: { id: col.id },
+              data: {
+                managerIds: col.managerIds.filter((id) => id !== userId),
+                audit: nextAudit as Prisma.InputJsonValue,
+              },
+            });
+          }
+          for (const ws of col.workspaces) {
+            if (ws.managerIds.includes(userId)) {
+              await transaction.accreditationWorkspace.update({
+                where: { id: ws.id },
+                data: {
+                  managerIds: ws.managerIds.filter((id) => id !== userId),
+                },
+              });
+            }
+          }
+        }
+      }
+
+      if (collegeChanged && nextRole === Role.TEACHER && nextStatus === UserStatus.ACTIVE) {
         if (nextCollegeId) {
           const targetCol = await transaction.accreditationCollege.findFirst({
             where: { id: nextCollegeId, schoolId },

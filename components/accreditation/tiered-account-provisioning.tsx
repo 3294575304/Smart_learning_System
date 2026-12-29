@@ -71,16 +71,18 @@ export function TieredAccountProvisioning({
   mode,
   colleges,
   workspaces = [],
+  initialSubTab,
   onProvisioned,
 }: {
   mode: "school" | "college";
   colleges: CollegeOption[];
   workspaces?: WorkspaceOption[];
+  initialSubTab?: "college_admin" | "major_admin" | "teacher" | "batch";
   onProvisioned?: () => void;
 }) {
   const [subTab, setSubTab] = useState<
     "college_admin" | "major_admin" | "teacher" | "batch"
-  >(mode === "school" ? "college_admin" : "major_admin");
+  >(initialSubTab ?? (mode === "school" ? "college_admin" : "major_admin"));
   const [collegeId, setCollegeId] = useState(colleges[0]?.id ?? "");
   const filteredWorkspaces = workspaces.filter((w) => w.collegeId === collegeId);
   const [workspaceId, setWorkspaceId] = useState(filteredWorkspaces[0]?.id ?? "");

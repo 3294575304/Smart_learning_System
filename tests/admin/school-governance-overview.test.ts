@@ -111,7 +111,11 @@ test("院级管理员与专业管理员侧栏按权限边界零重合拆分，�
     ["本院总览", "组织与审核", "督办与追溯"],
   );
   const collegeHrefs = collegeMenu.flatMap((g) => g.items).map((i) => i.href);
-  assert.equal(collegeHrefs.length, 6, "院级端应为精简 3 组 6 项");
+  assert.equal(collegeHrefs.length, 7, "院级端应为精简 3 组 7 项（含院级审批向导）");
+  assert.ok(
+    collegeHrefs.includes("/teacher/accreditation/approval"),
+    "院级管理员应包含 4 步院级审批向导入口",
+  );
   assert.ok(
     collegeHrefs.includes("/teacher/accreditation/permissions"),
     "院级管理员应保留本院专业与授权入口",

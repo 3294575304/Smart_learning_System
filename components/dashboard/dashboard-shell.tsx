@@ -303,6 +303,10 @@ function SidebarNavigation({
               const active = isNavigationItemActive(pathname, item);
               const isAiWizardItem =
                 item.href === "/teacher/accreditation/wizard";
+              const isApprovalWizardItem =
+                item.href === "/teacher/accreditation/approval";
+              const isFeaturedWizardItem =
+                isAiWizardItem || isApprovalWizardItem;
               const badge = badges?.[item.href];
               const accessibleLabel = badge
                 ? `${item.label}（${badge} 项待处理）`
@@ -316,7 +320,7 @@ function SidebarNavigation({
                     compact
                       ? "justify-center px-0 py-2.5"
                       : "gap-2.5 px-2.5 py-2",
-                    isAiWizardItem
+                    isFeaturedWizardItem
                       ? active
                         ? "ai-nav-item-active"
                         : "ai-nav-item"
@@ -339,8 +343,10 @@ function SidebarNavigation({
                       {item.label}
                     </span>
                   ) : null}
-                  {isAiWizardItem && !compact && !collapsed ? (
-                    <span className="ai-nav-pill shrink-0">AI</span>
+                  {isFeaturedWizardItem && !compact && !collapsed ? (
+                    <span className="ai-nav-pill shrink-0">
+                      {isAiWizardItem ? "AI" : "4步"}
+                    </span>
                   ) : null}
                   {badge ? (
                     collapsed ? (

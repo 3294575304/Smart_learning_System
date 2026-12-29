@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { Calculator } from "lucide-react";
+import { AdminModal } from "@/components/ui/admin-modal";
 import type { Report } from "@/services/accreditation/calculation.mjs";
 import type { Cycle, Plan } from "@/services/accreditation/schemas";
 
@@ -23,7 +25,7 @@ export function AttainmentVisualizations({
   onArchive?: () => void;
 }) {
   const [subTab, setSubTab] = useState<"viz" | "points" | "table">("viz");
-  const [focusPointId, setFocusPointId] = useState<string | null>(null);
+  const [modalPointId, setModalPointId] = useState<string | null>(null);
   const threshold = state.threshold;
   const reqs = report.requirements;
 
@@ -37,9 +39,9 @@ export function AttainmentVisualizations({
     return [cx + r * Math.cos(angle), cy + r * Math.sin(angle)];
   };
 
-  const visiblePoints = focusPointId
-    ? report.points.filter((p) => p.id === focusPointId)
-    : report.points;
+  const activeModalPoint = modalPointId
+    ? report.points.find((p) => p.id === modalPointId) ?? null
+    : null;
 
   return (
     <div className="space-y-4">
@@ -53,7 +55,7 @@ export function AttainmentVisualizations({
           {(
             [
               ["viz", "① 可视化总览（柱状图 + 雷达图）"],
-              ["points", `② 观测点矩阵与加权算式（${report.points.length} 项）`],
+              ["points", `② 指标点达成矩阵（${report.points.length} 项）`],
               ["table", `③ 毕业要求正式明细表（${reqs.length} 项）`],
             ] as const
           ).map(([key, label]) => (
@@ -100,7 +102,7 @@ export function AttainmentVisualizations({
                   毕业要求达成度柱状图（达标线 {threshold.toFixed(2)}）
                 </h2>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  取所属观测点最小值；绿色达到阈值，红色低于阈值，灰色为数据待完善。
+                  取所属指标点最小值；绿色达到阈值，红色低于阈值，灰色为数据待完善。
                 </p>
               </div>
               <span className="rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-xs font-semibold text-sky-800">
@@ -115,13 +117,13 @@ export function AttainmentVisualizations({
                 return (
                   <div
                     key={r.id}
-                    className="grid grid-cols-[118px_minmax(0,1fr)_56px] items-center gap-3 text-xs"
+                    className="grid grid-cols-[148px_minmax(0,1fr)_56px] items-center gap-3 text-xs"
                   >
                     <span
                       className="truncate font-medium text-slate-700"
                       title={`${r.id}. ${r.name}`}
                     >
-                      {r.id}. {r.name}
+                      GR{r.id} {r.name.split(/[：:]/)[0]}
                     </span>
                     <div className="relative h-4 rounded-full bg-slate-100">
                       {val !== null && (
@@ -193,9 +195,11 @@ export function AttainmentVisualizations({
                 })}
                 {reqs.map((r, i) => {
                   const [x, y] = pointAt(i, radius);
-                  const [lx, ly] = pointAt(i, radius + 18);
+                  const [lx, ly] = pointAt(i, radius + 20);
+                  const shortTitle = r.name.split(/[：:]/)[0].slice(0, 4);
                   return (
                     <g key={r.id}>
+                      <title>{`GR${r.id} ${r.name}：${r.value != null ? r.value.toFixed(4) : "待完成"}`}</title>
                       <line
                         x1={cx}
                         y1={cy}
@@ -209,11 +213,11 @@ export function AttainmentVisualizations({
                         y={ly}
                         textAnchor="middle"
                         dominantBaseline="middle"
-                        fontSize="10"
+                        fontSize="9.5"
                         fontWeight="700"
                         fill="#475569"
                       >
-                        GR{r.id}
+                        {`GR${r.id} ${shortTitle}`}
                       </text>
                     </g>
                   );
@@ -253,173 +257,65 @@ export function AttainmentVisualizations({
         </div>
       )}
 
-      {/* 栏目 2：观测点达标热力矩阵 + 并列加权计算明细 */}
+      {/* 栏目 2：指标点达标热力矩阵（点击任意卡片弹出统一算式与符号说明弹窗） */}
       {subTab === "points" && (
-        <div key="sub-points" className="wizard-panel-enter space-y-4">
-          <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-base font-bold text-slate-900">
-                  观测点达标热力矩阵（{report.points.length} 项）
-                </h2>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  点击任意观测点可精准定位下方加权算式；绿为稳健达标、黄为临界、红为未达标、灰为待完善。
-                </p>
-              </div>
-              {focusPointId && (
+        <section
+          key="sub-points"
+          className="wizard-panel-enter rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm"
+        >
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-bold text-slate-900">
+                指标点达标热力矩阵（{report.points.length} 项 · 点击任意指标点查看加权算式）
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                绿为稳健达标、黄为临界、红为未达标、灰为待完善；点击卡片即刻弹出公式、符号说明与支撑课程贡献拆解表。
+              </p>
+            </div>
+            <span className="rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-xs font-semibold text-sky-800">
+              达标阈值 {threshold.toFixed(2)}
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
+            {report.points.map((p) => {
+              const val = p.value;
+              const tone =
+                val === null
+                  ? "border-slate-200 bg-slate-50 text-slate-500"
+                  : val < threshold
+                    ? "border-rose-200 bg-rose-50/70 text-rose-800"
+                    : val < threshold + 0.05
+                      ? "border-amber-200 bg-amber-50/70 text-amber-800"
+                      : "border-emerald-200 bg-emerald-50/60 text-emerald-800";
+              return (
                 <button
+                  key={p.id}
                   type="button"
-                  onClick={() => setFocusPointId(null)}
-                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-sky-50 hover:text-sky-700"
+                  onClick={() => setModalPointId(p.id)}
+                  className={
+                    "group flex flex-col justify-between rounded-xl border p-3 text-left transition hover:-translate-y-0.5 hover:border-sky-400 hover:shadow-md " +
+                    tone
+                  }
                 >
-                  显示全部观测点
-                </button>
-              )}
-            </div>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 md:grid-cols-6 xl:grid-cols-8">
-              {report.points.map((p) => {
-                const val = p.value;
-                const tone =
-                  val === null
-                    ? "border-slate-200 bg-slate-50 text-slate-500"
-                    : val < threshold
-                      ? "border-rose-200 bg-rose-50 text-rose-800"
-                      : val < threshold + 0.05
-                        ? "border-amber-200 bg-amber-50 text-amber-800"
-                        : "border-emerald-200 bg-emerald-50 text-emerald-800";
-                const active = focusPointId === p.id;
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => setFocusPointId(active ? null : p.id)}
-                    className={
-                      "rounded-xl border px-3 py-2 text-left transition hover:-translate-y-0.5 " +
-                      tone +
-                      (active ? " ring-2 ring-sky-600" : "")
-                    }
-                  >
-                    <div className="text-[11px] font-bold">观测点 {p.id}</div>
-                    <div className="mt-0.5 text-sm font-extrabold tabular-nums">
-                      {val !== null ? val.toFixed(3) : "待完成"}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-
-          <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-base font-bold text-slate-900">
-                  各观测点加权计算明细
-                  {focusPointId ? `（当前定位：观测点 ${focusPointId}）` : ""}
-                </h2>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  公式：P<sub>p</sub> = Σ W<sub>p,c</sub> × (Σ α<sub>p,c,o</sub>{" "}
-                  · A<sub>c,o</sub>)，有效权重 β = W × α
-                </p>
-              </div>
-              <span className="text-xs text-slate-500">
-                展示 {visiblePoints.length} / {report.points.length} 项观测点
-              </span>
-            </div>
-            <div className="space-y-3">
-              {visiblePoints.map((p) => {
-                const pass = p.value !== null && p.value >= threshold;
-                const formulaText = p.details
-                  .map(
-                    (s) =>
-                      `${s.weight.toFixed(2)}×${s.value === null ? "待定" : s.value.toFixed(4)}`,
-                  )
-                  .join(" + ");
-                return (
-                  <div
-                    key={p.id}
-                    className={
-                      "rounded-xl border p-4 " +
-                      (p.value === null
-                        ? "border-slate-200 bg-slate-50/50"
-                        : pass
-                          ? "border-emerald-200/80 border-l-4 border-l-emerald-500 bg-white"
-                          : "border-rose-200 border-l-4 border-l-rose-600 bg-rose-50/30")
-                    }
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="min-w-0 flex-1">
-                        <span className="rounded-md bg-sky-50 px-2 py-0.5 text-xs font-bold text-sky-800">
-                          观测点 {p.id}
-                        </span>
-                        <p className="mt-1.5 text-xs leading-5 text-slate-600">
-                          {p.description}
-                        </p>
-                      </div>
-                      <div className="shrink-0 text-right">
-                        <div
-                          className={
-                            "text-lg font-extrabold tabular-nums " +
-                            (p.value === null
-                              ? "text-slate-400"
-                              : pass
-                                ? "text-emerald-700"
-                                : "text-rose-700")
-                          }
-                        >
-                          {fmt(p.value)}
-                        </div>
-                        <span className="text-[11px] text-slate-500">
-                          权重和 {p.sum.toFixed(2)}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="mt-3 rounded-lg border border-slate-200/80 bg-slate-50 px-3 py-2.5 font-mono text-xs leading-6 text-slate-700">
-                      <div>
-                        <strong>加权算式：</strong>P<sub>{p.id}</sub> ={" "}
-                        {formulaText} = <strong>{fmt(p.value)}</strong>
-                      </div>
-                      {p.details.map((s) => {
-                        const statePoint = state.points.find(
-                          (pt) => pt.id === p.id,
-                        );
-                        const stateSupport = statePoint?.supports.find(
-                          (sup) => sup.course === s.course,
-                        );
-                        const objParts = (stateSupport?.goals ?? []).map(
-                          (g) => {
-                            const score = cycle?.scores[s.course]?.[g.id];
-                            const beta = s.weight * g.weight;
-                            return `${g.id}(α=${g.weight.toFixed(2)}, A=${score == null ? "—" : score.toFixed(3)}, β=${beta.toFixed(3)})`;
-                          },
-                        );
-                        return (
-                          <div key={s.course} className="text-slate-600">
-                            • {s.course}：方案权重 W={s.weight.toFixed(2)} ×
-                            课达成 {fmt(s.value)}
-                            {objParts.length
-                              ? ` [${objParts.join(" + ")}]`
-                              : ""}{" "}
-                            → 贡献{" "}
-                            <strong>
-                              {s.value == null
-                                ? "待完成"
-                                : (s.value * s.weight).toFixed(4)}
-                            </strong>
-                            {s.errors.length > 0 && (
-                              <span className="ml-2 text-amber-700">
-                                （{s.errors.join("；")}）
-                              </span>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="font-mono text-xs font-extrabold">
+                      指标点 {p.id}
+                    </span>
+                    <span className="text-[10px] font-semibold opacity-75">
+                      {p.details.length} 课
+                    </span>
                   </div>
-                );
-              })}
-            </div>
-          </section>
-        </div>
+                  <div className="mt-1.5 text-lg font-extrabold tabular-nums">
+                    {val !== null ? val.toFixed(4) : "待完成"}
+                  </div>
+                  <div className="mt-1 text-[11px] font-semibold text-sky-700 opacity-85 group-hover:underline">
+                    查看加权算式 ›
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
       )}
 
       {/* 栏目 3：毕业要求正式明细表 */}
@@ -433,17 +329,23 @@ export function AttainmentVisualizations({
               毕业要求达成度正式汇总表（{reqs.length} 项）
             </h2>
             <p className="mt-0.5 text-xs text-slate-500">
-              多班按有效参评人数汇总；毕业要求取所属最低观测点达成度。
+              多班按有效参评人数汇总；毕业要求取所属最低指标点达成度（点击最低指标点编号可直接查看加权算式）。
             </p>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+            <table className="w-full min-w-[760px] text-left text-sm">
               <thead className="border-y border-slate-200 bg-slate-50 text-xs text-slate-500">
                 <tr>
                   <th className="px-3 py-2.5 font-semibold">毕业要求</th>
-                  <th className="px-3 py-2.5 font-semibold">达成度</th>
-                  <th className="px-3 py-2.5 font-semibold">最低观测点</th>
-                  <th className="px-3 py-2.5 font-semibold">达标判定</th>
+                  <th className="whitespace-nowrap px-3 py-2.5 font-semibold">
+                    达成度
+                  </th>
+                  <th className="whitespace-nowrap px-3 py-2.5 font-semibold">
+                    最低指标点
+                  </th>
+                  <th className="whitespace-nowrap px-3 py-2.5 text-right font-semibold">
+                    达标判定
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -454,23 +356,39 @@ export function AttainmentVisualizations({
                       <td className="px-3 py-3 font-medium text-slate-900">
                         {r.id}. {r.name}
                       </td>
-                      <td className="px-3 py-3 font-bold text-sky-800 tabular-nums">
+                      <td className="whitespace-nowrap px-3 py-3 font-bold text-sky-800 tabular-nums">
                         {fmt(r.value)}
                       </td>
-                      <td className="px-3 py-3 text-xs text-slate-600">
-                        {r.minimum.join("、") || "—"}
+                      <td className="whitespace-nowrap px-3 py-3 text-xs text-slate-600">
+                        {r.minimum.length > 0 ? (
+                          <div className="inline-flex flex-wrap gap-1">
+                            {r.minimum.map((pid) => (
+                              <button
+                                key={pid}
+                                type="button"
+                                onClick={() => setModalPointId(pid)}
+                                title={`点击查看指标点 ${pid} 加权计算明细`}
+                                className="rounded-md bg-sky-50 px-2 py-0.5 font-mono font-bold text-sky-800 transition hover:bg-sky-100"
+                              >
+                                {pid}
+                              </button>
+                            ))}
+                          </div>
+                        ) : (
+                          "—"
+                        )}
                       </td>
-                      <td className="px-3 py-3 text-xs">
+                      <td className="whitespace-nowrap px-3 py-3 text-right text-xs">
                         {r.value === null ? (
-                          <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-semibold text-slate-500">
+                          <span className="inline-flex shrink-0 whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-0.5 font-semibold text-slate-500">
                             待完成
                           </span>
                         ) : pass ? (
-                          <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 font-bold text-emerald-800">
+                          <span className="inline-flex shrink-0 whitespace-nowrap rounded-full bg-emerald-100 px-2.5 py-0.5 font-bold text-emerald-800">
                             ✓ 达到阈值
                           </span>
                         ) : (
-                          <span className="rounded-full bg-rose-100 px-2.5 py-0.5 font-bold text-rose-800">
+                          <span className="inline-flex shrink-0 whitespace-nowrap rounded-full bg-rose-100 px-2.5 py-0.5 font-bold text-rose-800">
                             低于阈值
                           </span>
                         )}
@@ -483,6 +401,177 @@ export function AttainmentVisualizations({
           </div>
         </section>
       )}
+
+      {/* 统一 AdminModal：指标点加权计算明细 + 公式与符号说明 */}
+      <AdminModal
+        open={Boolean(activeModalPoint)}
+        onClose={() => setModalPointId(null)}
+        size="xl"
+        badge={
+          activeModalPoint ? (
+            <>
+              <span className="rounded-md bg-sky-100 px-2 py-0.5 font-mono text-xs font-extrabold text-sky-900">
+                指标点 {activeModalPoint.id}
+              </span>
+              {activeModalPoint.value === null ? (
+                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-600">
+                  数据待完善
+                </span>
+              ) : activeModalPoint.value >= threshold ? (
+                <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
+                  ✓ 达到阈值（≥ {threshold.toFixed(2)}）
+                </span>
+              ) : (
+                <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-[11px] font-bold text-rose-800">
+                  低于阈值（&lt; {threshold.toFixed(2)}）
+                </span>
+              )}
+              <span className="text-xs font-semibold text-slate-500 tabular-nums">
+                权重合计 {activeModalPoint.sum.toFixed(2)}
+              </span>
+            </>
+          ) : null
+        }
+        title={
+          activeModalPoint
+            ? `指标点 ${activeModalPoint.id} 加权计算明细 · 综合达成度 ${fmt(activeModalPoint.value)}`
+            : ""
+        }
+        description={activeModalPoint?.description}
+      >
+        {activeModalPoint && (
+          <div className="space-y-4">
+            {/* 公式与符号说明卡 */}
+            <div className="rounded-2xl border border-indigo-200/90 bg-gradient-to-br from-indigo-50/80 via-sky-50/60 to-white p-4">
+              <div className="flex items-center gap-1.5 text-xs font-extrabold text-indigo-950">
+                <Calculator className="size-3.5 text-indigo-600" />
+                加权计算公式与符号说明
+              </div>
+              <div className="mt-2 rounded-xl border border-indigo-100 bg-white px-3.5 py-2.5 font-mono text-xs font-bold text-indigo-950">
+                P({activeModalPoint.id}) ={" "}
+                {activeModalPoint.details
+                  .map(
+                    (s) =>
+                      `${s.weight.toFixed(2)}×${s.value === null ? "待定" : s.value.toFixed(4)}`,
+                  )
+                  .join(" + ")}{" "}
+                = <span className="text-sky-700">{fmt(activeModalPoint.value)}</span>
+              </div>
+              <div className="mt-3 grid gap-x-4 gap-y-1.5 text-[11.5px] text-slate-600 sm:grid-cols-2">
+                <div>
+                  <strong className="font-mono text-indigo-800">W</strong>
+                  ：培养方案规定的课程支撑权重（指标点内合计 = 1.00）
+                </div>
+                <div>
+                  <strong className="font-mono text-indigo-800">α</strong>
+                  ：课程内部各 OBJ 的分配比例（课内合计 = 1.00）
+                </div>
+                <div>
+                  <strong className="font-mono text-indigo-800">A</strong>
+                  ：对应课程目标（OBJ）的实际达成度
+                </div>
+                <div>
+                  <strong className="font-mono text-indigo-800">β = W × α</strong>
+                  ：单个 OBJ 对本指标点的有效权重
+                </div>
+                <div>
+                  <strong className="font-mono text-indigo-800">
+                    A<sub>c</sub> = Σ(α·A)
+                  </strong>
+                  ：单门支撑课程的综合达成度
+                </div>
+                <div>
+                  <strong className="font-mono text-indigo-800">
+                    贡献值 = W × A<sub>c</sub>
+                  </strong>
+                  ：该课程对本指标点分值的实际贡献
+                </div>
+              </div>
+            </div>
+
+            {/* 结构化加权贡献拆解表 */}
+            <div className="overflow-x-auto rounded-xl border border-slate-200">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-slate-200 bg-slate-50 text-slate-500">
+                  <tr>
+                    <th className="whitespace-nowrap px-3 py-2.5 font-semibold">
+                      支撑课程
+                    </th>
+                    <th className="whitespace-nowrap px-3 py-2.5 font-semibold">
+                      方案权重 W
+                    </th>
+                    <th className="px-3 py-2.5 font-semibold">
+                      课程目标（OBJ）明细（α · A · β）
+                    </th>
+                    <th className="whitespace-nowrap px-3 py-2.5 font-semibold">
+                      课程达成 A<sub>c</sub>
+                    </th>
+                    <th className="whitespace-nowrap px-3 py-2.5 text-right font-semibold">
+                      贡献值 (W×A<sub>c</sub>)
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {activeModalPoint.details.map((s) => {
+                    const statePoint = state.points.find(
+                      (pt) => pt.id === activeModalPoint.id,
+                    );
+                    const stateSupport = statePoint?.supports.find(
+                      (sup) => sup.course === s.course,
+                    );
+                    const goals = stateSupport?.goals ?? [];
+                    return (
+                      <tr key={s.course} className="hover:bg-slate-50/50">
+                        <td className="whitespace-nowrap px-3 py-2.5 font-bold text-slate-900">
+                          {s.course}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2.5 font-mono text-slate-700 tabular-nums">
+                          {s.weight.toFixed(2)} ({Math.round(s.weight * 100)}%)
+                        </td>
+                        <td className="px-3 py-2.5">
+                          {goals.length > 0 ? (
+                            <div className="flex flex-wrap gap-1">
+                              {goals.map((g) => {
+                                const score = cycle?.scores[s.course]?.[g.id];
+                                const beta = s.weight * g.weight;
+                                return (
+                                  <span
+                                    key={g.id}
+                                    className="rounded-md bg-indigo-50 px-2 py-0.5 font-mono text-[11px] text-indigo-800"
+                                  >
+                                    {g.id}: α={g.weight.toFixed(2)}, A=
+                                    {score == null ? "—" : score.toFixed(3)}, β=
+                                    {beta.toFixed(3)}
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <span className="text-slate-400">暂无 OBJ 映射</span>
+                          )}
+                          {s.errors.length > 0 && (
+                            <div className="mt-1 text-[11px] font-medium text-amber-700">
+                              {s.errors.join("；")}
+                            </div>
+                          )}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2.5 font-bold text-slate-900 tabular-nums">
+                          {fmt(s.value)}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-right font-extrabold text-sky-700 tabular-nums">
+                          {s.value == null
+                            ? "待完成"
+                            : `+${(s.value * s.weight).toFixed(4)}`}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </AdminModal>
     </div>
   );
 }
