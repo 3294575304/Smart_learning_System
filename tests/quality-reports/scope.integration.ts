@@ -9,6 +9,137 @@ import {
   queueUploadedQualityReport,
 } from "@/services/quality-reports/service";
 import { qualityReportSourceSnapshotSchema } from "@/services/quality-reports/schemas";
+import { STANDALONE_SYLLABUS_JOB_TYPE } from "@/services/quality-reports/standalone-syllabus";
+import { parseSpreadsheetWorkbook } from "@/services/student-imports/spreadsheet-parser";
+
+async function checkFormativeDownloads(
+  token: string,
+  teacherId: string,
+  otherTeacherId: string,
+  studentId: string,
+) {
+  const studentToken = randomUUID();
+  await prisma.authSession.create({
+    data: {
+      userId: studentId,
+      tokenHash: createHash("sha256").update(studentToken).digest("hex"),
+      expiresAt: new Date(Date.now() + 60000),
+    },
+  });
+  const reference = {
+    fileVersionId: teacherId,
+    checksumSha256: "e".repeat(64),
+  };
+  const foreignJob = await prisma.backgroundJob.create({
+    data: {
+      type: STANDALONE_SYLLABUS_JOB_TYPE,
+      requestedById: otherTeacherId,
+      status: "SUCCEEDED",
+      result: { ...reference, provider: "openai-compatible" },
+      input: {},
+      inputFingerprint: "b".repeat(64),
+      idempotencyKey: randomUUID(),
+    },
+  });
+  const settings = {
+    courseName: "Python 程序设计",
+    term: "测试学期",
+    teacherName: "教师",
+    classroomName: "测试班",
+    grade: {
+      studentNoColumn: "学号",
+      components: [{ code: "H", name: "作业", column: "作业", weight: 1 }],
+    },
+    outcomes: [
+      {
+        code: "A",
+        title: "应用",
+        threshold: 0.6,
+        allocations: [{ componentCode: "H", rate: 1 }],
+      },
+    ],
+  };
+  function download(
+    session: string,
+    format: string,
+    input: unknown = settings,
+    type = "text/csv",
+  ) {
+    const body = new FormData();
+    body.set("format", format);
+    body.set("input", JSON.stringify(input));
+    body.set(
+      "grade",
+      new File(["学号,作业\n0012345678901,70\n"], "sample.csv", { type }),
+    );
+    return fetch(
+      "http://127.0.0.1:3193/api/teacher/quality-reports/standalone/export",
+      {
+        method: "POST",
+        headers: session ? { cookie: `smart_learning_session=${session}` } : {},
+        body,
+      },
+    );
+  }
+  assert.equal((await download("", "regular")).status, 401);
+  assert.equal((await download(studentToken, "regular")).status, 403);
+  assert.equal((await download(token, "unknown")).status, 400);
+  assert.equal((await download(token, "regular", {})).status, 400);
+  assert.equal(
+    (await download(token, "regular", settings, "image/png")).status,
+    400,
+  );
+  assert.equal(
+    (
+      await download(token, "attainment", {
+        ...settings,
+        syllabusReference: { ...reference, jobId: foreignJob.id },
+      })
+    ).status,
+    404,
+  );
+  const count = await prisma.courseQualityReport.count();
+  for (const format of ["regular", "attainment", "regular"]) {
+    const response = await download(token, format);
+    assert.equal(response.status, 200);
+    assert.match(
+      response.headers.get("cache-control") ?? "",
+      /private, no-store/u,
+    );
+    assert.match(
+      response.headers.get("content-disposition") ?? "",
+      /attachment;.*\.xlsx$/u,
+    );
+    const workbook = parseSpreadsheetWorkbook(
+      "xlsx",
+      Buffer.from(await response.arrayBuffer()),
+    );
+    assert.equal(
+      workbook.sheets[0]?.name,
+      format === "regular" ? "平时成绩表" : "总评",
+    );
+    const [names, weights, student] = workbook.sheets[0].rows;
+    assert.equal(
+      names.cells[3].value,
+      format === "regular" ? "平时成绩" : "总评成绩",
+    );
+    assert.equal(weights.cells[2].value, "（100%）");
+    assert.equal(student.cells[3].value, "70");
+  }
+  assert.equal(await prisma.courseQualityReport.count(), count);
+  const logs = await prisma.auditLog.findMany({
+    where: {
+      actorId: teacherId,
+      action: "GRADE_EXPORT_DOWNLOADED",
+      targetType: "QUALITY_REPORT",
+    },
+  });
+  assert.equal(logs.length, 3);
+  assert.doesNotMatch(JSON.stringify(logs), /0012345678901|sample\.csv/u);
+  console.log(
+    "PASS standalone exports: authorization, input, ownership, private XLSX, retry and audit",
+  );
+}
 
 async function main() {
   assert.match(
@@ -288,6 +419,7 @@ async function main() {
       console.log(
         "PASS quality report HTTP: multipart metadata preserved and history filtered by classroom",
       );
+      await checkFormativeDownloads(token, teacher.id, outsider.id, student.id);
     } finally {
       server.kill();
       await new Promise<void>((r) => {

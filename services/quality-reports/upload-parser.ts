@@ -1,4 +1,5 @@
 import { GradeValueStatus } from "@prisma/client";
+import { normalizeExportedGradeSheet } from "@/services/gradebook/exported-grade-sheet";
 
 import { QUALITY_REPORT_MAX_ROWS } from "@/services/quality-reports/constants";
 import { QualityReportOperationError } from "@/services/quality-reports/errors";
@@ -95,15 +96,16 @@ export function parseUploadedGradeWorkbook(
       "SOURCE_PARSE_FAILED",
     );
   }
-  const sheet =
+  const gradeSheet =
     workbook.sheets.find((item) => item.name.trim() === "总评") ??
     workbook.sheets[0];
-  if (!sheet?.rows.length)
+  if (!gradeSheet?.rows.length)
     throw new QualityReportOperationError(
       "成绩文件没有可读取的工作表。",
       400,
       "SOURCE_EMPTY",
     );
+  const sheet = normalizeExportedGradeSheet(gradeSheet);
   const header = parsedRowValues(sheet.rows[0]!);
   const indexOf = (...aliases: string[]) =>
     header.findIndex((value) => aliases.some((alias) => value.includes(alias)));

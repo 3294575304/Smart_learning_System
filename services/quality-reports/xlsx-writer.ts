@@ -1,5 +1,6 @@
 import { deflateRawSync } from "node:zlib";
 
+import { REPORT_GRADE_STATUS_LABELS } from "./constants";
 import type { QualityReportSourceSnapshot } from "@/services/quality-reports/schemas";
 
 function crc32(data: Buffer): number {
@@ -225,16 +226,22 @@ export function buildQualityReportWorkbook(
   source: QualityReportSourceSnapshot,
   { includeAttainment = false } = {},
 ): Buffer {
+  return buildGradeWorkbook(
+    source,
+    includeAttainment ? "attainment" : "reference",
+  );
+}
+
+export function buildGradeWorkbook(
+  source: QualityReportSourceSnapshot,
+  format: "reference" | "attainment" | "regular",
+): Buffer {
+  const regular = format === "regular";
+  const reference = format === "reference";
   const used = new Set<string>(["总评", "导出说明"]);
   const statusNames: Record<string, string> = {
+    ...REPORT_GRADE_STATUS_LABELS,
     SCORED: "",
-    NOT_ENTERED: "未录入",
-    ABSENT: "缺考",
-    DEFERRED: "缓考",
-    LEAVE: "请假",
-    EXEMPT: "免修",
-    CHEATING: "作弊",
-    OTHER: "其他",
     COMPLETE: "已完成",
     INCOMPLETE: "待完善",
   };
@@ -242,33 +249,34 @@ export function buildQualityReportWorkbook(
     component,
     name: safeSheetName(component.name, used),
   }));
-  const outcomes = includeAttainment
-    ? source.outcomes.map((outcome) => {
-        const allocations = new Map(
-          outcome.componentAllocations?.map((item) => [
-            item.componentCode,
-            item.allocationRate,
-          ]),
-        );
-        const maximum = source.components.reduce(
-          (sum, component) =>
-            sum +
-            100 * component.weight * (allocations.get(component.code) ?? 0),
-          0,
-        );
-        return { ...outcome, maximum };
-      })
-    : [];
-  const headerRows = outcomes.length ? 2 : 1;
+  const outcomes =
+    format === "attainment"
+      ? source.outcomes.map((outcome) => {
+          const allocations = new Map(
+            outcome.componentAllocations?.map((item) => [
+              item.componentCode,
+              item.allocationRate,
+            ]),
+          );
+          const maximum = source.components.reduce(
+            (sum, component) =>
+              sum +
+              100 * component.weight * (allocations.get(component.code) ?? 0),
+            0,
+          );
+          return { ...outcome, maximum };
+        })
+      : [];
+  const headerRows = outcomes.length || regular ? 2 : 1;
   const outcomeStart = source.components.length + 3;
   const roundComponentScores =
-    includeAttainment && source.sourceType === "PLATFORM";
+    format === "attainment" && source.sourceType === "PLATFORM";
   const exportComponentScore = (score: number | null | undefined) =>
     score == null
       ? null
       : roundComponentScores
         ? Math.ceil(score)
-        : includeAttainment
+        : !reference
           ? Number(score.toFixed(4))
           : score;
   const outcomeCells = (index: number | null, maximum: number): Cell[] => [
@@ -335,26 +343,29 @@ export function buildQualityReportWorkbook(
       },
     ];
   };
-  const componentHeaders = source.components.map(
-    (item) => `${item.name}（${Number((item.weight * 100).toFixed(4))}%）`,
+  const weights = source.components.map(
+    (item) => `（${Number((item.weight * 100).toFixed(4))}%）`,
+  );
+  const componentHeaders = source.components.map((item, index) =>
+    headerRows === 2 ? item.name : item.name + weights[index],
   );
   const totalRows: Cell[][] = [
     [
       "学号",
       "姓名",
       ...componentHeaders,
-      "总评成绩",
+      regular ? "平时成绩" : "总评成绩",
       ...outcomes.flatMap(({ code }) => [
         `课程目标 ${code.replace(/^OBJ-/iu, "")}`,
         "",
       ]),
       "特殊状态",
-      ...(includeAttainment ? [] : ["加权计算参考", "总评说明"]),
+      ...(reference ? ["加权计算参考", "总评说明"] : []),
     ].map((value) => ({ value })),
-    ...(outcomes.length
+    ...(headerRows === 2
       ? [
           [
-            ...Array.from({ length: outcomeStart }, () => ({ value: "" })),
+            ...["", "", ...weights, ""].map((value) => ({ value })),
             ...outcomes.flatMap(() => [
               { value: "加权得分" },
               { value: "达成度" },
@@ -370,13 +381,15 @@ export function buildQualityReportWorkbook(
         { value: student.displayName },
         ...componentSheets.map(({ component, name }) => ({
           value: exportComponentScore(student.componentScores[component.code]),
-          formula: `IF('${name.replace(/'/gu, "''")}'!C${componentRow}="","",'${name.replace(/'/gu, "''")}'!C${componentRow})`,
-          style: includeAttainment ? 8 : 3,
+          formula: regular
+            ? undefined
+            : `IF('${name.replace(/'/gu, "''")}'!C${componentRow}="","",'${name.replace(/'/gu, "''")}'!C${componentRow})`,
+          style: reference ? 3 : 8,
         })),
         // 正式总评是已确认结果，Excel 重算只能更新参考列，不能改写发布成绩。
         {
           value: student.status === "SCORED" ? student.totalScore : null,
-          style: includeAttainment ? 10 : 4,
+          style: reference ? 4 : 10,
         },
         ...outcomes.flatMap((outcome) => {
           const score =
@@ -384,18 +397,16 @@ export function buildQualityReportWorkbook(
               ? outcome.studentScoresByNo?.[student.studentNo]
               : outcome.studentScoresById?.[student.studentId ?? ""];
           return outcomeCells(
-            score === undefined ? null : score / 100,
+            typeof score === "number" ? score / 100 : null,
             outcome.maximum,
           );
         }),
         { value: statusNames[student.status] ?? "其他" },
-        ...(includeAttainment
-          ? []
-          : calculationReference(student, componentRow)),
+        ...(reference ? calculationReference(student, componentRow) : []),
       ];
     }),
   ];
-  if (outcomes.length) {
+  if (headerRows === 2) {
     const average = (scores: Array<number | null | undefined>): Cell => {
       const values = scores.filter((score): score is number => score != null);
       return {
@@ -405,19 +416,16 @@ export function buildQualityReportWorkbook(
         style: 3,
       };
     };
+    const scored = source.students.filter(
+      (student) => student.status === "SCORED" && student.totalScore !== null,
+    );
     totalRows.push([
       { value: "平均分" },
       { value: null },
       ...source.components.map(({ code }) =>
-        average(
-          source.students.map(({ componentScores }) => componentScores[code]),
-        ),
+        average(scored.map(({ componentScores }) => componentScores[code])),
       ),
-      average(
-        source.students.map(({ status, totalScore }) =>
-          status === "SCORED" ? totalScore : null,
-        ),
-      ),
+      average(scored.map(({ totalScore }) => totalScore)),
       ...outcomes.flatMap((outcome) =>
         outcomeCells(outcome.attainmentIndex, outcome.maximum),
       ),
@@ -433,27 +441,37 @@ export function buildQualityReportWorkbook(
       ),
     ),
   );
+  const totalSheet: Sheet = {
+    name: regular ? "平时成绩表" : "总评",
+    rows: totalRows,
+    headerRows,
+    merges: outcomes.map((_, index) => {
+      const column = outcomeStart + index * 2;
+      return `${columnName(column)}1:${columnName(column + 1)}1`;
+    }),
+    widths: [
+      15,
+      nameWidth,
+      ...componentHeaders.map((label, index) =>
+        headerRows === 2
+          ? Math.min(
+              22,
+              Math.max(
+                11,
+                displayWidth(label) + 3,
+                displayWidth(weights[index]) + 2,
+              ),
+            )
+          : Math.min(22, Math.max(15, displayWidth(label) + 3)),
+      ),
+      12,
+      ...outcomes.flatMap(() => [10, 9]),
+      ...(reference ? [18, 15, 22] : [11]),
+    ],
+  };
+  if (regular) return writeWorkbook([totalSheet], true);
   const sheets: Sheet[] = [
-    {
-      name: "总评",
-      rows: totalRows,
-      headerRows,
-      merges: outcomes.map((_, index) => {
-        const column = outcomeStart + index * 2;
-        return `${columnName(column)}1:${columnName(column + 1)}1`;
-      }),
-      widths: [
-        15,
-        nameWidth,
-        ...componentHeaders.map((label) =>
-          Math.min(22, Math.max(15, displayWidth(label) + 3)),
-        ),
-        12,
-        ...outcomes.flatMap(() => [10, 9]),
-        includeAttainment ? 11 : 18,
-        ...(includeAttainment ? [] : [15, 22]),
-      ],
-    },
+    totalSheet,
     ...componentSheets.map(({ component, name }) => ({
       name,
       rows: [
@@ -467,7 +485,7 @@ export function buildQualityReportWorkbook(
             value: exportComponentScore(
               student.componentScores[component.code],
             ),
-            style: includeAttainment ? 8 : 3,
+            style: reference ? 3 : 8,
           },
           {
             value:
@@ -511,7 +529,7 @@ export function buildQualityReportWorkbook(
           "总评口径",
           roundComponentScores
             ? "学生各分项向上取整，仅用于导出。总评取自已发布的正式成绩，达成度按原始数据导出。"
-            : includeAttainment
+            : !reference
               ? "分项成绩按上传数据保留最多四位小数。总评及达成度采用报告数据。"
               : "总评成绩保留已确认结果；加权计算参考随分项调整重算，不覆盖正式成绩。",
         ],
@@ -523,7 +541,9 @@ export function buildQualityReportWorkbook(
           ? [
               [
                 "达成度口径",
-                "达成度取当前正式成绩版本对应的计算结果，加权得分为达成度乘以该目标的加权满分。没有结果时留空。",
+                source.sourceType === "UPLOAD"
+                  ? "达成度按本次报告的分项权重和目标分配计算。加权得分为达成度乘以该目标的加权满分。没有结果时留空。"
+                  : "达成度取当前正式成绩版本对应的计算结果，加权得分为达成度乘以该目标的加权满分。没有结果时留空。",
               ],
             ]
           : []),
@@ -535,6 +555,10 @@ export function buildQualityReportWorkbook(
       widths: [16, 64],
     },
   ];
+  return writeWorkbook(sheets, !reference);
+}
+
+function writeWorkbook(sheets: Sheet[], uniformDataRows = false): Buffer {
   const files: ZipEntry[] = [
     {
       name: "[Content_Types].xml",
@@ -575,7 +599,7 @@ export function buildQualityReportWorkbook(
           sheet.name !== "导出说明",
           sheet.headerRows,
           sheet.merges,
-          includeAttainment && sheet.name !== "导出说明",
+          uniformDataRows && sheet.name !== "导出说明",
         ),
       ),
     })),

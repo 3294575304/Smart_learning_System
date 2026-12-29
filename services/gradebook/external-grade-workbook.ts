@@ -1,6 +1,7 @@
 import { AssessmentComponentType, Prisma } from "@prisma/client";
 
 import { GradebookOperationError } from "@/services/gradebook/errors";
+import { normalizeExportedGradeSheet } from "./exported-grade-sheet";
 import type {
   ParsedSpreadsheetCell,
   ParsedSpreadsheetRow,
@@ -236,9 +237,9 @@ export function readImportComponentCell(
 }
 
 export function readExternalGradeWorkbook(workbook: ParsedSpreadsheetWorkbook) {
-  const visible = workbook.sheets.filter(
-    (sheet) => !sheet.hidden && !REFERENCE_SHEET.test(sheet.name),
-  );
+  const visible = workbook.sheets
+    .filter((sheet) => !sheet.hidden && !REFERENCE_SHEET.test(sheet.name))
+    .map(normalizeExportedGradeSheet);
   const candidates = visible.flatMap((sheet) =>
     sheet.rows
       .filter((row) => row.rowNumber <= HEADER_SEARCH_LIMIT)

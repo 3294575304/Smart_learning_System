@@ -8,6 +8,16 @@ export const QUALITY_REPORT_PROMPT_VERSION = "quality-report-analysis-v23";
 export const QUALITY_REPORT_JOB_TYPE = "QUALITY_REPORT_GENERATION";
 export const QUALITY_REPORT_MAX_SOURCE_BYTES = 10 * 1024 * 1024;
 export const QUALITY_REPORT_MAX_ROWS = 2000;
+export const REPORT_GRADE_STATUS_LABELS: Record<string, string> = {
+  SCORED: "正常",
+  NOT_ENTERED: "未录入",
+  ABSENT: "缺考",
+  DEFERRED: "缓考",
+  CHEATING: "作弊",
+  EXEMPT: "免修",
+  LEAVE: "请假",
+  OTHER: "其他",
+};
 export const QUALITY_REPORT_MAX_AI_ATTEMPTS = 3;
 export const QUALITY_REPORT_AI_TIMEOUT_MS = 120_000;
 export const QUALITY_REPORT_MAX_AI_TIMEOUT_MS = 600_000;

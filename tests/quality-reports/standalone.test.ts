@@ -7,6 +7,14 @@ import {
   standaloneInputSchema,
 } from "@/services/quality-reports/standalone";
 import { qualityReportSourceSnapshotSchema } from "@/services/quality-reports/schemas";
+import {
+  buildFormativeWorkbook,
+  formativeExportSchema,
+} from "@/services/quality-reports/formative-workbook";
+import {
+  parseSpreadsheetWorkbook,
+  parsedRowValues,
+} from "@/services/student-imports/spreadsheet-parser";
 
 const valid = {
   courseName: "Python 程序设计",
@@ -33,6 +41,185 @@ const valid = {
     meanColumn: "均值",
   },
 };
+
+test("一键生成的两张表复用试算修正，按学号对齐，保留零分并区分特殊状态", async () => {
+  const input = {
+    ...valid,
+    survey: undefined,
+    manualSurvey: {
+      outcomes: [
+        { code: "A", attainment: 0.81 },
+        { code: "B", attainment: 0.7 },
+      ],
+    },
+    grade: {
+      studentNoColumn: "学号",
+      nameColumn: "姓名",
+      statusColumn: "状态",
+      components: [
+        { code: "H", name: "作业", column: "作业", weight: 0.1 },
+        { code: "L", name: "实验", column: "实验", weight: 0.3 },
+        { code: "F", name: "期末", column: "期末", weight: 0.6 },
+      ],
+      rowOverrides: [{ rowNumber: 3, componentScores: { L: 90 } }],
+    },
+    outcomes: [
+      {
+        code: "A",
+        title: "应用",
+        threshold: 0.6,
+        allocations: [
+          { componentCode: "H", rate: 1 },
+          { componentCode: "L", rate: 1 },
+        ],
+      },
+      {
+        code: "B",
+        title: "理论",
+        threshold: 0.6,
+        allocations: [{ componentCode: "F", rate: 1 }],
+      },
+    ],
+  };
+  const grade = new File(
+    [
+      "学号,姓名,作业,实验,期末,状态,总评\n" +
+        "002,缺考者,80,70,90,缺考,0\n" +
+        "001,=1+1,80,40,70,,99\n" +
+        "003,缺实验,80,,70,,\n" +
+        "004,零分,0,0,0,,0\n" +
+        "005,待期末,75,85,,,\n",
+    ],
+    "input.csv",
+    { type: "text/csv" },
+  );
+  const { source } = await prepareStandaloneQualityReport(
+    "test",
+    input,
+    grade,
+    null,
+  );
+  const preview = await previewStandaloneQualityReport(
+    "test",
+    input,
+    grade,
+    null,
+  );
+  const attainment = buildFormativeWorkbook(source, "attainment");
+  const regular = buildFormativeWorkbook(source, "regular");
+  const fullBook = parseSpreadsheetWorkbook("xlsx", attainment);
+  const regularBook = parseSpreadsheetWorkbook("xlsx", regular);
+  assert.deepEqual(
+    fullBook.sheets.map((s) => s.name),
+    ["总评", "作业", "实验", "期末", "导出说明"],
+  );
+  assert.deepEqual(
+    regularBook.sheets.map((s) => s.name),
+    ["平时成绩表"],
+  );
+  const full = fullBook.sheets[0].rows.map(parsedRowValues);
+  const grades = regularBook.sheets[0].rows.map(parsedRowValues);
+  assert.deepEqual(full[0], [
+    "学号",
+    "姓名",
+    "作业",
+    "实验",
+    "期末",
+    "总评成绩",
+    "课程目标 A",
+    "",
+    "课程目标 B",
+    "",
+    "特殊状态",
+  ]);
+  assert.deepEqual(full[1], [
+    "",
+    "",
+    "（10%）",
+    "（30%）",
+    "（60%）",
+    "",
+    "加权得分",
+    "达成度",
+    "加权得分",
+    "达成度",
+    "",
+  ]);
+  assert.deepEqual(full[2], [
+    "001",
+    "=1+1",
+    "80",
+    "90",
+    "70",
+    "77",
+    "35",
+    "0.875",
+    "42",
+    "0.7",
+    "",
+  ]);
+  assert.deepEqual(full[3].slice(5), ["", "", "", "", "", "缺考"]);
+  assert.equal(full[4][10], "未录入");
+  assert.deepEqual(full[5].slice(5, 10), ["0", "0", "0", "0", "0"]);
+  const average = full.at(-1);
+  assert.ok(average);
+  assert.deepEqual(
+    [Number(average[7]), Number(average[9])],
+    preview.outcomes.map((o) => o.attainmentIndex),
+  );
+  assert.deepEqual(average.slice(0, 6), [
+    "平均分",
+    "",
+    "40",
+    "45",
+    "35",
+    "38.5",
+  ]);
+
+  assert.deepEqual(grades[0], [
+    "学号",
+    "姓名",
+    "作业",
+    "实验",
+    "期末",
+    "平时成绩",
+    "特殊状态",
+  ]);
+  assert.deepEqual(grades[1], [
+    "",
+    "",
+    "（10%）",
+    "（30%）",
+    "（60%）",
+    "",
+    "",
+  ]);
+  assert.deepEqual(
+    grades.slice(2),
+    full.slice(2).map((row) => [...row.slice(0, 6), row[10]]),
+  );
+  assert.deepEqual(
+    grades.slice(2, -1).map((row) => row[5]),
+    ["77", "", "", "0", ""],
+  );
+  assert.equal(formativeExportSchema.safeParse("other").success, false);
+  for (const buffer of [attainment, regular]) {
+    const reimported = await previewStandaloneWorkbook(
+      new File([new Uint8Array(buffer)], "check.xlsx"),
+    );
+    assert.deepEqual(reimported.headers, [
+      "学号",
+      "姓名",
+      "作业（10%）",
+      "实验（30%）",
+      "期末（60%）",
+      "总评成绩",
+      "特殊状态",
+    ]);
+    assert.equal(reimported.rowCount, 5);
+    assert.equal(reimported.sampleRows[0].rowNumber, 3);
+  }
+});
 
 test("一键生成按目标直接采用问卷达成度，试算和生成快照一致", async () => {
   const grade = new File(["学号,考试成绩\n001,80\n"], "grades.csv", {

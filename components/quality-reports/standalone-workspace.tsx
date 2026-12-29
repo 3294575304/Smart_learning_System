@@ -36,8 +36,10 @@ import { QualityReportTemplatePicker } from "./quality-report-template-picker";
 import { ReportHistoryStep } from "./report-history-step";
 import { ReviewEditor } from "./review-editor";
 import { ColumnSelect } from "./standalone-column-select";
+import { FormativeExports } from "./formative-exports";
 import {
   EMPTY_COURSE_INFO,
+  exportedGradeComponents,
   sourcePages,
   splitEqually,
   STANDALONE_REPORT_BASE as base,
@@ -362,6 +364,7 @@ export function StandaloneQualityReportWorkspace({
         (item) =>
           /成绩|分数|考试|作业|实验/u.test(item) && !/总评|最终/u.test(item),
       );
+      const fromExport = exportedGradeComponents(payload.data);
       setComponents((current) =>
         current.length && syllabusApplied
           ? current.map((item) => ({
@@ -372,9 +375,10 @@ export function StandaloneQualityReportWorkspace({
                     header === item.name || header.includes(item.name),
                 ) ?? item.column,
             }))
-          : first
-            ? [{ code: "C1", name: first, column: first, weight: 100 }]
-            : [],
+          : (fromExport ??
+            (first
+              ? [{ code: "C1", name: first, column: first, weight: 100 }]
+              : [])),
       );
     } else {
       setSurveyFile(file);
@@ -643,6 +647,15 @@ export function StandaloneQualityReportWorkspace({
     weights:components.map(c=>c.name+" "+c.weight+"%").join(" · ")
   };
 
+  function reportFormData(input: unknown) {
+    if (!gradeFile) throw new Error("请先在第 1 步上传成绩文件。");
+    const body = new FormData();
+    body.set("input", JSON.stringify(input));
+    body.set("grade", gradeFile);
+    if (surveyFile) body.set("survey", surveyFile);
+    return body;
+  }
+
   async function handlePreviewOrGenerate(
     forceGenerate = false,
     reset = false,
@@ -687,15 +700,11 @@ export function StandaloneQualityReportWorkspace({
         throw new Error("请核对目标编码并填写各目标的问卷达成度（0–1）。");
       }
       const { input, key } = buildPayloadAndKey(reset);
-      const body = new FormData();
-      body.set("input", JSON.stringify(input));
-      body.set("grade", gradeFile);
-      if (surveyFile) body.set("survey", surveyFile);
 
       if (!forceGenerate) {
         const response = await fetch(`${base}/preview`, {
           method: "POST",
-          body,
+          body: reportFormData(input),
         });
         const payload = (await response.json()) as Envelope<CalculationPreview>;
         if (!response.ok || !payload.success || !payload.data)
@@ -717,12 +726,11 @@ export function StandaloneQualityReportWorkspace({
       }
 
       if (summary.missing || !(confirmed || confirmedOverride) || !isPreviewSynced || !summary.scores.length) throw new Error("请重新核对并确认成绩。");
-      const submitBody = new FormData();
       const history = historySelectionRef.current?.value;
       if (history === "pending") throw new Error("请等待上一轮报告读取完成，或移除文件后继续。");
-      submitBody.set("input", JSON.stringify(history ? { ...input, historySelection: JSON.parse(history) } : input));
-      submitBody.set("grade", gradeFile);
-      if (surveyFile) submitBody.set("survey", surveyFile);
+      const submitBody = reportFormData(
+        history ? { ...input, historySelection: JSON.parse(history) } : input,
+      );
       submitBody.set("regenerate", "true");
       const response = await fetch(base, { method: "POST", body: submitBody });
       const payload = (await response.json()) as Envelope<{report?:{id:string}}>;
@@ -2134,6 +2142,14 @@ onKeyDown={event=>completePlaceholderExampleOnTab(event,example=>changeComponent
                               </button>
                             </div>
                           ) : null}
+
+                          <FormativeExports
+                            totalCount={ledger.totalCount}
+                            synced={isPreviewSynced}
+                            busy={busy}
+                            onBusyChange={setBusy}
+                            createBody={() => reportFormData(buildPayloadAndKey().input)}
+                          />
 
                           {/* 筛选胶囊 + 搜索 */}
                           <div className="flex flex-wrap items-center justify-between gap-2">

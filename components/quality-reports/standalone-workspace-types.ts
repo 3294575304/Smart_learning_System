@@ -40,6 +40,34 @@ export type Component = {
   weight: number;
 };
 
+// 系统成绩表的分项均有明确权重。普通上传仍由教师确认映射，不推测缺失的权重。
+export function exportedGradeComponents(preview: Preview): Component[] | null {
+  const { headers, sheetName } = preview;
+  if (
+    !["总评", "平时成绩表"].includes(sheetName) ||
+    headers[0] !== "学号" ||
+    headers[1] !== "姓名" ||
+    headers.at(-2) !== "总评成绩" ||
+    headers.at(-1) !== "特殊状态"
+  )
+    return null;
+  const parts: Component[] = [];
+  for (const column of headers.slice(2, -2)) {
+    const match = /^(.+)（(\d+(?:\.\d+)?)%）$/u.exec(column);
+    if (!match) return null;
+    parts.push({
+      code: `C${parts.length + 1}`,
+      name: match[1],
+      column,
+      weight: Number(match[2]),
+    });
+  }
+  return Math.abs(parts.reduce((sum, part) => sum + part.weight, 0) - 100) <
+    0.0001
+    ? parts
+    : null;
+}
+
 export type Outcome = {
   surveyValue?: string;
   code: string;

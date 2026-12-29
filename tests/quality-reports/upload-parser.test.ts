@@ -95,6 +95,10 @@ test("正式成绩导出在总评后按目标排列加权得分和达成度，�
     includeAttainment: true,
   });
   const sheet = xmlEntry(workbook, "xl/worksheets/sheet1.xml");
+  assert.match(sheet, /<col min="3" max="3" width="11" customWidth="1"\/>/u);
+  assert.match(sheet, /<c r="C1"[^>]*><is><t[^>]*>平时表现<\/t>/u);
+  assert.match(sheet, /<c r="C2"[^>]*><is><t[^>]*>（10%）<\/t>/u);
+  assert.match(sheet, /<c r="G2"[^>]*><is><t[^>]*>（60%）<\/t>/u);
   assert.match(sheet, /<mergeCell ref="I1:J1"\/>/u);
   assert.match(
     sheet,
@@ -113,10 +117,18 @@ test("正式成绩导出在总评后按目标排列加权得分和达成度，�
   assert.equal(parsed.students.length, 1);
   assert.equal(parsed.students[0]?.totalScore, 68.5);
   assert.equal(parsed.students[0]?.componentScores.assignment, 97);
+  const changed = fixture().components;
+  changed[0].weight = 0.15;
+  changed[4].weight = 0.55;
+  assert.throws(
+    () => parseUploadedGradeWorkbook("xlsx", workbook, { components: changed }),
+    /表头权重与正式方案不一致/u,
+  );
   const external = readExternalGradeWorkbook(
     parseSpreadsheetWorkbook("xlsx", workbook),
   );
   assert.equal(external.importRows.length, 1);
+  assert.equal(external.importRows[0].rowNumber, 3);
 });
 
 test("上传成绩工作簿使用正式版式，保留小数并按学号填入达成度", () => {

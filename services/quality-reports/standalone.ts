@@ -9,6 +9,7 @@ import { GradeValueStatus } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { COURSE_SURVEY_MIN_SAMPLE_SIZE } from "@/services/course-surveys/constants";
+import { normalizeExportedGradeSheet } from "@/services/gradebook/exported-grade-sheet";
 import {
   parseSpreadsheetWorkbook,
   parsedRowValues,
@@ -18,6 +19,7 @@ import type { AuditRequestContext } from "@/services/audit/types";
 import { QualityReportOperationError } from "./errors";
 import {
   DEFAULT_REPORT_TEMPLATE_NAME,
+  REPORT_GRADE_STATUS_LABELS,
   QUALITY_REPORT_MAX_ROWS,
   QUALITY_REPORT_MAX_SOURCE_BYTES,
 } from "./constants";
@@ -209,9 +211,10 @@ function workbook(file: { name: string; data: Buffer }): Sheet {
       "SOURCE_WORKBOOK_INVALID",
     );
   }
-  const sheet = parsed.sheets[0];
-  if (!sheet?.rows.length)
+  const first = parsed.sheets[0];
+  if (!first?.rows.length)
     throw new QualityReportOperationError("数据文件为空。", 400);
+  const sheet = normalizeExportedGradeSheet(first);
   const headers = cells(sheet.rows[0]!);
   if (headers.some((item) => !item) || new Set(headers).size !== headers.length)
     throw new QualityReportOperationError("数据文件表头不能留空或重复。", 400);
@@ -687,14 +690,6 @@ export async function previewStandaloneQualityReport(
       surveyFile,
     );
   const statistics = calculateQualityReportStatistics(source);
-  const statusLabels: Record<string, string> = {
-    SCORED: "正常",
-    NOT_ENTERED: "未录入",
-    ABSENT: "缺考",
-    DEFERRED: "缓考",
-    CHEATING: "作弊",
-    EXEMPT: "免修",
-  };
   const studentNoCounts = new Map<string, number>();
   for (const st of source.students) {
     const key = st.studentNo.trim();
@@ -746,7 +741,7 @@ export async function previewStandaloneQualityReport(
           : "成绩未录入，暂不计入均分";
       } else if (isSpecial) {
         issueKind = "special";
-        issueLabel = statusLabels[st.status] ?? st.status;
+        issueLabel = REPORT_GRADE_STATUS_LABELS[st.status] ?? st.status;
         issueNote = `特殊状态（${issueLabel}）· 不计入均分`;
       } else if (st.totalScore !== null && st.totalScore === 0) {
         issueKind = "issue";
