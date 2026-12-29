@@ -1,5 +1,6 @@
 "use client";
 import { CandidateEvidence } from "./candidate-evidence";
+import { ProgrammingCandidatePreview } from "./programming-candidate-preview";
 import { QuestionType } from "@prisma/client";
 import Link from "next/link";
 import { useState } from "react";
@@ -51,7 +52,7 @@ function readableAnswer(question: QuestionUpsertData): string {
     case "REFERENCE":
       return answer.value;
     case "PROGRAMMING":
-      return "参考代码与测试用例见下方教师审核区";
+      return "缺少判题配置，无法查看参考答案与测试用例。";
   }
 }
 
@@ -389,26 +390,16 @@ export function CandidateReview({
                 ))}
               </ol>
             ) : null}
-            <p className="text-xs">
-              <strong className="text-slate-900">答案：</strong>
-              {readableAnswer(candidate.questionJson)}
-            </p>
+            {!candidate.programmingConfig ? (
+              <p className="text-xs">
+                <strong className="text-slate-900">答案：</strong>
+                {readableAnswer(candidate.questionJson)}
+              </p>
+            ) : null}
             <p className="text-xs text-slate-600">
               <strong className="text-slate-800">解析：</strong>
               {candidate.questionJson.explanation}
             </p>
-            {candidate.programmingConfig ? (
-              <details className="rounded-[4px] border border-slate-200 bg-slate-50 p-2 text-xs">
-                <summary className="cursor-pointer font-medium text-slate-700">
-                  参考代码与测试用例（
-                  {candidate.programmingConfig.testCases.length} 组用例 · 限时{" "}
-                  {candidate.programmingConfig.limits.wallTimeMs}ms）
-                </summary>
-                <pre className="mt-2 overflow-x-auto text-[11px] whitespace-pre-wrap">
-                  {JSON.stringify(candidate.programmingConfig, null, 2)}
-                </pre>
-              </details>
-            ) : null}
           </div>
 
           <div className="space-y-2.5 lg:border-l lg:border-slate-100 lg:pl-4">
@@ -493,6 +484,10 @@ export function CandidateReview({
               </div>
             ) : null}
           </div>
+
+          {candidate.programmingConfig ? (
+            <ProgrammingCandidatePreview config={candidate.programmingConfig} />
+          ) : null}
         </div>
       )}
 

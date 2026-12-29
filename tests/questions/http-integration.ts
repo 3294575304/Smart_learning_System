@@ -237,6 +237,13 @@ async function main(): Promise<void> {
       },
     });
     const aiBatchPath = `/api/teacher/ai-question-batches/${aiBatch.id}`;
+    assert.equal((await requestJson(aiBatchPath)).status, 401);
+    assert.equal((await requestJson(aiBatchPath, studentCookie)).status, 403);
+    assert.equal(
+      (await requestJson(aiBatchPath, teacherTwoCookie)).status,
+      404,
+    );
+    assert.equal((await requestJson(aiBatchPath, teacherCookie)).status, 200);
     assert.equal(
       (await requestJson(aiBatchPath, undefined, "DELETE")).status,
       401,
