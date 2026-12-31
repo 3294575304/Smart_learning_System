@@ -1,5 +1,5 @@
 import type { Plan } from "./schemas";
-import { equalGoalWeights } from "./calculation.mjs";
+import { isSingleGoal } from "./calculation.mjs";
 
 type Course = Plan["courses"][number];
 type Point = Plan["points"][number];
@@ -26,12 +26,8 @@ export function inspectMappings(plan: Plan) {
       const course = courses.get(support.course);
       const valid = Boolean(
         course &&
-        support.goals.length &&
-        support.goals.every((g) =>
-          course.goals.some((item) => item.id === g.id),
-        ) &&
-        Math.abs(support.goals.reduce((sum, g) => sum + g.weight, 0) - 1) <=
-          1e-6,
+        isSingleGoal(support.goals) &&
+        course.goals.some((g) => g.id === support.goals[0].id),
       );
       const inferred =
         !support.goals.length && course ? inferGoal(point, course) : undefined;
@@ -44,23 +40,18 @@ export function inspectMappings(plan: Plan) {
 export function syllabusGoals(course: Course, pointId: string) {
   const matches =
     course.syllabusTargets?.filter((t) => t.points.includes(pointId)) ?? [];
-  if (!matches.length) return [];
-  const ids = matches.map((t) => {
-    const exact = course.goals.filter((g) => g.id === t.id);
-    if (exact.length) return exact;
-    const short = course.goals.filter(
-      (g) => g.id === t.id.replace(/^OBJ-/, ""),
-    );
-    return short.length
-      ? short
-      : course.goals.filter((g) => g.name === t.name && g.name.length > 5);
-  });
-  if (
-    ids.some((list) => list.length !== 1) ||
-    new Set(ids.map((list) => list[0].id)).size !== matches.length
-  )
-    return [];
-  return equalGoalWeights(ids.map((list) => list[0]));
+  if (matches.length !== 1) return [];
+  const [target] = matches;
+  const exact = course.goals.find((g) => g.id === target.id);
+  const short = course.goals.find(
+    (g) => g.id === target.id.replace(/^OBJ-/, ""),
+  );
+  const sameName = course.goals.filter(
+    (g) => g.name === target.name && g.name.length > 5,
+  );
+  const match =
+    exact ?? short ?? (sameName.length === 1 ? sameName[0] : undefined);
+  return match ? [{ id: match.id, weight: 1 }] : [];
 }
 
 // Older drafts can have a saved syllabus but no report or goal list yet.
@@ -83,12 +74,9 @@ export function fillCertainMappings(plan: Plan) {
       support.goals = syllabusGoals(course, point.id);
       continue;
     }
+    delete support.equalObjFallback;
     if (inferred) {
       support.goals = [{ id: inferred.id, weight: 1 }];
-      delete support.equalObjFallback;
-    } else {
-      support.goals = equalGoalWeights(course.goals);
-      support.equalObjFallback = true;
     }
   }
 }

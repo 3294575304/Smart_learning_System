@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {
   mergeDraftCourses,
   mergeReports,
+  reportCoverage,
+  stageReports,
 } from "../../services/accreditation/course-merge";
 import { planSchema, type Cycle } from "../../services/accreditation/schemas";
 
@@ -67,7 +69,7 @@ test("不同成绩、正式绑定或同一观测点的两条支撑不能被覆�
     assert.deepEqual({ plan, cycle }, before);
   }
 });
-test("报告按目标编号核对，只有分数和权重完全一致才自动去重", () => {
+test("报告按目标编号和成绩去重，忽略旧报告的分配比例", () => {
   const row = {
     saved: false,
     matchedCourse: a,
@@ -83,9 +85,78 @@ test("报告按目标编号核对，只有分数和权重完全一致才自动�
     objectives: [...row.objectives].reverse(),
   };
   assert.equal(mergeReports([row, other]).length, 1);
-  for (const changed of [{ score: 0.7 }, { alpha: 0.25 }, { id: "OBJ-3" }]) {
+  const legacy = structuredClone(other);
+  legacy.objectives[0].alpha = 0.25;
+  assert.equal(mergeReports([row, legacy]).length, 1);
+  for (const changed of [{ score: 0.7 }, { id: "OBJ-3" }]) {
     const conflict = structuredClone(other);
     Object.assign(conflict.objectives[0], changed);
     assert.equal(mergeReports([row, conflict]).length, 2);
   }
+});
+
+function report(name: string, score = 0.8) {
+  return {
+    saved: false,
+    matchedCourse: name,
+    detectedCourseName: name,
+    objectives: [{ id: "OBJ-1", score }],
+  };
+}
+
+test("重新上传 55 门直接替换原 8 条草稿，多次重传不累加，空结果保留原列表", () => {
+  const rows = Array.from({ length: 55 }, (_, i) => report("课程" + i));
+  const draft = rows.slice(0, 8).map((r) => report(r.matchedCourse, 0.4));
+  const next = stageReports(draft, rows, "replace", new Set());
+  assert.deepEqual(next.rows, rows);
+  assert.deepEqual(
+    stageReports(next.rows, rows, "replace", new Set()).rows,
+    rows,
+  );
+  assert.equal(stageReports(draft, [], "replace", new Set()).rows, draft);
+});
+
+test("只有存在实际缺口才补传，已报送、已绑定和已识别的课程不覆盖", () => {
+  const courses = ["甲", "乙", "丙", "丁"].map((name) => ({ name }));
+  const cycle = {
+    submitted: { 甲: "yes" },
+    bindings: { 乙: { gradebookIds: ["a"], goalMap: {} } },
+  };
+  const draft = [report("丙", 0.9)];
+  assert.equal(
+    reportCoverage(courses, { submitted: {}, bindings: {} }, []).canFill,
+    false,
+  );
+  const { missing, canFill } = reportCoverage(courses, cycle, draft);
+  assert.equal(canFill, true);
+  assert.deepEqual([...missing], ["丁"]);
+  const next = stageReports(
+    draft,
+    [...courses.map((c) => report(c.name)), report("")],
+    "fill",
+    missing,
+  );
+  assert.deepEqual(next.rows, [...draft, report("丁")]);
+  assert.equal(next.unmatchedSkipped, 1);
+  assert.equal(next.added, 1);
+  assert.equal(reportCoverage(courses, cycle, next.rows).canFill, false);
+});
+test("新文件内同分去重，异分只算一门并待核对，未匹配记录单列", () => {
+  const rows = [
+    report("人机交互"),
+    report("人机交互"),
+    report("人机交互", 0.7),
+    report(""),
+  ];
+  const staged = stageReports([], rows, "replace", new Set());
+  assert.equal(staged.rows.length, 3);
+  const counts = reportCoverage(
+    [{ name: "人机交互" }, { name: "人机交互项目实践" }],
+    { submitted: {}, bindings: {} },
+    staged.rows,
+  );
+  assert.equal(counts.pending, 1);
+  assert.equal(counts.conflicts, 1);
+  assert.equal(counts.unmatched, 1);
+  assert.deepEqual([...counts.missing], ["人机交互项目实践"]);
 });

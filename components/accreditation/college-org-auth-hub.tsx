@@ -571,7 +571,7 @@ export function CollegeOrgAuthHub({
                   </span>
                 </div>
                 <p className="mt-1 text-[11.5px] text-slate-500">
-                  无需套用其他专业模板；创建后由专业管理员在「AI 评价向导」上传本专业真实培养方案自动解析生成指标点。
+                  无需套用其他专业模板；创建后由专业管理员在「毕业要求达成度评价」上传本专业真实培养方案自动解析生成指标点。
                 </p>
               </div>
               {templateChoice === "blank" && (

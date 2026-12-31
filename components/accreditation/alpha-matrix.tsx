@@ -1,28 +1,26 @@
 "use client";
+import { ObjectiveLink } from "./objective-detail";
 import { useState, useMemo, useEffect, useRef } from "react";
 import { Grid2X2, Table2, Search, ArrowRight } from "lucide-react";
 import { adminConfirm } from "@/components/ui/admin-dialog";
 import { AdminModal } from "@/components/ui/admin-modal";
 import type { State, Cycle } from "@/services/accreditation/schemas";
 import {
-  alphaChanges,
-  equalSelected,
-  contribution,
-  inspectEdits,
   matrixCourses,
+  selectedGoal,
+  singleMapping,
+  goalResult,
   type MatrixCourse,
-  type Edits,
+  type Mapping,
 } from "@/services/accreditation/alpha-matrix";
-
-import { GoalWeightInput } from "./goal-weight-input";
+import { GoalSelect } from "./goal-select";
 const styles = {
   pending: ["待核定", "bg-amber-50 text-amber-800", "bg-amber-600"],
   missing: ["缺少目标", "bg-slate-100 text-slate-600", "bg-slate-400"],
-  auto: ["自动等权", "bg-sky-50 text-sky-800", "bg-sky-600"],
   ready: ["已配置", "bg-emerald-50 text-emerald-800", "bg-emerald-600"],
 };
 type Status = keyof typeof styles;
-const statuses: Status[] = ["ready", "auto", "pending", "missing"];
+const statuses: Status[] = ["ready", "pending", "missing"];
 const btn =
   "inline-flex items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40";
 const primary =
@@ -36,7 +34,7 @@ const pct = (x: number) => fmt(x) + "%";
 const pageSize = 18;
 type Change = {
   targetCourse: string;
-  mappings: ReturnType<typeof alphaChanges>;
+  mappings: Mapping[];
   reason: string;
 };
 type Props = {
@@ -82,7 +80,7 @@ export function MappingPanel({
   const [query, setQuery] = useState(""),
     [filter, setFilter] = useState<Status | "all">("all"),
     [group, setGroup] = useState(""),
-    [matrix, setMatrix] = useState(false),
+    [matrix, setMatrix] = useState(true),
     [page, setPage] = useState(0);
   const [open, setOpen] = useState<{
     name: string;
@@ -127,12 +125,12 @@ export function MappingPanel({
     if (!undo || undo.revision !== revision || busy || frozen) return;
     if (
       !(await adminConfirm({
-        title: "撤销上次权重修改？",
+        title: "撤销上次映射修改？",
         focusCancel: true,
         message:
           "仅恢复《" +
           undo.change.targetCourse +
-          "》上次改动的 OBJ 权重。方案仍为草稿，审批状态不会恢复。",
+          "》上次改动的 OBJ 映射。方案仍为草稿，审批状态不会恢复。",
         tone: "warning",
         confirmLabel: "撤销修改",
       }))
@@ -143,7 +141,7 @@ export function MappingPanel({
         action: "mapping",
         ...undo.change,
         undoLast: true,
-        reason: "撤销上次 OBJ 权重修改：" + undo.change.targetCourse,
+        reason: "撤销上次 OBJ 映射修改：" + undo.change.targetCourse,
       })
     )
       setUndo(null);
@@ -159,7 +157,7 @@ export function MappingPanel({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-bold text-slate-900">
-            课程目标权重矩阵
+            课程目标对应矩阵
           </h2>
           <p className="mt-1 text-xs text-slate-500">
             {cycle?.name} · {items.length} 门支撑课程 / {plan.points.length}{" "}
@@ -192,7 +190,7 @@ export function MappingPanel({
         <div className="min-w-40 flex-1">
           <div className="flex items-center justify-between font-semibold">
             <span>
-              权重完整　
+              映射完整　
               <strong className="text-xl text-sky-700">{ready}</strong> /{" "}
               {items.length} 门
             </span>
@@ -218,7 +216,7 @@ export function MappingPanel({
               ? "当前方案只读"
               : queue.length
                 ? "还有 " + queue.length + " 门需要处理"
-                : "全部课程权重完整"}
+                : "全部课程映射完整"}
           </strong>
           <p className="mt-1 text-xs text-slate-500">
             {counts("pending")} 门待核定 · {counts("missing")} 门缺少目标
@@ -239,7 +237,7 @@ export function MappingPanel({
           role="status"
           className="flex flex-wrap justify-between gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800"
         >
-          已保存《{undo.change.targetCourse}》的权重，方案已转为草稿。
+          已保存《{undo.change.targetCourse}》的映射，方案已转为草稿。
           <button
             disabled={busy}
             onClick={() => void revert()}
@@ -251,30 +249,28 @@ export function MappingPanel({
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-1">
-          {(["all", "pending", "missing", "auto", "ready"] as const).map(
-            (k) => (
-              <button
-                key={k}
-                aria-pressed={filter === k}
-                className={
-                  "flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-semibold " +
-                  (filter === k
-                    ? "bg-sky-700 text-white"
-                    : "text-slate-600 hover:bg-slate-50")
-                }
-                onClick={() => {
-                  setFilter(k);
-                  setPage(0);
-                }}
-              >
-                {k !== "all" && (
-                  <i className={"size-2 rounded-full " + styles[k][2]} />
-                )}
-                {k === "all" ? "全部" : styles[k][0]}{" "}
-                {filtered.filter((x) => k === "all" || k === x.status).length}
-              </button>
-            ),
-          )}
+          {(["all", "pending", "missing", "ready"] as const).map((k) => (
+            <button
+              key={k}
+              aria-pressed={filter === k}
+              className={
+                "flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-semibold " +
+                (filter === k
+                  ? "bg-sky-700 text-white"
+                  : "text-slate-600 hover:bg-slate-50")
+              }
+              onClick={() => {
+                setFilter(k);
+                setPage(0);
+              }}
+            >
+              {k !== "all" && (
+                <i className={"size-2 rounded-full " + styles[k][2]} />
+              )}
+              {k === "all" ? "全部" : styles[k][0]}{" "}
+              {filtered.filter((x) => k === "all" || k === x.status).length}
+            </button>
+          ))}
         </div>
         <label className="relative">
           <Search className="absolute top-2.5 left-2.5 size-4 text-slate-400" />
@@ -307,8 +303,10 @@ export function MappingPanel({
               </option>
             ))}
           </select>
-          百分比为课程支撑权重 W。点击单元格查看 OBJ 分配权重
-          α，空格表示无支撑关系。
+          {frozen
+            ? "当前方案只读。"
+            : "下拉选择后自动保存并转为草稿，原始成绩保持不变。"}
+          空格表示无支撑关系。
         </div>
       )}
       {!rows.length ? (
@@ -360,53 +358,38 @@ export function MappingPanel({
                     </th>
                     {cols.map((p) => {
                       const r = byId.get(p.id);
-                      const status =
-                        x.status === "missing"
-                          ? "missing"
-                          : !r?.valid
-                            ? "pending"
-                            : r.support.equalObjFallback
-                              ? "auto"
-                              : "ready";
                       return (
                         <td
                           key={p.id}
                           className="border-t border-l border-slate-100 p-1"
                         >
-                          {r && (
-                            <button
-                              aria-label={
-                                x.course.name +
-                                " 指标点 " +
-                                p.id +
-                                " " +
-                                styles[status][0] +
-                                " W " +
-                                pct(r.support.weight)
-                              }
-                              title={
-                                p.description +
-                                " · " +
-                                styles[status][0] +
-                                " " +
-                                r.support.goals
-                                  .map((g) => g.id + " " + pct(g.weight))
-                                  .join(" / ")
-                              }
-                              className={
-                                "w-full rounded-md px-2 py-2 font-semibold whitespace-nowrap hover:ring-1 hover:ring-sky-500 " +
-                                styles[status][1]
-                              }
-                              onClick={() => show(x, p.id)}
-                            >
-                              {pct(r.support.weight)}
-                              {status === "pending"
-                                ? " !"
-                                : status === "missing"
-                                  ? " ?"
-                                  : ""}
-                            </button>
-                          )}
+                          {r &&
+                            (x.course.goals.length ? (
+                              <GoalSelect
+                                row={r}
+                                value={selectedGoal(r)}
+                                disabled={frozen || busy}
+                                onSelect={async (id) => {
+                                  const change = {
+                                    targetCourse: x.course.name,
+                                    mappings: [singleMapping(r, id)],
+                                    reason:
+                                      "修改指标点 " + p.id + " 对应的 OBJ",
+                                  };
+                                  if (
+                                    await save({ action: "mapping", ...change })
+                                  )
+                                    setUndo({ change, revision: revision + 1 });
+                                }}
+                              />
+                            ) : (
+                              <button
+                                className={link + " min-w-20"}
+                                onClick={() => show(x, p.id)}
+                              >
+                                缺少目标
+                              </button>
+                            ))}
                         </td>
                       );
                     })}
@@ -477,7 +460,7 @@ export function MappingPanel({
                       ? "待关联大纲"
                       : bad.length
                         ? bad.length + " 项待核定"
-                        : x.rows.length + " 项权重完整"}
+                        : x.rows.length + " 项映射完整"}
                   </span>
                   <span className={link}>
                     {frozen
@@ -485,8 +468,8 @@ export function MappingPanel({
                       : missing
                         ? "补充目标"
                         : bad.length
-                          ? "核定权重"
-                          : "查看权重"}{" "}
+                          ? "核对目标"
+                          : "查看目标"}{" "}
                     ›
                   </span>
                 </div>
@@ -496,9 +479,7 @@ export function MappingPanel({
         </div>
       )}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-        <span>
-          共 {rows.length} 门 · 自动等权表示至少一项使用课程全部 OBJ 均值。
-        </span>
+        <span>共 {rows.length} 门 · 点击课程名称可查看达成度和贡献值。</span>
         {!matrix && pages > 1 && (
           <div className="flex flex-wrap gap-1">
             {Array.from({ length: pages }, (_, i) => (
@@ -515,7 +496,7 @@ export function MappingPanel({
         )}
       </div>
       {current && open && (
-        <AlphaEditor
+        <GoalEditor
           key={current.course.name}
           item={current}
           point={open.point}
@@ -548,7 +529,7 @@ export function MappingPanel({
   );
 }
 
-function AlphaEditor({
+function GoalEditor({
   item,
   point,
   cycle,
@@ -572,28 +553,26 @@ function AlphaEditor({
   commit: (change: Change, advance: boolean) => Promise<boolean>;
 }) {
   const { course } = item;
-  const [edits, setEdits] = useState<Edits>({}),
-    [reason, setReason] = useState(""),
-    [failed, setFailed] = useState(false),
+  const [edits, setEdits] = useState<Record<string, string>>({});
+  const [failed, setFailed] = useState(false),
     [checking, setChecking] = useState(false);
-  const [history, setHistory] = useState<Edits[]>([]);
-  const typing = useRef(false);
   const target = useRef<HTMLTableRowElement>(null);
   const panel = useRef<HTMLDivElement>(null);
-  const scores = course.goals.map((g) => cycle?.scores[course.name]?.[g.id]);
-  const entries = inspectEdits(item, edits),
-    changes = alphaChanges(item, entries),
-    errors = entries.filter((e) => !e.valid);
-  const dirty = !!changes.length || !!reason.trim();
+  const scores = cycle?.scores[course.name];
+  const changes = item.rows.flatMap((row) => {
+    const id = edits[row.point.id];
+    return id && id !== selectedGoal(row) ? [singleMapping(row, id)] : [];
+  });
+  const dirty = !!changes.length;
   const disabled = busy || checking || frozen,
-    canSave = !disabled && changes.length > 0 && !errors.length;
+    canSave = dirty && !disabled;
   useEffect(() => {
     const body = document.body,
       overflow = body.style.overflow;
     body.style.overflow = "hidden";
     const prior = document.activeElement;
     const container = panel.current?.closest<HTMLElement>('[role="dialog"]');
-    const field = target.current?.querySelector("input");
+    const field = target.current?.querySelector("select");
     if (field && !field.disabled) field.focus({ preventScroll: true });
     else panel.current?.focus({ preventScroll: true });
     target.current?.scrollIntoView({ block: "nearest" });
@@ -606,7 +585,7 @@ function AlphaEditor({
         return;
       const list = Array.from(
         container.querySelectorAll<HTMLElement>(
-          "button:enabled,input:enabled,summary",
+          "button:enabled,select:enabled,summary",
         ),
       ).filter((x) => x.offsetWidth);
       const first = list[0],
@@ -638,8 +617,8 @@ function AlphaEditor({
           course.name +
           "》的修改尚未保存。" +
           (reset
-            ? "将还原已保存的权重并清空本次分配依据。"
-            : "放弃后将保留原有权重。"),
+            ? "将还原已保存的课程目标对应关系。"
+            : "放弃后将保留原有映射。"),
         confirmLabel: reset ? "还原修改" : "放弃修改",
         cancelLabel: "继续编辑",
         focusCancel: true,
@@ -653,9 +632,7 @@ function AlphaEditor({
     }
     if (reset) {
       setEdits({});
-      setHistory([]);
-      typing.current = false;
-      setReason("");
+
       setFailed(false);
     } else close();
   }
@@ -663,20 +640,15 @@ function AlphaEditor({
     if (!canSave) return;
     setFailed(false);
     const ok = await commit(
-      { targetCourse: course.name, mappings: changes, reason: reason.trim() },
+      {
+        targetCourse: course.name,
+        mappings: changes,
+        reason: "按指标点修改课程目标对应关系",
+      },
       advance,
     );
     if (!ok) setFailed(true);
   }
-  function update(next: Edits, isTyping = false) {
-    if (!isTyping || !typing.current)
-      setHistory((old) => [...old.slice(-39), edits]);
-    typing.current = isTyping;
-    setFailed(false);
-    setEdits(next);
-  }
-  const edit = (id: string, v: Edits[string], isTyping = false) =>
-    update({ ...edits, [id]: v }, isTyping);
   return (
     <AdminModal
       open
@@ -695,7 +667,7 @@ function AlphaEditor({
             role="status"
             className={
               "mr-auto max-w-full text-xs " +
-              (failed || errors.length ? "text-amber-800" : "text-slate-600")
+              (failed ? "text-amber-800" : "text-slate-600")
             }
           >
             {failed
@@ -704,10 +676,7 @@ function AlphaEditor({
                 ? "当前方案只读"
                 : !course.goals.length
                   ? "请先关联课程目标"
-                  : errors.length
-                    ? "请核对指标点 " +
-                      errors.map((x) => x.row.point.id).join("、")
-                    : "仅保存有变化的指标点"}
+                  : "仅保存有变化的指标点"}
           </span>
           <button
             className={btn}
@@ -777,288 +746,94 @@ function AlphaEditor({
         ) : (
           <>
             <div className="rounded-xl bg-sky-50 px-4 py-3 leading-6 text-sky-900">
-              每个指标点的 OBJ 权重 α 合计须为 <b>100%</b>，课程支撑权重 W
-              只读。
-              {!frozen &&
-                "增减勾选会将该行已选 OBJ 自动等分，可直接修改百分比。"}
+              每个指标点选择一个 OBJ。贡献值 = 课程权重 × 所选 OBJ
+              达成度。修改对应关系会将方案转为草稿，保留原始成绩。
             </div>
-            <h3 className="text-sm font-bold">课程目标与达成值</h3>
             <div className="grid gap-2 sm:grid-cols-3">
-              {course.goals.map((g, i) => (
-                <div key={g.id} className="rounded-lg bg-slate-50 px-3 py-2">
-                  <div className="flex flex-wrap justify-between gap-2 font-semibold">
-                    <span className="break-all text-sky-700">{g.id}</span>
-                    <span>{scores[i]?.toFixed(4) ?? "待出分"}</span>
-                  </div>
-                  {g.name !== g.id && (
+              {course.goals.map((g) => (
+                <div key={g.id} className="rounded-lg bg-slate-50 px-3 py-2 hover:bg-sky-50">
+                  <ObjectiveLink course={course.name} goal={g.id} className="flex w-full justify-between gap-2 font-semibold text-sky-800">
+                    <span>{g.id}</span>
+                    <span>{scores?.[g.id]?.toFixed(4) ?? "待出分"}</span>
+                  </ObjectiveLink>
+                  {g.id !== g.name && (
                     <p className="mt-1 break-words">{g.name}</p>
                   )}
                 </div>
               ))}
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-bold">各指标点的 OBJ 权重（%）</h3>
+              <h3 className="text-sm font-bold">指标点与课程目标</h3>
               {!frozen && (
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    className={btn}
-                    disabled={disabled || !history.length}
-                    onClick={() => {
-                      setEdits(history[history.length - 1]);
-                      setHistory(history.slice(0, -1));
-                      typing.current = false;
-                      setFailed(false);
-                    }}
-                  >
-                    撤销上一步
-                  </button>
-                  <button
-                    disabled={disabled || !dirty}
-                    className={btn}
-                    onClick={() => void discard(true)}
-                  >
-                    还原本次修改
-                  </button>
-                  <button
-                    className={btn}
-                    disabled={disabled || !entries.some((e) => e.count)}
-                    title="每个指标点仅均分已勾选的 OBJ"
-                    onClick={() =>
-                      update(
-                        Object.fromEntries(
-                          entries.map((e) => [
-                            e.row.point.id,
-                            equalSelected(e.values),
-                          ]),
-                        ),
-                      )
-                    }
-                  >
-                    全部已选等权
-                  </button>
-                </div>
+                <button
+                  disabled={disabled || !dirty}
+                  className={btn}
+                  onClick={() => void discard(true)}
+                >
+                  还原本次修改
+                </button>
               )}
             </div>
-            <div className="max-h-[46vh] overflow-auto rounded-xl border border-slate-200">
-              <table className="w-full text-center text-xs whitespace-nowrap tabular-nums">
-                <thead className="sticky top-0 z-10 bg-slate-100 text-slate-600">
+            <div className="overflow-x-auto rounded-xl border border-slate-200">
+              <table className="w-full min-w-[36rem] text-left tabular-nums">
+                <thead className="bg-slate-100 text-slate-600">
                   <tr>
-                    <th className="sticky left-0 bg-slate-100 p-3">指标点</th>
-                    <th>课程 W</th>
-                    {course.goals.map((g) => (
-                      <th title={g.name} key={g.id} className="p-2">
-                        {g.id}
-                      </th>
-                    ))}
-                    <th className="p-2">α 合计</th>
-                    {!frozen && <th>操作</th>}
+                    {["指标点", "课程权重", "对应 OBJ", "达成度", "贡献值"].map(
+                      (k) => (
+                        <th className="px-3 py-3" key={k}>
+                          {k}
+                        </th>
+                      ),
+                    )}
                   </tr>
                 </thead>
                 <tbody>
-                  {entries.map(
-                    ({
+                  {item.rows.map((row) => {
+                    const id = row.point.id;
+                    const current = edits[id] ?? selectedGoal(row);
+                    const { score, contribution } = goalResult(
                       row,
-                      weights,
-                      before,
-                      values,
-                      valid,
-                      sum,
-                      count,
-                      invalid,
-                      completed,
-                    }) => {
-                      const id = row.point.id;
-                      const style = !valid
-                        ? "bg-amber-50"
-                        : id === point
-                          ? "bg-sky-50"
-                          : "bg-white";
-                      return (
-                        <tr
-                          key={id}
-                          ref={point === id ? target : undefined}
-                          className={"border-t border-slate-100 " + style}
-                        >
-                          <th
-                            title={row.point.description}
-                            className={"sticky left-0 px-3 py-2 " + style}
-                          >
-                            {id}
-                            {id === point && (
-                              <small className="block text-sky-700">当前</small>
-                            )}
-                          </th>
-                          <td className="px-2">{pct(row.support.weight)}</td>
-                          {course.goals.map((g, i) => (
-                            <td key={g.id} className="px-1.5 py-3">
-                              <GoalWeightInput
-                                pointId={id}
-                                goal={g}
-                                index={i}
-                                values={values}
-                                original={before[i]}
-                                disabled={disabled}
-                                onEdit={(next, isTyping) =>
-                                  edit(id, next, isTyping)
-                                }
-                                onBlur={() => {
-                                  typing.current = false;
-                                }}
-                              />
-                              <span className="mt-1 block text-[11px] text-slate-500">
-                                {values[i] === 0
-                                  ? "未参与"
-                                  : weights[i] > 0 && weights[i] <= 1
-                                    ? "占 " +
-                                      pct(weights[i] * row.support.weight)
-                                    : "请填写有效权重"}
-                              </span>
-                            </td>
-                          ))}
-                          <td
-                            className={
-                              "px-2 font-semibold " +
-                              (valid ? "text-emerald-700" : "text-amber-800")
-                            }
-                          >
-                            {Number.isFinite(sum) ? pct(sum) : "—"}
-                            <span className="mt-1 block text-[11px] font-normal">
-                              {!count
-                                ? "请勾选 OBJ"
-                                : invalid
-                                  ? "须大于 0 且不超过 100"
-                                  : valid
-                                    ? "合计正确"
-                                    : sum === 1
-                                      ? "映射异常"
-                                      : (sum > 1 ? "超出 " : "还差 ") +
-                                        pct(Math.abs(1 - sum))}
-                            </span>
-                          </td>
-                          {!frozen && (
-                            <td className="px-2">
-                              <button
-                                className={link + " mr-3"}
-                                disabled={disabled || !completed}
-                                title="将剩余比例分给最后一个勾选的 OBJ"
-                                onClick={() => completed && edit(id, completed)}
-                              >
-                                补齐末项
-                              </button>
-                              <button
-                                className={link}
-                                disabled={disabled || !count}
-                                onClick={() => edit(id, equalSelected(values))}
-                              >
-                                等权
-                              </button>
-                            </td>
-                          )}
-                        </tr>
-                      );
-                    },
-                  )}
+                      current,
+                      scores,
+                    );
+                    return (
+                      <tr
+                        key={id}
+                        ref={id === point ? target : undefined}
+                        className={
+                          "border-t border-slate-100 " +
+                          (!current
+                            ? "bg-amber-50"
+                            : id === point
+                              ? "bg-sky-50"
+                              : "bg-white")
+                        }
+                      >
+                        <th title={row.point.description} className="px-3 py-3">
+                          {id}
+                        </th>
+                        <td className="px-3">{pct(row.support.weight)}</td>
+                        <td className="px-3 py-2">
+                          <GoalSelect
+                            row={row}
+                            value={current}
+                            disabled={disabled}
+                            onSelect={(goal) => {
+                              setFailed(false);
+                              setEdits((old) => ({ ...old, [id]: goal }));
+                            }}
+                          />
+                        </td>
+                        <td className="px-3"><ObjectiveLink course={course.name} goal={current}>{score?.toFixed(4) ?? "—"}</ObjectiveLink></td>
+                        <td className="px-3 font-semibold text-sky-800">
+                          {contribution?.toFixed(4) ?? "—"}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
-            <p className="leading-5 text-slate-500">
-              输入框下方为 W × α。“补齐末项”只调整最后一个已勾选的
-              OBJ。等权使用精确的 1/n，显示值四舍五入。
-            </p>
-            <div className="space-y-2 rounded-xl bg-sky-50/70 p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-bold">课程贡献值 · 修改前后</h3>
-                <span>W × Σ（α × OBJ 达成值）</span>
-              </div>
-              {entries.map(({ row, before, weights, valid }) => {
-                const w = row.support.weight,
-                  prev = row.valid ? contribution(before, scores, w) : null,
-                  now = valid ? contribution(weights, scores, w) : null;
-                const delta = now !== null && prev !== null ? now - prev : null;
-                return (
-                  <div
-                    key={row.point.id}
-                    className="border-t border-sky-100 pt-2"
-                  >
-                    <div className="flex flex-wrap gap-2">
-                      <b className="text-sky-800">指标点 {row.point.id}</b>
-                      <span>
-                        {prev?.toFixed(4) ?? (row.valid ? "待出分" : "待核定")}
-                      </span>
-                      →
-                      <b>
-                        {now?.toFixed(4) ?? (valid ? "待出分" : "暂不计算")}
-                      </b>
-                      <span className="ml-auto">
-                        {delta === null
-                          ? ""
-                          : Math.abs(delta) < 1e-9
-                            ? "未变化"
-                            : (delta > 0 ? "+" : "") + delta.toFixed(4)}
-                      </span>
-                    </div>
-                    <details className="mt-1 text-slate-600">
-                      <summary className="cursor-pointer">查看加权算式</summary>
-                      <p className="my-1 whitespace-pre-wrap">
-                        {row.point.description}
-                      </p>
-                      {valid
-                        ? pct(w) +
-                          " × (" +
-                          weights
-                            .flatMap((a, i) =>
-                              a
-                                ? [
-                                    pct(a) +
-                                      " × " +
-                                      (scores[i]?.toFixed(4) ?? "待出分"),
-                                  ]
-                                : [],
-                            )
-                            .join(" + ") +
-                          ")"
-                        : "请先核定本行权重"}
-                    </details>
-                  </div>
-                );
-              })}
-            </div>
-            {!frozen && (
-              <div className="space-y-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <label htmlFor="alpha-reason" className="mr-auto font-bold">
-                    分配依据（选填）
-                  </label>
-                  {[
-                    "依据课程教学大纲",
-                    "依据考核分值比例",
-                    "课程目标等权分配",
-                  ].map((text) => (
-                    <button
-                      className={btn}
-                      key={text}
-                      disabled={disabled}
-                      onClick={() => setReason(text)}
-                    >
-                      {text}
-                    </button>
-                  ))}
-                </div>
-                <input
-                  id="alpha-reason"
-                  maxLength={2000}
-                  disabled={disabled}
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                  placeholder="可留空，或填写大纲版本、考核项分值等"
-                  className={field + " w-full"}
-                />
-                <p className="leading-5 text-slate-500">
-                  仅修改当前课程的 OBJ
-                  权重。保存后方案转为草稿，需重新送审，原成绩和课程支撑权重保留。
-                </p>
-              </div>
-            )}
           </>
         )}
       </div>

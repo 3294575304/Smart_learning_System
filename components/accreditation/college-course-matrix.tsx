@@ -1,4 +1,5 @@
 "use client";
+import { ObjectiveLink } from "./objective-detail";
 import { useState } from "react";
 import { AdminModal } from "@/components/ui/admin-modal";
 import type { State, Cycle } from "@/services/accreditation/schemas";
@@ -195,18 +196,18 @@ export function CollegeCourseMatrix({
                 (t) => t.id === g.id,
               );
               return (
-                <div key={g.id} className="rounded-xl bg-slate-50 p-3">
+                <ObjectiveLink key={g.id} course={selected} goal={g.id} className="block w-full rounded-xl bg-slate-50 p-3 hover:bg-sky-50">
                   <strong className="float-right text-sky-800">
                     {cycle.scores[selected]?.[g.id]?.toFixed(4) ?? "待出分"}
                   </strong>
                   <b>{g.id}</b>　{g.name}
                   {target && (
-                    <p className="mt-1 text-xs leading-5 text-slate-600">
+                    <span className="mt-1 block text-xs leading-5 text-slate-600">
                       大纲目标　{target.name} · {target.points.join("、")}{" "}
                       {target.evidence}
-                    </p>
+                    </span>
                   )}
-                </div>
+                </ObjectiveLink>
               );
             })}
             <h4 className="font-bold text-slate-900">
@@ -223,20 +224,11 @@ export function CollegeCourseMatrix({
                 >
                   <strong>
                     指标点 {p.id} · W {pct(s.weight)}{" "}
-                    {s.equalObjFallback ? "· 自动等权" : ""}
+{s.goals.length!==1?"· 待核对":""}
                   </strong>
                   <p>{p.description}</p>
                   <p>
-                    {s.goals
-                      .map(
-                        (g) =>
-                          g.id +
-                          " (" +
-                          (cycle.scores[selected]?.[g.id]?.toFixed(4) ?? "—") +
-                          ") × α " +
-                          pct(g.weight),
-                      )
-                      .join(" + ") || "待核对目标映射"}
+                    {s.goals.length ? s.goals.map(g=><ObjectiveLink className="mr-2" key={g.id} course={selected} goal={g.id}>{g.id}（{cycle.scores[selected]?.[g.id]?.toFixed(4)??"—"}）</ObjectiveLink>) : "待核对目标映射"}
                   </p>
                   <p className="font-semibold text-sky-800">
                     {detail?.value != null

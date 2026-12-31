@@ -1,3 +1,7 @@
+import {
+  archivePaused,
+  transition,
+} from "../../services/accreditation/attainment-review";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -68,9 +72,9 @@ test("数据准备独立于审批进度，低于达标线不阻止送审或正�
     x.report = evaluate(x.state, x.cycle.id);
     const p = wizardProgress(x);
     assert.equal(p.dataPercent, 100);
-    assert.equal(p.canSubmit, !x.state.confirmed);
-    assert.equal(p.approvalPercent, status === "已通过" ? 25 : 0);
-    assert.equal(p.ready, status === "已通过");
+    assert.equal(p.canSubmit, true);
+    assert.equal(p.approvalPercent, 0);
+    assert.equal(p.ready, false);
   }
 });
 test("已报送不提示重复导入，未报送、未保存、待同步分别处理", () => {
@@ -118,16 +122,25 @@ test("两端共用四个审批节点，报告退回和课程退回分别回退",
     by: "学院",
     reason: "复核",
   };
-  assert.equal(progress("待复核").percent, 25);
-  assert.equal(progress("待复核").canSubmit, false);
-  assert.equal(progress("通过").percent, 50);
+  assert.equal(progress("待复核").percent, 0);
+  assert.equal(progress("待复核").canSubmit, true);
+  assert.equal(progress("通过").percent, 0);
   assert.equal(progress("通过").canSubmit, true);
   assert.equal(progress("通过", ["数学：已变更"]).canSubmit, false);
   cycle.phase = "院级审核";
+  assert.equal(progress("通过").percent, 25);
+  cycle.attainment = {
+    version: 1,
+    submittedAt: "today",
+    sourceStamp: "a",
+    acceptedAt: "today",
+    confirmed: [1],
+  };
+  assert.equal(progress("通过").percent, 50);
   assert.equal(progress("通过").canSubmit, false);
   cycle.phase = "已退回";
   assert.equal(progress("通过").canSubmit, true);
-  assert.equal(progress("退回").percent, 25);
+  assert.equal(progress("退回").percent, 0);
   assert.deepEqual(progress("退回").returned, ["数学"]);
   cycle.phase = "已发布";
   assert.equal(progress("通过").percent, 75);
@@ -150,10 +163,94 @@ test("多指标重复支撑只复核一次，未参与支撑的课程不计入�
   state.courses.push({ ...state.courses[0], name: "其他课程" });
   state.points.push({ ...state.points[0], id: "1-2" });
   state.confirmed = true;
-  state.approval = { status: "已通过", submittedBy: "专业", by: "学院", reason: "复核" };
-  const result = approvalFlow(state, cycle, evaluate(state, cycle.id), { 数学: "通过", 其他课程: "待报送" }, []);
+  state.approval = {
+    status: "已通过",
+    submittedBy: "专业",
+    by: "学院",
+    reason: "复核",
+  };
+  const result = approvalFlow(
+    state,
+    cycle,
+    evaluate(state, cycle.id),
+    { 数学: "通过", 其他课程: "待报送" },
+    [],
+  );
   assert.equal(result.fraction, "1/1");
   assert.equal(result.canSubmit, true);
   cycle.phase = "历史补录";
-  assert.equal(approvalFlow(state, cycle, evaluate(state, cycle.id), { 数学: "通过" }, []).canSubmit, false);
+  assert.equal(
+    approvalFlow(state, cycle, evaluate(state, cycle.id), { 数学: "通过" }, [])
+      .canSubmit,
+    false,
+  );
+});
+
+test("2024、2025 级暂停归档，版本年份不影响其他年级", () => {
+  for (const name of [
+    "2024级",
+    "2025级",
+    "计科 24 级",
+    "2025届",
+    "软件工程２５级",
+  ])
+    assert.equal(archivePaused({ name, id: "any" }), true);
+  assert.equal(archivePaused({ name: "2026级", id: "2024" }), true);
+  assert.equal(archivePaused({ name: "2026级", id: "uuid" }), false);
+  assert.equal(archivePaused({ name: "2026级（2024版）", id: "uuid" }), false);
+});
+test("跨版本复核不覆盖原成绩，变更后的来源不能发布，未达标项须单独复核", () => {
+  const { cycle, state, report } = input();
+  cycle.plan = state;
+  const initial = JSON.stringify(cycle.scores);
+  report.requirements.push({ ...report.requirements[0], id: 2, value: 0.9 });
+  const base = {
+    action: "workflow" as const,
+    revision: 1,
+    workspaceId: "test",
+    cycleId: cycle.id,
+    reason: "改进安排",
+  };
+  transition(cycle, { ...base, step: "submit" }, report, "major", "src1");
+  transition(cycle, { ...base, step: "accept" }, report, "reviewer", "src1");
+  assert.throws(
+    () =>
+      transition(
+        cycle,
+        { ...base, step: "confirm", requirements: [1, 2] },
+        report,
+        "reviewer",
+        "src1",
+      ),
+    /逐项/,
+  );
+  transition(
+    cycle,
+    { ...base, step: "confirm", requirements: [1] },
+    report,
+    "reviewer",
+    "src1",
+  );
+  assert.throws(
+    () =>
+      transition(
+        cycle,
+        { ...base, step: "publish" },
+        report,
+        "reviewer",
+        "src2",
+      ),
+    /来源/,
+  );
+  transition(
+    cycle,
+    { ...base, step: "return", pointId: "1-1" },
+    report,
+    "reviewer",
+    "src1",
+  );
+  transition(cycle, { ...base, step: "submit" }, report, "major", "src2");
+  assert.deepEqual(cycle.attainment?.confirmed, []);
+  assert.equal(cycle.attainment?.version, 2);
+  assert.equal(JSON.stringify(cycle.scores), initial);
 });

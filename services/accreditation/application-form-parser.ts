@@ -568,17 +568,8 @@ export function parseApplicationFormDocx(
 
     const supports: ApplicationFormSupport[] = [...byCourse.values()].map(
       (item) => {
-        // 若同一课程多个 OBJ 共同支撑该观测点，默认等分内部 α（总和严格为 1）
-        const count = item.goals.length;
-        const base = Math.floor(100 / count) / 100;
-        const rem = Number((1 - base * count).toFixed(2));
-        const normalizedGoals =
-          count === 1
-            ? [{ id: item.goals[0].id, weight: 1 }]
-            : item.goals.map((g, gi) => ({
-                id: g.id,
-                weight: Number((gi === 0 ? base + rem : base).toFixed(2)),
-              }));
+        // An ambiguous course contribution needs a manual choice.
+        const normalizedGoals = item.goals.length === 1 ? [{id:item.goals[0].id,weight:1}] : [];
 
         return {
           course: item.course,

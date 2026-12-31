@@ -1,4 +1,4 @@
-export function equalGoalWeights(goals: readonly {id:string}[]): {id:string;weight:number}[];
+export function isSingleGoal(goals: readonly {id:string;weight:number}[]): boolean;
 export interface Report {
   ready: boolean;
   minimum: number | null;

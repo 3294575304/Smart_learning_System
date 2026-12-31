@@ -52,6 +52,7 @@ function summarizeCycle(state: State, cycle: Cycle): SchoolMajorCycleSummary {
     if (cycle.locked) return true;
     return cycle.reviews?.[c.name]?.status === "通过";
   }).length;
+  const official = cycle.phase==="已发布" || cycle.locked;
   const breakdown = summarizeDataSourceBreakdown(effPlan, cycle);
   return {
     id: cycle.id,
@@ -70,8 +71,12 @@ function summarizeCycle(state: State, cycle: Cycle): SchoolMajorCycleSummary {
     directCourses: breakdown.directCount,
     manualOrReportCourses:
       breakdown.manualOrReportCount + breakdown.collaborationCount,
-    ready: report.ready,
-    minimumAttainment: report.minimum,
+    ready: official && report.ready,
+    minimumAttainment: official ? report.minimum : null,
+    reviewProgress: cycle.phase==="院级审核" ?
+      !cycle.attainment?.acceptedAt?"待学院受理":
+      cycle.attainment.confirmed.length===effPlan.requirements.length?"复核完成 · 待发布":
+      "学院复核 "+cycle.attainment.confirmed.length+"/"+effPlan.requirements.length:undefined,
     issueCount: report.issues,
   };
 }

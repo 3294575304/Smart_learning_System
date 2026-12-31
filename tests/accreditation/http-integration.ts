@@ -171,7 +171,13 @@ async function createResultSource(
                 status: "INCLUDED",
                 score: value * 100,
                 attained: value >= 0.6,
-                evidenceJson: {},
+                evidenceJson: [{
+                  componentId: "example",
+                  componentWeight: "40.0000",
+                  allocationRate: "50.0000",
+                  componentStatus: "COMPLETE",
+                  componentScore: (value * 100).toFixed(4),
+                }],
               },
             },
           },
@@ -356,7 +362,18 @@ async function exercise() {
   await request(t, manual, 200, courseApi);
   await request(t, manual, 409, courseApi);
   // 待审核时仍展示逐项试算值，正式最低达成度要等审批通过。
+  const objectiveUrl = (revision:number,goal="G1")=> api+"/objective?"+new URLSearchParams({
+    workspaceId,cycleId,course:course.name,goal,revision:String(revision)
+  });
   const pending = (await request<Payload>(m)).workspace!;
+  const manualEvidence=await request<{label:string;score:number}>(m,undefined,200,objectiveUrl(3));
+  assert.equal(manualEvidence.score,0);
+  assert.equal(manualEvidence.label,"单课手工报送");
+  await request("",undefined,401,objectiveUrl(3));
+  await request(s,undefined,403,objectiveUrl(3));
+  await request(o,undefined,403,objectiveUrl(3));
+  await request(m,undefined,404,objectiveUrl(3,"missing"));
+  await request(m,undefined,409,objectiveUrl(2));
   assert.equal(pending.report.minimum, null);
   assert.equal(pending.report.requirements[0].value, 0);
   assert.equal(
@@ -409,6 +426,19 @@ async function exercise() {
   const current = await request<Payload>(m);
   assert.equal(current.workspace?.report.minimum, null);
   assert.equal(current.workspace?.report.requirements[0].value, 0.75);
+  type TraceResult={kind:string;score:number;classes:{participants:number;students:{score:number;parts:{effective:number;score:number}[]}[]}[]};
+  for(const actor of [m,c]){
+    const detail=await request<TraceResult>(actor,undefined,200,objectiveUrl(4));
+    assert.equal(detail.kind,"platform");
+    assert.equal(detail.score,0.75);
+    assert.equal(detail.classes[0].participants,1);
+    const item=detail.classes[0].students[0];
+    assert.equal(item.score,75);
+    assert.equal(item.parts[0].effective,20);
+    assert.equal(item.parts[0].score,75);
+    assert.ok(!JSON.stringify(detail).includes(student.id));
+    assert.doesNotMatch(JSON.stringify(detail),/studentId|gradeRevisionId|studentNo|evidenceJson/);
+  }
   assert.equal(
     compareRequirements(
       current.workspace!.report.requirements,
@@ -422,6 +452,7 @@ async function exercise() {
   assert.equal(stale.workspace?.report.ready, false);
   assert.equal(stale.workspace?.report.minimum, null);
   assert.equal(stale.workspace?.sourceProblems.length, 1);
+  await request(c,undefined,409,objectiveUrl(4));
   await request(m, archive, 409);
   await source.calculate(next, 2, 0.85);
   const decision = {
@@ -455,48 +486,69 @@ async function exercise() {
   assert.notEqual(activeRow.key, key);
   await request(m, { ...verification, key: activeRow.key });
   await request(m, { ...review, revision: 6 }, 403);
-  await request(m, { ...scoped, action:"workflow", step:"submit", revision:6 },409);
-  await request(c, { ...review, revision: 6 });
-  await request(c, { ...scoped, action:"workflow", step:"submit", revision:7 },403);
-
-  await request(m, {
-    ...scoped,
-    action: "workflow",
-    step: "submit",
-    revision: 7,
-  });
-  await request(
-    m,
-    { ...scoped, action: "workflow", step: "publish", revision: 8 },
-    403,
-  );
-  await request(c, {
-    ...scoped,
-    action: "workflow",
-    step: "publish",
-    revision: 8,
-  });
-  const publishedAudit = (await request<Payload>(m)).workspace!.approvalEntries;
-  assert.equal(publishedAudit[0].label,"报告发布");
-  assert.ok(publishedAudit.some(e=>e.label==="报告送审"));
-  assert.ok(publishedAudit.some(e=>e.courses?.includes(course.name)));
+  const action=(step:string,revision:number)=>({...scoped,action:"workflow",step,revision});
+  const progressPath=api+"/progress?"+new URLSearchParams({workspaceId,cycleId});
+  await request("",undefined,401,progressPath);
+  await request(o,undefined,404,progressPath);
+  await request(c,action("submit",6),403);
+  const feed=await fetch(origin+progressPath,{headers:{cookie:m},signal:AbortSignal.timeout(12000)});
+  assert.equal(feed.status,200);
+  const reader=feed.body!.getReader();
+  const readEvent=async()=>new TextDecoder().decode((await reader.read()).value);
+  assert.match(await readEvent(),/data: 6/);
+  await request(m,action("submit",6));
+  assert.match(await readEvent(),/data: changed/);
+  await reader.cancel();
+  await request(m,action("submit",7),409);
+  await request(m,action("accept",7),403);
+  await request(c,action("publish",7),409);
+  await request(m,action("withdraw",7));
+  await request(m,action("submit",8));
+  await request(c,action("accept",9));
+  await request(m,action("withdraw",10),409);
+  await request(c,action("accept",10),409);
+  await request(c,{...action("return",10),pointId:"9-9"},409);
+  await request(c,{...action("return",10),pointId:"1-1",reason:"补充支撑依据"});
+  const returnedBatch=(await request<Payload>(m)).workspace!;
+  assert.equal(returnedBatch.state.cycles[0].attainment?.returnPoint,"1-1");
+  assert.equal(returnedBatch.state.cycles[0].scores[course.name].G1,0.85);
+  assert.equal(returnedBatch.state.confirmed,false);
+  await request(m,{...action("submit",11),reason:"已核对原始证据"});
+  await request(c,action("accept",12));
+  await request(c,action("publish",13),409);
+  await request(c,{...action("confirm",13),requirements:[2]},409);
+  await request(c,{...action("confirm",13),requirements:[1]});
+  await request(c,{...action("confirm",14),requirements:[1]},409);
+  await request(m,action("publish",14),403);
+  await request(c,action("publish",14));
+  const published=(await request<Payload>(m)).workspace!;
+  assert.equal(published.state.cycles[0].locked,false);
+  assert.equal(published.report.minimum,0.85);
+  const publishedAudit=published.approvalEntries;
+  assert.equal(publishedAudit[0].label,"审核通过并发布");
+  assert.equal(publishedAudit[0].version,3);
+  assert.ok(publishedAudit.some(e=>e.label==="提交毕业要求达成度审核"));
+  assert.ok(publishedAudit.some(e=>e.label==="退回补正 · 指标点 1-1"&&e.version===2));
   assert.ok(publishedAudit.every(e=>!("snapshot" in e)));
-  await request(c, { ...archive, revision: 9 });
+  await request(a,{...archive,revision:15},403);
+  await request(m,{...archive,revision:15},409);
+  await request(c,{...archive,revision:15});
   await source.publish(3);
   const locked = await request<Payload>(m);
   assert.equal(locked.workspace?.report.minimum, 0.85);
+  assert.equal((await request<TraceResult>(m,undefined,200,objectiveUrl(16))).score,0.85);
   assert.equal(locked.workspace?.state.cycles[0].locked, true);
   assert.deepEqual(locked.workspace?.state.referenceReport, referenceReport);
   assert.deepEqual(
     locked.workspace?.state.cycles[0].snapshot?.plan.referenceReport,
     referenceReport,
   );
-  await request(m, { ...manual, revision: 10 }, 409);
-  await request(m, { ...scoped, action: "plan", plan, revision: 10 }, 409);
+  await request(m, { ...manual, revision: 16 }, 409);
+  await request(m, { ...scoped, action: "plan", plan, revision: 16 }, 409);
   const exported = await request<{ report: { minimum: number } }>(m, {
     ...scoped,
     action: "export",
-    revision: 10,
+    revision: 16,
   });
   assert.equal(exported.report.minimum, 0.85);
   assert.equal(
@@ -505,8 +557,8 @@ async function exercise() {
     }),
     1,
   );
-  await request(c, { ...grant, userIds: [], revision: 11 }, 409);
-  await request(c, { ...grant, userIds: [teacher.id], revision: 11 });
+  await request(c, { ...grant, userIds: [], revision: 17 }, 409);
+  await request(c, { ...grant, userIds: [teacher.id], revision: 17 });
   await request(m, undefined, 403);
   const frozen = await request<Payload>(
     c,
@@ -524,7 +576,7 @@ async function exercise() {
     ...scoped,
     action: "cycle",
     copyFromCycleId: cycleId,
-    revision: 12,
+    revision: 18,
     name: "下一届",
   });
   const nextCycle = (
@@ -540,13 +592,13 @@ async function exercise() {
     {
       ...scoped,
       action: "mapping",
-      revision: 13,
+      revision: 19,
       targetCourse: course.name,
       mappings: [{ pointId: "1-1", goals: [{ id: "G1", weight: 1 }] }],
     },
     409,
   );
-  await request(c, { ...patch, cycleId: nextCycle, revision: 13 });
+  await request(c, { ...patch, cycleId: nextCycle, revision: 19 });
   const afterNext = await request<Payload>(
     c,
     undefined,
@@ -570,7 +622,7 @@ async function exercise() {
     action: "plan",
     importDocument: true,
     resetDownstream: true,
-    revision: 14,
+    revision: 20,
     plan: { ...plan, source: "新版培养方案.docx", confirmed: false },
   };
   // 归档批次不可重传；替换下一届方案也不得修改该归档。
@@ -588,6 +640,18 @@ async function exercise() {
   );
   assert.deepEqual(replaced.workspace?.report, afterNext.workspace?.report);
   assert.deepEqual(replaced.workspace?.state.cycles[1].scores, {});
+
+  // Exercise the archive policy against published cohorts in the isolated test schema.
+  const held=await request(c,{...create,name:"暂缓归档验证"});
+  const heldCycles=["2024级","2025级"].map(name=>({...locked.workspace!.state.cycles[0],id:name.slice(0,4),name,locked:false,archivedAt:undefined}));
+  await db.accreditationWorkspace.update({where:{id:held.id},data:{data:JSON.parse(JSON.stringify({...locked.workspace!.state,cycles:heldCycles}))}});
+  for(const batch of heldCycles){
+    await request(c,{...archive,workspaceId:held.id,cycleId:batch.id,revision:0},409);
+    const checkHeld=await request<Payload>(c,undefined,200,api+"?workspaceId="+held.id+"&cycleId="+batch.id);
+    assert.equal(checkHeld.workspace!.state.cycles.find(x=>x.id===batch.id)?.locked,false);
+    assert.equal(checkHeld.workspace!.report.minimum,0.85);
+    await request(c,{action:"archiveHistoricalCycle",workspaceId,reason,revision:21,name:batch.name,requirements:[{id:1,name:"工程知识",value:0.85}]},409);
+  }
 
   const sec = await request(c, { ...create, name: "信息安全" });
   const secData = await request<Payload>(
@@ -779,22 +843,21 @@ async function exercise() {
   });
   assert.deepEqual(
     (await getTrial()).workspace?.state.points[0].supports[0].goals,
-    [
-      { id: "G1", weight: 0.5 },
-      { id: "G2", weight: 0.5 },
-    ],
+    [],
   );
-  const mappings = [0.2, 0.6].map((weight, i) => ({
+  const conflicting = [0.2, 0.6].map((weight, i) => ({
     pointId: "1-" + (i + 1),
     goals: [
       { id: "G1", weight },
       { id: "G2", weight: 1 - weight },
     ],
   }));
+  await request(c,{...mapping,mappings:conflicting,revision:5},422);
+  const mappings=["G2","G1"].map((id,i)=>({pointId:"1-"+(i+1),goals:[{id,weight:1}]}));
   await request(c, { ...mapping, mappings, revision: 5 });
   const objectives = [
-    { id: "G1", name: "程序设计基础", score: 0.8, alpha: 0.5 },
-    { id: "G2", name: "实践", score: 0.7, alpha: 0.5 },
+    { id: "G1", name: "程序设计基础", score: 0.8 },
+    { id: "G2", name: "实践", score: 0.7 },
   ];
   await request(c, {
     ...trial,
@@ -825,7 +888,7 @@ async function exercise() {
   );
   const compare = (w: typeof restored) =>
     compareRequirements(w.report.requirements, w.state.referenceReport)[0];
-  assert.equal(compare(restored).difference, -0.03);
+  assert.equal(compare(restored).difference, -0.05);
   await request(c, {
     ...trial,
     action: "patchCourseObjBatch",
@@ -1052,6 +1115,23 @@ async function exercise() {
     ).provider,
     "openai-compatible",
   );
+  // A new cohort goes directly from a draft to result review, with no plan decision or course review.
+  const direct = await request(c,{...create,name:"达成度直审"});
+  await request(c,{...grant,workspaceId:direct.id});
+  const draftScope={...scoped,workspaceId:direct.id};
+  await request(m,{...draftScope,action:"plan",revision:1,plan:{...plan,confirmed:false,
+    name:"达成度直审",courses:[{name:course.name,goals:plan.courses[0].goals}]}});
+  await request(m,{...patch,...draftScope,revision:2});
+  const directStep=(step:string,revision:number)=>({...draftScope,action:"workflow",step,revision});
+  await request(m,directStep("submit",3));
+  await request(c,directStep("accept",4));
+  await request(c,{...directStep("confirm",5),requirements:[1],reason:"下学期补充练习后复查"});
+  await request(c,directStep("publish",6));
+  const actual = (await request<Payload>(m,undefined,200,api+"?workspaceId="+direct.id)).workspace!;
+  assert.equal(actual.report.minimum,0.3);
+  assert.equal(actual.state.cycles[0].scores[course.name].G1,0.3);
+  assert.equal(actual.state.cycles[0].locked,false);
+  assert.ok(!actual.approvalEntries.some(e=>e.label.startsWith("方案")));
   console.log(
     "Accreditation HTTP passed: permissions, course reporting, published revisions, archive, export and mock exclusion.",
   );

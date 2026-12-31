@@ -1,7 +1,9 @@
 "use client";
+import { ObjectiveLink } from "./objective-detail";
 import { UploadFeedback, type UploadStatus } from "./upload-feedback";
 import { useMemo, useState } from "react";
-import { Check, Search, UploadCloud, X } from "lucide-react";
+import { Check, Search, Sparkles, X } from "lucide-react";
+import { WizardFilePicker, WizardUploadArea } from "./wizard-upload-area";
 import type { Plan, SyllabusEntry } from "@/services/accreditation/schemas";
 import { matchImportedCourseName } from "@/services/accreditation/helpers";
 import { adminConfirm } from "@/components/ui/admin-dialog";
@@ -58,6 +60,14 @@ export function SyllabusStep({
     : hasPrevious
       ? "重新上传教学大纲"
       : "选择教学大纲";
+  const picker = {
+    label: actionLabel,
+    repeat: hasPrevious,
+    accept: ".docx",
+    multiple: true,
+    disabled,
+    onFiles: (files: File[]) => void upload(files),
+  };
   const duplicates =
     new Set(selected.map((r) => r.selected)).size !== selected.length;
 
@@ -159,7 +169,7 @@ export function SyllabusStep({
         message:
           "将按所选 " +
           selected.length +
-          " 门大纲重新匹配目标，替换这些课程的旧映射，并停止对缺失映射使用全部 OBJ 平均值。保留课程权重、阈值和已录成绩。未选课程不会导入。",
+          " 门大纲重新匹配目标，唯一匹配的 OBJ 将自动选中，缺失或多项匹配需手动核对。保留课程权重、阈值和已录成绩。未选课程不会导入。",
         confirmLabel: "确认保存",
       }))
     )
@@ -225,19 +235,21 @@ export function SyllabusStep({
     : 0;
 
   return (
-    <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <section className="space-y-4 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-base font-bold text-slate-900">上传教学大纲</h2>
-          <p className="mt-0.5 text-xs text-slate-500">
-            拖入整册或多份 DOCX 大纲，自动提取课程对应的 OBJ 编号与指标点映射。
+          <p className="mt-1 text-xs text-slate-500">
+            自动匹配课程目标（OBJ）与指标点。支持整册或多份大纲，每份不超过 20
+            MB。
           </p>
         </div>
-        {saved.length > 0 && (
-          <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 tabular-nums">
-            已关联 {saved.length} / {names.length} 门
-          </span>
-        )}
+        <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700 tabular-nums">
+          <Sparkles className="size-3.5" aria-hidden="true" />
+          {saved.length
+            ? "已关联 " + saved.length + " / " + names.length + " 门"
+            : "支持拖拽 · 自动匹配"}
+        </span>
       </div>
 
       <UploadFeedback
@@ -254,39 +266,16 @@ export function SyllabusStep({
       />
       {/* 未解析出待确认行时显示完整拖拽区；已有行时折叠为紧凑上传条 */}
       {rows.length === 0 ? (
-        <div
-          className="rounded-xl border-2 border-dashed border-sky-200 bg-sky-50/40 p-6 text-center"
-          onDragOver={(e) => e.preventDefault()}
-          onDrop={(e) => {
-            e.preventDefault();
-            void upload(Array.from(e.dataTransfer.files));
-          }}
-        >
-          <UploadCloud className="mx-auto mb-2 size-6 text-sky-600" />
-          <p className="mb-3 text-xs text-slate-600">
-            拖入整册或多份 DOCX 大纲，自动识别课程目标 OBJ 编号。每份不超过 20
-            MB。
-          </p>
-          <label
-            className={
-              primaryBtn +
-              " relative inline-block cursor-pointer focus-within:ring-2"
-            }
-          >
-            {actionLabel}
-            <input
-              className="absolute inset-0 w-full cursor-pointer opacity-0"
-              type="file"
-              multiple
-              accept=".docx"
-              disabled={disabled}
-              onChange={(e) => {
-                void upload(Array.from(e.target.files ?? []));
-                e.target.value = "";
-              }}
-            />
-          </label>
-        </div>
+        <WizardUploadArea
+          {...picker}
+          prompt="将教学大纲（DOCX）拖放到此处，或点击下方按钮上传"
+          dragPrompt="松开鼠标即可开始解析教学大纲"
+          title={
+            locked
+              ? "当前方案只读，无法上传教学大纲"
+              : "上传或替换教学大纲并自动匹配课程目标"
+          }
+        />
       ) : (
         <div
           className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-sky-200 bg-sky-50/40 px-4 py-3"
@@ -332,23 +321,10 @@ export function SyllabusStep({
               }}
             />
           </label>
-          <label
-            className={secondaryBtn + " relative inline-block cursor-pointer"}
+          <WizardFilePicker
+            {...picker}
             title="重新选择文件，替换尚未保存的识别列表"
-          >
-            {actionLabel}
-            <input
-              className="absolute inset-0 w-full cursor-pointer opacity-0"
-              type="file"
-              multiple
-              accept=".docx"
-              disabled={disabled}
-              onChange={(e) => {
-                void upload(Array.from(e.target.files ?? []));
-                e.target.value = "";
-              }}
-            />
-          </label>
+          />
         </div>
       )}
 
@@ -486,7 +462,7 @@ export function SyllabusStep({
                           title={`${t.id}${t.name ? " · " + t.name : ""} → ${t.points.join("、") || "待核对"}`}
                           className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-medium text-slate-700"
                         >
-                          {t.id}
+                          <ObjectiveLink course={r.selected} goal={t.id}/>
                         </span>
                       ))}
                     </div>

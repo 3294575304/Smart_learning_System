@@ -243,19 +243,17 @@ export function PointsGroupedView({
         </div>
       </section>
 
-      {/* 按毕业要求分组渲染（支持下拉折叠展开） */}
+      {/* 按毕业要求分组渲染（合并为单张手风琴主卡，减少边框噪音） */}
       {grouped.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-200 bg-white py-12 text-center text-sm text-slate-400">
           当前筛选条件下未找到匹配的指标点。
         </div>
       ) : (
-        grouped.map((group) => {
-          const isOpen = forceExpandAll || expandedReqs.has(group.reqNo);
-          return (
-          <section
-            key={group.reqNo}
-            className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs"
-          >
+        <div className="divide-y divide-slate-200/80 overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs">
+          {grouped.map((group) => {
+            const isOpen = forceExpandAll || expandedReqs.has(group.reqNo);
+            return (
+              <section key={group.reqNo}>
             <button
               type="button"
               onClick={() => {
@@ -417,9 +415,10 @@ export function PointsGroupedView({
               })}
             </div>
             )}
-          </section>
-          );
-        })
+              </section>
+            );
+          })}
+        </div>
       )}
     </div>
   );

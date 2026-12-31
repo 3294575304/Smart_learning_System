@@ -3,15 +3,13 @@ import test from "node:test";
 import { actionSchema, planSchema } from "../../services/accreditation/schemas";
 import {
   matrixCourses,
-  inspectEdits,
-  alphaChanges,
-  contribution,
-  validWeights,
-  toggleGoal,
-  equalSelected,
+  selectedGoal,
+  singleMapping,
+  goalResult,
 } from "../../services/accreditation/alpha-matrix";
-
 import { fillCertainMappings } from "../../services/accreditation/goal-matching";
+import { evaluate } from "../../services/accreditation/calculation.mjs";
+import type { Cycle } from "../../services/accreditation/schemas";
 function fixture() {
   const goals = ["OBJ-1", "OBJ-2", "OBJ-3"].map((id) => ({ name: id, id }));
   return planSchema.parse({
@@ -45,144 +43,73 @@ function fixture() {
     })),
   });
 }
-test("矩阵按支撑课程分组，读取和试算不改变课程、支撑或权重", () => {
+test("历史多目标留存并标为待核对，单选只提交一个目标，贡献值不影响成绩", () => {
   const plan = fixture(),
     before = structuredClone(plan);
-  const items = matrixCourses(plan);
-  assert.deepEqual(
-    items.map((i) => i.status),
-    ["auto", "missing", "pending"],
-  );
-  assert.equal(
-    items.reduce((s, i) => s + i.rows.length, 0),
-    6,
-  );
-  const c = items[0];
-  const edits = inspectEdits(c, { "1-2": ["60", "40", ""] });
-  assert.deepEqual(alphaChanges(c, edits), [
-    {
-      pointId: "1-2",
-      goals: [
-        { id: "OBJ-1", weight: 0.6 },
-        { id: "OBJ-2", weight: 0.4 },
-      ],
-    },
-  ]);
-  assert.deepEqual(edits[0].weights, [1 / 3, 1 / 3, 1 / 3]);
-  assert.deepEqual(plan, before);
-});
-test("未改和还原不提交，空白或超限不可作为完整映射", () => {
-  const item = matrixCourses(fixture())[0];
-  assert.deepEqual(
-    alphaChanges(item, inspectEdits(item, { "1-2": ["100", "", "0"] })),
-    [],
-  );
-  for (const w of [[0, 0], [1.2, -0.2], [NaN, 1], [0.9, 0.09], []])
-    assert.equal(validWeights(w), false);
-  assert.equal(validWeights([1 / 3, 1 / 3, 1 / 3]), true);
-  assert.equal(
-    inspectEdits(item, { "1-1": ["50", "30", "10"] })[0].valid,
-    false,
-  );
-});
-test("贡献值按 W 与 α 计算，缺少参与计算的成绩时不虚构分值", () => {
-  assert.equal(contribution([0.5, 0.5, 0], [0.82, 0.78, null], 0.25), 0.2);
-  assert.equal(contribution([0.5, 0.5], [0.82, null], 0.25), null);
-  assert.equal(contribution([1], [0], 0.25), 0);
-});
-
-test("权重分配依据可省略，留空时记录操作，填写时保留原说明", () => {
-  const change = {
-    action: "mapping",
-    workspaceId: "software",
-    revision: 1,
-    targetCourse: "程序设计",
-    mappings: [{ pointId: "1-1", goals: [{ id: "OBJ-1", weight: 1 }] }],
-  };
-  for (const input of [
-    change,
-    { ...change, reason: "" },
-    { ...change, reason: "  " },
-  ]) {
-    const result = actionSchema.parse(input);
-    assert.ok(result.action === "mapping");
-    assert.equal(result.reason, "调整课程目标（OBJ）分配权重");
-  }
-  const custom = actionSchema.parse({
-    ...change,
-    reason: " 依据考核分值比例 ",
+  const [item] = matrixCourses(plan);
+  assert.equal(item.status, "pending");
+  const row = item.rows[0];
+  assert.equal(selectedGoal(row), "");
+  assert.equal(selectedGoal(item.rows[1]), "OBJ-1");
+  const scores = { "OBJ-1": 0.8, "OBJ-2": 0.9 };
+  assert.deepEqual(goalResult(row, "OBJ-2", scores), {
+    score: 0.9,
+    contribution: 0.225,
   });
-  assert.ok(custom.action === "mapping");
-  assert.equal(custom.reason, "依据考核分值比例");
-  assert.equal(
-    actionSchema.safeParse({ ...change, reason: "字".repeat(2001) }).success,
-    false,
-  );
-  assert.equal(
-    actionSchema.safeParse({ ...change, mappings: [] }).success,
-    false,
-  );
+  assert.equal(goalResult(row, "OBJ-3", scores).contribution, null);
+  assert.deepEqual(singleMapping(row, "OBJ-2"), {
+    pointId: "1-1",
+    goals: [{ id: "OBJ-2", weight: 1 }],
+  });
+  assert.deepEqual(plan, before);
+  assert.deepEqual(scores, { "OBJ-1": 0.8, "OBJ-2": 0.9 });
 });
-
-test("增减勾选只等分当前指标点已选目标，手动改值可补齐最后一个已选项", () => {
-  const item = matrixCourses(fixture())[0];
-  const two = toggleGoal([1, 0, 0], 2);
-  assert.deepEqual(two, [0.5, 0, 0.5]);
-  assert.deepEqual(toggleGoal(two, 1), [1 / 3, 1 / 3, 1 / 3]);
-  assert.deepEqual(toggleGoal(two, 0), [0, 0, 1]);
-  assert.deepEqual(equalSelected(["42", "58", 0]), [0.5, 0.5, 0]);
-  const inspect = (row: (number | string)[]) =>
-    inspectEdits(item, { "1-2": row })[1];
-  assert.deepEqual(inspect(["35", "50", 0]).completed, ["35", 0.65, 0]);
-  assert.equal(inspect(["110", "20", 0]).completed, null);
-  for (const row of [
-    [0, 0, 0],
-    ["100", "", 0],
-    ["100", "0", 0],
-    ["40", "40", 0],
-    ["-1", "101", 0],
-  ]) {
-    assert.equal(inspect(row).valid, false);
-  }
-  const entries = inspectEdits(item, { "1-2": ["35", 0, "65"] });
-  assert.equal(entries[1].valid, true);
-  assert.equal(entries[0].changed, false);
-  assert.deepEqual(alphaChanges(item, entries), [
-    {
-      pointId: "1-2",
-      goals: [
-        { id: "OBJ-1", weight: 0.35 },
-        { id: "OBJ-3", weight: 0.65 },
-      ],
-    },
-  ]);
-});
-test("没有成绩也可按大纲勾选，重名目标优先按编号识别，保持手动比例和空白指标点", () => {
-  const plan = fixture();
-  const course = plan.courses[1];
-  course.syllabusTargets = ["OBJ-1.1", "OBJ-2.1", "OBJ-3.1"].map((id, i) => ({
+test("大纲唯一目标自动选择，重复目标名称按编号区分，多个候选留空", () => {
+  const plan = fixture(),
+    course = plan.courses[1];
+  course.syllabusTargets = ["OBJ-1.1", "OBJ-2.1"].map((id, i) => ({
     id,
     name: "能够解决数学问题",
+    points: i ? ["1-1", "1-2"] : ["1-1"],
     evidence: "",
-    points: i === 1 ? ["3-1"] : ["1-2"],
   }));
   fillCertainMappings(plan);
-  const item = matrixCourses(plan)[1];
-  assert.deepEqual(
-    inspectEdits(item, {}).map((e) => e.weights),
-    [
-      [0, 0, 0],
-      [0.5, 0, 0.5],
-    ],
-  );
-  item.rows[1].support.goals = [
-    { id: "OBJ-1.1", weight: 0.45 },
-    { id: "OBJ-3.1", weight: 0.55 },
-  ];
+  const rows = matrixCourses(plan)[1].rows;
+  assert.deepEqual(rows.map(selectedGoal), ["", "OBJ-2.1"]);
+  rows[0].support.goals = singleMapping(rows[0], "OBJ-1.1").goals;
   fillCertainMappings(plan);
-  assert.deepEqual(
-    inspectEdits(matrixCourses(plan)[1], {})[1].weights,
-    [0.45, 0, 0.55],
-  );
-  assert.equal(item.rows[1].support.weight, 0.5);
+  assert.deepEqual(matrixCourses(plan)[1].rows.map(selectedGoal), [
+    "OBJ-1.1",
+    "OBJ-2.1",
+  ]);
+  assert.equal(rows[0].support.weight, 0.5);
+});
+test("归档成绩保持旧口径，可编辑批次的同一组多目标不进入计算", () => {
+  const plan = fixture();
+  plan.points = plan.points.slice(0, 1);
+  const s = plan.points[0].supports[0];
+  s.weight = 1;
+  plan.points[0].supports = [s];
+  const cycle = {
+    id: "t",
+    scores: { 程序设计: { "OBJ-1": 0.8, "OBJ-2": 0.7, "OBJ-3": 0.6 } },
+    submitted: { 程序设计: true },
+    locked: false,
+  } as unknown as Cycle;
+  const value = () =>
+    evaluate({ ...plan, cycles: [cycle] }, "t").points[0].value;
+  assert.equal(value(), null);
+  cycle.locked = true;
+  assert.equal(value()?.toFixed(4), "0.7000");
+});
+test("调整目标无需分配依据", () => {
+  const parsed = actionSchema.parse({
+    action: "mapping",
+    targetCourse: "数学",
+    workspaceId: "one",
+    revision: 1,
+    mappings: [{ pointId: "1-1", goals: [{ id: "OBJ-1", weight: 1 }] }],
+  });
+  assert.ok(parsed.action === "mapping");
+  assert.equal(parsed.reason, "调整指标点对应的课程目标（OBJ）");
 });

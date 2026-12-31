@@ -164,6 +164,16 @@ export interface Cycle {
   authors?: Record<string, string>;
   phase?: "院级审核" | "已退回" | "已发布" | "历史补录";
   submittedBy?: string;
+  attainment?: {
+    version: number;
+    submittedAt: string;
+    sourceStamp: string;
+    acceptedAt?: string;
+    acceptedBy?: string;
+    confirmed: number[];
+    returnPoint?: string;
+    withdrawn?: boolean;
+  };
   reportReturnReason?: string;
   tasks?: {
     id: string;
@@ -262,7 +272,9 @@ export const actionSchema = z.discriminatedUnion("action", [
     action: z.literal("workflow"),
     ...base,
     cycleId: id,
-    step: z.enum(["submit", "publish", "return"]),
+    step: z.enum(["submit", "accept", "confirm", "withdraw", "publish", "return"]),
+    requirements: z.array(z.number().int().min(1).max(30)).min(1).max(30).optional(),
+    pointId: z.string().regex(/^\d+-\d+$/).optional(),
     reason,
   }),
   z.object({
@@ -383,7 +395,7 @@ export const actionSchema = z.discriminatedUnion("action", [
       .min(1)
       .max(150),
     reason: z.string().trim().max(2000).optional().transform(
-      (value) => value || "调整课程目标（OBJ）分配权重",
+      (value) => value || "调整指标点对应的课程目标（OBJ）",
     ),
   }),
   z.object({
@@ -430,7 +442,7 @@ export const actionSchema = z.discriminatedUnion("action", [
         z.object({
           id: goal.shape.id,
           name: z.string().trim().min(1).max(300),
-          alpha: weight,
+          alpha: weight.optional(),
           score: weight,
         }),
       )
@@ -452,7 +464,7 @@ export const actionSchema = z.discriminatedUnion("action", [
               z.object({
                 id: goal.shape.id,
                 name: z.string().trim().min(1).max(300),
-                alpha: weight,
+                alpha: weight.optional(),
                 score: weight,
               }),
             )

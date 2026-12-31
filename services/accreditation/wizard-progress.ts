@@ -53,9 +53,9 @@ export function wizardProgress({
   sources: number;
 }) {
   const { missing, waitingSource, complete } = courseProgress(state, cycle);
-  const pending = state.approval?.status === "待审核";
-  const approved = state.confirmed && state.approval?.status === "已通过";
-  const returned = state.approval?.status === "已退回";
+  const pending = cycle.phase === "院级审核";
+  const approved = cycle.phase === "已发布";
+  const returned = cycle.phase === "已退回";
   const locked = !!(
     cycle.locked ||
     cycle.phase === "已发布" ||
@@ -63,7 +63,8 @@ export function wizardProgress({
     cycle.phase === "历史补录" ||
     cycle.archivedReport
   );
-  const ready = report.ready && !unsaved && !sources;
+  const ready =
+    (approved || cycle.locked) && report.ready && !unsaved && !sources;
   const computed =
     !!report.requirements.length &&
     report.requirements.every((r) => r.value != null);
@@ -84,7 +85,7 @@ export function wizardProgress({
       : unsaved
         ? problem(
             "reports",
-            `有 ${unsaved} 门课程的报告尚未保存，当前只计算已保存的数据。`,
+            `有 ${unsaved} 份课程报告尚未保存，当前只计算已保存的数据。`,
             "保存课程报告",
           )
         : missing
@@ -126,40 +127,14 @@ export function wizardProgress({
                           "复核指标点",
                         )
                       : null;
-  const canSubmit = !locked && !pending && !state.confirmed && !issue;
-  const reviewed = state.confirmed && (pending || approved || !issue);
-  const flow = approval ?? approvalFlow(state,cycle,report,{},[]);
+  const flow = approval ?? approvalFlow(state, cycle, report, {}, []);
+  const canSubmit = !locked && !issue && flow.canSubmit;
+  const reviewed = locked || (!issue && !flow.issues.length);
   const done = [...prepared, reviewed, flow.published];
   const preparedCount = prepared.filter(Boolean).length;
   const completed = done.filter(Boolean).length;
-  const reviewLabel = locked
-    ? "已锁定"
-    : pending
-      ? "已送审，待院级审核"
-      : approved
-        ? "院级审核通过"
-        : returned
-          ? "已退回，待修订"
-          : issue
-            ? "待核对"
-            : "校验通过，待送审";
-  const resultLabel = cycle.locked
-    ? "已归档"
-    : cycle.phase === "已发布"
-      ? "已发布"
-      : cycle.phase === "院级审核"
-        ? "达成度终审中"
-        : ready
-          ? flow.stage
-          : issue
-            ? "待核对数据"
-            : pending
-              ? "试算完成，待院级审核"
-              : approved
-                ? "正式结果待核对"
-                : returned
-                  ? "试算完成，待重新送审"
-                  : "试算完成，待送审";
+  const reviewLabel = reviewed ? "校验通过" : "待核对";
+  const resultLabel = flow.stage;
   return {
     done,
     preparedCount,

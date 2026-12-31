@@ -97,7 +97,8 @@ export function ApprovalLockBanner({
                 当前定位 · 已正式发布锁定
               </span>
               <strong>
-                「{cycle.name}」毕业要求达成度报告已正式发布，当前页面处于只读保护状态
+                「{cycle.name}
+                」毕业要求达成度报告已正式发布，当前页面处于只读保护状态
               </strong>
             </div>
             <p className="mt-1 text-emerald-800/90">
@@ -116,7 +117,9 @@ export function ApprovalLockBanner({
             }
             className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-emerald-300 bg-white px-3 py-1.5 font-semibold text-emerald-800 transition hover:bg-emerald-100"
           >
-            {roleView === "college" ? "前往归档与持续改进" : "查看正式达成度报告"}
+            {roleView === "college"
+              ? "前往归档与持续改进"
+              : "查看正式达成度报告"}
             <ArrowRight className="size-3.5" />
           </button>
         )}
@@ -136,26 +139,34 @@ export function ApprovalLockBanner({
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-full bg-amber-200 px-2 py-0.5 text-[10.5px] font-bold text-amber-950">
-                当前卡点 · 院级终审锁定中
+                学院复核中
               </span>
               <strong>
-                「{cycle.name}」达成度报告已提交院级终审，当前所有上传与编辑功能已暂时锁定
+                「{cycle.name}」毕业要求达成度已送审，材料与成绩已锁定
               </strong>
             </div>
             <p className="mt-1 text-amber-900/90">
               {roleView === "college"
-                ? "请进入「院级审批向导 · 步骤 03」审定并正式发布，或退回专业补正。"
-                : "责任节点：院级管理员。审核期间为防止数据漂移已锁定写入；若需修改培养方案或课程 OBJ，请联系院级管理员在「院级审批向导」中点击「退回补正」即可解锁。"}
+                ? "请进入「毕业要求达成度审核」审定并正式发布，或退回专业补正。"
+                : roleView === "major" &&
+                    cycle.attainment &&
+                    !cycle.attainment.acceptedAt
+                  ? "提交人可在学院受理前撤回送审。"
+                  : "如需调整材料，请联系学院退回补正。"}
             </p>
           </div>
         </div>
-        {onNavigate && roleView === "college" && (
+        {onNavigate && roleView !== "school" && (
           <button
             type="button"
-            onClick={() => onNavigate("approval", { step: "3" })}
+            onClick={() =>
+              roleView === "major"
+                ? onNavigate("wizard", { step: "5" })
+                : onNavigate("approval")
+            }
             className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-sky-700 px-3 py-1.5 font-semibold text-white transition hover:bg-sky-800"
           >
-            前往步骤 03 终审发布
+            {roleView === "major" ? "查看送审进度" : "前往达成度审核"}
             <ArrowRight className="size-3.5" />
           </button>
         )}
@@ -183,9 +194,13 @@ export function ApprovalLockBanner({
             </div>
             <p className="mt-1 leading-5 text-amber-900/90">
               {roleView === "college"
-                ? "该专业已提交培养方案审核申请，请前往「院级审批向导 · 步骤 01」或「培养方案审核」审定通过或退回修订。"
-                : roleView === "school" ? "请等待学院复核，审核通过后方案生效。"
-                : pendingPlanHint(state,cycle).message + (onWithdrawPlan ? " 如需修改方案或权重，请先撤回送审。" : "")}
+                ? "该专业已提交培养方案审核申请，请前往「培养方案与大纲」处理历史记录。"
+                : roleView === "school"
+                  ? "请等待学院复核，审核通过后方案生效。"
+                  : pendingPlanHint(state, cycle).message +
+                    (onWithdrawPlan
+                      ? " 如需修改方案或权重，请先撤回送审。"
+                      : "")}
             </p>
           </div>
         </div>
@@ -207,7 +222,7 @@ export function ApprovalLockBanner({
               onClick={async () => {
                 const confirmed = await adminConfirm({
                   title: "撤回院级审核以继续修改",
-                  message: `确认将「${state.name} · ${state.version}」撤回至待报送状态？撤回后即可重新上传替换培养方案或微调权重，完成后需重新提交院级审核。`,
+                  message: `确认将「${state.name} · ${state.version}」撤回至待报送状态？撤回后即可重新上传替换培养方案或微调权重，完成后需提交毕业要求达成度审核。`,
                   confirmLabel: "确认撤回送审",
                   focusCancel: true,
                   tone: "warning",
@@ -244,7 +259,9 @@ export function ApprovalLockBanner({
               <strong>院级审核未通过，请按退回意见修订后重新提交审核</strong>
             </div>
             <p className="mt-1 text-rose-800">
-              退回说明：{state.approval?.reason || "请核对指标点权重与支撑课程配置后重新送审。"}
+              退回说明：
+              {state.approval?.reason ||
+                "请核对指标点权重与支撑课程配置后重新送审。"}
             </p>
           </div>
         </div>
@@ -255,7 +272,7 @@ export function ApprovalLockBanner({
             className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-rose-600 px-3 py-1.5 font-semibold text-white transition hover:bg-rose-700"
           >
             <AlertTriangle className="size-3.5" />
-            前往集中审核
+            前往评价数据核对
           </button>
         )}
       </div>

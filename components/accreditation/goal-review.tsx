@@ -1,311 +1,225 @@
 "use client";
-import { useMemo, useState } from "react";
-import { Search } from "lucide-react";
+import { ObjectiveLink } from "./objective-detail";
+import { useState } from "react";
 import type { Plan, Cycle } from "@/services/accreditation/schemas";
-import type { inspectMappings } from "@/services/accreditation/goal-matching";
-
 import {
-  equalSelected,
-  inspectEdits,
-  type Edits,
+  goalResult,
+  singleMapping,
+  selectedGoal,
+  type Mapping,
+  type SupportRow,
 } from "@/services/accreditation/alpha-matrix";
-import { GoalWeightInput } from "./goal-weight-input";
-type Row = ReturnType<typeof inspectMappings>[number];
+import { GoalSelect } from "./goal-select";
+
 export type SaveMappings = (
   course: string,
-  mappings: { pointId: string; goals: { id: string; weight: number }[] }[],
+  mappings: Mapping[],
 ) => Promise<boolean>;
-
-const chipBtn =
-  "rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:border-sky-300 hover:text-sky-700 disabled:opacity-40";
-
 export function GoalReview({
+  plan,
   rows,
   scores,
   busy,
   save,
 }: {
-  rows: Row[];
+  plan: Plan;
+  rows: SupportRow[];
   scores: Cycle["scores"];
   busy: boolean;
   save: SaveMappings;
 }) {
-  const [selected, setSelected] = useState("");
-  const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");
+  const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
-
-  const courseSummaries = useMemo(() => {
-    const map = new Map<
-      string,
-      { name: string; total: number; pending: number }
-    >();
-    for (const r of rows) {
-      const name = r.support.course;
-      const entry = map.get(name) ?? { name, total: 0, pending: 0 };
-      entry.total += 1;
-      if (!r.valid) entry.pending += 1;
-      map.set(name, entry);
-    }
-    return Array.from(map.values());
-  }, [rows]);
-
-  const names = useMemo(
-    () => courseSummaries.map((c) => c.name),
-    [courseSummaries],
+  const groups = new Map<string, SupportRow[]>();
+  for (const row of rows) {
+    const list = groups.get(row.point.id) ?? [];
+    list.push(row);
+    groups.set(row.point.id, list);
+  }
+  const q = query.trim().toLowerCase();
+  const visible = plan.points.filter(
+    (p) =>
+      (!pending || groups.get(p.id)?.some((r) => !r.valid)) &&
+      (!q ||
+        [p.id, p.description, ...p.supports.map((s) => s.course)].some((s) =>
+          s.toLowerCase().includes(q),
+        )),
   );
-  const name = names.includes(selected) ? selected : names[0];
-  const visibleCourses = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return courseSummaries.filter(
-      (c) => !q || c.name.toLowerCase().includes(q),
-    );
-  }, [courseSummaries, search]);
-
-  const current = rows.filter((r) => r.support.course === name);
-  const course = current[0]?.course;
-
   return (
-    <div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50/50 p-4 text-xs">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h3 className="text-sm font-bold text-slate-900">
-            课程目标映射核对 · {names.length} 门课程 · {rows.length} 条关联
-          </h3>
-          <p className="mt-0.5 text-xs text-slate-500">
-            增减勾选会将当前指标点的已选 OBJ
-            自动等分，也可手动调整百分比，合计须为 100%。
-          </p>
-        </div>
-        {names.length > 8 && (
-          <div className="relative w-full sm:w-52">
-            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="筛选待核对课程..."
-              className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pr-2.5 pl-8 text-xs text-slate-900 outline-none focus:border-sky-500"
-            />
-          </div>
-        )}
+    <div className="space-y-4 text-xs text-slate-700">
+      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+        <span className="mr-auto">
+          每门课程在一个指标点下只选一个 OBJ。修改后自动保存，原始成绩保持不变。
+        </span>
+        <label className="flex items-center gap-1.5">
+          <input
+            type="checkbox"
+            checked={pending}
+            onChange={(e) => setPending(e.target.checked)}
+          />
+          只看待核对
+        </label>
+        <input
+          className="rounded-lg border border-slate-200 bg-white px-3 py-2"
+          placeholder="搜索课程或指标点"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
       </div>
-
-      {/* 课程胶囊直选（替代原生 <select> 下拉框） */}
-      <div
-        role="tablist"
-        aria-label="待核对课程"
-        className="flex max-h-36 flex-wrap gap-2 overflow-y-auto py-0.5"
-      >
-        {visibleCourses.map((c) => {
-          const active = c.name === name;
-          return (
-            <button
-              key={c.name}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              disabled={busy}
-              onClick={() => {
-                setSelected(c.name);
-                setMessage("");
-              }}
-              className={
-                "inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition disabled:opacity-50 " +
-                (active
-                  ? "border-sky-500 bg-sky-50 text-sky-800 shadow-sm"
-                  : "border-slate-200 bg-white text-slate-700 hover:border-sky-300")
-              }
-            >
-              <span className="max-w-[14rem] truncate">{c.name}</span>
-              <span
-                className={
-                  "rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums " +
-                  (c.pending > 0
-                    ? "bg-amber-100 text-amber-800"
-                    : "bg-emerald-100 text-emerald-700")
-                }
-              >
-                {c.pending > 0 ? c.pending : "✓"}
-              </span>
-            </button>
-          );
-        })}
-        {visibleCourses.length === 0 && (
-          <span className="text-xs text-slate-400">无匹配课程</span>
-        )}
-      </div>
-
       {message && (
-        <p
-          role="status"
-          className="rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-800"
-        >
+        <p role="status" className="rounded-lg bg-sky-50 p-2 text-sky-800">
           {message}
         </p>
       )}
-
-      {course?.goals.length ? (
-        <CourseReview
-          key={JSON.stringify([
-            name,
-            current.map((r) => [r.point.id, r.support.goals]),
-          ])}
-          course={course}
-          rows={current}
-          scores={scores[name] ?? {}}
-          busy={busy}
-          save={async (n, values) => {
-            const ok = await save(n, values);
-            setMessage(
-              ok
-                ? "已保存《" + n + "》的映射，课程成绩保持不变。"
-                : "保存失败，请查看页面提示后重试。",
-            );
-            if (ok) setSelected("");
-            return ok;
-          }}
-        />
-      ) : (
-        <p className="rounded-lg border border-dashed border-slate-300 bg-white px-4 py-3 text-xs text-slate-500">
-          尚无课程目标，请先上传教学大纲或导入课程质量报告。
-        </p>
+      {!visible.length && (
+        <p className="p-4 text-center text-slate-500">没有符合条件的指标点</p>
       )}
-    </div>
-  );
-}
-
-function CourseReview({
-  course,
-  rows,
-  scores,
-  busy,
-  save,
-}: {
-  course: Plan["courses"][number];
-  rows: Row[];
-  scores: Cycle["scores"][string];
-  busy: boolean;
-  save: SaveMappings;
-}) {
-  const [draft, setDraft] = useState<Edits>({});
-  const entries = inspectEdits({ course, rows, status: "pending" }, draft);
-  const mappings = entries.map(({ row, weights }) => ({
-    pointId: row.point.id,
-    goals: course.goals
-      .map((g, i) => ({ id: g.id, weight: weights[i] }))
-      .filter((g) => g.weight > 0),
-  }));
-  const valid = entries.every((e) => e.valid);
-
-  return (
-    <div className="space-y-3">
-      {entries.map(
-        ({
-          row: { point },
-          values,
-          valid: totalOk,
-          before,
-          sum,
-          count,
-          completed,
-          invalid,
-        }) => {
-          const update = (weights: Edits[string]) =>
-            setDraft((prev) => ({ ...prev, [point.id]: weights }));
-          const total = sum * 100;
-
-          return (
-            <div
-              className="space-y-3 rounded-xl border border-slate-200 bg-white p-3.5"
-              key={point.id}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2">
-                  <span className="shrink-0 rounded-md bg-sky-50 px-2 py-0.5 font-mono font-semibold text-sky-800">
-                    指标点 {point.id}
-                  </span>
-                  <p
-                    className="truncate text-xs text-slate-600"
-                    title={point.description}
-                  >
+      {plan.requirements.map((name, i) => {
+        const points = visible.filter(
+          (p) => p.id.split("-")[0] === String(i + 1),
+        );
+        if (!points.length) return null;
+        return (
+          <section className="space-y-2" key={i}>
+            <h3 className="text-sm font-bold text-slate-900">
+              毕业要求 {i + 1}　{name}
+            </h3>
+            {points.map((point) => {
+              const entries = (groups.get(point.id) ?? []).map((row) => ({
+                row,
+                ...goalResult(
+                  row,
+                  selectedGoal(row),
+                  scores[row.support.course],
+                ),
+              }));
+              const w = entries.reduce(
+                (s, { row }) => s + row.support.weight,
+                0,
+              );
+              const complete =
+                entries.every((x) => x.contribution != null) &&
+                Math.abs(w - 1) <= 1e-6;
+              const total = entries.reduce(
+                (s, x) => s + (x.contribution ?? 0),
+                0,
+              );
+              const missing = entries.filter((x) => !x.row.valid).length;
+              return (
+                <details
+                  key={point.id}
+                  open
+                  className="overflow-hidden rounded-xl border border-slate-200 bg-white"
+                >
+                  <summary className="cursor-pointer bg-slate-50 px-4 py-3 font-semibold">
+                    <span className="text-sky-800">指标点 {point.id}</span>　
                     {point.description}
-                  </p>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <span
-                    className={
-                      "font-semibold tabular-nums " +
-                      (totalOk ? "text-emerald-700" : "text-amber-700")
-                    }
-                  >
-                    {!count
-                      ? "请勾选 OBJ"
-                      : invalid
-                        ? "请输入大于 0 且不超过 100 的权重"
-                        : "合计 " +
-                          Number(total.toFixed(6)) +
-                          "%" +
-                          (totalOk ? " ✓" : "")}
-                  </span>
-                  <button
-                    type="button"
-                    className={chipBtn}
-                    disabled={busy || !completed}
-                    onClick={() => completed && update(completed)}
-                  >
-                    补齐末项
-                  </button>
-                  <button
-                    type="button"
-                    className={chipBtn}
-                    disabled={busy || !count}
-                    onClick={() => update(equalSelected(values))}
-                  >
-                    已选等权
-                  </button>
-                </div>
-              </div>
-
-              {/* 精简 OBJ 权重胶囊：仅突出 OBJ 编号、得分与百分比输入 */}
-              <div className="flex flex-wrap gap-2">
-                {course.goals.map((g, i) => (
-                  <div
-                    key={g.id}
-                    title={g.name !== g.id ? `${g.id} · ${g.name}` : g.id}
-                    className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1.5"
-                  >
-                    <span className="font-mono font-semibold text-slate-900">
-                      {g.id}
+                    <span className="ml-3 inline-block text-slate-500">
+                      权重合计 {+(w * 100).toFixed(4)}%
                     </span>
-                    <span className="text-[11px] text-slate-500 tabular-nums">
-                      {scores[g.id]?.toFixed(3) ?? "—"}
+                    <span
+                      className={
+                        "ml-3 inline-block " +
+                        (complete && total >= plan.threshold
+                          ? "text-emerald-700"
+                          : "text-amber-700")
+                      }
+                    >
+                      {missing
+                        ? missing + " 门待核对"
+                        : Math.abs(w - 1) > 1e-6
+                          ? "请核对课程权重"
+                          : complete
+                            ? "达成度 " +
+                              total.toFixed(4) +
+                              (total >= plan.threshold
+                                ? " · 达标"
+                                : " · 未达标")
+                            : "待补成绩"}
                     </span>
-                    <GoalWeightInput
-                      pointId={point.id}
-                      goal={g}
-                      index={i}
-                      values={values}
-                      original={before[i]}
-                      disabled={busy}
-                      onEdit={update}
-                    />
+                  </summary>
+                  <div className="overflow-auto">
+                    <table className="w-full min-w-[38rem] text-left tabular-nums">
+                      <thead className="text-slate-500">
+                        <tr>
+                          {[
+                            "支撑课程",
+                            "课程权重",
+                            "对应 OBJ",
+                            "达成度",
+                            "贡献值",
+                            "状态",
+                          ].map((label) => (
+                            <th className="px-4 py-2" key={label}>
+                              {label}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {entries.map(({ row, score, contribution }) => (
+                          <tr
+                            key={row.support.course}
+                            className="border-t border-slate-100"
+                          >
+                            <td className="px-4 py-2 font-medium">
+                              {row.support.course}
+                            </td>
+                            <td className="px-4">
+                              {+(row.support.weight * 100).toFixed(4)}%
+                            </td>
+                            <td className="px-4 py-2">
+                              <GoalSelect
+                                row={row}
+                                value={selectedGoal(row)}
+                                disabled={busy}
+                                onSelect={async (id) => {
+                                  setMessage("");
+                                  const ok = await save(row.support.course, [
+                                    singleMapping(row, id),
+                                  ]);
+                                  setMessage(
+                                    ok
+                                      ? "已保存 " +
+                                          point.id +
+                                          " · " +
+                                          row.support.course +
+                                          " 对应的 " +
+                                          id
+                                      : "保存失败，请核对页面提示。",
+                                  );
+                                }}
+                              />
+                            </td>
+                            <td className="px-4"><ObjectiveLink course={row.support.course} goal={selectedGoal(row)}>{score?.toFixed(4) ?? "—"}</ObjectiveLink></td>
+                            <td className="px-4">
+                              {contribution?.toFixed(4) ?? "—"}
+                            </td>
+                            <td
+                              className={
+                                row.valid && score != null
+                                  ? "px-4 text-emerald-700"
+                                  : "px-4 text-amber-700"
+                              }
+                            >
+                              {!row.valid
+                                ? "待核对"
+                                : score == null
+                                  ? "待补成绩"
+                                  : "已匹配"}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
-                ))}
-              </div>
-            </div>
-          );
-        },
-      )}
-      <div className="flex justify-end">
-        <button
-          type="button"
-          className="rounded-lg bg-sky-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-sky-700 disabled:opacity-40"
-          disabled={busy || !valid}
-          onClick={() => void save(course.name, mappings)}
-        >
-          保存《{course.name}》映射并继续
-        </button>
-      </div>
+                </details>
+              );
+            })}
+          </section>
+        );
+      })}
     </div>
   );
 }

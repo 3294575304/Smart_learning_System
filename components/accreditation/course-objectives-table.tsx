@@ -1,5 +1,6 @@
 "use client";
 
+import { ObjectiveLink } from "./objective-detail";
 import { useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -424,45 +425,45 @@ export function CourseObjectivesTable({
 
   return (
     <div className="space-y-4">
-      {/* 1. 顶部精简 4 KPI + 异常治理轻量徽标栏 */}
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
+      {/* 1. 顶部合并式单行 4 列指标条（减少独立卡片堆叠） */}
+      <div className="grid grid-cols-2 divide-y divide-slate-100 rounded-2xl border border-slate-200/90 bg-white py-3 shadow-xs sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+        <div className="px-4 py-1">
           <div className="text-xs font-semibold text-slate-500">总支撑课程</div>
-          <div className="mt-1 text-2xl font-extrabold text-slate-900 tabular-nums">
+          <div className="mt-0.5 text-xl font-extrabold text-slate-900 tabular-nums">
             {counts.all} 门
           </div>
-          <div className="mt-1 text-[11px] text-slate-400">
-            达标阈值 {state.threshold.toFixed(2)} · 统一四态流转
+          <div className="mt-0.5 text-[11px] text-slate-400">
+            达标阈值 {state.threshold.toFixed(2)}
           </div>
         </div>
-        <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
+        <div className="px-4 py-1">
           <div className="text-xs font-semibold text-slate-500">有效已归集</div>
-          <div className="mt-1 text-2xl font-extrabold text-sky-700 tabular-nums">
+          <div className="mt-0.5 text-xl font-extrabold text-sky-700 tabular-nums">
             {counts.submitted} / {counts.all}
           </div>
-          <div className="mt-1 text-[11px] text-slate-500 tabular-nums">
+          <div className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
             直连 {breakdown.directCount} · 报告/手工{" "}
             {breakdown.manualOrReportCount} · 协作{" "}
             {breakdown.collaborationCount}
           </div>
         </div>
-        <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
+        <div className="px-4 py-1">
           <div className="text-xs font-semibold text-slate-500">
             待复核 / 已退回
           </div>
-          <div className="mt-1 text-2xl font-extrabold text-amber-700 tabular-nums">
+          <div className="mt-0.5 text-xl font-extrabold text-amber-700 tabular-nums">
             {counts.waitingReview} / {counts.returned}
           </div>
-          <div className="mt-1 text-[11px] text-slate-500">
+          <div className="mt-0.5 text-[11px] text-slate-500">
             待报送 {counts.waitingSubmit} 门
           </div>
         </div>
-        <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
+        <div className="px-4 py-1">
           <div className="text-xs font-semibold text-slate-500">已复核通过</div>
-          <div className="mt-1 text-2xl font-extrabold text-emerald-700 tabular-nums">
+          <div className="mt-0.5 text-xl font-extrabold text-emerald-700 tabular-nums">
             {counts.approved} 门
           </div>
-          <div className="mt-1 text-[11px] text-slate-500 tabular-nums">
+          <div className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
             通过率{" "}
             {counts.all > 0
               ? Math.round((counts.approved / counts.all) * 100)
@@ -481,7 +482,7 @@ export function CourseObjectivesTable({
               {allowReview ? (
                 <>
                   本页聚焦<strong>课程目标（OBJ）采集、证据核验与交叉复核</strong>
-                  ；指标点权重与 α 映射规则请在「指标点管理」维护。
+                  ；指标点权重与 OBJ 映射规则请在「指标点管理」维护。
                 </>
               ) : (
                 <>
@@ -528,7 +529,7 @@ export function CourseObjectivesTable({
                 onClick={onGoPoints}
                 className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-800 hover:bg-sky-100"
               >
-                去核定指标点 α 映射 →
+                去核定指标点 OBJ 映射 →
               </button>
             )}
           </div>
@@ -793,7 +794,7 @@ export function CourseObjectivesTable({
                   支撑课程 / 任课教师
                 </th>
                 <th className="w-[15%] px-3 py-2.5 font-semibold">
-                  支撑指标点 & α 映射
+                  支撑指标点 & OBJ 映射
                 </th>
                 <th className="w-[27%] px-3 py-2.5 font-semibold">
                   课程目标（OBJ）达成度（4位精度）
@@ -881,12 +882,12 @@ export function CourseObjectivesTable({
                           ) : row.mapping.allConfigured ? (
                             <span className="font-medium text-emerald-700">
                               ✓ {row.mapping.configuredPoints}/
-                              {row.mapping.totalPoints} 项已核定 α
+                              {row.mapping.totalPoints} 项已核定 OBJ
                             </span>
                           ) : (
                             <span className="font-medium text-amber-700">
                               ⚠ {row.mapping.configuredPoints}/
-                              {row.mapping.totalPoints} 项已核定 α
+                              {row.mapping.totalPoints} 项已核定 OBJ
                             </span>
                           )}
                         </div>
@@ -898,9 +899,8 @@ export function CourseObjectivesTable({
                               const low =
                                 o.score !== null && o.score < state.threshold;
                               return (
-                                <span
+                                <ObjectiveLink course={row.course.name} goal={o.id}
                                   key={o.id}
-                                  title={`${o.id} · ${o.name}`}
                                   className={
                                     "inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums " +
                                     (o.score === null
@@ -916,7 +916,7 @@ export function CourseObjectivesTable({
                                       ? formatAttainment(o.score, 4, "—")
                                       : "—"}
                                   </span>
-                                </span>
+                                </ObjectiveLink>
                               );
                             })}
                           </div>
@@ -1120,7 +1120,7 @@ export function CourseObjectivesTable({
                 }
               >
                 <Database className="size-3.5" />
-                关联指标点与 α 映射（{activeDetailRow.mapping.totalPoints}）
+                关联指标点与 OBJ 映射（{activeDetailRow.mapping.totalPoints}）
               </button>
             </div>
 
@@ -1166,8 +1166,7 @@ export function CourseObjectivesTable({
               <div className="space-y-3">
                 <div className="flex items-center justify-between text-xs text-slate-500">
                   <span>
-                    每个指标点独立核定课程目标分配比例 α（合计 = 1.00），有效权重
-                    β = W × α。
+每个指标点对应本课程的一个 OBJ，贡献值为课程权重乘以该目标的达成度。
                   </span>
                   {onGoPoints && (
                     <button
@@ -1178,7 +1177,7 @@ export function CourseObjectivesTable({
                       }}
                       className="font-semibold text-sky-700 hover:underline"
                     >
-                      前往指标点管理调整 α →
+                      前往指标点管理调整 OBJ →
                     </button>
                   )}
                 </div>
@@ -1219,13 +1218,12 @@ export function CourseObjectivesTable({
                                 key={g.id}
                                 className="rounded-md bg-indigo-50 px-2 py-0.5 font-mono text-[11px] text-indigo-800 tabular-nums"
                               >
-                                {g.id}: α={g.weight.toFixed(2)}, β=
-                                {(entry.courseWeight * g.weight).toFixed(4)}
+<ObjectiveLink course={activeDetailRow.course.name} goal={g.id}/> {entry.alphaValid ? "" : "· 待核对"}
                               </span>
                             ))
                           ) : (
                             <span className="text-amber-700">
-                              尚未核定本指标点的 OBJ 分配比例 α
+                              尚未选择本指标点对应的 OBJ
                             </span>
                           )}
                         </div>
@@ -1382,7 +1380,7 @@ function CourseGradebookAndCohortPanel({
                     className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2"
                   >
                     <span className="truncate font-semibold text-slate-700">
-                      {g.id} · {g.name}
+                      <ObjectiveLink course={course.name} goal={g.id}/> · {g.name}
                     </span>
                     <input
                       className={field + " w-28"}

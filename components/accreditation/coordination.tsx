@@ -17,7 +17,7 @@ type Props = {
   tab: string;
   busy: boolean;
   readOnly?: boolean;
-  onlySection?: "collaboration" | "exceptions";
+  onlySection?: "collaboration" | "exceptions" | "inbox";
   save: (x: Record<string, unknown>) => Promise<boolean>;
 };
 export function Coordination({
@@ -99,7 +99,7 @@ export function Coordination({
   return (
     <>
       {data.inbox.length > 0 &&
-        !onlySection &&
+        (!onlySection || onlySection === "inbox") &&
         ["home", "permissions", "overview"].includes(tab) && (
           <section className={panel}>
             <h2 className="mb-3 font-semibold text-sky-800">
@@ -398,8 +398,7 @@ function Compare({
       out.set("阈值", x.snapshot.plan.threshold);
       for (const p of x.snapshot.plan.points)
         for (const d of p.supports)
-          for (const g of d.goals)
-            out.set([p.id, d.course, g.id, "OBJ 权重"].join(" · "), g.weight);
+          out.set([p.id,d.course,"对应 OBJ"].join(" · "),d.goals.map(g=>g.id).join("、")||"待核对");
     }
     return out;
   };
@@ -466,7 +465,7 @@ function Compare({
               <p className="mb-2 text-xs text-slate-500">
                 按编号及课程名称匹配 · {rows.length} 项。
                 {(!a?.snapshot || !b?.snapshot) &&
-                  "部分版本无方案快照，未比较公式与 OBJ 权重。"}{" "}
+                  "部分版本无方案快照，未比较公式与 OBJ 对应关系。"}{" "}
                 缺失值不参与差值计算。
               </p>
               <div className="max-h-96 overflow-auto">

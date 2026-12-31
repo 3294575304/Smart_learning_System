@@ -21,6 +21,7 @@ export function AdminModal({
   footer,
   size = "lg",
   placement = "center",
+  stacked = false,
   busy = false,
   children,
 }: {
@@ -33,22 +34,27 @@ export function AdminModal({
   footer?: ReactNode;
   size?: keyof typeof SIZE_MAP;
   placement?: "center" | "right";
+  stacked?: boolean;
   busy?: boolean;
   children: ReactNode;
 }) {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !busy) onClose();
+      if (e.key === "Escape" && !busy) {
+        if (stacked) e.stopImmediatePropagation();
+        onClose();
+      }
     };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open, busy, onClose]);
+    document.addEventListener("keydown", onKey, stacked);
+    return () => document.removeEventListener("keydown", onKey, stacked);
+  }, [open, busy, onClose, stacked]);
 
   if (!open || typeof document === "undefined") return null;
 
   return createPortal(
     <div
+      style={stacked ? { zIndex: 150 } : undefined}
       className={placement === "right"
         ? "ai-backdrop-fade fixed inset-0 z-[80] flex justify-end bg-slate-950/35"
         : "ai-backdrop-fade fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-[2px]"}

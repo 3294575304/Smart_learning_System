@@ -33,8 +33,8 @@ export function createPlan(seed) {
     audit: [],
   };
 }
-export function equalGoalWeights(goals) {
-  return goals.map(({ id }) => ({ id, weight: 1 / goals.length }));
+export function isSingleGoal(goals) {
+  return goals?.length === 1 && goals[0].weight === 1;
 }
 
 export function evaluate(plan, cycleId) {
@@ -42,7 +42,9 @@ export function evaluate(plan, cycleId) {
   if (!cycle) throw Error("评价批次不存在");
   // P0-03: 优先采用该届次独立绑定的培养方案版本，未单独配置时平滑回退到工作区共享方案
   const effective = cycle.plan ?? plan;
-  const usingTables = effective.courses.some(c=>c.syllabusTargets!==undefined);
+  // Frozen versions retain the formula that was in effect when published.
+  const historical = cycle.locked || cycle.archivedReport || cycle.snapshot ||
+    cycle.phase === "已发布" || cycle.phase === "历史补录";
   const points = effective.points.map((p) => {
     const issues = [];
     let value = 0;
@@ -51,20 +53,14 @@ export function evaluate(plan, cycleId) {
       issues.push("课程权重合计须为1，当前" + sum.toFixed(3));
     const details = p.supports.map((s) => {
       const c = effective.courses.find((c) => c.name === s.course);
-      // A missing OBJ allocation defaults to the course mean. Never replace
-      // a partial allocation, or recalculate a frozen version under a new rule.
-      const gs = !usingTables && !s.goals?.length && c?.goals.length &&
-        !cycle.locked && !cycle.archivedReport && !cycle.snapshot &&
-        cycle.phase !== "已发布" && cycle.phase !== "院级审核"
-        ? equalGoalWeights(c.goals)
-        : s.goals || [];
+      const gs = s.goals || [];
       let result = 0;
       const errors = [];
       if (
-        !gs.length ||
+        (!historical && !isSingleGoal(gs)) || !gs.length ||
         Math.abs(gs.reduce((a, g) => a + g.weight, 0) - 1) > 0.000001
       )
-        errors.push("课程目标映射未完善");
+        errors.push(gs.length > 1 ? "多个 OBJ 待核对，请选择一个" : "课程目标映射未完善");
       for (const g of gs) {
         const v = cycle.scores[s.course]?.[g.id];
         if (

@@ -1,5 +1,6 @@
 "use client";
 
+import { ObjectiveLink } from "./objective-detail";
 import { useEffect, useState, type ChangeEvent } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -69,7 +70,7 @@ export function IncrementalPointEditor({
   function applyEqualInitialWeights() {
     const count = draftSupports.length;
     if (count === 0) return;
-    const base = Math.floor((100 / count)) / 100;
+    const base = Math.floor(100 / count) / 100;
     const remainder = Number((1 - base * count).toFixed(2));
     setDraftSupports((prev) =>
       prev.map((s, idx) => ({
@@ -114,7 +115,8 @@ export function IncrementalPointEditor({
                           : "bg-rose-100 text-rose-800")
                       }
                     >
-                      权重合计 {Number(sum.toPrecision(12))} {valid ? "✓" : "≠ 1.00"}
+                      权重合计 {Number(sum.toPrecision(12))}{" "}
+                      {valid ? "✓" : "≠ 1.00"}
                     </span>
                   </div>
                   <h3 className="mt-1.5 text-sm font-bold text-slate-900">
@@ -164,7 +166,8 @@ export function IncrementalPointEditor({
                 {/* 支撑课程权重输入列表 */}
                 <div className="space-y-2">
                   {draftSupports.map((s, idx) => {
-                    const changed = Math.abs(s.weight - s.originalWeight) > 1e-6;
+                    const changed =
+                      Math.abs(s.weight - s.originalWeight) > 1e-6;
                     return (
                       <div
                         key={s.course}
@@ -345,6 +348,7 @@ export function CourseReportObjPanel({
   cycle,
   disabled,
   busy,
+  compact = false,
   onSaveCourseObj,
 }: {
   course: Plan["courses"][number];
@@ -352,6 +356,7 @@ export function CourseReportObjPanel({
   cycle: Cycle;
   disabled: boolean;
   busy: boolean;
+  compact?: boolean;
   onSaveCourseObj: (
     courseName: string,
     objectives: ObjRow[],
@@ -362,23 +367,25 @@ export function CourseReportObjPanel({
     .filter((p) => p.supports.some((s) => s.course === course.name))
     .map((p) => p.id);
 
+  const fixedGoals = compact && course.goals.length > 0;
   const initialRows = (): ObjRow[] => {
     const existingGoals = course.goals.length
       ? course.goals
       : [{ id: "OBJ-1", name: "课程目标 1" }];
-    return existingGoals.map(g=>({id:g.id,name:g.name,alpha:0,score:cycle.scores[course.name]?.[g.id]??NaN}))
+    return existingGoals.map((g) => ({
+      id: g.id,
+      name: g.name,
+      alpha: 0,
+      score: cycle.scores[course.name]?.[g.id] ?? NaN,
+    }));
   };
   const [rows, setRows] = useState<ObjRow[]>(initialRows);
   const [parsing, setParsing] = useState(false);
   const [parseInfo, setParseInfo] = useState("");
   const [parseError, setParseError] = useState("");
   const [reason, setReason] = useState(
-    `上传并核对《${course.name}》课程教学质量报告 OBJ 达成度`,
+    `核对《${course.name}》课程教学质量报告 OBJ 达成度`,
   );
-
-  const alphaSum = rows.reduce((sum, r) => sum + r.alpha, 0);
-  const alphaValid = alphaSum===0||Math.abs(alphaSum - 1) <= 1e-6;
-  const weightedScore = rows.reduce((sum, r) => sum + r.alpha * r.score, 0);
 
   async function handleFileUpload(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -390,10 +397,13 @@ export function CourseReportObjPanel({
       const form = new FormData();
       form.append("file", file);
       form.append("courseName", course.name);
-      const response = await fetch("/api/accreditation/ai/parse-course-report", {
-        method: "POST",
-        body: form,
-      });
+      const response = await fetch(
+        "/api/accreditation/ai/parse-course-report",
+        {
+          method: "POST",
+          body: form,
+        },
+      );
       const payload = (await response.json()) as {
         success?: boolean;
         error?: string;
@@ -406,7 +416,24 @@ export function CourseReportObjPanel({
       if (!response.ok || !payload.success || !payload.data) {
         throw new Error(payload.error || "课程质量报告解析失败");
       }
-      setRows(payload.data.objectives);
+      const incoming = payload.data.objectives;
+      if (
+        fixedGoals &&
+        (incoming.length !== course.goals.length ||
+          !course.goals.every((g) => incoming.some((o) => o.id === g.id)))
+      ) {
+        throw new Error(
+          "报告目标编号与已录入课程不一致，请在第三步主上传区重新上传并核对大纲。",
+        );
+      }
+      setRows(
+        fixedGoals
+          ? course.goals.map((g) => ({
+              ...incoming.find((o) => o.id === g.id)!,
+              name: g.name,
+            }))
+          : incoming,
+      );
       setReason(
         `${payload.data.usedAI ? "AI解析" : "规则提取"}《${file.name}》并核对 OBJ 达成度`,
       );
@@ -424,15 +451,17 @@ export function CourseReportObjPanel({
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-base font-bold text-slate-900">
-              {course.name} · 课程教学质量报告 AI 提取与单课增量保存
-            </h3>
+            {!compact && (
+              <h3 className="text-base font-bold text-slate-900">
+                {course.name} · 课程教学质量报告 AI 提取与单课增量保存
+              </h3>
+            )}
             <span className="rounded-full bg-sky-100 px-2.5 py-0.5 text-[11px] font-semibold text-sky-800">
               关联观测点：{affectedPoints.join("、") || "暂无"}
             </span>
           </div>
           <p className="mt-1 text-xs text-slate-500">
-            上传该课程的 PDF/Word 质量报告自动提取各 OBJ 达成度分值；核对后点击「单独保存本课程」将实时重算上述受影响观测点。指标点内 α 权重请在「指标点管理」单独核定。
+            可直接填写 0 到 1 之间的达成度，或上传单课报告提取分值。
           </p>
         </div>
         <label
@@ -482,11 +511,10 @@ export function CourseReportObjPanel({
             <tr>
               <th className="px-3 py-2 font-semibold">OBJ 编号</th>
               <th className="px-3 py-2 font-semibold">课程目标名称</th>
-              <th className="px-3 py-2 font-semibold">
-                报告考核占比参考（选填，不覆盖指标点 α）
-              </th>
               <th className="px-3 py-2 font-semibold">达成度分值 A (0~1)</th>
-              <th className="px-3 py-2 text-right font-semibold">操作</th>
+              {!fixedGoals && (
+                <th className="px-3 py-2 text-right font-semibold">操作</th>
+              )}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -495,6 +523,7 @@ export function CourseReportObjPanel({
                 <td className="px-3 py-2">
                   <input
                     className={field + " w-24 font-mono"}
+                    readOnly={fixedGoals}
                     value={row.id}
                     onChange={(e) =>
                       setRows((prev) =>
@@ -504,10 +533,24 @@ export function CourseReportObjPanel({
                       )
                     }
                   />
+                  <ObjectiveLink
+                    course={course.name}
+                    goal={row.id}
+                    className="mt-1 block text-xs"
+                    draft={
+                      Number.isFinite(row.score) &&
+                      row.score !== cycle.scores[course.name]?.[row.id]
+                        ? { name: row.name, score: row.score }
+                        : undefined
+                    }
+                  >
+                    查看计算过程 ›
+                  </ObjectiveLink>
                 </td>
                 <td className="px-3 py-2">
                   <input
                     className={field + " w-full min-w-40"}
+                    readOnly={fixedGoals}
                     value={row.name}
                     onChange={(e) =>
                       setRows((prev) =>
@@ -521,54 +564,45 @@ export function CourseReportObjPanel({
                 <td className="px-3 py-2">
                   <input
                     type="number"
-                    step="0.05"
+                    step="0.0001"
+                    aria-label={row.id + " 达成度"}
+                    disabled={disabled || parsing || busy}
                     min="0"
                     max="1"
-                    className={field + " w-20 tabular-nums"}
-                    value={row.alpha}
+                    className={field + " w-24 tabular-nums"}
+                    value={Number.isFinite(row.score) ? row.score : ""}
                     onChange={(e) =>
                       setRows((prev) =>
                         prev.map((r, i) =>
                           i === idx
-                            ? { ...r, alpha: Number(e.target.value) || 0 }
+                            ? {
+                                ...r,
+                                score:
+                                  e.target.value === ""
+                                    ? NaN
+                                    : Number(e.target.value),
+                              }
                             : r,
                         ),
                       )
                     }
                   />
                 </td>
-                <td className="px-3 py-2">
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    max="1"
-                    className={field + " w-20 tabular-nums"}
-                    value={Number.isFinite(row.score)?row.score:""}
-                    onChange={(e) =>
-                      setRows((prev) =>
-                        prev.map((r, i) =>
-                          i === idx
-                            ? { ...r, score: e.target.value===""?NaN:Number(e.target.value) }
-                            : r,
-                        ),
-                      )
-                    }
-                  />
-                </td>
-                <td className="px-3 py-2 text-right">
-                  {rows.length > 1 && (
-                    <button
-                      type="button"
-                      className="text-rose-600 hover:underline"
-                      onClick={() =>
-                        setRows((prev) => prev.filter((_, i) => i !== idx))
-                      }
-                    >
-                      删除
-                    </button>
-                  )}
-                </td>
+                {!fixedGoals && (
+                  <td className="px-3 py-2 text-right">
+                    {rows.length > 1 && (
+                      <button
+                        type="button"
+                        className="text-rose-600 hover:underline"
+                        onClick={() =>
+                          setRows((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                      >
+                        删除
+                      </button>
+                    )}
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
@@ -576,36 +610,27 @@ export function CourseReportObjPanel({
       </div>
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs">
-        <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            className={btn}
-            onClick={() =>
-              setRows((prev) => [
-                ...prev,
-                {
-                  id: `OBJ-${prev.length + 1}`,
-                  name: `课程目标 ${prev.length + 1}`,
-                  alpha: 0,
-                  score: NaN,
-                },
-              ])
-            }
-          >
-            ＋ 添加 OBJ
-          </button>
-          <span
-            className={
-              "font-semibold tabular-nums " +
-              (alphaValid ? "text-emerald-700" : "text-rose-700")
-            }
-          >
-            报告比例：{alphaSum===0?"未提供":alphaSum.toFixed(7)} {alphaValid ? "✓" : "（须等于 1.00）"}
-          </span>
-          <span className="font-semibold text-sky-800 tabular-nums">
-            报告参考值：{alphaSum&&Number.isFinite(weightedScore)?weightedScore.toFixed(4):"待补齐"} · 仅保存达成度，指标权重另行核定
-          </span>
-        </div>
+        {!fixedGoals && (
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              className={btn}
+              onClick={() =>
+                setRows((prev) => [
+                  ...prev,
+                  {
+                    id: `OBJ-${prev.length + 1}`,
+                    name: `课程目标 ${prev.length + 1}`,
+                    alpha: 0,
+                    score: NaN,
+                  },
+                ])
+              }
+            >
+              ＋ 添加 OBJ
+            </button>
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center gap-2">
           <input
@@ -617,12 +642,22 @@ export function CourseReportObjPanel({
           />
           <button
             type="button"
-            disabled={disabled || busy || rows.some(r=>!Number.isFinite(r.score)||r.score<0||r.score>1)|| !alphaValid || !reason.trim()}
+            disabled={
+              disabled ||
+              busy ||
+              parsing ||
+              rows.some(
+                (r) => !Number.isFinite(r.score) || r.score < 0 || r.score > 1,
+              ) ||
+              !reason.trim()
+            }
             className={primaryBtn}
-            onClick={() => void onSaveCourseObj(course.name, rows, reason.trim())}
+            onClick={() =>
+              void onSaveCourseObj(course.name, rows, reason.trim())
+            }
           >
             <CheckCircle2 className="size-3.5" />
-            单独保存本课程并增量重算
+            {compact ? "保存并重新计算" : "单独保存本课程并增量重算"}
           </button>
         </div>
       </div>

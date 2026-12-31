@@ -123,16 +123,16 @@ export function EvaluationReportBoard({
 
   return (
     <div className="space-y-5">
-      {/* 顶部控制条：本期 vs 对比基线 */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm">
+      {/* 顶部轻量控制条（去掉冗余白卡外框） */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-bold text-slate-900">
             {isCollegeAdmin
               ? `本院毕业要求评价与督办报告 · ${cycle.name}`
               : `毕业要求评价报告 · ${cycle.name}`}
           </h2>
-          <p className="mt-1 text-xs text-slate-500">
-            以分组柱形图直观对比本期与上一期各毕业要求达成度变化，定位下滑或低于阈值项并联动持续改进闭环。
+          <p className="mt-0.5 text-xs text-slate-500">
+            对比本期与上一期各毕业要求达成度变化，定位下滑或低于阈值项并联动持续改进闭环。
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -164,15 +164,15 @@ export function EvaluationReportBoard({
         </div>
       </div>
 
-      {/* 4 张对比 KPI 卡 */}
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
+      {/* 合并式 4 列分割 KPI 条 */}
+      <div className="grid grid-cols-2 divide-y divide-slate-100 rounded-2xl border border-slate-200/90 bg-white py-3 shadow-xs sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+        <div className="px-4 py-1">
           <div className="text-xs font-semibold text-slate-500">
             本期达标毕业要求
           </div>
           <div
             className={
-              "mt-1 text-2xl font-extrabold tabular-nums " +
+              "mt-0.5 text-xl font-extrabold tabular-nums " +
               (stats.passCount === stats.total
                 ? "text-emerald-700"
                 : "text-amber-700")
@@ -181,23 +181,23 @@ export function EvaluationReportBoard({
             {stats.passCount} / {stats.total}
           </div>
         </div>
-        <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
+        <div className="px-4 py-1">
           <div className="text-xs font-semibold text-slate-500">
             较前期提升项
           </div>
-          <div className="mt-1 text-2xl font-extrabold text-sky-700 tabular-nums">
+          <div className="mt-0.5 text-xl font-extrabold text-sky-700 tabular-nums">
             {stats.comparedCount > 0
               ? `${stats.improved} / ${stats.comparedCount}`
               : "暂无前期"}
           </div>
         </div>
-        <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
+        <div className="px-4 py-1">
           <div className="text-xs font-semibold text-slate-500">
             平均达成度变化
           </div>
           <div
             className={
-              "mt-1 text-2xl font-extrabold tabular-nums " +
+              "mt-0.5 text-xl font-extrabold tabular-nums " +
               (stats.avgDelta === null
                 ? "text-slate-400"
                 : stats.avgDelta >= 0
@@ -210,13 +210,13 @@ export function EvaluationReportBoard({
               : `${stats.avgDelta >= 0 ? "+" : ""}${stats.avgDelta.toFixed(4)}`}
           </div>
         </div>
-        <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
+        <div className="px-4 py-1">
           <div className="text-xs font-semibold text-slate-500">
             本期最低达成度{stats.minVal !== null && report.minimum == null && "（试算）"}
           </div>
           <div
             className={
-              "mt-1 text-2xl font-extrabold tabular-nums " +
+              "mt-0.5 text-xl font-extrabold tabular-nums " +
               (stats.minVal === null
                 ? "text-slate-400"
                 : stats.minVal >= threshold

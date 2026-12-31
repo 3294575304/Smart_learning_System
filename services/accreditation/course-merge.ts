@@ -1,27 +1,16 @@
 import { normalizeCourseName } from "./helpers";
 import type { Cycle, Plan } from "./schemas";
 
-type Objective = { id: string; score: number; alpha: number };
+type Objective = { id: string; score: number };
 export function sameResults(a: Objective[], b: Objective[]) {
   return (
     a.length === b.length &&
-    a.every((g) =>
-      b.some(
-        (h) => g.id === h.id && g.score === h.score && g.alpha === h.alpha,
-      ),
-    )
+    a.every((g) => b.some((h) => g.id === h.id && g.score === h.score))
   );
 }
 
 // Only merge the same source course, never two unrelated fuzzy matches.
-export function mergeReports<
-  T extends {
-    detectedCourseName: string;
-    matchedCourse: string;
-    objectives: Objective[];
-    saved: boolean;
-  },
->(rows: T[]) {
+export function mergeReports<T extends ReportRow>(rows: T[]) {
   const kept: T[] = [];
   for (const row of rows) {
     if (
@@ -40,6 +29,76 @@ export function mergeReports<
     kept.push(row);
   }
   return kept;
+}
+
+type ReportRow = {
+  detectedCourseName: string;
+  matchedCourse: string;
+  objectives: Objective[];
+  saved: boolean;
+};
+
+export function reportCoverage(
+  courses: readonly { name: string }[],
+  cycle: Pick<Cycle, "submitted" | "bindings">,
+  rows: readonly Pick<ReportRow, "matchedCourse" | "saved">[],
+) {
+  const missing = new Set(courses.map((c) => c.name));
+  for (const name of missing) {
+    if (cycle.submitted[name] || cycle.bindings?.[name]) missing.delete(name);
+  }
+  const matched = new Set<string>();
+  const pending = new Set<string>();
+  const conflicts = new Set<string>();
+  let unmatched = 0;
+  for (const row of rows) {
+    const name = row.matchedCourse;
+    if (!name) {
+      if (!row.saved) unmatched++;
+      continue;
+    }
+    missing.delete(name);
+    matched.add(name);
+    if (row.saved) continue;
+    if (pending.has(name)) conflicts.add(name);
+    pending.add(name);
+  }
+  return {
+    missing,
+    canFill: missing.size > 0 && missing.size < courses.length,
+    matched: matched.size,
+    pending: pending.size,
+    conflicts: conflicts.size,
+    unmatched,
+  };
+}
+
+export type ReportUploadMode = "replace" | "fill";
+
+export function stageReports<T extends ReportRow>(
+  current: T[],
+  incoming: T[],
+  mode: ReportUploadMode,
+  missing: ReadonlySet<string>,
+) {
+  const unique = mergeReports(incoming);
+  // Filter against the gap before this upload. Disagreements within the new
+  // file still need review, but a supplement must never replace an existing row.
+  const accepted =
+    mode === "fill"
+      ? unique.filter((r) => missing.has(r.matchedCourse))
+      : unique;
+  return {
+    rows: !accepted.length
+      ? current
+      : mode === "fill"
+        ? [...current, ...accepted]
+        : accepted,
+    added: new Set(accepted.map((r) => r.matchedCourse).filter(Boolean)).size,
+    skipped: unique.length - accepted.length,
+    unmatchedSkipped:
+      mode === "fill" ? unique.filter((r) => !r.matchedCourse).length : 0,
+  };
 }
 
 export function mergeDraftCourses(plan: Plan, cycle?: Cycle) {

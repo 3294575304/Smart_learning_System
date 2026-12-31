@@ -1,5 +1,6 @@
 "use client";
 
+import { ObjectiveLink } from "./objective-detail";
 import { planStatusLabel } from "@/services/accreditation/plan-status";
 import { useMemo, useState } from "react";
 import {
@@ -93,8 +94,7 @@ export function CollegePlanReviewBoard({
           acc +
           pt.supports.filter(
             (s) =>
-              !s.goals.length ||
-              Math.abs(s.goals.reduce((a, g) => a + g.weight, 0) - 1) > 1e-6,
+              s.goals.length !== 1 || s.goals[0].weight !== 1,
           ).length,
         0,
       ),
@@ -268,7 +268,7 @@ export function CollegePlanReviewBoard({
             onClick={() => onGoApprovalWizard("1")}
           >
             <ShieldCheck className="size-3.5" />
-            前往 4 步院级审批向导 →
+            前往毕业要求达成度审核 →
           </button>
         </div>
       </div>
@@ -469,7 +469,7 @@ export function CollegePlanReviewBoard({
                     </td>
                     <td className="px-3 py-2.5 text-slate-600">
                       {c.goals.length > 0
-                        ? `${c.goals.length} 项（${c.goals.map((g) => g.id).join("、")}）`
+                        ? <div className="flex flex-wrap gap-2">{c.goals.map(g=><ObjectiveLink key={g.id} course={c.name} goal={g.id}/>)}</div>
                         : "待配置"}
                     </td>
                     <td className="px-3 py-2.5 text-slate-600">
@@ -576,7 +576,7 @@ export function CollegePlanReviewBoard({
               className={btnCls}
               onClick={() => onGoApprovalWizard(planApproved ? "2" : "1")}
             >
-              在 4 步审批向导中继续 →
+              前往毕业要求达成度审核 →
             </button>
           </>
         )}
