@@ -31,30 +31,66 @@ export function comparisonText(source: Source, measures: string) {
     };
   });
   const compared = rows.filter((r) => r.previous !== undefined);
-  const weakest = rows.sort(
-    (a, b) => a.average - (a.threshold ?? 0) - (b.average - (b.threshold ?? 0)),
-  )[0];
-  const gap =
-    weakest?.threshold == null ? null : weakest.average - weakest.threshold;
+  const evaluated = rows
+    .filter((r) => r.threshold != null)
+    .sort(
+      (a, b) =>
+        a.average - Number(a.threshold) - (b.average - Number(b.threshold)),
+    );
+  const weakest = evaluated[0] ?? rows[0];
   const focus = weakest
-    ? weakest.label + (weakest.title ? "（" + weakest.title + "）" : "")
+    ? weakest.label +
+      (weakest.title && weakest.title !== weakest.label
+        ? "（" + weakest.title + "）"
+        : "")
     : "课程综合应用";
-  const python = /python/iu.test(source.course.name);
-  const issue = weakest
-    ? focus +
-      "的平均达成度为" +
-      weakest.average.toFixed(4) +
-      (gap === null
-        ? "。"
-        : gap < 0
-          ? "，未达到课程要求。"
-          : "，已达到课程要求。")
-    : "本轮未记录具体的教学问题。";
-  const next = python
-    ? "1. 课堂案例教学。以图书借阅记录为例，先让学生手工推演同一本书多次借还后的状态，再比较用列表逐条检索和用字典按书号查找的差异。教师结合两种解法讲解数据结构的选择如何影响程序的组织方式。\n2. 模块化实验。将借阅管理程序拆分为记录读取、借还校验和统计输出三个模块。学生先约定每个函数的输入、返回值和异常处理方式，再分组联调。遇到重复归还或书号不存在的情况，要求学生定位出错环节并解释修改理由。\n3. 作业讲评与迁移。选取同一任务的两种典型实现，围绕函数职责是否清晰、异常输入能否正确处理开展互评。讲评后将情境换为实验器材借用，增加预约冲突规则，让学生独立调整原方案，提交修改说明及能验证新规则的测试用例。"
-    : "1. 围绕" +
+  const below = evaluated.filter((row) => row.average < Number(row.threshold));
+  const issue =
+    !weakest || weakest.threshold == null
+      ? "现有材料不足以判断本轮具体教学问题。"
+      : below.length
+        ? below
+            .map(
+              (row) =>
+                row.label +
+                "的平均达成度为" +
+                row.average.toFixed(4) +
+                "，低于期望值" +
+                Number(row.threshold).toFixed(4) +
+                "。",
+            )
+            .join("")
+        : (evaluated.length === source.outcomes.length
+            ? "各课程目标"
+            : "已评价的课程目标") +
+          "均达到期望值。" +
+          focus +
+          "的平均达成度为" +
+          weakest.average.toFixed(4) +
+          "，期望值为" +
+          weakest.threshold.toFixed(4) +
+          "。" +
+          (evaluated.some(
+            (row) =>
+              row.average - Number(row.threshold) >
+              weakest.average - Number(weakest.threshold) + 0.0001,
+          )
+            ? "该目标相对期望值的余量较小，可作为下一轮教学的巩固重点。"
+            : "现有结果未显示明确的目标达成短板。");
+  const goal = source.outcomes
+    .find((o) => o.code === weakest?.code)
+    ?.description?.split(/[。；]/u)[0]
+    ?.trim();
+  const task = goal && goal.length <= 85 ? "“" + goal + "”" : focus;
+  const next = [
+    "课堂示范。围绕" +
+      task +
+      "选取一个典型任务。先让学生标出关键条件，再对照两种处理思路，说明各自的适用范围。",
+    "独立训练。改变原任务中的一个条件，要求学生独立提交调整后的方案和验证结果，并说明调整依据。",
+    "讲评与反馈。对照" +
       focus +
-      "选取一个课堂案例，先让学生独立标出关键条件并提出方案，再分组比较不同方案的适用范围。教师选取两种有代表性的思路，示范如何说明选择依据。\n2. 课后改变案例中的一个关键条件，要求学生独立调整方案。下次课对照初稿与修改稿讲评，让学生解释原方案为何需要调整以及如何验证新方案。";
+      "的要求，从思路选择、执行过程和结果验证三个方面讲评。学生据此修订作业，再用同类任务检验能否独立完成。",
+  ];
   const changes = compared.map((row) => {
     const previous = (row.previous ?? 0).toFixed(4);
     const current = row.average.toFixed(4);
@@ -65,44 +101,87 @@ export function comparisonText(source: Source, measures: string) {
       delta: Number(current) - Number(previous),
     };
   });
-  const main = changes.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta))[0];
-  const change = !main
+  const change = !changes.length
     ? "两轮没有可直接比较的同一课程目标数据。"
-    : main.delta === 0
-      ? compared.length === source.outcomes.length
-        ? "本轮各课程目标的平均达成度均与上一轮持平。"
-        : "两轮可比较的课程目标平均达成度保持不变。"
-      : main.label +
-        "的平均达成度由上一轮的" +
-        main.previous +
-        "变为本轮的" +
-        main.current +
-        "，" +
-        (main.delta > 0 ? "提高" : "下降") +
-        Math.abs(main.delta).toFixed(4) +
-        "。";
+    : changes.every((c) => c.delta === 0)
+      ? "两轮可比较的课程目标平均达成度均持平。"
+      : changes
+          .map((c) =>
+            c.delta === 0
+              ? c.label + "保持在" + c.current + "。"
+              : c.label +
+                "的平均达成度由" +
+                c.previous +
+                "变为" +
+                c.current +
+                "，" +
+                (c.delta > 0 ? "提高" : "下降") +
+                Math.abs(c.delta).toFixed(4) +
+                "。",
+          )
+          .join("");
   const parts = comparisonParts(measures);
-  const statements = (...notes: (string | undefined)[]) =>
-    notes
-      .flatMap((note) => issueSentences(note ?? ""))
-      .filter(
-        (line) => !describesGradeBands(line) && !hasUnresolvedAnalysis(line),
+  const clean = (text: string) =>
+    text
+      .replace(
+        /^\s*(?:[（(][一二三四五六七八九十\d]+[）)]|(?:\d+|[一二三四五六七八九十]+)[、．.)）](?!\d)|[-•])\s*/u,
+        "",
       )
-      .join("\n");
-  const previous = statements(h.problem, h.plan);
-  const action = h.action && h.action.trim() !== h.plan?.trim() ? h.action : "";
+      .trim();
+  const statements = (note = "", limit = 3) =>
+    [
+      ...new Set(
+        issueSentences(note)
+          .map(clean)
+          .filter(
+            (line) =>
+              line &&
+              !describesGradeBands(line) &&
+              !hasUnresolvedAnalysis(line),
+          ),
+      ),
+    ]
+      .slice(0, limit)
+      .map((line) => (/[。！？；]$/u.test(line) ? line : line + "。"))
+      .join("");
+  const difficulties = issueSentences(h.problem).filter((line) =>
+    /有待|不足|尚需|仍需|仍有|未达|薄弱|困难|欠缺|不够|偏低|需要|提升空间|待加强|较弱|不高|下降|不合理/u.test(
+      line,
+    ),
+  );
+  const problem = statements(
+    difficulties.length ? difficulties.join("\n") : h.problem,
+    2,
+  );
+  const plan = statements(h.plan, 2);
+  const previous = [problem, plan && plan !== problem ? plan : ""]
+    .filter(Boolean)
+    .join("\n");
+  const action = statements(h.action, 2);
+  const implementation = [
+    action !== plan ? action : "",
+    statements(h.result),
+    change,
+  ]
+    .filter(Boolean)
+    .join("\n");
+  const paragraph = (text: string) =>
+    text.split(/\r?\n/u).map(clean).filter(Boolean).join("");
+  const actions = parts
+    ? parts.next.split(/\r?\n/u).map(clean).filter(Boolean)
+    : next;
   return normalizeReportWording(
     [
       "（1）上一轮教学问题与改进计划",
-      parts?.previous ?? (previous || "上一轮未记录具体教学问题和改进计划。"),
+      parts
+        ? paragraph(parts.previous)
+        : previous || "上一轮未记录具体教学问题和改进计划。",
       "（2）本轮改进措施与成效",
-      ...(parts
-        ? [parts.implementation]
-        : [statements(action, h.result), change]),
+      parts ? paragraph(parts.implementation) : implementation,
       "（3）本轮教学存在的问题",
-      parts?.issues ?? issue,
+      parts ? paragraph(parts.issues) : issue,
       "（4）持续改进方法",
-      parts?.next ?? next,
+      ...actions.map((line, i) => String(i + 1) + ". " + line),
     ]
       .filter(Boolean)
       .join("\n"),

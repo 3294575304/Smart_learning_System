@@ -45,6 +45,7 @@ const valid = {
 test("一键生成的两张表复用试算修正，按学号对齐，保留零分并区分特殊状态", async () => {
   const input = {
     ...valid,
+    courseName: "计算机网络",
     survey: undefined,
     manualSurvey: {
       outcomes: [
@@ -264,10 +265,24 @@ test("一键生成按目标直接采用问卷达成度，试算和生成快照�
   );
 });
 
+test("配置错误返回明确的 400 提示，不进入成绩读取", async () => {
+  await assert.rejects(
+    previewStandaloneQualityReport("test", { ...valid, courseName: " " }, null, null),
+    { status: 400, message: "请填写课程名称。" },
+  );
+  await assert.rejects(
+    previewStandaloneQualityReport("test", {
+      ...valid,
+      grade: { components: [{ ...valid.grade.components[0], weight: 0.8 }] },
+    }, null, null),
+    { status: 400, message: "成绩项目权重之和必须为 100%。" },
+  );
+});
+
 test("独立报告要求总评权重和目标分配各为 100%", () => {
   assert.equal(standaloneInputSchema.safeParse(valid).success, true);
   assert.equal(
-    standaloneInputSchema.safeParse({ ...valid, courseName: "其他课程" })
+    standaloneInputSchema.safeParse({ ...valid, courseName: " " })
       .success,
     false,
   );

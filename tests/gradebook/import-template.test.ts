@@ -322,6 +322,50 @@ test("系统模板的空白单元格不会吞掉下一列的计算公式", async
   assert.equal(rows[0]?.components?.[0]?.scoreText, "96.25");
 });
 
+test("旧通用模板改成当前方案表头后按名称导入，拒绝权重冲突和错位公式", async () => {
+  const workbook = parseSpreadsheetWorkbook(
+    "xlsx",
+    await readFile(
+      new URL(
+        "../../assets/gradebook-templates/成绩导入系统通用模板.xlsx",
+        import.meta.url,
+      ),
+    ),
+  );
+  const scheme = [
+    { id: "lab", name: "课程设计", type: "OTHER", weight: 40 },
+    { id: "exam", name: "期末考试", type: "FINAL_EXAM", weight: 60 },
+  ] as const;
+  workbook.sheets[0] = sheet("总评", [
+    ["学号", "姓名", "期末考试（60%）", "课程设计（40%）"],
+    ["001", "示例", "0", "88"],
+    ["", "", { hasFormula: true }],
+  ]);
+  assert.equal(validateGradebookTemplate(workbook, scheme), false);
+  const result = readExternalGradeWorkbook(workbook, scheme);
+  assert.equal(result.importRows.length, 1);
+  assert.deepEqual(
+    result.importRows[0]?.components?.map((c) => [c.componentId, c.scoreText]),
+    [
+      ["exam", "0"],
+      ["lab", "88"],
+    ],
+  );
+  assert.throws(
+    () =>
+      readExternalGradeWorkbook(workbook, [
+        scheme[0],
+        { ...scheme[1], weight: 50 },
+      ]),
+    /权重/,
+  );
+  workbook.sheets[0].rows[1]!.cells[2]!.hasFormula = true;
+  assert.throws(
+    () => validateGradebookTemplate(workbook, scheme),
+    /旧分表或公式/,
+  );
+});
+
 test("部分导入时预览列出缺少成绩的在读学生", () => {
   const roster = Array.from({ length: 97 }, (_, i) => ({
     studentId: String(i),

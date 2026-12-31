@@ -84,69 +84,54 @@ function AssessmentAllocationTable({
     <>
       <div className="mt-5 overflow-x-auto rounded-[10px] border border-slate-200/90 bg-white">
         <table className="min-w-full border-collapse text-[15px]">
-          <caption className="border-b border-slate-200/80 bg-slate-50/80 px-4 py-3 text-left text-sm font-semibold text-slate-700">
-            课程目标在各考核方式中占比（%）
-          </caption>
-          <thead>
-            <tr className="border-b border-slate-200/80 bg-slate-50 text-sm font-semibold text-slate-600">
+          <thead className="bg-slate-50 text-sm font-semibold text-slate-700">
+            <tr className="border-b border-slate-200">
               <th
                 scope="col"
-                className="min-w-44 border-r border-slate-200 px-3.5 py-2.5 text-left"
+                rowSpan={2}
+                className="min-w-28 border-r border-slate-200 p-3"
               >
-                计分项（总评权重）
+                课程目标
               </th>
-              {structure.objectives.map((objective, index) => (
+              <th scope="colgroup" colSpan={rows.length} className="p-3">
+                课程目标在各考核方式中占比（%）
+              </th>
+            </tr>
+            <tr className="border-b border-slate-200">
+              {rows.map(({ code, name }) => (
                 <th
-                  key={objective.code}
+                  key={code}
                   scope="col"
-                  className="min-w-36 border-r border-slate-200 px-3.5 py-2.5 text-center"
+                  className="min-w-28 border-l border-slate-200 px-2 py-3"
+                >
+                  {name}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {structure.objectives.map((objective, index) => (
+              <tr key={objective.code}>
+                <th
+                  scope="row"
+                  className="border-r border-slate-100 bg-slate-50/60 p-3 text-center font-medium text-slate-800"
                   title={objective.title}
                 >
                   课程目标 {index + 1}
                 </th>
-              ))}
-              <th scope="col" className="min-w-28 px-3.5 py-2.5">
-                行合计
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {rows.map(({ code, name, weight, rates }) => {
-              const total = rates.reduce<number>(
-                (sum, rate) => sum + (rate ?? 0),
-                0,
-              );
-              const complete = rates.every(
-                (rate) => rate != null && rate >= 0 && rate <= 100,
-              );
-              const ok = complete && Math.abs(total - 100) < 0.000001;
-              return (
-                <tr key={code}>
-                  <th
-                    scope="row"
-                    className="border-r border-slate-100 bg-slate-50/60 px-3.5 py-2.5 text-left font-medium text-slate-800"
-                  >
-                    {name}
-                    <span className="ml-1 font-normal text-slate-500">
-                      （
-                      {weight == null
-                        ? "待确认"
-                        : Number(weight.toFixed(6)) + "%"}
-                      ）
-                    </span>
-                  </th>
-                  {structure.objectives.map((objective, index) => {
-                    const rate = rates[index];
-                    return (
-                      <td
-                        key={objective.code}
-                        className="border-r border-slate-100 p-2.5 text-center"
-                      >
+                {rows.map(({ code, name, rates }) => {
+                  const rate = rates[index];
+                  return (
+                    <td
+                      key={code}
+                      className="border-l border-slate-100 px-2 py-3 text-center"
+                    >
+                      <span className="inline-flex items-center gap-1">
                         <input
                           aria-label={
                             name + "中课程目标" + (index + 1) + "的占比（%）"
                           }
-                          className={`w-28 rounded-[7px] border px-2.5 py-2 text-center text-[15px] tabular-nums focus:ring-2 focus:ring-sky-500/15 focus:outline-none ${rate == null ? "border-red-300 bg-red-50/30" : "border-slate-200 bg-white focus:border-sky-500"}`}
+                          className={`w-20 rounded-[7px] border px-1 py-2 text-center text-[15px] tabular-nums focus:ring-2 focus:ring-sky-500/15 focus:outline-none ${rate == null ? "border-red-300 bg-red-50/30" : "border-slate-200 bg-white focus:border-sky-500"}`}
                           min="0"
                           max="100"
                           step="any"
@@ -168,26 +153,64 @@ function AssessmentAllocationTable({
                             );
                           }}
                         />
-                      </td>
-                    );
-                  })}
+                        <span
+                          aria-hidden="true"
+                          className="text-sm text-slate-500"
+                        >
+                          %
+                        </span>
+                      </span>
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+          <tfoot className="bg-slate-50 text-sm font-medium text-slate-700">
+            <tr className="border-t border-slate-200">
+              <th scope="row" className="p-3">
+                合计
+              </th>
+              {rows.map(({ code, rates }) => {
+                const total = rates.reduce<number>(
+                  (sum, rate) => sum + (rate ?? 0),
+                  0,
+                );
+                const complete = rates.every(
+                  (rate) => rate != null && rate >= 0 && rate <= 100,
+                );
+                const ok = complete && Math.abs(total - 100) < 0.000001;
+                return (
                   <td
-                    className={`px-3 py-2.5 text-center tabular-nums ${ok ? "text-emerald-700" : "text-red-700"}`}
+                    key={code}
+                    className={`border-l border-slate-200 py-3 tabular-nums ${ok ? "text-emerald-700" : "text-red-700"}`}
                   >
                     <span className="flex items-center justify-center gap-1.5">
                       {complete ? Number(total.toFixed(8)) + "%" : "待核对"}
                       <ParseStatusIcon missing={!ok} small />
                     </span>
                   </td>
-                </tr>
-              );
-            })}
-          </tbody>
+                );
+              })}
+            </tr>
+            <tr className="border-t border-slate-200">
+              <th scope="row" className="p-3">
+                各考核方式占总成绩权重
+              </th>
+              {rows.map(({ code, weight }) => (
+                <td
+                  key={code}
+                  className="border-l border-slate-200 py-3 text-center tabular-nums"
+                >
+                  {weight == null ? "待确认" : Number(weight.toFixed(6)) + "%"}
+                </td>
+              ))}
+            </tr>
+          </tfoot>
         </table>
       </div>
       <p className="text-muted-foreground mt-3 text-sm leading-6">
-        括号内为该计分项占总评的权重。每行的课程目标占比须合计
-        100%，用于课程目标达成度计算。
+        每列的课程目标占比须合计 100%，用于课程目标达成度计算。
         {forward && structure.forwardAssessmentTable && (
           <>
             比例由原文第 {structure.forwardAssessmentTable.tableNumber}{" "}

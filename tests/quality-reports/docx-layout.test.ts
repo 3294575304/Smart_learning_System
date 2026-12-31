@@ -156,7 +156,7 @@ test("真实 DOCX 保留模板字体与私有字段边界，图表比例和坐�
         assert.equal(sameTerm.match(/持平/gu)?.length, 1);
         assert.match(
           sameTerm,
-          /课程目标2（能力）[\s\S]*借阅记录[\s\S]*模块化实验[\s\S]*作业讲评/u,
+          /课程目标2（能力）[\s\S]*课堂示范[\s\S]*独立训练[\s\S]*讲评与反馈/u,
         );
         assert.doesNotMatch(sameTerm, /复核|待授课教师核实|稳步提升/u);
         const improvementMeasures = comparisonText(
@@ -169,7 +169,7 @@ test("真实 DOCX 保留模板字体与私有字段边界，图表比例和坐�
           extractHistory(improvementMeasures).problem,
           /增加异常输入练习|增设边界测试/u,
         );
-        assert.match(extractHistory(improvementMeasures).action, /借阅记录/u);
+        assert.match(extractHistory(improvementMeasures).action, /课堂示范/u);
         const compared = path.join(temp, "prior.docx");
         await writeFile(
           compared,

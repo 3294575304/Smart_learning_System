@@ -1,5 +1,5 @@
 "use client";
-import { ArrowLeft, History } from "lucide-react";
+import { ArrowLeft, ChevronDown, Download, History } from "lucide-react";
 import { SurveyAttainmentFields } from "./survey-attainment-fields";
 import {
   manualSurveySchema,
@@ -1084,6 +1084,19 @@ function ReportContent({
   const editing =
     activeTab === "records" &&
     classReports.find((r) => r.id === reviewingReportId && awaitingReview(r));
+  const exportReport =
+    editing ||
+    (activeTab === "create" &&
+    step === 3 &&
+    pendingReport?.status === "SUCCEEDED" &&
+    pendingReport.classroom?.id === activeClassroomId
+      ? pendingReport
+      : null);
+  const exportBase = exportReport
+    ? `/api/teacher/courses/${courseId}/quality-reports/${exportReport.id}/download?artifact=xlsx`
+    : boundGradebook
+      ? `/api/teacher/gradebooks/${boundGradebook.id}/export`
+      : null;
 
   return (
     <>
@@ -1131,56 +1144,103 @@ function ReportContent({
               />
             </div>
 
-            <div
-              className="inline-flex w-fit max-w-full flex-wrap gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1"
-              role="tablist"
-              aria-label="本班教学质量报告"
-            >
-              {(["create", "records"] as const).map((tab) => (
-                <button
-                  key={tab}
-                  data-guide-target={
-                    tab === "records" ? "qr-records-tab" : undefined
-                  }
-                  ref={tab === "create" ? createTabRef : recordsTabRef}
-                  type="button"
-                  role="tab"
-                  id={`${tabsId}-${tab}`}
-                  aria-controls={`${tabsId}-${tab}-panel`}
-                  aria-selected={activeTab === tab}
-                  tabIndex={activeTab === tab ? 0 : -1}
-                  className={`flex min-w-0 items-center justify-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 ${
-                    activeTab === tab
-                      ? "bg-white text-[#0369a1] shadow-xs"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
-                  onClick={() => setActiveTab(tab)}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div
+                className="inline-flex w-fit max-w-full flex-wrap gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1"
+                role="tablist"
+                aria-label="本班教学质量报告"
+              >
+                {(["create", "records"] as const).map((tab) => (
+                  <button
+                    key={tab}
+                    data-guide-target={
+                      tab === "records" ? "qr-records-tab" : undefined
+                    }
+                    ref={tab === "create" ? createTabRef : recordsTabRef}
+                    type="button"
+                    role="tab"
+                    id={`${tabsId}-${tab}`}
+                    aria-controls={`${tabsId}-${tab}-panel`}
+                    aria-selected={activeTab === tab}
+                    tabIndex={activeTab === tab ? 0 : -1}
+                    className={`flex min-w-0 items-center justify-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 ${
+                      activeTab === tab
+                        ? "bg-white text-[#0369a1] shadow-xs"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                    onClick={() => setActiveTab(tab)}
+                    onKeyDown={(event) => {
+                      const target =
+                        event.key === "Home"
+                          ? "create"
+                          : event.key === "End"
+                            ? "records"
+                            : event.key === "ArrowLeft" ||
+                                event.key === "ArrowRight"
+                              ? tab === "create"
+                                ? "records"
+                                : "create"
+                              : null;
+                      if (!target) return;
+                      event.preventDefault();
+                      setActiveTab(target);
+                      (target === "create"
+                        ? createTabRef
+                        : recordsTabRef
+                      ).current?.focus();
+                    }}
+                  >
+                    {tab === "create"
+                      ? "新建本班报告"
+                      : `生成记录与审核（${classReports.length}${reviewCount ? ` · ${reviewCount} 待审核` : ""}）`}
+                  </button>
+                ))}
+              </div>
+              {exportBase && (
+                <details
+                  key={exportBase}
+                  className="relative"
+                  onBlur={(event) => {
+                    if (!event.currentTarget.contains(event.relatedTarget))
+                      event.currentTarget.open = false;
+                  }}
                   onKeyDown={(event) => {
-                    const target =
-                      event.key === "Home"
-                        ? "create"
-                        : event.key === "End"
-                          ? "records"
-                          : event.key === "ArrowLeft" ||
-                              event.key === "ArrowRight"
-                            ? tab === "create"
-                              ? "records"
-                              : "create"
-                            : null;
-                    if (!target) return;
-                    event.preventDefault();
-                    setActiveTab(target);
-                    (target === "create"
-                      ? createTabRef
-                      : recordsTabRef
-                    ).current?.focus();
+                    if (event.key === "Escape") {
+                      event.currentTarget.open = false;
+                      event.currentTarget.querySelector("summary")?.focus();
+                    }
                   }}
                 >
-                  {tab === "create"
-                    ? "新建本班报告"
-                    : `生成记录与审核（${classReports.length}${reviewCount ? ` · ${reviewCount} 待审核` : ""}）`}
-                </button>
-              ))}
+                  <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-sky-800 hover:bg-sky-50">
+                    <Download aria-hidden="true" className="size-4" />
+                    导出成绩单
+                    <ChevronDown aria-hidden="true" className="size-4" />
+                  </summary>
+                  <div className="absolute right-0 z-30 mt-1.5 grid w-60 gap-1 rounded-lg border border-slate-200 bg-white p-1 text-sm shadow-lg">
+                    {["含课程目标达成度", "不含课程目标达成度"].map(
+                      (label, index) => (
+                        <a
+                          key={label}
+                          className="rounded-md px-3 py-2 text-slate-800 hover:bg-sky-50 focus-visible:bg-sky-50"
+                          href={
+                            index === 0
+                              ? exportBase
+                              : exportBase +
+                                (exportReport ? "-basic" : "?format=basic")
+                          }
+                          onClick={(event) =>
+                            event.currentTarget
+                              .closest("details")
+                              ?.removeAttribute("open")
+                          }
+                        >
+                          {label}（.xlsx）
+                        </a>
+                      ),
+                    )}
+                  </div>
+                </details>
+              )}
             </div>
             <div
               role="tabpanel"

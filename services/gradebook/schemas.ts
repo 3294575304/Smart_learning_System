@@ -58,7 +58,7 @@ export const classroomParticipationBonusSchema = z
   .strict();
 export const gradeImportBatchIdSchema = z.string().cuid("导入批次 ID 格式无效");
 
-export const gradeExportFormatSchema = z.enum(["workbook"]);
+export const gradeExportFormatSchema = z.enum(["workbook", "basic"]);
 
 export const createManualGradeItemSchema = z
   .object({

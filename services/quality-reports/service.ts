@@ -74,7 +74,7 @@ import {
   type QualityReportSourceSnapshot,
 } from "@/services/quality-reports/schemas";
 import { parseUploadedGradeWorkbook } from "@/services/quality-reports/upload-parser";
-import { buildQualityReportWorkbook } from "@/services/quality-reports/xlsx-writer";
+import { buildGradeWorkbook, buildQualityReportWorkbook } from "@/services/quality-reports/xlsx-writer";
 import { enhanceQualityReportNarrative } from "@/services/quality-reports/ai";
 import { auditQualityReportDraft } from "@/services/quality-reports/quality-audit";
 import { getStorageService } from "@/services/storage";
@@ -2462,7 +2462,7 @@ export async function downloadTeacherQualityReport(
   teacherId: string,
   courseId: string | null,
   reportId: string,
-  artifact: "draft-docx" | "docx" | "xlsx",
+  artifact: "draft-docx" | "docx" | "xlsx" | "xlsx-basic",
   context: AuditRequestContext,
 ) {
   const report = await prisma.courseQualityReport.findFirst({
@@ -2499,7 +2499,13 @@ export async function downloadTeacherQualityReport(
         : report.workbookFileName;
   if (!storageKey || !fileName)
     throw new ResourceNotFoundError("报告文件不存在。");
-  const data = await getStorageService().read(storageKey);
+  const data =
+    artifact === "xlsx-basic"
+      ? buildGradeWorkbook(
+          qualityReportSourceSnapshotSchema.parse(report.sourceSnapshotJson),
+          "basic",
+        )
+      : await getStorageService().read(storageKey);
   await prisma.$transaction((transaction) =>
     writeGovernanceAuditLog(transaction, {
       actorId: teacherId,
@@ -2512,5 +2518,11 @@ export async function downloadTeacherQualityReport(
       context,
     }),
   );
-  return { data, fileName };
+  return {
+    data,
+    fileName:
+      artifact === "xlsx-basic"
+        ? fileName.replace(/\.xlsx$/iu, "（不含课程目标达成度）.xlsx")
+        : fileName,
+  };
 }

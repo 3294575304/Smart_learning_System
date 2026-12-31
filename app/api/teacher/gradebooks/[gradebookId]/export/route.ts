@@ -30,6 +30,7 @@ export async function GET(request: Request, context: RouteContext) {
       teacher.id,
       id.data,
       auditRequestContext(request),
+      format.data,
     );
     return new Response(new Uint8Array(result.data), {
       status: 200,

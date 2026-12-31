@@ -4,10 +4,17 @@ import { gradebookApiError } from "@/lib/gradebook-api";
 import { requireAuthenticatedUser } from "@/services/auth/authorization";
 import { getSystemGradeImportTemplateDownload } from "@/services/gradebook/grade-import-service";
 
-export async function GET() {
+import { gradebookIdSchema } from "@/services/gradebook/schemas";
+
+export async function GET(request: Request) {
   try {
-    await requireAuthenticatedUser([Role.TEACHER]);
-    const file = await getSystemGradeImportTemplateDownload();
+    const teacher = await requireAuthenticatedUser([Role.TEACHER]);
+    const id = new URL(request.url).searchParams.get("gradebookId");
+    const file = await getSystemGradeImportTemplateDownload(
+      id === null
+        ? undefined
+        : { teacherId: teacher.id, gradebookId: gradebookIdSchema.parse(id) },
+    );
     return new Response(new Uint8Array(file.data), {
       status: 200,
       headers: {

@@ -31,7 +31,7 @@ export function normalizeExportedGradeSheet(
   const splitWeights = weights.every((value) =>
     /^（\d+(?:\.\d+)?%）$/u.test(value),
   );
-  if (regular) {
+  if (regular || total + 1 === status) {
     if (!splitWeights || total + 1 !== status) return sheet;
   } else {
     if (total + 1 === status || (!splitWeights && weights.some(Boolean)))

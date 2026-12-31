@@ -46,15 +46,7 @@ const component = z
 export const standaloneInputSchema = z
   .object({
     historySelection: historySelectionSchema.optional(),
-    courseName: z
-      .string()
-      .trim()
-      .min(1)
-      .max(200)
-      .refine(
-        (value) => /python/iu.test(value),
-        "当前仅支持 Python 程序设计课程。",
-      ),
+    courseName: z.string().trim().min(1, "请填写课程名称。").max(200, "课程名称不能超过 200 个字符。"),
     courseNo: z.string().trim().max(100).default(""),
     term: z.string().trim().min(1).max(100),
     teacherName: z.string().trim().min(1).max(100),
@@ -443,7 +435,23 @@ export async function prepareStandaloneQualityReport(
   // 正式的独立报告流程不传，快照里的课程归属保持为空。
   templateCourseId: string | null = null,
 ) {
-  const input = standaloneInputSchema.parse(rawInput);
+  const parsed = standaloneInputSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    const field = issue?.path[0];
+    const message =
+      issue?.code === "custom" || field === "courseName" && issue?.code !== "invalid_type"
+        ? issue.message
+        : field === "grade"
+          ? "请检查成绩分项名称、对应列和权重。"
+          : field === "outcomes"
+            ? "请检查课程目标、达成阈值和分配比例。"
+            : field === "survey" || field === "manualSurvey"
+              ? "请检查学生评价配置和问卷数据。"
+              : "请检查报告设置中的必填信息和字段长度。";
+    throw new QualityReportOperationError(message, 400, "INVALID_REPORT_INPUT");
+  }
+  const input = parsed.data;
   if (Boolean(input.survey) !== Boolean(surveyFile)) {
     throw new QualityReportOperationError(
       "请同时提供问卷汇总文件和字段映射。",

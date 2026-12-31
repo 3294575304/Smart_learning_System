@@ -234,7 +234,7 @@ export function buildQualityReportWorkbook(
 
 export function buildGradeWorkbook(
   source: QualityReportSourceSnapshot,
-  format: "reference" | "attainment" | "regular",
+  format: "reference" | "attainment" | "regular" | "basic",
 ): Buffer {
   const regular = format === "regular";
   const reference = format === "reference";
@@ -267,10 +267,10 @@ export function buildGradeWorkbook(
           return { ...outcome, maximum };
         })
       : [];
-  const headerRows = outcomes.length || regular ? 2 : 1;
+  const headerRows = outcomes.length || regular || format === "basic" ? 2 : 1;
   const outcomeStart = source.components.length + 3;
   const roundComponentScores =
-    format === "attainment" && source.sourceType === "PLATFORM";
+    (format === "attainment" || format === "basic") && source.sourceType === "PLATFORM";
   const exportComponentScore = (score: number | null | undefined) =>
     score == null
       ? null
@@ -527,7 +527,11 @@ export function buildGradeWorkbook(
         ["学生人数", source.students.length],
         [
           "总评口径",
-          roundComponentScores
+          format === "basic"
+            ? roundComponentScores
+              ? "学生各分项向上取整，仅用于导出。总评采用原成绩记录。"
+              : "分项成绩保留最多四位小数，总评采用原成绩记录。"
+            : roundComponentScores
             ? "学生各分项向上取整，仅用于导出。总评取自已发布的正式成绩，达成度按原始数据导出。"
             : !reference
               ? "分项成绩按上传数据保留最多四位小数。总评及达成度采用报告数据。"

@@ -29,6 +29,7 @@ import {
   importedComponentSourceKey,
 } from "@/services/gradebook/constants";
 import { GradebookOperationError } from "@/services/gradebook/errors";
+import { buildGradeTemplateXlsx } from "./xlsx-writer";
 import {
   IMPORT_COMPONENT_COLUMNS,
   normalizeGradeImportValue as normalize,
@@ -104,7 +105,14 @@ async function ownedGradebookOrThrow(teacherId: string, gradebookId: string) {
         select: {
           components: {
             where: { enabled: true },
-            select: { id: true, name: true, type: true, sortOrder: true },
+            orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+            select: {
+              id: true,
+              name: true,
+              type: true,
+              sortOrder: true,
+              weight: true,
+            },
           },
         },
       },
@@ -114,7 +122,29 @@ async function ownedGradebookOrThrow(teacherId: string, gradebookId: string) {
   return gradebook;
 }
 
-export async function getSystemGradeImportTemplateDownload() {
+export async function getSystemGradeImportTemplateDownload(actor?: {
+  teacherId: string;
+  gradebookId: string;
+}) {
+  if (actor) {
+    const { scheme } = await ownedGradebookOrThrow(
+      actor.teacherId,
+      actor.gradebookId,
+    );
+    const headers = [
+      "学号",
+      "姓名",
+      ...scheme.components.map((c) => `${c.name}（${c.weight.toString()}%）`),
+      "特殊状态",
+    ];
+    return {
+      data: buildGradeTemplateXlsx([
+        headers,
+        ...Array.from({ length: 100 }, () => headers.map(() => "")),
+      ]),
+      fileName: "当前考核方案成绩导入模板.xlsx",
+    };
+  }
   const templatePath = path.join(
     process.cwd(),
     "assets",
@@ -169,14 +199,19 @@ const componentOnlyHeaders = [
   "特殊状态",
 ];
 
-export function validateGradebookTemplate(workbook: ParsedSpreadsheetWorkbook) {
+export function validateGradebookTemplate(
+  workbook: ParsedSpreadsheetWorkbook,
+  scheme: readonly { name: string }[] = [],
+) {
   if (!isGradebookTemplate(workbook)) return false;
   const total = workbook.sheets[0]!;
   const totalHeader = total.rows.find((row) => row.rowNumber === 1);
   const exportHeader = valuesByColumn(totalHeader, 9);
   if (
     exportHeader[7] === "总评成绩" &&
-    /^课程目标\s*\S/u.test(exportHeader[8] ?? "")
+    (/^课程目标\s*\S/u.test(exportHeader[8] ?? "") ||
+      (exportHeader[8] === "特殊状态" &&
+        valuesByColumn(total.rows[1], 7).slice(2).every(value => /^\(\d+(?:\.\d+)?%\)$/u.test(value))))
   ) {
     // Exported workbooks share the template's tabs but have grouped outcome headers.
     return false;
@@ -195,7 +230,55 @@ export function validateGradebookTemplate(workbook: ParsedSpreadsheetWorkbook) {
       ),
     )
   ) {
-    throw new GradebookOperationError("总评工作表表头与系统模板不一致。", 422);
+    // 旧模板换过表头后，跨表公式仍指向原来的分项，不能按列号或缓存值导入。
+    const columns =
+      totalHeader?.cells.filter(
+        (c) =>
+          c.columnIndex >= 2 &&
+          c.value.trim() &&
+          normalize(c.value) !== "特殊状态",
+      ) ?? [];
+    const key = (v: string) =>
+      normalize(v)
+        .replace(/\s+/gu, "")
+        .replace(/\(\d+(?:\.\d+)?%\)$/u, "");
+    if (
+      !columns.length ||
+      exportHeader[0] !== "学号" ||
+      exportHeader[1] !== "姓名" ||
+      columns.some(
+        (c) =>
+          c.hasFormula || !scheme.some((s) => key(s.name) === key(c.value)),
+      )
+    ) {
+      throw new GradebookOperationError(
+        "总评工作表表头与当前考核方案不一致，请下载当前方案模板核对分项名称。",
+        422,
+      );
+    }
+    if (
+      workbook.sheets
+        .slice(1, 6)
+        .some((s) =>
+          s.rows.some(
+            (r) =>
+              r.rowNumber > 1 &&
+              r.cells.some((c) => c.columnIndex >= 2 && c.value.trim()),
+          ),
+        ) ||
+      total.rows.some(
+        (r) =>
+          r.rowNumber > 1 &&
+          r.cells.some(
+            (c) => c.hasFormula && (c.columnIndex < 2 || c.value.trim()),
+          ),
+      )
+    )
+      throw new GradebookOperationError(
+        "总评表头已调整，旧分表或公式可能对应错误。请将成绩粘贴为数值到当前方案模板。",
+        422,
+      );
+    return false;
   }
   for (const [index, sheetName] of GRADEBOOK_TEMPLATE_SHEETS.entries()) {
     if (index === 0 || sheetName === "导出说明") continue;
@@ -677,7 +760,10 @@ export async function previewTeacherGradeImport(
       "GRADE_TEMPLATE_DAMAGED",
     );
   }
-  const isSystemTemplate = validateGradebookTemplate(workbook);
+  const isSystemTemplate = validateGradebookTemplate(
+    workbook,
+    gradebook.scheme.components,
+  );
   const [firstSheet] = workbook.sheets;
   const firstRow = firstSheet?.rows.find((row) => row.rowNumber === 1);
   const isLegacyTemplate =
@@ -737,8 +823,28 @@ export async function previewTeacherGradeImport(
         };
       });
   } else {
+    // 改过表头的七表模板仅使用总评页的手填值，旧空公式不代表缺失的计算结果。
+    const summary =
+      firstSheet &&
+      isGradebookTemplate(workbook) &&
+      !firstSheet.mergedRanges.length
+        ? {
+            ...workbook,
+            sheets: [
+              {
+                ...firstSheet,
+                rows: firstSheet.rows.map((row) => ({
+                  ...row,
+                  cells: row.cells.filter(
+                    (cell) => !cell.hasFormula || cell.value.trim(),
+                  ),
+                })),
+              },
+            ],
+          }
+        : workbook;
     const external = readExternalGradeWorkbook(
-      workbook,
+      summary,
       gradebook.scheme.components,
     );
     sourceSheetName = external.sheetName;

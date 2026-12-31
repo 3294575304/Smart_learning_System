@@ -75,7 +75,10 @@ test("教学大纲审核界面包含来源、保存、发布、脏状态和历�
   assert.match(source, /具体内容边界、操作要点或教学要求/u);
   assert.match(source, /课程目标在各考核方式中占比/u);
   assert.match(source, /allocationRows\(structure\)/u);
-  assert.match(source, /行合计/u);
+  assert.doesNotMatch(source, />\s*考核内容\s*<\/th>/u);
+  assert.match(source, /各考核方式占总成绩权重/u);
+  assert.match(source, /<tbody[^>]*>\s*\{structure\.objectives\.map/u);
+  assert.match(source, /每列的课程目标占比须合计/u);
   assert.doesNotMatch(source, />\s*分组\s*<|占该项|联动总占比/u);
   assert.match(source, /课程目标达成度计算/u);
   assert.match(source, /useState<ParseState \| null>\(null\)/u);

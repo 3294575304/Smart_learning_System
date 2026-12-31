@@ -289,18 +289,8 @@ export function StandaloneQualityReportWorkspace({
       if (result.teachingContent.length)
         setTeachingContent(result.teachingContent.join("\n"));
       const selected = result.assessments.slice(0, 30);
-      if (selected.length)
-        setComponents(
-          selected.map((item) => ({
-            code: item.code,
-            name: item.name,
-            weight: item.weight ?? 0,
-            column:
-              gradePreview?.headers.find(
-                (header) => header === item.name || header.includes(item.name),
-              ) ?? "",
-          })),
-        );
+      const syllabusParts=selected.map(item=>({code:item.code,name:item.name,weight:item.weight??0,column:""}));
+      if(selected.length) setComponents((gradePreview && exportedGradeComponents(gradePreview,syllabusParts))??syllabusParts);
       if (result.objectives.length)
         setOutcomes(
           result.objectives.slice(0, 30).map((item) => ({
@@ -360,26 +350,9 @@ export function StandaloneQualityReportWorkspace({
       setStatusColumn(
         payload.data.headers.find((item) => /状态|标识/u.test(item)) ?? "",
       );
-      const first = payload.data.headers.find(
-        (item) =>
-          /成绩|分数|考试|作业|实验/u.test(item) && !/总评|最终/u.test(item),
-      );
-      const fromExport = exportedGradeComponents(payload.data);
-      setComponents((current) =>
-        current.length && syllabusApplied
-          ? current.map((item) => ({
-              ...item,
-              column:
-                payload.data!.headers.find(
-                  (header) =>
-                    header === item.name || header.includes(item.name),
-                ) ?? item.column,
-            }))
-          : (fromExport ??
-            (first
-              ? [{ code: "C1", name: first, column: first, weight: 100 }]
-              : [])),
-      );
+      const parts = exportedGradeComponents(payload.data,syllabusApplied?components:[])??[];
+      setComponents(parts);
+      setOutcomes(current=>current.map(o=>({...o,allocations:Object.fromEntries(parts.map(p=>[p.code,components.some(c=>c.code===p.code && c.name===p.name)?o.allocations[p.code]??0:0]))})));
     } else {
       setSurveyFile(file);
       setSurveyPreview(payload.data);

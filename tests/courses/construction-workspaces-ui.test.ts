@@ -347,7 +347,7 @@ test("四个建设工作区均已修复关键轮询、脏状态、刷新、统�
     syllabusReview,
     /联动总占比|derivedShare|>\s*自动联动\s*</u,
   );
-  assert.match(syllabusReview, /行合计/u);
+  assert.match(syllabusReview, /每列的课程目标占比须合计/u);
   assert.match(syllabusReview, /syncDerivedOverallRates\(structure\)/u);
   assert.match(syllabusReview, /去定位/u);
   assert.match(syllabusReview, /id="syllabus-review-navigation"/u);

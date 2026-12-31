@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { inflateRawSync } from "node:zlib";
 
-import { buildQualityReportWorkbook } from "@/services/quality-reports/xlsx-writer";
+import { buildGradeWorkbook, buildQualityReportWorkbook } from "@/services/quality-reports/xlsx-writer";
 import { readExternalGradeWorkbook } from "@/services/gradebook/external-grade-workbook";
 import { parseUploadedGradeWorkbook } from "@/services/quality-reports/upload-parser";
 import { calculateUploadedOutcomeAttainment } from "@/services/quality-reports/outcome-calculation";
@@ -94,6 +94,15 @@ test("正式成绩导出在总评后按目标排列加权得分和达成度，�
   const workbook = buildQualityReportWorkbook(source, {
     includeAttainment: true,
   });
+  const basicWorkbook = buildGradeWorkbook(source, "basic");
+  const basic = xmlEntry(basicWorkbook, "xl/worksheets/sheet1.xml");
+  assert.doesNotMatch(basic, /课程目标|加权得分|达成度|加权计算参考/u);
+  assert.match(basic, /总评成绩/u);
+  assert.match(basic, /特殊状态/u);
+  assert.match(basic, /<c r="D3"[^>]*>.*?<v>97<\/v>/u);
+  assert.match(basic, /<c r="H3"[^>]*><v>68\.5<\/v>/u);
+  assert.match(basic, /平均分/u);
+  assert.equal(parseUploadedGradeWorkbook("xlsx", basicWorkbook).students.length, source.students.length);
   const sheet = xmlEntry(workbook, "xl/worksheets/sheet1.xml");
   assert.match(sheet, /<col min="3" max="3" width="11" customWidth="1"\/>/u);
   assert.match(sheet, /<c r="C1"[^>]*><is><t[^>]*>平时表现<\/t>/u);
@@ -348,6 +357,7 @@ test("免修分项不当零分，计算参考重分配其余权重且不改写�
 
 test("导出仅支持完整成绩单，拒绝旧模板和未知格式", () => {
   assert.equal(gradeExportFormatSchema.parse("workbook"), "workbook");
+  assert.equal(gradeExportFormatSchema.parse("basic"), "basic");
   assert.equal(gradeExportFormatSchema.safeParse("template").success, false);
   assert.equal(gradeExportFormatSchema.safeParse("csv").success, false);
 });

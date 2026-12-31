@@ -77,9 +77,7 @@ function inputFor(
       mean: statistics.mean,
       passRate: statistics.passRate,
       excellentRate: statistics.excellentRate,
-      distribution: statistics.distribution.filter(
-        (item) => item.label === "<60",
-      ),
+      distribution: statistics.distribution,
       componentMeans: statistics.componentMeans.map(
         ({ code, name, weight, mean }) => ({ code, name, weight, mean }),
       ),
@@ -185,6 +183,30 @@ function checkSection(
     throw new Error(
       "按最终报告口吻直接陈述已有事实，删除推测、待核实事项和进一步调查的建议。缺少依据的内容直接省略，不能改写为确定的失分原因。",
     );
+  // 对照已有证据逐节检查，避免短答覆盖信息更完整的基础稿。
+  const reference =
+    key === "outcomeDetails"
+      ? input.deterministicBaseline.outcomeDetails.find(
+          (item) => item.code === code,
+        )?.analysis
+      : input.deterministicBaseline[key];
+  const minimum = {
+    gradeAnalysis: 150,
+    outcomeAnalysis: 120,
+    outcomeDetails: 100,
+    studentEvaluation: 100,
+    courseSummary: 150,
+    improvementMeasures: 140,
+  }[key];
+  if (
+    input.statistics.participantCount >= 10 &&
+    reference &&
+    reference.replace(/\s+/gu, "").length >= minimum &&
+    size < minimum
+  )
+    throw new Error(
+      `本节分析不足，请结合已有证据补充到至少${minimum}字，勿虚构原因或重复统计。`,
+    );
   if (key === "courseSummary") {
     if (hasGrades && size < 60) throw new Error("课程总结至少需要60个有效字符");
     if (hasGrades && !/目标|达成|考核|评分|大纲|学习成果/u.test(text))
@@ -206,19 +228,26 @@ function checkSection(
     // 分项均分只反映全班。没有分组作答证据，不能据此诊断不及格学生。
     const comparison = draft.slice(opening.length);
     if (
-      (comparison && input.deterministicBaseline.gradeAnalysis === opening) ||
+      input.statistics.participantCount >= 10 &&
+      input.statistics.distribution.some(
+        (b) => b.label !== "<60" && b.count > 0,
+      ) &&
+      size < 150
+    )
+      throw new Error(
+        "成绩分析过短，请结合总评分布、分项均分与权重解释班级表现，至少150字",
+      );
+    if (
       /不及格|未及格|该群体|这部分学生|这些学生|失分|可能|需结合|需关注|重点关注|建议|有待|后续|下一步/u.test(
         comparison,
       )
     )
       throw new Error(
-        "首句后只比较全班各考核项目的均分，不推断个人或不及格学生的表现，不写后续安排。",
+        "首句后结合分布和全班各考核项目的均分，不推断个人或不及格学生的表现，不写后续安排。",
       );
   }
   if (
-    (key === "gradeAnalysis" ||
-      key === "courseSummary" ||
-      key === "improvementMeasures") &&
+    (key === "courseSummary" || key === "improvementMeasures") &&
     describesGradeBands(text)
   )
     throw new Error("成绩分析只重点关注不及格学生，不展开各分数段");

@@ -10,12 +10,13 @@ import { ResourceNotFoundError } from "@/services/auth/policy";
 import { writeGovernanceAuditLog } from "@/services/audit/repository";
 import type { AuditRequestContext } from "@/services/audit/types";
 import { getTeacherQualityReportPlatformSource } from "@/services/quality-reports/service";
-import { buildQualityReportWorkbook } from "@/services/quality-reports/xlsx-writer";
+import { buildGradeWorkbook } from "@/services/quality-reports/xlsx-writer";
 
 export async function exportTeacherGradeWorkbook(
   teacherId: string,
   gradebookId: string,
   context: AuditRequestContext,
+  format: "workbook" | "basic" = "workbook",
 ) {
   const gradebook = await prisma.courseGradebook.findFirst({
     where: { id: gradebookId, course: { teacherId }, classroom: { teacherId } },
@@ -36,7 +37,7 @@ export async function exportTeacherGradeWorkbook(
     },
     true,
   );
-  const data = buildQualityReportWorkbook(source, { includeAttainment: true });
+  const data = buildGradeWorkbook(source, format === "basic" ? "basic" : "attainment");
   await prisma.$transaction(async (transaction) => {
     await writeGovernanceAuditLog(transaction, {
       actorId: teacherId,
@@ -58,6 +59,7 @@ export async function exportTeacherGradeWorkbook(
             ? source.sourceReference.publicationVersion
             : "草稿核对版",
         isDraftSnapshot: isDraft,
+        includeAttainment: format === "workbook",
         rowCount: source.students.length,
         componentCount: source.components.length,
         format: "gradebook-workbook-v3",
@@ -74,7 +76,7 @@ export async function exportTeacherGradeWorkbook(
     : `v${source.sourceReference.publicationVersion}`;
   return {
     data,
-    fileName: `${source.course.courseNo}-${source.classroom.name}-完整成绩单-${versionSuffix}.xlsx`,
+    fileName: `${source.course.courseNo}-${source.classroom.name}-${format === "basic" ? "成绩单（不含课程目标达成度）" : "完整成绩单"}-${versionSuffix}.xlsx`,
     rowCount: source.students.length,
   };
 }

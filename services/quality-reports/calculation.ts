@@ -311,11 +311,46 @@ export function buildDeterministicNarrative(
   const label = (item: { code: string }) =>
     `课程目标${source.outcomes.findIndex((outcome) => outcome.code === item.code) + 1}`;
   const outcomeAnalysis = outcomeOverview(stats.outcomes);
-  const gradeAnalysis =
-    buildGradeDistributionSummary(stats) +
-    (hasDifference
-      ? `全班“${strongest.name}”平均分为${strongest.mean.toFixed(2)}分，“${weakest.name}”平均分为${weakest.mean.toFixed(2)}分，后者低${difference.toFixed(2)}分。`
-      : "");
+  const gradeSentences = [buildGradeDistributionSummary(stats)];
+  const bands = stats.distribution
+    .filter((b) => b.label !== "<60" && b.count > 0)
+    .sort((a, b) => b.count - a.count);
+  if (stats.participantCount >= 10 && bands.length && stats.mean !== null) {
+    const top = bands.filter((b) => b.count === bands[0].count);
+    const labels = top.map((b) => b.label + "分").join("、");
+    const share = (top[0].ratio * 100).toFixed(2);
+    gradeSentences.push(
+      `全班共有${stats.participantCount}人成绩计入统计。及格学生中，${labels}${top.length > 1 ? "人数并列最多，各有" : "人数最多，有"}${top[0].count}人，${top.length > 1 ? "各" : ""}占全班计分人数的${share}%。`,
+    );
+    const above = bands
+      .filter((b) => ["80-89", "90-100"].includes(b.label))
+      .reduce((sum, b) => sum + b.count, 0);
+    if (bands.length > 1 && above > 0 && above < stats.participantCount)
+      gradeSentences.push(
+        `总评达到80分的有${above}人，占${((above * 100) / stats.participantCount).toFixed(2)}%，其余${stats.participantCount - above}人的总评低于80分。`,
+      );
+  }
+  if (hasDifference)
+    gradeSentences.push(
+      `全班“${strongest.name}”平均分为${strongest.mean.toFixed(2)}分，“${weakest.name}”平均分为${weakest.mean.toFixed(2)}分，后者低${difference.toFixed(2)}分。`,
+    );
+  if (stats.participantCount >= 10 && ranked.length && bands.length) {
+    const main = [...ranked].sort((a, b) => b.weight - a.weight)[0];
+    if (main.weight > 0)
+      gradeSentences.push(
+        `“${main.name}”占总评的${round(main.weight * 100)}%，按该项均分折算，平均贡献${(main.mean * main.weight).toFixed(2)}分。`,
+      );
+    if (ranked.length > 1)
+      gradeSentences.push(
+        hasDifference
+          ? `分项均分反映的是全班在不同考核环节的整体表现，不能据此认定每位学生都在“${weakest.name}”上表现较弱。`
+          : "各考核环节的均分相差不到1分，全班在各项考核中的平均表现接近。",
+      );
+  }
+  const gradeAnalysis = gradeSentences.reduce(
+    (text, s) => (text.length + s.length <= 380 ? text + s : text),
+    "",
+  );
   const outcomeDetails = stats.outcomes.map((item) => ({
     code: item.code,
     analysis: outcomeDetail(item, label(item)),

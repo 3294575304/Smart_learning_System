@@ -40,32 +40,54 @@ export type Component = {
   weight: number;
 };
 
-// 系统成绩表的分项均有明确权重。普通上传仍由教师确认映射，不推测缺失的权重。
-export function exportedGradeComponents(preview: Preview): Component[] | null {
-  const { headers, sheetName } = preview;
-  if (
-    !["总评", "平时成绩表"].includes(sheetName) ||
-    headers[0] !== "学号" ||
-    headers[1] !== "姓名" ||
-    headers.at(-2) !== "总评成绩" ||
-    headers.at(-1) !== "特殊状态"
-  )
-    return null;
+// 按列名关联大纲编码，避免按位置套用其他分项的目标分配。
+export function exportedGradeComponents(
+  preview: Preview,
+  existing: Component[] = [],
+): Component[] | null {
   const parts: Component[] = [];
-  for (const column of headers.slice(2, -2)) {
-    const match = /^(.+)（(\d+(?:\.\d+)?)%）$/u.exec(column);
-    if (!match) return null;
+  const key = (v: string) => v.normalize("NFKC").replace(/\s+/gu, "");
+  const used = new Set(existing.map((item) => item.code));
+  let next = 1;
+  for (const column of preview.headers) {
+    const match = /^(.+?)\s*\(\s*(\d+(?:\.\d+)?)\s*%\s*\)$/u.exec(
+      column.normalize("NFKC").trim(),
+    );
+    const name = match?.[1]?.trim() ?? column.trim();
+    if (
+      /^(?:总评.*|总分|总成绩|最终成绩|学号|姓名|学生姓名|班级|教学班|学期|学年学期|序号|课程号|课程名称|备注|状态|特殊状态|成绩标识|加权得分|达成度|课程目标.*)$/u.test(
+        name,
+      )
+    )
+      continue;
+    const matches = existing.filter((item) => key(item.name) === key(name));
+    const prior = matches.length === 1 ? matches[0] : undefined;
+    if (
+      !match &&
+      !prior &&
+      !/成绩|分数|考试|作业|实验|设计|表现|考勤|实践|预习|报告|测验|签到|项目|答辩|课堂|期末|期中/u.test(
+        name,
+      )
+    )
+      continue;
+    while (used.has("C" + next)) next++;
+    const code = prior?.code ?? "C" + next++;
+    if (parts.some((p) => key(p.name) === key(name))) return null;
     parts.push({
-      code: `C${parts.length + 1}`,
-      name: match[1],
+      code,
+      name,
       column,
-      weight: Number(match[2]),
+      weight: match ? Number(match[2]) : (prior?.weight ?? 0),
     });
   }
-  return Math.abs(parts.reduce((sum, part) => sum + part.weight, 0) - 100) <
-    0.0001
-    ? parts
-    : null;
+  if (
+    parts.length === 1 &&
+    parts[0]?.weight === 0 &&
+    !existing.length &&
+    !/[%％]/u.test(parts[0].column)
+  )
+    parts[0].weight = 100;
+  return parts.length ? parts : null;
 }
 
 export type Outcome = {

@@ -29,16 +29,35 @@ test("重新上传系统表格可识别完整权重，无权重的普通表格�
       ["期末", 60],
     ],
   );
-  assert.equal(
+  assert.deepEqual(
     exportedGradeComponents({ ...preview, sheetName: "Sheet1" }),
-    null,
+    exportedGradeComponents(preview),
   );
-  assert.equal(
+  const parts = exportedGradeComponents(
+    {
+      ...preview,
+      headers: [
+        "学号",
+        "姓名",
+        "期末考试（40%）",
+        "课程设计(40%)",
+        "期中考试（10%）",
+        "平时表现及考勤（10%）",
+      ],
+    },
+    [{ code: "A2", name: "课程设计", column: "", weight: 5 }],
+  );
+  assert.deepEqual(
+    parts?.map((p) => p.weight),
+    [40, 40, 10, 10],
+  );
+  assert.equal(parts?.[1]?.code, "A2");
+  assert.deepEqual(
     exportedGradeComponents({
       ...preview,
-      headers: preview.headers.filter((h) => !h.includes("期末")),
-    }),
-    null,
+      headers: ["学号", "姓名", "实验预习", "实验报告"],
+    })?.map((p) => p.weight),
+    [0, 0],
   );
 });
 

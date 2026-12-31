@@ -51,7 +51,7 @@ function sheetXml(rows: readonly (readonly string[])[]): string {
     <col min="7" max="8" width="24" customWidth="1"/><col min="9" max="10" width="18" customWidth="1"/>
   </cols>
   <sheetData>${body}</sheetData>
-  <autoFilter ref="A1:J${Math.max(1, rows.length)}"/>
+  <autoFilter ref="A1:${cellReference(Math.max(0, rows.length - 1), Math.max(0, (rows[0]?.length ?? 1) - 1))}"/>
 </worksheet>`;
 }
 

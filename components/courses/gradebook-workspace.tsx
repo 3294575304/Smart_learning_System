@@ -1548,28 +1548,42 @@ export function GradebookWorkspace({
             {moreMenuOpen ? (
               <div className="absolute right-0 z-30 mt-1.5 grid w-60 max-w-[calc(100vw-2rem)] gap-1 rounded-lg border border-slate-200 bg-white p-1 text-xs shadow-lg">
                 {data.students.length > 0 ? (
-                  <a
-                    href={exportHref}
-                    onClick={(event) => {
-                      setMoreMenuOpen(false);
-                      if (
-                        data.hasOutcomeAttainment ||
-                        outcomeTable.readiness.ready
-                      )
-                        return;
-                      event.preventDefault();
-                      setExportWithoutAttainmentOpen(true);
-                    }}
-                    className="flex w-full items-center gap-2 rounded-md bg-green-50 p-2 text-left text-green-800 hover:bg-green-100 focus-visible:bg-green-100"
-                  >
-                    <FileSpreadsheet
-                      aria-hidden="true"
-                      className="size-4 shrink-0"
-                    />
-                    {data.currentPublication
-                      ? "导出完整成绩单 (.xlsx)"
-                      : "导出核对成绩单 · 草稿 (.xlsx)"}
-                  </a>
+                  <>
+                    <a
+                      href={exportHref}
+                      onClick={(event) => {
+                        setMoreMenuOpen(false);
+                        if (
+                          data.hasOutcomeAttainment ||
+                          outcomeTable.readiness.ready
+                        )
+                          return;
+                        event.preventDefault();
+                        setExportWithoutAttainmentOpen(true);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-md bg-green-50 p-2 text-left text-green-800 hover:bg-green-100 focus-visible:bg-green-100"
+                    >
+                      <FileSpreadsheet
+                        aria-hidden="true"
+                        className="size-4 shrink-0"
+                      />
+                      {data.currentPublication
+                        ? "成绩单（含课程目标达成度）"
+                        : "成绩单（含课程目标达成度）· 草稿"}
+                    </a>
+                    <a
+                      href={exportHref + "?format=basic"}
+                      onClick={() => setMoreMenuOpen(false)}
+                      className="flex w-full items-center gap-2 rounded-md bg-green-50 p-2 text-left text-green-800 hover:bg-green-100 focus-visible:bg-green-100"
+                    >
+                      <FileSpreadsheet
+                        aria-hidden="true"
+                        className="size-4 shrink-0"
+                      />
+                      成绩单（不含课程目标达成度）
+                      {!data.currentPublication && " · 草稿"}
+                    </a>
+                  </>
                 ) : (
                   <span className="flex items-center gap-2 p-2 text-slate-400">
                     <FileSpreadsheet
@@ -2821,14 +2835,14 @@ export function GradebookWorkspace({
                   <Link
                     className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-[#0369a1] hover:border-sky-300 hover:bg-sky-50"
                     download
-                    href="/api/teacher/gradebooks/system-template"
+                    href={`/api/teacher/gradebooks/system-template?gradebookId=${encodeURIComponent(gradebookId)}`}
                   >
                     <Download size={14} />
-                    下载系统通用模板
+                    下载当前考核方案模板
                   </Link>
                 </div>
                 <TemplateFormatHint>
-                  如果因文件格式或表头原因预览失败，请下载系统通用模板，填写后重新上传。
+                  按当前考核方案的分项名称填写百分制成绩，权重由系统计算。
                 </TemplateFormatHint>
                 {busy ? (
                   <TaskProgressStrip
@@ -3058,10 +3072,10 @@ export function GradebookWorkspace({
         onCancel={() => setExportWithoutAttainmentOpen(false)}
         onConfirm={() => {
           setExportWithoutAttainmentOpen(false);
-          window.location.assign(exportHref);
+          window.location.assign(exportHref + "?format=basic");
         }}
       >
-        <p>可以继续导出成绩单，但目标加权得分和达成度列将留空。</p>
+        <p>可以继续导出成绩单，但不包含目标加权得分和达成度列。</p>
         <Link
           className="mt-2 inline-block font-medium text-sky-700 underline"
           href={assessmentSchemeHref}

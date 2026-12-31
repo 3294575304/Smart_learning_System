@@ -569,9 +569,7 @@ test("AI 把及格分数段列为重点时只回退违规段落，保留其他�
     stats,
     draft,
   );
-  assert.deepEqual(received?.statistics.distribution, [
-    { label: "<60", count: 1, ratio: 0.25 },
-  ]);
+  assert.deepEqual(received?.statistics.distribution, stats.distribution);
   assert.equal(result.errorCode, "AI_NARRATIVE_PARTIAL");
   assert.equal(result.output.gradeAnalysis, draft.gradeAnalysis);
   assert.match(result.output.gradeAnalysis, /共1名学生不及格/u);
@@ -579,6 +577,35 @@ test("AI 把及格分数段列为重点时只回退违规段落，保留其他�
     result.output.outcomeAnalysis,
     "均值达成并不表明所有学生都达成。",
   );
+});
+
+test("完整班级的过短成绩分析回退到有分布、均分和权重的正文", async () => {
+  const sample = {
+    ...source,
+    students: Array.from({ length: 96 }, (_, i) => ({
+      ...source.students[0],
+      studentNo: String(i),
+      status: "SCORED" as const,
+      totalScore: i < 48 ? 85 : 75,
+      componentScores: Object.fromEntries(
+        source.components.map((part) => [part.code, i < 48 ? 85 : 75]),
+      ),
+    })),
+  };
+  const stats = calculateQualityReportStatistics(sample);
+  const draft = buildDeterministicNarrative(sample, stats);
+  const result = await executeQualityReportNarrative(
+    provider((raw) => ({
+      ...(raw as QualityReportAIInput).deterministicBaseline,
+      gradeAnalysis: draft.gradeAnalysis.split("。")[0] + "。",
+    })),
+    sample,
+    stats,
+    draft,
+  );
+  assert.match(draft.gradeAnalysis, /并列最多，各有48人/);
+  assert.match(draft.gradeAnalysis, /占总评/);
+  assert.equal(result.output.gradeAnalysis, draft.gradeAnalysis);
 });
 
 test("最终成绩分析按全班均分直接给出分差，拒绝臆断不及格学生的失分原因", async () => {
@@ -652,6 +679,36 @@ test("分析与总结省略后续核实任务，持续改进中保留具体教�
     JSON.stringify(result.output),
     /进一步核实|进一步分析|待补充/u,
   );
+});
+
+test("历史对比清理跳号，逐项比较并区分达成和巩固重点", () => {
+  const text = comparisonText(
+    {
+      ...source,
+      outcomes: [0.7482, 0.8237].map((attainmentIndex, index) => ({
+        code: String(index + 1),
+        title: index ? "素养" : "能力",
+        threshold: 0.7,
+        attainmentIndex,
+        participantCount: 96,
+      })),
+      history: {
+        term: "上学期",
+        problem: "2．课程考核覆盖目标。\n7. 模块拆分能力仍需加强。",
+        plan: "1.加强模块训练。\n4.增加互评。",
+        action: "",
+        values: [
+          { code: "1", average: 0.76 },
+          { code: "2", average: 0.79 },
+        ],
+      },
+    },
+    "",
+  );
+  assert.match(text, /模块拆分能力仍需加强。\n加强模块训练。增加互评。/u);
+  assert.match(text, /下降0.0118。课程目标2.*提高0.0337/u);
+  assert.match(text, /均达到期望值.*巩固重点/u);
+  assert.doesNotMatch(text, /借阅|7\. |4\.增加|未达到课程要求/u);
 });
 
 test("历史报告中的旧分段建议不进入新稿，计划和本轮观察分开", () => {

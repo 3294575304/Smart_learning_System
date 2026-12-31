@@ -125,6 +125,7 @@ function headerKey(cell: Pick<ParsedSpreadsheetCell, "value">): string {
 }
 
 type SchemeComponent = {
+  weight?: Prisma.Decimal | number;
   id: string;
   name: string;
   type: AssessmentComponentType;
@@ -356,6 +357,21 @@ export function readExternalGradeWorkbook(
   const componentColumns = headerRow.cells.flatMap((cell) => {
     if (cell.hasFormula || cell.type !== "string") return [];
     const column = matchColumn(cell, scheme);
+    const percent = normalizeGradeImportValue(cell.value).match(
+      /\(\s*(\d+(?:\.\d+)?)\s*%\s*\)$/u,
+    );
+    const target = column?.componentId
+      ? scheme.find((s) => s.id === column.componentId)
+      : undefined;
+    if (
+      percent &&
+      target?.weight != null &&
+      Math.abs(Number(percent[1]) - Number(target.weight)) > 0.000001
+    )
+      throw new GradebookOperationError(
+        `“${target.name}”表头权重为${percent[1]}%，当前方案为${target.weight}%，请核对。`,
+        422,
+      );
     if (column?.ambiguous)
       throw new GradebookOperationError(
         "成绩列「" +
@@ -392,6 +408,8 @@ export function readExternalGradeWorkbook(
     const no = valueAt(studentNo.columnIndex);
     const name = valueAt(studentName.columnIndex);
     const status = valueAt(statusIndex);
+    if (!no && !name && !status && row.cells.every((c) => !c.value.trim()))
+      continue;
     const components = componentColumns.flatMap(
       ({ type, label, index, componentId }) => {
         const component = readImportComponentCell(

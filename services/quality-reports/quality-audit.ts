@@ -367,6 +367,10 @@ export function auditQualityReportDraft(
   const genericSections = [
     ["成绩分析", narrative.gradeAnalysis],
     ["课程目标总体分析", narrative.outcomeAnalysis],
+    ...narrative.outcomeDetails.map((item) => [
+      `课程目标 ${item.code} 分析`,
+      item.analysis,
+    ]),
     ["学生评价概括", narrative.studentEvaluation],
     ["课程总结", narrative.courseSummary],
     ["持续改进措施", narrative.improvementMeasures],
