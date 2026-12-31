@@ -524,6 +524,35 @@ export async function getTeacherSyllabusParses(
         item.isCurrentSyllabusVersion &&
         item.parserVersion === SYLLABUS_PARSER_VERSION,
     ) ?? null;
+  if (current?.result && "forwardAssessmentTable" in current.result) {
+    const table = current.result.forwardAssessmentTable;
+    if (table?.items.some((item) => /^\d+(?:\.\d+)?$/u.test(item.name))) {
+      try {
+        const corrected = extractForwardAssessmentTable(
+          await getStorageService().read(syllabus.storageKey),
+        );
+        if (
+          corrected &&
+          corrected.tableNumber === table.tableNumber &&
+          corrected.items.length === table.items.length &&
+          corrected.items.every(
+            (item, i) =>
+              item.sourceColumn === table.items[i]?.sourceColumn &&
+              item.points === table.items[i]?.points,
+          )
+        ) {
+          table.items.forEach((item, i) => {
+            item.name = corrected.items[i]!.name;
+            item.group = corrected.items[i]!.group;
+          });
+        }
+      } catch {
+        current.result.warnings.push(
+          "无法读取原大纲核对计分项，请重新上传并核对表头。",
+        );
+      }
+    }
+  }
   if (
     current?.status === SyllabusParseStatus.SUCCEEDED &&
     current.result &&

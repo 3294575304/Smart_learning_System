@@ -174,16 +174,6 @@ export const publishableAssessmentSchemeSchema =
           message: "考勤占比仅适用于平时表现的作业与考勤组合。",
         });
       }
-      if (
-        value.calculationMethod === "FORWARD_DECOMPOSITION" &&
-        component.sourceType !== GradeSourceType.MANUAL
-      ) {
-        context.addIssue({
-          code: "custom",
-          path: ["components", index, "sourceType"],
-          message: "正向分解计分项须逐项录入成绩",
-        });
-      }
       if (component.fullScore === null) {
         context.addIssue({
           code: "custom",

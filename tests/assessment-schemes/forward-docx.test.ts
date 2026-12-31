@@ -17,6 +17,98 @@ import { extractObjectiveAssessmentMatrix } from "@/services/syllabus-parsing/ob
 const sample = process.env.SYLLABUS_FORWARD_SAMPLE_DOCX;
 const pdfSample = process.env.SYLLABUS_REVERSE_SAMPLE_PDF;
 
+test("双行表头按原列生成计分项、目标分值与达成度比例", () => {
+  const names = [
+    "平时表现",
+    "课后作业",
+    "期中考试",
+    "期末考试",
+    "课程设计",
+    "实验报告",
+  ];
+  const rows = [
+    [
+      "课程目标序号",
+      "课程目标内容",
+      "毕业要求指标点",
+      "评分方式及成绩",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "成绩比例",
+    ],
+    ["", "", "", ...names, ""],
+    ["1", "", "", "5", "10", "5", "39", "", "", "59"],
+    ["2", "", "", "", "", "", "10.8", "", "10", "20.8"],
+    ["3", "", "", "", "", "", "10.2", "10", "", "20.2"],
+    ["合计", "", "", "5", "10", "5", "60", "10", "10", "100"],
+  ];
+  const xml = rows
+    .map(
+      (row) =>
+        "<w:tr>" +
+        row.map((value) => "<w:tc><w:t>" + value + "</w:t></w:tc>").join("") +
+        "</w:tr>",
+    )
+    .join("");
+  const table = extractForwardAssessmentTable(
+    Buffer.from(
+      zipSync({
+        "word/document.xml": new TextEncoder().encode(
+          "<w:tbl>" + xml + "</w:tbl>",
+        ),
+      }),
+    ),
+  );
+  assert.ok(table);
+  assert.deepEqual(
+    table.items.map((item) => item.name),
+    names,
+  );
+  assert.deepEqual(
+    table.items.map((item) => item.group),
+    names,
+  );
+  assert.deepEqual(table.objectiveTotals, [59, 20.8, 20.2]);
+  const scheme = buildAssessmentSchemeFromSyllabus(
+    {
+      assessmentMethod: "FORWARD_DECOMPOSITION",
+      forwardAssessmentTable: table,
+      warnings: [],
+      objectives: [1, 2, 3].map((i) => ({
+        code: "OBJ-" + i,
+        title: "课程目标" + i,
+        description: "目标" + i,
+        sourceRefs: [],
+      })),
+    } as SyllabusParseOutput,
+    [],
+  );
+  assert.deepEqual(
+    scheme.components.map((c) => c.name),
+    names,
+  );
+  assert.deepEqual(
+    scheme.components.map((c) => c.weight),
+    [5, 10, 5, 60, 10, 10],
+  );
+  assert.deepEqual(
+    scheme.components.map((c) =>
+      c.mappings.map((m) => Number(m.allocationRate?.toFixed(6))),
+    ),
+    [
+      [100, 0, 0],
+      [100, 0, 0],
+      [100, 0, 0],
+      [65, 18, 17],
+      [0, 0, 100],
+      [0, 100, 0],
+    ],
+  );
+});
+
 test("DOCX 网格缺项或合计错误时不生成确定性分解表", () => {
   const cell = (value: string) =>
     `<w:tc><w:p><w:r><w:t>${value}</w:t></w:r></w:p></w:tc>`;

@@ -6,7 +6,8 @@ export interface ShowcaseSchool {
   logoUrl?: string | null;
   provinceCode: string | null;
   joinedAt: string;
-  learners: number;
+  teacherCount: number;
+  studentCount: number;
 }
 
 export function buildSchoolDistribution(schools: ShowcaseSchool[]) {
@@ -34,7 +35,10 @@ export function buildSchoolDistribution(schools: ShowcaseSchool[]) {
     unlocated,
     totalSchools: unique.length,
     coveredProvinces: ranking.length,
-    totalLearners: unique.reduce((sum, school) => sum + school.learners, 0),
+    totalLearners: unique.reduce(
+      (sum, school) => sum + school.teacherCount + school.studentCount,
+      0,
+    ),
     maxCount: Math.max(
       1,
       ...ranking.map((province) => province.schools.length),

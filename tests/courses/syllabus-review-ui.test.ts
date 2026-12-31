@@ -1,6 +1,47 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import {
+  allocationRows,
+  updateAllocation,
+} from "@/components/courses/syllabus-allocation";
+import type { SyllabusParseOutput } from "@/services/syllabus-parsing/schemas";
+
+test("分值表和百分比表按同一目标顺序显示，修改后保存各自的原始单位", () => {
+  const draft = {
+    assessmentMethod: "FORWARD_DECOMPOSITION",
+    objectives: [{ code: "A" }, { code: "B" }, { code: "C" }],
+    assessments: [{ code: "exam", name: "期末考试", weight: 60 }],
+    objectiveAssessmentMappings: [],
+    forwardAssessmentTable: {
+      items: [
+        {
+          code: "exam",
+          name: "期末考试",
+          points: 60,
+          objectivePoints: [39, 10.8, 10.2],
+        },
+      ],
+      objectiveTotals: [39, 10.8, 10.2],
+    },
+  } as unknown as SyllabusParseOutput;
+  assert.deepEqual(
+    allocationRows(draft)[0]?.rates.map((n) => Math.round(n ?? 0)),
+    [65, 18, 17],
+  );
+  updateAllocation(draft, "exam", 0, 60);
+  updateAllocation(draft, "exam", 1, 23);
+  assert.deepEqual(
+    draft.forwardAssessmentTable?.objectiveTotals,
+    [36, 13.8, 10.2],
+  );
+  draft.assessmentMethod = "REVERSE_MATRIX";
+  updateAllocation(draft, "exam", 2, 17);
+  updateAllocation(draft, "exam", 0, 60);
+  assert.deepEqual(allocationRows(draft)[0]?.rates, [60, null, 17]);
+  updateAllocation(draft, "exam", 1, 23);
+  assert.deepEqual(allocationRows(draft)[0]?.rates, [60, 23, 17]);
+});
 
 test("教学大纲审核界面包含来源、保存、发布、脏状态和历史提示", async () => {
   const source = await readFile(
@@ -33,8 +74,9 @@ test("教学大纲审核界面包含来源、保存、发布、脏状态和历�
   assert.match(source, /全部展开知识点/u);
   assert.match(source, /具体内容边界、操作要点或教学要求/u);
   assert.match(source, /课程目标在各考核方式中占比/u);
-  assert.match(source, /allocationRate/u);
-  assert.match(source, /列合计/u);
+  assert.match(source, /allocationRows\(structure\)/u);
+  assert.match(source, /行合计/u);
+  assert.doesNotMatch(source, />\s*分组\s*<|占该项|联动总占比/u);
   assert.match(source, /课程目标达成度计算/u);
   assert.match(source, /useState<ParseState \| null>\(null\)/u);
   assert.match(source, /useEffect\(\(\) => \{\s+void load\(\)/u);

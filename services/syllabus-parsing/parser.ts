@@ -356,8 +356,23 @@ function enrichObjectiveAssessmentMatrix(
     input.assessmentMethodHint === "FORWARD_DECOMPOSITION" ||
     input.forwardAssessmentTable
   ) {
+    const table = input.forwardAssessmentTable;
+    const flat = table && table.items.every((item) => item.name === item.group);
     return {
       ...output,
+      assessments: flat
+        ? table.items.map((item, i) => {
+            const prior = output.assessments.find((a) => a.name === item.name);
+            return {
+              code: `ASSESS-${i + 1}`,
+              name: item.name,
+              type: prior?.type ?? item.name,
+              weight: item.points,
+              description: prior?.description ?? null,
+              sourceRefs: table.sourceRefs,
+            };
+          })
+        : output.assessments,
       assessmentMethod: "FORWARD_DECOMPOSITION",
       forwardAssessmentTable: input.forwardAssessmentTable,
       objectiveAssessmentMappings: [],

@@ -82,6 +82,7 @@ export const IMPORT_COMPONENT_COLUMNS = [
 ] as const;
 
 export interface GradeImportComponentCell {
+  componentId?: string;
   type: AssessmentComponentType;
   label: string;
   scoreText: string;
@@ -113,7 +114,7 @@ export function normalizeGradeImportValue(value: string): string {
     .trim();
 }
 
-function headerKey(cell: ParsedSpreadsheetCell): string {
+function headerKey(cell: Pick<ParsedSpreadsheetCell, "value">): string {
   return normalizeGradeImportValue(cell.value)
     .replace(
       /\((?:文本|百分制|100分|\d+(?:\.\d+)?%|0\s*[-–~至]\s*100(?:分)?)\)$/u,
@@ -123,9 +124,68 @@ function headerKey(cell: ParsedSpreadsheetCell): string {
     .toLowerCase();
 }
 
+type SchemeComponent = {
+  id: string;
+  name: string;
+  type: AssessmentComponentType;
+};
+
+function matchColumn(
+  cell: ParsedSpreadsheetCell,
+  scheme: readonly SchemeComponent[],
+) {
+  const key = headerKey(cell);
+  if (
+    !key ||
+    STUDENT_NO_HEADERS.has(key) ||
+    STUDENT_NAME_HEADERS.has(key) ||
+    FINAL_GRADE_HEADERS.has(key) ||
+    GENERAL_GRADE_HEADERS.has(key) ||
+    [
+      "学期",
+      "学年学期",
+      "课程号",
+      "课程编号",
+      "课程代码",
+      "教学班",
+      "教学班名称",
+      "班级",
+      "班级名称",
+      "特殊状态",
+      "特殊原因",
+      "特殊成绩状态",
+      "总评说明",
+      "特殊状态说明",
+      "备注",
+    ].includes(key)
+  )
+    return;
+  const exact = scheme.filter(
+    (part) => headerKey({ value: part.name }) === key,
+  );
+  const legacy = IMPORT_COMPONENT_COLUMNS.find((part) =>
+    part.aliases.some((alias) => alias === key),
+  );
+  // Several independent assessments can share one type. Never pick the first by type.
+  const matches = exact.length
+    ? exact
+    : scheme.filter((part) => part.type === legacy?.type);
+  const target = matches[0];
+  const type = target?.type ?? legacy?.type;
+  if (!type) return;
+  return {
+    type,
+    componentId: target?.id,
+    ambiguous: matches.length > 1,
+    label: cell.value.trim(),
+    index: cell.columnIndex,
+  };
+}
+
 function identifyHeader(
   sheet: ParsedSpreadsheetSheet,
   row: ParsedSpreadsheetRow,
+  scheme: readonly SchemeComponent[],
 ) {
   const cells = row.cells.filter(
     (cell) => cell.type === "string" && !cell.hasFormula,
@@ -143,9 +203,7 @@ function identifyHeader(
       : COMPONENT_SHEET.test(sheet.name)
         ? []
         : matching(GENERAL_GRADE_HEADERS);
-  const componentHeaders = IMPORT_COMPONENT_COLUMNS.flatMap(({ aliases }) =>
-    cells.filter((cell) => aliases.some((alias) => alias === headerKey(cell))),
-  );
+  const componentHeaders = cells.filter((cell) => matchColumn(cell, scheme));
   const component = componentHeaders[0];
   // Component detail sheets may also contain a total for that single activity.
   // Prefer the workbook's summary, then sheets covering multiple components.
@@ -236,14 +294,17 @@ export function readImportComponentCell(
   return { type, label, statusText, ...parsed };
 }
 
-export function readExternalGradeWorkbook(workbook: ParsedSpreadsheetWorkbook) {
+export function readExternalGradeWorkbook(
+  workbook: ParsedSpreadsheetWorkbook,
+  scheme: readonly SchemeComponent[] = [],
+) {
   const visible = workbook.sheets
     .filter((sheet) => !sheet.hidden && !REFERENCE_SHEET.test(sheet.name))
     .map(normalizeExportedGradeSheet);
   const candidates = visible.flatMap((sheet) =>
     sheet.rows
       .filter((row) => row.rowNumber <= HEADER_SEARCH_LIMIT)
-      .flatMap((row) => identifyHeader(sheet, row)),
+      .flatMap((row) => identifyHeader(sheet, row, scheme)),
   );
   const priority = Math.max(
     ...candidates.map((candidate) => candidate.priority),
@@ -292,23 +353,23 @@ export function readExternalGradeWorkbook(workbook: ParsedSpreadsheetWorkbook) {
   const classIndex = optional("教学班", "教学班名称", "班级", "班级名称");
   const statusIndex = optional("特殊状态", "特殊原因", "特殊成绩状态");
   const reasonIndex = optional("总评说明", "特殊状态说明", "备注");
-  const componentColumns = IMPORT_COMPONENT_COLUMNS.flatMap(
-    ({ type, aliases }) =>
-      headerRow.cells
-        .filter(
-          (cell) =>
-            !cell.hasFormula &&
-            aliases.some((alias) => alias === headerKey(cell)),
-        )
-        .map((cell) => ({
-          type,
-          label: cell.value.trim(),
-          index: cell.columnIndex,
-        })),
-  );
+  const componentColumns = headerRow.cells.flatMap((cell) => {
+    if (cell.hasFormula || cell.type !== "string") return [];
+    const column = matchColumn(cell, scheme);
+    if (column?.ambiguous)
+      throw new GradebookOperationError(
+        "成绩列「" +
+          column.label +
+          "」匹配多个考核分项，请使用方案中唯一的分项名称。",
+        422,
+        "GRADE_IMPORT_COMPONENT_COLUMN_AMBIGUOUS",
+      );
+    return column ? [column] : [];
+  });
   if (
-    new Set(componentColumns.map(({ type }) => type)).size !==
-    componentColumns.length
+    new Set(
+      componentColumns.map(({ type, componentId }) => componentId ?? type),
+    ).size !== componentColumns.length
   ) {
     throw new GradebookOperationError(
       "同一个考核分项有多个成绩列，请保留要导入的一列。",
@@ -331,10 +392,17 @@ export function readExternalGradeWorkbook(workbook: ParsedSpreadsheetWorkbook) {
     const no = valueAt(studentNo.columnIndex);
     const name = valueAt(studentName.columnIndex);
     const status = valueAt(statusIndex);
-    const components = componentColumns.flatMap(({ type, label, index }) => {
-      const component = readImportComponentCell(type, label, cells.get(index));
-      return component ? [component] : [];
-    });
+    const components = componentColumns.flatMap(
+      ({ type, label, index, componentId }) => {
+        const component = readImportComponentCell(
+          type,
+          label,
+          cells.get(index),
+        );
+        if (component && componentId) component.componentId = componentId;
+        return component ? [component] : [];
+      },
+    );
     if (
       !no &&
       !name &&

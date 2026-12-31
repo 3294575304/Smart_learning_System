@@ -89,41 +89,44 @@ export function ChinaMap({
           />
         </g>
         <g aria-hidden="true">
-          {map.provinces.map((province) => (
-            <g
-              key={province.code}
-              className={styles.label}
-              onClick={() => onSelect(province.code)}
-              onPointerEnter={() => onHover(province.code)}
-              onPointerLeave={() => onHover(null)}
-            >
-              {province.label[0] !== province.center[0] ||
-              province.label[1] !== province.center[1] ? (
-                <path
-                  d={`M${province.center.join(",")}L${province.label.join(",")}`}
-                  className={styles.leader}
-                />
-              ) : null}
-              <text
-                x={province.label[0]}
-                y={province.label[1]}
-                textAnchor="middle"
-                dominantBaseline="central"
-                fontSize="12"
-                fontWeight={selected === province.code ? 700 : 500}
-                fill={
-                  (counts[province.code] ?? 0) / maxCount > 0.4
-                    ? "#fff"
-                    : "#3d5e77"
-                }
-                stroke={provinceFill(counts[province.code] ?? 0, maxCount)}
-                strokeWidth="2"
-                paintOrder="stroke"
+          {map.provinces.map((province) => {
+            const external =
+              province.label[0] !== province.center[0] ||
+              province.label[1] !== province.center[1];
+            const count = counts[province.code] ?? 0;
+            return (
+              <g
+                key={province.code}
+                className={styles.label}
+                onClick={() => onSelect(province.code)}
+                onPointerEnter={() => onHover(province.code)}
+                onPointerLeave={() => onHover(null)}
               >
-                {province.shortName}
-              </text>
-            </g>
-          ))}
+                {external ? (
+                  <path
+                    d={`M${province.center.join(",")}L${province.label.join(",")}`}
+                    className={styles.leader}
+                  />
+                ) : null}
+                <text
+                  x={province.label[0]}
+                  y={province.label[1]}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  fontSize="12"
+                  fontWeight={selected === province.code ? 700 : 500}
+                  fill={
+                    !external && count / maxCount > 0.4 ? "#fff" : "#3d5e77"
+                  }
+                  stroke={external ? "#fff" : provinceFill(count, maxCount)}
+                  strokeWidth="2"
+                  paintOrder="stroke"
+                >
+                  {province.shortName}
+                </text>
+              </g>
+            );
+          })}
         </g>
         {/* Draw interaction outlines last so neighboring fills cannot cover half the stroke.
             Hover keeps the default border color and only thickens; selection and keyboard

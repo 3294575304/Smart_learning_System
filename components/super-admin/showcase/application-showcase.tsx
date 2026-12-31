@@ -323,7 +323,8 @@ export function ApplicationShowcase({
                       <h4>{school.name}</h4>
                       <p>
                         <span className={styles.connectedDot} /> 已接入
-                        <span>·</span>师生账号 {format(school.learners)}
+                        <span>· 教师账号 {format(school.teacherCount)} 人</span>
+                        <span>· 学生账号 {format(school.studentCount)} 人</span>
                       </p>
                       <small>
                         {new Date(school.joinedAt).toLocaleDateString("zh-CN", {

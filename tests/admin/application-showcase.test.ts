@@ -22,7 +22,8 @@ function school(
     id,
     name: `高校${id}`,
     provinceCode,
-    learners,
+    teacherCount: 1,
+    studentCount: learners - 1,
     joinedAt: "2026-11-05T00:00:00.000Z",
   };
 }

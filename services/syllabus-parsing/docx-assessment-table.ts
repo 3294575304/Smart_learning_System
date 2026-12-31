@@ -55,12 +55,7 @@ function numeric(value: string): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function header(row: string[], column: number): string {
-  for (let index = row.length - 1; index >= 0; index -= 1) {
-    if (index === column && row[index]) return row[index];
-  }
-  return "";
-}
+const weightSuffix = /\s*[（(]?\s*\d+(?:\.\d+)?\s*[%％]\s*[）)]?\s*$/u;
 
 function docxXml(data: Buffer): string | null {
   if (!data.subarray(0, 2).equals(Buffer.from("PK"))) return null;
@@ -107,8 +102,11 @@ export function extractForwardAssessmentTable(
   if (tableIndex < 0) return null;
   const rows = rowsOf(tables[tableIndex]!);
   const totalRow = rows.findIndex((row) => row[0] === "合计");
-  const objectiveRows = rows.filter((row) => /^\d+$/u.test(row[0] ?? ""));
-  if (totalRow < 0 || objectiveRows.length === 0) return null;
+  const firstObjective = rows.findIndex((row) => /^\d+$/u.test(row[0] ?? ""));
+  if (firstObjective < 1 || totalRow <= firstObjective) return null;
+  const headers = rows.slice(0, firstObjective);
+  const objectiveRows = rows.slice(firstObjective, totalRow);
+  if (objectiveRows.some((row, i) => Number(row[0]) !== i + 1)) return null;
   const totals = rows[totalRow]!;
   const lastColumn = totals.length - 1;
   if (lastColumn <= 4 || numeric(totals[lastColumn] ?? "") !== 100) return null;
@@ -133,13 +131,22 @@ export function extractForwardAssessmentTable(
         `原表第 ${column - firstColumn + 1} 个计分项的合计行写为 ${footerPoints} 分，各目标行实际合计 ${sum} 分；请对照原文确认。`,
       );
     }
-    const leaf = rows
-      .slice(0, 4)
-      .map((row) => header(row, column))
+    // Only header cells above the first objective can supply names.
+    const leaf = headers
+      .map((row) => row[column])
       .filter(Boolean)
       .at(-1);
-    if (!leaf) return null;
-    const headingPoints = Number(leaf.match(/(\d+(?:\.\d+)?)%\s*$/u)?.[1]);
+    const name = leaf?.replace(weightSuffix, "").trim();
+    if (
+      !leaf ||
+      !name ||
+      numeric(name) !== null ||
+      /^评分方式及成绩/u.test(name)
+    )
+      return null;
+    const headingPoints = Number(
+      leaf.match(weightSuffix)?.[0].match(/\d+(?:\.\d+)?/u)?.[0],
+    );
     if (
       Number.isFinite(headingPoints) &&
       Math.abs(headingPoints - sum) > 0.000001
@@ -149,14 +156,14 @@ export function extractForwardAssessmentTable(
       );
     }
     const group =
-      rows[2]
-        ?.slice(0, column + 1)
+      (headers.length > 2 ? headers.at(-2) : undefined)
+        ?.slice(firstColumn, column + 1)
         .reverse()
         .find(Boolean) ?? leaf;
     items.push({
       code: `ASSESS-LEAF-${items.length + 1}`,
-      name: leaf.replace(/\s*\d+(?:\.\d+)?%\s*$/u, ""),
-      group: group.replace(/\s*\d+(?:\.\d+)?%\s*$/u, ""),
+      name,
+      group: group.replace(weightSuffix, "").trim() || name,
       points: sum,
       objectivePoints: objectivePoints as number[],
       sourceColumn: column + 1,

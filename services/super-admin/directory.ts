@@ -2,6 +2,7 @@ import "server-only";
 
 import { Prisma, Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { withSchoolCounts } from "./school-counts";
 import { requireAuthenticatedUser } from "@/services/auth/authorization";
 import {
   schoolAdminDirectorySchema,
@@ -34,20 +35,11 @@ export async function getSchoolAdminDirectory(
             name: true,
             provinceCode: true,
             createdAt: true,
-            _count: { select: { admins: { where: { deletedAt: null } } } },
-            admins: {
-              where: { role: Role.ADMIN, deletedAt: null },
-              select: { id: true },
-            },
           },
         });
         return {
           view: "SCHOOLS" as const,
-          items: items.map(({ admins, _count, ...school }) => ({
-            ...school,
-            adminCount: admins.length,
-            boundUsers: _count.admins,
-          })),
+          items: await withSchoolCounts(tx, items),
           total,
           totalPages,
           page,

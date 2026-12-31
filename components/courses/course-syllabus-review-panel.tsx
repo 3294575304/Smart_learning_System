@@ -23,6 +23,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { CourseSetupCompletionToast } from "@/components/courses/course-setup-guide-controls";
+import { allocationRows, updateAllocation } from "./syllabus-allocation";
 import { requestApi } from "@/components/courses/request-api";
 import {
   shouldPollSyllabusParse,
@@ -63,6 +64,140 @@ import { AutoResizeTextarea } from "@/components/ui/auto-resize-textarea";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { SyllabusParseOutput } from "@/services/syllabus-parsing/schemas";
+
+function AssessmentAllocationTable({
+  structure,
+  change,
+}: {
+  structure: SyllabusParseOutput;
+  change: (mutator: (draft: SyllabusParseOutput) => void) => void;
+}) {
+  const rows = allocationRows(structure);
+  const forward = structure.assessmentMethod === "FORWARD_DECOMPOSITION";
+  if (!rows.length)
+    return forward ? (
+      <p className="mt-3 text-sm text-amber-800">
+        未能核对原文分值表，请检查大纲后重新解析。
+      </p>
+    ) : null;
+  return (
+    <>
+      <div className="mt-5 overflow-x-auto rounded-[10px] border border-slate-200/90 bg-white">
+        <table className="min-w-full border-collapse text-[15px]">
+          <caption className="border-b border-slate-200/80 bg-slate-50/80 px-4 py-3 text-left text-sm font-semibold text-slate-700">
+            课程目标在各考核方式中占比（%）
+          </caption>
+          <thead>
+            <tr className="border-b border-slate-200/80 bg-slate-50 text-sm font-semibold text-slate-600">
+              <th
+                scope="col"
+                className="min-w-44 border-r border-slate-200 px-3.5 py-2.5 text-left"
+              >
+                计分项（总评权重）
+              </th>
+              {structure.objectives.map((objective, index) => (
+                <th
+                  key={objective.code}
+                  scope="col"
+                  className="min-w-36 border-r border-slate-200 px-3.5 py-2.5 text-center"
+                  title={objective.title}
+                >
+                  课程目标 {index + 1}
+                </th>
+              ))}
+              <th scope="col" className="min-w-28 px-3.5 py-2.5">
+                行合计
+              </th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {rows.map(({ code, name, weight, rates }) => {
+              const total = rates.reduce<number>(
+                (sum, rate) => sum + (rate ?? 0),
+                0,
+              );
+              const complete = rates.every(
+                (rate) => rate != null && rate >= 0 && rate <= 100,
+              );
+              const ok = complete && Math.abs(total - 100) < 0.000001;
+              return (
+                <tr key={code}>
+                  <th
+                    scope="row"
+                    className="border-r border-slate-100 bg-slate-50/60 px-3.5 py-2.5 text-left font-medium text-slate-800"
+                  >
+                    {name}
+                    <span className="ml-1 font-normal text-slate-500">
+                      （
+                      {weight == null
+                        ? "待确认"
+                        : Number(weight.toFixed(6)) + "%"}
+                      ）
+                    </span>
+                  </th>
+                  {structure.objectives.map((objective, index) => {
+                    const rate = rates[index];
+                    return (
+                      <td
+                        key={objective.code}
+                        className="border-r border-slate-100 p-2.5 text-center"
+                      >
+                        <input
+                          aria-label={
+                            name + "中课程目标" + (index + 1) + "的占比（%）"
+                          }
+                          className={`w-28 rounded-[7px] border px-2.5 py-2 text-center text-[15px] tabular-nums focus:ring-2 focus:ring-sky-500/15 focus:outline-none ${rate == null ? "border-red-300 bg-red-50/30" : "border-slate-200 bg-white focus:border-sky-500"}`}
+                          min="0"
+                          max="100"
+                          step="any"
+                          type="number"
+                          value={rate == null ? "" : Number(rate.toFixed(8))}
+                          onChange={(event) => {
+                            const value = event.target.value;
+                            change((draft) =>
+                              updateAllocation(
+                                draft,
+                                code,
+                                index,
+                                value === ""
+                                  ? forward
+                                    ? 0
+                                    : null
+                                  : Number(value),
+                              ),
+                            );
+                          }}
+                        />
+                      </td>
+                    );
+                  })}
+                  <td
+                    className={`px-3 py-2.5 text-center tabular-nums ${ok ? "text-emerald-700" : "text-red-700"}`}
+                  >
+                    <span className="flex items-center justify-center gap-1.5">
+                      {complete ? Number(total.toFixed(8)) + "%" : "待核对"}
+                      <ParseStatusIcon missing={!ok} small />
+                    </span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-muted-foreground mt-3 text-sm leading-6">
+        括号内为该计分项占总评的权重。每行的课程目标占比须合计
+        100%，用于课程目标达成度计算。
+        {forward && structure.forwardAssessmentTable && (
+          <>
+            比例由原文第 {structure.forwardAssessmentTable.tableNumber}{" "}
+            张表的分值换算。
+          </>
+        )}
+      </p>
+    </>
+  );
+}
 
 function parseDraftStatusMeta(status: DraftView["status"]): {
   label: string;
@@ -209,8 +344,12 @@ export function CourseSyllabusReviewPanel({
         Boolean(
           result.data.review &&
           prepared &&
-          prepared.courseInfo.courseCode !==
-            result.data.review.structure.courseInfo.courseCode,
+          (prepared.courseInfo.courseCode !==
+            result.data.review.structure.courseInfo.courseCode ||
+            JSON.stringify(prepared.forwardAssessmentTable) !==
+              JSON.stringify(
+                result.data.review.structure.forwardAssessmentTable,
+              )),
         ),
       );
       return result.data;
@@ -1913,7 +2052,21 @@ export function CourseSyllabusReviewPanel({
                         value={assessment.name}
                         onChange={(e) =>
                           change((d) => {
-                            d.assessments[index]!.name = e.target.value;
+                            const assessment = d.assessments[index]!;
+                            const table = d.forwardAssessmentTable;
+                            if (
+                              table &&
+                              table.items.length === d.assessments.length &&
+                              table.items.every(
+                                (item, i) =>
+                                  item.group === item.name &&
+                                  item.name === d.assessments[i]?.name,
+                              )
+                            ) {
+                              const item = table.items[index]!;
+                              item.name = item.group = e.target.value;
+                            }
+                            assessment.name = e.target.value;
                           })
                         }
                       />
@@ -1965,283 +2118,12 @@ export function CourseSyllabusReviewPanel({
                 </div>
               </div>
             ) : null}
-            {structure.assessmentMethod === "FORWARD_DECOMPOSITION" &&
-            structure.forwardAssessmentTable ? (
-              <div className="mt-5 overflow-x-auto rounded-[10px] border border-slate-200/90 bg-white">
-                <table className="min-w-full border-collapse text-[15px]">
-                  <caption className="border-b border-slate-200/80 bg-slate-50/80 px-4 py-3 text-left text-sm font-semibold text-slate-700">
-                    正向分解法 · 原文第{" "}
-                    {structure.forwardAssessmentTable.tableNumber}{" "}
-                    张表的计分项与课程目标分值（DOCX 来源单元 1）
-                  </caption>
-                  <thead>
-                    <tr className="border-b border-slate-200/80 bg-slate-50/60 text-sm font-semibold text-slate-600">
-                      <th className="border-r border-slate-200/70 px-3.5 py-2.5 text-left">
-                        计分项
-                      </th>
-                      <th className="border-r border-slate-200/70 px-3.5 py-2.5 text-left">
-                        分组
-                      </th>
-                      {structure.objectives.map((objective) => (
-                        <th
-                          className="border-r border-slate-200/70 px-3.5 py-2.5 text-center"
-                          key={objective.code}
-                        >
-                          {objective.title}
-                        </th>
-                      ))}
-                      <th className="px-3.5 py-2.5 text-center">分值</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {structure.forwardAssessmentTable.items.map((item) => (
-                      <tr key={item.code}>
-                        <td className="border-r border-slate-100 px-3.5 py-2.5 font-medium text-slate-800">
-                          {item.name}
-                        </td>
-                        <td className="border-r border-slate-100 px-3.5 py-2.5 text-slate-600">
-                          {item.group}
-                        </td>
-                        {item.objectivePoints.map((points, index) => (
-                          <td
-                            className="border-r border-slate-100 px-3.5 py-2.5 text-center"
-                            key={index}
-                          >
-                            <input
-                              aria-label={`${item.name}对目标 ${index + 1} 的分值`}
-                              className="w-28 rounded-[7px] border border-slate-200 bg-white px-2.5 py-2 text-center text-[15px] tabular-nums focus:border-sky-500 focus:ring-2 focus:ring-sky-500/15 focus:outline-none"
-                              max="100"
-                              min="0"
-                              step="0.01"
-                              type="number"
-                              value={points}
-                              onChange={(event) =>
-                                change((draft) => {
-                                  const table = draft.forwardAssessmentTable;
-                                  if (!table) return;
-                                  table.items.find(
-                                    (entry) => entry.code === item.code,
-                                  )!.objectivePoints[index] = Number(
-                                    event.target.value,
-                                  );
-                                  table.sourceRefs = [];
-                                  table.objectiveTotals[index] =
-                                    table.items.reduce(
-                                      (sum, entry) =>
-                                        sum +
-                                        (entry.objectivePoints[index] ?? 0),
-                                      0,
-                                    );
-                                })
-                              }
-                            />
-                          </td>
-                        ))}
-                        <td className="px-3.5 py-2.5 text-center font-medium text-slate-800 tabular-nums">
-                          {item.points}
-                        </td>
-                      </tr>
-                    ))}
-                    <tr className="border-t border-slate-200/80 bg-slate-50/80 font-semibold text-slate-800">
-                      <td className="border-r border-slate-200/70 px-3.5 py-2.5">
-                        目标可得分值
-                      </td>
-                      <td className="border-r border-slate-200/70 px-3.5 py-2.5" />
-                      {structure.forwardAssessmentTable.objectiveTotals.map(
-                        (points, index) => (
-                          <td
-                            className="border-r border-slate-200/70 px-3.5 py-2.5 text-center tabular-nums"
-                            key={index}
-                          >
-                            {points}
-                          </td>
-                        ),
-                      )}
-                      <td className="px-3.5 py-2.5 text-center tabular-nums">
-                        {structure.forwardAssessmentTable.totalPoints}
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-                <p className="border-t border-slate-100 bg-slate-50/40 px-4 py-2.5 text-sm text-slate-600">
-                  每个计分项分配给课程目标的分值之和须等于该项分值；目标合计自动更新。
-                </p>
-              </div>
-            ) : null}
-            {structure.assessmentMethod !== "FORWARD_DECOMPOSITION" &&
-            structure.objectives.length &&
-            structure.assessments.length ? (
-              <div className="mt-5 overflow-x-auto rounded-[10px] border border-slate-200/90 bg-white">
-                <table className="min-w-full border-collapse text-[15px]">
-                  <caption className="border-b border-slate-200/80 bg-slate-50/80 px-4 py-3 text-left text-sm font-semibold text-slate-700">
-                    课程目标在各考核方式中占比（%）
-                  </caption>
-                  <thead>
-                    <tr className="border-b border-slate-200/80 bg-slate-50/60 text-sm font-semibold text-slate-600">
-                      <th className="min-w-48 border-r border-slate-200/70 px-3.5 py-2.5 text-left">
-                        课程目标
-                      </th>
-                      {structure.assessments.map((assessment) => (
-                        <th
-                          className="min-w-36 border-r border-slate-200/70 px-3.5 py-2.5 text-center"
-                          key={assessment.code}
-                        >
-                          <span>{assessment.name}</span>
-                          {assessment.weight != null ? (
-                            <span className="ml-1 font-normal text-slate-400 tabular-nums">
-                              ({assessment.weight}%)
-                            </span>
-                          ) : null}
-                        </th>
-                      ))}
-                      <th className="min-w-28 px-3.5 py-2.5 text-center text-sky-800">
-                        联动总占比
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {structure.objectives.map((objective) => {
-                      const derivedShare =
-                        assessmentWeightValid &&
-                        structure.assessments.every((assessment) =>
-                          structure.objectiveAssessmentMappings.some(
-                            (item) =>
-                              item.objectiveCode === objective.code &&
-                              item.assessmentCode === assessment.code &&
-                              item.allocationRate != null,
-                          ),
-                        )
-                          ? Number(
-                              structure.assessments
-                                .reduce(
-                                  (sum, assessment) =>
-                                    sum +
-                                    ((assessment.weight ?? 0) *
-                                      (structure.objectiveAssessmentMappings.find(
-                                        (item) =>
-                                          item.objectiveCode ===
-                                            objective.code &&
-                                          item.assessmentCode ===
-                                            assessment.code,
-                                      )?.allocationRate ?? 0)) /
-                                      100,
-                                  0,
-                                )
-                                .toFixed(1),
-                            )
-                          : null;
-                      return (
-                        <tr key={objective.code}>
-                          <th className="border-r border-slate-100 px-3.5 py-2.5 text-left font-medium text-slate-800">
-                            {objective.code} · {objective.title}
-                          </th>
-                          {structure.assessments.map((assessment) => {
-                            const mapping =
-                              structure.objectiveAssessmentMappings.find(
-                                (item) =>
-                                  item.objectiveCode === objective.code &&
-                                  item.assessmentCode === assessment.code,
-                              );
-                            return (
-                              <td
-                                className="border-r border-slate-100 p-2.5 text-center"
-                                key={`${objective.code}-${assessment.code}`}
-                              >
-                                <input
-                                  aria-label={`${objective.title}在${assessment.name}中占比`}
-                                  className={`w-28 rounded-[7px] border px-2.5 py-2 text-center text-[15px] tabular-nums focus:outline-none ${
-                                    mapping?.allocationRate == null
-                                      ? "border-red-300 bg-red-50/30 focus:border-red-500 focus:ring-2 focus:ring-red-500/15"
-                                      : "border-slate-200 bg-white focus:border-sky-500 focus:ring-2 focus:ring-sky-500/15"
-                                  }`}
-                                  min="0"
-                                  max="100"
-                                  step="0.01"
-                                  type="number"
-                                  value={mapping?.allocationRate ?? ""}
-                                  onChange={(event) =>
-                                    change((draft) => {
-                                      let target =
-                                        draft.objectiveAssessmentMappings.find(
-                                          (item) =>
-                                            item.objectiveCode ===
-                                              objective.code &&
-                                            item.assessmentCode ===
-                                              assessment.code,
-                                        );
-                                      if (!target) {
-                                        target = {
-                                          objectiveCode: objective.code,
-                                          assessmentCode: assessment.code,
-                                          allocationRate: null,
-                                          sourceRefs: [],
-                                        };
-                                        draft.objectiveAssessmentMappings.push(
-                                          target,
-                                        );
-                                      }
-                                      target.allocationRate = event.target.value
-                                        ? Number(event.target.value)
-                                        : null;
-                                      target.sourceRefs = [];
-                                    })
-                                  }
-                                />
-                              </td>
-                            );
-                          })}
-                          <td className="px-3.5 py-2.5 text-center font-semibold text-sky-800 tabular-nums">
-                            {derivedShare != null ? `${derivedShare}%` : "—"}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                    <tr className="border-t border-slate-200/80 bg-slate-50/80 font-semibold">
-                      <th className="border-r border-slate-200/70 px-3.5 py-2.5 text-left text-slate-700">
-                        列合计
-                      </th>
-                      {structure.assessments.map((assessment) => {
-                        const total = Number(
-                          structure.objectives
-                            .reduce(
-                              (sum, objective) =>
-                                sum +
-                                (structure.objectiveAssessmentMappings.find(
-                                  (item) =>
-                                    item.objectiveCode === objective.code &&
-                                    item.assessmentCode === assessment.code,
-                                )?.allocationRate ?? 0),
-                              0,
-                            )
-                            .toFixed(2),
-                        );
-                        const ok = Math.abs(total - 100) < 0.000001;
-                        return (
-                          <td
-                            className={`border-r border-slate-200/70 px-3.5 py-2.5 text-center tabular-nums ${ok ? "text-emerald-700" : "text-red-700"}`}
-                            key={assessment.code}
-                          >
-                            <span className="flex items-center justify-center gap-1.5">
-                              {total}%
-                              <ParseStatusIcon missing={!ok} small />
-                            </span>
-                          </td>
-                        );
-                      })}
-                      <td className="px-3.5 py-2.5 text-center text-sm font-medium text-slate-500">
-                        自动联动
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            ) : null}
-            {structure.assessmentMethod !== "FORWARD_DECOMPOSITION" ? (
-              <p className="text-muted-foreground mt-3 text-sm leading-6">
-                每种考核方式下的课程目标占比必须合计
-                100%。这些数值将进入正式考核方案和课程目标达成度计算；空白表示尚未确认。
-              </p>
-            ) : null}
+            {structure.objectives.length > 0 && (
+              <AssessmentAllocationTable
+                structure={structure}
+                change={change}
+              />
+            )}
           </div>
 
           <div

@@ -328,7 +328,7 @@
 }
 
 @supports (appearance: base-select) {
-  .field > div:has(select) {
+  .field > div:has(> select) {
     padding-inline: 0;
   }
 }

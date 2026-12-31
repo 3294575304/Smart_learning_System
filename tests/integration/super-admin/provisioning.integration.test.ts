@@ -9,6 +9,7 @@ import test, { before, after } from "node:test";
 import { randomBytes, randomUUID } from "node:crypto";
 import { Role, UserStatus } from "@prisma/client";
 import { prisma } from "../../../lib/prisma";
+import { withSchoolCounts } from "../../../services/super-admin/school-counts";
 import {
   hashPasswordCore,
   verifyPasswordCore,
@@ -82,6 +83,43 @@ function adminInput(schoolId: string) {
     confirmPassword: initial,
   };
 }
+
+test("分校统计区分师生、管理员，保留空学校并排除已删除账号", async () => {
+  const schools = [await school(), await school(), await school()].map(
+    ({ id }) => ({ id }),
+  );
+  const account = (schoolId: string, role: Role) => ({
+    schoolId,
+    role,
+    email: email(),
+    passwordHash: fixtureHash,
+  });
+  const [first, second] = schools;
+  assert.ok(first && second);
+  await prisma.user.createMany({
+    data: [
+      account(first.id, Role.TEACHER),
+      { ...account(first.id, Role.STUDENT), deletedAt: new Date() },
+      account(second.id, Role.ADMIN),
+      account(second.id, Role.STUDENT),
+      account(second.id, Role.STUDENT),
+    ],
+  });
+  const result = await withSchoolCounts(prisma, schools);
+  assert.deepEqual(
+    result.map((s) => [
+      s.adminCount,
+      s.teacherCount,
+      s.studentCount,
+      s.boundUsers,
+    ]),
+    [
+      [0, 1, 0, 1],
+      [1, 0, 2, 3],
+      [0, 0, 0, 0],
+    ],
+  );
+});
 
 test("新增合作学校的课程模板和课程分类初始为空", async () => {
   const partner = await school();

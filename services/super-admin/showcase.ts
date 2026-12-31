@@ -1,6 +1,7 @@
 import "server-only";
 
-import { Role } from "@prisma/client";
+import { Prisma, Role } from "@prisma/client";
+import { withSchoolCounts } from "./school-counts";
 
 import { prisma } from "@/lib/prisma";
 import { requireAuthenticatedUser } from "@/services/auth/authorization";
@@ -12,24 +13,26 @@ const SCHOOL_LOGO_KEY_PATTERN = /^school-logos\/[0-9a-f-]+\.(png|jpg|webp)$/;
 
 export async function getApplicationShowcase() {
   await requireAuthenticatedUser([Role.SUPER_ADMIN]);
-  const schools = await prisma.school.findMany({
-    where: { admins: { some: { role: Role.ADMIN, deletedAt: null } } },
-    orderBy: [{ name: "asc" }, { id: "asc" }],
-    select: {
-      id: true,
-      name: true,
-      provinceCode: true,
-      createdAt: true,
-      updatedAt: true,
-      logoUrl: true,
-      logoStorageKey: true,
-      _count: {
-        select: {
-          admins: { where: { role: { in: [Role.TEACHER, Role.STUDENT] } } },
-        },
-      },
-    },
-  });
+  // 与合作学校目录一致，教师注册产生的学校也可能尚未绑定管理员。
+  const schools = await prisma.$transaction(
+    async (tx) =>
+      withSchoolCounts(
+        tx,
+        await tx.school.findMany({
+          orderBy: [{ name: "asc" }, { id: "asc" }],
+          select: {
+            id: true,
+            name: true,
+            provinceCode: true,
+            createdAt: true,
+            updatedAt: true,
+            logoUrl: true,
+            logoStorageKey: true,
+          },
+        }),
+      ),
+    { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+  );
   return {
     ...buildSchoolDistribution(
       schools.map((school) => ({
@@ -42,7 +45,8 @@ export async function getApplicationShowcase() {
             : school.logoUrl,
         provinceCode: school.provinceCode,
         joinedAt: school.createdAt.toISOString(),
-        learners: school._count.admins,
+        teacherCount: school.teacherCount,
+        studentCount: school.studentCount,
       })),
     ),
     generatedAt: new Date().toISOString(),

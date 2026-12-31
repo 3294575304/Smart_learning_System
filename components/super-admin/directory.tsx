@@ -153,7 +153,7 @@ export function SchoolAdminDirectory({
       ) : (
         <div className="overflow-x-auto rounded-xl border border-sky-100 bg-white">
           {data.view === "SCHOOLS" ? (
-            <table className="w-full min-w-[540px] text-left text-sm">
+            <table className="w-full min-w-[1050px] text-left text-sm">
               <caption className="sr-only">学校目录</caption>
               <thead className="bg-sky-50 text-slate-600">
                 <tr>
@@ -161,6 +161,8 @@ export function SchoolAdminDirectory({
                     "学校名称",
                     "所在地区",
                     "绑定管理员",
+                    "教师账号",
+                    "学生账号",
                     "接入日期（北京时间）",
                     "操作",
                   ].map((label) => (
@@ -180,6 +182,8 @@ export function SchoolAdminDirectory({
                       {provinceName(school.provinceCode)}
                     </td>
                     <td className="px-5 py-4">{school.adminCount} 人</td>
+                    <td className="px-5 py-4">{school.teacherCount} 人</td>
+                    <td className="px-5 py-4">{school.studentCount} 人</td>
                     <td className="px-5 py-4 text-slate-500">
                       {dateOnly(school.createdAt)}
                     </td>

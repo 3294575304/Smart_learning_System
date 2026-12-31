@@ -737,7 +737,10 @@ export async function previewTeacherGradeImport(
         };
       });
   } else {
-    const external = readExternalGradeWorkbook(workbook);
+    const external = readExternalGradeWorkbook(
+      workbook,
+      gradebook.scheme.components,
+    );
     sourceSheetName = external.sheetName;
     scoreHeader = external.scoreHeader;
     templateVersion = EXTERNAL_GRADE_WORKBOOK_VERSION;
@@ -808,7 +811,8 @@ export async function previewTeacherGradeImport(
         : part.statusText;
       if (!part.scoreText && !part.sourceError && !suppliedStatus) continue;
       const candidates = gradebook.scheme.components.filter(
-        ({ type }) => type === part.type,
+        ({ type, id }) =>
+          type === part.type && (!part.componentId || id === part.componentId),
       );
       const target =
         candidates.length === 1

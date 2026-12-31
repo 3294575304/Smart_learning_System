@@ -45,6 +45,52 @@ function sheet(
   };
 }
 
+test("按方案名称区分同类型分项，保留乱序、权重表头和零分", () => {
+  const scheme = [
+    { id: "prep", name: "实验预习", type: "REGULAR_PERFORMANCE" },
+    { id: "lab", name: "上机实验", type: "REGULAR_PERFORMANCE" },
+    { id: "report", name: "实验报告", type: "REGULAR_PERFORMANCE" },
+    { id: "exam", name: "期末考试", type: "FINAL_EXAM" },
+  ] as const;
+  const read = (...headers: string[]) =>
+    readExternalGradeWorkbook(
+      {
+        format: "xlsx",
+        sheets: [
+          sheet("模拟成绩", [
+            ["学号", "姓名", ...headers],
+            ["001", "学生甲", "0", "82", "93", "79"].slice(
+              0,
+              headers.length + 2,
+            ),
+          ]),
+        ],
+      },
+      scheme,
+    ).importRows[0]?.components?.map((part) => [
+      part.componentId,
+      part.scoreText,
+    ]);
+  assert.deepEqual(
+    read(
+      "上机实验（15%）",
+      "实验预习(15%)",
+      "实验报告（20%）",
+      "期末考试（50%）",
+    ),
+    [
+      ["lab", "0"],
+      ["prep", "82"],
+      ["report", "93"],
+      ["exam", "79"],
+    ],
+  );
+  assert.deepEqual(read("实验报告"), [["report", "0"]]);
+  assert.deepEqual(read("期末成绩"), [["exam", "0"]]);
+  assert.throws(() => read("平时表现"), /多个考核分项/u);
+  assert.throws(() => read("期末考试", "期末成绩"), /多个成绩列/u);
+});
+
 test("含分项的外部工作簿忽略总评并保留分项成绩", () => {
   const { sheetName, scoreHeader, importRows } = readExternalGradeWorkbook({
     format: "xlsx",

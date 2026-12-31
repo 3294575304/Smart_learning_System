@@ -136,17 +136,39 @@ test("考核方案实时就绪校验覆盖总权重 100%、目标比例合计、
   assert.equal(badMappingResult.componentStates[0]!.mappingTotal, 80);
   assert.equal(badMappingResult.componentStates[0]!.mappingValid, false);
 
-  // 正向分解非人工录入时阻断
-  const forwardInvalid = validAssessmentStructure();
-  forwardInvalid.calculationMethod = "FORWARD_DECOMPOSITION";
-  forwardInvalid.thresholdConfirmed = false;
-  const forwardResult = evaluateAssessmentSchemeReadiness(forwardInvalid);
-  assert.equal(forwardResult.ready, false);
-  assert.ok(
-    forwardResult.blockingIssues.some((item) => /正向分解模式/.test(item)),
+  const forward = validAssessmentStructure();
+  forward.calculationMethod = "FORWARD_DECOMPOSITION";
+  forward.thresholdConfirmed = false;
+  const forwardResult = evaluateAssessmentSchemeReadiness(forward);
+  assert.equal(forwardResult.ready, true);
+  assert.equal(
+    publishableAssessmentSchemeSchema.safeParse(forward).success,
+    true,
   );
   assert.ok(
     forwardResult.blockingIssues.every((item) => !/勾选确认/.test(item)),
+  );
+});
+
+test("正向分解允许平时表现和期末考试分别使用平台来源", () => {
+  const structure = validAssessmentStructure();
+  structure.calculationMethod = "FORWARD_DECOMPOSITION";
+  const [regular, exam] = structure.components;
+  assert.ok(regular && exam);
+  regular.type = "REGULAR_PERFORMANCE";
+  regular.sourceType = "PLATFORM_DATA";
+  regular.assignmentAggregationConfirmed = undefined;
+  exam.sourceType = "PLATFORM_ASSIGNMENT";
+  assert.equal(evaluateAssessmentSchemeReadiness(structure).ready, false);
+  assert.equal(
+    publishableAssessmentSchemeSchema.safeParse(structure).success,
+    false,
+  );
+  regular.platformDataMode = "ATTENDANCE";
+  assert.equal(evaluateAssessmentSchemeReadiness(structure).ready, true);
+  assert.equal(
+    publishableAssessmentSchemeSchema.safeParse(structure).success,
+    true,
   );
 });
 
@@ -321,7 +343,12 @@ test("四个建设工作区均已修复关键轮询、脏状态、刷新、统�
   assert.match(syllabusReview, /router\.refresh\(\)/u);
   assert.match(syllabusReview, /aria-label="大纲审核分段导航"/u);
   assert.match(syllabusReview, /展开更多属性/u);
-  assert.match(syllabusReview, /联动总占比/u);
+  assert.doesNotMatch(
+    syllabusReview,
+    /联动总占比|derivedShare|>\s*自动联动\s*</u,
+  );
+  assert.match(syllabusReview, /行合计/u);
+  assert.match(syllabusReview, /syncDerivedOverallRates\(structure\)/u);
   assert.match(syllabusReview, /去定位/u);
   assert.match(syllabusReview, /id="syllabus-review-navigation"/u);
   assert.doesNotMatch(syllabusReview, /CourseFeatureGuide/u);

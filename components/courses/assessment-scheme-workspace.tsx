@@ -873,12 +873,6 @@ export function AssessmentSchemeWorkspace({
                             </option>
                           ) : null}
                           {SOURCE_OPTIONS.filter(([value]) => {
-                            if (
-                              structure.calculationMethod ===
-                                "FORWARD_DECOMPOSITION" &&
-                              value !== "MANUAL"
-                            )
-                              return false;
                             if (component.type === "REGULAR_PERFORMANCE")
                               return (
                                 value === "PLATFORM_DATA" || value === "MANUAL"

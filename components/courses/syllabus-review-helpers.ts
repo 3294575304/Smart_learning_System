@@ -302,6 +302,25 @@ export function prepareObjectiveEditor(
   original?: SyllabusParseOutput,
 ): SyllabusParseOutput {
   const next = structuredClone(value);
+  // Repair old numeric headers by source column without replacing teacher-edited scores.
+  const table = next.forwardAssessmentTable;
+  const source = original?.forwardAssessmentTable;
+  if (table && source && source.tableNumber === table.tableNumber) {
+    for (const item of table.items) {
+      if (
+        !/^\d+(?:\.\d+)?$/u.test(item.name) &&
+        !/^\d+(?:\.\d+)?$/u.test(item.group)
+      )
+        continue;
+      const match = source.items.find(
+        (candidate) => candidate.sourceColumn === item.sourceColumn,
+      );
+      if (match && match.points === item.points) {
+        item.name = match.name;
+        item.group = match.group;
+      }
+    }
+  }
   for (const objective of next.objectives) {
     if (objective.sourceObjectiveCode === undefined) {
       const match =

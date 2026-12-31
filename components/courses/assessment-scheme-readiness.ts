@@ -105,11 +105,6 @@ export function evaluateAssessmentSchemeReadiness(
         if (component.sourceType === null) {
           issues.push("请选择成绩来源");
         } else if (
-          structure.calculationMethod === "FORWARD_DECOMPOSITION" &&
-          component.sourceType !== "MANUAL"
-        ) {
-          issues.push("正向分解模式须选择人工录入");
-        } else if (
           component.type === "REGULAR_PERFORMANCE" &&
           component.sourceType === "PLATFORM_DATA" &&
           !component.platformDataMode
