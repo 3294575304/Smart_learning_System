@@ -45,6 +45,10 @@ export const planSchema = z.object({
   name: z.string().trim().min(1).max(100),
   version: z.string().trim().min(1).max(100),
   source: z.string().max(500),
+  planOriginal: z.object({
+    id: z.string().uuid(),
+    name: z.string().max(255).regex(/^[^/\\\r\n]+\.(pdf|docx?)$/i),
+  }).optional(),
   threshold: weight,
   confirmed: z.boolean(),
   requirements: requirementsSchema,

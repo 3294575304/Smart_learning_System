@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { strToU8, zipSync } from "fflate";
+import { syllabusWord } from "./syllabus-word";
+import { zipSync } from "fflate";
 import { normalizeCourseName } from "@/services/accreditation/helpers";
 
 export interface StoredDocumentMeta {
@@ -24,7 +25,8 @@ export interface CourseSyllabusInfo {
   syllabusName?: string;
   syllabusSummary?: string;
   syllabusUploadedAt?: string;
-  goals: Array<{ id: string; name: string }>;
+  excerpt?: string;
+  goals: Array<{ id: string; name: string; points?: string[] }>;
   linkedPoints?: string[];
 }
 
@@ -57,7 +59,9 @@ function safeDownloadName(name: string, fallbackExt: string): string {
     .replace(/\s+/gu, " ")
     .trim();
   if (!cleaned) return `document${fallbackExt}`;
-  return /\.[a-z0-9]{2,6}$/iu.test(cleaned) ? cleaned : `${cleaned}${fallbackExt}`;
+  return /\.[a-z0-9]{2,6}$/iu.test(cleaned)
+    ? cleaned
+    : `${cleaned}${fallbackExt}`;
 }
 
 function cycleDir(
@@ -263,82 +267,63 @@ export function buildSyllabusBundleMarkdown(params: {
   return lines.join("\n");
 }
 
-export async function buildSyllabusBundleZip(
-  params: {
-    workspaceId: string;
-    cycleId: string;
-    majorName: string;
-    cycleName: string;
-    version: string;
-    courses: CourseSyllabusInfo[];
-  },
-  rootDir = DEFAULT_ROOT,
-): Promise<{ buffer: Buffer; includedCount: number }> {
-  const storedList = await listCycleSyllabusDocuments(
+interface Bundle {
+  workspaceId: string;
+  cycleId: string;
+  majorName: string;
+  cycleName: string;
+  version: string;
+  courses: CourseSyllabusInfo[];
+}
+export async function wordCourses(params: Bundle, rootDir = DEFAULT_ROOT) {
+  const list = await listCycleSyllabusDocuments(
     params.workspaceId,
     params.cycleId,
     rootDir,
   );
-  const storedMap = new Map<string, StoredDocumentMeta>();
-  for (const m of storedList) {
-    if (m.courseName) {
-      storedMap.set(normalizeCourseName(m.courseName), m);
+  const stored = new Map(
+    list.map((m) => [normalizeCourseName(m.courseName ?? ""), m]),
+  );
+  const courses: CourseSyllabusInfo[] = [];
+  for (const course of params.courses) {
+    const meta = stored.get(normalizeCourseName(course.name));
+    if (!meta && !course.syllabusName && !course.goals.length) continue;
+    let excerpt = meta?.textPreview;
+    if (meta?.fromBundle && meta.mimeType.startsWith("text/")) {
+      const doc = await readAccreditationDocument(
+        { ...params, kind: "syllabus", courseName: course.name },
+        rootDir,
+      );
+      excerpt = doc?.buffer.toString("utf8") ?? excerpt;
     }
+    courses.push({
+      ...course,
+      syllabusName: meta?.fileName || course.syllabusName,
+      excerpt,
+    });
   }
-
+  return courses;
+}
+export async function buildSyllabusBundleZip(
+  params: Bundle,
+  rootDir = DEFAULT_ROOT,
+) {
+  const courses = await wordCourses(params, rootDir);
   const files: Record<string, Uint8Array> = {};
-  const usedNames = new Set<string>();
-  let includedCount = 0;
-
-  for (let i = 0; i < params.courses.length; i++) {
-    const c = params.courses[i];
-    const norm = normalizeCourseName(c.name);
-    const meta = storedMap.get(norm);
-    const hasData = Boolean(meta || c.syllabusName || c.goals.length > 0);
-    if (!hasData) continue;
-    includedCount++;
-
-    const stored = meta
-      ? await readAccreditationDocument(
-          {
-            workspaceId: params.workspaceId,
-            cycleId: params.cycleId,
-            kind: "syllabus",
-            courseName: c.name,
-          },
-          rootDir,
-        )
-      : null;
-
-    const indexPrefix = String(includedCount).padStart(2, "0");
-    if (stored) {
-      let entryName = `${indexPrefix}_${safeDownloadName(stored.meta.fileName, ".bin")}`;
-      if (usedNames.has(entryName)) {
-        entryName = `${indexPrefix}_${safeDownloadName(c.name, "")}_${safeDownloadName(stored.meta.fileName, ".bin")}`;
-      }
-      usedNames.add(entryName);
-      files[entryName] = new Uint8Array(stored.buffer);
-    } else {
-      const md = renderCourseSyllabusMarkdown(c, null, "#");
-      const entryName = `${indexPrefix}_${safeDownloadName(`${c.name}-教学大纲`, ".md")}`;
-      usedNames.add(entryName);
-      files[entryName] = strToU8(md);
-    }
-  }
-
-  // 同时在压缩包根目录附带一份汇总目录 Markdown，方便查阅
-  const bundleMd = buildSyllabusBundleMarkdown({
-    majorName: params.majorName,
-    cycleName: params.cycleName,
-    version: params.version,
-    courses: params.courses,
-    storedMap,
+  courses.forEach((c, i) => {
+    const name = safeDownloadName(c.name + "-教学大纲", ".docx");
+    files[String(i + 1).padStart(3, "0") + "_" + name] = syllabusWord(params, [
+      c,
+    ]);
   });
-  files[`00_${safeDownloadName(`${params.cycleName}-教学大纲汇总目录`, ".md")}`] =
-    strToU8(bundleMd);
-
-  const zipped = zipSync(files, { level: 6 });
-  return { buffer: Buffer.from(zipped), includedCount };
+  if (courses.length)
+    files[
+      "00_" + safeDownloadName(params.cycleName + "-教学大纲汇总", ".docx")
+    ] = syllabusWord(params, courses);
+  return {
+    buffer: Buffer.from(zipSync(files, { level: 0 })),
+    includedCount: courses.length,
+  };
 }
 
 function extractGoalsFromSection(
@@ -417,9 +402,13 @@ export function splitSyllabusBundleText(
     if (/^\d+\.\s*《.+》教学大纲（\d+\s*个课程目标）/u.test(line)) continue;
 
     let candidate = "";
-    const mdHeading = line.match(/^#{1,3}\s*《?([^》\n]{2,60}?)》?\s*(?:课程)?教学大纲$/u);
+    const mdHeading = line.match(
+      /^#{1,3}\s*《?([^》\n]{2,60}?)》?\s*(?:课程)?教学大纲$/u,
+    );
     const bookHeading = line.match(/^《([^》]{2,60})》\s*(?:课程)?教学大纲/u);
-    const labelHeading = line.match(/^(?:[-*]\s*)?(?:\*\*)?课程名称(?:\*\*)?\s*[：:]\s*(.{2,60})$/u);
+    const labelHeading = line.match(
+      /^(?:[-*]\s*)?(?:\*\*)?课程名称(?:\*\*)?\s*[：:]\s*(.{2,60})$/u,
+    );
     const numberedHeading = line.match(
       /^(?:第?[一二三四五六七八九十\d]+[、.\s]+)?(.{2,50}?)\s*(?:课程)?教学大纲$/u,
     );
@@ -462,7 +451,8 @@ export function splitSyllabusBundleText(
 
   for (let b = 0; b < boundaries.length; b++) {
     const start = boundaries[b].lineIndex;
-    const end = b + 1 < boundaries.length ? boundaries[b + 1].lineIndex : lines.length;
+    const end =
+      b + 1 < boundaries.length ? boundaries[b + 1].lineIndex : lines.length;
     const content = lines.slice(start, end).join("\n").trim();
     if (content.length < 15) continue;
 

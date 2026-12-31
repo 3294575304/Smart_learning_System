@@ -1,3 +1,5 @@
+import { requirePlanWorkspace } from "@/services/accreditation/service";
+import { savePlanOriginal } from "@/services/accreditation/plan-original";
 import { Role } from "@prisma/client";
 import { apiError, apiSuccess } from "@/lib/api-response";
 import { canManageAccreditation } from "@/services/accreditation/access";
@@ -31,20 +33,32 @@ export async function POST(request: Request) {
     if (form.get("referenceOnly") === "true") {
       const parsed = parseApplicationFormDocx(buffer, file.name);
       if (!parsed?.referenceReport?.length) {
-        return apiError("未识别到原表 6，请选择包含评价依据和表 6 的原申请书 DOCX。", 422);
+        return apiError(
+          "未识别到原表 6，请选择包含评价依据和表 6 的原申请书 DOCX。",
+          422,
+        );
       }
       return apiSuccess(
-        { requirements: parsed.requirements, referenceReport: parsed.referenceReport },
+        {
+          requirements: parsed.requirements,
+          referenceReport: parsed.referenceReport,
+        },
         200,
         { "Cache-Control": "private, no-store" },
       );
     }
+    const workspaceId = String(form.get("workspaceId") ?? "").trim();
+    if (workspaceId) await requirePlanWorkspace(user, workspaceId);
+    const original = () =>
+      workspaceId ? savePlanOriginal(workspaceId, file, buffer) : undefined;
     const wantsStream =
       request.headers.get("accept")?.includes("text/event-stream") ?? false;
 
     if (!wantsStream) {
       const parsed = await parseTrainingPlanWithAI(buffer, file.name);
-      return apiSuccess(parsed, 200, { "Cache-Control": "private, no-store" });
+      return apiSuccess({ ...parsed, planOriginal: await original() }, 200, {
+        "Cache-Control": "private, no-store",
+      });
     }
 
     const encoder = new TextEncoder();
@@ -69,7 +83,10 @@ export async function POST(request: Request) {
             },
           );
           send({ type: "progress", percent: 100, stage: "解析与初审完成" });
-          send({ type: "result", data: parsed });
+          send({
+            type: "result",
+            data: { ...parsed, planOriginal: await original() },
+          });
         } catch (err) {
           send({
             type: "error",

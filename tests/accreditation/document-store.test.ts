@@ -3,6 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { readSyllabi } from "@/services/accreditation/syllabus-tables";
 import { unzipSync } from "fflate";
 import {
   buildSyllabusBundleMarkdown,
@@ -47,7 +48,11 @@ test("大纲原件保存、双向汇总生成与 ZIP 分课打包保持完整", 
       tmpRoot,
     );
 
-    const listed = await listCycleSyllabusDocuments("ws-se", "cy-2026", tmpRoot);
+    const listed = await listCycleSyllabusDocuments(
+      "ws-se",
+      "cy-2026",
+      tmpRoot,
+    );
     assert.equal(listed.length, 1);
 
     const courses: CourseSyllabusInfo[] = [
@@ -102,7 +107,12 @@ test("大纲原件保存、双向汇总生成与 ZIP 分课打包保持完整", 
     const unzipped = unzipSync(new Uint8Array(zipBuf));
     const names = Object.keys(unzipped);
     assert.equal(names.length, 3); // 00_汇总目录 + 2 门课独立文件
-    assert.ok(names.some((n) => n.includes("数据结构2022版大纲.docx")));
+    assert.ok(names.every((n) => n.endsWith(".docx")));
+    for (const name of names) {
+      const entries = readSyllabi(Buffer.from(unzipped[name]), name);
+      assert.equal(entries.length, name.startsWith("00_") ? 2 : 1);
+      if (!name.startsWith("00_")) assert.ok(name.includes(entries[0].course));
+    }
     assert.ok(names.some((n) => n.includes("操作系统原理")));
 
     // 反向拆分验证：汇总文档可直接解析拆分回各门课程并提取目标
