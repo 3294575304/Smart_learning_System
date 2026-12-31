@@ -14,6 +14,7 @@ import { prisma } from "@/lib/prisma";
 import { requireUserSchoolId } from "@/services/schools/tenant";
 import type { AuthenticatedUser } from "@/services/auth/types";
 import { AccreditationError } from "./errors";
+import { applyPointReview } from "./point-review";
 import { fillCertainMappings, inspectMappings, seedSyllabusGoals, syllabusGoals } from "./goal-matching";
 import { carryCourseResults, savedResult } from "./carry-course-results";
 import { mergeDraftCourses, sameResults } from "./course-merge";
@@ -1819,141 +1820,127 @@ async function applyAction(
         }
 
         if (input.teacherId) await member(input.teacherId);
-        if (
-          input.teacherId !== undefined &&
-          input.teacherId !== previous.teacherId
-        )
-          course.sourceCourseId = undefined;
-        if (input.teacherId !== undefined) {
-          if (!input.teacherId) {
-            course.teacherId = "";
-            course.teacher = "";
-            course.sourceCourseId = undefined;
+        // 文件上传只维护大纲。即使旧客户端回传了教师字段，也保留原有关联。
+        if (input.syncToTeacherCourse === true) {
+          check(input.teacherId, "请选择授课教师", 422);
+          check(course.category !== "PUBLIC", "外院公共课无需关联本院平台课程", 422);
+          const teacherRow = await tx.user.findFirst({
+            where: {
+              id: input.teacherId,
+              schoolId,
+              role: Role.TEACHER,
+              status: "ACTIVE",
+              deletedAt: null,
+            },
+            select: {
+              id: true,
+              username: true,
+              profile: { select: { displayName: true } },
+            },
+          });
+          check(teacherRow, "所选任课教师不存在或未启用", 422);
+          course.teacherId = teacherRow.id;
+          course.teacher =
+            teacherRow.profile?.displayName ||
+            teacherRow.username ||
+            teacherRow.id;
+
+          // 规则：先查找该教师是否已有同名课程（Bind-or-Create 避免重复建课）
+          const candidates = await tx.course.findMany({
+            take: 2,
+            where: {
+              teacherId: teacherRow.id,
+              name: course.name,
+            },
+            select: { id: true },
+          });
+          check(
+            candidates.length <= 1,
+            "存在多门同名教学课程，请先明确关联的课程",
+            409,
+          );
+          const existingCourse = candidates[0];
+          if (existingCourse) {
+            course.sourceCourseId = existingCourse.id;
           } else {
-            const teacherRow = await tx.user.findFirst({
+            const template = await tx.courseTemplate.findFirst({
               where: {
-                id: input.teacherId,
-                schoolId,
-                role: Role.TEACHER,
-                status: "ACTIVE",
-                deletedAt: null,
+                isActive: true,
+                OR: [{ schoolId }, { schoolId: null, isBuiltin: true }],
               },
-              select: {
-                id: true,
-                username: true,
-                profile: { select: { displayName: true } },
+              orderBy: [{ schoolId: "desc" }, { createdAt: "asc" }],
+              select: { id: true },
+            });
+            check(
+              template,
+              "系统尚无可用课程模板，请先联系管理员初始化课程模板",
+              422,
+            );
+
+            const normalizedName = course.name.trim().toLowerCase();
+            let category = await tx.questionCourseCategory.findFirst({
+              where: { schoolId, normalizedName },
+              select: { id: true, courseNo: true },
+            });
+            if (!category) {
+              const shortCode =
+                "ACC-" +
+                Array.from(course.name)
+                  .reduce(
+                    (acc, ch) => (acc * 31 + ch.charCodeAt(0)) % 999983,
+                    17,
+                  )
+                  .toString(36)
+                  .toUpperCase()
+                  .slice(0, 6);
+              category = await tx.questionCourseCategory.create({
+                data: {
+                  schoolId,
+                  collegeId: row.collegeId,
+                  name: course.name.slice(0, 100),
+                  normalizedName: normalizedName.slice(0, 100),
+                  courseNo: shortCode,
+                  isActive: true,
+                },
+                select: { id: true, courseNo: true },
+              });
+            }
+
+            const termLabel =
+              scope.scopedCycle?.name ??
+              state.cycles.find((c) => !c.locked)?.name ??
+              scope.plan.version ??
+              "2026级";
+            const createdCourse = await tx.course.create({
+              data: {
+                templateId: template.id,
+                questionCategoryId: category.id,
+                teacherId: teacherRow.id,
+                courseNo:
+                  category.courseNo ||
+                  "ACC-" + crypto.randomUUID().slice(0, 6).toUpperCase(),
+                term: termLabel.slice(0, 50),
+                name: course.name.slice(0, 100),
+                description: `[专业下发] 由「${scope.plan.name} · ${scope.plan.version}」培养方案关联教学大纲自动同步创建${course.syllabusName ? `（大纲：${course.syllabusName}）` : ""}`,
+                status: "ACTIVE",
+              },
+              select: { id: true },
+            });
+            course.sourceCourseId = createdCourse.id;
+
+            await tx.notification.create({
+              data: {
+                recipientId: teacherRow.id,
+                type: "COURSE_ANNOUNCEMENT",
+                sourceType: "COURSE",
+                sourceId: createdCourse.id,
+                title: `专业下发课程：${course.name}`,
+                content: `专业管理员已按《${scope.plan.name} · ${scope.plan.version}》培养方案为您创建并关联课程《${course.name}》，请前往「课程管理」完善教学大纲与班级信息。`,
+                actionUrl: `/teacher/courses/${createdCourse.id}`,
+                deduplicationKey:
+                  "accreditation-sync:" + crypto.randomUUID(),
               },
             });
-            check(teacherRow, "所选任课教师不存在或未启用", 422);
-            course.teacherId = teacherRow.id;
-            course.teacher =
-              teacherRow.profile?.displayName ||
-              teacherRow.username ||
-              teacherRow.id;
-
-            const effectiveCategory = course.category ?? "CORE";
-            if (
-              input.syncToTeacherCourse !== false &&
-              effectiveCategory !== "PUBLIC"
-            ) {
-              // 规则：先查找该教师是否已有同名课程（Bind-or-Create 避免重复建课）
-              const candidates = await tx.course.findMany({
-                take: 2,
-                where: {
-                  teacherId: teacherRow.id,
-                  name: course.name,
-                },
-                select: { id: true },
-              });
-              check(
-                candidates.length <= 1,
-                "存在多门同名教学课程，请先明确关联的课程",
-                409,
-              );
-              const existingCourse = candidates[0];
-              if (existingCourse) {
-                course.sourceCourseId = existingCourse.id;
-              } else {
-                const template = await tx.courseTemplate.findFirst({
-                  where: {
-                    isActive: true,
-                    OR: [{ schoolId }, { schoolId: null, isBuiltin: true }],
-                  },
-                  orderBy: [{ schoolId: "desc" }, { createdAt: "asc" }],
-                  select: { id: true },
-                });
-                check(
-                  template,
-                  "系统尚无可用课程模板，请先联系管理员初始化课程模板",
-                  422,
-                );
-
-                const normalizedName = course.name.trim().toLowerCase();
-                let category = await tx.questionCourseCategory.findFirst({
-                  where: { schoolId, normalizedName },
-                  select: { id: true, courseNo: true },
-                });
-                if (!category) {
-                  const shortCode =
-                    "ACC-" +
-                    Array.from(course.name)
-                      .reduce(
-                        (acc, ch) => (acc * 31 + ch.charCodeAt(0)) % 999983,
-                        17,
-                      )
-                      .toString(36)
-                      .toUpperCase()
-                      .slice(0, 6);
-                  category = await tx.questionCourseCategory.create({
-                    data: {
-                      schoolId,
-                      collegeId: row.collegeId,
-                      name: course.name.slice(0, 100),
-                      normalizedName: normalizedName.slice(0, 100),
-                      courseNo: shortCode,
-                      isActive: true,
-                    },
-                    select: { id: true, courseNo: true },
-                  });
-                }
-
-                const termLabel =
-                  scope.scopedCycle?.name ??
-                  state.cycles.find((c) => !c.locked)?.name ??
-                  scope.plan.version ??
-                  "2026级";
-                const createdCourse = await tx.course.create({
-                  data: {
-                    templateId: template.id,
-                    questionCategoryId: category.id,
-                    teacherId: teacherRow.id,
-                    courseNo:
-                      category.courseNo ||
-                      "ACC-" + crypto.randomUUID().slice(0, 6).toUpperCase(),
-                    term: termLabel.slice(0, 50),
-                    name: course.name.slice(0, 100),
-                    description: `[专业下发] 由「${scope.plan.name} · ${scope.plan.version}」培养方案关联教学大纲自动同步创建${course.syllabusName ? `（大纲：${course.syllabusName}）` : ""}`,
-                    status: "ACTIVE",
-                  },
-                  select: { id: true },
-                });
-                course.sourceCourseId = createdCourse.id;
-
-                await tx.notification.create({
-                  data: {
-                    recipientId: teacherRow.id,
-                    type: "COURSE_ANNOUNCEMENT",
-                    sourceType: "COURSE",
-                    sourceId: createdCourse.id,
-                    title: `专业下发课程：${course.name}`,
-                    content: `专业管理员已按《${scope.plan.name} · ${scope.plan.version}》培养方案为您创建并关联课程《${course.name}》，请前往「课程管理」完善教学大纲与班级信息。`,
-                    actionUrl: `/teacher/courses/${createdCourse.id}`,
-                    deduplicationKey:
-                      "accreditation-sync:" + crypto.randomUUID(),
-                  },
-                });
-              }
-            }
           }
         }
         if (courseSourceChanged(previous, course)) {
@@ -2028,6 +2015,28 @@ async function applyAction(
           delete sup.equalObjFallback;
         }
         invalidateScope(scope, new Set([target.name]));
+      } else if (input.action === "reviewPoints") {
+        const scope = resolveMutablePlanScope(input.cycleId);
+        const batch = scope.scopedCycle;
+        check(batch && !batch.snapshot && !batch.archivedReport && batch.phase !== "历史补录",
+          "已冻结的评价不可修改", 409);
+        if (!scope.plan.confirmed) {
+          // 与旧草稿展示时的课程别名、教学大纲目标保持一致，不能改写原始成绩与报送记录。
+          mergeDraftCourses(scope.plan, {
+            ...batch,
+            scores: { ...batch.scores },
+            submitted: { ...batch.submitted },
+            authors: { ...batch.authors },
+          });
+          const editedCourses = new Set(input.edits.map(edit => edit.course));
+          for (const course of scope.plan.courses)
+            if (editedCourses.has(course.name)) seedSyllabusGoals(course);
+        }
+        const review = applyPointReview(scope.plan, input.edits);
+        check(!review.invalidWeights.length,
+          "指标点 " + review.invalidWeights.join("、") + " 的支撑权重合计须为 100%", 422);
+        scope.plan.points = review.points;
+        invalidateScope(scope, review.affected);
       } else if (input.action === "patchPoint") {
         const scope = resolveMutablePlanScope(input.cycleId);
         const point = scope.plan.points.find((p) => p.id === input.pointId);

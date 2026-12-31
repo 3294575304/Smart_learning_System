@@ -1,5 +1,6 @@
 "use client";
 
+import { AttainmentMatrix } from "./attainment-matrix";
 import { ObjectiveLink } from "./objective-detail";
 import { useState } from "react";
 import { Calculator } from "lucide-react";
@@ -258,65 +259,13 @@ export function AttainmentVisualizations({
         </div>
       )}
 
-      {/* 栏目 2：指标点达标热力矩阵（点击任意卡片弹出统一算式与符号说明弹窗） */}
       {subTab === "points" && (
-        <section
-          key="sub-points"
-          className="wizard-panel-enter rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm"
-        >
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-base font-bold text-slate-900">
-                指标点达标热力矩阵（{report.points.length} 项 · 点击任意指标点查看加权算式）
-              </h2>
-              <p className="mt-0.5 text-xs text-slate-500">
-                绿为稳健达标、黄为临界、红为未达标、灰为待完善；点击卡片即刻弹出公式、符号说明与支撑课程贡献拆解表。
-              </p>
-            </div>
-            <span className="rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-xs font-semibold text-sky-800">
-              达标阈值 {threshold.toFixed(2)}
-            </span>
-          </div>
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
-            {report.points.map((p) => {
-              const val = p.value;
-              const tone =
-                val === null
-                  ? "border-slate-200 bg-slate-50 text-slate-500"
-                  : val < threshold
-                    ? "border-rose-200 bg-rose-50/70 text-rose-800"
-                    : val < threshold + 0.05
-                      ? "border-amber-200 bg-amber-50/70 text-amber-800"
-                      : "border-emerald-200 bg-emerald-50/60 text-emerald-800";
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => setModalPointId(p.id)}
-                  className={
-                    "group flex flex-col justify-between rounded-xl border p-3 text-left transition hover:-translate-y-0.5 hover:border-sky-400 hover:shadow-md " +
-                    tone
-                  }
-                >
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="font-mono text-xs font-extrabold">
-                      指标点 {p.id}
-                    </span>
-                    <span className="text-[10px] font-semibold opacity-75">
-                      {p.details.length} 课
-                    </span>
-                  </div>
-                  <div className="mt-1.5 text-lg font-extrabold tabular-nums">
-                    {val !== null ? val.toFixed(4) : "待完成"}
-                  </div>
-                  <div className="mt-1 text-[11px] font-semibold text-sky-700 opacity-85 group-hover:underline">
-                    查看加权算式 ›
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </section>
+        <AttainmentMatrix
+          key={cycle?.id}
+          report={report}
+          threshold={threshold}
+          onOpenPoint={setModalPointId}
+        />
       )}
 
       {/* 栏目 3：毕业要求正式明细表 */}

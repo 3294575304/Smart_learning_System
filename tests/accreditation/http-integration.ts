@@ -1110,6 +1110,40 @@ async function exercise() {
   await request(c, undoCell, 409);
   await request(c, { ...undoCell, revision: undoneCell.revision }, 409);
 
+  // 第四步必须整批保存，非法的第二行不能留下第一行或清除原成绩。
+  const pointReview = {
+    ...trial,
+    action: "reviewPoints",
+    revision: undoneCell.revision,
+    edits: [
+      { pointId: "1-1", course: course.name, goalId: "G2", weight: 1 },
+      { pointId: "1-2", course: course.name, goalId: "G1", weight: 1 },
+    ],
+  };
+  for (const change of [{ weight: 0.8 }, { goalId: "UNKNOWN" }]) {
+    await request(c, {
+      ...pointReview,
+      edits: [pointReview.edits[0], { ...pointReview.edits[1], ...change }],
+    }, 422);
+  }
+  await request(o, pointReview, 404);
+  const afterFailure = (await getTrial()).workspace!;
+  assert.equal(afterFailure.revision, undoneCell.revision);
+  assert.deepEqual(afterFailure.state.points, undoneCell.state.points);
+  await request(c, pointReview);
+  await request(c, pointReview, 409);
+  const checked = (await getTrial()).workspace!;
+  assert.equal(checked.revision, undoneCell.revision + 1);
+  assert.deepEqual(
+    checked.state.points.map((p) => p.supports[0].goals),
+    mappings.map((x) => x.goals),
+  );
+  assert.deepEqual(
+    checked.state.cycles.map((batch) => [batch.scores, batch.submitted]),
+    undoneCell.state.cycles.map((batch) => [batch.scores, batch.submitted]),
+  );
+  assert.deepEqual(checked.report.points.map((p) => p.value), [0.7, 0.8]);
+
   const receiver = await session(owner.id);
   const destination = await request(a, {
     action: "college",
@@ -1314,6 +1348,65 @@ async function exercise() {
   assert.deepEqual(delta,await request<ReviewDiff>(m,undefined,200,planUrl));
   await request(c,{...ps,action:"decision",revision:6,approve:true});
   assert.equal((await request<Payload>(m,undefined,200,extraPage)).workspace?.state.approval?.status,"已通过");
+  // 文件导入无需教师。旧页面带来的教师字段也不应触发建课或清空真实关联。
+  const standalone = await request(c, { ...create, name: "文件导入回归" });
+  const files = { ...scoped, workspaceId: standalone.id };
+  await request(c, { ...grant, workspaceId: standalone.id });
+  await request(m, {
+    ...files,
+    action: "plan",
+    revision: 1,
+    plan: {
+      ...sample,
+      name: "文件导入回归",
+      courses: [{ ...sample.courses[0], teacher: "模拟" }],
+    },
+  });
+  const readCourse = async () =>
+    (await request<Payload>(m, undefined, 200, api + "?workspaceId=" + standalone.id + "&cycleId=" + cycleId))
+      .workspace!.state.courses[0];
+  const upload = {
+    ...files,
+    action: "syncCourseSyllabus",
+    targetCourse: course.name,
+    syllabusName: "教学大纲.docx",
+  };
+  const before = await db.course.count();
+  await request(m, { ...upload, revision: 2 });
+  const imported = await readCourse();
+  assert.equal(imported.teacher, "");
+  assert.equal(imported.teacherId, "");
+  assert.ok(!imported.sourceCourseId);
+  assert.equal(imported.syllabusName, upload.syllabusName);
+  await request(m, { ...upload, revision: 3, teacherId: teacher.id });
+  assert.ok(!(await readCourse()).sourceCourseId);
+  assert.equal((await readCourse()).teacherId, "");
+  const link = {
+    ...files,
+    action: "syncCourseSyllabus",
+    targetCourse: course.name,
+    revision: 4,
+    syncToTeacherCourse: true,
+  };
+  await request(m, link, 422);
+  await request(m, { ...link, teacherId: otherTeacher.id }, 403);
+  await request(m, { ...link, teacherId: teacher.id });
+  const connected = await readCourse();
+  assert.equal(connected.sourceCourseId, course.id);
+  assert.equal(connected.teacherId, teacher.id);
+  await request(m, {
+    ...upload,
+    revision: 5,
+    syllabusName: "新版大纲.docx",
+    teacherId: "",
+    syncToTeacherCourse: false,
+  });
+  const refreshed = await readCourse();
+  assert.equal(refreshed.syllabusName, "新版大纲.docx");
+  assert.equal(refreshed.sourceCourseId, connected.sourceCourseId);
+  assert.equal(refreshed.teacherId, connected.teacherId);
+  assert.equal(await db.course.count(), before);
+  console.log("File import, opt-in course association and re-upload passed.");
   console.log("College and major review passed: multi-batch events, returns, V2/V3 comparisons, permissions and unchanged history.");
   console.log(
     "Accreditation HTTP passed: permissions, course reporting, published revisions, archive, export and mock exclusion.",

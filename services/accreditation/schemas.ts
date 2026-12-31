@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { cleanTeacherName } from "./course-source";
 import type { Report } from "./calculation.mjs";
 
 const id = z.string().trim().min(1).max(100);
@@ -83,7 +84,7 @@ export const planSchema = z.object({
         name: courseName,
         teacherId: z.string().max(100).default(""),
         sourceCourseId: z.string().max(100).optional(),
-        teacher: z.string().max(100).default(""),
+        teacher: z.string().max(100).default("").transform(cleanTeacherName),
         category: z.enum(["CORE", "PRACTICE", "PUBLIC"]).optional(),
         syllabusTargets: z.array(syllabusTarget).max(30).optional(),
         syllabusName: z.string().max(255).optional(),
@@ -218,7 +219,25 @@ export type State = Plan & {
 };
 const base = { workspaceId: id, revision: z.number().int().nonnegative() };
 const reason = z.string().trim().min(1).max(2000);
+const pointReviewEdit = z
+  .object({
+    pointId: z.string().regex(/^\d+-\d+$/),
+    course: courseName,
+    weight: weight.optional(),
+    goalId: goal.shape.id.optional(),
+  })
+  .strict()
+  .refine((edit) => edit.weight !== undefined || edit.goalId !== undefined);
+export type PointReviewEdit = z.infer<typeof pointReviewEdit>;
+
 export const actionSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("reviewPoints"),
+    ...base,
+    cycleId: id,
+    edits: z.array(pointReviewEdit).min(1).max(15000),
+    reason,
+  }).strict(),
   z.object({
     action: z.literal("cooperate"),
     ...base,

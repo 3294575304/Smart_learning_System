@@ -1,5 +1,6 @@
 "use client";
 
+import { assignedTeacherName, planCourseSource } from "@/services/accreditation/course-source";
 import { ObjectiveLink } from "./objective-detail";
 import { batchReview } from "@/services/accreditation/batch-review";
 import { useMemo, useState } from "react";
@@ -132,10 +133,14 @@ export function CollegePlanReviewBoard({
         const linkedPoints = state.points
           .filter((pt) => pt.supports.some((s) => s.course === c.name))
           .map((pt) => pt.id);
-        const category = c.category ?? "CORE";
-        return { ...c, linkedPoints, effectiveCategory: category };
+        return {
+          ...c,
+          ...planCourseSource(c, cycle),
+          linkedPoints,
+          teacherLabel: assignedTeacherName(c),
+        };
       }),
-    [state.courses, state.points],
+    [state.courses, state.points, cycle],
   );
 
   const batch = batchReview(state,cycle);
@@ -436,7 +441,7 @@ export function CollegePlanReviewBoard({
               课程大纲与 OBJ 映射只读核对清单（{enrichedCourses.length} 门）
             </h3>
             <p className="mt-0.5 text-xs text-slate-500">
-              仅用于院级合规核查；课程大纲上传与下发建课由专业管理员在专业端完成。
+              专业管理员可直接导入大纲和成绩，按需关联平台课程。
             </p>
           </div>
           <div className="max-h-[480px] overflow-auto">
@@ -448,7 +453,7 @@ export function CollegePlanReviewBoard({
                   <th className="px-3 py-2.5 font-semibold">支撑指标点</th>
                   <th className="px-3 py-2.5 font-semibold">教学大纲文档</th>
                   <th className="px-3 py-2.5 font-semibold">课程目标（OBJ）</th>
-                  <th className="px-3 py-2.5 font-semibold">责任教师</th>
+                  <th className="px-3 py-2.5 font-semibold">课程数据来源</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -480,9 +485,8 @@ export function CollegePlanReviewBoard({
                         : "待配置"}
                     </td>
                     <td className="px-3 py-2.5 text-slate-600">
-                      {c.effectiveCategory === "PUBLIC"
-                        ? "外院统筹"
-                        : c.teacher || "待分配"}
+                      {c.sourceLabel}
+                      {c.teacherLabel && <div className="text-[11px] text-slate-500">{c.teacherLabel}</div>}
                     </td>
                   </tr>
                 ))}

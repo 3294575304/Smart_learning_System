@@ -7,7 +7,9 @@ import {
   type UploadStatus,
 } from "./upload-feedback";
 import { SyllabusStep } from "./syllabus-step";
-import { IndicatorResults } from "./indicator-results";
+import { PointReviewTable } from "./point-review-table";
+import type { ReviewSelection } from "@/services/accreditation/point-review";
+import type { PointReviewEdit } from "@/services/accreditation/schemas";
 import type { SyllabusEntry } from "@/services/accreditation/schemas";
 import {
   previewMinimum,
@@ -34,7 +36,6 @@ import {
   FileUp,
   RefreshCw,
   Save,
-  Search,
   Sparkles,
   Trash2,
   UploadCloud,
@@ -44,18 +45,9 @@ import { AdminModal } from "@/components/ui/admin-modal";
 import { adminConfirm } from "@/components/ui/admin-dialog";
 import type { Report } from "@/services/accreditation/calculation.mjs";
 import type { Cycle, Plan, State } from "@/services/accreditation/schemas";
-import {
-  CourseReportObjPanel,
-  IncrementalPointEditor,
-} from "./incremental-editors";
+import { CourseReportObjPanel } from "./incremental-editors";
 import { inferCourseCategory } from "./plan-version-hub";
 import { inspectMappings } from "@/services/accreditation/goal-matching";
-import {
-  selectedGoal,
-  singleMapping,
-  type SupportRow,
-} from "@/services/accreditation/alpha-matrix";
-import { GoalSelect } from "./goal-select";
 import {
   mergeReports,
   reportCoverage,
@@ -70,7 +62,6 @@ import {
 import { RequirementCourseScores } from "./requirement-course-scores";
 import { AttainmentVisualizations } from "./attainment-visualizations";
 import { RequirementResults } from "./requirement-results";
-import type { SaveMappings } from "./goal-review";
 import type { Flow } from "./approval-tracker";
 import { preparation } from "@/services/accreditation/approval-flow";
 import { wizardProgress } from "@/services/accreditation/wizard-progress";
@@ -103,9 +94,10 @@ export function AiEvaluationWizard({
   clearNotice,
   onSaveSyllabi,
   onApplyParsedPlan,
-  onSaveMappings,
+  onSaveReview,
+  reviewDirty,
+  onReviewDirty,
   onBatchEqualizeZeroWeights,
-  onSavePoint,
   onSaveCourseObj,
   onSaveCourseObjBatch,
   onNavigate,
@@ -121,7 +113,9 @@ export function AiEvaluationWizard({
   busy: boolean;
   clearNotice: () => void;
   onSaveSyllabi: (entries: SyllabusEntry[]) => Promise<boolean>;
-  onSaveMappings: SaveMappings;
+  reviewDirty: boolean;
+  onReviewDirty: (dirty: boolean) => void;
+  onSaveReview: (edits: PointReviewEdit[]) => Promise<boolean>;
   onApplyParsedPlan: (
     parsed: {
       referenceReport?: Plan["referenceReport"];
@@ -137,11 +131,6 @@ export function AiEvaluationWizard({
     resetDownstream: boolean,
   ) => Promise<boolean>;
   onBatchEqualizeZeroWeights?: (reason: string) => Promise<boolean>;
-  onSavePoint: (
-    pointId: string,
-    supports: Array<{ course: string; weight: number }>,
-    reason: string,
-  ) => Promise<boolean>;
   onSaveCourseObj: (
     courseName: string,
     objectives: Array<{
@@ -188,7 +177,7 @@ export function AiEvaluationWizard({
   }, [initialStep, awaiting]);
 
   function selectStep(next: 1 | 2 | 3 | 4 | 5) {
-    if (uploadBusy) return;
+    if (uploadBusy || (reviewDirty && step === 4 && next !== 4)) return;
     clearNotice();
     setStep(next);
     if (typeof window !== "undefined") {
@@ -209,14 +198,11 @@ export function AiEvaluationWizard({
   const [planDiagnosticNote, setPlanDiagnosticNote] = useState("");
   const planAbortRef = useRef<AbortController | null>(null);
 
-  // Step 2 状态
-  const [focusedPointId, setFocusedPointId] = useState<string | null>(null);
-  const [step2Filter, setStep2Filter] = useState<"ALL" | "ISSUE" | "OBJ">(
-    "ALL",
-  );
-  const [step2Req, setStep2Req] = useState<number | "ALL">("ALL");
-  const [step2Search, setStep2Search] = useState("");
-  const [inlineMappingFeedback, setInlineMappingFeedback] = useState("");
+  const [reviewSelection, setReviewSelection] = useState<ReviewSelection>({
+    filter: "all",
+    query: "",
+    requirement: 1,
+  });
 
   // Step 3 批量/汇总报告上传状态
   const [draggingReports, setDraggingReports] = useState(false);
@@ -241,7 +227,6 @@ export function AiEvaluationWizard({
     setEditError("");
     setActiveCourse(name);
   }
-  const [step4Tab, setStep4Tab] = useState<"caliber" | "indicator">("caliber");
   const [showExtraTargets, setShowExtraTargets] = useState(false);
   const batchAbortRef = useRef<AbortController | null>(null);
 
@@ -259,6 +244,8 @@ export function AiEvaluationWizard({
 
   const locked =
     cycle.locked || cycle.phase === "已发布" || cycle.phase === "院级审核";
+  const reviewLocked =
+    locked || Boolean(cycle.snapshot || cycle.archivedReport) || cycle.phase === "历史补录";
   const {
     complete: allSubmitted,
     received: submittedCount,
@@ -500,12 +487,8 @@ export function AiEvaluationWizard({
       setPlanRevision((x) => x + 1);
       setSyllabusStatus(null);
       resetReportFeedback();
-      setStep2Filter("ALL");
-      setStep2Req("ALL");
-      setStep4Tab("caliber");
+      setReviewSelection({ filter: "all", query: "", requirement: 1 });
       setShowExtraTargets(false);
-      setStep2Search("");
-      setFocusedPointId(null);
       setActiveCourse("");
       setPlanDiagnosticNote(finalData.diagnosticNote ?? "");
       setParsedAnomalies(
@@ -1088,41 +1071,6 @@ export function AiEvaluationWizard({
   const mappings = useMemo(() => inspectMappings(state), [state]);
   const unmapped = mappings.filter((row) => !row.valid);
   const needReview = unmapped.length;
-  const mappingByKey = useMemo(() => {
-    const map = new Map<string, SupportRow>();
-    for (const row of mappings) {
-      map.set(`${row.point.id}::${row.support.course}`, row);
-    }
-    return map;
-  }, [mappings]);
-  const objPendingPointIds = useMemo(
-    () => new Set(unmapped.map((row) => row.point.id)),
-    [unmapped],
-  );
-
-  const filteredStep2Points = useMemo(() => {
-    return state.points.filter((pt) => {
-      const sum = pt.supports.reduce((acc, s) => acc + s.weight, 0);
-      const hasIssue =
-        Math.abs(sum - 1) > 1e-6 ||
-        pt.supports.some((s) => s.level === "待核对");
-      if (step2Filter === "ISSUE" && !hasIssue) return false;
-      if (step2Filter === "OBJ" && !objPendingPointIds.has(pt.id)) return false;
-      if (step2Req !== "ALL" && Number(pt.id.split("-")[0]) !== step2Req) {
-        return false;
-      }
-      if (step2Search.trim()) {
-        const q = step2Search.trim().toLowerCase();
-        const hay = (
-          pt.id +
-          pt.description +
-          pt.supports.map((s) => s.course).join(" ")
-        ).toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-  }, [state.points, step2Filter, step2Req, step2Search, objPendingPointIds]);
 
   const syllabusCount = state.courses.filter(
     (c) => c.syllabusTargets?.length,
@@ -1246,22 +1194,26 @@ export function AiEvaluationWizard({
         selectStep(1);
         break;
       default:
-        if (issue.target === "weights" || issue.target === "mapping") {
-          setStep4Tab("caliber");
-          setStep2Filter(issue.target === "weights" ? "ISSUE" : "OBJ");
-        } else {
-          setStep4Tab("indicator");
-        }
+        setReviewSelection({
+          filter:
+            issue.target === "weights"
+              ? "weight"
+              : issue.target === "mapping"
+                ? "mapping"
+                : "pending",
+          requirement: 1,
+          query: "",
+        });
         selectStep(4);
     }
   }
   function locateIssue() {
     const point = cycle.attainment?.returnPoint;
-    setStep4Tab("caliber");
-    setStep2Filter("ALL");
-    setStep2Req(point ? Number(point.split("-")[0]) : "ALL");
-    setStep2Search(point ?? "");
-    setFocusedPointId(point ?? null);
+    setReviewSelection({
+      filter: "all",
+      query: point ?? "",
+      requirement: point ? Number(point.split("-")[0]) : 1,
+    });
     selectStep(4);
     if (point)
       window.requestAnimationFrame(() =>
@@ -1358,7 +1310,11 @@ export function AiEvaluationWizard({
                 key={s.num}
                 type="button"
                 aria-current={active ? "step" : undefined}
-                disabled={uploadBusy || (awaiting && s.num !== 1)}
+                disabled={
+                  uploadBusy ||
+                  (reviewDirty && s.num !== 4) ||
+                  (awaiting && s.num !== 1)
+                }
                 onClick={() => selectStep(s.num)}
                 className={
                   "group flex min-w-0 flex-col gap-2 rounded-xl border-[1.5px] p-2.5 text-left transition-all duration-200 " +
@@ -2343,14 +2299,27 @@ export function AiEvaluationWizard({
                 评价数据核对（{state.version}）
               </h2>
               <p className="mt-1 text-xs text-slate-500">
-                核对课程权重、目标映射与成绩。达标阈值 {state.threshold}
-                ，同一指标点的课程权重合计应为 100%。
+                {reviewLocked
+                  ? "当前评价只读，可查看指标点得分与课程贡献。"
+                  : "直接调整 OBJ 与支撑权重，实时试算达成度。每个指标点的课程权重合计应为 100%。"}
+                达标阈值 {state.threshold}。
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              {extraTargets.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowExtraTargets((v) => !v)}
+                  className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                >
+                  大纲差异 ({extraTargets.length}){" "}
+                  {showExtraTargets ? "▲" : "▼"}
+                </button>
+              )}
               <button
                 type="button"
                 className={btn}
+                disabled={reviewDirty || busy}
                 onClick={() =>
                   onNavigate("plan", { fromStep: 4, subTab: "syllabus" })
                 }
@@ -2361,6 +2330,7 @@ export function AiEvaluationWizard({
               <button
                 type="button"
                 className={btn}
+                disabled={reviewDirty || busy}
                 onClick={() => onNavigate("points", { fromStep: 4 })}
               >
                 完整指标点管理
@@ -2375,78 +2345,7 @@ export function AiEvaluationWizard({
               {cycle.reportReturnReason}
             </div>
           )}
-          {reviewAction}
-          <button type="button" className={btn} onClick={() => selectStep(5)}>
-            达成预览与送审 →
-          </button>
-          {/* 步骤 4 双 Tab：第一栏合并「权重与 OBJ 映射核对」（先定口径），第二栏「指标点得分复核」（再核结果） */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
-            <div className="inline-flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1 text-xs">
-              {(
-                [
-                  [
-                    "caliber",
-                    "① 权重与 OBJ 映射核对",
-                    anomalousPointsCount + needReview > 0
-                      ? `${anomalousPointsCount + needReview} 待核对`
-                      : "✓",
-                  ],
-                  [
-                    "indicator",
-                    "② 指标点得分复核",
-                    `${readyPointsCount}/${report.points.length}`,
-                  ],
-                ] as const
-              ).map(([key, label, badge]) => {
-                const active = step4Tab === key;
-                const hasPending =
-                  key === "caliber" && anomalousPointsCount + needReview > 0;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => setStep4Tab(key)}
-                    className={
-                      "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition " +
-                      (active
-                        ? "bg-sky-600 text-white shadow-sm"
-                        : "text-slate-600 hover:bg-white hover:text-slate-900")
-                    }
-                  >
-                    <span>{label}</span>
-                    <span
-                      className={
-                        "rounded-full px-1.5 py-0.5 text-[11px] tabular-nums " +
-                        (active
-                          ? "bg-white/20 text-white"
-                          : hasPending
-                            ? "bg-amber-100 text-amber-800"
-                            : key === "caliber"
-                              ? "bg-emerald-100 text-emerald-700"
-                              : "bg-slate-200/80 text-slate-600")
-                      }
-                    >
-                      {badge}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {extraTargets.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setShowExtraTargets((v) => !v)}
-                  className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
-                >
-                  大纲差异 ({extraTargets.length}){" "}
-                  {showExtraTargets ? "▲" : "▼"}
-                </button>
-              )}
-            </div>
-          </div>
-
+          {!reviewDirty && reviewAction}
           {showExtraTargets && extraTargets.length > 0 && (
             <div className="max-h-40 space-y-1.5 overflow-y-auto rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-900">
               {extraTargets.map((x, i) => (
@@ -2455,338 +2354,72 @@ export function AiEvaluationWizard({
             </div>
           )}
 
-          {/* Tab 2：指标点得分复核 */}
-          {step4Tab === "indicator" && (
-            <IndicatorResults
-              plan={state}
-              report={report}
-              items={[]}
-              cycle={cycle}
-            />
-          )}
-
-          {/* Tab 1（首栏）：样式 A 同行一体核对「课程权重 + OBJ 映射」 */}
-          {step4Tab === "caliber" && (
-            <div className="space-y-4">
-              {inlineMappingFeedback && (
-                <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3.5 py-2 text-xs text-emerald-800">
-                  <span>{inlineMappingFeedback}</span>
-                  <button
-                    type="button"
-                    className="font-semibold hover:underline"
-                    onClick={() => setInlineMappingFeedback("")}
-                  >
-                    关闭
-                  </button>
-                </div>
-              )}
-
-              {/* 步骤 4：0 权重专项诊断说明 + 一键均分初值 */}
-              {state.points.length > 0 && zeroWeightPoints.length > 0 && (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50/85 px-4 py-3 text-xs text-amber-950">
-                  <div className="min-w-0 flex-1">
-                    <strong className="font-bold">
-                      {zeroWeightPoints.length} 个指标点缺少定量课程权重
-                    </strong>
-                    <p className="mt-0.5 text-amber-900/90">
-                      请按培养方案逐项核定。也可先按支撑课程数均分，再调整各门课程的比例。
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 flex-wrap items-center gap-2">
-                    {onBatchEqualizeZeroWeights && (
-                      <button
-                        type="button"
-                        disabled={busy || locked}
-                        className={primaryBtn}
-                        onClick={async () => {
-                          const confirmed = await adminConfirm({
-                            title: "一键为全部 0 权重观测点均分初值",
-                            message: `系统将为当前 ${zeroWeightPoints.length} 个权重和为 0 的观测点按支撑课程数均分初值（合计严格等于 1.00），并清除其「待核对」标记，原始 0% 仍保留在审计追溯中。确认执行？`,
-                            confirmLabel: "确认均分初值",
-                            tone: "primary",
-                          });
-                          if (!confirmed) return;
-                          await onBatchEqualizeZeroWeights(
-                            `原文档未注明定量支撑权重，在步骤 4 人工确认按支撑课程数均分 ${zeroWeightPoints.length} 个观测点初值`,
-                          );
-                        }}
-                      >
-                        <Sparkles className="size-3.5" />
-                        一键均分全部 {zeroWeightPoints.length} 个 0 权重观测点
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className={btn}
-                      onClick={() => selectStep(1)}
-                    >
-                      <RefreshCw className="size-3.5" />
-                      回步骤 1 替换方案
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* 筛选与搜索控制栏 */}
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setStep2Filter("ALL");
-                      setStep2Req("ALL");
-                      setFocusedPointId(null);
-                    }}
-                    className={
-                      "rounded-lg px-2.5 py-1 text-xs font-semibold transition " +
-                      (step2Filter === "ALL" && step2Req === "ALL"
-                        ? "bg-indigo-600 text-white"
-                        : "bg-white text-slate-600 hover:bg-indigo-50")
-                    }
-                  >
-                    全部 ({state.points.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setStep2Filter("ISSUE");
-                      setStep2Req("ALL");
-                    }}
-                    className={
-                      "rounded-lg px-2.5 py-1 text-xs font-semibold transition " +
-                      (step2Filter === "ISSUE"
-                        ? "bg-rose-600 text-white"
-                        : "bg-white text-rose-700 hover:bg-rose-50")
-                    }
-                  >
-                    权重异常 ({anomalousPointsCount})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setStep2Filter("OBJ");
-                      setStep2Req("ALL");
-                    }}
-                    className={
-                      "rounded-lg px-2.5 py-1 text-xs font-semibold transition " +
-                      (step2Filter === "OBJ"
-                        ? "bg-amber-600 text-white"
-                        : "bg-white text-amber-800 hover:bg-amber-50")
-                    }
-                  >
-                    OBJ 待补 ({needReview})
-                  </button>
-                  {state.requirements.map((_, idx) => {
-                    const reqNo = idx + 1;
-                    return (
-                      <button
-                        key={reqNo}
-                        type="button"
-                        onClick={() => {
-                          setStep2Filter("ALL");
-                          setStep2Req(reqNo);
-                        }}
-                        className={
-                          "rounded-lg px-2 py-1 text-xs font-semibold transition " +
-                          (step2Req === reqNo
-                            ? "bg-sky-700 text-white"
-                            : "bg-white text-slate-600 hover:bg-sky-50")
-                        }
-                      >
-                        GR{reqNo}
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className="relative">
-                  <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-slate-400" />
-                  <input
-                    type="text"
-                    value={step2Search}
-                    onChange={(e) => setStep2Search(e.target.value)}
-                    placeholder="搜索观测点或课程…"
-                    className="w-48 rounded-lg border border-slate-200 bg-white py-1.5 pr-3 pl-8 text-xs outline-none focus:border-indigo-500"
-                  />
-                </div>
+          {/* 步骤 4：0 权重专项诊断说明 + 一键均分初值 */}
+          {state.points.length > 0 && zeroWeightPoints.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50/85 px-4 py-3 text-xs text-amber-950">
+              <div className="min-w-0 flex-1">
+                <strong className="font-bold">
+                  {zeroWeightPoints.length} 个指标点缺少定量课程权重
+                </strong>
+                <p className="mt-0.5 text-amber-900/90">
+                  请按培养方案逐项核定。也可先按支撑课程数均分，再调整各门课程的比例。
+                </p>
               </div>
-
-              {/* 观测点同行一体核对列表：左权重 + 右 OBJ 映射 */}
-              <div className="max-h-[540px] space-y-2.5 overflow-y-auto pr-1">
-                {filteredStep2Points.length === 0 ? (
-                  <p className="py-8 text-center text-xs text-slate-400">
-                    当前筛选条件下无观测点。
-                  </p>
-                ) : (
-                  filteredStep2Points.map((pt) => {
-                    const sum = pt.supports.reduce(
-                      (acc, s) => acc + s.weight,
-                      0,
-                    );
-                    const bad = Math.abs(sum - 1) > 1e-6;
-                    const missingObjCount = pt.supports.filter((s) => {
-                      const row = mappingByKey.get(`${pt.id}::${s.course}`);
-                      return row ? !row.valid : false;
-                    }).length;
-                    const focused = focusedPointId === pt.id;
-                    const reqTitle =
-                      state.requirements[Number(pt.id.split("-")[0]) - 1] ?? "";
-                    return (
-                      <div
-                        key={pt.id}
-                        id={"review-point-" + pt.id}
-                        className={
-                          "rounded-xl border p-3.5 transition " +
-                          (focused
-                            ? "border-indigo-500 bg-indigo-50/40 ring-2 ring-indigo-200"
-                            : bad || missingObjCount > 0
-                              ? "border-amber-200 bg-amber-50/20"
-                              : "border-slate-200/90 bg-white hover:border-sky-200")
-                        }
-                      >
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="rounded-md bg-sky-100 px-2 py-0.5 font-mono text-xs font-bold text-sky-900">
-                                {pt.id}
-                              </span>
-                              <span className="truncate text-xs font-semibold text-slate-600">
-                                {reqTitle.split(/[：:]/)[0]}
-                              </span>
-                              <span
-                                className={
-                                  "rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums " +
-                                  (bad
-                                    ? "bg-rose-100 text-rose-800"
-                                    : "bg-emerald-100 text-emerald-800")
-                                }
-                              >
-                                权重和 {sum.toFixed(2)} {bad ? "⚠" : "✓"}
-                              </span>
-                              <span
-                                className={
-                                  "rounded-full px-2 py-0.5 text-[11px] font-bold " +
-                                  (missingObjCount > 0
-                                    ? "bg-amber-100 text-amber-800"
-                                    : "bg-emerald-50 text-emerald-700")
-                                }
-                              >
-                                {missingObjCount > 0
-                                  ? `OBJ ${missingObjCount} 待补`
-                                  : "OBJ 映射 ✓"}
-                              </span>
-                            </div>
-                            <p className="mt-1 text-xs leading-5 text-slate-600">
-                              {pt.description}
-                            </p>
-                          </div>
-                          <div className="shrink-0">
-                            <IncrementalPointEditor
-                              point={pt}
-                              busy={busy}
-                              disabled={locked}
-                              onSavePoint={onSavePoint}
-                            />
-                          </div>
-                        </div>
-
-                        {/* 可视化分段权重占比条 */}
-                        <div className="mt-2 flex h-1.5 max-w-md overflow-hidden rounded-full bg-slate-100">
-                          {pt.supports.map((s, idx) => (
-                            <span
-                              key={s.course}
-                              style={{
-                                width: `${Math.min(100, Math.round(s.weight * 100))}%`,
-                              }}
-                              className={
-                                [
-                                  "bg-sky-600",
-                                  "bg-indigo-500",
-                                  "bg-teal-500",
-                                  "bg-amber-500",
-                                  "bg-violet-500",
-                                ][idx % 5]
-                              }
-                              title={`${s.course} ${Math.round(s.weight * 100)}%`}
-                            />
-                          ))}
-                        </div>
-
-                        {/* 样式 A：每门支撑课程同行一体核对（左课程权重 + 右 OBJ 下拉直选） */}
-                        <div className="mt-2.5 divide-y divide-slate-100 rounded-lg border border-slate-100 bg-slate-50/50">
-                          {pt.supports.map((s) => {
-                            const row = mappingByKey.get(
-                              `${pt.id}::${s.course}`,
-                            );
-                            const objInvalid = row ? !row.valid : false;
-                            return (
-                              <div
-                                key={s.course}
-                                className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
-                              >
-                                <div className="flex min-w-0 items-center gap-2">
-                                  <span className="truncate font-semibold text-slate-800">
-                                    {s.course}
-                                  </span>
-                                  <span className="rounded-md bg-white px-2 py-0.5 text-[11px] font-bold text-sky-700 tabular-nums ring-1 ring-slate-200">
-                                    权重 {+(s.weight * 100).toFixed(2)}%
-                                  </span>
-                                  {s.level === "待核对" && (
-                                    <span className="rounded-md bg-amber-50 px-1.5 py-0.5 text-[10.5px] font-semibold text-amber-700">
-                                      待核对
-                                    </span>
-                                  )}
-                                </div>
-                                <div className="flex items-center gap-2">
-                                  <span className="text-[11px] text-slate-400">
-                                    对应 OBJ
-                                  </span>
-                                  {row ? (
-                                    <GoalSelect
-                                      row={row}
-                                      value={selectedGoal(row)}
-                                      disabled={
-                                        busy || locked || state.confirmed
-                                      }
-                                      onSelect={async (id) => {
-                                        setInlineMappingFeedback("");
-                                        const ok = await onSaveMappings(
-                                          row.support.course,
-                                          [singleMapping(row, id)],
-                                        );
-                                        setInlineMappingFeedback(
-                                          ok
-                                            ? `已保存 ${pt.id} · 《${row.support.course}》对应 ${id}`
-                                            : "OBJ 映射保存失败，请检查页面提示。",
-                                        );
-                                      }}
-                                    />
-                                  ) : (
-                                    <span
-                                      className={
-                                        "text-[11px] " +
-                                        (objInvalid
-                                          ? "text-amber-700"
-                                          : "text-slate-400")
-                                      }
-                                    >
-                                      {s.goals[0]?.id || "未设置"}
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    );
-                  })
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
+                {onBatchEqualizeZeroWeights && (
+                  <button
+                    type="button"
+                    disabled={busy || reviewLocked || reviewDirty}
+                    className={primaryBtn}
+                    onClick={async () => {
+                      const confirmed = await adminConfirm({
+                        title: "一键为全部 0 权重观测点均分初值",
+                        message: `系统将为当前 ${zeroWeightPoints.length} 个权重和为 0 的观测点按支撑课程数均分初值（合计严格等于 1.00），并清除其「待核对」标记，原始 0% 仍保留在审计追溯中。确认执行？`,
+                        confirmLabel: "确认均分初值",
+                        tone: "primary",
+                      });
+                      if (!confirmed) return;
+                      await onBatchEqualizeZeroWeights(
+                        `原文档未注明定量支撑权重，在步骤 4 人工确认按支撑课程数均分 ${zeroWeightPoints.length} 个观测点初值`,
+                      );
+                    }}
+                  >
+                    <Sparkles className="size-3.5" />
+                    一键均分全部 {zeroWeightPoints.length} 个 0 权重观测点
+                  </button>
                 )}
+                <button
+                  type="button"
+                  className={btn}
+                  disabled={busy || reviewLocked || reviewDirty}
+                  onClick={() => selectStep(1)}
+                >
+                  <RefreshCw className="size-3.5" />
+                  回步骤 1 替换方案
+                </button>
               </div>
             </div>
           )}
 
+          <PointReviewTable
+            plan={state}
+            cycle={cycle}
+            report={report}
+            busy={busy}
+            locked={reviewLocked}
+            selection={reviewSelection}
+            onSelection={setReviewSelection}
+            onDirty={onReviewDirty}
+            onSave={onSaveReview}
+          />
+
           <div className="flex flex-wrap justify-end gap-3">
-            <button className={primaryBtn} onClick={() => selectStep(5)}>
+            <button
+              type="button"
+              className={primaryBtn}
+              disabled={busy || reviewDirty}
+              onClick={() => selectStep(5)}
+            >
               {progress.pending
                 ? "查看试算结果 →"
                 : "下一步 · 达成预览与送审 →"}
@@ -2881,7 +2514,14 @@ export function AiEvaluationWizard({
               <button
                 type="button"
                 className={btn}
-                onClick={() => selectStep(4)}
+                onClick={() => {
+                  setReviewSelection({
+                    filter: "mapping",
+                    requirement: 1,
+                    query: "",
+                  });
+                  selectStep(4);
+                }}
               >
                 核对目标映射 →
               </button>

@@ -231,15 +231,8 @@ export function CourseResults<
     return (
       <td className={cell + " col-span-2 font-semibold text-slate-900"}>
         {row.name}
-        {controls && (
-          <span
-            className={
-              "ml-2 inline-block text-[11px] font-normal " +
-              (row.teacherName === "未分配"
-                ? "text-amber-700"
-                : "text-slate-500")
-            }
-          >
+        {controls && row.teacherName && (
+          <span className="ml-2 inline-block text-[11px] font-normal text-slate-500">
             {row.teacherName}
           </span>
         )}

@@ -1,5 +1,6 @@
 "use client";
 
+import { assignedTeacherName } from "@/services/accreditation/course-source";
 import { CourseResults } from "./course-results";
 import { courseSnapshotRows } from "@/services/accreditation/course-snapshot";
 import type { Report } from "@/services/accreditation/calculation.mjs";
@@ -157,10 +158,10 @@ export function CourseObjectivesTable({
       const reviewStatus = (statuses[course.name] ??
         (submitted ? "待复核" : "待报送")) as Exclude<StatusKey, "ALL">;
       const sourceKind = getCourseDataSourceKind(cycle, course.name);
-      const teacherName =
-        (course.teacherId && teacherNameMap.get(course.teacherId)) ||
-        course.teacher ||
-        "未分配";
+      const teacherName = assignedTeacherName(
+        course,
+        teacherNameMap.get(course.teacherId),
+      );
       const cohortEntries = (cycle.cohort ?? []).filter(
         (co) => co.course === course.name,
       );
@@ -660,7 +661,11 @@ export function CourseObjectivesTable({
           size="xl"
           busy={busy}
           title={`${activeDetailRow.course.name} · 课程目标达成与证据详情`}
-          description={`任课教师：${activeDetailRow.teacherName} · 来源：${SOURCE_LABELS[activeDetailRow.sourceKind]} · 院级审核：${courseStatusLabel(activeDetailRow.reviewStatus)}`}
+          description={[
+            activeDetailRow.teacherName && "任课教师：" + activeDetailRow.teacherName,
+            "来源：" + SOURCE_LABELS[activeDetailRow.sourceKind],
+            "院级审核：" + courseStatusLabel(activeDetailRow.reviewStatus),
+          ].filter(Boolean).join(" · ")}
         >
           <div className="space-y-4">
             <div className="inline-flex flex-wrap rounded-xl bg-slate-100 p-1">
@@ -732,8 +737,7 @@ export function CourseObjectivesTable({
                 books={gradebooks.filter(
                   (b) =>
                     b.course.teacherId === activeDetailRow.course.teacherId &&
-                    (!activeDetailRow.course.sourceCourseId ||
-                      b.course.id === activeDetailRow.course.sourceCourseId),
+                    b.course.id === activeDetailRow.course.sourceCourseId,
                 )}
                 canEdit={canWrite}
                 canReplace={canReplaceBinding}
@@ -905,12 +909,12 @@ function CourseGradebookAndCohortPanel({
         )}
       </div>
 
-      {/* 平台成绩台账绑定配置 */}
-      {canEdit && (
+      {/* 只有已关联的平台课程才可直连成绩台账。 */}
+      {canEdit && course.sourceCourseId && (
         <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
           <div className="flex items-center justify-between">
             <h4 className="font-bold text-slate-900">
-              绑定平台形成性评价成绩台账
+              关联平台成绩台账（选填）
             </h4>
             {binding && (
               <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">

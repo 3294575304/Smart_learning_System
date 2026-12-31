@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { syllabusWord } from "./syllabus-word";
+import { cleanTeacherName } from "./course-source";
 import { zipSync } from "fflate";
 import { normalizeCourseName } from "@/services/accreditation/helpers";
 
@@ -202,12 +203,13 @@ export function renderCourseSyllabusMarkdown(
   meta?: StoredDocumentMeta | null,
   headerPrefix = "#",
 ): string {
+  const teacher = cleanTeacherName(course.teacher);
   const lines: string[] = [
     `${headerPrefix} 《${course.name}》教学大纲`,
     "",
     `- **课程名称**：${course.name}`,
     `- **课程归类**：${course.category === "PUBLIC" ? "外院公共课" : course.category === "PRACTICE" ? "本院实践环节" : "本院核心课"}`,
-    `- **授课教师**：${course.teacher || "待指定"}`,
+    ...(teacher ? [`- **授课教师**：${teacher}`] : []),
     `- **支撑观测点**：${course.linkedPoints?.length ? course.linkedPoints.join("、") : "—"}`,
     `- **大纲来源**：${meta?.fileName || course.syllabusName || "结构化大纲"}`,
     "",

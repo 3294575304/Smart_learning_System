@@ -6,11 +6,15 @@ export function GoalSelect({
   row,
   value,
   disabled,
+  inlineDetails = false,
+  compact = false,
   onSelect,
 }: {
   row: SupportRow;
   value: string;
   disabled: boolean;
+  inlineDetails?: boolean;
+  compact?: boolean;
   onSelect: (id: string) => void;
 }) {
   const { point, support, course } = row;
@@ -29,12 +33,26 @@ export function GoalSelect({
     selected?.name ||
     (previous ? "原记录 " + previous : candidates.map((g) => g.id).join("、"));
   return (
-    <div className="inline-flex min-w-32 flex-col gap-1 text-left">
+    <div
+      className={
+        compact
+          ? "flex min-w-0 flex-col gap-1"
+          : inlineDetails && value
+            ? "inline-flex min-w-0 items-center gap-2 text-left whitespace-nowrap"
+            : "inline-flex min-w-32 flex-col gap-1 text-left"
+      }
+    >
       <select
         aria-label={support.course + " 指标点 " + point.id + " 对应 OBJ"}
         title={point.description + " · " + detail}
         className={
-          "w-full max-w-48 rounded-lg border px-2 py-2 text-xs font-semibold focus:ring-2 focus:ring-sky-100 disabled:cursor-default " +
+          "rounded-lg border px-2 text-xs font-semibold focus:ring-2 focus:ring-sky-100 disabled:cursor-default " +
+          (compact
+            ? "h-8 w-full max-w-32 min-w-0 py-0"
+            : inlineDetails
+              ? "h-8 w-32 min-w-0 py-0"
+              : "w-full max-w-48 py-2") +
+          " " +
           (value
             ? "border-slate-200 bg-white text-sky-800"
             : "border-amber-200 bg-amber-50 text-amber-800")
@@ -52,7 +70,19 @@ export function GoalSelect({
           </option>
         ))}
       </select>
-      {value && <ObjectiveLink course={support.course} goal={value} className="text-[11px]">查看计算过程 ›</ObjectiveLink>}
+      {!compact && value && (
+        <ObjectiveLink
+          course={support.course}
+          goal={value}
+          className={
+            inlineDetails
+              ? "inline-flex h-8 shrink-0 items-center text-[11px]"
+              : "text-[11px]"
+          }
+        >
+          查看计算过程 ›
+        </ObjectiveLink>
+      )}
       {!value && detail && (
         <span className="max-w-48 text-[11px] break-words whitespace-normal text-amber-700">
           {detail}

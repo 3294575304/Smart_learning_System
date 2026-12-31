@@ -22,8 +22,10 @@ import {
   Trash2,
   Upload,
   UploadCloud,
-  UserCheck,
+  Link2,
 } from "lucide-react";
+import { assignedTeacherName, planCourseSource } from "@/services/accreditation/course-source";
+export { inferCourseCategory } from "@/services/accreditation/course-source";
 import { courseProgress } from "@/services/accreditation/helpers";
 import { isEvaluationReadOnly, newestFirst } from "@/services/accreditation/evaluation-cycles";
 import { batchReview, type BatchReview } from "@/services/accreditation/batch-review";
@@ -43,7 +45,6 @@ interface ParsedSyllabusDraft {
   summary: string;
   goals: { id: string; name: string }[];
   usedAi: boolean;
-  teacherId: string;
   category: CourseCategory;
   rawFile?: File;
 }
@@ -103,39 +104,21 @@ const primaryBtn =
 const aiBtn =
   "inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-sky-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40";
 
-const PUBLIC_COURSE_PATTERN =
-  /高等数学|大学物理|大学英语|体育|思政|思想道德|中国近现代史|马克思主义|习近平|毛泽东|形势与政策|军事|心理|创新创业|劳动教育|职业规划|线性代数|概率论|复变函数|物理实验/i;
-const PRACTICE_COURSE_PATTERN =
-  /课程设计|实习|实训|毕业设计|毕业论文|综合实践|实验|竞赛/i;
-
-export function inferCourseCategory(
-  name: string,
-  saved?: CourseCategory,
-): CourseCategory {
-  if (saved) return saved;
-  if (PUBLIC_COURSE_PATTERN.test(name)) return "PUBLIC";
-  if (PRACTICE_COURSE_PATTERN.test(name)) return "PRACTICE";
-  return "CORE";
-}
-
 const CATEGORY_META: Record<
   CourseCategory,
-  { label: string; badgeClass: string; desc: string }
+  { label: string; badgeClass: string }
 > = {
   CORE: {
     label: "本院核心课",
     badgeClass: "bg-sky-50 text-sky-800 ring-1 ring-sky-200",
-    desc: "自动同步至教师端「课程管理」",
   },
   PRACTICE: {
     label: "本院实践环节",
     badgeClass: "bg-indigo-50 text-indigo-800 ring-1 ring-indigo-200",
-    desc: "自动同步至教师端「课程管理」",
   },
   PUBLIC: {
     label: "外院公共课",
     badgeClass: "bg-slate-100 text-slate-600 ring-1 ring-slate-200",
-    desc: "仅收成绩，不向本院教师下发建课",
   },
 };
 
@@ -212,7 +195,7 @@ export function PlanVersionHub({
   const [boardVersionFilter, setBoardVersionFilter] = useState("ALL");
   const [boardKeyword, setBoardKeyword] = useState("");
   const [courseFilter, setCourseFilter] = useState<
-    "ALL" | "NO_SYLLABUS" | "UNBOUND" | CourseCategory
+    "ALL" | "NO_SYLLABUS" | "PLATFORM" | CourseCategory
   >("ALL");
   const [keyword, setKeyword] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
@@ -233,15 +216,13 @@ export function PlanVersionHub({
   );
   const [loadingPreview, setLoadingPreview] = useState(false);
 
-  // 单课大纲解析与绑定弹窗
+  // 上传文件与主动关联平台课程使用独立的表单。
   const [parsingCourse, setParsingCourse] = useState<string | null>(null);
   const [syllabusModal, setSyllabusModal] =
     useState<ParsedSyllabusDraft | null>(null);
   const [bindModal, setBindModal] = useState<{
     courseName: string;
     teacherId: string;
-    category: CourseCategory;
-    syncToTeacherCourse: boolean;
   } | null>(null);
 
   // 反向：上传大纲汇总并自动拆分弹窗
@@ -282,34 +263,30 @@ export function PlanVersionHub({
   const enrichedCourses = useMemo(
     () =>
       activePlan.courses.map((course) => {
-        const category = inferCourseCategory(course.name, course.category);
+        const source = planCourseSource(course, activeCycle);
         const linkedPoints = activePlan.points
           .filter((p) => p.supports.some((s) => s.course === course.name))
           .map((p) => p.id);
-        return { ...course, effectiveCategory: category, linkedPoints };
+        const teacherLabel = assignedTeacherName(
+          course,
+          teachers.find((t) => t.id === course.teacherId)?.name,
+        );
+        return { ...course, ...source, teacherLabel, linkedPoints };
       }),
-    [activePlan.courses, activePlan.points],
+    [activePlan.courses, activePlan.points, activeCycle, teachers],
   );
+  const selectedCourse = enrichedCourses.find(
+    (c) => c.name === bindModal?.courseName,
+  );
+  const canLinkCourse = enrichedCourses.some((c) => !c.linkRestriction);
 
   const syllabusStats = useMemo(() => {
     const total = enrichedCourses.length;
     const uploaded = enrichedCourses.filter(
       (c) => Boolean(c.syllabusName) || c.goals.length > 0,
     ).length;
-    const internal = enrichedCourses.filter(
-      (c) => c.effectiveCategory !== "PUBLIC",
-    );
-    const bound = internal.filter(
-      (c) => Boolean(c.sourceCourseId) || Boolean(c.teacherId),
-    ).length;
-    return {
-      total,
-      uploaded,
-      missingSyllabus: total - uploaded,
-      internalTotal: internal.length,
-      bound,
-      unbound: internal.length - bound,
-    };
+    const bound = enrichedCourses.filter((c) => c.sourceCourseId).length;
+    return { total, uploaded, missingSyllabus: total - uploaded, bound };
   }, [enrichedCourses]);
 
   const filteredCourses = useMemo(() => {
@@ -321,14 +298,7 @@ export function PlanVersionHub({
       ) {
         return false;
       }
-      if (
-        courseFilter === "UNBOUND" &&
-        (c.effectiveCategory === "PUBLIC" ||
-          Boolean(c.sourceCourseId) ||
-          Boolean(c.teacherId))
-      ) {
-        return false;
-      }
+      if (courseFilter === "PLATFORM" && !c.sourceCourseId) return false;
       if (
         (courseFilter === "CORE" ||
           courseFilter === "PRACTICE" ||
@@ -340,7 +310,7 @@ export function PlanVersionHub({
       if (kw) {
         return (
           c.name.toLowerCase().includes(kw) ||
-          (c.teacher || "").toLowerCase().includes(kw) ||
+          c.teacherLabel.toLowerCase().includes(kw) ||
           c.linkedPoints.some((p) => p.includes(kw))
         );
       }
@@ -605,7 +575,6 @@ export function PlanVersionHub({
 
   async function handleUploadSyllabusFile(
     courseName: string,
-    currentTeacherId: string,
     currentCategory: CourseCategory,
     event: ChangeEvent<HTMLInputElement>,
   ) {
@@ -642,7 +611,6 @@ export function PlanVersionHub({
         summary: json.data.summary,
         goals: json.data.goals,
         usedAi: json.data.usedAi,
-        teacherId: currentTeacherId,
         category: currentCategory,
         rawFile: file,
       });
@@ -718,6 +686,7 @@ export function PlanVersionHub({
         const ok = await onSyncCourseSyllabus({
           cycleId: activeCycle.id,
           targetCourse: item.matchedCourse,
+          syncToTeacherCourse: false,
           syllabusName: `${item.matchedCourse}-${activePlan.version}-教学大纲.md`,
           syllabusSummary: item.summary,
           goals: item.goals.length ? item.goals : undefined,
@@ -745,6 +714,8 @@ export function PlanVersionHub({
   if (!selectedCycleId || !activeCycle || !activeReview) {
     function enter(c: Cycle) {
       setSelectedCycleId(c.id);
+      setCourseFilter("ALL");
+      setKeyword("");
       setStatusMessage("");
       setErrorMessage("");
       if (c.id !== currentCycle?.id) onSelectCycle?.(c.id);
@@ -755,17 +726,11 @@ export function PlanVersionHub({
       const sylDone = cPlan.courses.filter(
         (x) => Boolean(x.syllabusName) || x.goals.length > 0,
       ).length;
-      const internalList = cPlan.courses.filter(
-        (x) => inferCourseCategory(x.name, x.category) !== "PUBLIC",
-      );
-      const boundDone = internalList.filter(
-        (x) => Boolean(x.sourceCourseId) || Boolean(x.teacherId),
-      ).length;
+      const boundDone = cPlan.courses.filter((x) => x.sourceCourseId).length;
       return {
         cycle: c,
         plan: cPlan,
         sylDone,
-        internalTotal: internalList.length,
         boundDone,
         statusKey: review.key,
         review,
@@ -901,7 +866,6 @@ export function PlanVersionHub({
                 cycle: c,
                 plan: cPlan,
                 sylDone,
-                internalTotal,
                 boundDone,
                 review,
                 courses,
@@ -951,16 +915,9 @@ export function PlanVersionHub({
                       </div>
                     </div>
                     <div className="text-right">
-                      <div className="text-slate-400">大纲绑定课程</div>
-                      <div
-                        className={
-                          "mt-0.5 font-bold tabular-nums " +
-                          (boundDone === internalTotal && boundDone > 0
-                            ? "text-emerald-700"
-                            : "text-sky-700")
-                        }
-                      >
-                        {boundDone} / {internalTotal} 门本院课
+                      <div className="text-slate-500">课程来源</div>
+                      <div className="mt-0.5 font-bold text-slate-700 tabular-nums">
+                        {boundDone ? "平台关联 " + boundDone + " 门" : "文件导入"}
                       </div>
                     </div>
                     <div className="text-right">
@@ -1004,7 +961,7 @@ export function PlanVersionHub({
     );
   }
 
-  // ==================== 第二层：某一年详情（原地预览/下载/重传 + 双向大纲汇总拆分 + 课程绑定） ====================
+  // ==================== 第二层：某一年详情（原地预览/下载/重传 + 双向大纲汇总拆分 + 课程来源） ====================
   return (
     <div className="space-y-4">
       {/* 详情页顶栏（返回按钮统一在右上角） */}
@@ -1147,18 +1104,27 @@ export function PlanVersionHub({
         )}
       </section>
 
-      {/* ② 该年度教学大纲（双向汇总/拆分）与按大纲绑定课程主表 */}
+      {/* ② 该年度教学大纲（双向汇总/拆分）与课程来源 */}
       <section className="space-y-3 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3">
           <div className="space-y-0.5">
             <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
-              <BookOpen className="size-4 text-sky-700" />② 教学大纲与课程绑定
+              <BookOpen className="size-4 text-sky-700" />② 教学大纲与课程来源
             </h3>
             <p className="text-xs text-slate-500">
-              支持单门上传大纲、整本汇总大纲自动拆分到各门课、汇总预览与分课/打包下载，并直接按大纲绑定本院教师课程。
+              默认通过文件导入大纲和成绩，无需指定教师。需要教师在线报送时，可关联平台课程。
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className={btn}
+              disabled={busy || cycleLocked}
+              onClick={() => setBindModal({ courseName: "", teacherId: "" })}
+            >
+              <Link2 className="size-3.5" />
+              关联平台课程（选填）
+            </button>
             <button
               type="button"
               disabled={busy || cycleLocked}
@@ -1193,7 +1159,7 @@ export function PlanVersionHub({
               [
                 ["ALL", `全部 ${syllabusStats.total}`],
                 ["NO_SYLLABUS", `待传大纲 ${syllabusStats.missingSyllabus}`],
-                ["UNBOUND", `待绑课程 ${syllabusStats.unbound}`],
+                ["PLATFORM", `平台课程 ${syllabusStats.bound}`],
                 ["CORE", "本院核心课"],
                 ["PRACTICE", "实践环节"],
                 ["PUBLIC", "外院公共课"],
@@ -1226,7 +1192,7 @@ export function PlanVersionHub({
           </label>
         </div>
 
-        {/* 课程大纲与绑定主表 */}
+        {/* 课程大纲与来源主表 */}
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="border-y border-slate-200 bg-slate-50 text-slate-500">
@@ -1234,7 +1200,7 @@ export function PlanVersionHub({
                 <th className="px-3 py-2 font-semibold">支撑课程与归类</th>
                 <th className="px-3 py-2 font-semibold">支撑观测点</th>
                 <th className="px-3 py-2 font-semibold">教学大纲与目标</th>
-                <th className="px-3 py-2 font-semibold">根据大纲绑定课程</th>
+                <th className="px-3 py-2 font-semibold">课程数据来源</th>
                 <th className="px-3 py-2 text-right font-semibold">
                   预览 / 下载 / 原地维护
                 </th>
@@ -1294,26 +1260,20 @@ export function PlanVersionHub({
                       )}
                     </td>
                     <td className="px-3 py-2.5">
-                      {c.effectiveCategory === "PUBLIC" ? (
-                        <span className="text-slate-400">
-                          外院公共课（仅收成绩，免绑建课）
-                        </span>
-                      ) : c.teacher || c.sourceCourseId ? (
-                        <div>
-                          <div className="flex items-center gap-1 font-medium text-slate-800">
-                            <UserCheck className="size-3.5 text-emerald-600" />
-                            <span>{c.teacher || "已同步平台课程"}</span>
-                          </div>
-                          <div className="mt-0.5 text-[11px] text-slate-500">
-                            {c.sourceCourseId
-                              ? "已绑定教师端课程"
-                              : "已指定授课教师"}
-                          </div>
-                        </div>
-                      ) : (
-                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500">
-                          尚未绑定教师课程
-                        </span>
+                      <span
+                        className={
+                          "inline-block rounded-full px-2 py-0.5 text-[11px] font-medium " +
+                          (c.sourceCourseId
+                            ? "bg-emerald-50 text-emerald-700"
+                            : c.sourceLabel === "文件导入"
+                              ? "bg-sky-50 text-sky-800"
+                              : "bg-slate-100 text-slate-600")
+                        }
+                      >
+                        {c.sourceLabel}
+                      </span>
+                      {c.teacherLabel && (
+                        <div className="mt-1 text-[11px] text-slate-600">{c.teacherLabel}</div>
                       )}
                     </td>
                     <td className="px-3 py-2.5 text-right">
@@ -1366,32 +1326,12 @@ export function PlanVersionHub({
                             onChange={(e) =>
                               void handleUploadSyllabusFile(
                                 c.name,
-                                c.teacherId || "",
                                 c.effectiveCategory,
                                 e,
                               )
                             }
                           />
                         </label>
-                        {c.effectiveCategory !== "PUBLIC" && (
-                          <button
-                            type="button"
-                            disabled={busy || cycleLocked}
-                            className="rounded-lg bg-sky-50 px-2.5 py-1 font-semibold text-sky-800 transition hover:bg-sky-100 disabled:opacity-40"
-                            onClick={() =>
-                              setBindModal({
-                                courseName: c.name,
-                                teacherId: c.teacherId || "",
-                                category: c.effectiveCategory,
-                                syncToTeacherCourse: true,
-                              })
-                            }
-                          >
-                            {c.teacherId || c.sourceCourseId
-                              ? "调整绑定"
-                              : "绑定课程"}
-                          </button>
-                        )}
                       </div>
                     </td>
                   </tr>
@@ -1727,30 +1667,9 @@ export function PlanVersionHub({
                   <option value="PUBLIC">外院公共课</option>
                 </select>
               </div>
-              {syllabusModal.category !== "PUBLIC" && (
-                <div>
-                  <label className="mb-1 block font-semibold text-slate-700">
-                    绑定授课教师（选填）
-                  </label>
-                  <select
-                    value={syllabusModal.teacherId}
-                    onChange={(e) =>
-                      setSyllabusModal({
-                        ...syllabusModal,
-                        teacherId: e.target.value,
-                      })
-                    }
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 outline-none focus:border-sky-500"
-                  >
-                    <option value="">暂不指定教师</option>
-                    {teachers.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
+              <p className="self-end leading-5 text-slate-500">
+                上传仅更新大纲和课程目标，保留现有平台关联。
+              </p>
             </div>
 
             <div className="space-y-2">
@@ -1845,16 +1764,10 @@ export function PlanVersionHub({
                     cycleId: activeCycle.id,
                     targetCourse: syllabusModal.courseName,
                     category: syllabusModal.category,
-                    teacherId:
-                      syllabusModal.category === "PUBLIC"
-                        ? ""
-                        : syllabusModal.teacherId,
                     syllabusName: syllabusModal.fileName,
                     syllabusSummary: syllabusModal.summary,
                     goals: cleanGoals,
-                    syncToTeacherCourse:
-                      syllabusModal.category !== "PUBLIC" &&
-                      Boolean(syllabusModal.teacherId),
+                    syncToTeacherCourse: false,
                     reason: `原地上传并解析《${syllabusModal.courseName}》教学大纲`,
                   });
                   if (ok) {
@@ -1872,73 +1785,66 @@ export function PlanVersionHub({
         </AdminModal>
       )}
 
-      {/* 弹窗 6：根据大纲绑定平台课程 */}
+      {/* 弹窗 6：按需关联教师端课程 */}
       {bindModal && (
         <AdminModal
           open
           onClose={() => setBindModal(null)}
           size="md"
           busy={busy}
-          title={`按本年度大纲绑定《${bindModal.courseName}》`}
-          description={`将「${activeCycle.name}」的该门支撑课程绑定至本院授课教师，并同步课程目标至教师端「课程管理」。`}
+          title="关联平台课程（选填）"
+          description="文件导入无需关联。仅在需要授课教师在线报送时使用。"
         >
           <div className="space-y-4 text-xs">
-            <div>
-              <label className="mb-1 block font-semibold text-slate-700">
-                课程归类
-              </label>
+            <label className="block font-semibold text-slate-700">
+              本院课程
               <select
-                value={bindModal.category}
-                onChange={(e) =>
+                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-normal focus:border-sky-500"
+                value={bindModal.courseName}
+                disabled={busy || cycleLocked || !canLinkCourse}
+                onChange={(e) => {
+                  const course = enrichedCourses.find((c) => c.name === e.target.value);
                   setBindModal({
-                    ...bindModal,
-                    category: e.target.value as CourseCategory,
-                  })
-                }
-                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 outline-none focus:border-sky-500"
+                    courseName: e.target.value,
+                    teacherId: course?.teacherId || "",
+                  });
+                }}
               >
-                <option value="CORE">本院核心课</option>
-                <option value="PRACTICE">本院实践环节</option>
-                <option value="PUBLIC">外院公共课</option>
+                <option value="">{canLinkCourse ? "请选择课程" : "本批次暂无可关联课程"}</option>
+                {enrichedCourses
+                  .filter((c) => c.effectiveCategory !== "PUBLIC")
+                  .map((c) => (
+                    <option key={c.name} value={c.name} disabled={!!c.linkRestriction}>
+                      {c.name}
+                      {c.linkRestriction ? " · " + c.linkRestriction : c.sourceCourseId ? " · 已关联" : ""}
+                    </option>
+                  ))}
               </select>
-            </div>
-            {bindModal.category !== "PUBLIC" && (
+            </label>
+            <p className="leading-5 text-slate-500">
+              外院课程、跨院协作中及已报送或直连台账的课程保留原来源，无需再关联。
+            </p>
+            {canLinkCourse && (
               <>
-                <div>
-                  <label className="mb-1 block font-semibold text-slate-700">
-                    授课教师
-                  </label>
+                <label className="block font-semibold text-slate-700">
+                  授课教师
                   <select
+                    className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-normal focus:border-sky-500"
                     value={bindModal.teacherId}
+                    disabled={busy || cycleLocked || !selectedCourse}
                     onChange={(e) =>
-                      setBindModal({
-                        ...bindModal,
-                        teacherId: e.target.value,
-                      })
+                      setBindModal({ ...bindModal, teacherId: e.target.value })
                     }
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 outline-none focus:border-sky-500"
                   >
-                    <option value="">请选择授课教师</option>
+                    <option value="">{teachers.length ? "请选择授课教师" : "暂无可选教师"}</option>
                     {teachers.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name}
-                      </option>
+                      <option key={t.id} value={t.id}>{t.name}</option>
                     ))}
                   </select>
-                </div>
-                <label className="flex items-center gap-2 text-slate-600">
-                  <input
-                    type="checkbox"
-                    checked={bindModal.syncToTeacherCourse}
-                    onChange={(e) =>
-                      setBindModal({
-                        ...bindModal,
-                        syncToTeacherCourse: e.target.checked,
-                      })
-                    }
-                  />
-                  <span>同步按本年度教学大纲下发/绑定教师端课程</span>
                 </label>
+                <p className="rounded-lg bg-sky-50 px-3 py-2 leading-5 text-sky-900">
+                  确认后将关联该教师的同名课程。若没有同名课程，系统会新建课程并通知教师。更改来源后需重新核对目标映射。
+                </p>
               </>
             )}
             <div className="flex justify-end gap-2 pt-2">
@@ -1953,32 +1859,32 @@ export function PlanVersionHub({
                 type="button"
                 disabled={
                   busy ||
-                  (bindModal.category !== "PUBLIC" && !bindModal.teacherId)
+                  cycleLocked ||
+                  !selectedCourse ||
+                  !!selectedCourse.linkRestriction ||
+                  !teachers.some((t) => t.id === bindModal.teacherId) ||
+                  (!!selectedCourse.sourceCourseId && selectedCourse.teacherId === bindModal.teacherId)
                 }
                 className={primaryBtn}
                 onClick={async () => {
+                  if (!selectedCourse || selectedCourse.linkRestriction) return;
                   const ok = await onSyncCourseSyllabus({
                     cycleId: activeCycle.id,
-                    targetCourse: bindModal.courseName,
-                    category: bindModal.category,
-                    teacherId:
-                      bindModal.category === "PUBLIC"
-                        ? ""
-                        : bindModal.teacherId,
-                    syncToTeacherCourse:
-                      bindModal.category !== "PUBLIC" &&
-                      bindModal.syncToTeacherCourse,
-                    reason: `按 ${activeCycle.name} 教学大纲绑定《${bindModal.courseName}》授课教师与课程`,
+                    targetCourse: selectedCourse.name,
+                    category: selectedCourse.effectiveCategory,
+                    teacherId: bindModal.teacherId,
+                    syncToTeacherCourse: true,
+                    reason: `按 ${activeCycle.name} 教学大纲关联《${selectedCourse.name}》平台课程`,
                   });
                   if (ok) {
                     setBindModal(null);
                     setStatusMessage(
-                      `已完成《${bindModal.courseName}》课程绑定与同步。`,
+                      `已关联《${bindModal.courseName}》对应的平台课程。`,
                     );
                   }
                 }}
               >
-                确认绑定
+                确认关联
               </button>
             </div>
           </div>
