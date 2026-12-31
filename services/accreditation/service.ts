@@ -42,6 +42,7 @@ function extractPlanFromState(state: State): Plan {
       name: state.name,
       version: state.version,
       source: state.source,
+      planOriginal: state.planOriginal,
       referenceReport: state.referenceReport,
       threshold: state.threshold,
       confirmed: state.confirmed,
@@ -1028,7 +1029,8 @@ export async function readAccreditation(
               }
             : {}),
           ...cycle?.snapshot?.plan,
-          // 顶层方案可能属于别的届次，缺失时也不得回退到它的表 6。
+          // 顶层方案可能属于别的届次，不得回退到它的原件或表 6。
+          planOriginal: (cycle.snapshot?.plan ?? cycleEffectivePlan(state, cycle)).planOriginal,
           referenceReport: (cycle.snapshot?.plan ?? cycleEffectivePlan(state, cycle)).referenceReport,
           cycles: live.state.cycles.map(batch => ({
             ...batch,
@@ -1057,6 +1059,15 @@ export async function readProgressRevision(user: AuthenticatedUser,id:string,cyc
     const {row,state}=await workspace(tx,user,schoolId,id);
     check(state.cycles.some(c=>c.id===cycleId),"评价批次不存在",404);
     return row.revision;
+  });
+}
+
+export async function requirePlanWorkspace(
+  user: AuthenticatedUser,
+  workspaceId: string,
+) {
+  await prisma.$transaction(async (tx) => {
+    await workspace(tx, user, await requireUserSchoolId(user.id, tx), workspaceId);
   });
 }
 
@@ -1566,6 +1577,11 @@ async function applyAction(
             }
         }
         const parsedPlan = planSchema.parse(input.plan);
+        if (!input.importDocument && !parsedPlan.planOriginal) {
+          // 常规编辑保留相同来源的原件，变更来源时清掉旧引用。
+          parsedPlan.planOriginal =
+            parsedPlan.source === scope.plan.source ? scope.plan.planOriginal : undefined;
+        }
         if (!parsedPlan.confirmed) fillCertainMappings(parsedPlan);
         // 常规编辑只更新方案。明确替换文档时按新文档核对，旧版仍保存在审计快照中。
         if (scope.plan.referenceReport && !input.importDocument) {

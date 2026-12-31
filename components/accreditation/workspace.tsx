@@ -953,6 +953,7 @@ export function AccreditationWorkspace({
       )}
       {manager && state && cycle && report && flow && currentTab === "wizard" && (
         <AiEvaluationWizard
+          workspaceId={preview ? undefined : selected}
           key={selected + ":" + cycle.id}
           state={state}
           cycle={cycle}
@@ -976,6 +977,7 @@ export function AccreditationWorkspace({
             const nextPlan = planSchema.parse({
               threshold: parsed.threshold ?? state.threshold,
               source: parsed.source,
+              planOriginal: parsed.planOriginal,
               referenceReport: parsed.referenceReport,
               requirements: parsed.requirements,
               points: parsed.points,
@@ -1366,6 +1368,7 @@ export function AccreditationWorkspace({
             const nextPlan = planSchema.parse({
               threshold: state.threshold,
               source: parsed.source,
+              planOriginal: parsed.planOriginal,
               requirements: parsed.requirements,
               points: parsed.points,
               courses: parsed.courses,
