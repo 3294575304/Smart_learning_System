@@ -1,3 +1,8 @@
+import { readPlanOriginal } from "@/services/accreditation/plan-original";
+import {
+  syllabusCourses,
+  syllabusWord,
+} from "@/services/accreditation/syllabus-word";
 import { Role } from "@prisma/client";
 import { apiError, apiSuccess } from "@/lib/api-response";
 import { canManageAccreditation } from "@/services/accreditation/access";
@@ -8,7 +13,8 @@ import {
   readAccreditationDocument,
   renderCourseSyllabusMarkdown,
   saveAccreditationDocument,
-  type CourseSyllabusInfo,
+  wordCourses,
+  guessMimeType,
 } from "@/services/accreditation/document-store";
 import {
   normalizeCourseName,
@@ -42,33 +48,29 @@ export async function GET(request: Request) {
     const payload = await readAccreditation(user, workspaceId, cycleId);
     const ws = payload.workspace;
     if (!ws) return apiError("未找到对应专业工作区", 404);
-    const cycle = ws.state.cycles.find((c) => c.id === cycleId) ?? ws.state.cycles[0];
+    const cycle = ws.state.cycles.find((c) => c.id === cycleId);
     if (!cycle) return apiError("未找到对应届次", 404);
 
-    const plan = resolveCyclePlan(ws.state, cycle);
-    const courseInfos: CourseSyllabusInfo[] = plan.courses.map((c) => ({
-      name: c.name,
-      category: c.category,
-      teacher: c.teacher,
-      syllabusName: c.syllabusName,
-      syllabusSummary: c.syllabusSummary,
-      syllabusUploadedAt: c.syllabusUploadedAt,
-      goals: c.goals,
-      linkedPoints: plan.points
-        .filter((p) => p.supports.some((s) => s.course === c.name))
-        .map((p) => p.id),
-    }));
+    const plan = cycle.snapshot?.plan ?? resolveCyclePlan(ws.state, cycle);
+    const courseInfos = syllabusCourses(plan);
+    const bundle = {
+      workspaceId,
+      cycleId: cycle.id,
+      majorName: plan.name,
+      cycleName: cycle.name,
+      version: plan.version,
+      courses: courseInfos,
+    };
 
     if (kind === "plan-preview") {
-      const stored = await readAccreditationDocument({
-        workspaceId,
-        cycleId: cycle.id,
-        kind: "plan",
-      });
+      const stored = await readPlanOriginal(workspaceId, cycle.id, plan);
       return apiSuccess(
         {
           hasOriginalFile: Boolean(stored),
-          fileName: stored?.meta.fileName || plan.source || `${plan.name}-${plan.version}培养方案`,
+          fileName:
+            stored?.meta.fileName ||
+            plan.source ||
+            `${plan.name}-${plan.version}培养方案`,
           size: stored?.meta.size ?? null,
           updatedAt: stored?.meta.updatedAt ?? null,
           version: plan.version,
@@ -84,11 +86,7 @@ export async function GET(request: Request) {
     }
 
     if (kind === "plan-download") {
-      const stored = await readAccreditationDocument({
-        workspaceId,
-        cycleId: cycle.id,
-        kind: "plan",
-      });
+      const stored = await readPlanOriginal(workspaceId, cycle.id, plan);
       if (stored) {
         return new Response(new Uint8Array(stored.buffer), {
           status: 200,
@@ -99,16 +97,7 @@ export async function GET(request: Request) {
           },
         });
       }
-      const jsonText = JSON.stringify(plan, null, 2);
-      const fallbackName = `${plan.name}-${cycle.name}-${plan.version}-培养方案.json`;
-      return new Response(jsonText, {
-        status: 200,
-        headers: {
-          "Content-Type": "application/json; charset=utf-8",
-          "Content-Disposition": contentDisposition(fallbackName),
-          "Cache-Control": "private, no-store",
-        },
-      });
+      return apiError("该批次未留存培养方案原件，请重新上传原文件。", 404);
     }
 
     if (kind === "syllabus-preview") {
@@ -127,56 +116,64 @@ export async function GET(request: Request) {
         {
           courseName: target.name,
           hasOriginalFile: Boolean(stored),
-          fileName: stored?.meta.fileName || target.syllabusName || `${target.name}-教学大纲.md`,
+          fileName:
+            stored?.meta.fileName ||
+            target.syllabusName ||
+            `${target.name}-教学大纲.docx`,
           size: stored?.meta.size ?? null,
-          updatedAt: stored?.meta.updatedAt || target.syllabusUploadedAt || null,
+          updatedAt:
+            stored?.meta.updatedAt || target.syllabusUploadedAt || null,
           fromBundle: stored?.meta.fromBundle ?? false,
           summary: target.syllabusSummary ?? "",
           goals: target.goals,
           linkedPoints: target.linkedPoints ?? [],
-          markdown: renderCourseSyllabusMarkdown(target, stored?.meta ?? null, "#"),
+          markdown: renderCourseSyllabusMarkdown(
+            target,
+            stored?.meta ?? null,
+            "#",
+          ),
         },
         200,
         { "Cache-Control": "private, no-store" },
       );
     }
 
-    if (kind === "syllabus-download") {
-      if (!courseName) return apiError("缺少 courseName 参数", 400);
-      const target = courseInfos.find(
-        (c) => normalizeCourseName(c.name) === normalizeCourseName(courseName),
-      );
-      if (!target) return apiError("未找到对应课程", 404);
-      const stored = await readAccreditationDocument({
-        workspaceId,
-        cycleId: cycle.id,
-        kind: "syllabus",
-        courseName: target.name,
+    if (kind === "syllabus-download" || kind === "bundle-doc") {
+      const single = kind === "syllabus-download";
+      const target =
+        courseInfos.find((c) => c.name === courseName) ??
+        courseInfos.find(
+          (c) =>
+            normalizeCourseName(c.name) === normalizeCourseName(courseName),
+        );
+      if (single && !target) return apiError("未找到对应课程", 404);
+      const courses = await wordCourses({
+        ...bundle,
+        courses: single && target ? [target] : courseInfos,
       });
-      if (stored) {
-        return new Response(new Uint8Array(stored.buffer), {
-          status: 200,
-          headers: {
-            "Content-Type": stored.meta.mimeType,
-            "Content-Disposition": contentDisposition(stored.meta.fileName),
-            "Cache-Control": "private, no-store",
-          },
-        });
-      }
-      const md = renderCourseSyllabusMarkdown(target, null, "#");
-      const fallbackName = `${target.name}-${plan.version}-教学大纲.md`;
-      return new Response("\uFEFF" + md, {
-        status: 200,
+      if (!courses.length) return apiError("暂无可下载的教学大纲", 404);
+      const name = single && target ? target.name : plan.name;
+      const fileName =
+        [
+          name,
+          cycle.name,
+          plan.version,
+          single ? "教学大纲" : "教学大纲汇总",
+        ].join("-") + ".docx";
+      return new Response(new Uint8Array(syllabusWord(bundle, courses)), {
         headers: {
-          "Content-Type": "text/markdown; charset=utf-8",
-          "Content-Disposition": contentDisposition(fallbackName),
+          "Content-Type": guessMimeType(fileName),
+          "Content-Disposition": contentDisposition(fileName),
           "Cache-Control": "private, no-store",
         },
       });
     }
 
     if (kind === "bundle-preview") {
-      const storedList = await listCycleSyllabusDocuments(workspaceId, cycle.id);
+      const storedList = await listCycleSyllabusDocuments(
+        workspaceId,
+        cycle.id,
+      );
       const storedMap = new Map(
         storedList
           .filter((m) => m.courseName)
@@ -200,7 +197,8 @@ export async function GET(request: Request) {
           const meta = storedMap.get(normalizeCourseName(c.name));
           return {
             courseName: c.name,
-            fileName: meta?.fileName || c.syllabusName || `${c.name}-教学大纲.md`,
+            fileName:
+              meta?.fileName || c.syllabusName || `${c.name}-教学大纲.docx`,
             hasOriginalFile: Boolean(meta),
             fromBundle: meta?.fromBundle ?? false,
             goalCount: c.goals.length,
@@ -218,40 +216,9 @@ export async function GET(request: Request) {
       );
     }
 
-    if (kind === "bundle-doc") {
-      const storedList = await listCycleSyllabusDocuments(workspaceId, cycle.id);
-      const storedMap = new Map(
-        storedList
-          .filter((m) => m.courseName)
-          .map((m) => [normalizeCourseName(m.courseName!), m]),
-      );
-      const markdown = buildSyllabusBundleMarkdown({
-        majorName: plan.name,
-        cycleName: cycle.name,
-        version: plan.version,
-        courses: courseInfos,
-        storedMap,
-      });
-      const fileName = `${plan.name}-${cycle.name}-${plan.version}-教学大纲汇总.md`;
-      return new Response("\uFEFF" + markdown, {
-        status: 200,
-        headers: {
-          "Content-Type": "text/markdown; charset=utf-8",
-          "Content-Disposition": contentDisposition(fileName),
-          "Cache-Control": "private, no-store",
-        },
-      });
-    }
-
     if (kind === "bundle-zip") {
-      const { buffer } = await buildSyllabusBundleZip({
-        workspaceId,
-        cycleId: cycle.id,
-        majorName: plan.name,
-        cycleName: cycle.name,
-        version: plan.version,
-        courses: courseInfos,
-      });
+      const { buffer, includedCount } = await buildSyllabusBundleZip(bundle);
+      if (!includedCount) return apiError("暂无可下载的教学大纲", 404);
       const fileName = `${plan.name}-${cycle.name}-${plan.version}-分课教学大纲.zip`;
       return new Response(new Uint8Array(buffer), {
         status: 200,

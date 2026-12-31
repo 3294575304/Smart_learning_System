@@ -1,4 +1,5 @@
 "use client";
+import { planRows, planColumns } from "@/services/accreditation/plan-workbook";
 
 import { useMemo, useRef, useState, type ChangeEvent } from "react";
 import { AdminModal } from "@/components/ui/admin-modal";
@@ -149,7 +150,7 @@ export function PlanVersionHub({
   cycles,
   currentCycle,
   teachers,
-  initialSubTab = "versions",
+  showDetail,
   busy,
   locked,
   onSelectCycle,
@@ -165,14 +166,15 @@ export function PlanVersionHub({
   cycles: Cycle[];
   currentCycle?: Cycle;
   teachers: TeacherOption[];
-  initialSubTab?: "versions" | "syllabus";
+  showDetail: boolean;
   busy: boolean;
   locked: boolean;
-  onSelectCycle?: (cycleId: string) => void;
+  onSelectCycle: (cycleId: string | null) => void;
   onApplyParsedPlan?: (
     targetCycleId: string,
     parsed: {
       source: string;
+      planOriginal?: Plan["planOriginal"];
       name?: string;
       version?: string;
       requirements: string[];
@@ -201,10 +203,6 @@ export function PlanVersionHub({
   onGoPoints?: () => void;
   onGoInstances?: (cycleId?: string) => void;
 }) {
-  // null = 第一层年度看板列表；非空 = 第二层该年度详情
-  const [selectedCycleId, setSelectedCycleId] = useState<string | null>(
-    initialSubTab === "syllabus" ? (currentCycle?.id ?? cycles[0]?.id ?? null) : null,
-  );
   const [boardStatusFilter, setBoardStatusFilter] = useState<
     "ALL" | "DRAFT" | "PENDING" | "APPROVED" | "LOCKED"
   >("ALL");
@@ -253,26 +251,26 @@ export function PlanVersionHub({
   );
   const [bundleSplitError, setBundleSplitError] = useState("");
 
-  const activeCycle = useMemo(() => {
-    if (!selectedCycleId) return currentCycle ?? cycles[0];
-    return (
-      cycles.find((c) => c.id === selectedCycleId) ??
-      currentCycle ??
-      cycles[0]
-    );
-  }, [selectedCycleId, cycles, currentCycle]);
+  const activeCycle = currentCycle ?? cycles[0];
+
+  function openDetail(id: string) {
+    if (busy) return;
+    setStatusMessage("");
+    setErrorMessage("");
+    onSelectCycle(id);
+  }
 
   const activePlan = useMemo(
-    () => (activeCycle ? resolveCyclePlan(state, activeCycle) : state),
+    () => activeCycle?.snapshot?.plan ?? resolveCyclePlan(state, activeCycle),
     [state, activeCycle],
   );
 
   const cycleLocked = Boolean(
     locked ||
-      (activeCycle &&
-        (activeCycle.locked ||
-          activeCycle.phase === "已发布" ||
-          activeCycle.phase === "院级审核")),
+    (activeCycle &&
+      (activeCycle.locked ||
+        activeCycle.phase === "已发布" ||
+        activeCycle.phase === "院级审核")),
   );
 
   const activeApproval =
@@ -395,7 +393,59 @@ export function PlanVersionHub({
     await fetch("/api/accreditation/documents", { method: "POST", body: fd });
   }
 
+  const [downloadError, setDownloadError] = useState("");
+  const [downloading, setDownloading] = useState(false);
+  function planDownloadButton(className: string) {
+    return (
+      <button
+        type="button"
+        disabled={downloading}
+        className={className}
+        onClick={downloadPlan}
+      >
+        <Download className="size-3.5" />
+        {downloading ? "下载中…" : "下载原件"}
+      </button>
+    );
+  }
+  async function downloadPlan() {
+    if (!activeCycle || downloading) return;
+    setDownloading(true);
+    setDownloadError("");
+    setErrorMessage("");
+    try {
+      const response = await fetch(docUrl("plan-download"), {
+        cache: "no-store",
+      });
+      const encoded = response.headers
+        .get("Content-Disposition")
+        ?.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
+      if (
+        !response.ok ||
+        !encoded ||
+        response.headers.get("Content-Type")?.includes("json")
+      ) {
+        const error = await response.json().catch(() => null);
+        throw Error(error?.error || "原件不可用，请重新上传培养方案。");
+      }
+      const link = document.createElement("a");
+      link.download = decodeURIComponent(encoded);
+      const url = URL.createObjectURL(await response.blob());
+      link.href = url;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      onExportPlan(activeCycle.id, "方案", () => {});
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "下载失败，请重试";
+      if (planPreview) setDownloadError(message);
+      else setErrorMessage(message);
+    } finally {
+      setDownloading(false);
+    }
+  }
+
   async function handleOpenPlanPreview() {
+    setDownloadError("");
     if (!activeCycle) return;
     setLoadingPreview(true);
     setErrorMessage("");
@@ -490,6 +540,7 @@ export function PlanVersionHub({
     try {
       const fd = new FormData();
       fd.append("file", file);
+      fd.set("workspaceId", workspaceId);
       const res = await fetch("/api/accreditation/ai/parse-plan", {
         method: "POST",
         headers: { Accept: "text/event-stream" },
@@ -499,6 +550,7 @@ export function PlanVersionHub({
       type ParsedPlanPayload = {
         usedAI: boolean;
         source: string;
+        planOriginal?: Plan["planOriginal"];
         name?: string;
         version?: string;
         requirements: string[];
@@ -553,7 +605,6 @@ export function PlanVersionHub({
 
       if (!finalData) throw new Error("未收到培养方案解析结果");
 
-      await saveRawDocument("plan", file);
       const ok = await onApplyParsedPlan(activeCycle.id, finalData);
       if (ok) {
         setStatusMessage(
@@ -701,16 +752,14 @@ export function PlanVersionHub({
         `已从《${bundleSplitFile.name}》自动拆分并写入 ${syncedCount} 门课程独立大纲，现支持每门课单独预览与分课下载。`,
       );
     } catch (e) {
-      setBundleSplitError(
-        e instanceof Error ? e.message : "写入拆分结果失败",
-      );
+      setBundleSplitError(e instanceof Error ? e.message : "写入拆分结果失败");
     } finally {
       setBundleCommitting(false);
     }
   }
 
   // ==================== 第一层：历年培养方案与大纲看板 ====================
-  if (!selectedCycleId || !activeCycle) {
+  if (!showDetail || !activeCycle) {
     const boardRows = cycles.map((c) => {
       const cPlan = resolveCyclePlan(state, c);
       const sylDone = cPlan.courses.filter(
@@ -774,7 +823,8 @@ export function PlanVersionHub({
         return false;
       }
       if (kw) {
-        const hay = `${r.cycle.name} ${r.plan.version} ${r.plan.source || ""}`.toLowerCase();
+        const hay =
+          `${r.cycle.name} ${r.plan.version} ${r.plan.source || ""}`.toLowerCase();
         if (!hay.includes(kw)) return false;
       }
       return true;
@@ -895,21 +945,12 @@ export function PlanVersionHub({
                   key={c.id}
                   role="button"
                   tabIndex={0}
-                  onClick={() => {
-                    setSelectedCycleId(c.id);
-                    setStatusMessage("");
-                    setErrorMessage("");
-                    if (onSelectCycle && c.id !== currentCycle?.id) {
-                      onSelectCycle(c.id);
-                    }
-                  }}
+                  aria-disabled={busy}
+                  onClick={() => openDetail(c.id)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
-                      setSelectedCycleId(c.id);
-                      if (onSelectCycle && c.id !== currentCycle?.id) {
-                        onSelectCycle(c.id);
-                      }
+                      openDetail(c.id);
                     }
                   }}
                   className="flex cursor-pointer flex-wrap items-center justify-between gap-4 px-5 py-4 transition hover:bg-sky-50/40"
@@ -993,9 +1034,17 @@ export function PlanVersionHub({
   // ==================== 第二层：某一年详情（原地预览/下载/重传 + 双向大纲汇总拆分 + 课程绑定） ====================
   return (
     <div className="space-y-4">
-      {/* 详情页顶栏（返回按钮统一在右上角） */}
+      {/* 详情页顶栏 */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            className={btn}
+            onClick={() => onSelectCycle(null)}
+          >
+            <ArrowLeft className="size-3.5" />
+            返回年度看板
+          </button>
           <h2 className="text-base font-extrabold text-slate-900">
             {activeCycle.name} · {activePlan.version} 方案与大纲详情
           </h2>
@@ -1047,14 +1096,6 @@ export function PlanVersionHub({
                 )}
               </button>
             )}
-          <button
-            type="button"
-            className={btn}
-            onClick={() => setSelectedCycleId(null)}
-          >
-            <ArrowLeft className="size-3.5" />
-            返回年度看板
-          </button>
         </div>
       </div>
 
@@ -1086,7 +1127,7 @@ export function PlanVersionHub({
         </div>
       )}
 
-      {/* ① 培养方案文档条：保留预览、下载原件/JSON，并支持原地重新上传识别 */}
+      {/* ① 培养方案文档条：保留预览、下载原件，并支持原地重新上传识别 */}
       <section className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
         <input
           ref={planFileInputRef}
@@ -1099,9 +1140,7 @@ export function PlanVersionHub({
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <FileText className="size-4 text-sky-700" />
-              <h3 className="text-sm font-bold text-slate-900">
-                ① 培养方案文档（独立版本副本）
-              </h3>
+              <h3 className="text-sm font-bold text-slate-900">① 培养方案</h3>
               <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
                 达标线 {activePlan.threshold.toFixed(2)}
               </span>
@@ -1109,7 +1148,8 @@ export function PlanVersionHub({
             <p className="text-xs text-slate-500">
               当前文件：
               <strong className="text-slate-800">
-                {activePlan.source || `${activePlan.name} ${activePlan.version}培养方案`}
+                {activePlan.source ||
+                  `${activePlan.name} ${activePlan.version}培养方案`}
               </strong>
               {" · "}
               {activePlan.requirements.length} 条毕业要求 ·{" "}
@@ -1128,18 +1168,7 @@ export function PlanVersionHub({
               <Eye className="size-3.5 text-sky-700" />
               预览方案
             </button>
-            <a
-              href={docUrl("plan-download")}
-              className={btn}
-              onClick={() =>
-                onExportPlan(activeCycle.id, "方案", () => {
-                  /* 审计登记由接口与下载同步完成 */
-                })
-              }
-            >
-              <Download className="size-3.5 text-sky-700" />
-              下载原件 / 方案
-            </a>
+            {planDownloadButton(btn)}
             {onApplyParsedPlan && (
               <button
                 type="button"
@@ -1183,8 +1212,7 @@ export function PlanVersionHub({
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3">
           <div className="space-y-0.5">
             <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
-              <BookOpen className="size-4 text-sky-700" />
-              ② {activeCycle.name} 教学大纲与课程绑定
+              <BookOpen className="size-4 text-sky-700" />② 教学大纲与课程绑定
             </h3>
             <p className="text-xs text-slate-500">
               支持单门上传大纲、整本汇总大纲自动拆分到各门课、汇总预览与分课/打包下载，并直接按大纲绑定本院教师课程。
@@ -1366,7 +1394,7 @@ export function PlanVersionHub({
                               href={docUrl("syllabus-download", c.name)}
                               className="rounded-lg border border-slate-200 bg-white px-2 py-1 font-semibold text-slate-700 hover:border-sky-300 hover:text-sky-800"
                             >
-                              下载
+                              下载 Word
                             </a>
                           </>
                         )}
@@ -1449,7 +1477,7 @@ export function PlanVersionHub({
         <AdminModal
           open
           onClose={() => setPlanPreview(null)}
-          size="xl"
+          size="2xl"
           title={`培养方案预览 · ${activeCycle.name}（${planPreview.version}）`}
           description={`文档：${planPreview.fileName}${planPreview.size ? ` · ${formatBytes(planPreview.size)}` : ""} · 达标阈值 ${planPreview.threshold.toFixed(2)}`}
         >
@@ -1463,19 +1491,14 @@ export function PlanVersionHub({
                   ? "（已存档原始文档）"
                   : "（当前为结构化方案，重传后可永久保留原件）"}
               </span>
-              <a href={docUrl("plan-download")} className={primaryBtn}>
-                <Download className="size-3.5" />
-                下载培养方案
-              </a>
+              {planDownloadButton(primaryBtn)}
             </div>
-            <div className="max-h-96 space-y-2 overflow-y-auto rounded-xl border border-slate-200 p-3.5">
-              <h4 className="font-bold text-slate-900">毕业要求清单</h4>
-              <ol className="list-decimal space-y-1.5 pl-4 text-slate-700">
-                {planPreview.requirements.map((req, idx) => (
-                  <li key={idx}>{req}</li>
-                ))}
-              </ol>
-            </div>
+            {downloadError && (
+              <p role="alert" className="text-red-700">
+                {downloadError}
+              </p>
+            )}
+            <PlanSummaryTable plan={activePlan} />
           </div>
         </AdminModal>
       )}
@@ -1504,7 +1527,7 @@ export function PlanVersionHub({
                 className={primaryBtn}
               >
                 <Download className="size-3.5" />
-                下载本课大纲
+                下载本课 Word
               </a>
             </div>
             <pre className="max-h-96 overflow-auto rounded-xl border border-slate-200 bg-slate-50/70 p-4 font-sans leading-relaxed whitespace-pre-wrap text-slate-700">
@@ -1530,7 +1553,7 @@ export function PlanVersionHub({
                   《{activePlan.name} {activeCycle.name} 全套教学大纲汇总》
                 </div>
                 <p className="mt-0.5 text-slate-600">
-                  支持整本汇总下载，也支持将各门课程独立大纲打包 ZIP 或逐门单独下载。
+                  汇总和单课大纲均为 Word（.docx）文档，ZIP 内含汇总及各门课程的独立文档。
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -1544,11 +1567,11 @@ export function PlanVersionHub({
                   }
                 >
                   <Download className="size-3.5" />
-                  下载汇总文档 (.md)
+                  下载汇总 Word
                 </a>
                 <a href={docUrl("bundle-zip")} className={btn}>
                   <FileArchive className="size-3.5 text-sky-700" />
-                  打包下载分课 ZIP
+                  打包下载 Word（ZIP）
                 </a>
               </div>
             </div>
@@ -1583,7 +1606,7 @@ export function PlanVersionHub({
                         href={docUrl("syllabus-download", item.courseName)}
                         className="font-semibold text-sky-700 hover:underline"
                       >
-                        单独下载
+                        下载 Word
                       </a>
                     </div>
                   </div>
@@ -1634,7 +1657,8 @@ export function PlanVersionHub({
                     : "点击上传整本《课程教学大纲汇编》（PDF / DOCX / MD / TXT）"}
               </div>
               <div className="text-[11px] text-slate-500">
-                自动匹配本年度 {activePlan.courses.length} 门支撑课程，拆分后每门课均可独立预览与单独下载
+                自动匹配本年度 {activePlan.courses.length}{" "}
+                门支撑课程，拆分后每门课均可独立预览与单独下载
               </div>
               <input
                 type="file"
@@ -2023,5 +2047,55 @@ export function PlanVersionHub({
         </AdminModal>
       )}
     </div>
+  );
+}
+
+export function PlanSummaryTable({ plan }: { plan: Plan }) {
+  return (
+    <table className="w-full min-w-[700px] table-fixed border-separate border-spacing-0 border-t border-l border-slate-300 text-left text-xs leading-5 text-slate-800">
+      <colgroup>
+        <col className="w-[23%]" />
+        <col className="w-[34%]" />
+        <col className="w-[33%]" />
+        <col className="w-[10%]" />
+      </colgroup>
+      <thead className="sticky top-0 z-10 bg-slate-100 text-center">
+        <tr>
+          {planColumns.map((title) => (
+            <th
+              key={title}
+              scope="col"
+              className="border-r border-b border-slate-300 px-2 py-2.5 font-semibold"
+            >
+              {title}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody className="[&_td]:border-r [&_td]:border-b [&_td]:border-slate-300 [&_td]:px-3 [&_td]:py-2 [&_td]:break-words">
+        {planRows(plan).map(({ values, requirementSpan, pointSpan }, i) => (
+          <tr key={i} className="hover:bg-sky-50">
+            {requirementSpan > 0 && (
+              <td
+                rowSpan={requirementSpan}
+                className="align-middle font-medium"
+              >
+                {values[0]}
+              </td>
+            )}
+            {pointSpan > 0 && (
+              <td rowSpan={pointSpan} className="align-top">
+                <span className="font-medium">
+                  {String(values[1]).match(/^\d+-\d+/)?.[0]}
+                </span>{" "}
+                {String(values[1]).replace(/^\d+-\d+\s*/, "")}
+              </td>
+            )}
+            <td>{values[2]}</td>
+            <td className="text-center tabular-nums">{values[3]}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }

@@ -90,6 +90,7 @@ interface BatchReportItem {
 }
 
 export function AiEvaluationWizard({
+  workspaceId,
   state,
   cycle,
   report,
@@ -109,6 +110,7 @@ export function AiEvaluationWizard({
   onSaveCourseObjBatch,
   onNavigate,
 }: {
+  workspaceId?: string;
   state: State;
   cycle: Cycle;
   report: Report;
@@ -124,6 +126,7 @@ export function AiEvaluationWizard({
     parsed: {
       referenceReport?: Plan["referenceReport"];
       source: string;
+      planOriginal?: Plan["planOriginal"];
       name?: string;
       version?: string;
       threshold?: number;
@@ -377,6 +380,7 @@ export function AiEvaluationWizard({
     try {
       const form = new FormData();
       form.append("file", file);
+      if (workspaceId) form.set("workspaceId", workspaceId);
       const response = await fetch("/api/accreditation/ai/parse-plan", {
         method: "POST",
         headers: { Accept: "text/event-stream" },
@@ -389,6 +393,7 @@ export function AiEvaluationWizard({
           "plan" | "application_weighted" | "application_unweighted";
         usedAI: boolean;
         source: string;
+        planOriginal?: Plan["planOriginal"];
         name?: string;
         version?: string;
         threshold?: number;

@@ -120,6 +120,12 @@ export function AccreditationWorkspace({
     fromSource === "wizard" ? wizardStepFromUrl : null;
   const planSubTabFromUrl: "versions" | "syllabus" =
     searchParams.get("subTab") === "syllabus" ? "syllabus" : "versions";
+  // ObjectiveProvider remounts on batch changes. Keep the requested detail above it.
+  const [planView, setPlanView] = useState<{
+    workspaceId: string;
+    subTab: typeof planSubTabFromUrl;
+    detailId: string | null;
+  } | null>(null);
   const overviewSubTabFromUrl: "summary" | "courses" | "coordination" =
     searchParams.get("subTab") === "courses"
       ? "courses"
@@ -926,6 +932,7 @@ export function AccreditationWorkspace({
       )}
       {manager && state && cycle && report && flow && currentTab === "wizard" && (
         <AiEvaluationWizard
+          workspaceId={preview ? undefined : selected}
           key={selected + ":" + cycle.id}
           state={state}
           cycle={cycle}
@@ -949,6 +956,7 @@ export function AccreditationWorkspace({
             const nextPlan = planSchema.parse({
               threshold: parsed.threshold ?? state.threshold,
               source: parsed.source,
+              planOriginal: parsed.planOriginal,
               referenceReport: parsed.referenceReport,
               requirements: parsed.requirements,
               points: parsed.points,
@@ -1335,7 +1343,11 @@ export function AccreditationWorkspace({
               workspace?.staffIds?.includes(t.id) ||
               state.courses.some((c) => c.teacherId === t.id),
           )}
-          initialSubTab={planSubTabFromUrl}
+          showDetail={
+            planView?.workspaceId === selected && planView.subTab === planSubTabFromUrl
+              ? planView.detailId !== null && planView.detailId === cycle?.id
+              : planSubTabFromUrl === "syllabus"
+          }
           busy={busy || loading}
           locked={Boolean(
             effectiveReadOnly ||
@@ -1344,11 +1356,15 @@ export function AccreditationWorkspace({
                   cycle.phase === "已发布" ||
                   cycle.phase === "院级审核")),
           )}
-          onSelectCycle={(id) => void load(selected, id)}
+          onSelectCycle={(id) => {
+            setPlanView({workspaceId: selected, subTab: planSubTabFromUrl, detailId: id});
+            if (id && id !== cycle?.id) void load(selected, id);
+          }}
           onApplyParsedPlan={async (targetCycleId, parsed) => {
             const nextPlan = planSchema.parse({
               threshold: state.threshold,
               source: parsed.source,
+              planOriginal: parsed.planOriginal,
               requirements: parsed.requirements,
               points: parsed.points,
               courses: parsed.courses,
