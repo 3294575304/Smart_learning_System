@@ -1,4 +1,5 @@
 "use client";
+import { reviewBlock, requiredCourses } from "@/services/accreditation/approval-flow";
 import { planStatusLabel } from "@/services/accreditation/plan-status";
 import { previewMinimum, publicationChecks } from "@/services/accreditation/helpers";
 
@@ -80,20 +81,18 @@ export function CollegeAttainmentReviewBoard({
     return valid.reduce((min, cur) => (cur.value < min.value ? cur : min));
   }, [report.requirements]);
 
+  const required = useMemo(()=>requiredCourses(state),[state]);
   const courseRows = useMemo(
     () =>
-      state.courses.map((c) => {
+      state.courses.filter(c=>required.includes(c.name)).map((c) => {
         const st = statuses[c.name] ?? "待报送";
         const scoreMap = cycle.scores[c.name] ?? {};
         const entries = Object.entries(scoreMap).filter(
           (e): e is [string, number] =>
             typeof e[1] === "number" && Number.isFinite(e[1]),
         );
-        const canReview =
-          st === "待复核" &&
-          Boolean(cycle.submitted[c.name]) &&
-          c.teacherId !== currentUserId &&
-          cycle.authors?.[c.name] !== currentUserId;
+        const canReview = collegeManager && state.approval?.status==="已通过" && !!state.approval.submittedBy &&
+          st==="待复核" && !reviewBlock(c,cycle,currentUserId,sourceProblems);
         return {
           course: c,
           status: st,
@@ -102,7 +101,7 @@ export function CollegeAttainmentReviewBoard({
           canReview,
         };
       }),
-    [state.courses, statuses, cycle, currentUserId],
+    [state.courses, statuses, cycle, currentUserId,sourceProblems,collegeManager,state.approval,required],
   );
 
   const approvedCount = courseRows.filter((r) => r.status === "通过").length;
@@ -129,7 +128,7 @@ export function CollegeAttainmentReviewBoard({
   const planApproved =
     state.approval?.status === "已通过" && Boolean(state.approval.submittedBy);
   const allCoursesApproved =
-    state.courses.length > 0 && approvedCount === state.courses.length;
+    required.length > 0 && approvedCount === required.length;
   const reportPublished = cycle.phase === "已发布" || cycle.locked;
   const reportPendingPublish = cycle.phase === "院级审核";
 
@@ -238,7 +237,7 @@ export function CollegeAttainmentReviewBoard({
             支撑课程复核率
           </div>
           <div className="mt-1.5 text-xl font-extrabold text-sky-700 tabular-nums">
-            {approvedCount} / {state.courses.length}
+            {approvedCount} / {required.length}
           </div>
           <p className="mt-0.5 text-[11px] text-slate-500">
             全部支撑课程复核通过后方可发布
@@ -276,7 +275,7 @@ export function CollegeAttainmentReviewBoard({
               ],
               [
                 "courses",
-                `② 课程结果与复核证据（${approvedCount}/${state.courses.length}）`,
+                `② 课程结果与复核证据（${approvedCount}/${required.length}）`,
                 ClipboardCheck,
               ],
               [
@@ -488,14 +487,14 @@ export function CollegeAttainmentReviewBoard({
                           }
                           title={
                             r.status === "待复核"
-                              ? "该课程由您本人任课或导入，按交叉复核规则须由其他管理员复核"
+                              ? reviewBlock(r.course,cycle,currentUserId,sourceProblems) || "请先完成培养方案审核"
                               : undefined
                           }
                         >
                           {r.status === "通过"
                             ? "已复核"
                             : r.status === "待复核"
-                              ? "本人报送·须交叉复核"
+                              ? reviewBlock(r.course,cycle,currentUserId,sourceProblems) || "待方案审核"
                               : "—"}
                         </span>
                       )}
@@ -588,7 +587,7 @@ export function CollegeAttainmentReviewBoard({
                 : "bg-amber-100 text-amber-800")
             }
           >
-            课程 {approvedCount}/{state.courses.length} 复核
+            课程 {approvedCount}/{required.length} 复核
           </span>
           <span
             className={
@@ -614,7 +613,8 @@ export function CollegeAttainmentReviewBoard({
 
         <div className="flex flex-wrap gap-2">
           {reportPendingPublish && !checks.ready && <span className="text-xs text-amber-800">{checks.issues.join(" · ")}</span>}
-          {reportPendingPublish && collegeManager && (
+          {reportPendingPublish && cycle.submittedBy===currentUserId && <span>请由其他管理员终审本人提交的报告。</span>}
+          {reportPendingPublish && collegeManager && cycle.submittedBy!==currentUserId && (
               <>
                 <button
                   type="button"
@@ -642,7 +642,7 @@ export function CollegeAttainmentReviewBoard({
               className={btnCls}
               onClick={() => onGoApprovalWizard(planApproved ? "2" : "1")}
             >
-              待专业端提交终审 · 前往审批向导 →
+              {checks.ready?"等待专业提交终审":planApproved?"查看课程复核":"查看方案审核"} · 前往审批向导 →
             </button>
           )}
           {reportPublished && !cycle.locked && collegeManager && (

@@ -42,6 +42,7 @@ export function evaluate(plan, cycleId) {
   if (!cycle) throw Error("评价批次不存在");
   // P0-03: 优先采用该届次独立绑定的培养方案版本，未单独配置时平滑回退到工作区共享方案
   const effective = cycle.plan ?? plan;
+  const usingTables = effective.courses.some(c=>c.syllabusTargets!==undefined);
   const points = effective.points.map((p) => {
     const issues = [];
     let value = 0;
@@ -52,7 +53,7 @@ export function evaluate(plan, cycleId) {
       const c = effective.courses.find((c) => c.name === s.course);
       // A missing OBJ allocation defaults to the course mean. Never replace
       // a partial allocation, or recalculate a frozen version under a new rule.
-      const gs = !s.goals?.length && c?.goals.length &&
+      const gs = !usingTables && !s.goals?.length && c?.goals.length &&
         !cycle.locked && !cycle.archivedReport && !cycle.snapshot &&
         cycle.phase !== "已发布" && cycle.phase !== "院级审核"
         ? equalGoalWeights(c.goals)

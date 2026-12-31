@@ -1,5 +1,6 @@
 import "server-only";
 
+import { readGradeMatrix } from "./syllabus-tables";
 import { z } from "zod";
 import {
   parseApplicationFormDocx,
@@ -26,6 +27,7 @@ const parsedPointSchema = z.object({
 });
 
 const aiPlanResponseSchema = z.object({
+  threshold: z.number().min(0).max(1).optional(),
   name: z.string().trim().min(1).max(100).optional(),
   version: z.string().trim().min(1).max(100).optional(),
   requirements: z.array(z.string().trim().min(1).max(300)).min(1).max(30),
@@ -326,6 +328,10 @@ export async function parseTrainingPlanWithAI(
 
   // 优先检测是否为《工程教育认证申请书》（表 4 / 表 5 评价依据表）：毫秒级 XML 表格精准提取，不截断不漏行
   const appForm = parseApplicationFormDocx(buffer, fileName);
+  if (appForm?.documentMode === "plan") {
+    onProgress?.(92, "已识别培养方案，正在核对课程支撑权重与达标阈值…");
+    return appForm;
+  }
   if (appForm) {
     onProgress?.(
       55,
@@ -338,6 +344,8 @@ export async function parseTrainingPlanWithAI(
     return appForm;
   }
 
+  const matrix = /\.docx$/i.test(fileName) ? readGradeMatrix(buffer,fileName) : null;
+  if(matrix)return matrix;
   onProgress?.(14, `正在提取《${fileName}》文本层与页码结构…`);
   const extracted = await extractSyllabusText(buffer, fileName);
   onProgress?.(
@@ -363,7 +371,7 @@ export async function parseTrainingPlanWithAI(
   );
 
   const aiResult = await callJsonAI(
-    `你是高校工程教育专业认证（OBE）人才培养方案解析专家。请从提供的培养方案文本中，严格提取毕业要求（requirements 数组，不含编号）与附表 1 中的所有观测点（points 数组，包含 id 如 "1-1"、description、page 页码、supports 数组含 course、weight 0~1小数、可选 level "H"|"M"|"L"|"待核对"）。严格忠于原文权重，若原文档（如《认证申请书》评价依据表）未提供课程对指标点的支撑权重 W，请将 weight 设为 0、level 设为 "待核对"，绝不擅自编造权重数值。仅返回 JSON 对象。`,
+    `你是高校工程教育专业认证（OBE）人才培养方案解析专家。请从提供的培养方案文本中，严格提取毕业要求（requirements 数组，不含编号）与附表 1 中的所有观测点（points 数组，包含 id 如 "1-1"、description、page 页码、supports 数组含 course、weight 0~1小数、可选 level "H"|"M"|"L"|"待核对"）。仅当原文明确给出统一达标阈值时提取 threshold（0~1），否则省略。严格忠于原文权重，若原文档（如《认证申请书》评价依据表）未提供课程对指标点的支撑权重 W，请将 weight 设为 0、level 设为 "待核对"，绝不擅自编造权重数值。仅返回 JSON 对象。`,
     `文件名：${fileName}\n\n请解析以下培养方案内容并返回 JSON（字段：name, version, requirements, points）：\n${promptText}`,
     aiPlanResponseSchema,
     (chars) => {
@@ -414,7 +422,7 @@ export async function parseTrainingPlanWithAI(
   const isLikelyMissingWeightsDoc =
     points.length > 0 && zeroWeightPointCount >= Math.ceil(points.length * 0.5);
   const diagnosticNote = isLikelyMissingWeightsDoc
-    ? `检测到 ${zeroWeightPointCount}/${points.length} 个观测点支撑权重为 0%：当前上传文件疑似为《工程教育认证申请书》或不含附表 1 权重表的文档（文中仅含课程考核占比或达成评价值，缺少课程对指标点的支撑权重 W）。系统严格遵循防编造原则保留 0%，建议改传含「附表 1 课程支撑权重」的人才培养方案，或在步骤 2 逐项微调补齐。`
+    ? `检测到 ${zeroWeightPointCount}/${points.length} 个观测点支撑权重为 0%：当前上传文件疑似为《工程教育认证申请书》或不含附表 1 权重表的文档（文中仅含课程考核占比或达成评价值，缺少课程对指标点的支撑权重 W）。系统严格遵循防编造原则保留 0%，建议改传含「附表 1 课程支撑权重」的人才培养方案，或在步骤 4 逐项微调补齐。`
     : undefined;
 
   return {
@@ -422,6 +430,7 @@ export async function parseTrainingPlanWithAI(
     source: `${fileName}（${aiResult ? "AI 结构化解析" : "文本规则提取"}，需人工核对）`,
     name: data.name,
     version: data.version,
+    threshold: data.threshold,
     requirements: data.requirements,
     points,
     courses: [...courseSet].map((name) => ({
@@ -450,7 +459,7 @@ function fallbackExtractCourseReport(
   const found: Array<{ id: string; name: string; score: number }> = [];
   const seen = new Set<string>();
   const pattern =
-    /(?:OBJ[-_ ]?(\d+)|课程目标\s*(\d+))[^\n0-9]{0,40}?(?:达成度|达成值|得分|评价值)?\s*[:：=]?\s*(0\.\d{1,4}|1(?:\.0{1,4})?|\d{2}(?:\.\d{1,2})?\s*%)/giu;
+    /(?:OBJ[-_ ]?(\d+(?:\.\d+)?)|课程目标\s*(\d+(?:\.\d+)?))(?![.\d])[^\n0-9]{0,40}?(?:达成度|达成值|得分|评价值)?\s*[:：=]?\s*(0\.\d{1,4}|1(?:\.0{1,4})?|\d{2}(?:\.\d{1,2})?\s*%)/giu;
   for (const m of fullText.matchAll(pattern)) {
     const num = m[1] || m[2];
     const id = `OBJ-${num}`;
@@ -488,7 +497,7 @@ export async function parseCourseQualityReportWithAI(
   const fullText = extracted.pages.map((p) => p.text).join("\n\n");
 
   const aiResult = await callJsonAI(
-    `你是高校课程教学质量报告（OBE 达成度分析）提取助手。请从报告中提取该课程的全部课程目标（OBJ-1、OBJ-2…）、目标名称、实际达成度分值（统一转为 0~1 小数，例如 84.2% -> 0.842），以及各目标在课程内的分配权重 alpha（若未注明则返回 0，禁止推断或均分）。仅返回 JSON 对象。`,
+    `你是高校课程教学质量报告（OBE 达成度分析）提取助手。请从报告中提取该课程的全部课程目标（OBJ-1、OBJ-2…，保留原始编号如 OBJ-1.1）、目标名称、实际达成度分值（统一转为 0~1 小数，例如 84.2% -> 0.842），以及各目标在课程内的分配权重 alpha（若未注明则返回 0，禁止推断或均分）。仅返回 JSON 对象。`,
     `文件名：${fileName}\n预期课程名：${expectedCourseName ?? "请从文档提取"}\n\n报告正文：\n${fullText.slice(0, 24_000)}`,
     aiCourseReportSchema,
   );
@@ -578,7 +587,7 @@ function extractCoursesFromSpreadsheet(
         for (const col of wideObjCols) {
           const val = parseScoreToken(cells[col.idx] ?? "");
           if (val === null) continue;
-          const numMatch = col.h.match(/(\d+)/u);
+          const numMatch = col.h.match(/(\d+(?:\.\d+)?)/u);
           const id = numMatch ? `OBJ-${numMatch[1]}` : col.h.toUpperCase();
           if (!list.some((x) => x.id === id)) {
             list.push({ id, name: col.h, score: val });
@@ -593,7 +602,7 @@ function extractCoursesFromSpreadsheet(
         if (val === null) continue;
         const rawObj = objIdCol >= 0 ? (cells[objIdCol] ?? "").trim() : "";
         const list = grouped.get(courseName) ?? [];
-        const numMatch = rawObj.match(/(\d+)/u);
+        const numMatch = rawObj.match(/(\d+(?:\.\d+)?)/u);
         const id = numMatch
           ? `OBJ-${numMatch[1]}`
           : rawObj || `OBJ-${list.length + 1}`;
@@ -628,7 +637,7 @@ function fallbackExtractMultiCoursesFromText(
 ): ParsedCourseReportResult[] {
   const results: ParsedCourseReportResult[] = [];
   const objPattern =
-    /(?:OBJ[-_ ]?(\d+)|课程目标\s*(\d+))[^\n0-9]{0,36}?(?:达成度|达成值|得分|评价值)?\s*[:：=]?\s*(0\.\d{1,4}|1(?:\.0{1,4})?|\d{2}(?:\.\d{1,2})?\s*%)/giu;
+    /(?:OBJ[-_ ]?(\d+(?:\.\d+)?)|课程目标\s*(\d+(?:\.\d+)?))(?![.\d])[^\n0-9]{0,36}?(?:达成度|达成值|得分|评价值)?\s*[:：=]?\s*(0\.\d{1,4}|1(?:\.0{1,4})?|\d{2}(?:\.\d{1,2})?\s*%)/giu;
   const singleScorePattern =
     /(?:评价值|达成度|达成值|目标达成度)\s*[:：=]?\s*(0\.\d{1,4}|1(?:\.0{1,4})?|\d{2}(?:\.\d{1,2})?\s*%)/iu;
 
@@ -763,7 +772,7 @@ export async function parseConsolidatedCourseReportsWithAI(
       `正在解析汇总报告第 ${ci + 1}/${chunks.length} 段…`,
     );
     const aiChunk = await callJsonAI(
-      `你是高校工程教育专业认证（OBE）汇总课程质量报告提取专家。用户上传的一份文档可能包含 1 门或多达 54 门课程的达成度数据。请逐门提取文档中出现的每一门课程及其全部课程目标（OBJ-1、OBJ-2…，若仅给出课程综合评价值/达成度则记录为 OBJ-1）、目标名称、达成度分值（统一转为 0~1 小数，如 84.2% -> 0.842）和目标内部分配比例 alpha（若未注明则返回 0，禁止推断或均分）。严格忠于原文数值，绝不编造未出现的课程。仅返回 JSON 对象 { "courses": [...] }。`,
+      `你是高校工程教育专业认证（OBE）汇总课程质量报告提取专家。用户上传的一份文档可能包含 1 门或多达 54 门课程的达成度数据。请逐门提取文档中出现的每一门课程及其全部课程目标（OBJ-1、OBJ-2…，保留原始编号如 OBJ-1.1，若仅给出课程综合评价值/达成度则记录为 OBJ-1）、目标名称、达成度分值（统一转为 0~1 小数，如 84.2% -> 0.842）和目标内部分配比例 alpha（若未注明则返回 0，禁止推断或均分）。严格忠于原文数值，绝不编造未出现的课程。仅返回 JSON 对象 { "courses": [...] }。`,
       `文件名：${fileName}\n${courseHint}\n\n文档片段（第 ${ci + 1}/${chunks.length} 段）：\n${chunks[ci]}`,
       aiMultiCourseReportSchema,
       (chars) => {
@@ -887,7 +896,7 @@ export async function parseCourseSyllabusWithAI(
   const label = courseName.trim() || fileName;
   if (rawText.trim().length > 30) {
     const aiParsed = await callJsonAI(
-      "你是高校工程教育认证教学大纲解析专家。请从教学大纲文本中提取课程简介（120字以内）与课程目标列表（OBJ-1、OBJ-2…，每项含 id 和 name）。仅返回合法 JSON：{\"summary\":\"...\",\"goals\":[{\"id\":\"OBJ-1\",\"name\":\"...\"}]}",
+      "你是高校工程教育认证教学大纲解析专家。请从教学大纲文本中提取课程简介（120字以内）与课程目标列表（OBJ-1、OBJ-2…，保留原始编号如 OBJ-1.1，每项含 id 和 name）。仅返回合法 JSON：{\"summary\":\"...\",\"goals\":[{\"id\":\"OBJ-1\",\"name\":\"...\"}]}",
       `课程名称：${label}\n文件名：${fileName}\n\n大纲文本节选：\n${rawText.slice(0, 12000)}`,
       aiSyllabusSchema,
     );

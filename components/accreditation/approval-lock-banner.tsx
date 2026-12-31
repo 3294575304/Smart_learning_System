@@ -11,6 +11,7 @@ import {
   Unlock,
 } from "lucide-react";
 import { adminConfirm } from "@/components/ui/admin-dialog";
+import { pendingPlanHint } from "@/services/accreditation/wizard-progress";
 import type { Cycle, State } from "@/services/accreditation/schemas";
 
 interface ApprovalLockBannerProps {
@@ -177,13 +178,14 @@ export function ApprovalLockBanner({
                 当前卡点 · 培养方案待复核
               </span>
               <strong>
-                「{state.name} · {state.version}」已送交院级审核，等待院级管理员审定生效
+                「{state.name} · {state.version}」已送审，等待院级管理员审核
               </strong>
             </div>
             <p className="mt-1 leading-5 text-amber-900/90">
               {roleView === "college"
                 ? "该专业已提交培养方案审核申请，请前往「院级审批向导 · 步骤 01」或「培养方案审核」审定通过或退回修订。"
-                : "无需原地干等：您现在仍可直接推进「步骤 03 导入课程 OBJ」；若需要重新上传替换培养方案或微调指标点权重，请先点击右侧「撤回送审」后再修改。"}
+                : roleView === "school" ? "请等待学院复核，审核通过后方案生效。"
+                : pendingPlanHint(state,cycle).message + (onWithdrawPlan ? " 如需修改方案或权重，请先撤回送审。" : "")}
             </p>
           </div>
         </div>
@@ -207,6 +209,7 @@ export function ApprovalLockBanner({
                   title: "撤回院级审核以继续修改",
                   message: `确认将「${state.name} · ${state.version}」撤回至待报送状态？撤回后即可重新上传替换培养方案或微调权重，完成后需重新提交院级审核。`,
                   confirmLabel: "确认撤回送审",
+                  focusCancel: true,
                   tone: "warning",
                 });
                 if (confirmed) {
@@ -248,11 +251,11 @@ export function ApprovalLockBanner({
         {onNavigate && roleView === "major" && (
           <button
             type="button"
-            onClick={() => onNavigate("wizard", { step: "2" })}
+            onClick={() => onNavigate("wizard", { step: "4" })}
             className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-rose-600 px-3 py-1.5 font-semibold text-white transition hover:bg-rose-700"
           >
             <AlertTriangle className="size-3.5" />
-            前往步骤 02 修订重提
+            前往集中审核
           </button>
         )}
       </div>

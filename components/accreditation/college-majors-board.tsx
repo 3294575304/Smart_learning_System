@@ -311,6 +311,7 @@ export function CollegeMajorsBoard({
               <button
                 key={m.id}
                 type="button"
+                disabled={!m.cycleId}
                 onClick={() => onEnterMajor(m.id, m.cycleId)}
                 className={
                   "group flex flex-col justify-between gap-4 rounded-2xl border bg-white p-5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-sky-400 hover:shadow-md " +
@@ -413,7 +414,7 @@ export function CollegeMajorsBoard({
                     {m.pointCount} 指标点 · 已复核 {m.reviewedCourses} 门
                   </span>
                   <span className="inline-flex items-center gap-1 font-bold text-sky-700 group-hover:translate-x-0.5 transition">
-                    {ctaLabel}
+                    {m.cycleId ? ctaLabel : "本专业暂无所选批次"}
                     <ArrowRight className="size-3.5" />
                   </span>
                 </div>

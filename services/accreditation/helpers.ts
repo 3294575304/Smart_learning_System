@@ -17,6 +17,26 @@ export function resolveCycleApproval(
   return cycle?.plan ? cycle.planApproval : state.approval;
 }
 
+// 只将实际上传的文件或已有评价数据视为替换，初始模板无需确认。
+export function needsPlanReplacement(state: State, cycle: Cycle) {
+  const plan = resolveCyclePlan(state, cycle);
+  return Boolean(
+    /\.(pdf|docx?)($|[（(])/iu.test(plan.source) ||
+      plan.confirmed ||
+      plan.referenceReport?.length ||
+      resolveCycleApproval(state, cycle) ||
+      plan.courses.some(
+        (c) => c.syllabusName || c.syllabusUploadedAt || c.syllabusTargets?.length,
+      ) ||
+      cycle.phase ||
+      cycle.tasks?.length ||
+      cycle.exceptions?.length ||
+      cycle.cohort?.length ||
+      [cycle.scores, cycle.submitted, cycle.bindings, cycle.reviews, cycle.checks,
+        cycle.authors].some((rows) => rows && Object.keys(rows).length),
+  );
+}
+
 /**
  * 课程名称规范化（用于 CSV 导入与 AI 报告识别容错）：
  * - NFKC 统一全半角字符
@@ -57,6 +77,46 @@ export function matchCourseName(
   if (hits.length === 1) {
     return { matched: hits[0]!, fuzzy: true };
   }
+  return { matched: null, fuzzy: false };
+}
+
+// 只在导入时允许省略罗马数字。存量方案合并仍须严格区分分册。
+function importKey(name: string) {
+  const normalized = normalizeCourseName(
+    name.replace(/\.(pdf|docx?|xlsx?|csv)$/iu, "").replace(/[《》]/gu, ""),
+  );
+  // 限定课程后缀位置，避免删除 AI、Java 等英文名称中的字母。
+  const base = normalized.replace(
+    /(?<=\p{Script=Han})[-_]?(?:viii|vii|vi|iv|v|iii|ii|ix|i|x)(?=$|\d+$|实践$|实验$|课程设计$|实训$)/u,
+    "",
+  );
+  return {
+    full: normalized.replace(/[_-]/gu, ""),
+    base: base.replace(/[_-]/gu, ""),
+    numbered: base !== normalized,
+  };
+}
+
+export function matchImportedCourseName(
+  rawName: string,
+  courseNames: readonly string[],
+  fileName = "",
+): { matched: string | null; fuzzy: boolean } {
+  const strict = matchCourseName(rawName, courseNames);
+  if (strict.matched) return strict;
+  const source = importKey(rawName);
+  const entries = courseNames.map((name) => ({ name, ...importKey(name) }));
+  const same = entries.filter((entry) => source.full && entry.full === source.full);
+  const family = entries.filter((entry) => source.base && entry.base === source.base);
+  const hits = same.length ? same : family;
+  if (hits.length === 1) {
+    const hit = hits[0];
+    if (same.length || hit.numbered !== source.numbered)
+      return { matched: hit.name, fuzzy: true };
+  }
+  // 文件名只为单课报告兜底，不能覆盖歧义或明确不同的分册编号。
+  if (!hits.length && fileName)
+    return matchImportedCourseName(fileName, courseNames);
   return { matched: null, fuzzy: false };
 }
 

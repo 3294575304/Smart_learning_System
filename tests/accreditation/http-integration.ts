@@ -455,7 +455,9 @@ async function exercise() {
   assert.notEqual(activeRow.key, key);
   await request(m, { ...verification, key: activeRow.key });
   await request(m, { ...review, revision: 6 }, 403);
+  await request(m, { ...scoped, action:"workflow", step:"submit", revision:6 },409);
   await request(c, { ...review, revision: 6 });
+  await request(c, { ...scoped, action:"workflow", step:"submit", revision:7 },403);
 
   await request(m, {
     ...scoped,
@@ -474,6 +476,11 @@ async function exercise() {
     step: "publish",
     revision: 8,
   });
+  const publishedAudit = (await request<Payload>(m)).workspace!.approvalEntries;
+  assert.equal(publishedAudit[0].label,"报告发布");
+  assert.ok(publishedAudit.some(e=>e.label==="报告送审"));
+  assert.ok(publishedAudit.some(e=>e.courses?.includes(course.name)));
+  assert.ok(publishedAudit.every(e=>!("snapshot" in e)));
   await request(c, { ...archive, revision: 9 });
   await source.publish(3);
   const locked = await request<Payload>(m);
@@ -558,6 +565,30 @@ async function exercise() {
     afterNext.workspace?.state.cycles[0].scores[course.name].G1,
     0.85,
   );
+  const reimport = {
+    ...scoped,
+    action: "plan",
+    importDocument: true,
+    resetDownstream: true,
+    revision: 14,
+    plan: { ...plan, source: "新版培养方案.docx", confirmed: false },
+  };
+  // 归档批次不可重传；替换下一届方案也不得修改该归档。
+  await request(c, reimport, 409);
+  await request(c, { ...reimport, cycleId: nextCycle });
+  const replaced = await request<Payload>(
+    c,
+    undefined,
+    200,
+    api + "?workspaceId=" + workspaceId + "&cycleId=2026",
+  );
+  assert.deepEqual(
+    replaced.workspace?.state.cycles[0],
+    afterNext.workspace?.state.cycles[0],
+  );
+  assert.deepEqual(replaced.workspace?.report, afterNext.workspace?.report);
+  assert.deepEqual(replaced.workspace?.state.cycles[1].scores, {});
+
   const sec = await request(c, { ...create, name: "信息安全" });
   const secData = await request<Payload>(
     c,
@@ -748,7 +779,10 @@ async function exercise() {
   });
   assert.deepEqual(
     (await getTrial()).workspace?.state.points[0].supports[0].goals,
-    [{ id: "G1", weight: 0.5 }, { id: "G2", weight: 0.5 }],
+    [
+      { id: "G1", weight: 0.5 },
+      { id: "G2", weight: 0.5 },
+    ],
   );
   const mappings = [0.2, 0.6].map((weight, i) => ({
     pointId: "1-" + (i + 1),
@@ -806,6 +840,125 @@ async function exercise() {
   const updated = (await getTrial()).workspace!;
   assert.deepEqual(updated.state.referenceReport, referenceReport);
   assert.equal(compare(updated).difference, 0.1);
+  const syllabus = {
+    ...trial,
+    action: "importSyllabi",
+    revision: 9,
+    items: [
+      {
+        course: course.name,
+        file: "课程教学大纲.docx",
+        targets: [
+          { id: "G1", name: "程序设计基础", points: ["1-1"], evidence: "1.1" },
+          { id: "G2", name: "实践", points: ["1-2"], evidence: "1.2" },
+        ],
+      },
+    ],
+  };
+  await request(
+    c,
+    { ...syllabus, items: [...syllabus.items, ...syllabus.items] },
+    422,
+  );
+  await request(c, syllabus);
+  // 显式申请替换也不能使用与已上传大纲不一致的目标集。
+  await request(c, {
+    ...trial,
+    action: "patchCourseObjBatch",
+    revision: 10,
+    items: [{ targetCourse: course.name, replaceGoals: true, objectives: [{ ...objectives[0], alpha: 1 }] }],
+  }, 409);
+  const linked = (await getTrial()).workspace!;
+  assert.deepEqual(
+    linked.state.points.map((p) => p.supports[0].goals),
+    [[{ id: "G1", weight: 1 }], [{ id: "G2", weight: 1 }]],
+  );
+  assert.equal(linked.state.threshold, plan.threshold);
+  assert.deepEqual(
+    linked.state.points.map((p) => p.supports[0].weight),
+    [1, 1],
+  );
+  assert.deepEqual(
+    linked.report.points.map((p) => p.value),
+    [0.85, 0.85],
+  );
+  await request(c, {
+    ...trial,
+    action: "finalizePlan",
+    mode: "lock",
+    revision: 10,
+  });
+  await request(c, { ...syllabus, revision: 11 }, 409);
+  // 同名课程也必须重新上传大纲和质量报告，未确认、保存失败及重复请求均不得改动原数据。
+  const replacement = {
+    ...trial,
+    action: "plan",
+    importDocument: true,
+    resetDownstream: true,
+    revision: 11,
+    plan: {
+      ...trialPlan,
+      source: "重传培养方案.docx",
+      courses: [{ name: course.name, goals: [], syllabusTargets: [] }],
+      points: trialPlan.points.map((point) => ({
+        ...point,
+        supports: [{ course: course.name, weight: 1, goals: [] }],
+      })),
+    },
+  };
+  const readTrialRow = () =>
+    db.accreditationWorkspace.findUniqueOrThrow({ where: { id: sec.id } });
+  const beforeReplace = await readTrialRow();
+  await request(c, { ...replacement, resetDownstream: false }, 409);
+  await request(c, { ...replacement, importDocument: false }, 422);
+  await request(c, { ...replacement, cycleId: undefined }, 422);
+  await request(c, {
+    ...replacement,
+    plan: { ...replacement.plan, courses: [{ name: "不存在的课程", goals: [] }] },
+  }, 422);
+  assert.deepEqual(await readTrialRow(), beforeReplace);
+  await request(c, replacement);
+  await request(c, replacement, 409);
+  const reset = (await getTrial()).workspace!;
+  const resetCycle = reset.state.cycles.find((item) => item.id === cycleId)!;
+  assert.equal(reset.state.approval, undefined);
+  assert.equal(reset.state.referenceReport, undefined);
+  assert.equal(reset.state.confirmed, false);
+  assert.deepEqual(reset.state.courses[0].syllabusTargets, []);
+  assert.deepEqual(reset.state.courses[0].goals, []);
+  assert.deepEqual(resetCycle.scores, {});
+  assert.deepEqual(resetCycle.submitted, {});
+  assert.deepEqual(resetCycle.reviews, {});
+  assert.ok(reset.report.points.every((point) => point.value === null));
+
+  // Update one cell and undo it without replacing the course or another point.
+  await request(c, {
+    ...trial, action: "patchCourseObjBatch", revision: reset.revision,
+    items: [{ targetCourse: course.name, objectives }],
+  });
+  const beforeCell = (await getTrial()).workspace!;
+  const singleCell = {
+    ...mapping, revision: beforeCell.revision, mappings: [mappings[0]],
+  };
+  await request(c, singleCell);
+  const editedCell = (await getTrial()).workspace!;
+  const expectedPoints = structuredClone(beforeCell.state.points);
+  expectedPoints[0].supports[0].goals = mappings[0].goals;
+  assert.deepEqual(editedCell.state.points, expectedPoints);
+  assert.deepEqual(editedCell.state.courses, beforeCell.state.courses);
+  const undoCell = { ...singleCell, revision: editedCell.revision, undoLast: true };
+  await request(reviewer, undoCell, 409);
+  await request(c, { ...undoCell, mappings: [mappings[1]] }, 409);
+  await request(c, undoCell);
+  const undoneCell = (await getTrial()).workspace!;
+  assert.deepEqual(undoneCell.state.points, beforeCell.state.points);
+  assert.deepEqual(
+    undoneCell.state.cycles.map(batch => [batch.scores, batch.submitted]),
+    beforeCell.state.cycles.map(batch => [batch.scores, batch.submitted]),
+  );
+  await request(c, undoCell, 409);
+  await request(c, { ...undoCell, revision: undoneCell.revision }, 409);
+
   const receiver = await session(owner.id);
   const destination = await request(a, {
     action: "college",

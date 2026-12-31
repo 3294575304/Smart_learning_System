@@ -326,14 +326,12 @@ foreach ($definition in $taskDefinitions) {
   $arguments = "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$scriptPath`" -ConfigPath `"$configPath`""
   $action = New-ScheduledTaskAction -Execute $powershellExecutable -Argument $arguments -WorkingDirectory $RepoRoot
   if ($definition.Name -eq "Zhixue-Background-Worker") {
-    # Keep the existing non-elevated interactive identity. An explicit stop
-    # stays in effect until the next sign-in or application startup.
-    $workerTrigger = New-ScheduledTaskTrigger -AtLogOn -User $currentUser
+    # Start on demand with the application. Only retry a failed running worker.
     $workerSettings = New-ScheduledTaskSettingsSet `
       -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -DontStopOnIdleEnd `
       -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew `
-      -StartWhenAvailable -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1)
-    $task = New-ScheduledTask -Action $action -Principal $principal -Settings $workerSettings -Trigger $workerTrigger
+      -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1)
+    $task = New-ScheduledTask -Action $action -Principal $principal -Settings $workerSettings
   } else {
     $task = New-ScheduledTask -Action $action -Principal $principal -Settings $settings
   }

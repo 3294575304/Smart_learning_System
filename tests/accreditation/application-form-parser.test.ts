@@ -83,6 +83,17 @@ test("带权重版《工程教育认证申请书（表5）》可反算原始达�
   );
   assert.ok(parsed);
   assert.equal(parsed.documentMode, "application_weighted");
+  const plan = parseApplicationFormDocx(buildMockDocx(xml), "2026版培养方案附权重.docx");
+  assert.equal(plan?.documentMode, "plan");
+  assert.equal(plan.source, "2026版培养方案附权重.docx");
+  assert.equal(plan.threshold, 0.65);
+  const unnamed = buildMockDocx(xml.replace("申请学校", "学校").replace("12条毕业要求", "人才培养 方 案 12条毕业要求"));
+  assert.equal(parseApplicationFormDocx(unnamed, "附件.docx")?.documentMode, "plan");
+  assert.equal(parseApplicationFormDocx(unnamed, "申请书.docx")?.documentMode, "application_weighted");
+  assert.deepEqual(plan.extractedCourseScores, []);
+  assert.deepEqual(plan.points[0].supports.map(s => s.weight), parsed.points[0].supports.map(s => s.weight));
+  assert.ok(plan.courses.every(c => c.goals.length === 0));
+  assert.ok(plan.points.every(p => p.supports.every(s => s.goals.length === 0)));
   assert.equal(parsed.threshold, 0.65);
   assert.equal(parsed.requirements.length, 1);
   assert.equal(parsed.points.length, 2);

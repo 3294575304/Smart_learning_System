@@ -43,7 +43,9 @@ powershell -ExecutionPolicy Bypass -File deploy/windows-local/install-local-depl
 
 `$RepoRoot` 为仓库根目录，`$SandboxHost` 与安装脚本的隧道目标一致。对于用相对路径启动的 Next.js 和 worker，脚本只停止已加载本仓库 Prisma 引擎的服务。其他项目、Prisma Studio 和普通脚本会保留。如果生成仍报 `query_engine-windows.dll.node` 重命名失败，请检查这些程序是否仍在使用本仓库。
 
-默认任务为 `Zhixue-Next` 和 `Zhixue-Background-Worker`；启用远程沙箱后还会启动 `Zhixue-SSH-Tunnel` 和 `Zhixue-Judge-Worker`。任务不注册登录、定时或失败重启触发器，只在运行本机部署流程时启动；停止后不会自行恢复。任务通过 `IgnoreNew` 保持单实例。运行时配置保存在被 Git 忽略的 `.data/local-deployment/service-config.json`，安装脚本会为该文件单独关闭 ACL 继承，仅允许当前用户和 SYSTEM 读取；日志保存在同目录的 `logs` 下。脚本不会输出远程执行器密钥或后台任务密钥。
+默认任务为 `Zhixue-Next` 和 `Zhixue-Background-Worker`。启用远程沙箱后还会启动 `Zhixue-SSH-Tunnel` 和 `Zhixue-Judge-Worker`。所有任务均无开机、登录或定时触发器。手动启动智学系统时，Web 启动脚本会同时启动后台任务。运行中后台进程异常退出时，守护脚本会重试。如果守护脚本本身异常退出，任务计划程序会每分钟重试一次，最多 999 次。使用停止脚本主动停止后，需手动再次启动系统。任务通过 `IgnoreNew` 保持单实例。
+
+运行时配置保存在被 Git 忽略的 `.data/local-deployment/service-config.json`，安装脚本会为该文件单独关闭 ACL 继承，仅允许当前用户和 SYSTEM 读取。日志保存在同目录的 `logs` 下。脚本不会输出远程执行器密钥或后台任务密钥。
 
 根目录 `start-all.ps1` 和 `stop-all.ps1` 都是机器相关的本机运维脚本，已从 Git 跟踪中移除并由 `.gitignore` 忽略；仓库部署请使用上文的 `install-local-deployment.ps1`。安装后可在 Windows 任务计划程序中手动停止四个 `Zhixue-*` 任务。本机如保留脚本化启停文件，应单独维护且不要提交。
 

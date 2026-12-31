@@ -42,7 +42,7 @@ export interface ApplicationFormReferenceReq {
 }
 
 export interface ParsedApplicationFormResult {
-  documentMode: "application_weighted" | "application_unweighted";
+  documentMode: "plan" | "application_weighted" | "application_unweighted";
   usedAI: boolean;
   source: string;
   schoolName?: string;
@@ -85,12 +85,12 @@ function extractCellText(tcXml: string): string {
     .trim();
 }
 
-function parseDocxTables(buffer: Buffer): {
+export function parseDocxTables(buffer: Buffer): {
   fullText: string;
   tables: XmlTableCell[][][];
 } | null {
   try {
-    const files = unzipSync(new Uint8Array(buffer));
+    const files = unzipSync(new Uint8Array(buffer),{filter: entry=>entry.name==="word/document.xml" && entry.originalSize<=64*1024*1024});
     const docEntry = files["word/document.xml"];
     if (!docEntry) return null;
     const xml = strFromU8(docEntry);
@@ -652,9 +652,35 @@ export function parseApplicationFormDocx(
 
   const referenceReport = extractReferenceTable(tables);
 
+  // 培养方案也可附带评价依据表。权重只决定计算方式，不能标识文档类型。
+  const title = fullText.slice(0, 500).replace(/\s+/gu, "");
+  const explicitForm = /申请书/u.test(fileName) || /认证申请书/u.test(title) || Boolean(infoTable);
+  const isPlan = !/申请书/u.test(fileName) && (
+    /培养方案/u.test(fileName) ||
+    (!explicitForm && (/培养方案/u.test(title) || (!extractedCourseScores.length && !referenceReport?.length)))
+  );
+  if (isPlan) {
+    return {
+      documentMode: "plan",
+      usedAI: false,
+      source: fileName.slice(0, 500),
+      name: majorName?.slice(0, 100),
+      version,
+      threshold,
+      requirements,
+      points: points.map(point => ({
+        ...point,
+        supports: point.supports.map(s => ({ ...s, goals: [] })),
+      })),
+      courses: courses.map(course => ({ ...course, goals: [] })),
+      extractedCourseScores: [],
+      anomalies,
+      diagnosticNote: "已识别培养方案，请继续上传教学大纲和课程质量报告。",
+    };
+  }
   const diagnosticNote = isWeighted
-    ? `已识别为《工程教育认证申请书（带权重完整版）》，精准提取 ${requirements.length} 项毕业要求、${points.length} 个观测点、${courses.length} 门支撑课程（含全部 OBJ 精确映射）并自动反算 ${extractedCourseScores.length} 门课程原始达成度预载至步骤 3${threshold ? `，同步识别达标阈值 ${threshold.toFixed(2)}` : ""}${anomalies.length > 0 ? `；同时检出原文 ${anomalies.length} 处权重合计偏差，请在步骤 2 定位微调` : "，全部权重校验通过"}。`
-    : `已识别为《工程教育认证申请书（表 4 无权重原值版）》，精准提取 ${requirements.length} 项毕业要求、${points.length} 个观测点、${courses.length} 门课程（含 OBJ 映射），并将 ${extractedCourseScores.length} 门课程评价值预载至步骤 3。因表 4 原文未提供跨课程支撑权重 W，系统按防编造原则保留 0%，您可在步骤 2 使用「一键均分初值」或逐项微调补齐权重。`;
+    ? `已识别为《工程教育认证申请书（带权重完整版）》，精准提取 ${requirements.length} 项毕业要求、${points.length} 个观测点、${courses.length} 门支撑课程（含全部 OBJ 精确映射）并自动反算 ${extractedCourseScores.length} 门课程原始达成度预载至步骤 3${threshold ? `，同步识别达标阈值 ${threshold.toFixed(2)}` : ""}${anomalies.length > 0 ? `；同时检出原文 ${anomalies.length} 处权重合计偏差，请在步骤 4 定位微调` : "，全部权重校验通过"}。`
+    : `已识别为《工程教育认证申请书（表 4 无权重原值版）》，精准提取 ${requirements.length} 项毕业要求、${points.length} 个观测点、${courses.length} 门课程（含 OBJ 映射），并将 ${extractedCourseScores.length} 门课程评价值预载至步骤 3。因表 4 原文未提供跨课程支撑权重 W，系统按防编造原则保留 0%，您可在步骤 4 使用「一键均分初值」或逐项微调补齐权重。`;
 
   return {
     documentMode,

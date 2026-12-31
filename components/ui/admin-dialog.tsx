@@ -9,6 +9,7 @@ export interface AdminConfirmOptions {
   message: string;
   confirmLabel?: string;
   cancelLabel?: string;
+  focusCancel?: boolean;
   tone?: "primary" | "warning" | "danger";
 }
 
@@ -163,6 +164,7 @@ export function AdminDialogHost() {
           <>
             <button
               type="button"
+              autoFocus={current.options.focusCancel}
               onClick={() => finish(false)}
               className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
             >

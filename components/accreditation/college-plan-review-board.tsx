@@ -50,6 +50,7 @@ const CATEGORY_LABEL: Record<"CORE" | "PRACTICE" | "PUBLIC", string> = {
 export function CollegePlanReviewBoard({
   state,
   cycle,
+  currentUserId,
   collegeManager,
   busy,
   onExportPlan,
@@ -502,7 +503,7 @@ export function CollegePlanReviewBoard({
           </div>
         )}
       <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-200 bg-gradient-to-r from-slate-50 to-sky-50/70 p-4 shadow-xs">
-        {planPending && collegeManager ? (
+        {planPending && state.approval?.by===currentUserId ? <p>本人提交的方案须由其他院级管理员审核。</p> : planPending && collegeManager ? (
           <>
             <div className="flex min-w-[260px] flex-1 items-center gap-2.5">
               <span className="shrink-0 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
@@ -537,7 +538,7 @@ export function CollegePlanReviewBoard({
               </button>
               <button
                 type="button"
-                disabled={busy}
+                disabled={busy || badWeightPoints.length>0 || missingObjMappingCount>0}
                 className={primaryBtn}
                 onClick={() =>
                   void onDecision(

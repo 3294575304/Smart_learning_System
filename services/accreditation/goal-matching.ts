@@ -41,9 +41,48 @@ export function inspectMappings(plan: Plan) {
 }
 
 // 仅填补空白。已配置或需要修正的权重必须留给用户核对。
+export function syllabusGoals(course: Course, pointId: string) {
+  const matches =
+    course.syllabusTargets?.filter((t) => t.points.includes(pointId)) ?? [];
+  if (!matches.length) return [];
+  const ids = matches.map((t) => {
+    const exact = course.goals.filter((g) => g.id === t.id);
+    if (exact.length) return exact;
+    const short = course.goals.filter(
+      (g) => g.id === t.id.replace(/^OBJ-/, ""),
+    );
+    return short.length
+      ? short
+      : course.goals.filter((g) => g.name === t.name && g.name.length > 5);
+  });
+  if (
+    ids.some((list) => list.length !== 1) ||
+    new Set(ids.map((list) => list[0].id)).size !== matches.length
+  )
+    return [];
+  return equalGoalWeights(ids.map((list) => list[0]));
+}
+
+// Older drafts can have a saved syllabus but no report or goal list yet.
+export function seedSyllabusGoals(course: Course) {
+  if (
+    !course.sourceCourseId &&
+    !course.goals.length &&
+    course.syllabusTargets?.length
+  ) {
+    course.goals = course.syllabusTargets.map(({ id, name }) => ({ id, name }));
+  }
+}
+
 export function fillCertainMappings(plan: Plan) {
-  for (const { support, inferred, course } of inspectMappings(plan)) {
+  for (const course of plan.courses) seedSyllabusGoals(course);
+  const usingTables = plan.courses.some((c) => c.syllabusTargets !== undefined);
+  for (const { point, support, inferred, course } of inspectMappings(plan)) {
     if (support.goals.length || !course?.goals.length) continue;
+    if (usingTables) {
+      support.goals = syllabusGoals(course, point.id);
+      continue;
+    }
     if (inferred) {
       support.goals = [{ id: inferred.id, weight: 1 }];
       delete support.equalObjFallback;

@@ -20,6 +20,7 @@ export function AdminModal({
   headerActions,
   footer,
   size = "lg",
+  placement = "center",
   busy = false,
   children,
 }: {
@@ -31,6 +32,7 @@ export function AdminModal({
   headerActions?: ReactNode;
   footer?: ReactNode;
   size?: keyof typeof SIZE_MAP;
+  placement?: "center" | "right";
   busy?: boolean;
   children: ReactNode;
 }) {
@@ -47,7 +49,9 @@ export function AdminModal({
 
   return createPortal(
     <div
-      className="ai-backdrop-fade fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-[2px]"
+      className={placement === "right"
+        ? "ai-backdrop-fade fixed inset-0 z-[80] flex justify-end bg-slate-950/35"
+        : "ai-backdrop-fade fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-[2px]"}
       onClick={(e) => {
         if (e.target === e.currentTarget && !busy) onClose();
       }}
@@ -56,7 +60,7 @@ export function AdminModal({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`wizard-panel-enter flex max-h-[90vh] w-full ${SIZE_MAP[size]} flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl`}
+        className={`wizard-panel-enter flex w-full ${SIZE_MAP[size]} flex-col overflow-hidden border border-slate-200 bg-white shadow-2xl ${placement === "right" ? "h-dvh" : "max-h-[90vh] rounded-2xl"}`}
       >
         <header className="flex items-start justify-between gap-3 border-b border-slate-100 bg-slate-50/80 px-5 py-4">
           <div className="min-w-0 flex-1">

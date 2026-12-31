@@ -6,6 +6,17 @@ import { Download } from "lucide-react";
 import { evaluate, type Report } from "@/services/accreditation/calculation.mjs";
 import type { Cycle, Plan, State } from "@/services/accreditation/schemas";
 
+const plotHeight = 180;
+const plotY = (value: number) => Math.round(value * plotHeight);
+
+function ThresholdLine() {
+  return (
+    <svg aria-hidden="true" width="100%" height="2" className="block">
+      <line x2="100%" y1="1" y2="1" stroke="#dc2626" strokeWidth="2" strokeDasharray="6 4" />
+    </svg>
+  );
+}
+
 const btn =
   "inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-sky-300 hover:bg-sky-50 hover:text-sky-800 disabled:opacity-40";
 const primaryBtn =
@@ -83,6 +94,9 @@ export function EvaluationReportBoard({
       };
     });
   }, [report, baselineReport, threshold]);
+
+  const columnWidth = baselineCycle ? 62 : 48;
+  const gridTemplateColumns = `repeat(${rows.length}, minmax(${columnWidth}px, 1fr))`;
 
   const stats = useMemo(() => {
     const scored = rows.filter((r) => r.curr !== null);
@@ -236,35 +250,42 @@ export function EvaluationReportBoard({
         </div>
 
         <div className="overflow-x-auto">
-          <div className="relative min-w-[760px] rounded-xl border border-slate-100 bg-gradient-to-b from-slate-50/50 to-white px-4 pt-9 pb-3 pl-11">
-            {[1, 0.8, 0.6, 0.4].map((tick) => (
-              <div
-                key={tick}
-                className="pointer-events-none absolute right-4 left-11 border-t border-dashed border-slate-200/90"
-                style={{ bottom: `${28 + tick * 180}px` }}
-              >
-                <span className="absolute -top-2 -left-9 text-[10.5px] text-slate-400 tabular-nums">
-                  {tick.toFixed(2)}
-                </span>
-              </div>
-            ))}
+          <div
+            className="rounded-xl border border-slate-100 bg-gradient-to-b from-slate-50/50 to-white px-4 pt-9 pb-3 pl-11"
+            style={{ minWidth: Math.max(760, rows.length * (columnWidth + 8) - 8 + 62) }}
+          >
             <div
-              className="pointer-events-none absolute right-4 left-11 z-10 border-t-[1.5px] border-dashed border-rose-400/90"
-              style={{ bottom: `${28 + threshold * 180}px` }}
-            />
-
-            <div
-              className="relative z-10 grid h-[206px] items-end gap-2 border-b border-slate-300"
-              style={{
-                gridTemplateColumns: `repeat(${rows.length}, minmax(${baselineCycle ? 62 : 48}px, 1fr))`,
-              }}
+              className="relative isolate grid items-end gap-2 border-b border-slate-300"
+              style={{ gridTemplateColumns, height: plotHeight + 26 }}
             >
+              {[1, 0.8, 0.6, 0.4, 0.2].map((tick) => (
+                <div
+                  key={tick}
+                  className="pointer-events-none absolute inset-x-0 -z-10 border-t border-dashed border-slate-200/90"
+                  style={{ bottom: plotY(tick) }}
+                >
+                  {Math.abs(plotY(tick) - plotY(threshold)) >= 16 && (
+                    <span className="absolute -top-2 -left-9 text-[10.5px] text-slate-400 tabular-nums">
+                      {tick.toFixed(2)}
+                    </span>
+                  )}
+                </div>
+              ))}
+              <div
+                className="pointer-events-none absolute inset-x-0 z-10"
+                style={{ bottom: plotY(threshold) - 1 }}
+              >
+                <span className="absolute -left-9 top-1/2 -translate-y-1/2 text-[11px] font-bold tabular-nums" style={{ color: "#dc2626" }}>
+                  {threshold.toFixed(2)}
+                </span>
+                <ThresholdLine />
+              </div>
               {rows.map((r) => {
                 const showPrev = Boolean(baselineCycle && r.prev !== null);
                 const prevH =
-                  r.prev !== null ? Math.max(4, Math.round(r.prev * 180)) : 0;
+                  r.prev !== null ? Math.max(4, plotY(r.prev)) : 0;
                 const currH =
-                  r.curr !== null ? Math.max(4, Math.round(r.curr * 180)) : 6;
+                  r.curr !== null ? Math.max(4, plotY(r.curr)) : 6;
                 const warn = r.curr !== null && r.curr < threshold;
                 const active = highlightReqId === r.id;
                 return (
@@ -280,14 +301,14 @@ export function EvaluationReportBoard({
                         : `${r.id}. ${r.name}：本期 ${r.curr?.toFixed(4) ?? "待完成"}`
                     }
                     className={
-                      "group flex h-full items-end justify-center rounded-t-lg px-0.5 transition " +
+                      "group flex h-full items-end justify-center rounded-t-lg px-0.5 transition-colors " +
                       (active ? "bg-sky-50/70" : "hover:bg-slate-50/70")
                     }
                   >
                     <div className="flex h-full items-end gap-1.5">
                       {showPrev && r.prev !== null && (
                         <div className="flex flex-col items-center justify-end">
-                          <span className="mb-1 text-[10px] leading-none font-semibold text-slate-400 tabular-nums">
+                          <span className="relative z-20 mb-1 bg-white text-[10px] leading-none font-semibold text-slate-400 tabular-nums">
                             {r.prev.toFixed(3)}
                           </span>
                           <div
@@ -299,7 +320,7 @@ export function EvaluationReportBoard({
                       <div className="flex flex-col items-center justify-end">
                         <span
                           className={
-                            "mb-1 text-[10.5px] leading-none font-bold tabular-nums " +
+                            "relative z-20 mb-1 bg-white text-[10.5px] leading-none font-bold tabular-nums " +
                             (r.curr === null
                               ? "text-slate-400"
                               : warn
@@ -329,9 +350,7 @@ export function EvaluationReportBoard({
             </div>
             <div
               className="mt-2 grid gap-2 text-center text-[11px] font-bold text-slate-600"
-              style={{
-                gridTemplateColumns: `repeat(${rows.length}, minmax(${baselineCycle ? 62 : 48}px, 1fr))`,
-              }}
+              style={{ gridTemplateColumns }}
             >
               {rows.map((r) => (
                 <div key={r.id} title={`${r.id}. ${r.name}`} className="truncate">
@@ -361,7 +380,7 @@ export function EvaluationReportBoard({
             橙色：本期低于阈值
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <i className="inline-block w-4 border-t-[1.5px] border-dashed border-rose-400" />
+            <span className="w-6"><ThresholdLine /></span>
             红色虚线：达标阈值（{threshold.toFixed(2)}）
           </span>
         </div>

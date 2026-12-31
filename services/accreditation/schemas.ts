@@ -25,6 +25,9 @@ const goal = z.object({
     .refine((key) => !Object.hasOwn(Object.prototype, key)),
   name: z.string().trim().min(1).max(300),
 });
+const syllabusTarget = goal.extend({points:z.array(z.string().regex(/^\d+-\d+$/)).max(50), evidence:z.string().max(1000)});
+export const syllabusEntry = z.object({course:courseName,file:z.string().min(1).max(255),targets:z.array(syllabusTarget).min(1).max(30)});
+export type SyllabusEntry = z.infer<typeof syllabusEntry>;
 const requirementsSchema = z.array(z.string().min(1).max(300)).min(1).max(30);
 const referenceReportSchema = z
   .array(z.object({
@@ -78,6 +81,7 @@ export const planSchema = z.object({
         sourceCourseId: z.string().max(100).optional(),
         teacher: z.string().max(100).default(""),
         category: z.enum(["CORE", "PRACTICE", "PUBLIC"]).optional(),
+        syllabusTargets: z.array(syllabusTarget).max(30).optional(),
         syllabusName: z.string().max(255).optional(),
         syllabusUploadedAt: z.string().max(64).optional(),
         syllabusSummary: z.string().max(1000).optional(),
@@ -123,6 +127,14 @@ export interface ExceptionRow {
   issues: string[];
 }
 export interface Cycle {
+  // 已恢复编辑的批次启用成绩保留。空数组表示全部成绩已匹配。
+  retainedResults?: {
+    course: string;
+    goals: Plan["courses"][number]["goals"];
+    scores: Record<string, number | null>;
+    submitted: string | null;
+    author?: string;
+  }[];
   collaborations?: Collaboration[];
   checks?: Record<
     string,
@@ -152,6 +164,7 @@ export interface Cycle {
   authors?: Record<string, string>;
   phase?: "院级审核" | "已退回" | "已发布" | "历史补录";
   submittedBy?: string;
+  reportReturnReason?: string;
   tasks?: {
     id: string;
     course: string;
@@ -316,6 +329,7 @@ export const actionSchema = z.discriminatedUnion("action", [
     ...base,
     cycleId: id.optional(),
     importDocument: z.boolean().optional(),
+    resetDownstream: z.boolean().optional(),
     plan: planSchema,
     reason,
   }),
@@ -335,6 +349,9 @@ export const actionSchema = z.discriminatedUnion("action", [
     reason,
   }),
   z.object({
+    action:z.literal("importSyllabi"),...base, cycleId:id, items:z.array(syllabusEntry).min(1).max(500),reason,
+  }),
+  z.object({
     action: z.literal("syncCourseSyllabus"),
     ...base,
     cycleId: id.optional(),
@@ -349,6 +366,7 @@ export const actionSchema = z.discriminatedUnion("action", [
   }),
   z.object({
     action: z.literal("mapping"),
+    undoLast: z.boolean().optional(),
     ...base,
     cycleId: id.optional(),
     targetCourse: courseName,
@@ -364,7 +382,9 @@ export const actionSchema = z.discriminatedUnion("action", [
       )
       .min(1)
       .max(150),
-    reason,
+    reason: z.string().trim().max(2000).optional().transform(
+      (value) => value || "调整课程目标（OBJ）分配权重",
+    ),
   }),
   z.object({
     action: z.literal("patchPoint"),
@@ -425,6 +445,7 @@ export const actionSchema = z.discriminatedUnion("action", [
     items: z
       .array(
         z.object({
+          replaceGoals: z.literal(true).optional(),
           targetCourse: courseName,
           objectives: z
             .array(

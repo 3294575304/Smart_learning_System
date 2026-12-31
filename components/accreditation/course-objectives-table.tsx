@@ -23,7 +23,7 @@ import { adminConfirm, adminPrompt } from "@/components/ui/admin-dialog";
 import {
   formatAttainment,
   getCourseDataSourceKind,
-  matchCourseName,
+  matchImportedCourseName,
   summarizeCoursePointMappings,
   summarizeDataSourceBreakdown,
   type CourseDataSourceKind,
@@ -87,6 +87,7 @@ function downloadCsvTemplate(courses: Plan["courses"], cycle: Cycle) {
 }
 
 export function CourseObjectivesTable({
+  showReturned=false,
   state,
   cycle,
   statuses,
@@ -110,6 +111,7 @@ export function CourseObjectivesTable({
   onSaveCourseObj,
   onMutate,
 }: {
+  showReturned?: boolean;
   state: Plan;
   cycle: Cycle;
   statuses: Record<string, string>;
@@ -138,7 +140,7 @@ export function CourseObjectivesTable({
   onMutate: (input: Record<string, unknown>) => Promise<boolean>;
 }) {
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<StatusKey>("ALL");
+  const [statusFilter, setStatusFilter] = useState<StatusKey>(showReturned?"退回":"ALL");
   const [sourceFilter, setSourceFilter] = useState<SourceFilterKey>("ALL");
   const [onlyReviewable, setOnlyReviewable] = useState(false);
   const [page, setPage] = useState(1);
@@ -314,10 +316,13 @@ export function CourseObjectivesTable({
           throw new Error(`CSV 第 ${index + 2} 行列格式错误`);
         }
         const [rawCourse, goalId, valText] = fields;
-        const { matched, fuzzy } = matchCourseName(rawCourse, planCourseNames);
+        const { matched, fuzzy } = matchImportedCourseName(
+          rawCourse,
+          planCourseNames,
+        );
         if (!matched) {
           throw new Error(
-            `第 ${index + 2} 行课程《${rawCourse}》未在当前培养方案中找到匹配`,
+            `第 ${index + 2} 行课程《${rawCourse}》在当前培养方案中没有唯一匹配，请核对完整课程名和序号`,
           );
         }
         const target = state.courses.find((c) => c.name === matched);
@@ -594,7 +599,7 @@ export function CourseObjectivesTable({
                 <span className="font-semibold text-slate-900">
                   {r.course}
                   {r.fuzzy && (
-                    <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                    <span className="ml-1.5 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
                       规范化匹配自「{r.rawCourse}」
                     </span>
                   )}
@@ -956,6 +961,7 @@ export function CourseObjectivesTable({
                           )}
                           {row.reviewStatus}
                         </span>
+                        {row.reviewStatus==="退回" && <p className="mt-1 max-w-60 text-xs break-words whitespace-pre-wrap text-rose-800">{row.reviewNote}</p>}
                       </td>
                       <td className="px-3 py-3 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5">
