@@ -572,13 +572,24 @@ async function exercise() {
       .weight,
     1,
   );
-  await request(c, {
+  const clone = {
     ...scoped,
     action: "cycle",
     copyFromCycleId: cycleId,
     revision: 18,
-    name: "下一届",
-  });
+    name: "2027级",
+  };
+  await request("", clone, 401);
+  await request(c, clone, 403);
+  await request(m, clone, 403); // 专业管理员已移交给 t。
+  await request(a, clone, 403);
+  await request(o, clone, 404);
+  await request(t, { ...clone, copyFromCycleId: "missing" }, 404);
+  await request(t, { ...clone, name: "2025级" }, 422);
+  await request(t, { ...clone, name: "26 级" }, 409);
+  const created = await request<{ createdCycleId: string }>(t, clone);
+  await request(t, clone, 409);
+  await request(t, { ...clone, revision: 19 }, 409);
   const nextCycle = (
     await request<Payload>(
       c,
@@ -598,6 +609,22 @@ async function exercise() {
     },
     409,
   );
+  assert.equal(nextCycle, created.createdCycleId);
+  const cloned = (await request<Payload>(
+    t, undefined, 200, api+"?workspaceId="+workspaceId+"&cycleId="+nextCycle,
+  )).workspace!;
+  const newBatch = cloned.state.cycles.find(item=>item.id===nextCycle)!;
+  assert.deepEqual(newBatch.scores,{});
+  assert.deepEqual(newBatch.submitted,{});
+  assert.deepEqual(newBatch.bindings,{});
+  assert.equal(newBatch.attainment,undefined);
+  assert.equal(cloned.state.threshold,plan.threshold);
+  assert.equal(cloned.state.version,plan.version);
+  assert.equal(cloned.state.confirmed,false);
+  assert.equal(cloned.state.courses[0].sourceCourseId,undefined);
+  assert.deepEqual(cloned.state.courses[0].goals,[]);
+  assert.deepEqual(cloned.state.points[0].supports[0].goals,[]);
+  assert.equal(cloned.approvalEntries.length,0);
   await request(c, { ...patch, cycleId: nextCycle, revision: 19 });
   const afterNext = await request<Payload>(
     c,
@@ -652,6 +679,21 @@ async function exercise() {
     assert.equal(checkHeld.workspace!.report.minimum,0.85);
     await request(c,{action:"archiveHistoricalCycle",workspaceId,reason,revision:21,name:batch.name,requirements:[{id:1,name:"工程知识",value:0.85}]},409);
   }
+
+  const blankInput = { action: "cycle", workspaceId, name: "2028级", reason, revision: 21 };
+  const blank = await request<{createdCycleId:string}>(t,blankInput);
+  const blankURL = api+"?workspaceId="+workspaceId+"&cycleId="+blank.createdCycleId;
+  const fresh = (await request<Payload>(t,undefined,200,blankURL)).workspace!;
+  assert.match(fresh.state.source,/空白初始方案/);
+  assert.equal(fresh.state.version,"2028版");
+  assert.equal(fresh.report.ready,false);
+  assert.equal(fresh.state.referenceReport,undefined);
+  await request(t,{...blankInput,revision:22,name:"2029级",copyFromCycleId:blank.createdCycleId},422);
+  await request(t,{...reimport,revision:22,cycleId:blank.createdCycleId,resetDownstream:false});
+  const uploaded=(await request<Payload>(t,undefined,200,blankURL)).workspace!;
+  assert.equal(uploaded.state.source,"新版培养方案.docx");
+  assert.deepEqual(uploaded.state.cycles[0],replaced.workspace!.state.cycles[0]);
+  assert.deepEqual(uploaded.state.cycles[1],replaced.workspace!.state.cycles[1]);
 
   const sec = await request(c, { ...create, name: "信息安全" });
   const secData = await request<Payload>(

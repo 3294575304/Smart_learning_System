@@ -64,17 +64,17 @@ export function ApprovalLockBanner({
               </strong>
             </div>
             <p className="mt-1 text-slate-600">
-              归档届次用于历年达成度同期对比，不可直接篡改。如需开展新一届专业评价，请前往「届次评价档案」新建独立届次（自带独立培养方案版本）。
+              归档届次仅供查阅和对比。{roleView === "major" && "如需开始下一届，请在「毕业要求达成度评价」中选择「新建评价」。"}
             </p>
           </div>
         </div>
         {onNavigate && roleView === "major" && (
           <button
             type="button"
-            onClick={() => onNavigate("instances")}
+            onClick={() => onNavigate("wizard")}
             className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 py-1.5 font-semibold text-slate-800 transition hover:border-sky-300 hover:bg-sky-50 hover:text-sky-800"
           >
-            前往届次评价档案新建届次
+            前往毕业要求达成度评价
             <ArrowRight className="size-3.5" />
           </button>
         )}
@@ -102,7 +102,7 @@ export function ApprovalLockBanner({
               </strong>
             </div>
             <p className="mt-1 text-emerald-800/90">
-              为确保已发布快照与校级驾驶舱数据一致，本批次不再允许重新上传方案或改动课程得分；可继续查看/导出报告或前往「届次评价档案」开启下一届评价。
+              本届结果已发布，可继续查看和导出报告。{roleView === "major" && "请在「毕业要求达成度评价」中开启下一届评价。"}
             </p>
           </div>
         </div>

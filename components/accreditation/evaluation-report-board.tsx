@@ -2,7 +2,7 @@
 import { previewMinimum } from "@/services/accreditation/helpers";
 
 import { useMemo, useState } from "react";
-import { Download } from "lucide-react";
+import { ArrowLeft, Download } from "lucide-react";
 import { evaluate, type Report } from "@/services/accreditation/calculation.mjs";
 import type { Cycle, Plan, State } from "@/services/accreditation/schemas";
 
@@ -28,6 +28,7 @@ export function EvaluationReportBoard({
   report,
   isCollegeAdmin,
   busy,
+  onBackToInstances,
   onExportReport,
   onAssignTask,
   onAcceptTask,
@@ -37,6 +38,7 @@ export function EvaluationReportBoard({
   report: Report;
   isCollegeAdmin: boolean;
   busy: boolean;
+  onBackToInstances?: () => void;
   onExportReport: () => void;
   onAssignTask: (courseName: string) => void;
   onAcceptTask: (courseName: string, taskId: string) => void;
@@ -45,9 +47,16 @@ export function EvaluationReportBoard({
     () => state.cycles.filter((c) => c.id !== cycle.id),
     [state.cycles, cycle.id],
   );
-  const [baselineId, setBaselineId] = useState<string>(
-    otherCycles[0]?.id ?? "",
-  );
+  const [baselineId, setBaselineId] = useState(() => {
+    // The workspace can list a more recent cohort before the one opened from the archive.
+    const year = (c: Cycle) => Number(c.name.match(/^(\d{4})[级届]/u)?.[1]);
+    const currentYear = year(cycle);
+    if (!Number.isFinite(currentYear)) return otherCycles[0]?.id ?? "";
+    const previous = otherCycles
+      .filter((c) => year(c) < currentYear)
+      .sort((a, b) => year(b) - year(a));
+    return previous[0]?.id ?? "";
+  });
   const [subTab, setSubTab] = useState<"compare" | "pdca">("compare");
   const [highlightReqId, setHighlightReqId] = useState<number | null>(null);
 
@@ -132,18 +141,29 @@ export function EvaluationReportBoard({
               : `毕业要求评价报告 · ${cycle.name}`}
           </h2>
           <p className="mt-0.5 text-xs text-slate-500">
-            对比本期与上一期各毕业要求达成度变化，定位下滑或低于阈值项并联动持续改进闭环。
+            {stats.minVal === null
+              ? "本届尚未全部出分，缺少成绩的毕业要求显示为待完成。"
+              : report.minimum == null
+                ? "当前为试算结果，正式结果以审批发布的报告为准。"
+                : "查看本届各项毕业要求的达标情况和变化，跟进持续改进任务。"}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {onBackToInstances && (
+            <button type="button" className={btn} onClick={onBackToInstances}>
+              <ArrowLeft aria-hidden className="size-3.5" />
+              返回历届档案
+            </button>
+          )}
           {otherCycles.length > 0 && (
             <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-600">
-              对比往届：
+              对比批次：
               <select
                 value={baselineId}
                 onChange={(e) => setBaselineId(e.target.value)}
                 className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 outline-none focus:border-sky-500"
               >
+                <option value="">仅看本期</option>
                 {otherCycles.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}（{c.locked ? "历史归档" : "评价中"}）
@@ -178,7 +198,7 @@ export function EvaluationReportBoard({
                 : "text-amber-700")
             }
           >
-            {stats.passCount} / {stats.total}
+            {rows.some((r) => r.curr !== null) ? stats.passCount + " / " + stats.total : "待完成"}
           </div>
         </div>
         <div className="px-4 py-1">
@@ -398,7 +418,7 @@ export function EvaluationReportBoard({
               : "text-slate-600 hover:text-slate-900")
           }
         >
-          ① 本期 vs 前期变化明细表（{rows.length} 项）
+          ① {baselineCycle ? "本期 vs 前期变化明细表" : "本期毕业要求明细表"}（{rows.length} 项）
         </button>
         <button
           type="button"

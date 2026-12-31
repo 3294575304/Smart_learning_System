@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Check,
+  ChevronLeft,
   ChevronRight,
   Clock3,
   History,
@@ -14,6 +15,8 @@ import type {
   ApprovalEntry,
   approvalFlow,
 } from "@/services/accreditation/approval-flow";
+import { batchReview } from "@/services/accreditation/batch-review";
+import { ReviewBadge } from "./batch-review-dialog";
 import { archivePaused } from "@/services/accreditation/attainment-review";
 
 const stamp = (t?: Date | string | null, year = false) =>
@@ -54,6 +57,8 @@ export function ReviewProgress({
   collapsed,
   toggle,
   connected,
+  onReview,
+  openHistory = false,
 }: {
   cycle: Cycle;
   state: State;
@@ -63,10 +68,18 @@ export function ReviewProgress({
   collapsed: boolean;
   toggle: () => void;
   connected: boolean;
+  onReview: () => void;
+  openHistory?: boolean;
 }) {
-  const [view, setView] = useState<"history" | "summary">("summary");
+  const [view, setView] = useState<"history" | "summary">(
+    openHistory ? "history" : "summary",
+  );
   const [filter, setFilter] = useState("all");
   const drawer = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (openHistory) drawer.current?.showModal();
+  }, [openHistory]);
+  const batch = batchReview(state, cycle);
   const review = cycle.attainment;
   const name = (id?: string) => {
     if (!id) return "";
@@ -166,6 +179,16 @@ export function ReviewProgress({
   ];
   const summary = (
     <>
+      <div className="mb-3 space-y-2">
+        <p className="font-semibold leading-5 text-slate-800">{batch.identity}</p>
+        <ReviewBadge review={batch} onOpen={() => {
+          drawer.current?.close();
+          onReview();
+        }} />
+        {!batch.report && batch.key === "RETURNED" && (
+          <p className="break-words rounded-lg bg-amber-50 p-2 leading-5 text-amber-900">{batch.reason || "培养方案已退回，请核对材料。"}</p>
+        )}
+      </div>
       <section
         className={
           "rounded-xl p-3.5 " +
@@ -176,7 +199,7 @@ export function ReviewProgress({
       >
         <div className="flex items-center justify-between gap-2">
           <strong className="text-sm" role="status">
-            {flow.stage}
+            {!batch.report && "达成度 · "}{flow.stage}
           </strong>
           <span className="shrink-0 rounded-full bg-white/80 px-2 py-0.5 text-[11px]">
             {review ? "V" + review.version : sent ? "本批次" : "草稿"}
@@ -320,29 +343,18 @@ export function ReviewProgress({
           (!collapsed ? "xl:sticky xl:top-20 xl:order-last xl:self-start" : "")
         }
       >
-        <div
-          className={
-            "flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-100 bg-sky-50 px-3 py-2 " +
-            (!collapsed ? "xl:hidden" : "")
-          }
-        >
+        {/* 窄屏（< xl）仍保留紧凑顶栏入口；宽屏（xl+）改为右侧边缘悬浮拉手，不占顶部纵向空间 */}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-100 bg-sky-50 px-3 py-2 xl:hidden">
           <span className="font-semibold text-sky-900">
-            {flow.stage}{" "}
+            {cycle.name} · {batch.report ? flow.stage : batch.subject+" · "+batch.label}{" "}
             {flow.submitted
               ? " · " + flow.reviewCount + "/" + total + " 项"
               : ""}
           </span>
           <div className="flex">
-            {collapsed && (
-              <button
-                className={link + " hidden xl:inline-flex"}
-                onClick={toggle}
-              >
-                展开侧栏
-              </button>
-            )}
             <button
-              className={link + " xl:hidden"}
+              type="button"
+              className={link}
               onClick={() => {
                 setView("summary");
                 drawer.current?.showModal();
@@ -350,24 +362,56 @@ export function ReviewProgress({
             >
               审核进度
             </button>
-            <button className={link} onClick={history}>
+            <button type="button" className={link} onClick={history}>
               审核记录 · {entries.length}
             </button>
           </div>
         </div>
+
+        {/* 宽屏收起态：固定在右边缘的悬浮拉手（零跳变、不占正文高度） */}
+        {collapsed && (
+          <button
+            type="button"
+            onClick={toggle}
+            title={`展开审核进度侧栏（当前：${flow.stage} · ${entries.length} 条记录）`}
+            aria-label="展开审核进度侧栏"
+            className="fixed top-1/2 right-0 z-30 hidden -translate-y-1/2 cursor-pointer flex-col items-center gap-1.5 rounded-l-2xl border border-r-0 border-sky-200/90 bg-white/95 px-2 py-3.5 text-slate-700 shadow-md backdrop-blur-xs transition-all hover:border-sky-400 hover:bg-sky-50 hover:pr-2.5 hover:pl-2.5 hover:text-sky-800 xl:flex"
+          >
+            <ChevronLeft className="size-4 text-sky-700" />
+            <span className="text-[11px] font-bold tracking-widest [writing-mode:vertical-rl]">
+              审核进度
+            </span>
+            <span className="rounded-full bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-800 tabular-nums">
+              {entries.length}
+            </span>
+          </button>
+        )}
+
+        {/* 宽屏展开态：右侧粘性侧栏 + 左边缘快捷收起圆钮 */}
         {!collapsed && (
-          <div className="hidden max-h-[calc(100dvh-7rem)] overflow-auto rounded-2xl border border-slate-200 bg-white shadow-xs xl:block">
-            <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-              <h2 className="text-sm font-bold text-slate-900">审核进度</h2>
-              <span className="text-[11px] text-slate-500">
-                {connected ? "实时同步" : "定时刷新"}
-              </span>
-              <button className={link} onClick={toggle}>
-                <PanelRightClose size={14} />
-                收起
-              </button>
+          <div className="relative hidden xl:block">
+            <button
+              type="button"
+              onClick={toggle}
+              title="收起审核进度侧栏"
+              aria-label="收起审核进度侧栏"
+              className="absolute top-6 -left-3.5 z-10 flex size-7 cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-white text-sky-700 shadow-sm transition hover:border-sky-400 hover:bg-sky-50"
+            >
+              <ChevronRight className="size-4" />
+            </button>
+            <div className="max-h-[calc(100dvh-7rem)] overflow-auto rounded-2xl border border-slate-200 bg-white shadow-xs">
+              <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+                <h2 className="text-sm font-bold text-slate-900">审核进度</h2>
+                <span className="text-[11px] text-slate-500">
+                  {connected ? "实时同步" : "定时刷新"}
+                </span>
+                <button type="button" className={link} onClick={toggle}>
+                  <PanelRightClose size={14} />
+                  收起
+                </button>
+              </div>
+              <div className="p-4">{summary}</div>
             </div>
-            <div className="p-4">{summary}</div>
           </div>
         )}
       </aside>
@@ -399,7 +443,7 @@ export function ReviewProgress({
             <>
               <div className="mb-5 flex items-center justify-between">
                 <span>
-                  {cycle.name} · 共 {logs.length} 条 · 最新在前
+                  {batch.identity} · 共 {logs.length} 条 · 最新在前
                 </span>
                 <select
                   aria-label="送审版本"

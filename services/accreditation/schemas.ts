@@ -144,6 +144,8 @@ export interface Cycle {
   id: string;
   name: string;
   planVersion?: string;
+  copiedFromCycleId?: string;
+  updatedAt?: string;
   plan?: Plan;
   planApproval?: State["approval"];
   locked: boolean;

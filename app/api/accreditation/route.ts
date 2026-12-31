@@ -45,7 +45,12 @@ export async function POST(request: Request) {
       await readAction(request, 2_000_000),
     );
     return apiSuccess(
-      { id: result.id, report: "report" in result ? result.report : undefined },
+      {
+        id: result.id,
+        createdCycleId:
+          "createdCycleId" in result ? result.createdCycleId : undefined,
+        report: "report" in result ? result.report : undefined,
+      },
       200,
       { "Cache-Control": "private, no-store" },
     );

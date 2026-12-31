@@ -51,11 +51,11 @@ export function ApprovalTracker({
         !(await adminConfirm({
           title: withdraw ? "撤回本次达成度送审？" : "提交毕业要求达成度审核？",
           message: withdraw
-            ? "原始成绩与送审记录保留，可修改后重新提交。"
+            ? `撤回「${cycle.name} · ${state.name} · ${state.version}培养方案」的达成度送审申请，原始成绩与送审记录保留。`
             : state.name +
               " · " +
               cycle.name +
-              "，共 " +
+              " · "+state.version+"培养方案，共 " +
               state.requirements.length +
               " 项毕业要求、" +
               state.points.length +

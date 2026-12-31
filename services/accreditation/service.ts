@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { canManageAccreditation, grantEnd, validGrant } from "./access";
 import { assertRole } from "@/services/auth/policy";
 import "server-only";
+import { blankEvaluationPlan, createEvaluationCycle } from "./evaluation-cycles";
 import { notifyProgress } from "./progress-events";
 import { archivePaused, submissionIssues, transition } from "./attainment-review";
 import { requiredCourses, reviewBlock, type ApprovalEntry } from "./approval-flow";
@@ -183,34 +184,7 @@ function initial(
 ): State {
   if (template === "blank") {
     return {
-      name,
-      version: "2026版",
-      source: "空白初始方案（请前往专业端「毕业要求达成度评价」上传本专业培养方案 PDF / Word 自动解析）",
-      threshold: 0.6,
-      confirmed: false,
-      requirements: ["1. 工程知识（待上传本专业培养方案后自动解析填充）"],
-      points: [
-        {
-          id: "1-1",
-          description: "待上传本专业培养方案 PDF / Word 后自动解析各毕业要求指标点。",
-          supports: [
-            {
-              course: "待配置支撑课程",
-              weight: 1,
-              originalWeight: 1,
-              goals: [],
-            },
-          ],
-        },
-      ],
-      courses: [
-        {
-          name: "待配置支撑课程",
-          teacher: "",
-          teacherId: "",
-          goals: [],
-        },
-      ],
+      ...blankEvaluationPlan(name, "2026版"),
       cycles: [
         {
           id: "2026",
@@ -1268,6 +1242,7 @@ async function applyAction(
       );
       check(row.revision === input.revision, "数据已更新，请刷新后重试", 409);
       const before = json(state);
+      let createdCycleId: string | undefined;
       let approvalLabel = "";
       const previousMappings: {
         pointId: string;
@@ -2038,44 +2013,14 @@ async function applyAction(
         }
         invalidateScope(scope, affectedCourses);
       } else if (input.action === "cycle") {
-        check(
-          !state.cycles.some((c) => c.name === input.name),
-          "评价批次已存在",
-          409,
-        );
-        // P0-03: 新建届次档案时支持直接绑定上传识别的独立培养方案，或从既有届次/基准复制副本，与既有届次完全解耦
-        const sourceCycle =
-          !input.plan && input.copyFromCycleId
-            ? state.cycles.find((c) => c.id === input.copyFromCycleId)
-            : undefined;
-        const basePlan = input.plan
-          ? planSchema.parse(structuredClone(input.plan))
-          : sourceCycle?.plan
-            ? planSchema.parse(structuredClone(sourceCycle.plan))
-            : extractPlanFromState(state);
-        const targetVersion =
-          input.planVersion?.trim() ||
-          input.plan?.version?.trim() ||
-          (input.name.endsWith("级")
-            ? input.name.replace(/级$/u, "版")
-            : basePlan.version);
-        basePlan.version = targetVersion;
-        // 复制的是培养方案结构，上一届的实测填报值不属于新届次。
-        if (!input.plan) delete basePlan.referenceReport;
-        mergeDraftCourses(basePlan);
-        basePlan.confirmed = false;
-        fillCertainMappings(basePlan);
-        state.cycles.push({
-          id: crypto.randomUUID(),
-          name: input.name,
-          planVersion: targetVersion,
-          plan: basePlan,
-          planApproval: undefined,
-          scores: {},
-          submitted: {},
-          bindings: {},
-          locked: false,
-        });
+        check(!collegeManager && user.role===Role.TEACHER, "仅专业管理员可新建评价", 403);
+        const created = createEvaluationCycle(state, input);
+        if (input.plan && created.plan) {
+          mergeDraftCourses(created.plan);
+          fillCertainMappings(created.plan);
+        }
+        state.cycles.push(created);
+        createdCycleId = created.id;
       } else if (input.action === "archiveHistoricalCycle") {
         check(!archivePaused({id:"",name:input.name}), "2024、2025 级暂不归档，不能冻结为历史批次",409);
         check(
@@ -2835,6 +2780,9 @@ async function applyAction(
               409,
             );
         }
+      const batchId = "cycleId" in input ? input.cycleId : createdCycleId;
+      const batch = state.cycles.find(c => c.id === batchId);
+      if (batch && input.action !== "export") batch.updatedAt = new Date().toISOString();
       const update = await tx.accreditationWorkspace.updateMany({
         where: { id: row.id, revision: input.revision },
         data: {
@@ -2848,8 +2796,6 @@ async function applyAction(
       });
       check(update.count === 1, "数据更新冲突，请刷新后重试", 409);
       if (input.action === "archive") approvalLabel = "归档";
-      const batchId = "cycleId" in input ? input.cycleId : undefined;
-      const batch = state.cycles.find(c => c.id === batchId);
       if (batch && approvalLabel && approvalLabel !== "课程复核通过") {
         const toCollege = ["方案送审", "方案撤回", "报告送审"].includes(approvalLabel) || (input.action==="workflow" && ["submit","withdraw"].includes(input.step));
         const recipients = toCollege ? row.college.managerIds : row.managerIds;
@@ -2889,7 +2835,7 @@ async function applyAction(
             ...(previousMappings.length ? {previousMappings, mappingRevision: row.revision + 1} : {}),
             ...(importedCourses ? { importedCourses } : {}),
             ...(input.action === "plan" && input.resetDownstream ? { resetDownstream: true } : {}),
-            ...("cycleId" in input ? { cycleId: input.cycleId } : {}),
+            ...(batchId ? { cycleId: batchId } : {}),
             ...("targetCourse" in input
               ? { targetCourse: input.targetCourse }
               : {}),
@@ -2905,7 +2851,7 @@ async function applyAction(
           }),
         },
       });
-      return { id: row.id, report: exported?.report };
+      return { id: row.id, createdCycleId, report: exported?.report };
     },
     { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
   );

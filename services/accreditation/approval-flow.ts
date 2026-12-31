@@ -31,7 +31,8 @@ export function preparation(
     received > 0;
   const prepared: [boolean, boolean, boolean] = [
     !!state.points.length &&
-      (/\.(pdf|docx?)($|[（(])/iu.test(state.source) ||
+      (!!cycle.copiedFromCycleId ||
+        /\.(pdf|docx?)($|[（(])/iu.test(state.source) ||
         !!syllabus ||
         received > 0 ||
         state.confirmed),

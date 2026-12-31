@@ -1,44 +1,72 @@
 "use client";
+import { batchReview } from "@/services/accreditation/batch-review";
+import { ReviewBadge } from "./batch-review-dialog";
 import { ObjectiveLink } from "./objective-detail";
-import { previewMinimum, courseProgress } from "@/services/accreditation/helpers";
-
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import {
-  AlertTriangle,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type ReactNode,
+} from "react";
+import {
+  awaitingPlan,
+  newestFirst,
+  resumeEvaluationStep,
+  isEvaluationReadOnly,
+} from "@/services/accreditation/evaluation-cycles";
+import { archivePaused } from "@/services/accreditation/attainment-review";
+import {
   ArrowRight,
-  CalendarRange,
-  CheckCircle2,
-  Copy,
+  ChartNoAxesCombined,
   Download,
+  Eye,
   FileText,
   History,
-  Loader2,
-  Plus,
-  Sparkles,
+  Search,
+  SquarePen,
   Upload,
-  UploadCloud,
-  X,
 } from "lucide-react";
 import { AdminModal } from "@/components/ui/admin-modal";
 import { evaluate } from "@/services/accreditation/calculation.mjs";
 import {
+  courseProgress,
+  previewMinimum,
   formatAttainment,
   resolveCyclePlan,
   summarizeCoursePointMappings,
 } from "@/services/accreditation/helpers";
-import { planSchema, type Plan, type State } from "@/services/accreditation/schemas";
+import type { Cycle, State, Plan } from "@/services/accreditation/schemas";
 
-interface ParsedCyclePlan {
-  referenceReport?: Plan["referenceReport"];
-  usedAI: boolean;
-  source: string;
-  name?: string;
-  version?: string;
-  requirements: string[];
-  points: Plan["points"];
-  courses: Plan["courses"];
-  anomalies: string[];
-  diagnosticNote?: string;
+const stepNames = [
+  "上传培养方案",
+  "上传教学大纲",
+  "上传课程质量报告",
+  "评价数据核对",
+  "达成预览与送审",
+];
+function latestActivity(c: Cycle) {
+  const dates = [
+    c.updatedAt,
+    c.archivedAt,
+    c.snapshot?.publishedAt,
+    c.attainment?.acceptedAt,
+    c.attainment?.submittedAt,
+    ...Object.values(c.submitted),
+    ...(c.plan?.courses.map((course) => course.syllabusUploadedAt) ?? []),
+  ];
+  const last = Math.max(0, ...dates.map((d) => (d ? Date.parse(d) || 0 : 0)));
+  return last
+    ? new Date(last).toLocaleString("zh-CN", {
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      })
+    : "—";
 }
 
 const btn =
@@ -46,31 +74,27 @@ const btn =
 const primaryBtn =
   "inline-flex items-center justify-center gap-1.5 rounded-xl bg-sky-700 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-sky-800 disabled:opacity-40";
 
+const actionButton =
+  "inline-flex h-9 min-w-0 items-center justify-center gap-1.5 rounded-lg border text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-400";
+const actionIcon = "hidden size-3.5 shrink-0 sm:max-md:block xl:block";
+
 export function InstancesBoard({
   state,
-  activeCycleId,
+  onNavigateReport,
+  onReview,
   busy,
-  onSelectCycle,
   onNavigateCourses,
   onNavigateOverview,
-  onCreateCycle,
+  onEvaluation,
   onImportHistoricalCycle,
 }: {
   state: State;
-  activeCycleId: string;
+  onNavigateReport: (cycleId: string) => void;
+  onReview: (cycle: Cycle) => void;
   busy: boolean;
-  onSelectCycle: (cycleId: string) => void;
   onNavigateCourses: (cycleId: string) => void;
   onNavigateOverview: (cycleId: string) => void;
-  onCreateCycle: (
-    name: string,
-    reason: string,
-    options?: {
-      planVersion?: string;
-      copyFromCycleId?: string;
-      plan?: Plan;
-    },
-  ) => Promise<boolean>;
+  onEvaluation?: (cycle: Cycle, history?: boolean) => void;
   onImportHistoricalCycle?: (payload: {
     name: string;
     planVersion?: string;
@@ -80,195 +104,7 @@ export function InstancesBoard({
     reason: string;
   }) => Promise<boolean>;
 }) {
-  const [focusedId, setFocusedId] = useState(
-    activeCycleId || state.cycles[0]?.id || "",
-  );
-  const [viewMode, setViewMode] = useState<"recent3" | "all">("recent3");
-  const [showNew, setShowNew] = useState(false);
-  const [newName, setNewName] = useState("");
-  const [newPlanVersion, setNewPlanVersion] = useState("");
-  const [planSourceMode, setPlanSourceMode] = useState<"upload" | "copy">("upload");
-  const [copyFromCycleId, setCopyFromCycleId] = useState("");
-  const [newReason, setNewReason] = useState("");
-  const [draggingNewPlan, setDraggingNewPlan] = useState(false);
-  const [parsingNewPlan, setParsingNewPlan] = useState(false);
-  const [newPlanProgress, setNewPlanProgress] = useState(0);
-  const [newPlanStage, setNewPlanStage] = useState("");
-  const [newPlanError, setNewPlanError] = useState("");
-  const [parsedNewPlan, setParsedNewPlan] = useState<ParsedCyclePlan | null>(null);
-  const [uploadedPlanMeta, setUploadedPlanMeta] = useState<{
-    name: string;
-    sizeLabel: string;
-  } | null>(null);
-  const newPlanAbortRef = useRef<AbortController | null>(null);
-  const newPlanInputRef = useRef<HTMLInputElement | null>(null);
-
-  function resetNewCycleForm() {
-    newPlanAbortRef.current?.abort();
-    newPlanAbortRef.current = null;
-    setNewName("");
-    setNewPlanVersion("");
-    setCopyFromCycleId("");
-    setNewReason("");
-    setParsingNewPlan(false);
-    setNewPlanProgress(0);
-    setNewPlanStage("");
-    setNewPlanError("");
-    setParsedNewPlan(null);
-    setUploadedPlanMeta(null);
-  }
-
-  async function handleParseNewCyclePlan(file: File) {
-    if (!/\.(pdf|docx?)$/iu.test(file.name)) {
-      setNewPlanError("请选择 PDF 或 Word（.doc/.docx）格式的培养方案文件");
-      return;
-    }
-    if (file.size > 20 * 1024 * 1024) {
-      setNewPlanError("文件大小超过 20 MB，请压缩后重新上传");
-      return;
-    }
-
-    newPlanAbortRef.current?.abort();
-    const abortController = new AbortController();
-    newPlanAbortRef.current = abortController;
-
-    setParsingNewPlan(true);
-    setNewPlanError("");
-    setParsedNewPlan(null);
-    setNewPlanProgress(6);
-    setNewPlanStage(`正在上传《${file.name}》…`);
-
-    const safetyTimer = window.setTimeout(() => abortController.abort(), 120_000);
-    let targetPercent = 12;
-    let finished = false;
-    const smoothTimer = window.setInterval(() => {
-      setNewPlanProgress((curr) => {
-        if (finished) return 100;
-        if (curr < targetPercent) {
-          const delta = Math.max(0.4, (targetPercent - curr) * 0.22);
-          return Number(Math.min(targetPercent, curr + delta).toFixed(1));
-        }
-        if (curr < 94) {
-          return Number(Math.min(94, curr + 0.18).toFixed(1));
-        }
-        return curr;
-      });
-    }, 120);
-
-    try {
-      const form = new FormData();
-      form.append("file", file);
-      const response = await fetch("/api/accreditation/ai/parse-plan", {
-        method: "POST",
-        headers: { Accept: "text/event-stream" },
-        body: form,
-        signal: abortController.signal,
-      });
-
-      let finalData: ParsedCyclePlan | null = null;
-      const contentType = response.headers.get("content-type") ?? "";
-      if (contentType.includes("text/event-stream") && response.body) {
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        let sseBuffer = "";
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          sseBuffer += decoder.decode(value, { stream: true });
-          const frames = sseBuffer.split("\n\n");
-          sseBuffer = frames.pop() ?? "";
-          for (const frame of frames) {
-            const dataLine = frame
-              .split("\n")
-              .find((l) => l.startsWith("data:"));
-            if (!dataLine) continue;
-            const evt = JSON.parse(dataLine.slice(5).trim()) as {
-              type: "progress" | "result" | "error";
-              percent?: number;
-              stage?: string;
-              data?: ParsedCyclePlan;
-              error?: string;
-            };
-            if (evt.type === "progress") {
-              if (typeof evt.percent === "number") {
-                targetPercent = Math.max(targetPercent, evt.percent);
-              }
-              if (evt.stage) setNewPlanStage(evt.stage);
-            } else if (evt.type === "error") {
-              throw new Error(evt.error || "培养方案解析失败");
-            } else if (evt.type === "result" && evt.data) {
-              finalData = evt.data;
-            }
-          }
-        }
-      } else {
-        const payload = (await response.json()) as {
-          success?: boolean;
-          error?: string;
-          data?: ParsedCyclePlan;
-        };
-        if (!response.ok || !payload.success || !payload.data) {
-          throw new Error(payload.error || "培养方案解析失败");
-        }
-        finalData = payload.data;
-      }
-
-      if (!finalData) {
-        throw new Error("未收到解析结果，请重新上传重试");
-      }
-
-      finished = true;
-      setNewPlanProgress(100);
-      setNewPlanStage(
-        `${finalData.usedAI ? "AI 识别完成" : "结构提取完成"}：${finalData.requirements.length} 条毕业要求 · ${finalData.points.length} 个观测点 · ${finalData.courses.length} 门支撑课程`,
-      );
-      setParsedNewPlan(finalData);
-      setUploadedPlanMeta({
-        name: file.name,
-        sizeLabel:
-          file.size >= 1024 * 1024
-            ? `${(file.size / 1024 / 1024).toFixed(2)} MB`
-            : `${Math.max(1, Math.round(file.size / 1024))} KB`,
-      });
-
-      const detectedYear =
-        finalData.version?.match(/(20\d{2})/)?.[1] ??
-        file.name.match(/(20\d{2})/)?.[1];
-      if (!newPlanVersion.trim()) {
-        setNewPlanVersion(
-          finalData.version?.trim() || (detectedYear ? `${detectedYear}版` : ""),
-        );
-      }
-      if (!newName.trim() && detectedYear) {
-        setNewName(`${detectedYear}级`);
-      }
-    } catch (e) {
-      const aborted = e instanceof DOMException && e.name === "AbortError";
-      setNewPlanError(
-        aborted
-          ? "已取消本次解析或等待超时，可重新上传培养方案文件。"
-          : e instanceof Error
-            ? e.message
-            : "培养方案解析失败，请检查文件格式",
-      );
-      setNewPlanProgress(0);
-    } finally {
-      window.clearInterval(smoothTimer);
-      window.clearTimeout(safetyTimer);
-      if (newPlanAbortRef.current === abortController) {
-        newPlanAbortRef.current = null;
-      }
-      setParsingNewPlan(false);
-    }
-  }
-
-  function handleDropNewPlan(event: DragEvent<HTMLDivElement>) {
-    event.preventDefault();
-    setDraggingNewPlan(false);
-    if (parsingNewPlan) return;
-    const file = event.dataTransfer.files?.[0];
-    if (file) void handleParseNewCyclePlan(file);
-  }
+  const [detailId, setDetailId] = useState<string>();
   const [histOpen, setHistOpen] = useState(false);
   const [histName, setHistName] = useState("2023级");
   const [histVersion, setHistVersion] = useState("2023版");
@@ -289,7 +125,9 @@ export function InstancesBoard({
       ]),
     ];
     const csv = rows
-      .map((r) => r.map((c) => `"${String(c).replaceAll('"', '""')}"`).join(","))
+      .map((r) =>
+        r.map((c) => `"${String(c).replaceAll('"', '""')}"`).join(","),
+      )
       .join("\r\n");
     const url = URL.createObjectURL(
       new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" }),
@@ -319,7 +157,11 @@ export function InstancesBoard({
         const idNum = Number(cols[0]?.replace(/[^\d]/g, ""));
         const rawScore = cols[2] ?? cols[1] ?? "";
         const num = Number(rawScore.replace("%", ""));
-        if (idNum >= 1 && idNum <= state.requirements.length && Number.isFinite(num)) {
+        if (
+          idNum >= 1 &&
+          idNum <= state.requirements.length &&
+          Number.isFinite(num)
+        ) {
           const normalized = num > 1 ? num / 100 : num;
           if (normalized >= 0 && normalized <= 1) {
             nextVals[idNum] = normalized.toFixed(4);
@@ -329,23 +171,25 @@ export function InstancesBoard({
       }
       setHistValues(nextVals);
       if (matched === 0) {
-        setHistError("未在 CSV 中识别到有效达成度列，可直接在下方手动核对填写。");
+        setHistError(
+          "未在 CSV 中识别到有效达成度列，可直接在下方手动核对填写。",
+        );
       }
     }
   }
 
-  useEffect(() => { if (activeCycleId) setFocusedId(activeCycleId); }, [activeCycleId]);
   const summaries = useMemo(() => {
-    return state.cycles.map((c) => {
-      const cyclePlan = c.plan ?? state;
-      const submittedCount = courseProgress(cyclePlan, c).received;
+    return [...state.cycles].sort(newestFirst).map((c) => {
+      const cyclePlan = c.snapshot?.plan ?? resolveCyclePlan(state, c);
+      const blank = awaitingPlan(cyclePlan) && c.phase !== "历史补录";
+      const submittedCount = blank ? 0 : courseProgress(cyclePlan, c).received;
       const pct = cyclePlan.courses.length
         ? Math.round((submittedCount / cyclePlan.courses.length) * 100)
         : 0;
       let rep = c.archivedReport;
       if (!rep) {
         try {
-          rep = evaluate(state as unknown as Plan, c.id);
+          rep = evaluate(state, c.id);
         } catch {
           rep = undefined;
         }
@@ -368,11 +212,15 @@ export function InstancesBoard({
           : state.version);
       return {
         cycle: c,
+        cyclePlan,
         submittedCount,
-        totalCourses: cyclePlan.courses.length,
-        totalReqs: rep?.requirements.length ?? cyclePlan.requirements.length,
+        blank,
+        totalCourses: blank ? 0 : cyclePlan.courses.length,
+        totalPoints: blank ? 0 : cyclePlan.points.length,
+        totalReqs: blank
+          ? 0
+          : (rep?.requirements.length ?? cyclePlan.requirements.length),
         boundVersion,
-        isIndependentPlan: Boolean(c.plan),
         pct,
         rep,
         passReqs,
@@ -381,103 +229,23 @@ export function InstancesBoard({
     });
   }, [state]);
 
-  const focused =
-    summaries.find((s) => s.cycle.id === focusedId) ?? summaries[0];
-  // 默认只展示最近 3 届实例卡片，避免多年份后卡片多行堆叠；更多历史届次在「历年全部」表中纵览
-  const recentSummaries = useMemo(() => {
-    const base = summaries.slice(0, 3);
-    if (
-      focused &&
-      !base.some((item) => item.cycle.id === focused.cycle.id)
-    ) {
-      return [focused, ...base.slice(0, 2)];
-    }
-    return base;
-  }, [summaries, focused]);
-
-  const focusedCourseRows = useMemo(() => {
-    if (!focused) return [];
-    const c = focused.cycle;
-    const cyclePlan = resolveCyclePlan(state, c);
-    return cyclePlan.courses
-      .map((course) => {
-        const scores = c.scores[course.name] ?? {};
-        const mapping = summarizeCoursePointMappings(
-          cyclePlan,
-          course.name,
-          scores,
-        );
-        const objList = course.goals.map((g) => {
-          const score = scores[g.id];
-          return {
-            id: g.id,
-            score: typeof score === "number" ? score : null,
-          };
-        });
-        const scoredValues = objList
-          .map((o) => o.score)
-          .filter((v): v is number => v !== null);
-        const minObj =
-          scoredValues.length > 0 ? Math.min(...scoredValues) : null;
-        const cohortEntries = (c.cohort ?? []).filter(
-          (co) => co.course === course.name,
-        );
-        const participants =
-          cohortEntries.length > 0
-            ? cohortEntries.reduce((sum, item) => sum + item.count, 0)
-            : null;
-        return {
-          name: course.name,
-          submitted: Boolean(c.submitted[course.name]),
-          objList,
-          minObj,
-          mapping,
-          participants,
-        };
-      })
-      .sort((a, b) => Number(b.submitted) - Number(a.submitted));
-  }, [focused, state]);
+  const focused = summaries.find((s) => s.cycle.id === detailId);
+  const comparable = summaries.filter((s) => s.minVal !== null);
+  function navigateFromDetails(
+    id: string,
+    navigate: (cycleId: string) => void,
+  ) {
+    setDetailId(undefined);
+    navigate(id);
+  }
 
   return (
     <div className="space-y-5">
-      {/* 顶部轻量标题与最近三年 / 历年全部切换（去掉冗余白卡外框） */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
-            <CalendarRange className="size-4 text-sky-700" />
-            历届评价档案看板（共 {state.cycles.length} 届）
-          </h2>
-          <p className="mt-0.5 text-xs text-slate-500">
-            默认聚焦展示最近 3 届评价档案实景卡片，更早的历史届次可一键切至「历年全部」检索查阅。
-          </p>
-        </div>
+        <span className="text-sm font-semibold text-slate-700">
+          {state.name} · 历届评价总览（共 {state.cycles.length} 届）
+        </span>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-xl bg-slate-100 p-1">
-            <button
-              type="button"
-              onClick={() => setViewMode("recent3")}
-              className={
-                "rounded-lg px-3 py-1.5 text-xs font-bold transition " +
-                (viewMode === "recent3"
-                  ? "bg-white text-sky-700 shadow-xs"
-                  : "text-slate-600 hover:text-slate-900")
-              }
-            >
-              最近三年实景
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode("all")}
-              className={
-                "rounded-lg px-3 py-1.5 text-xs font-bold transition " +
-                (viewMode === "all"
-                  ? "bg-white text-sky-700 shadow-xs"
-                  : "text-slate-600 hover:text-slate-900")
-              }
-            >
-              历年全部 ({state.cycles.length} 届)
-            </button>
-          </div>
           {onImportHistoricalCycle && (
             <button
               type="button"
@@ -491,624 +259,269 @@ export function InstancesBoard({
               补录历史归档届次
             </button>
           )}
-          <button
-            type="button"
-            className={primaryBtn}
-            onClick={() => setShowNew((v) => !v)}
-          >
-            <Plus className="size-3.5" />
-            {showNew ? "收起新建" : "新建届次档案"}
-          </button>
-        </div>
-      </div>
-
-      {showNew && (
-        <div className="space-y-4 rounded-2xl border border-sky-200 bg-sky-50/50 p-4">
-          {/* 第一行：培养方案来源切换 */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="inline-flex rounded-xl border border-sky-200/80 bg-white p-1">
-              <button
-                type="button"
-                onClick={() => setPlanSourceMode("upload")}
-                className={
-                  "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition " +
-                  (planSourceMode === "upload"
-                    ? "bg-sky-700 text-white shadow-xs"
-                    : "text-slate-600 hover:text-slate-900")
-                }
-              >
-                <Sparkles className="size-3.5" />
-                上传培养方案 AI 识别
-              </button>
-              <button
-                type="button"
-                onClick={() => setPlanSourceMode("copy")}
-                className={
-                  "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition " +
-                  (planSourceMode === "copy"
-                    ? "bg-sky-700 text-white shadow-xs"
-                    : "text-slate-600 hover:text-slate-900")
-                }
-              >
-                <Copy className="size-3.5" />
-                从已有届次 / 基准复制
-              </button>
-            </div>
-            <span className="text-[11px] text-slate-500">
-              {planSourceMode === "upload"
-                ? "适合新建历史届次或新版方案：直接上传该届 PDF/Word 培养方案，自动识别毕业要求、观测点与支撑课程。"
-                : "适合沿用已有培养方案结构的届次：复制独立副本后仍可单独修订权重与课程目标。"}
-            </span>
-          </div>
-
-          {/* 方案来源区域 */}
-          {planSourceMode === "upload" ? (
-            <div className="space-y-2.5">
-              <input
-                ref={newPlanInputRef}
-                type="file"
-                accept=".pdf,.doc,.docx"
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = "";
-                  if (file) void handleParseNewCyclePlan(file);
-                }}
-              />
-              {parsingNewPlan ? (
-                <div className="rounded-xl border border-indigo-200 bg-white p-3.5">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2 text-xs font-semibold text-indigo-700">
-                      <Loader2 className="size-4 animate-spin" />
-                      <span>{newPlanStage || "正在识别培养方案…"}</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold text-indigo-700 tabular-nums">
-                        {Math.round(newPlanProgress)}%
-                      </span>
-                      <button
-                        type="button"
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50"
-                        onClick={() => newPlanAbortRef.current?.abort()}
-                      >
-                        <X className="size-3" />
-                        取消
-                      </button>
-                    </div>
-                  </div>
-                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-indigo-100">
-                    <div
-                      className="h-full rounded-full bg-gradient-to-r from-indigo-600 to-sky-500 transition-[width] duration-200"
-                      style={{ width: `${Math.min(100, Math.max(4, newPlanProgress))}%` }}
-                    />
-                  </div>
-                </div>
-              ) : parsedNewPlan && uploadedPlanMeta ? (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <CheckCircle2 className="size-4 shrink-0 text-emerald-600" />
-                    <div className="min-w-0 text-xs">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="truncate font-semibold text-slate-900">
-                          {uploadedPlanMeta.name}
-                        </span>
-                        <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
-                          {parsedNewPlan.usedAI ? "AI 识别成功" : "结构提取成功"} ·{" "}
-                          {uploadedPlanMeta.sizeLabel}
-                        </span>
-                      </div>
-                      <p className="mt-0.5 text-[11px] text-slate-600">
-                        已识别 {parsedNewPlan.requirements.length} 条毕业要求 ·{" "}
-                        {parsedNewPlan.points.length} 个观测点 ·{" "}
-                        {parsedNewPlan.courses.length} 门支撑课程
-                        {parsedNewPlan.anomalies.length > 0 && (
-                          <span className="ml-2 inline-flex items-center gap-0.5 font-medium text-amber-700">
-                            <AlertTriangle className="size-3" />
-                            {parsedNewPlan.anomalies.length} 处权重/支撑项待创建后核对
-                          </span>
-                        )}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      className={btn}
-                      onClick={() => newPlanInputRef.current?.click()}
-                    >
-                      <FileText className="size-3.5 text-sky-700" />
-                      重新上传
-                    </button>
-                    <button
-                      type="button"
-                      className="rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-slate-600"
-                      title="清除已识别方案"
-                      onClick={() => {
-                        setParsedNewPlan(null);
-                        setUploadedPlanMeta(null);
-                        setNewPlanError("");
-                      }}
-                    >
-                      <X className="size-3.5" />
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    setDraggingNewPlan(true);
-                  }}
-                  onDragLeave={() => setDraggingNewPlan(false)}
-                  onDrop={handleDropNewPlan}
-                  onClick={() => newPlanInputRef.current?.click()}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      newPlanInputRef.current?.click();
-                    }
-                  }}
-                  className={
-                    "flex cursor-pointer flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed px-4 py-3 transition " +
-                    (draggingNewPlan
-                      ? "border-sky-500 bg-sky-100/60"
-                      : "border-sky-300 bg-white/90 hover:border-sky-400 hover:bg-white")
-                  }
-                >
-                  <div className="flex items-center gap-3">
-                    <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-700 ring-1 ring-sky-200/80">
-                      <UploadCloud className="size-4" />
-                    </span>
-                    <div className="text-xs">
-                      <p className="font-semibold text-slate-800">
-                        点击或拖拽上传该届培养方案（PDF / Word）
-                      </p>
-                      <p className="mt-0.5 text-[11px] text-slate-500">
-                        与「培养方案 AI 解析」同源引擎，自动提取毕业要求、观测点权重矩阵与支撑课程（≤ 20 MB）
-                      </p>
-                    </div>
-                  </div>
-                  <span className="inline-flex items-center gap-1.5 rounded-lg bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-700 ring-1 ring-sky-200">
-                    <Upload className="size-3.5" />
-                    选择培养方案文件
-                  </span>
-                </div>
-              )}
-
-              {newPlanError && (
-                <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
-                  {newPlanError}
-                </p>
-              )}
-            </div>
-          ) : (
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-medium text-slate-600">复制来源：</span>
-              <select
-                className="min-w-64 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 outline-none focus:border-sky-500"
-                value={copyFromCycleId}
-                onChange={(e) => setCopyFromCycleId(e.target.value)}
-              >
-                <option value="">默认从当前专业基准复制独立方案</option>
-                {state.cycles
-                  .filter((c) => c.phase !== "历史补录")
-                  .map((c) => (
-                    <option key={c.id} value={c.id}>
-                      基于「{c.name}（{c.plan?.version || c.planVersion || state.version}）」复制独立方案
-                    </option>
-                  ))}
-              </select>
-            </div>
-          )}
-
-          {/* 第二行：届次基础信息与提交按钮 */}
-          <div className="flex flex-wrap items-center gap-3">
-            <input
-              type="text"
-              className="w-40 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-sky-500"
-              placeholder="届次年级（如 2022级）"
-              value={newName}
-              onChange={(e) => {
-                const v = e.target.value;
-                setNewName(v);
-                if (!newPlanVersion && /^\d{4}级$/.test(v.trim())) {
-                  setNewPlanVersion(v.trim().replace("级", "版"));
-                }
-              }}
-            />
-            <input
-              type="text"
-              className="w-44 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-sky-500"
-              placeholder="绑定培养方案版本（如 2022版）"
-              value={newPlanVersion}
-              onChange={(e) => setNewPlanVersion(e.target.value)}
-            />
-            <input
-              type="text"
-              className="min-w-56 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-sky-500"
-              placeholder="创建依据（选填，留空自动生成审计说明）"
-              value={newReason}
-              onChange={(e) => setNewReason(e.target.value)}
-            />
+          {comparable.length > 1 && (
             <button
               type="button"
-              disabled={
-                busy ||
-                parsingNewPlan ||
-                !newName.trim() ||
-                (planSourceMode === "upload" && !parsedNewPlan)
-              }
-              className={primaryBtn}
-              onClick={async () => {
-                const trimmedName = newName.trim();
-                const resolvedVersion =
-                  newPlanVersion.trim() ||
-                  (planSourceMode === "upload"
-                    ? parsedNewPlan?.version?.trim()
-                    : undefined) ||
-                  (trimmedName.endsWith("级")
-                    ? trimmedName.replace(/级$/u, "版")
-                    : state.version);
-                const resolvedReason =
-                  newReason.trim() ||
-                  (planSourceMode === "upload" && parsedNewPlan
-                    ? `上传《${parsedNewPlan.source}》识别并创建 ${trimmedName}（${resolvedVersion}）独立培养方案`
-                    : `启动 ${trimmedName}（${resolvedVersion}）独立培养方案与毕业要求评价`);
-
-                let planPayload: Plan | undefined;
-                if (planSourceMode === "upload" && parsedNewPlan) {
-                  try {
-                    planPayload = planSchema.parse({
-                      threshold: state.threshold,
-                      source: parsedNewPlan.source,
-                      referenceReport: parsedNewPlan.referenceReport,
-                      requirements: parsedNewPlan.requirements,
-                      points: parsedNewPlan.points,
-                      courses: parsedNewPlan.courses,
-                      name: state.name,
-                      version: resolvedVersion,
-                      confirmed: false,
-                    });
-                  } catch (err) {
-                    setNewPlanError(
-                      err instanceof Error
-                        ? `识别结果校验未通过：${err.message}`
-                        : "识别结果校验未通过，请重新上传",
-                    );
-                    return;
-                  }
-                }
-
-                const ok = await onCreateCycle(trimmedName, resolvedReason, {
-                  planVersion: resolvedVersion,
-                  copyFromCycleId:
-                    planSourceMode === "copy"
-                      ? copyFromCycleId || undefined
-                      : undefined,
-                  plan: planPayload,
-                });
-                if (ok) {
-                  resetNewCycleForm();
-                  setShowNew(false);
-                }
-              }}
+              className={btn}
+              disabled={busy}
+              onClick={() => onNavigateReport(comparable[0].cycle.id)}
             >
-              {planSourceMode === "upload"
-                ? "确认创建并绑定识别方案"
-                : "确认创建独立届次"}
+              <ChartNoAxesCombined className="size-4" />
+              对比历届结果
             </button>
-          </div>
-          <p className="text-[11px] text-slate-500">
-            每个新建届次均持有独立的培养方案版本副本，互不影响历史或现行届次；创建后可直接切入该届次核对权重与导入课程成绩。
-          </p>
+          )}
         </div>
-      )}
-
-      {viewMode === "all" ? (
-        <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm">
-          <div className="mb-3 flex items-center justify-between">
-            <h3 className="text-sm font-bold text-slate-900">
-              历年全部专业实例总览表（{summaries.length} 届）
-            </h3>
-            <span className="text-xs text-slate-500">
-              点击任意届次即可查看其年度实景快照
-            </span>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-y border-slate-200 bg-slate-50 text-slate-500">
-                <tr>
-                  <th className="px-3 py-2.5 font-semibold">年级批次</th>
-                  <th className="px-3 py-2.5 font-semibold">绑定方案</th>
-                  <th className="px-3 py-2.5 font-semibold">状态</th>
-                  <th className="px-3 py-2.5 font-semibold">课程归集</th>
-                  <th className="px-3 py-2.5 font-semibold">最低达成度</th>
-                  <th className="px-3 py-2.5 font-semibold">达标项</th>
-                  <th className="px-3 py-2.5 text-right font-semibold">操作</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {summaries.map(
-                  ({
-                    cycle,
-                    submittedCount,
-                    totalCourses,
-                    totalReqs,
-                    boundVersion,
-                    isIndependentPlan,
-                    pct,
-                    passReqs,
-                    rep, minVal,
-                  }) => (
-                    <tr key={cycle.id} className="hover:bg-slate-50/60">
-                      <td className="px-3 py-3 font-bold text-slate-900">
-                        {cycle.name} · {state.name}
-                      </td>
-                      <td className="px-3 py-3 text-slate-600">
-                        <span>{boundVersion}</span>
-                        {isIndependentPlan && (
-                          <span className="ml-1.5 rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700">
-                            独立方案
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-3 py-3">
-                        <span
-                          className={
-                            "rounded-full px-2 py-0.5 font-bold " +
-                            (cycle.locked
-                              ? "bg-emerald-100 text-emerald-800"
-                              : "bg-sky-100 text-sky-800")
-                          }
-                        >
-                          {cycle.phase === "历史补录" ? "历史补录" : cycle.locked ? "已归档" : cycle.phase ?? "评价中"}
-                        </span>
-                      </td>
-                      <td className="px-3 py-3 text-slate-600 tabular-nums">
-                        {cycle.phase === "历史补录" ? "仅汇总" : `${submittedCount}/${totalCourses}（${pct}%）`}
-                      </td>
-                      <td className="px-3 py-3 font-bold tabular-nums">
-                        {minVal !== null ? minVal.toFixed(4) + (rep?.minimum == null ? "（试算）" : "") : "待完成"}
-                      </td>
-                      <td className="px-3 py-3 tabular-nums">
-                        {passReqs} / {totalReqs}
-                      </td>
-                      <td className="px-3 py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setFocusedId(cycle.id);
-                            onSelectCycle(cycle.id);
-                            setViewMode("recent3");
-                          }}
-                          className="font-semibold text-sky-700 hover:underline"
-                        >
-                          查看实景快照
-                        </button>
-                      </td>
-                    </tr>
-                  ),
-                )}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      ) : (
-        /* 最近三年实景卡片网格（固定最多 3 列，清爽不溢出） */
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {recentSummaries.map(
-            ({
-              cycle,
-              submittedCount,
-              totalCourses,
-              totalReqs,
-              boundVersion,
-              isIndependentPlan,
-              pct,
-              passReqs,
-              rep, minVal,
-            }) => {
-              const active = focused?.cycle.id === cycle.id;
-              return (
-                <button
-                  key={cycle.id}
-                  type="button"
-                  onClick={() => {
-                    setFocusedId(cycle.id);
-                    onSelectCycle(cycle.id);
-                  }}
-                  className={
-                    "rounded-2xl border-[1.5px] p-5 text-left transition-all " +
-                    (active
-                      ? "border-sky-600 bg-gradient-to-b from-sky-50/70 to-white shadow-md"
-                      : "border-slate-200/90 bg-white hover:-translate-y-0.5 hover:border-sky-300 hover:shadow-xs")
-                  }
+      </div>
+      <section className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs">
+        <div className="overflow-x-auto">
+          <table
+            aria-label="历届评价总览"
+            className="block w-full text-left text-xs whitespace-nowrap md:table"
+          >
+            <thead className="hidden border-b border-slate-200 bg-slate-50 text-slate-500 md:table-header-group">
+              <tr>
+                {[
+                  "评价届次",
+                  "培养方案",
+                  "当前进度",
+                  "课程归集",
+                  "最低达成度",
+                  "达标项",
+                ].map((label) => (
+                  <th key={label} className="px-3 py-3 font-semibold">
+                    {label}
+                  </th>
+                ))}
+                <th
+                  scope="col"
+                  className="w-px px-3 py-3 text-center font-semibold"
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span
+                  操作
+                </th>
+              </tr>
+            </thead>
+            <tbody className="block divide-y divide-slate-100 md:table-row-group">
+              {summaries.map(
+                ({
+                  cycle,
+                  submittedCount,
+                  totalCourses,
+                  totalPoints,
+                  totalReqs,
+                  boundVersion,
+                  blank,
+                  pct,
+                  passReqs,
+                  rep,
+                  minVal,
+                }) => {
+                  const historical = cycle.phase === "历史补录";
+                  const readOnly = isEvaluationReadOnly(cycle);
+                  const step = resumeEvaluationStep(state, cycle);
+                  const updated = latestActivity(cycle);
+                  const detailHint = blank
+                    ? "上传培养方案后可查看课程快照"
+                    : historical
+                      ? "历史补录仅包含汇总结果"
+                      : "查看课程快照";
+                  return (
+                    <tr
+                      key={cycle.id}
                       className={
-                        "rounded-full px-2.5 py-0.5 text-[11px] font-bold " +
-                        (cycle.locked
-                          ? "bg-emerald-100 text-emerald-800"
-                          : "bg-sky-100 text-sky-800")
+                        "grid grid-cols-2 items-center gap-3 p-4 md:table-row md:p-0 " +
+                        (detailId === cycle.id
+                          ? "bg-sky-50/60"
+                          : "hover:bg-slate-50/60")
                       }
                     >
-                      {cycle.phase === "历史补录" ? "历史补录" : cycle.locked ? "已归档快照" : cycle.phase ?? "评价中"}
-                    </span>
-                    <span className="text-[11px] font-medium text-slate-500">
-                      绑定：{boundVersion}
-                      {isIndependentPlan ? " · 独立版" : ""}
-                    </span>
-                  </div>
-                  <div className="mt-2.5 text-base font-extrabold text-slate-900">
-                    {cycle.name} · {state.name}
-                  </div>
-                  <div className="mt-3 flex items-center justify-between text-xs text-slate-600">
-                    <span>
-                      最低达成度：
-                      <strong
-                        className={
-                          "ml-1 tabular-nums " +
-                          (minVal === null
-                            ? "text-slate-400"
-                            : minVal >= (cycle.plan ?? state).threshold
-                              ? "text-emerald-700"
-                              : "text-rose-700")
-                        }
-                      >
-                        {minVal !== null ? minVal.toFixed(4) + (rep?.minimum == null ? "（试算）" : "") : "待完成"}
-                      </strong>
-                    </span>
-                    <span className="tabular-nums">
-                      达标{" "}
-                      <strong>
-                        {passReqs} / {totalReqs}
-                      </strong>
-                    </span>
-                  </div>
-                  <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-slate-100">
-                    <div
-                      className="h-full rounded-full bg-gradient-to-r from-sky-600 to-emerald-500 transition-all"
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
-                  <div className="mt-1.5 flex justify-between text-[11px] text-slate-500 tabular-nums">
-                    <span>课程目标达成数据归集</span>
-                    <span>
-                      {cycle.phase === "历史补录" ? "仅汇总" : `${submittedCount} / ${totalCourses} 门（${pct}%）`}
-                    </span>
-                  </div>
-                </button>
-              );
-            },
-          )}
-        </div>
-      )}
-
-      {/* 选中年度的实景快照明细 */}
-      {focused && focused.cycle.phase !== "历史补录" && (
-        <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h3 className="text-base font-bold text-slate-900">
-                {focused.cycle.name} · {state.name} 年度实景快照
-              </h3>
-              <p className="mt-0.5 text-xs text-slate-500">
-                展示该届支撑课程关联的课程目标（OBJ）占比、参评人数与当年课程达成度。
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                className={primaryBtn}
-                onClick={() => onNavigateCourses(focused.cycle.id)}
-              >
-                进入课程目标达成数据
-                <ArrowRight className="size-3.5" />
-              </button>
-              <button
-                type="button"
-                className={btn}
-                onClick={() => onNavigateOverview(focused.cycle.id)}
-              >
-                查看该届毕业要求达成度
-                <ArrowRight className="size-3.5" />
-              </button>
-            </div>
-          </div>
-
-          <div className="max-h-[420px] overflow-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="sticky top-0 bg-slate-50 text-slate-500">
-                <tr>
-                  <th className="px-3 py-2.5 font-semibold">支撑课程</th>
-                  <th className="px-3 py-2.5 font-semibold">
-                    课程目标（OBJ）达成度
-                  </th>
-                  <th className="px-3 py-2.5 font-semibold">指标点映射</th>
-                  <th className="px-3 py-2.5 font-semibold">有效参评人数</th>
-                  <th className="px-3 py-2.5 text-right font-semibold">
-                    最低 OBJ 值
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {focusedCourseRows.slice(0, 20).map((row) => (
-                  <tr key={row.name} className="hover:bg-slate-50/50">
-                    <td className="px-3 py-2.5 font-semibold text-slate-800">
-                      {row.name}
-                    </td>
-                    <td className="px-3 py-2.5">
-                      {row.objList.length > 0 ? (
-                        <div className="flex flex-wrap gap-1">
-                          {row.objList.map((o) => (
-                            <ObjectiveLink course={row.name} goal={o.id} cycleId={focused?.cycle.id}
-                              key={o.id}
+                      <td className="md:px-3 md:py-4">
+                        <strong className="text-sm text-slate-900">
+                          {cycle.name}
+                        </strong>
+                        {updated !== "—" && (
+                          <div
+                            className="mt-1 text-[11px] text-slate-500 tabular-nums"
+                            title="最近更新"
+                          >
+                            {updated}
+                          </div>
+                        )}
+                      </td>
+                      <td className="text-slate-700 md:px-3 md:py-4">
+                        {blank ? "待上传" : boundVersion}
+                        {!blank && !historical && (
+                          <div className="mt-1 text-[11px] text-slate-500">
+                            {totalReqs} 项要求 · {totalPoints} 个指标点
+                          </div>
+                        )}
+                      </td>
+                      <td className="md:px-3 md:py-4">
+                        <ReviewBadge review={batchReview(state, cycle)} onOpen={() => onReview(cycle)} compact />
+                        {!readOnly && (
+                          <div className="mt-1 text-[11px] text-slate-500">
+                            {stepNames[step - 1]}
+                          </div>
+                        )}
+                      </td>
+                      <td className="text-slate-600 tabular-nums md:px-3 md:py-4">
+                        <span className="block text-slate-500 md:hidden">
+                          课程归集
+                        </span>
+                        {historical
+                          ? "仅汇总"
+                          : blank
+                            ? "—"
+                            : submittedCount + " / " + totalCourses + " 门"}
+                        {!historical && !blank && (
+                          <div className="mt-1.5 h-1.5 w-20 overflow-hidden rounded-full bg-slate-100">
+                            <div
+                              className="h-full rounded-full bg-sky-600"
+                              style={{ width: pct + "%" }}
+                            />
+                          </div>
+                        )}
+                      </td>
+                      <td className="tabular-nums md:px-3 md:py-4">
+                        <span className="block text-slate-500 md:hidden">
+                          最低达成度
+                        </span>
+                        {minVal === null ? (
+                          "待完成"
+                        ) : (
+                          <>
+                            <strong>{minVal.toFixed(4)}</strong>
+                            {rep?.minimum == null && (
+                              <span className="ml-1 text-[11px] text-slate-500">
+                                试算
+                              </span>
+                            )}
+                          </>
+                        )}
+                      </td>
+                      <td className="tabular-nums md:px-3 md:py-4">
+                        <span className="block text-slate-500 md:hidden">
+                          达标项
+                        </span>
+                        {totalReqs ? passReqs + " / " + totalReqs : "—"}
+                      </td>
+                      <td className="col-span-2 min-w-0 md:px-3 md:py-4">
+                        <div
+                          role="group"
+                          aria-label={cycle.name + "操作"}
+                          className="grid auto-cols-fr grid-flow-col gap-1.5 md:w-max md:auto-cols-[5.5rem] xl:auto-cols-[7rem] xl:gap-2"
+                        >
+                          <button
+                            type="button"
+                            disabled={busy || historical || blank}
+                            aria-haspopup="dialog"
+                            onClick={() => setDetailId(cycle.id)}
+                            title={detailHint}
+                            className={
+                              actionButton +
+                              " border-slate-200 bg-white text-slate-700 enabled:hover:border-sky-300 enabled:hover:text-sky-700"
+                            }
+                          >
+                            <Eye aria-hidden className={actionIcon} />
+                            查看详情
+                          </button>
+                          {onEvaluation && (
+                            <button
+                              type="button"
+                              disabled={busy || historical}
+                              onClick={() => onEvaluation(cycle, readOnly)}
+                              title={
+                                historical ? "历史补录没有审核记录" : undefined
+                              }
                               className={
-                                "rounded-md px-2 py-0.5 font-medium tabular-nums " +
-                                (o.score !== null && o.score < (focused?.cycle.plan ?? state).threshold
-                                  ? "bg-rose-50 text-rose-800"
-                                  : "bg-indigo-50 text-indigo-800")
+                                actionButton +
+                                " border-sky-200 bg-sky-50 text-sky-700 enabled:hover:border-sky-300 enabled:hover:bg-sky-100"
                               }
                             >
-                              {o.id} ·{" "}
-                              {o.score !== null
-                                ? formatAttainment(o.score, 4, "—")
-                                : "—"}
-                            </ObjectiveLink>
-                          ))}
+                              {readOnly ? (
+                                <History aria-hidden className={actionIcon} />
+                              ) : (
+                                <SquarePen aria-hidden className={actionIcon} />
+                              )}
+                              {readOnly
+                                ? "审核记录"
+                                : cycle.phase === "已退回"
+                                  ? "继续补正"
+                                  : "继续评价"}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={busy || blank}
+                            onClick={() => onNavigateReport(cycle.id)}
+                            title={
+                              blank ? "上传培养方案后可查看评价报告" : undefined
+                            }
+                            className={
+                              actionButton +
+                              " border-transparent bg-sky-700 text-white enabled:hover:bg-sky-800"
+                            }
+                          >
+                            <FileText aria-hidden className={actionIcon} />
+                            查看评价报告
+                          </button>
                         </div>
-                      ) : (
-                        <span className="text-slate-400">尚未配置 OBJ</span>
-                      )}
-                    </td>
-                    <td className="px-3 py-2.5 text-slate-600 tabular-nums">
-                      {row.mapping.totalPoints > 0 ? (
-                        <span
-                          className={
-                            row.mapping.allConfigured
-                              ? "font-semibold text-emerald-700"
-                              : "font-semibold text-amber-700"
-                          }
-                        >
-                          {row.mapping.configuredPoints}/{row.mapping.totalPoints}{" "}
-                          指标已核定 OBJ
-                        </span>
-                      ) : (
-                        "—"
-                      )}
-                    </td>
-                    <td className="px-3 py-2.5 text-slate-600 tabular-nums">
-                      {row.participants !== null ? `${row.participants} 人` : "—"}
-                    </td>
-                    <td className="px-3 py-2.5 text-right font-bold tabular-nums">
-                      {row.minObj !== null ? (
-                        <span
-                          className={
-                            row.minObj >= (focused?.cycle.plan ?? state).threshold
-                              ? "text-emerald-700"
-                              : "text-rose-700"
-                          }
-                        >
-                          {formatAttainment(row.minObj, 4)}
-                        </span>
-                      ) : (
-                        <span className="text-slate-400">待报送</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {focusedCourseRows.length > 20 && (
-            <p className="mt-2 text-right text-[11px] text-slate-400">
-              仅展示前 20 门课程预览，完整 {focusedCourseRows.length} 门课程请点击右上角「进入课程目标达成数据」。
-            </p>
-          )}
-        </section>
+                      </td>
+                    </tr>
+                  );
+                },
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      {focused && !focused.blank && focused.cycle.phase !== "历史补录" && (
+        <CourseSnapshotModal
+          key={focused.cycle.id}
+          cycle={focused.cycle}
+          cyclePlan={focused.cyclePlan}
+          major={state.name}
+          description={`最低达成度 ${focused.minVal?.toFixed(4) ?? "待完成"} · 达标 ${focused.passReqs}/${focused.totalReqs} 项 · 课程已报送 ${focused.submittedCount}/${focused.totalCourses} 门`}
+          onClose={() => setDetailId(undefined)}
+          footer={
+            <div className="flex w-full flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                className={btn + " grow sm:grow-0"}
+                disabled={busy}
+                onClick={() =>
+                  navigateFromDetails(focused.cycle.id, onNavigateCourses)
+                }
+              >
+                <span className="hidden sm:inline">进入课程目标达成数据</span>
+                <span className="sm:hidden">课程数据</span>
+                <ArrowRight className="hidden size-3.5 sm:block" />
+              </button>
+              <button
+                type="button"
+                className={btn + " grow sm:grow-0"}
+                disabled={busy}
+                onClick={() =>
+                  navigateFromDetails(focused.cycle.id, onNavigateOverview)
+                }
+              >
+                <span className="hidden sm:inline">查看该届毕业要求达成度</span>
+                <span className="sm:hidden">毕业要求达成度</span>
+                <ArrowRight className="hidden size-3.5 sm:block" />
+              </button>
+              <button
+                type="button"
+                className={primaryBtn + " grow sm:grow-0"}
+                disabled={busy}
+                onClick={() =>
+                  navigateFromDetails(focused.cycle.id, onNavigateReport)
+                }
+              >
+                <FileText aria-hidden className="size-3.5" />
+                查看评价报告
+              </button>
+            </div>
+          }
+        />
       )}
 
       {/* 补录历史归档届次弹窗（统一 AdminModal） */}
@@ -1137,16 +550,23 @@ export function InstancesBoard({
             </button>
             <button
               type="button"
-              disabled={busy || !histName.trim()}
+              disabled={
+                busy ||
+                !histName.trim() ||
+                archivePaused({ name: histName, id: "" })
+              }
               onClick={async () => {
                 if (!onImportHistoricalCycle) return;
                 setHistError("");
-                const reqs: Array<{ id: number; name: string; value: number }> = [];
+                const reqs: Array<{ id: number; name: string; value: number }> =
+                  [];
                 for (let i = 0; i < state.requirements.length; i++) {
                   const id = i + 1;
                   const raw = Number(histValues[id]);
                   if (!Number.isFinite(raw) || raw < 0 || raw > 1) {
-                    setHistError(`毕业要求 GR${id} 的达成度须在 0.0000 至 1.0000 之间`);
+                    setHistError(
+                      `毕业要求 GR${id} 的达成度须在 0.0000 至 1.0000 之间`,
+                    );
                     return;
                   }
                   reqs.push({
@@ -1173,6 +593,11 @@ export function InstancesBoard({
         }
       >
         <div className="space-y-4">
+          {archivePaused({ name: histName, id: "" }) && (
+            <p className="text-xs font-medium text-amber-700">
+              2024、2025 级暂不归档，请保留原评价数据。
+            </p>
+          )}
           {histError && (
             <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
               {histError}
@@ -1220,7 +645,8 @@ export function InstancesBoard({
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-sky-200 bg-sky-50/50 px-4 py-3 text-xs">
             <div className="text-slate-600">
               <strong className="text-slate-800">可选上传往年文件：</strong>
-              上传 CSV 可自动回填下方 11 项数值，或上传往年 PDF/Word 方案作为归档来源凭证。
+              上传 CSV 可自动回填下方 11 项数值，或上传往年 PDF/Word
+              方案作为归档来源凭证。
               {histSourceDoc && (
                 <span className="ml-2 font-semibold text-emerald-700">
                   已选：{histSourceDoc}
@@ -1252,7 +678,8 @@ export function InstancesBoard({
           <div>
             <div className="mb-2 flex items-center justify-between text-xs">
               <span className="font-bold text-slate-700">
-                当年 {state.requirements.length} 项毕业要求达成度快照（0.0000 ~ 1.0000）
+                当年 {state.requirements.length} 项毕业要求达成度快照（0.0000 ~
+                1.0000）
               </span>
               <span className="text-slate-400">
                 达标阈值 {state.threshold.toFixed(2)}
@@ -1262,7 +689,8 @@ export function InstancesBoard({
               {state.requirements.map((req, idx) => {
                 const id = idx + 1;
                 const valNum = Number(histValues[id]);
-                const warn = Number.isFinite(valNum) && valNum < state.threshold;
+                const warn =
+                  Number.isFinite(valNum) && valNum < state.threshold;
                 return (
                   <div
                     key={id}
@@ -1273,7 +701,10 @@ export function InstancesBoard({
                         : "border-slate-200 bg-white")
                     }
                   >
-                    <span className="truncate font-semibold text-slate-800" title={req}>
+                    <span
+                      className="truncate font-semibold text-slate-800"
+                      title={req}
+                    >
                       GR{id}. {req.split(/[：:]/)[0]}
                     </span>
                     <input
@@ -1298,5 +729,255 @@ export function InstancesBoard({
         </div>
       </AdminModal>
     </div>
+  );
+}
+
+function CourseSnapshotModal({
+  cycle,
+  cyclePlan,
+  major,
+  description,
+  onClose,
+  footer,
+}: {
+  cycle: Cycle;
+  cyclePlan: Plan;
+  major: string;
+  description: string;
+  onClose: () => void;
+  footer: ReactNode;
+}) {
+  const [query, setQuery] = useState("");
+  const panel = useRef<HTMLDivElement>(null);
+  const scrollArea = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const trigger = document.activeElement;
+    const dialog = panel.current?.closest<HTMLElement>('[role="dialog"]');
+    const root = document.documentElement;
+    const overflow = root.style.overflow;
+    root.style.overflow = "hidden";
+    dialog?.querySelector("button")?.focus({ preventScroll: true });
+    function handleTab(event: KeyboardEvent) {
+      if (event.key !== "Tab" || !dialog) return;
+      const controls = dialog.querySelectorAll<HTMLElement>(
+        "button:enabled,input:enabled,[tabindex='0']",
+      );
+      const first = controls[0],
+        last = controls[controls.length - 1];
+      if (
+        event.shiftKey
+          ? document.activeElement === first
+          : document.activeElement === last
+      ) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+      }
+    }
+    dialog?.addEventListener("keydown", handleTab);
+    return () => {
+      dialog?.removeEventListener("keydown", handleTab);
+      root.style.overflow = overflow;
+      if (trigger instanceof HTMLElement && trigger.isConnected)
+        trigger.focus({ preventScroll: true });
+    };
+  }, []);
+  const rows = useMemo(() => {
+    return cyclePlan.courses
+      .map((course) => {
+        const scores = cycle.scores[course.name] ?? {};
+        const mapping = summarizeCoursePointMappings(
+          cyclePlan,
+          course.name,
+          scores,
+        );
+        const objList = course.goals.map((g) => {
+          const score = scores[g.id];
+          return {
+            id: g.id,
+            score: typeof score === "number" ? score : null,
+          };
+        });
+        const scoredValues = objList
+          .map((o) => o.score)
+          .filter((v): v is number => v !== null);
+        const minObj =
+          scoredValues.length > 0 ? Math.min(...scoredValues) : null;
+        const cohortEntries = (cycle.cohort ?? []).filter(
+          (co) => co.course === course.name,
+        );
+        const participants =
+          cohortEntries.length > 0
+            ? cohortEntries.reduce((sum, item) => sum + item.count, 0)
+            : null;
+        return {
+          name: course.name,
+          submitted: Boolean(cycle.submitted[course.name]),
+          objList,
+          minObj,
+          mapping,
+          participants,
+        };
+      })
+      .sort((a, b) => Number(b.submitted) - Number(a.submitted));
+  }, [cycle, cyclePlan]);
+  const term = query.trim().toLowerCase();
+  const filtered = term
+    ? rows.filter((row) => row.name.toLowerCase().includes(term))
+    : rows;
+
+  return (
+    <AdminModal
+      open
+      size="2xl"
+      title={cycle.name + " · " + major + " 课程快照"}
+      description={description}
+      onClose={onClose}
+      footer={footer}
+    >
+      <div ref={panel} className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span
+            className="text-sm font-semibold text-slate-800"
+            aria-live="polite"
+          >
+            支撑课程{" "}
+            <span className="ml-1 text-xs font-medium text-slate-500">
+              {term ? filtered.length + " / " : ""}
+              {rows.length} 门
+            </span>
+          </span>
+          <label className="relative w-full sm:w-60">
+            <Search
+              aria-hidden
+              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400"
+            />
+            <input
+              type="search"
+              aria-label="搜索课程名称"
+              placeholder="搜索课程名称"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                scrollArea.current?.scrollTo(0, 0);
+              }}
+              className="w-full rounded-lg border border-slate-200 bg-white py-2 pr-3 pl-9 text-xs outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
+            />
+          </label>
+        </div>
+        <div
+          ref={scrollArea}
+          className="max-h-[min(52dvh,28rem)] overflow-auto overscroll-contain rounded-xl border border-slate-200"
+        >
+          <table
+            aria-label="支撑课程快照"
+            className="block w-full text-left text-xs md:table"
+          >
+            <thead className="sticky top-0 z-10 hidden bg-slate-50 text-slate-500 md:table-header-group">
+              <tr>
+                <th className="px-3 py-2.5 font-semibold whitespace-nowrap">
+                  支撑课程
+                </th>
+                <th className="px-3 py-2.5 font-semibold whitespace-nowrap">
+                  课程目标（OBJ）达成度
+                </th>
+                <th className="px-3 py-2.5 font-semibold whitespace-nowrap">
+                  指标点映射
+                </th>
+                <th className="px-3 py-2.5 font-semibold whitespace-nowrap">
+                  有效参评人数
+                </th>
+                <th className="px-3 py-2.5 text-right font-semibold">
+                  最低 OBJ 值
+                </th>
+              </tr>
+            </thead>
+            <tbody className="block divide-y divide-slate-100 md:table-row-group">
+              {filtered.map((row) => (
+                <tr
+                  key={row.name}
+                  className="grid grid-cols-2 items-center gap-2 px-3 py-3 hover:bg-slate-50/50 md:table-row md:p-0"
+                >
+                  <td className="col-span-2 font-semibold break-words text-slate-800 md:px-3 md:py-3">
+                    {row.name}
+                  </td>
+                  <td className="col-span-2 md:px-3 md:py-2.5">
+                    {row.objList.length > 0 ? (
+                      <div className="flex flex-wrap gap-1">
+                        {row.objList.map((o) => (
+                          <ObjectiveLink
+                            course={row.name}
+                            goal={o.id}
+                            cycleId={cycle.id}
+                            key={o.id}
+                            className={
+                              "rounded-md px-2 py-0.5 font-medium tabular-nums " +
+                              (o.score !== null && o.score < cyclePlan.threshold
+                                ? "bg-rose-50 text-rose-800"
+                                : "bg-indigo-50 text-indigo-800")
+                            }
+                          >
+                            {o.id} ·{" "}
+                            {o.score !== null
+                              ? formatAttainment(o.score, 4, "—")
+                              : "—"}
+                          </ObjectiveLink>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="text-slate-400">尚未配置 OBJ</span>
+                    )}
+                  </td>
+                  <td className="col-span-2 text-slate-600 tabular-nums md:px-3 md:py-2.5">
+                    {row.mapping.totalPoints > 0 ? (
+                      <span
+                        className={
+                          row.mapping.allConfigured
+                            ? "font-semibold text-emerald-700"
+                            : "font-semibold text-amber-700"
+                        }
+                      >
+                        {row.mapping.configuredPoints}/{row.mapping.totalPoints}{" "}
+                        指标已核定 OBJ
+                      </span>
+                    ) : (
+                      "—"
+                    )}
+                  </td>
+                  <td className="text-slate-600 tabular-nums md:px-3 md:py-2.5">
+                    <span className="block text-[11px] text-slate-500 md:hidden">
+                      有效参评人数
+                    </span>
+                    {row.participants !== null ? `${row.participants} 人` : "—"}
+                  </td>
+                  <td className="text-right font-bold tabular-nums md:px-3 md:py-2.5">
+                    <span className="block text-[11px] font-normal text-slate-500 md:hidden">
+                      最低 OBJ 值
+                    </span>
+                    {row.minObj !== null ? (
+                      <span
+                        className={
+                          row.minObj >= cyclePlan.threshold
+                            ? "text-emerald-700"
+                            : "text-rose-700"
+                        }
+                      >
+                        {formatAttainment(row.minObj, 4)}
+                      </span>
+                    ) : (
+                      <span className="text-slate-400">待报送</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {filtered.length === 0 && (
+            <p className="p-8 text-center text-sm text-slate-500">
+              {term ? "未找到匹配的课程，请更换关键词。" : "该届暂无支撑课程。"}
+            </p>
+          )}
+        </div>
+      </div>
+    </AdminModal>
   );
 }

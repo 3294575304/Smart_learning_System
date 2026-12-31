@@ -16,16 +16,17 @@ import {
   FileText,
   Layers,
   Loader2,
-  Plus,
   Search,
   Sparkles,
   Trash2,
-  Unlock,
   Upload,
   UploadCloud,
   UserCheck,
 } from "lucide-react";
-import { resolveCyclePlan } from "@/services/accreditation/helpers";
+import { courseProgress } from "@/services/accreditation/helpers";
+import { isEvaluationReadOnly, newestFirst } from "@/services/accreditation/evaluation-cycles";
+import { batchReview, type BatchReview } from "@/services/accreditation/batch-review";
+import { ReviewBadge } from "./batch-review-dialog";
 import type { Cycle, Plan, State } from "@/services/accreditation/schemas";
 
 type CourseCategory = "CORE" | "PRACTICE" | "PUBLIC";
@@ -155,10 +156,9 @@ export function PlanVersionHub({
   onSelectCycle,
   onApplyParsedPlan,
   onExportPlan,
-  onFinalizePlan,
+  onReview,
   onGoWizard,
   onSyncCourseSyllabus,
-  onGoInstances,
 }: {
   workspaceId: string;
   state: State;
@@ -185,7 +185,7 @@ export function PlanVersionHub({
     kind: "方案" | "大纲",
     download: () => void,
   ) => void;
-  onFinalizePlan: (mode: "lock" | "unlock", reason: string) => Promise<boolean>;
+  onReview: (cycle: Cycle) => void;
   onSyncCourseSyllabus: (payload: {
     cycleId?: string;
     targetCourse: string;
@@ -197,16 +197,15 @@ export function PlanVersionHub({
     syncToTeacherCourse?: boolean;
     reason: string;
   }) => Promise<boolean>;
-  onGoWizard?: () => void;
+  onGoWizard?: (cycleId: string) => void;
   onGoPoints?: () => void;
-  onGoInstances?: (cycleId?: string) => void;
 }) {
   // null = 第一层年度看板列表；非空 = 第二层该年度详情
   const [selectedCycleId, setSelectedCycleId] = useState<string | null>(
     initialSubTab === "syllabus" ? (currentCycle?.id ?? cycles[0]?.id ?? null) : null,
   );
   const [boardStatusFilter, setBoardStatusFilter] = useState<
-    "ALL" | "DRAFT" | "PENDING" | "APPROVED" | "LOCKED"
+    "ALL" | BatchReview["key"]
   >("ALL");
   const [boardVersionFilter, setBoardVersionFilter] = useState("ALL");
   const [boardKeyword, setBoardKeyword] = useState("");
@@ -262,33 +261,12 @@ export function PlanVersionHub({
     );
   }, [selectedCycleId, cycles, currentCycle]);
 
-  const activePlan = useMemo(
-    () => (activeCycle ? resolveCyclePlan(state, activeCycle) : state),
-    [state, activeCycle],
-  );
-
+  const activeReview = activeCycle ? batchReview(state, activeCycle) : undefined;
+  const activePlan = activeReview?.plan ?? state;
   const cycleLocked = Boolean(
-    locked ||
-      (activeCycle &&
-        (activeCycle.locked ||
-          activeCycle.phase === "已发布" ||
-          activeCycle.phase === "院级审核")),
+    locked || (activeCycle && isEvaluationReadOnly(activeCycle)) || activeCycle?.id !== currentCycle?.id,
   );
-
-  const activeApproval =
-    activeCycle?.planApproval ??
-    (activeCycle?.id === currentCycle?.id ? state.approval : undefined);
-  const isFinalized =
-    Boolean(activePlan.confirmed) && activeApproval?.status === "已通过";
-  const approvalStatusLabel = activeCycle?.locked
-    ? "已归档冻结"
-    : isFinalized
-      ? "已定版生效"
-      : activeApproval?.status === "待审核"
-        ? "院级审核中"
-        : activeApproval?.status === "已退回"
-          ? "已退回修订"
-          : "草稿修订中";
+  const activeApproval = activeReview?.approval;
 
   const badPointsCount = useMemo(
     () =>
@@ -474,7 +452,7 @@ export function PlanVersionHub({
       const confirmed = await adminConfirm({
         title: "当前培养方案正在院级审核中",
         message:
-          "原地重新上传培养方案将自动撤回当前院级待审状态并恢复草稿，确认继续？",
+          `重新上传「${activeReview?.identity}」将撤回本批次待审申请并恢复草稿，确认继续？`,
         confirmLabel: "确认撤回并重传",
         tone: "warning",
       });
@@ -710,9 +688,16 @@ export function PlanVersionHub({
   }
 
   // ==================== 第一层：历年培养方案与大纲看板 ====================
-  if (!selectedCycleId || !activeCycle) {
-    const boardRows = cycles.map((c) => {
-      const cPlan = resolveCyclePlan(state, c);
+  if (!selectedCycleId || !activeCycle || !activeReview) {
+    function enter(c: Cycle) {
+      setSelectedCycleId(c.id);
+      setStatusMessage("");
+      setErrorMessage("");
+      if (c.id !== currentCycle?.id) onSelectCycle?.(c.id);
+    }
+    const boardRows = [...cycles].sort(newestFirst).map((c) => {
+      const review = batchReview(state, c);
+      const cPlan = review.plan;
       const sylDone = cPlan.courses.filter(
         (x) => Boolean(x.syllabusName) || x.goals.length > 0,
       ).length;
@@ -722,32 +707,15 @@ export function PlanVersionHub({
       const boundDone = internalList.filter(
         (x) => Boolean(x.sourceCourseId) || Boolean(x.teacherId),
       ).length;
-      const approval =
-        c.planApproval ??
-        (c.id === currentCycle?.id ? state.approval : undefined);
-      const statusKey: "LOCKED" | "PENDING" | "APPROVED" | "DRAFT" = c.locked
-        ? "LOCKED"
-        : approval?.status === "待审核"
-          ? "PENDING"
-          : cPlan.confirmed && approval?.status === "已通过"
-            ? "APPROVED"
-            : "DRAFT";
-      const badge =
-        statusKey === "LOCKED"
-          ? { label: "已归档冻结", cls: "bg-emerald-50 text-emerald-700" }
-          : statusKey === "PENDING"
-            ? { label: "院级审核中", cls: "bg-amber-50 text-amber-800" }
-            : statusKey === "APPROVED"
-              ? { label: "已定版生效", cls: "bg-sky-50 text-sky-800" }
-              : { label: "草稿修订中", cls: "bg-slate-100 text-slate-600" };
       return {
         cycle: c,
         plan: cPlan,
         sylDone,
         internalTotal: internalList.length,
         boundDone,
-        statusKey,
-        badge,
+        statusKey: review.key,
+        review,
+        courses: courseProgress(cPlan, c),
       };
     });
 
@@ -758,6 +726,7 @@ export function PlanVersionHub({
       ALL: boardRows.length,
       DRAFT: boardRows.filter((r) => r.statusKey === "DRAFT").length,
       PENDING: boardRows.filter((r) => r.statusKey === "PENDING").length,
+      RETURNED: boardRows.filter((r) => r.statusKey === "RETURNED").length,
       APPROVED: boardRows.filter((r) => r.statusKey === "APPROVED").length,
       LOCKED: boardRows.filter((r) => r.statusKey === "LOCKED").length,
     };
@@ -774,7 +743,7 @@ export function PlanVersionHub({
         return false;
       }
       if (kw) {
-        const hay = `${r.cycle.name} ${r.plan.version} ${r.plan.source || ""}`.toLowerCase();
+        const hay = `${r.cycle.name} ${state.name} ${r.plan.version} ${r.plan.source || ""}`.toLowerCase();
         if (!hay.includes(kw)) return false;
       }
       return true;
@@ -793,19 +762,9 @@ export function PlanVersionHub({
               历年培养方案与教学大纲看板（共 {cycles.length} 个年度）
             </h2>
             <p className="mt-0.5 text-xs text-slate-500">
-              点击任意年度进入详情，原地预览/下载/重传培养方案与教学大纲，支持大纲双向汇总与自动拆分，并直接按大纲绑定教师课程。
+              点击整行可进入方案与大纲详情。点击「审核详情」查看该批次的审核进度和意见。
             </p>
           </div>
-          {onGoInstances && (
-            <button
-              type="button"
-              className={primaryBtn}
-              onClick={() => onGoInstances()}
-            >
-              <Plus className="size-3.5" />
-              新建年度方案
-            </button>
-          )}
         </div>
 
         <section className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs">
@@ -817,11 +776,12 @@ export function PlanVersionHub({
                   ["ALL", `全部 ${statusCounts.ALL}`],
                   ["DRAFT", `草稿修订 ${statusCounts.DRAFT}`],
                   ["PENDING", `院级审核中 ${statusCounts.PENDING}`],
-                  ["APPROVED", `已定版 ${statusCounts.APPROVED}`],
+                  ["RETURNED", `待修订 ${statusCounts.RETURNED}`],
+                  ["APPROVED", `已通过 ${statusCounts.APPROVED}`],
                   ["LOCKED", `已归档 ${statusCounts.LOCKED}`],
                 ] as const
               )
-                .filter(([key]) => key === "ALL" || statusCounts[key] > 0)
+                .filter(([key]) => key === "ALL" || key === boardStatusFilter || statusCounts[key] > 0)
                 .map(([key, label]) => (
                   <button
                     key={key}
@@ -889,44 +849,22 @@ export function PlanVersionHub({
                 sylDone,
                 internalTotal,
                 boundDone,
-                badge,
+                review,
+                courses,
               }) => (
                 <div
                   key={c.id}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => {
-                    setSelectedCycleId(c.id);
-                    setStatusMessage("");
-                    setErrorMessage("");
-                    if (onSelectCycle && c.id !== currentCycle?.id) {
-                      onSelectCycle(c.id);
-                    }
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      setSelectedCycleId(c.id);
-                      if (onSelectCycle && c.id !== currentCycle?.id) {
-                        onSelectCycle(c.id);
-                      }
-                    }
-                  }}
-                  className="flex cursor-pointer flex-wrap items-center justify-between gap-4 px-5 py-4 transition hover:bg-sky-50/40"
+                  className="relative flex flex-wrap items-center justify-between gap-4 px-5 py-4 transition hover:bg-sky-50/40 focus-within:bg-sky-50/40"
                 >
-                  <div className="min-w-0 space-y-1">
+                  <div className="min-w-0 flex-1 basis-80 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-sm font-extrabold text-slate-900">
-                        {c.name} · {cPlan.version}
+                        {c.name} · {state.name}
                       </span>
-                      <span
-                        className={
-                          "rounded-full px-2.5 py-0.5 text-[11px] font-semibold " +
-                          badge.cls
-                        }
-                      >
-                        {badge.label}
+                      <span className="text-xs font-medium text-slate-600">
+                        {cPlan.version}培养方案
                       </span>
+                      <span className="relative z-10"><ReviewBadge review={review} compact onOpen={() => onReview(c)} /></span>
                       <span className="text-xs text-slate-400">
                         达标阈值 {cPlan.threshold.toFixed(2)}
                       </span>
@@ -937,7 +875,7 @@ export function PlanVersionHub({
                     </p>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-6 text-xs">
+                  <div className="flex flex-wrap items-center gap-x-5 gap-y-3 text-xs">
                     <div className="text-right">
                       <div className="text-slate-400">方案结构</div>
                       <div className="mt-0.5 font-bold text-slate-800 tabular-nums">
@@ -971,10 +909,32 @@ export function PlanVersionHub({
                         {boundDone} / {internalTotal} 门本院课
                       </div>
                     </div>
-                    <span className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 font-semibold text-sky-700">
-                      进入详情
-                      <ArrowRight className="size-3.5" />
-                    </span>
+                    <div className="text-right">
+                      <div className="text-slate-500">课程报送</div>
+                      <div className={"mt-0.5 font-bold tabular-nums " + (courses.complete ? "text-emerald-700" : "text-slate-700")}>
+                        {courses.received} / {courses.total} 门
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        aria-label={c.name + "审核详情"}
+                        onClick={() => onReview(c)}
+                        className="relative z-10 rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-semibold text-slate-700 hover:border-sky-300 hover:text-sky-700"
+                      >
+                        审核详情
+                      </button>
+                      {/* 整行是同一个原生按钮的命中区，独立的审核按钮位于其上方。 */}
+                      <button
+                        type="button"
+                        aria-label={c.name + "进入详情"}
+                        onClick={() => enter(c)}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 font-semibold text-sky-700 after:absolute after:inset-0 after:content-[''] hover:bg-sky-100"
+                      >
+                        进入详情
+                        <ArrowRight className="size-3.5" />
+                      </button>
+                    </div>
                   </div>
                 </div>
               ),
@@ -997,22 +957,9 @@ export function PlanVersionHub({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
           <h2 className="text-base font-extrabold text-slate-900">
-            {activeCycle.name} · {activePlan.version} 方案与大纲详情
+            {activeCycle.name} · {state.name} · {activePlan.version} 方案与大纲详情
           </h2>
-          <span
-            className={
-              "rounded-full px-2.5 py-0.5 text-xs font-semibold " +
-              (activeCycle.locked
-                ? "bg-emerald-50 text-emerald-700"
-                : activeApproval?.status === "待审核"
-                  ? "bg-amber-50 text-amber-800"
-                  : isFinalized
-                    ? "bg-sky-50 text-sky-800"
-                    : "bg-slate-100 text-slate-600")
-            }
-          >
-            {approvalStatusLabel}
-          </span>
+          <ReviewBadge review={activeReview} compact onOpen={() => onReview(activeCycle)} />
           {badPointsCount > 0 && (
             <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-700">
               <AlertTriangle className="size-3" />
@@ -1021,32 +968,12 @@ export function PlanVersionHub({
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {onGoWizard && !activeCycle.locked &&
-            activeCycle.phase !== "已发布" &&
-            activeCycle.phase !== "院级审核" && (
-              <button
-                type="button"
-                disabled={busy}
-                className={btn}
-                onClick={async () => {
-                  if(!isFinalized&&activeApproval?.status!=="待审核"){onGoWizard?.();return}
-                  if(await adminConfirm({title:"撤回旧版方案审批",message:"撤回后可重新上传材料与调整权重，原有成绩保留。",confirmLabel:"撤回修订"})){
-                    await onFinalizePlan("unlock","专业管理员撤回旧版培养方案以继续修订");
-                  }
-                }}
-              >
-                {isFinalized || activeApproval?.status === "待审核" ? (
-                  <>
-                    <Unlock className="size-3.5 text-amber-600" />
-                    撤回修订
-                  </>
-                ) : (
-                  <>
-                    前往评价数据核对
-                  </>
-                )}
-              </button>
-            )}
+          {onGoWizard && !cycleLocked && !activeReview.canUnlock && (
+            <button type="button" disabled={busy} className={btn}
+              onClick={() => onGoWizard(activeCycle.id)}>
+              前往评价数据核对
+            </button>
+          )}
           <button
             type="button"
             className={btn}

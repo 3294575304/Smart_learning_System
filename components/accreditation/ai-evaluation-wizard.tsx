@@ -1,4 +1,5 @@
 "use client";
+import { awaitingPlan } from "@/services/accreditation/evaluation-cycles";
 import { ObjectiveLink } from "./objective-detail";
 import {
   UploadFeedback,
@@ -103,7 +104,6 @@ export function AiEvaluationWizard({
   onApplyParsedPlan,
   onSaveMappings,
   onBatchEqualizeZeroWeights,
-  unlockPlan,
   onSavePoint,
   onSaveCourseObj,
   onSaveCourseObjBatch,
@@ -134,7 +134,6 @@ export function AiEvaluationWizard({
     resetDownstream: boolean,
   ) => Promise<boolean>;
   onBatchEqualizeZeroWeights?: (reason: string) => Promise<boolean>;
-  unlockPlan: () => Promise<boolean>;
   onSavePoint: (
     pointId: string,
     supports: Array<{ course: string; weight: number }>,
@@ -168,7 +167,11 @@ export function AiEvaluationWizard({
     options?: { fromStep?: 1 | 2 | 3 | 4 | 5; subTab?: string },
   ) => void;
 }) {
-  const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(initialStep);
+  const awaiting = awaitingPlan(state);
+  const copiedFrom = state.cycles.find((c) => c.id === cycle.copiedFromCycleId);
+  const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(
+    awaiting ? 1 : initialStep,
+  );
   const [planStatus, setPlanStatus] = useState<UploadStatus | null>(null);
   const [syllabusStatus, setSyllabusStatus] = useState<UploadStatus | null>(
     null,
@@ -178,8 +181,8 @@ export function AiEvaluationWizard({
   const hasPlanFile = /\.(pdf|docx?)($|[（(])/iu.test(state.source);
 
   useEffect(() => {
-    setStep(initialStep);
-  }, [initialStep]);
+    setStep(awaiting ? 1 : initialStep);
+  }, [initialStep, awaiting]);
 
   function selectStep(next: 1 | 2 | 3 | 4 | 5) {
     if (uploadBusy) return;
@@ -1126,18 +1129,20 @@ export function AiEvaluationWizard({
     (!/培养方案/u.test(sourceName) || /申请书/u.test(sourceName)) &&
     (submittedCount > 0 ||
       batchItems.some((item) => item.localId.startsWith("appform-")));
-  const descriptions = [
-    state.requirements.length +
-      " 项毕业要求 · " +
-      state.points.length +
-      " 个指标点",
-    "已关联 " + syllabusCount + " / " + state.courses.length + " 门",
-    pending
-      ? pendingText
-      : submittedCount + " / " + state.courses.length + " 门已报送",
-    anomalousPointsCount + " 个权重异常 · " + needReview + " 条映射待核对",
-    readyPointsCount + " / " + report.points.length + " 个指标点已计算",
-  ];
+  const descriptions = awaiting
+    ? ["待上传方案", "待上传", "待上传", "待核对", "待试算"]
+    : [
+        state.requirements.length +
+          " 项毕业要求 · " +
+          state.points.length +
+          " 个指标点",
+        "已关联 " + syllabusCount + " / " + state.courses.length + " 门",
+        pending
+          ? pendingText
+          : submittedCount + " / " + state.courses.length + " 门已报送",
+        anomalousPointsCount + " 个权重异常 · " + needReview + " 条映射待核对",
+        readyPointsCount + " / " + report.points.length + " 个指标点已计算",
+      ];
   const prepared = preparation(state, cycle, needReview);
   if (pending) prepared[2] = false;
   const outcomes = [planStatus, syllabusStatus, reportStatus];
@@ -1158,13 +1163,16 @@ export function AiEvaluationWizard({
   const { done, issue } = progress;
   const steps = ([1, 2, 3, 4, 5] as const).map((num, i) => {
     const outcome = outcomes[i];
-    const status: string = done[i]
-      ? "complete"
-      : num >= 4 && (issue || progress.returned)
-        ? "attention"
-        : num === step
-          ? "recommended"
-          : "pending";
+    const status: string =
+      awaiting && num !== 1
+        ? "blocked"
+        : done[i]
+          ? "complete"
+          : num >= 4 && (issue || progress.returned)
+            ? "attention"
+            : num === step
+              ? "recommended"
+              : "pending";
     return {
       num,
       title: [
@@ -1292,28 +1300,6 @@ export function AiEvaluationWizard({
 
   return (
     <div className="space-y-5">
-      {!locked && state.confirmed && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-100 bg-sky-50 p-3 text-xs text-sky-900">
-          历史方案已定版或送审。可直接进入第五步提交达成度审核，如需修改材料请先撤回。
-          <button
-            className={btn}
-            disabled={busy}
-            onClick={async () => {
-              if (
-                await adminConfirm({
-                  title: "撤回旧版方案审批？",
-                  message: "保留已报送成绩，恢复方案编辑。",
-                  confirmLabel: "撤回修订",
-                })
-              )
-                await unlockPlan();
-            }}
-          >
-            撤回修订
-          </button>
-        </div>
-      )}
-
       {/* 顶部可视化 AI 评价进度总览条 */}
       <div className="relative overflow-hidden rounded-2xl border border-indigo-200/80 bg-gradient-to-r from-indigo-50/90 via-sky-50/80 to-white p-5 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-4">
@@ -1331,13 +1317,26 @@ export function AiEvaluationWizard({
               </span>
             </div>
             <p className="mt-2 text-xs text-slate-600">
-              来源文档：
-              <strong className="text-slate-800">{state.source}</strong>
+              {awaiting ? (
+                "待上传培养方案"
+              ) : (
+                <>
+                  {copiedFrom
+                    ? "沿用" + copiedFrom.name + "培养方案 · "
+                    : "来源文档："}
+                  <strong className="text-slate-800">{state.source}</strong>
+                </>
+              )}
             </p>
           </div>
           <span className="text-xs text-slate-600">
-            资料准备 {progress.preparedCount}/3 · 课程 {submittedCount}/
-            {state.courses.length}
+            资料准备 {progress.preparedCount}/3
+            {!awaiting && (
+              <>
+                {" "}
+                · 课程 {submittedCount}/{state.courses.length}
+              </>
+            )}
           </span>
         </div>
 
@@ -1354,7 +1353,7 @@ export function AiEvaluationWizard({
                 key={s.num}
                 type="button"
                 aria-current={active ? "step" : undefined}
-                disabled={uploadBusy}
+                disabled={uploadBusy || (awaiting && s.num !== 1)}
                 onClick={() => selectStep(s.num)}
                 className={
                   "group flex min-w-0 flex-col gap-2 rounded-xl border-[1.5px] p-2.5 text-left transition-all duration-200 " +
@@ -1556,21 +1555,23 @@ export function AiEvaluationWizard({
           {planDiagnosticNote && (
             <p className="text-xs text-amber-800">{planDiagnosticNote}</p>
           )}
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
-            <span>
-              达标阈值 {state.threshold}　·　
-              {liveStep1Issues.length
-                ? "异常项将在第四步评价数据核对"
-                : "权重合计正常"}
-            </span>
-            <button
-              className={primaryBtn}
-              disabled={uploadBusy}
-              onClick={() => selectStep(2)}
-            >
-              下一步 · 上传教学大纲 →
-            </button>
-          </div>
+          {!awaiting && (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+              <span>
+                达标阈值 {state.threshold}　·　
+                {liveStep1Issues.length
+                  ? "异常项将在第四步评价数据核对"
+                  : "权重合计正常"}
+              </span>
+              <button
+                className={primaryBtn}
+                disabled={uploadBusy}
+                onClick={() => selectStep(2)}
+              >
+                下一步 · 上传教学大纲 →
+              </button>
+            </div>
+          )}
         </section>
       )}
       <div hidden={step !== 2}>

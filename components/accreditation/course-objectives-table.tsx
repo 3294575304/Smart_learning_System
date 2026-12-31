@@ -11,13 +11,11 @@ import {
   Database,
   Download,
   FileSpreadsheet,
-  GitBranch,
   Info,
   Link2,
   Search,
   Sparkles,
   Upload,
-  Users,
 } from "lucide-react";
 import { AdminModal } from "@/components/ui/admin-modal";
 import { adminConfirm, adminPrompt } from "@/components/ui/admin-dialog";
@@ -102,11 +100,6 @@ export function CourseObjectivesTable({
   locked,
   reviewLocked = locked,
   busy,
-  collaborationCount = 0,
-  pendingCollaborationCount = 0,
-  exceptionsCount = 0,
-  pendingExceptionsCount = 0,
-  onOpenCoordination,
   onGoWizardBatch,
   onGoPoints,
   onSaveCourseObj,
@@ -126,11 +119,6 @@ export function CourseObjectivesTable({
   locked: boolean;
   reviewLocked?: boolean;
   busy: boolean;
-  collaborationCount?: number;
-  pendingCollaborationCount?: number;
-  exceptionsCount?: number;
-  pendingExceptionsCount?: number;
-  onOpenCoordination?: (kind: "collaboration" | "exceptions") => void;
   onGoWizardBatch?: () => void;
   onGoPoints?: () => void;
   onSaveCourseObj: (
@@ -472,69 +460,6 @@ export function CourseObjectivesTable({
           </div>
         </div>
       </div>
-
-      {/* 异常/协作轻量入口条（仅当有待办时高亮，0 条时紧凑收纳，不压占首屏） */}
-      {(onOpenCoordination || onGoPoints) && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/90 bg-slate-50/70 px-4 py-2.5 text-xs">
-          <div className="flex flex-wrap items-center gap-2 text-slate-600">
-            <Database className="size-3.5 text-sky-700" />
-            <span>
-              {allowReview ? (
-                <>
-                  本页聚焦<strong>课程目标（OBJ）采集、证据核验与交叉复核</strong>
-                  ；指标点权重与 OBJ 映射规则请在「指标点管理」维护。
-                </>
-              ) : (
-                <>
-                  本页聚焦<strong>课程目标（OBJ）采集、数据核对与佐证维护</strong>
-                  ；全部课程采齐并提交院级审核后，由院级管理员统一复核。
-                </>
-              )}
-            </span>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {onOpenCoordination && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => onOpenCoordination("collaboration")}
-                  className={
-                    "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition " +
-                    (pendingCollaborationCount > 0
-                      ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
-                      : "border-slate-200 bg-white text-slate-600 hover:border-sky-300 hover:text-sky-800")
-                  }
-                >
-                  <GitBranch className="size-3.5" />
-                  跨院课程协作（{collaborationCount}）
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onOpenCoordination("exceptions")}
-                  className={
-                    "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition " +
-                    (pendingExceptionsCount > 0
-                      ? "border-rose-300 bg-rose-50 text-rose-800 hover:bg-rose-100"
-                      : "border-slate-200 bg-white text-slate-600 hover:border-sky-300 hover:text-sky-800")
-                  }
-                >
-                  <Users className="size-3.5" />
-                  特殊学籍核对（{pendingExceptionsCount}/{exceptionsCount}）
-                </button>
-              </>
-            )}
-            {onGoPoints && (
-              <button
-                type="button"
-                onClick={onGoPoints}
-                className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-800 hover:bg-sky-100"
-              >
-                去核定指标点 OBJ 映射 →
-              </button>
-            )}
-          </div>
-        </div>
-      )}
 
       {sourceProblems.length > 0 && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-6 text-amber-900">

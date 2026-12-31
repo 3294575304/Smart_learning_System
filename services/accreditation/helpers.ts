@@ -21,7 +21,8 @@ export function resolveCycleApproval(
 export function needsPlanReplacement(state: State, cycle: Cycle) {
   const plan = resolveCyclePlan(state, cycle);
   return Boolean(
-    /\.(pdf|docx?)($|[（(])/iu.test(plan.source) ||
+    cycle.copiedFromCycleId ||
+      /\.(pdf|docx?)($|[（(])/iu.test(plan.source) ||
       plan.confirmed ||
       plan.referenceReport?.length ||
       resolveCycleApproval(state, cycle) ||

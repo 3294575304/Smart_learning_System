@@ -444,7 +444,7 @@ const accreditationLabels: Record<string, string> = {
   wizard: "毕业要求达成度评价",
   permissions: "本院专业与授权",
   plan: "培养方案与大纲",
-  instances: "届次评价档案",
+  instances: "历届评价档案",
   points: "指标点管理",
   courses: "课程目标达成数据",
   overview: "毕业要求达成度",
@@ -523,7 +523,7 @@ export function filterAccreditationNavigation(
           entry("permissions", School, "本院专业与授权"),
           entry("plan", FileCheck2, "培养方案与大纲"),
           entry("overview", GraduationCap, "各专业达成度"),
-          entry("instances", FolderTree, "届次评价档案"),
+          entry("instances", FolderTree, "历届评价档案"),
         ],
       },
       {
@@ -553,7 +553,7 @@ export function filterAccreditationNavigation(
     {
       label: "评价与计算",
       items: [
-        entry("instances", FolderTree, "届次评价档案"),
+        entry("instances", FolderTree, "历届评价档案"),
         entry("courses", ClipboardList, "课程目标达成数据"),
         entry("overview", GraduationCap, "毕业要求达成度"),
       ],

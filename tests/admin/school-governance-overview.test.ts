@@ -98,7 +98,7 @@ test("校级管理员侧栏包含四级治理完整分组、不重复注入专�
   );
 });
 
-test("院级管理员与专业管理员侧栏按权限边界零重合拆分，面包屑无冗余重定向", () => {
+test("院级和专业管理员共用历届档案，专业端独立开展评价，面包屑无冗余重定向", () => {
   const collegeMenu = filterAccreditationNavigation(
     NAVIGATION.TEACHER,
     true,
@@ -111,7 +111,12 @@ test("院级管理员与专业管理员侧栏按权限边界零重合拆分，�
     ["本院总览", "组织与审核", "督办与追溯"],
   );
   const collegeHrefs = collegeMenu.flatMap((g) => g.items).map((i) => i.href);
-  assert.equal(collegeHrefs.length, 7, "院级端应为精简 3 组 7 项（含院级审批向导）");
+  assert.equal(collegeHrefs.length, 8, "院级端包含审核和历届档案");
+  const archiveHref = "/teacher/accreditation/instances";
+  assert.deepEqual(
+    collegeMenu.flatMap((g) => g.items).filter((i) => i.href === archiveHref).map((i) => i.label),
+    ["历届评价档案"],
+  );
   assert.ok(
     collegeHrefs.includes("/teacher/accreditation/approval"),
     "院级管理员应包含 4 步院级审批向导入口",
@@ -123,7 +128,7 @@ test("院级管理员与专业管理员侧栏按权限边界零重合拆分，�
   assert.equal(
     collegeHrefs.includes("/teacher/accreditation/wizard"),
     false,
-    "院级管理员不应重复显示专业端 AI 评价向导",
+    "院级管理员不显示专业端毕业要求达成度评价",
   );
 
   const majorMenu = filterAccreditationNavigation(
@@ -137,12 +142,21 @@ test("院级管理员与专业管理员侧栏按权限边界零重合拆分，�
     majorMenu.map((g) => g.label),
     ["工作台", "方案与指标", "评价与计算", "追溯与改进"],
   );
-  const majorHrefs = majorMenu.flatMap((g) => g.items).map((i) => i.href);
+  const majorEntries = majorMenu.flatMap((g) => g.items);
+  const majorHrefs = majorEntries.map((i) => i.href);
+  assert.deepEqual(
+    majorEntries.filter((i) => i.href === archiveHref).map((i) => i.label),
+    ["历届评价档案"],
+  );
+  assert.deepEqual(
+    majorEntries.filter((i) => i.href === "/teacher/accreditation/wizard").map((i) => i.label),
+    ["毕业要求达成度评价"],
+  );
   assert.equal(majorHrefs.length, 9, "专业端应为完整 4 组 9 项");
   assert.ok(
     majorHrefs.includes("/teacher/accreditation/wizard") &&
       majorHrefs.includes("/teacher/accreditation/improvement"),
-    "专业端应包含 AI 评价向导与独立持续改进管理",
+    "专业端应包含毕业要求达成度评价与评价报告",
   );
   assert.equal(
     majorHrefs.includes("/teacher/accreditation/permissions"),

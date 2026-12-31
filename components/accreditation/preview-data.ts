@@ -4,7 +4,9 @@ import {
   validatePlan,
 } from "@/services/accreditation/calculation.mjs";
 import seed from "@/services/accreditation/seed.json";
-import { actionSchema } from "@/services/accreditation/schemas";
+import { createEvaluationCycle } from "@/services/accreditation/evaluation-cycles";
+import { archivePaused } from "@/services/accreditation/attainment-review";
+import { actionSchema, planSchema } from "@/services/accreditation/schemas";
 export const dynamic = "force-dynamic";
 function initial() {
   const s = createPlan(seed);
@@ -61,6 +63,7 @@ export function createPreview(role: string) {
   };
   return async (cycleId: string, raw?: Record<string, unknown>) => {
     const id = cycleId || state.cycles[0].id;
+    const active = state.cycles.find((c) => c.id === id);
     if (!raw)
       return Response.json({
         success: true,
@@ -85,7 +88,22 @@ export function createPreview(role: string) {
             managerIds: ["demo-teacher"],
             collegeManager,
             manager: true,
-            state,
+            state: active?.plan
+              ? {
+                  ...state,
+                  ...active.plan,
+                  approval: active.planApproval,
+                  cycles: state.cycles.map((c) =>
+                    c.plan
+                      ? c
+                      : {
+                          ...c,
+                          plan: planSchema.parse(state),
+                          planApproval: state.approval,
+                        },
+                  ),
+                }
+              : state,
             cycleId: id,
             report: evaluate(state, id),
             sourceProblems: [],
@@ -102,23 +120,21 @@ export function createPreview(role: string) {
           success: true,
           data: { id: workspace.id, report: evaluate(state, id) },
         });
+      let createdCycleId: string | undefined;
       if (input.action === "cycle") {
-        state.cycles.push({
-          id: crypto.randomUUID(),
-          name: input.name,
-          locked: false,
-          scores: {},
-          submitted: {},
-          bindings: {},
-        });
-      } else if (
-        input.action === "plan" &&
-        !state.cycles.some((c) => c.locked)
-      ) {
+        if (collegeManager) throw Error("仅专业管理员可新建评价");
+        const created = createEvaluationCycle(state, input);
+        state.cycles.push(created);
+        createdCycleId = created.id;
+      } else if (input.action === "plan" && !cycle.locked) {
         validatePlan(input.plan);
-        Object.assign(state, input.plan);
+        cycle.plan = input.plan;
+        cycle.planVersion = input.plan.version;
+        delete cycle.copiedFromCycleId;
       } else if (input.action === "manual" && !cycle.locked) {
-        const target = state.courses.find((c) => c.name === input.targetCourse);
+        const target = (cycle.plan ?? state).courses.find(
+          (c) => c.name === input.targetCourse,
+        );
         if (
           !target?.goals.length ||
           !target.goals.every((g) => typeof input.scores[g.id] === "number")
@@ -128,6 +144,8 @@ export function createPreview(role: string) {
         cycle.submitted[target.name] = new Date().toISOString();
       } else if (
         input.action === "archive" &&
+        collegeManager &&
+        !archivePaused(cycle) &&
         !cycle.locked &&
         evaluate(state, id).ready
       ) {
@@ -141,7 +159,10 @@ export function createPreview(role: string) {
         reason: input.reason,
         createdAt: new Date().toISOString(),
       });
-      return Response.json({ success: true, data: { id: workspace.id } });
+      return Response.json({
+        success: true,
+        data: { id: workspace.id, createdCycleId },
+      });
     } catch (error) {
       return Response.json(
         {
