@@ -1,11 +1,14 @@
 import type { Cycle, State } from "./schemas";
 import type { Report } from "./calculation.mjs";
 import { courseProgress, publicationChecks } from "./helpers";
+import { archivePaused, submissionIssues } from "./attainment-review";
 import { inspectMappings } from "./goal-matching";
 
 export type ApprovalEntry = {
   id: string;
   actorId: string;
+  version?: number | null;
+  role?: string | null;
   createdAt: Date;
   label: string;
   reason: string;
@@ -83,28 +86,46 @@ export function approvalFlow(
   const required = requiredCourses(state);
   const reviewed = required.filter((n) => statuses[n] === "通过").length;
   const returned = required.filter((n) => statuses[n] === "退回");
-  const missing = required.filter((n) => !cycle.submitted[n]).length;
   const historical = cycle.phase === "历史补录";
   const archived = cycle.locked && !historical;
   const published = archived || cycle.phase === "已发布";
   const submitted = cycle.phase === "院级审核";
+  const review = cycle.attainment;
   const approved =
     published ||
-    (state.confirmed &&
+    !!(
+      state.confirmed &&
       state.approval?.status === "已通过" &&
-      !!state.approval.submittedBy);
-  const reviewDone = published || (approved && checks.reviewReady);
-  const completed = published
-    ? archived
+      state.approval.submittedBy
+    );
+  const reviewCount = published
+    ? state.requirements.length
+    : submitted
+      ? (review?.confirmed.length ?? 0)
+      : 0;
+  const reviewDone =
+    published ||
+    (submitted &&
+      !!review?.acceptedAt &&
+      reviewCount === state.requirements.length);
+  const completed = historical
+    ? 0
+    : archived
       ? 4
-      : 3
-    : reviewDone
-      ? 2
-      : approved
-        ? 1
-        : 0;
+      : published
+        ? 3
+        : reviewDone
+          ? 2
+          : submitted
+            ? 1
+            : 0;
+  const issues = submissionIssues(state, cycle, report, problems, statuses);
   const canSubmit =
-    !historical && !submitted && !published && approved && checks.ready;
+    !historical &&
+    !submitted &&
+    !published &&
+    !cycle.archivedReport &&
+    !issues.length;
   const reportReturned = cycle.phase === "已退回";
   const fraction = reviewed + "/" + required.length;
   const stage = historical
@@ -112,28 +133,22 @@ export function approvalFlow(
     : archived
       ? "已归档"
       : published
-        ? "已发布，待学院归档"
+        ? archivePaused(cycle)
+          ? "已发布 · 暂缓归档"
+          : "已发布 · 待学院归档"
         : submitted
-          ? checks.ready
-            ? "待院级终审发布"
-            : "终审中，待核对异常"
-          : !approved
-            ? state.approval?.status === "待审核"
-              ? "待学院审核培养方案"
-              : state.approval?.status === "已退回"
-                ? "培养方案已退回"
-                : "待专业提交培养方案"
-            : returned.length
-              ? returned.length + " 门课程待补正"
-              : missing
-                ? missing + " 门支撑课程待报送"
-                : reviewed < required.length
-                  ? "待复核课程 · 已通过 " + fraction
-                  : !checks.ready
-                    ? checks.issues.join("、")
-                    : reportReturned
-                      ? "报告已退回，待专业重新提交"
-                      : "待专业提交评价报告终审";
+          ? reviewDone
+            ? "复核完成 · 待发布"
+            : review?.acceptedAt
+              ? "学院复核中"
+              : "已提交 · 待受理"
+          : reportReturned
+            ? "已退回补正"
+            : review?.withdrawn
+              ? "已撤回 · 待提交"
+              : canSubmit
+                ? "待专业提交"
+                : "资料准备中";
   const dataPercent = Math.round(
     (preparation(
       state,
@@ -145,6 +160,8 @@ export function approvalFlow(
   );
   return {
     checks,
+    issues,
+    reviewCount,
     required,
     reviewed,
     returned,

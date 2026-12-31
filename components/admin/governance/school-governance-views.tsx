@@ -293,11 +293,11 @@ export function SchoolCockpitView({
         const reportPct = totalCourses
           ? Math.round((receivedCourses / totalCourses) * 100)
           : 0;
-        const approvedPlans = col.majors.filter(
-          (m) => m.approvalStatus === "已通过",
+        const publishedCount = col.majors.filter(
+          (m) => m.activeCycle?.phase==="已发布" || m.activeCycle?.phase==="已归档",
         ).length;
-        const planPct = col.majors.length
-          ? Math.round((approvedPlans / col.majors.length) * 100)
+        const publicationPct = col.majors.length
+          ? Math.round((publishedCount / col.majors.length) * 100)
           : 0;
         return {
           id: col.id,
@@ -306,8 +306,8 @@ export function SchoolCockpitView({
           receivedCourses,
           totalCourses,
           reportPct,
-          approvedPlans,
-          planPct,
+          publishedCount,
+          publicationPct,
         };
       }),
     [data.colleges],
@@ -596,7 +596,7 @@ export function SchoolCockpitView({
                       </h2>
                       <p className="mt-0.5 text-xs text-slate-500">
                         按木桶原理取所属毕业要求最小值；点击任意专业柱体直接穿透查看指标点与
-                        OBJ 权重
+                        对应的课程目标
                       </p>
                     </div>
                     <span className="rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-xs font-semibold text-sky-800">
@@ -775,7 +775,7 @@ export function SchoolCockpitView({
                         院际评价推进横向对比
                       </h2>
                       <p className="mt-0.5 text-xs text-slate-500">
-                        按学院维度直观对比课程有效归集率（蓝）与培养方案审核通过率（绿），点击学院可快速聚焦筛选。
+                        按学院维度直观对比课程有效归集率（蓝）与达成度发布率（绿），点击学院可快速聚焦筛选。
                       </p>
                     </div>
                     <div className="flex items-center gap-3 text-[11px] text-slate-500">
@@ -785,7 +785,7 @@ export function SchoolCockpitView({
                       </span>
                       <span className="inline-flex items-center gap-1.5">
                         <i className="inline-block size-2.5 rounded-xs bg-emerald-500" />
-                        方案审核通过率
+                        达成度发布率
                       </span>
                     </div>
                   </div>
@@ -831,16 +831,16 @@ export function SchoolCockpitView({
                             </div>
                             <div>
                               <div className="mb-1 flex justify-between text-[11px] text-slate-600 tabular-nums">
-                                <span>方案审核通过</span>
+                                <span>达成度已发布</span>
                                 <strong>
-                                  {col.approvedPlans}/{col.majorCount}（
-                                  {col.planPct}%）
+                                  {col.publishedCount}/{col.majorCount}（
+                                  {col.publicationPct}%）
                                 </strong>
                               </div>
                               <div className="h-1.5 overflow-hidden rounded-full bg-slate-200">
                                 <div
                                   className="h-full rounded-full bg-emerald-500"
-                                  style={{ width: `${col.planPct}%` }}
+                                  style={{ width: `${col.publicationPct}%` }}
                                 />
                               </div>
                             </div>
@@ -860,7 +860,7 @@ export function SchoolCockpitView({
                       全校专业评价进度台账
                     </h2>
                     <p className="mt-0.5 text-xs text-slate-500">
-                      校级只读监管与穿透钻取；如需编辑培养方案或审核报告可一键进入专业认证工作区
+                      查看各专业的复核进度、办理时间与正式结果，审核发布和手动归档由学院办理。
                     </p>
                   </div>
                 </div>
@@ -947,7 +947,7 @@ export function SchoolCockpitView({
                             </td>
                             <td className="px-3 py-3">
                               <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700">
-                                {c?.phase ?? "未启动"}
+                                {c?.reviewProgress ?? c?.phase ?? "未启动"}
                               </span>
                             </td>
                             <td className="px-3 py-3 text-right">

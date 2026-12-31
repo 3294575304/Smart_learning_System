@@ -57,7 +57,7 @@ export function AttainmentVisualizations({
             [
               ["viz", "① 可视化总览（柱状图 + 雷达图）"],
               ["points", `② 指标点达成矩阵（${report.points.length} 项）`],
-              ["table", `③ 毕业要求正式明细表（${reqs.length} 项）`],
+              ["table", `③ 毕业要求明细表（${reqs.length} 项）`],
             ] as const
           ).map(([key, label]) => (
             <button
@@ -154,7 +154,7 @@ export function AttainmentVisualizations({
                             : "text-rose-700")
                       }
                     >
-                      {val !== null ? val.toFixed(3) : "待完成"}
+                      {val !== null ? val.toFixed(4) : "待完成"}
                     </span>
                   </div>
                 );
@@ -327,7 +327,7 @@ export function AttainmentVisualizations({
         >
           <div className="mb-4">
             <h2 className="text-base font-bold text-slate-900">
-              毕业要求达成度正式汇总表（{reqs.length} 项）
+              毕业要求达成度汇总表（{reqs.length} 项）
             </h2>
             <p className="mt-0.5 text-xs text-slate-500">
               多班按有效参评人数汇总；毕业要求取所属最低指标点达成度（点击最低指标点编号可直接查看加权算式）。

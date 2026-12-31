@@ -68,6 +68,7 @@ export interface SchoolMajorCycleSummary {
   name: string;
   locked: boolean;
   phase: string;
+  reviewProgress?: string;
   totalCourses: number;
   receivedCourses: number;
   reviewedCourses: number;
@@ -283,7 +284,7 @@ export function scanMajorComplianceAnomalies(input: {
     });
   }
 
-  if (!effPlan.confirmed) {
+  if (!effPlan.confirmed && !state.cycles.find(c=>c.id===cycleId)?.phase) {
     anomalies.push({
       id: `${workspaceId}:unconfirmed`,
       severity: "WARNING",
@@ -293,8 +294,8 @@ export function scanMajorComplianceAnomalies(input: {
       workspaceId,
       majorName,
       cycleId,
-      title: `${majorName} · 培养方案尚未确认定稿`,
-      detail: `当前方案审批状态为「${planStatusLabel(approvalStatus)}」，需核对权重、教师分配与 OBJ 映射并经院级审批后方可正式发布达成度报告。`,
+      title: `${majorName} · 评价资料待核对`,
+      detail: `当前方案审批状态为「${planStatusLabel(approvalStatus)}」，请核对权重、教师分配与 OBJ 映射后，提交毕业要求达成度审核。`,
       sourceLabel: `${effPlan.version} 培养方案`,
     });
   }

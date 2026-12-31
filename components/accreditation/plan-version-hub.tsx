@@ -16,7 +16,6 @@ import {
   FileText,
   Layers,
   Loader2,
-  Lock,
   Plus,
   Search,
   Sparkles,
@@ -157,6 +156,7 @@ export function PlanVersionHub({
   onApplyParsedPlan,
   onExportPlan,
   onFinalizePlan,
+  onGoWizard,
   onSyncCourseSyllabus,
   onGoInstances,
 }: {
@@ -1021,7 +1021,7 @@ export function PlanVersionHub({
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {!activeCycle.locked &&
+          {onGoWizard && !activeCycle.locked &&
             activeCycle.phase !== "已发布" &&
             activeCycle.phase !== "院级审核" && (
               <button
@@ -1029,25 +1029,9 @@ export function PlanVersionHub({
                 disabled={busy}
                 className={btn}
                 onClick={async () => {
-                  const isUnlock =
-                    isFinalized || activeApproval?.status === "待审核";
-                  const confirmed = await adminConfirm({
-                    title: isUnlock
-                      ? "撤回 / 解锁培养方案"
-                      : "提交培养方案定版审核",
-                    message: isUnlock
-                      ? "解除定版或撤回待审状态后，可重新上传培养方案与调整权重，确认继续？"
-                      : `确认提交「${activeCycle.name} · ${activePlan.version}」至学院审核？`,
-                    confirmLabel: isUnlock ? "确认撤回" : "确认送审",
-                    tone: isUnlock ? "warning" : "primary",
-                  });
-                  if (confirmed) {
-                    await onFinalizePlan(
-                      isUnlock ? "unlock" : "lock",
-                      isUnlock
-                        ? "专业管理员撤回培养方案以继续修订"
-                        : "专业管理员核对无误后提交培养方案审核",
-                    );
+                  if(!isFinalized&&activeApproval?.status!=="待审核"){onGoWizard?.();return}
+                  if(await adminConfirm({title:"撤回旧版方案审批",message:"撤回后可重新上传材料与调整权重，原有成绩保留。",confirmLabel:"撤回修订"})){
+                    await onFinalizePlan("unlock","专业管理员撤回旧版培养方案以继续修订");
                   }
                 }}
               >
@@ -1058,8 +1042,7 @@ export function PlanVersionHub({
                   </>
                 ) : (
                   <>
-                    <Lock className="size-3.5 text-sky-700" />
-                    提交定版审核
+                    前往评价数据核对
                   </>
                 )}
               </button>

@@ -1,8 +1,7 @@
 "use client";
 import { ObjectiveLink } from "./objective-detail";
 import { reviewBlock, requiredCourses } from "@/services/accreditation/approval-flow";
-import { planStatusLabel } from "@/services/accreditation/plan-status";
-import { previewMinimum, publicationChecks } from "@/services/accreditation/helpers";
+import { previewMinimum } from "@/services/accreditation/helpers";
 
 import { useMemo, useState } from "react";
 import {
@@ -10,8 +9,6 @@ import {
   ClipboardCheck,
   Download,
   GraduationCap,
-  Lock,
-  RotateCcw,
   ShieldAlert,
   ShieldCheck,
 } from "lucide-react";
@@ -44,8 +41,6 @@ const btnCls =
   "inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:border-sky-300 hover:bg-sky-50 hover:text-sky-800 disabled:cursor-not-allowed disabled:opacity-40";
 const primaryBtn =
   "inline-flex items-center justify-center gap-1.5 rounded-xl bg-sky-700 px-4 py-2 text-xs font-semibold text-white transition hover:bg-sky-800 disabled:cursor-not-allowed disabled:opacity-40";
-const dangerBtn =
-  "inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3.5 py-2 text-xs font-semibold text-rose-700 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40";
 const emeraldBtn =
   "inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-40";
 
@@ -92,7 +87,7 @@ export function CollegeAttainmentReviewBoard({
           (e): e is [string, number] =>
             typeof e[1] === "number" && Number.isFinite(e[1]),
         );
-        const canReview = collegeManager && state.approval?.status==="已通过" && !!state.approval.submittedBy &&
+        const canReview = !cycle.attainment && collegeManager && state.approval?.status==="已通过" && !!state.approval.submittedBy &&
           st==="待复核" && !reviewBlock(c,cycle,currentUserId,sourceProblems);
         return {
           course: c,
@@ -125,13 +120,7 @@ export function CollegeAttainmentReviewBoard({
   );
 
   const minimum = previewMinimum(report);
-  const checks = publicationChecks(state, cycle, report, statuses, sourceProblems);
-  const planApproved =
-    state.approval?.status === "已通过" && Boolean(state.approval.submittedBy);
-  const allCoursesApproved =
-    required.length > 0 && approvedCount === required.length;
   const reportPublished = cycle.phase === "已发布" || cycle.locked;
-  const reportPendingPublish = cycle.phase === "院级审核";
 
   async function handleBatchReview() {
     if (!reviewablePendingNames.length) return;
@@ -151,48 +140,6 @@ export function CollegeAttainmentReviewBoard({
     });
   }
 
-  async function handlePublishOrReturn(step: "publish" | "return") {
-    if (step === "return") {
-      const reason = await adminPrompt({
-        title: "退回达成度报告补正",
-        label: "退回原因",
-        inputType: "textarea",
-        placeholder: "请填写具体补正意见…",
-        confirmLabel: "确认退回",
-      });
-      if (!reason) return;
-      await onMutate({ action: "workflow", cycleId: cycle.id, step, reason });
-      return;
-    }
-    const confirmed = await adminConfirm({
-      title: "审核通过并正式发布",
-      message: `确认正式发布「${state.name} · ${cycle.name}」毕业要求达成度报告？发布后将锁定计算快照并同步上报校级驾驶舱。`,
-      confirmLabel: "确认发布",
-      tone: "primary",
-    });
-    if (!confirmed) return;
-    await onMutate({
-      action: "workflow",
-      cycleId: cycle.id,
-      step: "publish",
-      reason: "院级达成度核验无误，正式发布",
-    });
-  }
-
-  async function handleArchive() {
-    const confirmed = await adminConfirm({
-      title: "正式归档冻结快照",
-      message: `确认归档冻结「${cycle.name}」年度评价快照？归档后可用于往届对比，不影响新建后续届次独立方案。`,
-      confirmLabel: "确认归档",
-      tone: "warning",
-    });
-    if (!confirmed) return;
-    await onMutate({
-      action: "archive",
-      cycleId: cycle.id,
-      reason: `院级终审归档冻结 ${cycle.name} 正式快照`,
-    });
-  }
 
   return (
     <div className="space-y-5">
@@ -320,7 +267,7 @@ export function CollegeAttainmentReviewBoard({
             onClick={() => onGoApprovalWizard("3")}
           >
             <ShieldCheck className="size-3.5" />
-            前往 4 步院级审批向导 →
+            前往毕业要求达成度审核 →
           </button>
         </div>
       </div>
@@ -331,15 +278,7 @@ export function CollegeAttainmentReviewBoard({
           state={state}
           cycle={cycle}
           report={report}
-          canArchive={
-            collegeManager &&
-            !cycle.locked &&
-            cycle.phase === "已发布" &&
-            report.ready &&
-            sourceProblems.length === 0
-          }
           busy={busy}
-          onArchive={() => void handleArchive()}
         />
       )}
 
@@ -486,14 +425,14 @@ export function CollegeAttainmentReviewBoard({
                           }
                           title={
                             r.status === "待复核"
-                              ? reviewBlock(r.course,cycle,currentUserId,sourceProblems) || "请先完成培养方案审核"
+                              ? reviewBlock(r.course,cycle,currentUserId,sourceProblems) || "请到达成度审核中核对支撑证据"
                               : undefined
                           }
                         >
                           {r.status === "通过"
                             ? "已复核"
                             : r.status === "待复核"
-                              ? reviewBlock(r.course,cycle,currentUserId,sourceProblems) || "待方案审核"
+                              ? reviewBlock(r.course,cycle,currentUserId,sourceProblems) || "随毕业要求复核"
                               : "—"}
                         </span>
                       )}
@@ -564,99 +503,6 @@ export function CollegeAttainmentReviewBoard({
         </div>
       )}
 
-      {/* 3. 底部发布门禁与操作栏 */}
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-200 bg-gradient-to-r from-slate-50 to-sky-50/70 p-4 shadow-xs">
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <strong className="text-slate-800">发布门禁：</strong>
-          <span
-            className={
-              "rounded-full px-2.5 py-0.5 text-[11px] font-bold " +
-              (planApproved
-                ? "bg-emerald-100 text-emerald-800"
-                : "bg-amber-100 text-amber-800")
-            }
-          >
-            方案{planStatusLabel(state.approval?.status)}
-          </span>
-          <span
-            className={
-              "rounded-full px-2.5 py-0.5 text-[11px] font-bold " +
-              (allCoursesApproved
-                ? "bg-emerald-100 text-emerald-800"
-                : "bg-amber-100 text-amber-800")
-            }
-          >
-            课程 {approvedCount}/{required.length} 复核
-          </span>
-          <span
-            className={
-              "rounded-full px-2.5 py-0.5 text-[11px] font-bold " +
-              (uncheckedExceptions.length === 0
-                ? "bg-emerald-100 text-emerald-800"
-                : "bg-rose-100 text-rose-700")
-            }
-          >
-            特殊学籍 {uncheckedExceptions.length} 异常
-          </span>
-          <span
-            className={
-              "rounded-full px-2.5 py-0.5 text-[11px] font-bold " +
-              (pendingCollabs.length === 0
-                ? "bg-emerald-100 text-emerald-800"
-                : "bg-amber-100 text-amber-800")
-            }
-          >
-            跨院协作{pendingCollabs.length === 0 ? "已闭环 ✓" : "待处理"}
-          </span>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          {reportPendingPublish && !checks.ready && <span className="text-xs text-amber-800">{checks.issues.join(" · ")}</span>}
-          {reportPendingPublish && cycle.submittedBy===currentUserId && <span>请由其他管理员终审本人提交的报告。</span>}
-          {reportPendingPublish && collegeManager && cycle.submittedBy!==currentUserId && (
-              <>
-                <button
-                  type="button"
-                  disabled={busy}
-                  className={dangerBtn}
-                  onClick={() => void handlePublishOrReturn("return")}
-                >
-                  <RotateCcw className="size-3.5" />
-                  退回专业补正
-                </button>
-                <button
-                  type="button"
-                  disabled={busy || !checks.ready}
-                  className={primaryBtn}
-                  onClick={() => void handlePublishOrReturn("publish")}
-                >
-                  <CheckCircle2 className="size-3.5" />
-                  审核通过并正式发布
-                </button>
-              </>
-            )}
-          {!reportPendingPublish && !reportPublished && (
-            <button
-              type="button"
-              className={btnCls}
-              onClick={() => onGoApprovalWizard(planApproved ? "2" : "1")}
-            >
-              {checks.ready?"等待专业提交终审":planApproved?"查看课程复核":"查看方案审核"} · 前往审批向导 →
-            </button>
-          )}
-          {reportPublished && !cycle.locked && collegeManager && (
-            <button
-              type="button"
-              disabled={busy || !report.ready || sourceProblems.length > 0}
-              className={emeraldBtn}
-              onClick={() => void handleArchive()}
-            >
-              <Lock className="size-3.5" />
-              正式归档冻结快照
-            </button>
-          )}
-        </div>
-      </section>
     </div>
   );
 }

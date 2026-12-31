@@ -301,12 +301,12 @@ function SidebarNavigation({
             {group.items.map((item) => {
               const Icon = item.icon;
               const active = isNavigationItemActive(pathname, item);
-              const isAiWizardItem =
+              const isEvaluationItem =
                 item.href === "/teacher/accreditation/wizard";
               const isApprovalWizardItem =
                 item.href === "/teacher/accreditation/approval";
               const isFeaturedWizardItem =
-                isAiWizardItem || isApprovalWizardItem;
+                isEvaluationItem || isApprovalWizardItem;
               const badge = badges?.[item.href];
               const accessibleLabel = badge
                 ? `${item.label}（${badge} 项待处理）`
@@ -339,13 +339,8 @@ function SidebarNavigation({
                 >
                   <Icon aria-hidden="true" className="h-4 w-4 shrink-0" />
                   {!compact ? (
-                    <span className="workspace-item-label min-w-0 flex-1 truncate">
+                    <span className={cn("workspace-item-label min-w-0 flex-1",isFeaturedWizardItem?"whitespace-normal leading-5":"truncate")}>
                       {item.label}
-                    </span>
-                  ) : null}
-                  {isFeaturedWizardItem && !compact && !collapsed ? (
-                    <span className="ai-nav-pill shrink-0">
-                      {isAiWizardItem ? "AI" : "4步"}
                     </span>
                   ) : null}
                   {badge ? (

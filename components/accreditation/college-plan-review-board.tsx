@@ -268,7 +268,7 @@ export function CollegePlanReviewBoard({
             onClick={() => onGoApprovalWizard("1")}
           >
             <ShieldCheck className="size-3.5" />
-            前往 4 步院级审批向导 →
+            前往毕业要求达成度审核 →
           </button>
         </div>
       </div>
@@ -576,7 +576,7 @@ export function CollegePlanReviewBoard({
               className={btnCls}
               onClick={() => onGoApprovalWizard(planApproved ? "2" : "1")}
             >
-              在 4 步审批向导中继续 →
+              前往毕业要求达成度审核 →
             </button>
           </>
         )}

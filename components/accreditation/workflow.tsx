@@ -1,8 +1,7 @@
 "use client";
-import { previewMinimum, publicationChecks, courseProgress } from "@/services/accreditation/helpers";
-import { adminPrompt } from "@/components/ui/admin-dialog";
+import { previewMinimum } from "@/services/accreditation/helpers";
 import { approvalFlow } from "@/services/accreditation/approval-flow";
-import { pendingPlanHint } from "@/services/accreditation/wizard-progress";
+import {archivePaused} from "@/services/accreditation/attainment-review";
 import {
   AlertTriangle,
   ArrowRight,
@@ -39,22 +38,15 @@ const line =
 export function Workflow({
   data,
   tab,
-  save,
   open,
-  busy,
-  readOnly = false,
 }: Props) {
   const w = data.workspace;
   if (!w) return null;
   const s = w.state,
     c = s.cycles.find((x) => x.id === w.cycleId)!;
-  const user = data.user.id;
   const flow = approvalFlow(s,c,w.report,w.statuses,w.sourceProblems);
   const status = Object.fromEntries(flow.required.map(name=>[name,w.statuses[name]]));
   const minimum = previewMinimum(w.report);
-  const checks = publicationChecks(s,c,w.report,status,w.sourceProblems);
-  const {waitingSource} = courseProgress(s,c);
-  const phase = c.phase === "历史补录" ? "历史补录" : c.locked ? "已归档" : (c.phase ?? "采集中");
   const admin = data.user.role === "ADMIN";
   const isCollegeOnly = !admin && w.collegeManager;
   const college = data.workspaces.find((x) => x.id === w.id)?.collegeId;
@@ -71,20 +63,6 @@ export function Workflow({
   );
   const names = (id: string) =>
     data.teachers.find((t) => t.id === id)?.name ?? "未分配";
-  const submit = async (
-    input: Record<string, unknown>,
-    promptText = "请填写操作依据或审核意见",
-  ) => {
-    const reason = await adminPrompt({
-      title: promptText,
-      label: "操作依据 / 审核意见",
-      inputType: "textarea",
-      placeholder: "请填写具体原因或依据（将写入审计记录）…",
-      confirmLabel: "确认提交",
-    });
-    if (!reason) return;
-    await save({ cycleId: c.id, ...input, reason });
-  };
   if (tab === "home") {
     const total = summary.reduce((a, b) => a + b.total, 0),
       received = summary.reduce((a, b) => a + b.received, 0);
@@ -114,13 +92,7 @@ export function Workflow({
     const isCycleArchived = Boolean(c.locked);
     const isPlanFinalized =
       isCycleArchived || (s.confirmed && s.approval?.status === "已通过");
-    const planLabel = isCycleArchived
-      ? "历史归档"
-      : isPlanFinalized
-        ? "已定版生效"
-        : s.approval?.status === "待审核"
-          ? "待院级审核"
-          : s.approval?.status === "已退回" ? "已退回" : "草稿（待定版）";
+    const planLabel = flow.stage;
 
     if (isSingleMajorView) {
       const courseTotal = Math.max(1, flow.required.length);
@@ -131,99 +103,18 @@ export function Workflow({
       const stop2 = Math.min(100, stop1 + pPending);
       const stop3 = Math.min(100, stop2 + pReturned);
 
-      const pendingHint = pendingPlanHint(s,c);
-      const nextAction = c.phase === "历史补录"
-        ? {badge:"历史补录",badgeClass:"bg-slate-100 text-slate-700",title:"本届次为历史汇总数据",desc:"仅展示已补录的毕业要求结果，不含逐课报送记录。",cta:"查看历史报告",to:"improvement"}
-        : c.phase === "已发布" && !c.locked
-        ? {badge:"已发布",badgeClass:"bg-emerald-100 text-emerald-800",title:"评价报告已发布，等待归档",desc:"已发布结果已冻结，可查看报告。",cta:"查看报告",to:"improvement"}
-        : isCycleArchived
-        ? {
-            badge: "历史归档",
-            badgeClass: "bg-slate-100 text-slate-700",
-            title: `${c.name} 已完成评价并归档封存`,
-            desc: "该批次培养方案与达成度数据已只读封存，可随时查阅或导出正式评价报告。",
-            cta: "查看归档报告",
-            to: "report",
-          }
-        : c.phase === "院级审核"
-          ? {
-              badge: "院级终审锁定",
-              badgeClass: "bg-amber-100 text-amber-800",
-              title: `${c.name} 达成度报告已提交院级终审，当前锁定只读`,
-              desc: "责任节点：院级管理员。审核期间暂不可修改方案或课程得分；如需补充修订，请联系院级管理员在「院级审批向导」中退回补正。",
-              cta: "查看达成度报告",
-              to: "overview",
-            }
-          : s.approval?.status === "待审核"
-            ? {
-                badge: "等待院级审核",
-                badgeClass: "bg-amber-100 text-amber-800",
-                title: `培养方案（${s.version}）已送交院级审核`,
-                desc: pendingHint.message,
-                cta: pendingHint.label,
-                to: pendingHint.step ? "wizard" : "courses",
-                step: pendingHint.step,
-              }
-            : s.approval?.status === "已退回"
-              ? {
-                  badge: "院级已退回",
-                  badgeClass: "bg-rose-100 text-rose-800",
-                  title: `培养方案（${s.version}）被院级退回修订`,
-                  desc: `退回说明：${s.approval.reason || "请核对指标点权重与课程支撑关系后重新提交院级审核。"}`,
-                  cta: "前往集中审核",
-                  step: "4",
-                  to: "wizard",
-                }
-              : !isPlanFinalized
-        ? {
-            badge: "建议下一步",
-            badgeClass: "bg-amber-100 text-amber-800",
-            title: `培养方案（${s.version}）尚未定版`,
-            desc: `请核对指标点权重及目标映射，前往「培养方案与大纲」提交院级审核后即可作为本学期评价基准。`,
-            cta: "去提交培养方案审核",
-            to: "plan",
-          }
-        : returnedCount > 0
-          ? {badge:"课程退回",badgeClass:"bg-rose-50 text-rose-800",title:returnedCount+" 门课程待补正",desc:"请根据退回意见核对相关课程，补正后由学院重新复核。",cta:"查看退回课程",to:"courses"}
-        : checks.ready
-          ? {badge:"评价报告",badgeClass:"bg-sky-50 text-sky-800",title:c.phase==="已退回"?"报告已退回，请根据意见补正后重新提交":"全部支撑课程已复核，可提交评价报告终审",desc:"核对评价结果后，请由专业管理员提交院级终审。",cta:"核对评价报告",to:"wizard",step:"5"}
-        : waitingSource > 0
-          ? {badge:"成绩待同步",badgeClass:"bg-amber-100 text-amber-800",title:`${waitingSource} 门已绑定课程待同步正式结果`,desc:"请核对成绩版本及目标映射，无需重复上传。",cta:"核对来源",to:"courses"}
-        : received < total
-          ? {
-              badge: "待补齐数据",
-              badgeClass: "bg-sky-100 text-sky-800",
-              title: `还有 ${total - received} 门支撑课程未归集 OBJ 数据`,
-              desc: "可通过「AI 评价向导」一次性上传汇总报告，或前往「课程目标达成数据」单课补录。",
-              cta: "进入 AI 评价向导",
-              to: "wizard",
-            }
-          : minimum === null
-            ? { badge:"待核对", badgeClass:"bg-amber-100 text-amber-800", title:"课程已归集，仍有毕业要求未出分", desc:"请检查观测点、支撑权重和 OBJ 映射。", cta:"核对指标点", to:"points" }
-          : warnReqCount > 0
-            ? {
-                badge: "达成预警",
-                badgeClass: "bg-orange-100 text-orange-800",
-                title: `${warnReqCount} 项毕业要求当前低于达标阈值（${s.threshold.toFixed(2)}）`,
-                desc: "建议前往「毕业要求达成度」或「毕业要求评价报告」定位最低指标点并分派持续改进任务。",
-                cta: "查看达成预警与报告",
-                to: "improvement",
-              }
-            : {
-                badge: "试算齐备",
-                badgeClass: "bg-emerald-100 text-emerald-800",
-                title: `全部 ${s.points.length} 个指标点已完成试算，当前全部达标`,
-                desc:
-                  pendingReview > 0
-                    ? `尚有 ${pendingReview} 门课程处于待复核状态，可前往「课程目标达成数据」核对或查看完整图表。`
-                    : "可前往「毕业要求达成度」查看柱状图/雷达图，或导出正式评价报告。",
-                cta: "查看毕业要求达成度",
-                to: "overview",
-              };
+      const nextAction = {
+        badge:flow.stage, badgeClass:flow.reportReturned?"bg-amber-50 text-amber-800":"bg-sky-50 text-sky-800",
+        title:flow.published||flow.historical?"查看本届正式结果":flow.submitted?"学院已确认 "+flow.reviewCount+" / "+s.requirements.length+" 项毕业要求":flow.reportReturned?"请按学院意见补正":flow.canSubmit?"核对达成度试算结果后提交学院":"请完成评价资料准备",
+        desc:c.reportReturnReason|| (flow.published?"已发布结果只读保留。":flow.submitted?"审核进度和办理时间自动更新。":flow.issues.join("、")||"核对课程权重、课程目标映射和达成值。"),
+        cta:flow.published||flow.historical?"查看评价报告":flow.reportReturned?"查看退回意见":flow.submitted?"查看送审结果":flow.canSubmit?"预览与送审":"继续评价",
+        to:flow.published||flow.historical?"improvement":"wizard",
+        step:flow.published||flow.historical?undefined:flow.reportReturned||flow.submitted||flow.canSubmit?"5":!s.points.length?"1":!s.courses.some(x=>x.syllabusTargets?.length)?"2":unsubmittedCount?"3":"4"
+      };
 
       const majorTiles = [
         {
-          label: "培养方案状态",
+          label:"达成度审核状态",
           value: planLabel,
           hint: isCycleArchived
             ? `已随 ${c.name} 封存 · ${s.points.length} 个指标点`
@@ -239,7 +130,7 @@ export function Workflow({
               ? "bg-emerald-50 text-emerald-700"
               : "bg-amber-50 text-amber-700",
           icon: FileCheck2,
-          to: "plan",
+          to: "wizard",
         },
         {
           label: "课程目标归集",
@@ -285,10 +176,10 @@ export function Workflow({
       ];
 
       const workflowSteps = [
-        {step:"01",title:"培养方案审核",statusText:planLabel,done:flow.approved,to:"plan"},
-        {step:"02",title:"课程数据复核",statusText:flow.fraction+" 门已通过",done:flow.reviewDone,to:"courses"},
-        {step:"03",title:"评价报告终审发布",statusText:flow.published?"已发布":flow.stage,done:flow.published,to:"overview"},
-        {step:"04",title:"归档与持续改进",statusText:flow.archived?"已归档":flow.published?"待学院归档":"待发布",done:flow.archived,to:"improvement"},
+        {step:"01",title:"专业提交",statusText:flow.submitted||flow.published?"已提交":flow.stage,done:flow.completed>=1,to:"wizard"},
+        {step:"02",title:"学院复核",statusText:flow.reviewCount+"/"+s.requirements.length+" 项已确认",done:flow.reviewDone,to:"overview"},
+        {step:"03",title:"审核发布",statusText:flow.published?"已发布":"待发布",done:flow.published,to:"overview"},
+        {step:"04",title:"手动归档",statusText:flow.archived?"已归档":archivePaused(c)?"暂缓归档":flow.published?"待学院归档":"待发布",done:flow.archived,to:"improvement"},
       ];
 
       return (
@@ -356,7 +247,7 @@ export function Workflow({
                 className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-sky-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:brightness-105"
               >
                 <Sparkles className="size-3.5" />
-                AI 评价向导
+                毕业要求达成度评价
               </button>
               <button
                 type="button"
@@ -608,35 +499,21 @@ export function Workflow({
               actionLabel: string;
               onClick: () => void;
             }> = [];
-            if (r.plan === "待审核") {
-              items.push({
-                key: `${r.id}-plan`,
-                kind: "方案待审",
-                badgeClass:
-                  "border-amber-200 bg-amber-50 text-amber-800",
-                title: `${wsName}（${r.version}）培养方案待院级审核`,
-                actionLabel: "去审核方案",
-                onClick: () =>
-                  open("approval", r.id, r.cycleId, { step: "1" }),
-              });
+            if (r.plan==="待审核"&&r.phase==="采集中") {
+              items.push({key:r.id+"-legacy",kind:"历史待审",badgeClass:"border-slate-200 bg-slate-50 text-slate-800",title:wsName+" · 旧流程待审方案",actionLabel:"查看原方案",onClick:()=>open("plan",r.id,r.cycleId,{view:"detail"})});
             }
-            if (r.plan==="已通过" && ["采集中","已退回"].includes(r.phase) && r.received>r.reviewed) {
-              items.push({key:r.id+"-review",kind:"课程复核",badgeClass:"border-sky-200 bg-sky-50 text-sky-800",
-                title:wsName+" · 已复核 "+r.reviewed+"/"+r.total+" 门，查看待复核和退回课程",
-                actionLabel:"核对课程",onClick:()=>open("approval",r.id,r.cycleId,{step:"2"})});
-            }
-            if (r.phase === "已发布") {
+            if (r.phase === "已发布" && !archivePaused({name:r.name,id:r.cycleId})) {
               items.push({key:r.id+"-archive",kind:"待归档",badgeClass:"border-emerald-200 bg-emerald-50 text-emerald-800",
                 title:wsName+" · 评价报告已发布",actionLabel:"查看归档",onClick:()=>open("approval",r.id,r.cycleId,{step:"4"})});
             }
             if (r.phase === "院级审核") {
               items.push({
                 key: `${r.id}-report`,
-                kind: "报告待审",
+                kind: "达成度待审",
                 badgeClass:
                   "border-indigo-200 bg-indigo-50 text-indigo-800",
-                title: `${wsName}（${c.name}）达成度评价报告待审核发布`,
-                actionLabel: "去审核发布",
+                title: `${wsName}（${c.name}）毕业要求达成度 · ${r.progress??"待复核"}`,
+                actionLabel: "去复核",
                 onClick: () =>
                   open("approval", r.id, r.cycleId, { step: "3" }),
               });
@@ -691,7 +568,7 @@ export function Workflow({
             ? "bg-amber-50 text-amber-700"
             : "bg-emerald-50 text-emerald-700",
         icon: ClipboardCheck,
-        to: collegeTodos[0] ? "plan" : "overview",
+        to: collegeTodos[0] ? "approval" : "overview",
         subTab: undefined as string | undefined,
       },
       {
@@ -766,7 +643,7 @@ export function Workflow({
                   本院待审核与院务督办
                 </h2>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  聚焦需院级拍板审批的培养方案、达成度报告发布与管理员空缺专业，点击直达处理。
+                  集中处理专业送审的毕业要求达成度、发布归档和授权事项。
                 </p>
               </div>
               <span
@@ -828,7 +705,7 @@ export function Workflow({
                   {section}专业横向监管台账 · {c.name}
                 </h2>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  同口径对比各专业方案审核状态、课程归集进度与报告阶段，支持一键进入审批或查看详情。
+                  查看各专业课程归集情况和达成度审核进度，点击专业查看支撑材料。
                 </p>
               </div>
               <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 tabular-nums">
@@ -916,7 +793,7 @@ export function Workflow({
                         </td>
                         <td className="px-3 py-3">
                           <span className="inline-flex rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-800">
-                            {r.phase}
+                            {r.progress??r.phase}
                           </span>
                         </td>
                         <td className="px-3 py-3 text-right">
@@ -931,7 +808,7 @@ export function Workflow({
                             <button
                               type="button"
                               className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-sky-300 hover:bg-sky-50 hover:text-sky-800"
-                              onClick={() => open("overview", r.id, r.cycleId)}
+                              onClick={() => open(isCollegeOnly?"approval":"overview", r.id, r.cycleId)}
                             >
                               达成度
                             </button>
@@ -1026,75 +903,6 @@ export function Workflow({
       </div>
     );
   }
-  if (tab === "plan")
-    return (
-      <section className={card}>
-        <div className={line}>
-          <div className="flex flex-wrap items-center gap-2">
-            <strong>培养方案 · {s.approval?.status ?? "草稿"}</strong>
-            {s.approval?.reason && (
-              <span className="text-xs text-slate-500">
-                {s.approval.reason}
-              </span>
-            )}
-          </div>
-          {!readOnly && w.collegeManager && s.approval?.status === "待审核" && s.approval.by !== user && (
-              <div className="flex gap-2">
-                {[false, true].map((a) => (
-                  <button
-                    key={String(a)}
-                    className={a ? primary : btn}
-                    disabled={busy}
-                    onClick={() =>
-                      void submit({ action: "decision", approve: a })
-                    }
-                  >
-                    {a ? "审核通过" : "退回修订"}
-                  </button>
-                ))}
-              </div>
-            )}
-        </div>
-        <p className="text-xs text-slate-500">
-          {s.approval?.status === "待审核"
-            ? w.collegeManager && !readOnly ? "方案已送审，请核对指标点与支撑课程后审批。" : "方案已送审，等待院级审核。"
-            : s.approval?.status === "已通过"
-              ? "当前培养方案已通过院级审核生效；如本批次尚未送审或归档，需修订时可点击下方「解除定版」退回草稿（修订后须重新送审）。"
-              : "方案尚未定版，点击下方「提交院级审核」送审后，院级管理员可在此处执行「审核通过 / 退回修订」。"}
-        </p>
-      </section>
-    );
-  if (tab === "overview")
-    return (
-      <section className={card}>
-        <div className={line}>
-          <strong>
-            {phase} · 方案{s.approval?.status ?? "未提交"}
-          </strong>
-          {!readOnly &&
-            w.collegeManager &&
-            c.phase === "院级审核" &&
-            c.submittedBy !== user && (
-              <div className="flex gap-2">
-                {["return", "publish"].map((step) => (
-                  <button
-                    className={step === "publish" ? primary : btn}
-                    key={step}
-                    disabled={busy || (step === "publish" && !checks.ready)}
-                    onClick={() => void submit({ action: "workflow", step })}
-                  >
-                    {step === "publish" ? "通过并发布" : "退回补正"}
-                  </button>
-                ))}
-              </div>
-            )}
-        </div>
-        <p className="mt-2 text-slate-500">
-          阈值 {s.threshold} ·{" "}
-          {c.phase === "历史补录" ? "历史汇总，无课程明细" : checks.ready || c.locked || c.phase === "已发布" ? "支撑课程已复核" : checks.issues.join(" · ")}
-        </p>
-      </section>
-    );
   if (tab === "permissions") {
     if (!admin && w.collegeManager) return null;
     return (

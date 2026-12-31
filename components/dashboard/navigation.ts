@@ -441,7 +441,7 @@ export function getDashboardPageTitle(
 
 const accreditationLabels: Record<string, string> = {
   home: "专业总览",
-  wizard: "AI 评价向导",
+  wizard: "毕业要求达成度评价",
   permissions: "本院专业与授权",
   plan: "培养方案与大纲",
   instances: "届次评价档案",
@@ -454,10 +454,10 @@ const accreditationLabels: Record<string, string> = {
 
 const collegeAccreditationLabels: Record<string, string> = {
   home: "院级评价驾驶舱",
-  approval: "院级审批向导",
+  approval: "毕业要求达成度审核",
   permissions: "本院专业与授权",
-  plan: "培养方案审核",
-  overview: "达成度审核发布",
+  plan: "培养方案与大纲",
+  overview: "各专业达成度",
   improvement: "本院持续改进督办",
   audit: "本院审计与追溯",
 };
@@ -514,15 +514,16 @@ export function filterAccreditationNavigation(
         label: "本院总览",
         items: [
           entry("home", BarChart3, "院级评价驾驶舱"),
-          entry("approval", ShieldCheck, "院级审批向导"),
+          entry("approval", ShieldCheck, "毕业要求达成度审核"),
         ],
       },
       {
         label: "组织与审核",
         items: [
           entry("permissions", School, "本院专业与授权"),
-          entry("plan", FileCheck2, "培养方案审核"),
-          entry("overview", GraduationCap, "达成度审核发布"),
+          entry("plan", FileCheck2, "培养方案与大纲"),
+          entry("overview", GraduationCap, "各专业达成度"),
+          entry("instances", FolderTree, "届次评价档案"),
         ],
       },
       {
@@ -539,7 +540,7 @@ export function filterAccreditationNavigation(
       label: "工作台",
       items: [
         entry("home", BarChart3, "专业总览"),
-        entry("wizard", Sparkles, "AI 评价向导"),
+        entry("wizard", ClipboardCheck, "毕业要求达成度评价"),
       ],
     },
     {
