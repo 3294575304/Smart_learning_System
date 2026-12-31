@@ -1,3 +1,4 @@
+import { objectiveEvidence, type ObjectiveQuery } from "./objective-evidence";
 import { createHash } from "node:crypto";
 import { canManageAccreditation, grantEnd, validGrant } from "./access";
 import { assertRole } from "@/services/auth/policy";
@@ -11,7 +12,7 @@ import { AccreditationError } from "./errors";
 import { fillCertainMappings, inspectMappings, seedSyllabusGoals, syllabusGoals } from "./goal-matching";
 import { carryCourseResults, savedResult } from "./carry-course-results";
 import { mergeDraftCourses, sameResults } from "./course-merge";
-import { createPlan, evaluate, validatePlan } from "./calculation.mjs";
+import { createPlan, evaluate, isSingleGoal, validatePlan } from "./calculation.mjs";
 import { aggregatePublishedResults } from "./aggregate.mjs";
 import {
   previewMinimum,
@@ -551,6 +552,24 @@ export async function liveState(
     }
   }
   return { state: next, problems, sources, included };
+}
+
+export async function readObjectiveEvidence(user:AuthenticatedUser,input:ObjectiveQuery) {
+  check(user.role===Role.TEACHER && await canManageAccreditation(user));
+  return prisma.$transaction(async tx=>{
+    const schoolId=await requireUserSchoolId(user.id,tx);
+    const {row,state}=await workspace(tx,user,schoolId,input.workspaceId);
+    check(row.revision===input.revision,"批次数据已更新，请刷新后查看",409);
+    const batch=state.cycles.find(c=>c.id===input.cycleId);
+    check(batch,"评价批次不存在",404);
+    const plan=batch.snapshot?.plan??cycleEffectivePlan(state,batch);
+    const course=plan.courses.find(c=>c.name===input.course);
+    check(course && course.goals.some(g=>g.id===input.goal),"课程目标不存在",404);
+    const live=await liveState(tx,state,batch.id,schoolId,row.college,new Set([course.name]));
+    check(!live.problems.length,live.problems[0]??"成绩来源已变化",409);
+    const cycle=live.state.cycles.find(c=>c.id===batch.id)!;
+    return objectiveEvidence(tx,input,cycle,live.sources,schoolId,course.teacherId);
+  },{timeout:20000});
 }
 
 export async function readTeacherCourseOptions(
@@ -1325,13 +1344,11 @@ async function applyAction(
         for (const point of plan.points)
           for (const support of point.supports)
             check(
-              support.goals.length &&
-                Math.abs(support.goals.reduce((a, g) => a + g.weight, 0) - 1) <=
-                  1e-6,
+              isSingleGoal(support.goals),
               point.id +
                 " · " +
                 support.course +
-                " 尚未核定 OBJ 权重，请进入课程目标达成数据逐指标配置",
+                " 需选择一个 OBJ，请到指标点管理核对",
               422,
             );
       }
@@ -1482,6 +1499,13 @@ async function applyAction(
         );
         try {
           validatePlan(input.plan);
+          // Legacy mappings may be carried through unrelated edits, never created anew.
+          for (const {point, support} of inspectMappings(input.plan)) {
+            if (!support.goals.length || isSingleGoal(support.goals)) continue;
+            const old = scope.plan.points.find(p=>p.id===point.id)?.supports.find(s=>s.course===support.course);
+            check(!input.importDocument && old && JSON.stringify(old.goals)===JSON.stringify(support.goals),
+              point.id+" · "+support.course+" 只能选择一个 OBJ",422);
+          }
           if (input.plan.confirmed) validateApproval(input.plan);
         } catch (error) {
           throw new AccreditationError(
@@ -1675,18 +1699,12 @@ async function applyAction(
               course && names.has(course.name)
                 ? syllabusGoals(course, point.id)
                 : [];
-            if (
-              support.equalObjFallback ||
-              (names.has(support.course) &&
-                (expected.length !== support.goals.length ||
-                  support.goals.some(
-                    (g) => !expected.some((x) => x.id === g.id),
-                  )))
-            ) {
-              support.goals = [];
-              delete support.equalObjFallback;
-              affected.add(support.course);
-            }
+            if (!names.has(support.course)) continue;
+            // Keep unresolved legacy choices visible until a reviewer selects one.
+            if (!expected.length && support.goals.length > 1 &&
+                support.goals.every(g=>course?.goals.some(t=>t.id===g.id))) continue;
+            support.goals = expected;
+            delete support.equalObjFallback;
           }
         fillCertainMappings(scope.plan);
         invalidateScope(scope, affected);
@@ -1874,7 +1892,7 @@ async function applyAction(
       } else if (input.action === "mapping") {
         const scope = resolveMutablePlanScope(input.cycleId);
         check(!scope.scopedCycle?.snapshot && !scope.scopedCycle?.archivedReport &&
-          scope.scopedCycle?.phase !== "历史补录", "归档届次不可修改目标权重", 409);
+          scope.scopedCycle?.phase !== "历史补录", "归档届次不可修改目标映射", 409);
         const target = scope.plan.courses.find(
           (c) => c.name === input.targetCourse,
         );
@@ -1918,13 +1936,8 @@ async function applyAction(
             continue;
           }
           check(
-            new Set(item.goals.map((g) => g.id)).size === item.goals.length &&
-              item.goals.every((g) =>
-                target.goals.some((t) => t.id === g.id),
-              ) &&
-              Math.abs(item.goals.reduce((a, g) => a + g.weight, 0) - 1) <=
-                1e-6,
-            "请核对 " + item.pointId + " 的目标及权重，合计必须为 1",
+            isSingleGoal(item.goals) && target.goals.some(g=>g.id===item.goals[0].id),
+            item.pointId + " 只能选择本课程的一个 OBJ",
             422,
           );
           previousMappings.push({pointId: item.pointId, goals: sup.goals, equalObjFallback: sup.equalObjFallback});
@@ -2368,7 +2381,7 @@ async function applyAction(
             const name=matchImportedCourseName(item.targetCourse,names).matched;
             check(name,"课程不存在或名称有歧义，请核对："+item.targetCourse,422);
             const previous=items.get(name);
-            check(!previous||sameResults(previous.objectives,item.objectives),"同名课程的成绩或目标权重不一致，请人工核对："+name,409);
+            check(!previous||sameResults(previous.objectives,item.objectives),"同名课程的目标编号或成绩不一致，请人工核对："+name,409);
             items.set(name,{...item,targetCourse:name});
           }
           for (const { targetCourse: name, objectives } of items.values()) {
@@ -2382,12 +2395,6 @@ async function applyAction(
             check(
               new Set(objectives.map((g) => g.id)).size === objectives.length,
               "目标编号重复",
-              422,
-            );
-            const total = objectives.reduce((a, g) => a + g.alpha, 0);
-            check(
-              total === 0 || Math.abs(total - 1) <= 1e-6,
-              "报告内目标比例不完整：" + name,
               422,
             );
             const item = items.get(name)!;

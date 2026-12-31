@@ -1,4 +1,5 @@
 "use client";
+import { ObjectiveProvider } from "./objective-detail";
 import { planStatusLabel } from "@/services/accreditation/plan-status";
 import { previewMinimum, courseProgress } from "@/services/accreditation/helpers";
 
@@ -435,8 +436,6 @@ export function AccreditationWorkspace({
             "强度",
             "课程权重",
             "目标",
-            "目标分配",
-            "占指标比重",
             "目标达成度",
             "贡献值",
             "复核状态",
@@ -452,8 +451,6 @@ export function AccreditationWorkspace({
                 t.level ?? "",
                 t.weight,
                 g.id,
-                g.weight,
-                t.weight * g.weight,
                 a ?? null,
                 a == null ? null : a * t.weight * g.weight,
                 (report.statuses ?? workspace?.statuses)?.[t.course] ?? "",
@@ -568,9 +565,47 @@ export function AccreditationWorkspace({
             : tabs[0][0];
   const flow = workspace && state && cycle && report ?
     approvalFlow(state,cycle,report,workspace.statuses,workspace.sourceProblems) : null;
+  const collabTotalCount = cycle?.collaborations?.length ?? 0;
+  const collabPendingCount =
+    cycle?.collaborations?.filter((t) =>
+      ["待本院确认", "待审批"].includes(t.status),
+    ).length ?? 0;
+  const exceptionTotalCount = cycle?.exceptions?.length ?? 0;
+  const exceptionPendingCount =
+    cycle?.exceptions?.filter((e) => !cycle.checks?.[e.key]?.confirmed)
+      .length ?? 0;
+  const coordPendingTotal = collabPendingCount + exceptionPendingCount;
+  const overviewStatusLabel =
+    cycle?.phase === "历史补录"
+      ? "历史补录"
+      : cycle?.locked
+        ? "已归档"
+        : cycle?.phase === "已发布"
+          ? "已发布"
+          : (workspace?.sourceProblems?.length ?? 0) > 0
+            ? "来源待核对"
+            : report?.ready
+              ? "数据齐备"
+              : report && previewMinimum(report) !== null
+                ? "试算齐备"
+                : "待完善";
+  const overviewReceivedCount =
+    state && cycle ? courseProgress(state, cycle).received : 0;
   const tracker = (compact=false,allowSubmit=true) => workspace && state && cycle && flow && !preview ? (
     <ApprovalTracker key={selected+":"+cycle.id} flow={flow} state={state} cycle={cycle}
       entries={workspace.approvalEntries ?? []} teachers={data.teachers} compact={compact} busy={busy || loading}
+      summaryExtra={`课程归集 ${overviewReceivedCount}/${state.courses.length} 门 · ${overviewStatusLabel}`}
+      onOpenCoordination={
+        currentTab === "overview" && !isCollegeAdmin
+          ? () =>
+              setCoordModalKind(
+                exceptionPendingCount > 0 && collabPendingCount === 0
+                  ? "exceptions"
+                  : "collaboration",
+              )
+          : undefined
+      }
+      coordinationPendingCount={coordPendingTotal}
       open={isMajorAdmin ? (section,step)=>navigateTab(section,selected,cycle.id,section==="courses"?{review:"returned"}:{step}) : undefined}
       submit={isMajorAdmin && allowSubmit ? ()=>mutate({ action:"workflow",step:"submit",cycleId:cycle.id,
         reason:flow.reportReturned?"专业补正后重新提交评价报告终审":"专业核对后提交评价报告终审" }) : undefined}
@@ -589,6 +624,8 @@ export function AccreditationWorkspace({
         ? "专业管理员"
         : "任课教师";
   return (
+    <ObjectiveProvider key={selected+":"+cycleId} state={state} cycle={cycle} report={report}
+      workspaceId={preview||isSchoolAdmin?undefined:workspace?.id} revision={workspace?.revision}>
     <div className="accreditation-workspace w-full min-w-0 space-y-5">
       <PageHeader
         eyebrow={
@@ -696,58 +733,60 @@ export function AccreditationWorkspace({
           </button>
         </div>
       )}
-      <div className={card + " flex flex-wrap items-center gap-4 !p-4"}>
-        <label className="flex items-center gap-3 text-sm text-slate-500">
-          当前专业
-          <select
-            className={field}
-            disabled={busy || loading}
-            value={selected}
-            onChange={(e) => {
-              void load(e.target.value, "");
-            }}
-          >
-            <option value="">选择专业</option>
-            {data.workspaces.map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.collegeName} / {w.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        {state && (
-          <label className="flex items-center gap-3 text-sm text-slate-500">
-            评价批次
+      {!(isMajorAdmin && ["instances", "plan"].includes(currentTab)) && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200/70 bg-slate-50/70 px-3.5 py-2">
+          <label className="flex items-center gap-2 text-xs text-slate-500">
+            当前专业
             <select
-              className={field}
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-sky-500"
               disabled={busy || loading}
-              value={cycleId}
+              value={selected}
               onChange={(e) => {
-                void load(selected, e.target.value);
+                void load(e.target.value, "");
               }}
             >
-              {state.cycles.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                  {c.locked ? " · 已归档" : ""}
+              <option value="">选择专业</option>
+              {data.workspaces.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.collegeName} / {w.name}
                 </option>
               ))}
             </select>
           </label>
-        )}
-        <span
-          className={
-            "ml-auto inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold " +
-            (isSchoolAdmin
-              ? "border-slate-200 bg-slate-100 text-slate-800"
-              : isCollegeAdmin
-                ? "border-indigo-200 bg-indigo-50 text-indigo-800"
-                : "border-sky-200 bg-sky-50 text-sky-800")
-          }
-        >
-          {roleBadgeText} · {data.user.name}
-        </span>
-      </div>
+          {state && (
+            <label className="flex items-center gap-2 text-xs text-slate-500">
+              评价批次
+              <select
+                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-sky-500"
+                disabled={busy || loading}
+                value={cycleId}
+                onChange={(e) => {
+                  void load(selected, e.target.value);
+                }}
+              >
+                {state.cycles.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                    {c.locked ? " · 已归档" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <span
+            className={
+              "ml-auto inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold " +
+              (isSchoolAdmin
+                ? "border-slate-200 bg-slate-100 text-slate-800"
+                : isCollegeAdmin
+                  ? "border-indigo-200 bg-indigo-50 text-indigo-800"
+                  : "border-sky-200 bg-sky-50 text-sky-800")
+            }
+          >
+            {roleBadgeText} · {data.user.name}
+          </span>
+        </div>
+      )}
       {showInlineTabs && (
         <div className="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1">
           {tabs.map(([id, name]) => (
@@ -766,7 +805,7 @@ export function AccreditationWorkspace({
           ))}
         </div>
       )}
-      {((isMajorAdmin && ["overview","improvement","home","courses"].includes(currentTab)) ||
+      {((isMajorAdmin && ["overview", "home"].includes(currentTab)) ||
         (isCollegeAdmin && (currentTab==="approval" || (collegeDetailView && ["overview","plan"].includes(currentTab))))) &&
         tracker(false,["overview","improvement"].includes(currentTab))}
       {!preview && currentTab !== "wizard" && fromWizardStep && (
@@ -853,6 +892,7 @@ export function AccreditationWorkspace({
             key={selected + cycleId + currentTab}
             data={data}
             tab={currentTab}
+            onlySection={currentTab === "overview" ? "inbox" : undefined}
             busy={busy || loading}
             readOnly={effectiveReadOnly}
             save={mutate}
@@ -860,7 +900,7 @@ export function AccreditationWorkspace({
         )}
       {!preview &&
         workspace &&
-        !["instances", "improvement", "courses", "approval"].includes(
+        !["instances", "improvement", "courses", "approval", "overview", "plan", "points"].includes(
           currentTab,
         ) &&
         !(
@@ -930,7 +970,7 @@ export function AccreditationWorkspace({
           }}
           onSaveMappings={(targetCourse,mappings)=>mutate({
             action:"mapping",cycleId:cycle.id,targetCourse,mappings,
-            reason:"评价向导按观测点核对课程目标权重"
+            reason:"评价向导按观测点核对课程目标"
           })}
           onApplyParsedPlan={async (parsed, resetDownstream) => {
             const nextPlan = planSchema.parse({
@@ -1105,7 +1145,7 @@ export function AccreditationWorkspace({
                   : "text-slate-600 hover:text-slate-900")
               }
             >
-              ② 课程目标权重矩阵（α）
+              ② 课程目标对应矩阵
             </button>
           </div>
           {pointsSubTab === "weights" ? (
@@ -1224,36 +1264,6 @@ export function AccreditationWorkspace({
           )
         ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <StatCard
-              label="毕业要求"
-              value={state.requirements.length}
-              icon={GraduationCap}
-              hint="取所属指标点最低值"
-            />
-            <StatCard
-              label="评价指标点"
-              value={state.points.length}
-              icon={Network}
-              hint="培养方案附表1支撑关系"
-            />
-            <StatCard
-              label="课程目标结果"
-              value={
-                (cycle ? courseProgress(state,cycle).received : 0) +
-                " / " +
-                state.courses.length
-              }
-              icon={BookOpenCheck}
-              hint="有效已归集（与校/院口径一致）"
-            />
-            <StatCard
-              label="评价状态"
-              value={cycle?.phase === "历史补录" ? "历史补录" : cycle?.locked ? "已归档" : cycle?.phase === "已发布" ? "已发布" : workspace.sourceProblems.length ? "来源待核对" : report.ready ? "数据齐备" : previewMinimum(report) !== null ? "试算齐备" : "待完善"}
-              icon={ShieldCheck}
-              hint={planStatusLabel(state.approval?.status)}
-            />
-          </div>
           {workspace.sourceProblems.length > 0 && (
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-7 text-amber-800">
               {workspace.sourceProblems.map((p) => (
@@ -1377,7 +1387,8 @@ export function AccreditationWorkspace({
           )
         ) : (
         <PlanVersionHub
-          key={planSubTabFromUrl}
+          key={planSubTabFromUrl + ":" + selected}
+          workspaceId={selected}
           state={state}
           cycles={state.cycles}
           currentCycle={cycle}
@@ -1396,6 +1407,25 @@ export function AccreditationWorkspace({
                   cycle.phase === "已发布" ||
                   cycle.phase === "院级审核")),
           )}
+          onSelectCycle={(id) => void load(selected, id)}
+          onApplyParsedPlan={async (targetCycleId, parsed) => {
+            const nextPlan = planSchema.parse({
+              threshold: state.threshold,
+              source: parsed.source,
+              requirements: parsed.requirements,
+              points: parsed.points,
+              courses: parsed.courses,
+              name: state.name,
+              version: parsed.version || state.version,
+              confirmed: false,
+            });
+            return mutate({
+              action: "plan",
+              cycleId: targetCycleId,
+              plan: nextPlan,
+              reason: "培养方案详情页原地重传识别：" + parsed.source,
+            });
+          }}
           onExportPlan={(targetCycleId, kind, download) =>
             void mutate(
               {
@@ -1438,6 +1468,7 @@ export function AccreditationWorkspace({
           }}
           onGoWizard={() => navigateTab("wizard")}
           onGoPoints={() => navigateTab("points")}
+          onGoInstances={() => navigateTab("instances")}
         />
         )
       )}
@@ -1511,35 +1542,81 @@ export function AccreditationWorkspace({
             }}
             onMutate={mutate}
           />
-          {!preview && coordModalKind && (
-            <AdminModal
-              open
-              onClose={() => setCoordModalKind(null)}
-              size="xl"
-              busy={busy || loading}
-              title={
-                coordModalKind === "collaboration"
-                  ? "跨院课程协作管理"
-                  : "特殊学籍逐人核对"
-              }
-              description={
-                coordModalKind === "collaboration"
-                  ? "管理本批次外院开课的跨院协作申请与授权状态。"
-                  : "核对正式成绩台账与班级名册中的免修、缺成绩或退班异常记录。"
-              }
-            >
-              <Coordination
-                key={selected + cycleId + coordModalKind}
-                data={data}
-                tab="courses"
-                onlySection={coordModalKind}
-                readOnly={effectiveReadOnly}
-                busy={busy || loading}
-                save={mutate}
-              />
-            </AdminModal>
-          )}
         </>
+      )}
+      {!preview && coordModalKind && (
+        <AdminModal
+          open
+          onClose={() => setCoordModalKind(null)}
+          size="xl"
+          busy={busy || loading}
+          title="跨院协作与特殊学籍核对"
+          description={
+            coordModalKind === "collaboration"
+              ? "管理本批次外院开课的跨院协作申请与授权状态。"
+              : "核对正式成绩台账与班级名册中的免修、缺成绩或退班异常记录。"
+          }
+        >
+          <div className="space-y-4">
+            <div
+              className="inline-flex rounded-xl border border-slate-200 bg-slate-100/80 p-1 text-xs"
+              role="tablist"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={coordModalKind === "collaboration"}
+                onClick={() => setCoordModalKind("collaboration")}
+                className={
+                  "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition " +
+                  (coordModalKind === "collaboration"
+                    ? "bg-white text-sky-800 shadow-xs"
+                    : "text-slate-600 hover:text-slate-900")
+                }
+              >
+                <span>跨院课程协作</span>
+                <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] font-bold text-slate-600 tabular-nums">
+                  {collabTotalCount}
+                </span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={coordModalKind === "exceptions"}
+                onClick={() => setCoordModalKind("exceptions")}
+                className={
+                  "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition " +
+                  (coordModalKind === "exceptions"
+                    ? "bg-white text-sky-800 shadow-xs"
+                    : "text-slate-600 hover:text-slate-900")
+                }
+              >
+                <span>特殊学籍逐人核对</span>
+                <span
+                  className={
+                    "rounded-full px-1.5 py-0.5 text-[11px] font-bold tabular-nums " +
+                    (exceptionPendingCount > 0
+                      ? "bg-amber-100 text-amber-800"
+                      : "bg-slate-100 text-slate-600")
+                  }
+                >
+                  {exceptionPendingCount > 0
+                    ? `${exceptionPendingCount} 待处理 / ${exceptionTotalCount}`
+                    : exceptionTotalCount}
+                </span>
+              </button>
+            </div>
+            <Coordination
+              key={selected + cycleId + coordModalKind}
+              data={data}
+              tab="courses"
+              onlySection={coordModalKind}
+              readOnly={effectiveReadOnly}
+              busy={busy || loading}
+              save={mutate}
+            />
+          </div>
+        </AdminModal>
       )}
       {currentTab === "permissions" && (
         <div className="space-y-5">
@@ -1894,6 +1971,7 @@ export function AccreditationWorkspace({
         </div>
       )}
     </div>
+    </ObjectiveProvider>
   );
 }
 
@@ -2243,7 +2321,7 @@ function CourseConfig({
           </button>
         </div>
       ))}
-      <h3 className="font-medium">目标到观测点映射（每行合计1）</h3>
+      <h3 className="font-medium">每个观测点选择一个课程目标</h3>
       {plan.points
         .filter((p) => p.supports.some((s) => s.course === name))
         .map((pt) => {
@@ -2255,36 +2333,17 @@ function CourseConfig({
               className="flex flex-wrap items-center gap-4 rounded-lg border bg-slate-50 p-3"
             >
               <b className="text-sm text-sky-700">{pt.id}</b>
-              {c.goals.map((g) => (
-                <label className="flex items-center gap-2 text-sm" key={g.id}>
-                  {g.id}
-                  <input
-                    className={field + " w-20"}
-                    type="number"
-                    min="0"
-                    max="1"
-                    step="0.01"
-                    value={
-                      support.goals.find((m) => m.id === g.id)?.weight ?? ""
-                    }
-                    onChange={(e) =>
-                      update((p) => {
-                        const s = p.points
-                          .find((p) => p.id === pt.id)
-                          ?.supports.find((s) => s.course === name);
-                        if (!s) return;
-                        delete s.equalObjFallback;
-                        s.goals = s.goals.filter((m) => m.id !== g.id);
-                        if (e.target.value !== "" && Number(e.target.value) > 0)
-                          s.goals.push({
-                            id: g.id,
-                            weight: Number(e.target.value),
-                          });
-                      })
-                    }
-                  />
-                </label>
-              ))}
+              <select aria-label={name+" 指标点 "+pt.id+" 对应 OBJ"} className={field}
+value={support.goals.length===1&&support.goals[0].weight===1?support.goals[0].id:""}
+onChange={e=>{const id=e.target.value;update(p=>{
+ const s=p.points.find(x=>x.id===pt.id)?.supports.find(x=>x.course===name);
+ if(!s)return;
+ delete s.equalObjFallback;
+ s.goals=[{id,weight:1}];
+})}}>
+<option value="" disabled>{support.goals.length>1?"多项待核对":"请选择 OBJ"}</option>
+{c.goals.map(g=><option key={g.id} value={g.id}>{g.id} · {g.name}</option>)}
+</select>
             </div>
           );
         })}

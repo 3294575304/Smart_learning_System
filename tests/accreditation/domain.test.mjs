@@ -22,10 +22,7 @@ const filled = () => {
     ];
   for (const pt of p.points)
     for (const s of pt.supports)
-      s.goals = [
-        { id: "G1", weight: 0.25 },
-        { id: "G2", weight: 0.75 },
-      ];
+      s.goals = [{id:"G1",weight:1}];
   for (const c of p.courses) {
     p.cycles[0].scores[c.name] = { G1: 0.8, G2: 0.6 };
     p.cycles[0].submitted[c.name] = "2026-12-27";
@@ -51,15 +48,15 @@ test("PDF基准完整且保留0.9异常", () => {
   );
   assert.equal(evaluate(p, "2026").ready, false);
 });
-test("两级加权及最低观测点法", () => {
+test("每门课程只采用所选目标，按课程权重加权及最低观测点法", () => {
   const p = filled();
   p.cycles[0].scores["线性代数"] = { G1: 0.2, G2: 0.2 };
   validatePlan(p);
   const r = evaluate(p, "2026");
   assert.ok(r.ready);
-  assert.ok(Math.abs(r.points.find((x) => x.id === "1-1").value - 0.65) < 1e-9);
-  assert.ok(Math.abs(r.points.find((x) => x.id === "1-2").value - 0.56) < 1e-9);
-  assert.ok(Math.abs(r.requirements[0].value - 0.56) < 1e-9);
+  assert.ok(Math.abs(r.points.find((x) => x.id === "1-1").value - 0.8) < 1e-9);
+  assert.ok(Math.abs(r.points.find((x) => x.id === "1-2").value - 0.68) < 1e-9);
+  assert.ok(Math.abs(r.requirements[0].value - 0.68) < 1e-9);
   assert.deepEqual(r.requirements[0].minimum, ["1-2"]);
 });
 test("缺失目标不补零、不自动归一化", () => {

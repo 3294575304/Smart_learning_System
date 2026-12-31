@@ -1,4 +1,5 @@
 "use client";
+import { ObjectiveLink } from "./objective-detail";
 import { planStatusLabel } from "@/services/accreditation/plan-status";
 import { previewMinimum } from "@/services/accreditation/helpers";
 
@@ -106,8 +107,7 @@ export function CollegeApprovalWizard({
           acc +
           pt.supports.filter(
             (s) =>
-              !s.goals.length ||
-              Math.abs(s.goals.reduce((a, g) => a + g.weight, 0) - 1) > 1e-6,
+              s.goals.length !== 1 || s.goals[0].weight !== 1,
           ).length,
         0,
       ),
@@ -663,8 +663,8 @@ export function CollegeApprovalWizard({
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span>已关联大纲 {state.courses.filter(c=>c.syllabusTargets?.length).length} 门 · 自动等权 {state.points.flatMap(p=>p.supports).filter(s=>s.equalObjFallback).length} 条</span>
-            <button className={btnCls} onClick={()=>setShowPlan(!showPlan)}>{showPlan?"收起课程矩阵":"核对课程矩阵 · W 与 α"}</button>
+            <span>已关联大纲 {state.courses.filter(c=>c.syllabusTargets?.length).length} 门 · 待核对映射 {state.points.flatMap(p=>p.supports).filter(s=>s.goals.length!==1||s.goals[0].weight!==1).length} 条</span>
+            <button className={btnCls} onClick={()=>setShowPlan(!showPlan)}>{showPlan?"收起课程矩阵":"核对课程矩阵 · 课程权重与 OBJ"}</button>
           </div>
           {showPlan && <CollegeCourseMatrix rows={courseRows} state={state} cycle={cycle} busy={busy} report={report} entries={entries}/>}
           {/* 步骤 01 审批前置阻断定位提示 */}
@@ -948,6 +948,7 @@ export function CollegeApprovalWizard({
                   <th className="px-3 py-2.5 font-semibold">支撑课程</th>
                   <th className="px-3 py-2.5 font-semibold">数据来源</th>
                   <th className="px-3 py-2.5 font-semibold">目标均值</th>
+                  <th className="px-3 py-2.5 font-semibold">OBJ 计算详情</th>
                   <th className="px-3 py-2.5 font-semibold">复核状态</th>
                   <th className="px-3 py-2.5 text-right font-semibold">操作</th>
                 </tr>
@@ -962,6 +963,9 @@ export function CollegeApprovalWizard({
                     <td className="px-3 py-2.5 font-semibold text-slate-700 tabular-nums">
                       {r.avg !== null ? r.avg.toFixed(4) : "—"}
                     </td>
+                    <td className="px-3 py-2.5"><div className="flex flex-wrap gap-2">
+                      {r.course.goals.map(g=><ObjectiveLink key={g.id} course={r.course.name} goal={g.id}/>)}
+                    </div></td>
                     <td className="px-3 py-2.5">
                       <span
                         className={

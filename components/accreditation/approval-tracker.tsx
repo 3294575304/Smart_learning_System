@@ -20,6 +20,9 @@ export function ApprovalTracker({
   open,
   busy,
   compact = false,
+  onOpenCoordination,
+  coordinationPendingCount = 0,
+  summaryExtra,
 }: {
   state: State;
   cycle: Cycle;
@@ -30,6 +33,9 @@ export function ApprovalTracker({
   open?: (section: string, step?: string) => void;
   busy: boolean;
   compact?: boolean;
+  onOpenCoordination?: () => void;
+  coordinationPendingCount?: number;
+  summaryExtra?: string;
 }) {
   const [history, setHistory] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -74,11 +80,39 @@ export function ApprovalTracker({
             {flow.stage}
           </strong>
           <p>
-            支撑课程已复核 {flow.fraction} 门 · {state.points.length} 个指标点 ·{" "}
-            {state.requirements.length} 项毕业要求
+            {summaryExtra ? `${summaryExtra} · ` : ""}
+            已复核 {flow.fraction} 门 · {state.points.length} 个指标点 ·{" "}
+            {state.requirements.length} 项毕业要求 · 阈值{" "}
+            {state.threshold.toFixed(2)}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {onOpenCoordination && (
+            <button
+              type="button"
+              className={
+                "inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition disabled:opacity-50 " +
+                (coordinationPendingCount > 0
+                  ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                  : "border-slate-200 bg-white text-slate-700 hover:border-sky-300 hover:bg-sky-50 hover:text-sky-800")
+              }
+              onClick={onOpenCoordination}
+            >
+              <span>协作与学籍核对</span>
+              <span
+                className={
+                  "inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[11px] font-bold tabular-nums " +
+                  (coordinationPendingCount > 0
+                    ? "bg-amber-200/80 text-amber-900"
+                    : "bg-slate-100 text-slate-500")
+                }
+              >
+                {coordinationPendingCount > 0
+                  ? `${coordinationPendingCount} 待办`
+                  : "0"}
+              </span>
+            </button>
+          )}
           <button
             type="button"
             className={button}

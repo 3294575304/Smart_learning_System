@@ -15,7 +15,7 @@ import {
 import { scanMajorComplianceAnomalies } from "@/services/accreditation/school-overview-types";
 import type { Cycle, Plan, State } from "@/services/accreditation/schemas";
 
-test("P0-1: 多指标点支撑课程按二维关系正确汇总每个指标点的 α 映射与达成贡献", () => {
+test("P0-1: 多指标点支撑课程按二维关系正确汇总每个指标点的 单目标映射与达成贡献", () => {
   const plan: Plan = {
     name: "软件工程",
     version: "2026版",
@@ -42,10 +42,7 @@ test("P0-1: 多指标点支撑课程按二维关系正确汇总每个指标点�
           {
             course: "高等数学(A1、A2)",
             weight: 0.5,
-            goals: [
-              { id: "OBJ-1", weight: 0.6 },
-              { id: "OBJ-2", weight: 0.4 },
-            ],
+            goals: [{id:"OBJ-1",weight:1}],
           },
         ],
       },
@@ -56,10 +53,7 @@ test("P0-1: 多指标点支撑课程按二维关系正确汇总每个指标点�
           {
             course: "高等数学(A1、A2)",
             weight: 0.4,
-            goals: [
-              { id: "OBJ-1", weight: 0.3 },
-              { id: "OBJ-2", weight: 0.7 },
-            ],
+            goals: [{id:"OBJ-2",weight:1}],
           },
         ],
       },
@@ -75,8 +69,8 @@ test("P0-1: 多指标点支撑课程按二维关系正确汇总每个指标点�
   assert.equal(summary.configuredPoints, 2);
   assert.equal(summary.allConfigured, true);
   assert.deepEqual(summary.pointIds, ["1-1", "1-2"]);
-  assert.ok(Math.abs((summary.entries[0]?.weightedScore ?? 0) - 0.76) < 1e-6);
-  assert.ok(Math.abs((summary.entries[1]?.weightedScore ?? 0) - 0.73) < 1e-6);
+  assert.ok(Math.abs((summary.entries[0]?.weightedScore ?? 0) - 0.8) < 1e-6);
+  assert.ok(Math.abs((summary.entries[1]?.weightedScore ?? 0) - 0.7) < 1e-6);
 });
 
 test("P0-2: 届次独立方案解析与校级合规扫描优先读取 cycle.plan 而非顶层 state", () => {

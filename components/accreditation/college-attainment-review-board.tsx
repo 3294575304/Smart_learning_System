@@ -1,4 +1,5 @@
 "use client";
+import { ObjectiveLink } from "./objective-detail";
 import { reviewBlock, requiredCourses } from "@/services/accreditation/approval-flow";
 import { planStatusLabel } from "@/services/accreditation/plan-status";
 import { previewMinimum, publicationChecks } from "@/services/accreditation/helpers";
@@ -410,11 +411,9 @@ export function CollegeAttainmentReviewBoard({
                       </span>
                     </td>
                     <td className="px-3 py-2.5 text-slate-600 tabular-nums">
-                      {r.entries.length > 0
-                        ? r.entries
-                            .map(([k, v]) => `${k}: ${v.toFixed(2)}`)
-                            .join(" · ")
-                        : "待报送"}
+                      {r.course.goals.length ? <div className="flex flex-wrap gap-2">
+                        {r.course.goals.map(g=><ObjectiveLink key={g.id} course={r.course.name} goal={g.id}>{g.id} · {cycle.scores[r.course.name]?.[g.id]?.toFixed(4)??"待出分"}</ObjectiveLink>)}
+                      </div> : "待报送"}
                     </td>
                     <td className="px-3 py-2.5">
                       <span

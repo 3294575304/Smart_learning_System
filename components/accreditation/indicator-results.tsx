@@ -1,4 +1,5 @@
 "use client";
+import { ObjectiveLink } from "./objective-detail";
 import { useMemo, useState } from "react";
 import { Search } from "lucide-react";
 import type { Cycle, Plan } from "@/services/accreditation/schemas";
@@ -323,11 +324,10 @@ export function IndicatorResults({
                                           key={g.id}
                                           className="inline-flex items-center rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[11px] text-slate-700"
                                         >
-                                          {g.id} · {+(g.weight * 100).toFixed(0)}
-                                          % ·{" "}
-                                          {scores[d.course]?.[g.id]?.toFixed(
-                                            3,
-                                          ) ?? "待补报"}
+                                          <ObjectiveLink course={d.course} goal={g.id}
+                                            preview={changed.size?{report:preview,scores,points}:undefined}>
+                                            {g.id} · {scores[d.course]?.[g.id]?.toFixed(4) ?? "待补报"}
+                                          </ObjectiveLink>
                                         </span>
                                       ))}
                                     </div>
@@ -340,14 +340,9 @@ export function IndicatorResults({
                                       {Object.keys(scores[d.course] ?? {})
                                         .length > 0 && (
                                         <span className="ml-1.5 font-mono text-[11px] text-slate-600">
-                                          {Object.entries(
-                                            scores[d.course] ?? {},
-                                          )
-                                            .map(
-                                              ([k, v]) =>
-                                                `${k} ${v?.toFixed(3)}`,
-                                            )
-                                            .join(" · ")}
+                                          {Object.entries(scores[d.course]??{}).map(([k,v])=>
+                                            <ObjectiveLink key={k} className="mr-2" course={d.course} goal={k}
+                                              preview={changed.size?{report:preview,scores,points}:undefined}>{k} {v?.toFixed(4)}</ObjectiveLink>)}
                                         </span>
                                       )}
                                     </span>

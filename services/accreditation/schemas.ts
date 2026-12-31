@@ -383,7 +383,7 @@ export const actionSchema = z.discriminatedUnion("action", [
       .min(1)
       .max(150),
     reason: z.string().trim().max(2000).optional().transform(
-      (value) => value || "调整课程目标（OBJ）分配权重",
+      (value) => value || "调整指标点对应的课程目标（OBJ）",
     ),
   }),
   z.object({
@@ -430,7 +430,7 @@ export const actionSchema = z.discriminatedUnion("action", [
         z.object({
           id: goal.shape.id,
           name: z.string().trim().min(1).max(300),
-          alpha: weight,
+          alpha: weight.optional(),
           score: weight,
         }),
       )
@@ -452,7 +452,7 @@ export const actionSchema = z.discriminatedUnion("action", [
               z.object({
                 id: goal.shape.id,
                 name: z.string().trim().min(1).max(300),
-                alpha: weight,
+                alpha: weight.optional(),
                 score: weight,
               }),
             )

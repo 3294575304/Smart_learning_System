@@ -103,13 +103,13 @@ const cycle = {
   },
   submitted: { 程序设计基础: "test" },
 } as unknown as Cycle;
-test("仅使用当前指标下的目标，保留人工比例和方案阈值", () => {
+test("多项大纲匹配待核对，历史记录和阈值保留", () => {
   const plan = sample();
   plan.courses[0]!.syllabusTargets = entries[0]!.targets;
   fillCertainMappings(plan);
   assert.equal(
     evaluate({ ...plan, cycles: [cycle] }, "test").points[0]?.value,
-    0.8,
+    null,
   );
   const support = plan.points[0]!.supports[0]!;
   support.goals = [
@@ -120,7 +120,7 @@ test("仅使用当前指标下的目标，保留人工比例和方案阈值", ()
   assert.equal(support.goals[0]?.weight, 0.75);
   assert.equal(plan.threshold, 0.7);
 });
-test("大纲缺失或部分目标未找到时留空，历史方案仍可均分", () => {
+test("大纲缺失或部分目标未找到时不自动选择或均分", () => {
   const plan = sample();
   const c = plan.courses[0]!;
   c.syllabusTargets = [];
@@ -138,5 +138,5 @@ test("大纲缺失或部分目标未找到时留空，历史方案仍可均分",
   );
   delete c.syllabusTargets;
   fillCertainMappings(plan);
-  assert.equal(plan.points[0]?.supports[0]?.equalObjFallback, true);
+  assert.deepEqual(plan.points[0]?.supports[0]?.goals, []);
 });

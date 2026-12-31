@@ -171,7 +171,13 @@ async function createResultSource(
                 status: "INCLUDED",
                 score: value * 100,
                 attained: value >= 0.6,
-                evidenceJson: {},
+                evidenceJson: [{
+                  componentId: "example",
+                  componentWeight: "40.0000",
+                  allocationRate: "50.0000",
+                  componentStatus: "COMPLETE",
+                  componentScore: (value * 100).toFixed(4),
+                }],
               },
             },
           },
@@ -356,7 +362,18 @@ async function exercise() {
   await request(t, manual, 200, courseApi);
   await request(t, manual, 409, courseApi);
   // 待审核时仍展示逐项试算值，正式最低达成度要等审批通过。
+  const objectiveUrl = (revision:number,goal="G1")=> api+"/objective?"+new URLSearchParams({
+    workspaceId,cycleId,course:course.name,goal,revision:String(revision)
+  });
   const pending = (await request<Payload>(m)).workspace!;
+  const manualEvidence=await request<{label:string;score:number}>(m,undefined,200,objectiveUrl(3));
+  assert.equal(manualEvidence.score,0);
+  assert.equal(manualEvidence.label,"单课手工报送");
+  await request("",undefined,401,objectiveUrl(3));
+  await request(s,undefined,403,objectiveUrl(3));
+  await request(o,undefined,403,objectiveUrl(3));
+  await request(m,undefined,404,objectiveUrl(3,"missing"));
+  await request(m,undefined,409,objectiveUrl(2));
   assert.equal(pending.report.minimum, null);
   assert.equal(pending.report.requirements[0].value, 0);
   assert.equal(
@@ -409,6 +426,19 @@ async function exercise() {
   const current = await request<Payload>(m);
   assert.equal(current.workspace?.report.minimum, null);
   assert.equal(current.workspace?.report.requirements[0].value, 0.75);
+  type TraceResult={kind:string;score:number;classes:{participants:number;students:{score:number;parts:{effective:number;score:number}[]}[]}[]};
+  for(const actor of [m,c]){
+    const detail=await request<TraceResult>(actor,undefined,200,objectiveUrl(4));
+    assert.equal(detail.kind,"platform");
+    assert.equal(detail.score,0.75);
+    assert.equal(detail.classes[0].participants,1);
+    const item=detail.classes[0].students[0];
+    assert.equal(item.score,75);
+    assert.equal(item.parts[0].effective,20);
+    assert.equal(item.parts[0].score,75);
+    assert.ok(!JSON.stringify(detail).includes(student.id));
+    assert.doesNotMatch(JSON.stringify(detail),/studentId|gradeRevisionId|studentNo|evidenceJson/);
+  }
   assert.equal(
     compareRequirements(
       current.workspace!.report.requirements,
@@ -422,6 +452,7 @@ async function exercise() {
   assert.equal(stale.workspace?.report.ready, false);
   assert.equal(stale.workspace?.report.minimum, null);
   assert.equal(stale.workspace?.sourceProblems.length, 1);
+  await request(c,undefined,409,objectiveUrl(4));
   await request(m, archive, 409);
   await source.calculate(next, 2, 0.85);
   const decision = {
@@ -485,6 +516,7 @@ async function exercise() {
   await source.publish(3);
   const locked = await request<Payload>(m);
   assert.equal(locked.workspace?.report.minimum, 0.85);
+  assert.equal((await request<TraceResult>(m,undefined,200,objectiveUrl(10))).score,0.85);
   assert.equal(locked.workspace?.state.cycles[0].locked, true);
   assert.deepEqual(locked.workspace?.state.referenceReport, referenceReport);
   assert.deepEqual(
@@ -779,22 +811,21 @@ async function exercise() {
   });
   assert.deepEqual(
     (await getTrial()).workspace?.state.points[0].supports[0].goals,
-    [
-      { id: "G1", weight: 0.5 },
-      { id: "G2", weight: 0.5 },
-    ],
+    [],
   );
-  const mappings = [0.2, 0.6].map((weight, i) => ({
+  const conflicting = [0.2, 0.6].map((weight, i) => ({
     pointId: "1-" + (i + 1),
     goals: [
       { id: "G1", weight },
       { id: "G2", weight: 1 - weight },
     ],
   }));
+  await request(c,{...mapping,mappings:conflicting,revision:5},422);
+  const mappings=["G2","G1"].map((id,i)=>({pointId:"1-"+(i+1),goals:[{id,weight:1}]}));
   await request(c, { ...mapping, mappings, revision: 5 });
   const objectives = [
-    { id: "G1", name: "程序设计基础", score: 0.8, alpha: 0.5 },
-    { id: "G2", name: "实践", score: 0.7, alpha: 0.5 },
+    { id: "G1", name: "程序设计基础", score: 0.8 },
+    { id: "G2", name: "实践", score: 0.7 },
   ];
   await request(c, {
     ...trial,
@@ -825,7 +856,7 @@ async function exercise() {
   );
   const compare = (w: typeof restored) =>
     compareRequirements(w.report.requirements, w.state.referenceReport)[0];
-  assert.equal(compare(restored).difference, -0.03);
+  assert.equal(compare(restored).difference, -0.05);
   await request(c, {
     ...trial,
     action: "patchCourseObjBatch",

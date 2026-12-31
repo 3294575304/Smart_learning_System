@@ -67,7 +67,7 @@ test("不同成绩、正式绑定或同一观测点的两条支撑不能被覆�
     assert.deepEqual({ plan, cycle }, before);
   }
 });
-test("报告按目标编号核对，只有分数和权重完全一致才自动去重", () => {
+test("报告按目标编号和成绩去重，忽略旧报告的分配比例", () => {
   const row = {
     saved: false,
     matchedCourse: a,
@@ -83,7 +83,10 @@ test("报告按目标编号核对，只有分数和权重完全一致才自动�
     objectives: [...row.objectives].reverse(),
   };
   assert.equal(mergeReports([row, other]).length, 1);
-  for (const changed of [{ score: 0.7 }, { alpha: 0.25 }, { id: "OBJ-3" }]) {
+  const legacy = structuredClone(other);
+  legacy.objectives[0].alpha = 0.25;
+  assert.equal(mergeReports([row, legacy]).length, 1);
+  for (const changed of [{ score: 0.7 }, { id: "OBJ-3" }]) {
     const conflict = structuredClone(other);
     Object.assign(conflict.objectives[0], changed);
     assert.equal(mergeReports([row, conflict]).length, 2);

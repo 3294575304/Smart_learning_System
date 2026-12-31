@@ -1,20 +1,20 @@
 "use client";
 
-import { planBadgeClass } from "./plan-status-style";
-import { planStatusLabel } from "@/services/accreditation/plan-status";
-import { useMemo, useState, type ChangeEvent } from "react";
+import { useMemo, useRef, useState, type ChangeEvent } from "react";
 import { AdminModal } from "@/components/ui/admin-modal";
 import { adminConfirm } from "@/components/ui/admin-dialog";
 import {
   AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
   BookOpen,
   CheckCircle2,
   Download,
-  FileCheck2,
-  FileSpreadsheet,
+  Eye,
+  FileArchive,
+  FileStack,
   FileText,
-  History,
-  Info,
+  Layers,
   Loader2,
   Lock,
   Plus,
@@ -23,15 +23,10 @@ import {
   Trash2,
   Unlock,
   Upload,
+  UploadCloud,
   UserCheck,
-  X,
 } from "lucide-react";
-import {
-  planColumns,
-  planRows,
-  planWorkbook,
-  syllabusWorkbook,
-} from "@/services/accreditation/plan-workbook";
+import { resolveCyclePlan } from "@/services/accreditation/helpers";
 import type { Cycle, Plan, State } from "@/services/accreditation/schemas";
 
 type CourseCategory = "CORE" | "PRACTICE" | "PUBLIC";
@@ -49,14 +44,63 @@ interface ParsedSyllabusDraft {
   usedAi: boolean;
   teacherId: string;
   category: CourseCategory;
+  rawFile?: File;
+}
+
+interface PlanPreviewData {
+  hasOriginalFile: boolean;
+  fileName: string;
+  size: number | null;
+  updatedAt: string | null;
+  version: string;
+  threshold: number;
+  requirements: string[];
+  pointCount: number;
+  courseCount: number;
+  textPreview: string;
+}
+
+interface SyllabusPreviewData {
+  courseName: string;
+  hasOriginalFile: boolean;
+  fileName: string;
+  size: number | null;
+  updatedAt: string | null;
+  fromBundle: boolean;
+  summary: string;
+  goals: Array<{ id: string; name: string }>;
+  linkedPoints: string[];
+  markdown: string;
+}
+
+interface BundlePreviewData {
+  totalCourses: number;
+  includedCount: number;
+  items: Array<{
+    courseName: string;
+    fileName: string;
+    hasOriginalFile: boolean;
+    fromBundle: boolean;
+    goalCount: number;
+  }>;
+  markdown: string;
+}
+
+interface BundleSplitItem {
+  detectedCourseName: string;
+  matchedCourse: string;
+  sectionTitle: string;
+  summary: string;
+  content: string;
+  goals: Array<{ id: string; name: string }>;
 }
 
 const btn =
-  "inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:border-sky-300 hover:bg-sky-50 disabled:cursor-not-allowed disabled:opacity-40";
+  "inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-sky-300 hover:bg-sky-50 hover:text-sky-800 disabled:cursor-not-allowed disabled:opacity-40";
 const primaryBtn =
-  "inline-flex items-center justify-center gap-1.5 rounded-xl bg-sky-700 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-sky-800 disabled:cursor-not-allowed disabled:opacity-40";
+  "inline-flex items-center justify-center gap-1.5 rounded-xl bg-sky-700 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-sky-800 disabled:cursor-not-allowed disabled:opacity-40";
 const aiBtn =
-  "inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-sky-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40";
+  "inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-sky-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40";
 
 const PUBLIC_COURSE_PATTERN =
   /高等数学|大学物理|大学英语|体育|思政|思想道德|中国近现代史|马克思主义|习近平|毛泽东|形势与政策|军事|心理|创新创业|劳动教育|职业规划|线性代数|概率论|复变函数|物理实验/i;
@@ -94,53 +138,14 @@ const CATEGORY_META: Record<
   },
 };
 
-function enrichCourses(state: Plan) {
-  return state.courses.map((course) => {
-    const category = inferCourseCategory(course.name, course.category);
-    const linkedPoints = state.points
-      .filter((p) => p.supports.some((s) => s.course === course.name))
-      .map((p) => p.id);
-    return { ...course, effectiveCategory: category, linkedPoints };
-  });
-}
-
-function getSyllabusStats(enrichedCourses: ReturnType<typeof enrichCourses>) {
-  const core = enrichedCourses.filter(
-    (c) => c.effectiveCategory === "CORE",
-  ).length;
-  const practice = enrichedCourses.filter(
-    (c) => c.effectiveCategory === "PRACTICE",
-  ).length;
-  const pub = enrichedCourses.filter(
-    (c) => c.effectiveCategory === "PUBLIC",
-  ).length;
-  const uploaded = enrichedCourses.filter(
-    (c) => Boolean(c.syllabusName) || c.goals.length > 0,
-  ).length;
-  const syncedTeacher = enrichedCourses.filter(
-    (c) => c.effectiveCategory !== "PUBLIC" && Boolean(c.sourceCourseId),
-  ).length;
-  return { core, practice, pub, uploaded, syncedTeacher };
-}
-
-export function summaryRows(plan: Plan) {
-  return enrichCourses(plan).map((c) => [
-    c.name,
-    CATEGORY_META[c.effectiveCategory].label,
-    c.linkedPoints.join("、"),
-    c.syllabusName || "尚未上传",
-    c.goals.length,
-    c.goals.map((g) => `${g.id}:${g.name}`).join("；"),
-    c.effectiveCategory === "PUBLIC" ? "外院统筹" : c.teacher || "待分配",
-    c.effectiveCategory === "PUBLIC"
-      ? "仅收成绩不建课"
-      : c.sourceCourseId
-        ? "已同步教师端"
-        : "待同步",
-  ]);
+function formatBytes(size: number | null): string {
+  if (!size || size <= 0) return "";
+  if (size >= 1024 * 1024) return `${(size / 1024 / 1024).toFixed(2)} MB`;
+  return `${Math.max(1, Math.round(size / 1024))} KB`;
 }
 
 export function PlanVersionHub({
+  workspaceId,
   state,
   cycles,
   currentCycle,
@@ -148,12 +153,14 @@ export function PlanVersionHub({
   initialSubTab = "versions",
   busy,
   locked,
+  onSelectCycle,
+  onApplyParsedPlan,
   onExportPlan,
   onFinalizePlan,
   onSyncCourseSyllabus,
-  onGoWizard,
-  onGoPoints,
+  onGoInstances,
 }: {
+  workspaceId: string;
   state: State;
   cycles: Cycle[];
   currentCycle?: Cycle;
@@ -161,13 +168,26 @@ export function PlanVersionHub({
   initialSubTab?: "versions" | "syllabus";
   busy: boolean;
   locked: boolean;
+  onSelectCycle?: (cycleId: string) => void;
+  onApplyParsedPlan?: (
+    targetCycleId: string,
+    parsed: {
+      source: string;
+      name?: string;
+      version?: string;
+      requirements: string[];
+      points: Plan["points"];
+      courses: Plan["courses"];
+    },
+  ) => Promise<boolean>;
   onExportPlan: (
-    cycleId: string,
+    targetCycleId: string,
     kind: "方案" | "大纲",
     download: () => void,
   ) => void;
   onFinalizePlan: (mode: "lock" | "unlock", reason: string) => Promise<boolean>;
   onSyncCourseSyllabus: (payload: {
+    cycleId?: string;
     targetCourse: string;
     category?: CourseCategory;
     teacherId?: string;
@@ -177,80 +197,379 @@ export function PlanVersionHub({
     syncToTeacherCourse?: boolean;
     reason: string;
   }) => Promise<boolean>;
-  onGoWizard: () => void;
-  onGoPoints: () => void;
+  onGoWizard?: () => void;
+  onGoPoints?: () => void;
+  onGoInstances?: (cycleId?: string) => void;
 }) {
-  const [subTab, setSubTab] = useState<"versions" | "syllabus">(initialSubTab);
-  const [categoryFilter, setCategoryFilter] = useState<"ALL" | CourseCategory>(
-    "ALL",
+  // null = 第一层年度看板列表；非空 = 第二层该年度详情
+  const [selectedCycleId, setSelectedCycleId] = useState<string | null>(
+    initialSubTab === "syllabus" ? (currentCycle?.id ?? cycles[0]?.id ?? null) : null,
   );
+  const [boardStatusFilter, setBoardStatusFilter] = useState<
+    "ALL" | "DRAFT" | "PENDING" | "APPROVED" | "LOCKED"
+  >("ALL");
+  const [boardVersionFilter, setBoardVersionFilter] = useState("ALL");
+  const [boardKeyword, setBoardKeyword] = useState("");
+  const [courseFilter, setCourseFilter] = useState<
+    "ALL" | "NO_SYLLABUS" | "UNBOUND" | CourseCategory
+  >("ALL");
   const [keyword, setKeyword] = useState("");
+  const [statusMessage, setStatusMessage] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
+
+  // 原地上传培养方案状态
+  const [reuploadingPlan, setReuploadingPlan] = useState(false);
+  const [reuploadProgress, setReuploadProgress] = useState(0);
+  const [reuploadStage, setReuploadStage] = useState("");
+  const planFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // 原地预览培养方案 / 单课大纲 / 大纲汇总
+  const [planPreview, setPlanPreview] = useState<PlanPreviewData | null>(null);
+  const [syllabusPreview, setSyllabusPreview] =
+    useState<SyllabusPreviewData | null>(null);
+  const [bundlePreview, setBundlePreview] = useState<BundlePreviewData | null>(
+    null,
+  );
+  const [loadingPreview, setLoadingPreview] = useState(false);
+
+  // 单课大纲解析与绑定弹窗
   const [parsingCourse, setParsingCourse] = useState<string | null>(null);
-  const [parseError, setParseError] = useState("");
   const [syllabusModal, setSyllabusModal] =
     useState<ParsedSyllabusDraft | null>(null);
-  const [preview, setPreview] = useState<{
-    kind: "方案" | "大纲";
-    cycleId: string;
+  const [bindModal, setBindModal] = useState<{
+    courseName: string;
+    teacherId: string;
+    category: CourseCategory;
+    syncToTeacherCourse: boolean;
   } | null>(null);
 
-  const badPoints = useMemo(
-    () =>
-      state.points.filter((pt) => {
-        const sum = pt.supports.reduce((acc, s) => acc + s.weight, 0);
-        return Math.abs(sum - 1) > 1e-6;
-      }),
-    [state.points],
+  // 反向：上传大纲汇总并自动拆分弹窗
+  const [bundleSplitOpen, setBundleSplitOpen] = useState(false);
+  const [bundleSplitFile, setBundleSplitFile] = useState<File | null>(null);
+  const [bundleSplitting, setBundleSplitting] = useState(false);
+  const [bundleCommitting, setBundleCommitting] = useState(false);
+  const [bundleSplitItems, setBundleSplitItems] = useState<BundleSplitItem[]>(
+    [],
+  );
+  const [bundleSplitError, setBundleSplitError] = useState("");
+
+  const activeCycle = useMemo(() => {
+    if (!selectedCycleId) return currentCycle ?? cycles[0];
+    return (
+      cycles.find((c) => c.id === selectedCycleId) ??
+      currentCycle ??
+      cycles[0]
+    );
+  }, [selectedCycleId, cycles, currentCycle]);
+
+  const activePlan = useMemo(
+    () => (activeCycle ? resolveCyclePlan(state, activeCycle) : state),
+    [state, activeCycle],
   );
 
-  const isFinalized = state.confirmed && state.approval?.status === "已通过";
-  const statusLabel = planStatusLabel(
-    state.approval?.status,
-    currentCycle?.locked,
+  const cycleLocked = Boolean(
+    locked ||
+      (activeCycle &&
+        (activeCycle.locked ||
+          activeCycle.phase === "已发布" ||
+          activeCycle.phase === "院级审核")),
   );
-  const enrichedCourses = useMemo(() => enrichCourses(state), [state]);
-  const syllabusStats = useMemo(
-    () => getSyllabusStats(enrichedCourses),
-    [enrichedCourses],
+
+  const activeApproval =
+    activeCycle?.planApproval ??
+    (activeCycle?.id === currentCycle?.id ? state.approval : undefined);
+  const isFinalized =
+    Boolean(activePlan.confirmed) && activeApproval?.status === "已通过";
+  const approvalStatusLabel = activeCycle?.locked
+    ? "已归档冻结"
+    : isFinalized
+      ? "已定版生效"
+      : activeApproval?.status === "待审核"
+        ? "院级审核中"
+        : activeApproval?.status === "已退回"
+          ? "已退回修订"
+          : "草稿修订中";
+
+  const badPointsCount = useMemo(
+    () =>
+      activePlan.points.filter((pt) => {
+        const sum = pt.supports.reduce((acc, s) => acc + s.weight, 0);
+        return Math.abs(sum - 1) > 1e-6;
+      }).length,
+    [activePlan.points],
   );
-  const active = currentCycle ?? cycles[0];
-  const selected = cycles.find((c) => c.id === preview?.cycleId);
-  const versionFor = (c: Cycle) => c.snapshot?.plan ?? c.plan ?? state;
-  const versions = cycles
-    .filter(
-      (c) => c.id === active?.id || c.snapshot?.plan || c.plan || c.locked,
-    )
-    .sort(
-      (a, b) =>
-        versionFor(b).version.localeCompare(versionFor(a).version, "zh-CN", {
-          numeric: true,
-        }) || b.name.localeCompare(a.name, "zh-CN", { numeric: true }),
+
+  const enrichedCourses = useMemo(
+    () =>
+      activePlan.courses.map((course) => {
+        const category = inferCourseCategory(course.name, course.category);
+        const linkedPoints = activePlan.points
+          .filter((p) => p.supports.some((s) => s.course === course.name))
+          .map((p) => p.id);
+        return { ...course, effectiveCategory: category, linkedPoints };
+      }),
+    [activePlan.courses, activePlan.points],
+  );
+
+  const syllabusStats = useMemo(() => {
+    const total = enrichedCourses.length;
+    const uploaded = enrichedCourses.filter(
+      (c) => Boolean(c.syllabusName) || c.goals.length > 0,
+    ).length;
+    const internal = enrichedCourses.filter(
+      (c) => c.effectiveCategory !== "PUBLIC",
     );
-  const summary = selected ? versionFor(selected) : state;
-  const summaryCourses = useMemo(
-    () => (summary === state ? enrichedCourses : enrichCourses(summary)),
-    [summary, state, enrichedCourses],
-  );
-  const summaryStats = useMemo(
-    () => getSyllabusStats(summaryCourses),
-    [summaryCourses],
-  );
+    const bound = internal.filter(
+      (c) => Boolean(c.sourceCourseId) || Boolean(c.teacherId),
+    ).length;
+    return {
+      total,
+      uploaded,
+      missingSyllabus: total - uploaded,
+      internalTotal: internal.length,
+      bound,
+      unbound: internal.length - bound,
+    };
+  }, [enrichedCourses]);
 
   const filteredCourses = useMemo(() => {
     const kw = keyword.trim().toLowerCase();
     return enrichedCourses.filter((c) => {
-      if (categoryFilter !== "ALL" && c.effectiveCategory !== categoryFilter) {
+      if (
+        courseFilter === "NO_SYLLABUS" &&
+        (Boolean(c.syllabusName) || c.goals.length > 0)
+      ) {
+        return false;
+      }
+      if (
+        courseFilter === "UNBOUND" &&
+        (c.effectiveCategory === "PUBLIC" ||
+          Boolean(c.sourceCourseId) ||
+          Boolean(c.teacherId))
+      ) {
+        return false;
+      }
+      if (
+        (courseFilter === "CORE" ||
+          courseFilter === "PRACTICE" ||
+          courseFilter === "PUBLIC") &&
+        c.effectiveCategory !== courseFilter
+      ) {
         return false;
       }
       if (kw) {
-        const hitName = c.name.toLowerCase().includes(kw);
-        const hitTeacher = (c.teacher || "").toLowerCase().includes(kw);
-        const hitPoints = c.linkedPoints.some((pid) => pid.includes(kw));
-        return hitName || hitTeacher || hitPoints;
+        return (
+          c.name.toLowerCase().includes(kw) ||
+          (c.teacher || "").toLowerCase().includes(kw) ||
+          c.linkedPoints.some((p) => p.includes(kw))
+        );
       }
       return true;
     });
-  }, [enrichedCourses, categoryFilter, keyword]);
+  }, [enrichedCourses, courseFilter, keyword]);
+
+  function docUrl(kind: string, extraCourse?: string): string {
+    const params = new URLSearchParams({
+      workspaceId,
+      cycleId: activeCycle?.id ?? "",
+      kind,
+    });
+    if (extraCourse) params.set("courseName", extraCourse);
+    return `/api/accreditation/documents?${params.toString()}`;
+  }
+
+  async function saveRawDocument(
+    kind: "plan" | "syllabus",
+    file: File,
+    courseName?: string,
+    textPreview?: string,
+  ) {
+    if (!activeCycle) return;
+    const fd = new FormData();
+    fd.append("workspaceId", workspaceId);
+    fd.append("cycleId", activeCycle.id);
+    fd.append("kind", kind);
+    if (courseName) fd.append("courseName", courseName);
+    if (textPreview) fd.append("textPreview", textPreview);
+    fd.append("file", file);
+    await fetch("/api/accreditation/documents", { method: "POST", body: fd });
+  }
+
+  async function handleOpenPlanPreview() {
+    if (!activeCycle) return;
+    setLoadingPreview(true);
+    setErrorMessage("");
+    try {
+      const res = await fetch(docUrl("plan-preview"), { cache: "no-store" });
+      const json = (await res.json()) as {
+        success?: boolean;
+        error?: string;
+        data?: PlanPreviewData;
+      };
+      if (!res.ok || !json.success || !json.data) {
+        throw new Error(json.error || "读取培养方案预览失败");
+      }
+      setPlanPreview(json.data);
+    } catch (e) {
+      setErrorMessage(e instanceof Error ? e.message : "读取培养方案预览失败");
+    } finally {
+      setLoadingPreview(false);
+    }
+  }
+
+  async function handleOpenSyllabusPreview(courseName: string) {
+    if (!activeCycle) return;
+    setLoadingPreview(true);
+    setErrorMessage("");
+    try {
+      const res = await fetch(docUrl("syllabus-preview", courseName), {
+        cache: "no-store",
+      });
+      const json = (await res.json()) as {
+        success?: boolean;
+        error?: string;
+        data?: SyllabusPreviewData;
+      };
+      if (!res.ok || !json.success || !json.data) {
+        throw new Error(json.error || "读取教学大纲预览失败");
+      }
+      setSyllabusPreview(json.data);
+    } catch (e) {
+      setErrorMessage(e instanceof Error ? e.message : "读取教学大纲预览失败");
+    } finally {
+      setLoadingPreview(false);
+    }
+  }
+
+  async function handleOpenBundlePreview() {
+    if (!activeCycle) return;
+    setLoadingPreview(true);
+    setErrorMessage("");
+    try {
+      const res = await fetch(docUrl("bundle-preview"), { cache: "no-store" });
+      const json = (await res.json()) as {
+        success?: boolean;
+        error?: string;
+        data?: BundlePreviewData;
+      };
+      if (!res.ok || !json.success || !json.data) {
+        throw new Error(json.error || "生成教学大纲汇总预览失败");
+      }
+      setBundlePreview(json.data);
+    } catch (e) {
+      setErrorMessage(
+        e instanceof Error ? e.message : "生成教学大纲汇总预览失败",
+      );
+    } finally {
+      setLoadingPreview(false);
+    }
+  }
+
+  async function handleReuploadPlanFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || !activeCycle || !onApplyParsedPlan) return;
+
+    if (activeApproval?.status === "待审核") {
+      const confirmed = await adminConfirm({
+        title: "当前培养方案正在院级审核中",
+        message:
+          "原地重新上传培养方案将自动撤回当前院级待审状态并恢复草稿，确认继续？",
+        confirmLabel: "确认撤回并重传",
+        tone: "warning",
+      });
+      if (!confirmed) return;
+    }
+
+    setErrorMessage("");
+    setStatusMessage("");
+    setReuploadingPlan(true);
+    setReuploadProgress(8);
+    setReuploadStage(`正在上传《${file.name}》…`);
+
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/accreditation/ai/parse-plan", {
+        method: "POST",
+        headers: { Accept: "text/event-stream" },
+        body: fd,
+      });
+
+      type ParsedPlanPayload = {
+        usedAI: boolean;
+        source: string;
+        name?: string;
+        version?: string;
+        requirements: string[];
+        points: Plan["points"];
+        courses: Plan["courses"];
+      };
+
+      let finalData: ParsedPlanPayload | null = null;
+      const contentType = res.headers.get("content-type") ?? "";
+      if (contentType.includes("text/event-stream") && res.body) {
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const frames = buffer.split("\n\n");
+          buffer = frames.pop() ?? "";
+          for (const frame of frames) {
+            const line = frame.split("\n").find((l) => l.startsWith("data:"));
+            if (!line) continue;
+            const evt = JSON.parse(line.slice(5).trim()) as {
+              type: "progress" | "result" | "error";
+              percent?: number;
+              stage?: string;
+              data?: ParsedPlanPayload;
+              error?: string;
+            };
+            if (evt.type === "progress") {
+              if (typeof evt.percent === "number")
+                setReuploadProgress(evt.percent);
+              if (evt.stage) setReuploadStage(evt.stage);
+            } else if (evt.type === "error") {
+              throw new Error(evt.error || "培养方案解析失败");
+            } else if (evt.type === "result" && evt.data) {
+              finalData = evt.data;
+            }
+          }
+        }
+      } else {
+        const json = (await res.json()) as {
+          success?: boolean;
+          error?: string;
+          data?: ParsedPlanPayload;
+        };
+        if (!res.ok || !json.success || !json.data) {
+          throw new Error(json.error || "培养方案解析失败");
+        }
+        finalData = json.data;
+      }
+
+      if (!finalData) throw new Error("未收到培养方案解析结果");
+
+      await saveRawDocument("plan", file);
+      const ok = await onApplyParsedPlan(activeCycle.id, finalData);
+      if (ok) {
+        setStatusMessage(
+          `已原地识别并更新「${activeCycle.name}」培养方案（${finalData.requirements.length} 项要求 · ${finalData.points.length} 观测点 · ${finalData.courses.length} 门课程），原件已同步保存供随时预览与下载。`,
+        );
+      }
+    } catch (e) {
+      setErrorMessage(
+        e instanceof Error ? e.message : "培养方案原地上传识别失败",
+      );
+    } finally {
+      setReuploadingPlan(false);
+      setReuploadProgress(0);
+      setReuploadStage("");
+    }
+  }
 
   async function handleUploadSyllabusFile(
     courseName: string,
@@ -262,7 +581,7 @@ export function PlanVersionHub({
     event.target.value = "";
     if (!file) return;
 
-    setParseError("");
+    setErrorMessage("");
     setParsingCourse(courseName);
     try {
       const formData = new FormData();
@@ -293,9 +612,10 @@ export function PlanVersionHub({
         usedAi: json.data.usedAi,
         teacherId: currentTeacherId,
         category: currentCategory,
+        rawFile: file,
       });
     } catch (e) {
-      setParseError(
+      setErrorMessage(
         `《${courseName}》大纲解析失败：${e instanceof Error ? e.message : "请检查文件格式"}`,
       );
     } finally {
@@ -303,744 +623,1281 @@ export function PlanVersionHub({
     }
   }
 
-  function exportVersion(c: Cycle, kind: "方案" | "大纲") {
-    const plan = versionFor(c);
-    onExportPlan(c.id, kind, () => {
-      const bytes =
-        kind === "方案"
-          ? planWorkbook(plan)
-          : syllabusWorkbook(summaryRows(plan));
-      const url = URL.createObjectURL(
-        new Blob([new Uint8Array(bytes)], {
-          type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        }),
+  async function handleSplitBundleFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || !activeCycle) return;
+
+    setBundleSplitFile(file);
+    setBundleSplitError("");
+    setBundleSplitItems([]);
+    setBundleSplitting(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("workspaceId", workspaceId);
+      fd.append("cycleId", activeCycle.id);
+      const res = await fetch("/api/accreditation/ai/split-syllabus-bundle", {
+        method: "POST",
+        body: fd,
+      });
+      const json = (await res.json()) as {
+        success?: boolean;
+        error?: string;
+        data?: { items: BundleSplitItem[] };
+      };
+      if (!res.ok || !json.success || !json.data) {
+        throw new Error(json.error || "大纲汇总拆分失败");
+      }
+      setBundleSplitItems(json.data.items);
+    } catch (e) {
+      setBundleSplitError(
+        e instanceof Error ? e.message : "大纲汇总解析拆分失败",
       );
-      const link = document.createElement("a");
-      link.href = url;
-      link.download =
-        [
-          plan.name,
-          plan.version,
-          c.name,
-          kind === "方案" ? "培养方案" : "教学大纲汇总",
-        ].join("-") + ".xlsx";
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 10000);
-    });
+    } finally {
+      setBundleSplitting(false);
+    }
   }
 
-  function versionActions(c: Cycle) {
+  async function handleCommitBundleSplit() {
+    if (!bundleSplitFile || !activeCycle || !bundleSplitItems.length) return;
+    setBundleCommitting(true);
+    setBundleSplitError("");
+    try {
+      // 1. 先落盘各门课程的独立大纲文件（供后续单课预览与下载）
+      const fd = new FormData();
+      fd.append("file", bundleSplitFile);
+      fd.append("workspaceId", workspaceId);
+      fd.append("cycleId", activeCycle.id);
+      fd.append("commit", "1");
+      const res = await fetch("/api/accreditation/ai/split-syllabus-bundle", {
+        method: "POST",
+        body: fd,
+      });
+      const json = (await res.json()) as { success?: boolean; error?: string };
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || "保存拆分大纲文件失败");
+      }
+
+      // 2. 逐门写入课程大纲元数据与目标
+      let syncedCount = 0;
+      for (const item of bundleSplitItems) {
+        if (!item.matchedCourse) continue;
+        const ok = await onSyncCourseSyllabus({
+          cycleId: activeCycle.id,
+          targetCourse: item.matchedCourse,
+          syllabusName: `${item.matchedCourse}-${activePlan.version}-教学大纲.md`,
+          syllabusSummary: item.summary,
+          goals: item.goals.length ? item.goals : undefined,
+          reason: `从《${bundleSplitFile.name}》汇总大纲自动拆分写入`,
+        });
+        if (ok) syncedCount++;
+      }
+
+      setBundleSplitOpen(false);
+      setBundleSplitFile(null);
+      setBundleSplitItems([]);
+      setStatusMessage(
+        `已从《${bundleSplitFile.name}》自动拆分并写入 ${syncedCount} 门课程独立大纲，现支持每门课单独预览与分课下载。`,
+      );
+    } catch (e) {
+      setBundleSplitError(
+        e instanceof Error ? e.message : "写入拆分结果失败",
+      );
+    } finally {
+      setBundleCommitting(false);
+    }
+  }
+
+  // ==================== 第一层：历年培养方案与大纲看板 ====================
+  if (!selectedCycleId || !activeCycle) {
+    const boardRows = cycles.map((c) => {
+      const cPlan = resolveCyclePlan(state, c);
+      const sylDone = cPlan.courses.filter(
+        (x) => Boolean(x.syllabusName) || x.goals.length > 0,
+      ).length;
+      const internalList = cPlan.courses.filter(
+        (x) => inferCourseCategory(x.name, x.category) !== "PUBLIC",
+      );
+      const boundDone = internalList.filter(
+        (x) => Boolean(x.sourceCourseId) || Boolean(x.teacherId),
+      ).length;
+      const approval =
+        c.planApproval ??
+        (c.id === currentCycle?.id ? state.approval : undefined);
+      const statusKey: "LOCKED" | "PENDING" | "APPROVED" | "DRAFT" = c.locked
+        ? "LOCKED"
+        : approval?.status === "待审核"
+          ? "PENDING"
+          : cPlan.confirmed && approval?.status === "已通过"
+            ? "APPROVED"
+            : "DRAFT";
+      const badge =
+        statusKey === "LOCKED"
+          ? { label: "已归档冻结", cls: "bg-emerald-50 text-emerald-700" }
+          : statusKey === "PENDING"
+            ? { label: "院级审核中", cls: "bg-amber-50 text-amber-800" }
+            : statusKey === "APPROVED"
+              ? { label: "已定版生效", cls: "bg-sky-50 text-sky-800" }
+              : { label: "草稿修订中", cls: "bg-slate-100 text-slate-600" };
+      return {
+        cycle: c,
+        plan: cPlan,
+        sylDone,
+        internalTotal: internalList.length,
+        boundDone,
+        statusKey,
+        badge,
+      };
+    });
+
+    const distinctVersions = Array.from(
+      new Set(boardRows.map((r) => r.plan.version).filter(Boolean)),
+    );
+    const statusCounts = {
+      ALL: boardRows.length,
+      DRAFT: boardRows.filter((r) => r.statusKey === "DRAFT").length,
+      PENDING: boardRows.filter((r) => r.statusKey === "PENDING").length,
+      APPROVED: boardRows.filter((r) => r.statusKey === "APPROVED").length,
+      LOCKED: boardRows.filter((r) => r.statusKey === "LOCKED").length,
+    };
+
+    const kw = boardKeyword.trim().toLowerCase();
+    const filteredBoardRows = boardRows.filter((r) => {
+      if (boardStatusFilter !== "ALL" && r.statusKey !== boardStatusFilter) {
+        return false;
+      }
+      if (
+        boardVersionFilter !== "ALL" &&
+        r.plan.version !== boardVersionFilter
+      ) {
+        return false;
+      }
+      if (kw) {
+        const hay = `${r.cycle.name} ${r.plan.version} ${r.plan.source || ""}`.toLowerCase();
+        if (!hay.includes(kw)) return false;
+      }
+      return true;
+    });
+
+    const hasActiveBoardFilter =
+      boardStatusFilter !== "ALL" ||
+      boardVersionFilter !== "ALL" ||
+      Boolean(kw);
+
     return (
-      <div className="inline-grid grid-cols-2 gap-x-1 gap-y-1 font-medium whitespace-nowrap">
-        {(["方案", "大纲"] as const).map((kind) => (
-          <div key={kind} className="contents">
-            <button
-              type="button"
-              className="rounded-md bg-sky-50 px-2.5 py-1.5 text-sky-800 transition hover:bg-sky-100"
-              onClick={() => setPreview({ kind, cycleId: c.id })}
-            >
-              查看{kind}
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              className="inline-flex items-center justify-center gap-1 rounded-md px-2 py-1.5 text-slate-600 transition hover:bg-slate-100 hover:text-sky-800 disabled:opacity-50"
-              title={`导出${kind}`}
-              aria-label={`导出${c.name}${kind}`}
-              onClick={() => exportVersion(c, kind)}
-            >
-              <Download className="size-3" aria-hidden="true" />
-              导出
-            </button>
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-bold text-slate-900">
+              历年培养方案与教学大纲看板（共 {cycles.length} 个年度）
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-500">
+              点击任意年度进入详情，原地预览/下载/重传培养方案与教学大纲，支持大纲双向汇总与自动拆分，并直接按大纲绑定教师课程。
+            </p>
           </div>
-        ))}
+          {onGoInstances && (
+            <button
+              type="button"
+              className={primaryBtn}
+              onClick={() => onGoInstances()}
+            >
+              <Plus className="size-3.5" />
+              新建年度方案
+            </button>
+          )}
+        </div>
+
+        <section className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs">
+          {/* 看板内置紧凑筛选栏（年度增多时快速定位） */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/60 px-4 py-2.5 text-xs">
+            <div className="inline-flex flex-wrap items-center gap-1">
+              {(
+                [
+                  ["ALL", `全部 ${statusCounts.ALL}`],
+                  ["DRAFT", `草稿修订 ${statusCounts.DRAFT}`],
+                  ["PENDING", `院级审核中 ${statusCounts.PENDING}`],
+                  ["APPROVED", `已定版 ${statusCounts.APPROVED}`],
+                  ["LOCKED", `已归档 ${statusCounts.LOCKED}`],
+                ] as const
+              )
+                .filter(([key]) => key === "ALL" || statusCounts[key] > 0)
+                .map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setBoardStatusFilter(key)}
+                    className={
+                      "rounded-lg px-2.5 py-1 font-semibold transition " +
+                      (boardStatusFilter === key
+                        ? "bg-sky-700 text-white"
+                        : "bg-white text-slate-600 ring-1 ring-slate-200/80 hover:text-slate-900")
+                    }
+                  >
+                    {label}
+                  </button>
+                ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {distinctVersions.length > 1 && (
+                <select
+                  aria-label="按培养方案版本筛选"
+                  value={boardVersionFilter}
+                  onChange={(e) => setBoardVersionFilter(e.target.value)}
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 outline-none focus:border-sky-500"
+                >
+                  <option value="ALL">全部方案版本</option>
+                  {distinctVersions.map((ver) => (
+                    <option key={ver} value={ver}>
+                      {ver}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <label className="relative flex items-center">
+                <Search className="pointer-events-none absolute left-2.5 size-3.5 text-slate-400" />
+                <input
+                  type="text"
+                  value={boardKeyword}
+                  onChange={(e) => setBoardKeyword(e.target.value)}
+                  placeholder="搜索届次、版本或文档名…"
+                  className="w-48 rounded-lg border border-slate-200 bg-white py-1.5 pr-3 pl-8 text-xs outline-none focus:border-sky-500"
+                />
+              </label>
+              {hasActiveBoardFilter && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBoardStatusFilter("ALL");
+                    setBoardVersionFilter("ALL");
+                    setBoardKeyword("");
+                  }}
+                  className="font-semibold text-sky-700 hover:underline"
+                >
+                  重置
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="divide-y divide-slate-100">
+            {filteredBoardRows.map(
+              ({
+                cycle: c,
+                plan: cPlan,
+                sylDone,
+                internalTotal,
+                boundDone,
+                badge,
+              }) => (
+                <div
+                  key={c.id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => {
+                    setSelectedCycleId(c.id);
+                    setStatusMessage("");
+                    setErrorMessage("");
+                    if (onSelectCycle && c.id !== currentCycle?.id) {
+                      onSelectCycle(c.id);
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setSelectedCycleId(c.id);
+                      if (onSelectCycle && c.id !== currentCycle?.id) {
+                        onSelectCycle(c.id);
+                      }
+                    }
+                  }}
+                  className="flex cursor-pointer flex-wrap items-center justify-between gap-4 px-5 py-4 transition hover:bg-sky-50/40"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-extrabold text-slate-900">
+                        {c.name} · {cPlan.version}
+                      </span>
+                      <span
+                        className={
+                          "rounded-full px-2.5 py-0.5 text-[11px] font-semibold " +
+                          badge.cls
+                        }
+                      >
+                        {badge.label}
+                      </span>
+                      <span className="text-xs text-slate-400">
+                        达标阈值 {cPlan.threshold.toFixed(2)}
+                      </span>
+                    </div>
+                    <p className="truncate text-xs text-slate-500">
+                      方案文档：
+                      {cPlan.source || `${cPlan.name} ${cPlan.version}培养方案`}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-6 text-xs">
+                    <div className="text-right">
+                      <div className="text-slate-400">方案结构</div>
+                      <div className="mt-0.5 font-bold text-slate-800 tabular-nums">
+                        {cPlan.requirements.length} 要求 · {cPlan.points.length}{" "}
+                        指标
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-slate-400">教学大纲</div>
+                      <div
+                        className={
+                          "mt-0.5 font-bold tabular-nums " +
+                          (sylDone === cPlan.courses.length && sylDone > 0
+                            ? "text-emerald-700"
+                            : "text-amber-700")
+                        }
+                      >
+                        {sylDone} / {cPlan.courses.length} 门
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-slate-400">大纲绑定课程</div>
+                      <div
+                        className={
+                          "mt-0.5 font-bold tabular-nums " +
+                          (boundDone === internalTotal && boundDone > 0
+                            ? "text-emerald-700"
+                            : "text-sky-700")
+                        }
+                      >
+                        {boundDone} / {internalTotal} 门本院课
+                      </div>
+                    </div>
+                    <span className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 font-semibold text-sky-700">
+                      进入详情
+                      <ArrowRight className="size-3.5" />
+                    </span>
+                  </div>
+                </div>
+              ),
+            )}
+            {filteredBoardRows.length === 0 && (
+              <div className="py-10 text-center text-xs text-slate-400">
+                当前筛选条件下暂无匹配的年度培养方案。
+              </div>
+            )}
+          </div>
+        </section>
       </div>
     );
   }
 
+  // ==================== 第二层：某一年详情（原地预览/下载/重传 + 双向大纲汇总拆分 + 课程绑定） ====================
   return (
-    <div className="space-y-5">
-      {/* 顶部双子标签切换栏 */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white p-2 shadow-xs">
-        <div className="inline-flex flex-wrap gap-1.5">
-          <button
-            type="button"
-            onClick={() => setSubTab("versions")}
+    <div className="space-y-4">
+      {/* 详情页顶栏（返回按钮统一在右上角） */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h2 className="text-base font-extrabold text-slate-900">
+            {activeCycle.name} · {activePlan.version} 方案与大纲详情
+          </h2>
+          <span
             className={
-              "inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition " +
-              (subTab === "versions"
-                ? "bg-sky-700 text-white shadow-xs"
-                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900")
+              "rounded-full px-2.5 py-0.5 text-xs font-semibold " +
+              (activeCycle.locked
+                ? "bg-emerald-50 text-emerald-700"
+                : activeApproval?.status === "待审核"
+                  ? "bg-amber-50 text-amber-800"
+                  : isFinalized
+                    ? "bg-sky-50 text-sky-800"
+                    : "bg-slate-100 text-slate-600")
             }
           >
-            <FileCheck2 className="size-3.5" />
-            培养方案版本与定版
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubTab("syllabus")}
-            className={
-              "inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition " +
-              (subTab === "syllabus"
-                ? "bg-sky-700 text-white shadow-xs"
-                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900")
-            }
-          >
-            <BookOpen className="size-3.5" />
-            按培养方案关联教学大纲
-            <span
-              className={
-                "rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums " +
-                (subTab === "syllabus"
-                  ? "bg-white/20 text-white"
-                  : "bg-sky-50 text-sky-700")
-              }
-            >
-              {syllabusStats.uploaded}/{state.courses.length}
-            </span>
-          </button>
-        </div>
-
-        {/* AI 支持文档格式清晰提示 */}
-        <div className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-50/80 px-3 py-1.5 text-[11px] font-medium text-indigo-800">
-          <Info className="size-3.5 shrink-0 text-indigo-600" />
-          <span>
-            AI 支持解析：<strong>文本型 PDF</strong>、
-            <strong>Word (.doc / .docx)</strong> 培养方案与教学大纲
+            {approvalStatusLabel}
           </span>
+          {badPointsCount > 0 && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-700">
+              <AlertTriangle className="size-3" />
+              {badPointsCount} 个指标点权重待修正
+            </span>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {!activeCycle.locked &&
+            activeCycle.phase !== "已发布" &&
+            activeCycle.phase !== "院级审核" && (
+              <button
+                type="button"
+                disabled={busy}
+                className={btn}
+                onClick={async () => {
+                  const isUnlock =
+                    isFinalized || activeApproval?.status === "待审核";
+                  const confirmed = await adminConfirm({
+                    title: isUnlock
+                      ? "撤回 / 解锁培养方案"
+                      : "提交培养方案定版审核",
+                    message: isUnlock
+                      ? "解除定版或撤回待审状态后，可重新上传培养方案与调整权重，确认继续？"
+                      : `确认提交「${activeCycle.name} · ${activePlan.version}」至学院审核？`,
+                    confirmLabel: isUnlock ? "确认撤回" : "确认送审",
+                    tone: isUnlock ? "warning" : "primary",
+                  });
+                  if (confirmed) {
+                    await onFinalizePlan(
+                      isUnlock ? "unlock" : "lock",
+                      isUnlock
+                        ? "专业管理员撤回培养方案以继续修订"
+                        : "专业管理员核对无误后提交培养方案审核",
+                    );
+                  }
+                }}
+              >
+                {isFinalized || activeApproval?.status === "待审核" ? (
+                  <>
+                    <Unlock className="size-3.5 text-amber-600" />
+                    撤回修订
+                  </>
+                ) : (
+                  <>
+                    <Lock className="size-3.5 text-sky-700" />
+                    提交定版审核
+                  </>
+                )}
+              </button>
+            )}
+          <button
+            type="button"
+            className={btn}
+            onClick={() => setSelectedCycleId(null)}
+          >
+            <ArrowLeft className="size-3.5" />
+            返回年度看板
+          </button>
         </div>
       </div>
 
-      {/* 子标签 ①：培养方案版本与定版 */}
-      {subTab === "versions" && (
-        <>
-          <section className="rounded-2xl border border-sky-200/90 bg-gradient-to-br from-sky-50/75 via-white to-white p-5 shadow-sm">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span
-                    className={
-                      "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold " +
-                      planBadgeClass(statusLabel)
-                    }
-                  >
-                    {isFinalized ? (
-                      <Lock className="size-3" />
-                    ) : (
-                      <FileCheck2 className="size-3" />
-                    )}
-                    {statusLabel}
-                  </span>
-                  {currentCycle && (
-                    <span className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
-                      适用批次：{currentCycle.name}
-                    </span>
-                  )}
-                  <span
-                    className={
-                      "rounded-full px-2.5 py-0.5 text-[11px] font-bold " +
-                      (badPoints.length === 0
-                        ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
-                        : "bg-rose-50 text-rose-700 ring-1 ring-rose-200")
-                    }
-                  >
-                    {badPoints.length === 0
-                      ? `权重校验 ${state.points.length}/${state.points.length} 通过`
-                      : `${badPoints.length} 项权重异常待核对`}
-                  </span>
-                </div>
-
-                <h2 className="mt-2.5 text-xl font-extrabold text-slate-900">
-                  {state.name} · {state.version}
-                </h2>
-                <p className="mt-1 text-xs text-slate-500">
-                  来源文档：
-                  <strong className="text-slate-700">{state.source}</strong> ·
-                  达标阈值{" "}
-                  <strong className="text-slate-700 tabular-nums">
-                    {state.threshold.toFixed(2)}
-                  </strong>
-                </p>
-
-                {badPoints.length > 0 && (
-                  <div className="mt-2.5 flex flex-wrap items-center gap-2 rounded-xl border border-rose-200 bg-rose-50/80 px-3 py-2 text-xs text-rose-800">
-                    <AlertTriangle className="size-3.5 shrink-0 text-rose-600" />
-                    <span>
-                      观测点 {badPoints.map((p) => p.id).join("、")} 权重和不为
-                      1.00，请先微调后再定版。
-                    </span>
-                    <button
-                      type="button"
-                      onClick={onGoPoints}
-                      className="font-bold text-rose-700 underline underline-offset-2"
-                    >
-                      立即前往核对 →
-                    </button>
-                  </div>
-                )}
-
-                {locked && (
-                  <p className="mt-2 text-xs font-medium text-amber-800">
-                    当前批次已送审、发布或归档，方案已冻结为只读定版。
-                  </p>
-                )}
-              </div>
-
-              {/* 精简后仅保留 3 个高频核心动作按钮（移除冗余 导入PDF/JSON） */}
-              <div className="flex flex-wrap items-center gap-2">
-                <button type="button" className={aiBtn} onClick={onGoWizard}>
-                  <Sparkles className="size-3.5" />
-                  上传新版并 AI 解析
-                </button>
-
-                {!isFinalized && state.approval?.status !== "待审核" ? (
-                  <button
-                    type="button"
-                    disabled={busy || locked || badPoints.length > 0}
-                    onClick={async () => {
-                      const confirmed = await adminConfirm({
-                        title: "提交院级审核",
-                        message: `确认将「${state.name} · ${state.version}」（${state.points.length}/${state.points.length} 观测点权重已通过校验）提交院级审核？\n\n请先确认逐指标 OBJ 分配已完成；提交后将进入院级审定，如需修改可撤回送审。`,
-                        confirmLabel: "确认送审",
-                        tone: "primary",
-                      });
-                      if (confirmed) {
-                        void onFinalizePlan(
-                          "lock",
-                          `提交审核：${currentCycle?.name ?? "当前学期"} 培养方案`,
-                        );
-                      }
-                    }}
-                    className={primaryBtn}
-                    title={
-                      badPoints.length > 0
-                        ? "请先修正权重异常观测点后再定版"
-                        : "锁定权重结构并生效为当前学期方案"
-                    }
-                  >
-                    <CheckCircle2 className="size-3.5" />
-                    提交院级审核
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={busy || locked}
-                    onClick={async () => {
-                      const isPendingReview =
-                        state.approval?.status === "待审核";
-                      const confirmed = await adminConfirm({
-                        title: isPendingReview
-                          ? "撤回院级送审"
-                          : "解除方案定版",
-                        message: isPendingReview
-                          ? "撤回送审后方案将回到「待报送」状态，可继续修改权重、课程大纲与 OBJ 映射后再重新提交院级审核。确认撤回？"
-                          : "解除定版后方案将回到「待报送」状态，可重新调整结构权重后再提交审核。确认解除？",
-                        confirmLabel: isPendingReview ? "确认撤回" : "确认解除",
-                        tone: "warning",
-                      });
-                      if (confirmed) {
-                        void onFinalizePlan(
-                          "unlock",
-                          isPendingReview
-                            ? "撤回送审以继续修订"
-                            : "解除方案定版以继续修订",
-                        );
-                      }
-                    }}
-                    className={btn}
-                  >
-                    <Unlock className="size-3.5" />
-                    {state.approval?.status === "待审核"
-                      ? "撤回送审（修改）"
-                      : "解除定版"}
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  disabled={busy || !active}
-                  onClick={() => exportVersion(active, "方案")}
-                  className={btn}
-                >
-                  <Download className="size-3.5" />
-                  导出方案
-                </button>
-              </div>
-            </div>
-
-            {/* 4 项核心结构规模卡 */}
-            <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div className="rounded-xl border border-slate-200/80 bg-white p-3.5">
-                <div className="text-xs font-semibold text-slate-500">
-                  毕业要求
-                </div>
-                <div className="mt-1 text-xl font-extrabold text-slate-900 tabular-nums">
-                  {state.requirements.length} 项
-                </div>
-              </div>
-              <div className="rounded-xl border border-slate-200/80 bg-white p-3.5">
-                <div className="text-xs font-semibold text-slate-500">
-                  评价指标点
-                </div>
-                <div className="mt-1 text-xl font-extrabold text-sky-700 tabular-nums">
-                  {state.points.length} 个
-                </div>
-              </div>
-              <div className="rounded-xl border border-slate-200/80 bg-white p-3.5">
-                <div className="text-xs font-semibold text-slate-500">
-                  支撑课程数
-                </div>
-                <div className="mt-1 text-xl font-extrabold text-indigo-700 tabular-nums">
-                  {state.courses.length} 门
-                </div>
-              </div>
-              <div className="rounded-xl border border-slate-200/80 bg-white p-3.5">
-                <div className="text-xs font-semibold text-slate-500">
-                  方案审核状态
-                </div>
-                <div
-                  className={
-                    "mt-1 text-base font-extrabold " +
-                    planBadgeClass(statusLabel, true)
-                  }
-                >
-                  {statusLabel}
-                </div>
-              </div>
-            </div>
-          </section>
-
-          {/* 历年培养方案版本归档库（完整保留「结构规模」列） */}
-          <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h3 className="flex items-center gap-2 text-base font-bold text-slate-900">
-                  <History className="size-4 text-sky-700" />
-                  历年培养方案版本库
-                </h3>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  共 {versions.length}{" "}
-                  个版本，按年份从新到旧排列。选择对应版本查看或导出方案与大纲。
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  className={btn}
-                  onClick={() => setSubTab("syllabus")}
-                >
-                  关联教学大纲 ({syllabusStats.uploaded}/{state.courses.length})
-                  →
-                </button>
-                <button type="button" className={btn} onClick={onGoPoints}>
-                  核对指标点权重矩阵 →
-                </button>
-              </div>
-            </div>
-
-            <div className="overflow-x-auto rounded-xl border border-slate-200">
-              <table className="w-full min-w-[1000px] table-fixed text-left text-xs">
-                <colgroup>
-                  <col className="w-32" />
-                  <col className="w-24" />
-                  <col />
-                  <col className="w-[22%]" />
-                  <col className="w-[12%]" />
-                  <col className="w-[18%]" />
-                </colgroup>
-                <thead className="bg-slate-50 text-slate-600">
-                  <tr className="[&_th]:px-3 [&_th]:py-3 [&_th]:font-semibold">
-                    <th scope="col">方案版本</th>
-                    <th scope="col">适用批次</th>
-                    <th scope="col">来源文档</th>
-                    <th scope="col" className="text-center">
-                      结构规模
-                    </th>
-                    <th scope="col" className="text-center">
-                      审核状态
-                    </th>
-                    <th scope="col" className="text-center">
-                      操作
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200 border-t border-slate-200">
-                  {versions.map((c) => {
-                    const current = c.id === active?.id;
-                    const plan = versionFor(c);
-                    const label = current
-                      ? statusLabel
-                      : planStatusLabel(
-                          c.snapshot?.approval?.status ??
-                            c.planApproval?.status,
-                          c.locked,
-                        );
-                    const [source, note] =
-                      plan.source.split(/(?=（AI [^）]+）$)/u);
-                    return (
-                      <tr
-                        key={c.id}
-                        aria-current={current ? "true" : undefined}
-                        className="bg-white transition-colors hover:bg-sky-50/70 [&_td]:px-3 [&_td]:py-3"
-                      >
-                        <th
-                          scope="row"
-                          className={`bg-transparent! px-3 py-3 text-sm font-semibold text-slate-900 ${current ? "shadow-[inset_3px_0_0_#0284c7]" : ""}`}
-                        >
-                          {plan.version}
-                          {current && (
-                            <span className="ml-1.5 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-medium text-sky-800">
-                              当前
-                            </span>
-                          )}
-                        </th>
-                        <td className="text-slate-600">{c.name}</td>
-                        <td className="text-slate-700" title={plan.source}>
-                          <div className="line-clamp-2 leading-5 break-all">
-                            {source || "未记录来源"}
-                          </div>
-                          {note && (
-                            <div className="mt-0.5 text-[11px] text-slate-500">
-                              {note.slice(1, -1)}
-                            </div>
-                          )}
-                        </td>
-                        <td>
-                          <div className="mx-auto grid max-w-60 grid-cols-3 divide-x divide-slate-200 text-center">
-                            {[
-                              ["毕业要求", plan.requirements.length],
-                              ["指标点", plan.points.length],
-                              ["课程", plan.courses.length],
-                            ].map(([key, value]) => (
-                              <div key={key}>
-                                <div className="text-sm font-semibold text-slate-900 tabular-nums">
-                                  {value}
-                                </div>
-                                <div className="mt-0.5 text-[11px] text-slate-500">
-                                  {key}
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        </td>
-                        <td className="text-center">
-                          <span
-                            className={`inline-block rounded-full px-2.5 py-1 font-semibold whitespace-nowrap ${planBadgeClass(label)}`}
-                          >
-                            {label}
-                          </span>
-                        </td>
-                        <td className="text-center">{versionActions(c)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        </>
+      {statusMessage && (
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3.5 py-2.5 text-xs text-emerald-800">
+          <span className="flex items-center gap-1.5">
+            <CheckCircle2 className="size-4 shrink-0 text-emerald-600" />
+            {statusMessage}
+          </span>
+          <button
+            type="button"
+            className="text-emerald-700 hover:underline"
+            onClick={() => setStatusMessage("")}
+          >
+            关闭
+          </button>
+        </div>
+      )}
+      {errorMessage && (
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">
+          <span>{errorMessage}</span>
+          <button
+            type="button"
+            className="hover:underline"
+            onClick={() => setErrorMessage("")}
+          >
+            关闭
+          </button>
+        </div>
       )}
 
-      {/* 子标签 ②：按培养方案关联教学大纲 + 教师端课程下发 + 大纲汇总 */}
-      {subTab === "syllabus" && (
-        <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm">
-          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-4">
-            <div>
-              <h2 className="text-lg font-extrabold text-slate-900">
-                按培养方案关联教学大纲
-              </h2>
-              <p className="mt-1 text-xs text-slate-500">
-                {state.name}（{state.version}）· 上传课程大纲（PDF / Word）AI
-                自动提取课程目标（OBJ）；为本院课程分配责任教师后，系统按「同名优先绑定、无则自动建课」同步至教师端「课程管理」并标记「专业下发」。
-              </p>
-            </div>
+      {/* ① 培养方案文档条：保留预览、下载原件/JSON，并支持原地重新上传识别 */}
+      <section className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
+        <input
+          ref={planFileInputRef}
+          type="file"
+          accept=".pdf,.doc,.docx"
+          className="hidden"
+          onChange={(e) => void handleReuploadPlanFile(e)}
+        />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={!active}
-                onClick={() => setPreview({ kind: "大纲", cycleId: active.id })}
-                className={primaryBtn}
-              >
-                <FileSpreadsheet className="size-3.5" />
-                一键生成大纲汇总
-              </button>
+              <FileText className="size-4 text-sky-700" />
+              <h3 className="text-sm font-bold text-slate-900">
+                ① 培养方案文档（独立版本副本）
+              </h3>
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                达标线 {activePlan.threshold.toFixed(2)}
+              </span>
             </div>
+            <p className="text-xs text-slate-500">
+              当前文件：
+              <strong className="text-slate-800">
+                {activePlan.source || `${activePlan.name} ${activePlan.version}培养方案`}
+              </strong>
+              {" · "}
+              {activePlan.requirements.length} 条毕业要求 ·{" "}
+              {activePlan.points.length} 个观测点 · {activePlan.courses.length}{" "}
+              门支撑课程
+            </p>
           </div>
 
-          {parseError && (
-            <div className="mt-4 flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
-              <span>{parseError}</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={loadingPreview}
+              className={btn}
+              onClick={() => void handleOpenPlanPreview()}
+            >
+              <Eye className="size-3.5 text-sky-700" />
+              预览方案
+            </button>
+            <a
+              href={docUrl("plan-download")}
+              className={btn}
+              onClick={() =>
+                onExportPlan(activeCycle.id, "方案", () => {
+                  /* 审计登记由接口与下载同步完成 */
+                })
+              }
+            >
+              <Download className="size-3.5 text-sky-700" />
+              下载原件 / 方案
+            </a>
+            {onApplyParsedPlan && (
               <button
                 type="button"
-                onClick={() => setParseError("")}
-                className="text-rose-500 hover:text-rose-800"
+                disabled={busy || cycleLocked || reuploadingPlan}
+                className={aiBtn}
+                onClick={() => planFileInputRef.current?.click()}
               >
-                <X className="size-4" />
+                {reuploadingPlan ? (
+                  <Loader2 className="size-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="size-3.5" />
+                )}
+                {reuploadingPlan ? "正在原地识别…" : "原地重传并 AI 识别"}
               </button>
-            </div>
-          )}
+            )}
+          </div>
+        </div>
 
-          {/* 课程三类分流筛选 + 搜索栏 */}
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap gap-1.5">
-              {(
-                [
-                  ["ALL", `全部课程 (${state.courses.length})`],
-                  ["CORE", `本院核心课 (${syllabusStats.core})`],
-                  ["PRACTICE", `本院实践环节 (${syllabusStats.practice})`],
-                  ["PUBLIC", `外院公共课 (${syllabusStats.pub})`],
-                ] as const
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setCategoryFilter(key)}
-                  className={
-                    "rounded-xl px-3 py-1.5 text-xs font-semibold transition " +
-                    (categoryFilter === key
-                      ? "bg-sky-100 text-sky-900 ring-1 ring-sky-300"
-                      : "bg-slate-100/80 text-slate-600 hover:bg-slate-200/70")
-                  }
-                >
-                  {label}
-                </button>
-              ))}
+        {reuploadingPlan && (
+          <div className="mt-3 rounded-xl border border-indigo-100 bg-indigo-50/50 px-3 py-2 text-xs">
+            <div className="flex items-center justify-between text-indigo-800">
+              <span>{reuploadStage || "正在识别培养方案…"}</span>
+              <span className="font-bold tabular-nums">
+                {Math.round(reuploadProgress)}%
+              </span>
             </div>
-
-            <div className="relative w-full sm:w-64">
-              <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                value={keyword}
-                onChange={(e) => setKeyword(e.target.value)}
-                placeholder="搜索课程名、教师或观测点…"
-                className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-1.5 pr-3 pl-8 text-xs text-slate-700 outline-none focus:border-sky-400 focus:bg-white"
+            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-indigo-100">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-indigo-600 to-sky-500 transition-[width] duration-200"
+                style={{
+                  width: `${Math.min(100, Math.max(6, reuploadProgress))}%`,
+                }}
               />
             </div>
           </div>
+        )}
+      </section>
 
-          {/* 课程大纲与教师同步列表 */}
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-y border-slate-200 bg-slate-50 text-slate-500">
-                <tr>
-                  <th className="px-3 py-2.5 font-semibold">培养方案课程</th>
-                  <th className="px-3 py-2.5 font-semibold">课程归类</th>
-                  <th className="px-3 py-2.5 font-semibold">教学大纲与 OBJ</th>
-                  <th className="px-3 py-2.5 font-semibold">
-                    责任教师与教师端同步
-                  </th>
-                  <th className="px-3 py-2.5 text-right font-semibold">操作</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredCourses.map((course) => {
-                  const cat = course.effectiveCategory;
-                  const isParsing = parsingCourse === course.name;
-                  return (
-                    <tr key={course.name} className="hover:bg-slate-50/60">
-                      <td className="px-3 py-3">
-                        <div className="font-bold text-slate-900">
-                          {course.name}
-                        </div>
-                        <div className="mt-0.5 text-[11px] text-slate-400">
-                          支撑观测点：{course.linkedPoints.join("、") || "暂无"}
-                        </div>
-                      </td>
-                      <td className="px-3 py-3">
-                        <select
-                          disabled={busy || locked}
-                          value={cat}
-                          aria-label={`${course.name} 课程归类`}
-                          onChange={(e) => {
-                            const nextCat = e.target.value as CourseCategory;
-                            void onSyncCourseSyllabus({
-                              targetCourse: course.name,
-                              category: nextCat,
-                              reason: `调整《${course.name}》归类为${CATEGORY_META[nextCat].label}`,
-                            });
-                          }}
-                          className={
-                            "rounded-lg px-2 py-1 text-[11px] font-bold outline-none " +
-                            CATEGORY_META[cat].badgeClass
-                          }
-                        >
-                          <option value="CORE">本院核心课</option>
-                          <option value="PRACTICE">本院实践环节</option>
-                          <option value="PUBLIC">外院公共课</option>
-                        </select>
-                      </td>
-                      <td className="px-3 py-3">
-                        {course.syllabusName || course.goals.length > 0 ? (
-                          <div>
-                            <div className="flex items-center gap-1.5 font-semibold text-emerald-700">
-                              <FileText className="size-3.5 shrink-0" />
-                              <span
-                                className="max-w-[200px] truncate"
-                                title={course.syllabusName}
-                              >
-                                {course.syllabusName || "已配置课程目标"}
-                              </span>
-                            </div>
-                            <div className="mt-1 flex flex-wrap gap-1">
-                              {course.goals.slice(0, 4).map((g) => (
-                                <span
-                                  key={g.id}
-                                  className="rounded-md bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-sky-700"
-                                  title={g.name}
-                                >
-                                  {g.id}
-                                </span>
-                              ))}
-                              {course.goals.length > 4 && (
-                                <span className="text-[10px] text-slate-400">
-                                  +{course.goals.length - 4}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        ) : (
-                          <span className="text-slate-400">尚未上传大纲</span>
-                        )}
-                      </td>
-                      <td className="px-3 py-3">
-                        {cat === "PUBLIC" ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-500">
-                            外院开设 · 仅收成绩不建课
-                          </span>
-                        ) : (
-                          <div className="flex flex-wrap items-center gap-2">
-                            <select
-                              disabled={busy || locked}
-                              value={course.teacherId || ""}
-                              aria-label={`${course.name} 责任教师`}
-                              onChange={(e) => {
-                                const nextTid = e.target.value;
-                                const teacherName =
-                                  teachers.find((t) => t.id === nextTid)
-                                    ?.name || "";
-                                void onSyncCourseSyllabus({
-                                  targetCourse: course.name,
-                                  category: cat,
-                                  teacherId: nextTid,
-                                  syncToTeacherCourse: Boolean(nextTid),
-                                  reason: nextTid
-                                    ? `分配《${course.name}》责任教师为 ${teacherName} 并同步教师端课程`
-                                    : `取消《${course.name}》责任教师分配`,
-                                });
-                              }}
-                              className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 outline-none focus:border-sky-400"
+      {/* ② 该年度教学大纲（双向汇总/拆分）与按大纲绑定课程主表 */}
+      <section className="space-y-3 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3">
+          <div className="space-y-0.5">
+            <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
+              <BookOpen className="size-4 text-sky-700" />
+              ② {activeCycle.name} 教学大纲与课程绑定
+            </h3>
+            <p className="text-xs text-slate-500">
+              支持单门上传大纲、整本汇总大纲自动拆分到各门课、汇总预览与分课/打包下载，并直接按大纲绑定本院教师课程。
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={busy || cycleLocked}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100/70 disabled:opacity-40"
+              onClick={() => {
+                setBundleSplitError("");
+                setBundleSplitItems([]);
+                setBundleSplitFile(null);
+                setBundleSplitOpen(true);
+              }}
+            >
+              <Layers className="size-3.5" />
+              上传汇总大纲并自动拆分
+            </button>
+            <button
+              type="button"
+              disabled={loadingPreview}
+              className={btn}
+              onClick={() => void handleOpenBundlePreview()}
+            >
+              <FileStack className="size-3.5 text-sky-700" />
+              大纲汇总预览 / 分课下载 ({syllabusStats.uploaded}/
+              {syllabusStats.total})
+            </button>
+          </div>
+        </div>
+
+        {/* 筛选胶囊 + 搜索 */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex flex-wrap gap-1">
+            {(
+              [
+                ["ALL", `全部 ${syllabusStats.total}`],
+                ["NO_SYLLABUS", `待传大纲 ${syllabusStats.missingSyllabus}`],
+                ["UNBOUND", `待绑课程 ${syllabusStats.unbound}`],
+                ["CORE", "本院核心课"],
+                ["PRACTICE", "实践环节"],
+                ["PUBLIC", "外院公共课"],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setCourseFilter(key)}
+                className={
+                  "rounded-lg px-2.5 py-1 text-xs font-semibold transition " +
+                  (courseFilter === key
+                    ? "bg-sky-700 text-white"
+                    : "bg-slate-100 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900")
+                }
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <label className="relative flex items-center">
+            <Search className="pointer-events-none absolute left-2.5 size-3.5 text-slate-400" />
+            <input
+              type="text"
+              value={keyword}
+              onChange={(e) => setKeyword(e.target.value)}
+              placeholder="搜索课程、教师或指标点…"
+              className="w-52 rounded-lg border border-slate-200 bg-white py-1.5 pr-3 pl-8 text-xs outline-none focus:border-sky-500"
+            />
+          </label>
+        </div>
+
+        {/* 课程大纲与绑定主表 */}
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="border-y border-slate-200 bg-slate-50 text-slate-500">
+              <tr>
+                <th className="px-3 py-2 font-semibold">支撑课程与归类</th>
+                <th className="px-3 py-2 font-semibold">支撑观测点</th>
+                <th className="px-3 py-2 font-semibold">教学大纲与目标</th>
+                <th className="px-3 py-2 font-semibold">根据大纲绑定课程</th>
+                <th className="px-3 py-2 text-right font-semibold">
+                  预览 / 下载 / 原地维护
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {filteredCourses.map((c) => {
+                const catMeta = CATEGORY_META[c.effectiveCategory];
+                const hasSyllabus =
+                  Boolean(c.syllabusName) || c.goals.length > 0;
+                const isParsingThis = parsingCourse === c.name;
+                return (
+                  <tr key={c.name} className="hover:bg-slate-50/70">
+                    <td className="px-3 py-2.5">
+                      <div className="font-semibold text-slate-900">
+                        {c.name}
+                      </div>
+                      <span
+                        className={
+                          "mt-1 inline-block rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold " +
+                          catMeta.badgeClass
+                        }
+                      >
+                        {catMeta.label}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <div className="flex max-w-44 flex-wrap gap-1">
+                        {c.linkedPoints.length ? (
+                          c.linkedPoints.map((pid) => (
+                            <span
+                              key={pid}
+                              className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600 tabular-nums"
                             >
-                              <option value="">待分配本院教师…</option>
-                              {teachers.map((t) => (
-                                <option key={t.id} value={t.id}>
-                                  {t.name}
-                                </option>
-                              ))}
-                            </select>
-                            {course.sourceCourseId && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-200">
-                                <UserCheck className="size-3" />
-                                已同步教师端
-                              </span>
-                            )}
-                          </div>
+                              {pid}
+                            </span>
+                          ))
+                        ) : (
+                          <span className="text-slate-400">—</span>
                         )}
-                      </td>
-                      <td className="px-3 py-3 text-right">
+                      </div>
+                    </td>
+                    <td className="px-3 py-2.5">
+                      {hasSyllabus ? (
+                        <div>
+                          <div className="max-w-48 truncate font-medium text-emerald-700">
+                            {c.syllabusName || `${c.name}（已录目标）`}
+                          </div>
+                          <div className="mt-0.5 text-[11px] text-slate-500">
+                            已提取 {c.goals.length} 个课程目标
+                          </div>
+                        </div>
+                      ) : (
+                        <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">
+                          待上传大纲
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-3 py-2.5">
+                      {c.effectiveCategory === "PUBLIC" ? (
+                        <span className="text-slate-400">
+                          外院公共课（仅收成绩，免绑建课）
+                        </span>
+                      ) : c.teacher || c.sourceCourseId ? (
+                        <div>
+                          <div className="flex items-center gap-1 font-medium text-slate-800">
+                            <UserCheck className="size-3.5 text-emerald-600" />
+                            <span>{c.teacher || "已同步平台课程"}</span>
+                          </div>
+                          <div className="mt-0.5 text-[11px] text-slate-500">
+                            {c.sourceCourseId
+                              ? "已绑定教师端课程"
+                              : "已指定授课教师"}
+                          </div>
+                        </div>
+                      ) : (
+                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500">
+                          尚未绑定教师课程
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-3 py-2.5 text-right">
+                      <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                        {hasSyllabus && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={loadingPreview}
+                              className="rounded-lg border border-slate-200 bg-white px-2 py-1 font-semibold text-slate-700 hover:border-sky-300 hover:text-sky-800"
+                              onClick={() =>
+                                void handleOpenSyllabusPreview(c.name)
+                              }
+                            >
+                              预览
+                            </button>
+                            <a
+                              href={docUrl("syllabus-download", c.name)}
+                              className="rounded-lg border border-slate-200 bg-white px-2 py-1 font-semibold text-slate-700 hover:border-sky-300 hover:text-sky-800"
+                            >
+                              下载
+                            </a>
+                          </>
+                        )}
                         <label
                           className={
-                            "inline-flex cursor-pointer items-center gap-1 rounded-lg border border-sky-200 bg-sky-50/70 px-2.5 py-1.5 text-[11px] font-bold text-sky-800 transition hover:bg-sky-100 " +
-                            (busy || locked || isParsing
-                              ? "pointer-events-none opacity-50"
+                            "inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-semibold text-slate-700 transition hover:border-sky-300 hover:bg-sky-50 hover:text-sky-800 " +
+                            (busy || cycleLocked || isParsingThis
+                              ? "pointer-events-none opacity-40"
                               : "")
                           }
                         >
-                          {isParsing ? (
-                            <>
-                              <Loader2 className="size-3 animate-spin" />
-                              AI 解析中…
-                            </>
+                          {isParsingThis ? (
+                            <Loader2 className="size-3 animate-spin" />
                           ) : (
-                            <>
-                              <Upload className="size-3" />
-                              {course.syllabusName
-                                ? "更新大纲"
-                                : "上传并解析大纲"}
-                            </>
+                            <Upload className="size-3" />
                           )}
+                          <span>
+                            {isParsingThis
+                              ? "解析中…"
+                              : hasSyllabus
+                                ? "重传"
+                                : "上传大纲"}
+                          </span>
                           <input
                             type="file"
                             accept=".pdf,.doc,.docx"
-                            hidden
-                            disabled={busy || locked || isParsing}
+                            className="hidden"
+                            disabled={busy || cycleLocked || isParsingThis}
                             onChange={(e) =>
                               void handleUploadSyllabusFile(
-                                course.name,
-                                course.teacherId || "",
-                                cat,
+                                c.name,
+                                c.teacherId || "",
+                                c.effectiveCategory,
                                 e,
                               )
                             }
                           />
                         </label>
-                      </td>
-                    </tr>
-                  );
-                })}
-                {filteredCourses.length === 0 && (
-                  <tr>
-                    <td colSpan={5} className="py-8 text-center text-slate-400">
-                      没有匹配的课程记录
+                        {c.effectiveCategory !== "PUBLIC" && (
+                          <button
+                            type="button"
+                            disabled={busy || cycleLocked}
+                            className="rounded-lg bg-sky-50 px-2.5 py-1 font-semibold text-sky-800 transition hover:bg-sky-100 disabled:opacity-40"
+                            onClick={() =>
+                              setBindModal({
+                                courseName: c.name,
+                                teacherId: c.teacherId || "",
+                                category: c.effectiveCategory,
+                                syncToTeacherCourse: true,
+                              })
+                            }
+                          >
+                            {c.teacherId || c.sourceCourseId
+                              ? "调整绑定"
+                              : "绑定课程"}
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
-                )}
-              </tbody>
-            </table>
+                );
+              })}
+              {filteredCourses.length === 0 && (
+                <tr>
+                  <td
+                    colSpan={5}
+                    className="py-8 text-center text-xs text-slate-400"
+                  >
+                    当前筛选条件下暂无课程记录。
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* 弹窗 1：培养方案在线预览 */}
+      {planPreview && (
+        <AdminModal
+          open
+          onClose={() => setPlanPreview(null)}
+          size="xl"
+          title={`培养方案预览 · ${activeCycle.name}（${planPreview.version}）`}
+          description={`文档：${planPreview.fileName}${planPreview.size ? ` · ${formatBytes(planPreview.size)}` : ""} · 达标阈值 ${planPreview.threshold.toFixed(2)}`}
+        >
+          <div className="space-y-4 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
+              <span className="text-slate-600">
+                共 {planPreview.requirements.length} 条毕业要求 ·{" "}
+                {planPreview.pointCount} 个观测点 · {planPreview.courseCount}{" "}
+                门支撑课程
+                {planPreview.hasOriginalFile
+                  ? "（已存档原始文档）"
+                  : "（当前为结构化方案，重传后可永久保留原件）"}
+              </span>
+              <a href={docUrl("plan-download")} className={primaryBtn}>
+                <Download className="size-3.5" />
+                下载培养方案
+              </a>
+            </div>
+            <div className="max-h-96 space-y-2 overflow-y-auto rounded-xl border border-slate-200 p-3.5">
+              <h4 className="font-bold text-slate-900">毕业要求清单</h4>
+              <ol className="list-decimal space-y-1.5 pl-4 text-slate-700">
+                {planPreview.requirements.map((req, idx) => (
+                  <li key={idx}>{req}</li>
+                ))}
+              </ol>
+            </div>
           </div>
-        </section>
+        </AdminModal>
       )}
 
-      {/* AI 教学大纲解析核对弹窗（统一 AdminModal） */}
-      <AdminModal
-        open={Boolean(syllabusModal)}
-        onClose={() => setSyllabusModal(null)}
-        busy={busy}
-        size="lg"
-        badge={
-          syllabusModal ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700">
-              <Sparkles className="size-3" />
-              {syllabusModal.usedAi ? "AI 大纲解析完成" : "大纲结构提取完成"}
-            </span>
-          ) : null
-        }
-        title={
-          syllabusModal
-            ? `核对《${syllabusModal.courseName}》教学大纲与课程目标`
-            : ""
-        }
-        description={
-          syllabusModal ? `来源文件：${syllabusModal.fileName}` : undefined
-        }
-        footer={
-          syllabusModal ? (
-            <>
+      {/* 弹窗 2：单门课程大纲在线预览 */}
+      {syllabusPreview && (
+        <AdminModal
+          open
+          onClose={() => setSyllabusPreview(null)}
+          size="xl"
+          title={`《${syllabusPreview.courseName}》教学大纲预览`}
+          description={`文件：${syllabusPreview.fileName}${syllabusPreview.fromBundle ? "（由汇总大纲自动拆分生成）" : ""}`}
+        >
+          <div className="space-y-4 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
+              <span>
+                支撑观测点：
+                <strong>
+                  {syllabusPreview.linkedPoints.join("、") || "—"}
+                </strong>
+                {" · "}课程目标：
+                <strong>{syllabusPreview.goals.length} 项</strong>
+              </span>
+              <a
+                href={docUrl("syllabus-download", syllabusPreview.courseName)}
+                className={primaryBtn}
+              >
+                <Download className="size-3.5" />
+                下载本课大纲
+              </a>
+            </div>
+            <pre className="max-h-96 overflow-auto rounded-xl border border-slate-200 bg-slate-50/70 p-4 font-sans leading-relaxed whitespace-pre-wrap text-slate-700">
+              {syllabusPreview.markdown}
+            </pre>
+          </div>
+        </AdminModal>
+      )}
+
+      {/* 弹窗 3：教学大纲汇总预览与分课/打包下载 */}
+      {bundlePreview && (
+        <AdminModal
+          open
+          onClose={() => setBundlePreview(null)}
+          size="xl"
+          title={`${activeCycle.name} 教学大纲汇总预览与下载`}
+          description={`由本年度已上传的 ${bundlePreview.includedCount} / ${bundlePreview.totalCourses} 门课程大纲自动汇总生成`}
+        >
+          <div className="space-y-4 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50/60 px-4 py-3">
+              <div>
+                <div className="font-bold text-slate-900">
+                  《{activePlan.name} {activeCycle.name} 全套教学大纲汇总》
+                </div>
+                <p className="mt-0.5 text-slate-600">
+                  支持整本汇总下载，也支持将各门课程独立大纲打包 ZIP 或逐门单独下载。
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <a
+                  href={docUrl("bundle-doc")}
+                  className={primaryBtn}
+                  onClick={() =>
+                    onExportPlan(activeCycle.id, "大纲", () => {
+                      /* 审计登记 */
+                    })
+                  }
+                >
+                  <Download className="size-3.5" />
+                  下载汇总文档 (.md)
+                </a>
+                <a href={docUrl("bundle-zip")} className={btn}>
+                  <FileArchive className="size-3.5 text-sky-700" />
+                  打包下载分课 ZIP
+                </a>
+              </div>
+            </div>
+
+            {bundlePreview.items.length > 0 ? (
+              <div className="max-h-52 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
+                {bundlePreview.items.map((item, idx) => (
+                  <div
+                    key={item.courseName}
+                    className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2"
+                  >
+                    <div className="min-w-0">
+                      <span className="font-semibold text-slate-800">
+                        {idx + 1}. {item.courseName}
+                      </span>
+                      <span className="ml-2 text-slate-500">
+                        {item.fileName} · {item.goalCount} 个目标
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        className="font-semibold text-slate-600 hover:text-sky-700"
+                        onClick={() => {
+                          setBundlePreview(null);
+                          void handleOpenSyllabusPreview(item.courseName);
+                        }}
+                      >
+                        预览
+                      </button>
+                      <a
+                        href={docUrl("syllabus-download", item.courseName)}
+                        className="font-semibold text-sky-700 hover:underline"
+                      >
+                        单独下载
+                      </a>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="rounded-xl border border-dashed border-slate-200 py-6 text-center text-slate-400">
+                本年度暂未上传任何课程教学大纲，可逐门上传或使用「上传汇总大纲并自动拆分」。
+              </p>
+            )}
+
+            <details className="rounded-xl border border-slate-200 p-3">
+              <summary className="cursor-pointer font-semibold text-slate-700">
+                展开在线阅读汇总文本预览
+              </summary>
+              <pre className="mt-2 max-h-64 overflow-auto font-sans leading-relaxed whitespace-pre-wrap text-slate-600">
+                {bundlePreview.markdown}
+              </pre>
+            </details>
+          </div>
+        </AdminModal>
+      )}
+
+      {/* 弹窗 4：反向——上传汇总大纲并自动拆分 */}
+      {bundleSplitOpen && (
+        <AdminModal
+          open
+          onClose={() => {
+            if (!bundleCommitting) setBundleSplitOpen(false);
+          }}
+          size="xl"
+          busy={bundleSplitting || bundleCommitting}
+          title={`上传《${activeCycle.name} 教学大纲汇总》并自动拆分`}
+          description="上传整本教学大纲汇编（PDF / Word / Markdown / TXT），系统自动按课程切分、提取课程目标并生成每门课独立大纲文件。"
+        >
+          <div className="space-y-4 text-xs">
+            <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-sky-300 bg-sky-50/40 px-4 py-6 text-center transition hover:border-sky-400 hover:bg-sky-50/70">
+              {bundleSplitting ? (
+                <Loader2 className="size-6 animate-spin text-sky-700" />
+              ) : (
+                <UploadCloud className="size-6 text-sky-700" />
+              )}
+              <div className="font-semibold text-slate-800">
+                {bundleSplitting
+                  ? "正在提取全文并按课程自动拆分…"
+                  : bundleSplitFile
+                    ? `已选择：${bundleSplitFile.name}（点击重新选择）`
+                    : "点击上传整本《课程教学大纲汇编》（PDF / DOCX / MD / TXT）"}
+              </div>
+              <div className="text-[11px] text-slate-500">
+                自动匹配本年度 {activePlan.courses.length} 门支撑课程，拆分后每门课均可独立预览与单独下载
+              </div>
+              <input
+                type="file"
+                accept=".pdf,.doc,.docx,.md,.txt"
+                className="hidden"
+                disabled={bundleSplitting || bundleCommitting}
+                onChange={(e) => void handleSplitBundleFile(e)}
+              />
+            </label>
+
+            {bundleSplitError && (
+              <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-rose-700">
+                {bundleSplitError}
+              </p>
+            )}
+
+            {bundleSplitItems.length > 0 && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between font-semibold text-slate-700">
+                  <span>
+                    已切分 {bundleSplitItems.length} 个章节，成功匹配{" "}
+                    <strong className="text-emerald-700">
+                      {
+                        bundleSplitItems.filter((i) => Boolean(i.matchedCourse))
+                          .length
+                      }
+                    </strong>{" "}
+                    门本年度课程
+                  </span>
+                </div>
+                <div className="max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
+                  {bundleSplitItems.map((item, idx) => (
+                    <div
+                      key={`${item.detectedCourseName}-${idx}`}
+                      className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-semibold text-slate-800">
+                          {item.sectionTitle}
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          提取目标：{item.goals.length} 项 · 正文{" "}
+                          {item.content.length} 字
+                        </div>
+                      </div>
+                      <select
+                        value={item.matchedCourse}
+                        onChange={(e) => {
+                          const next = [...bundleSplitItems];
+                          next[idx] = {
+                            ...next[idx],
+                            matchedCourse: e.target.value,
+                          };
+                          setBundleSplitItems(next);
+                        }}
+                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs outline-none focus:border-sky-500"
+                      >
+                        <option value="">（跳过不写入）</option>
+                        {activePlan.courses.map((c) => (
+                          <option key={c.name} value={c.name}>
+                            归入：《{c.name}》
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => setSyllabusModal(null)}
+                disabled={bundleCommitting}
                 className={btn}
+                onClick={() => setBundleSplitOpen(false)}
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                disabled={
+                  bundleCommitting ||
+                  bundleSplitting ||
+                  !bundleSplitItems.some((i) => Boolean(i.matchedCourse))
+                }
+                className={primaryBtn}
+                onClick={() => void handleCommitBundleSplit()}
+              >
+                {bundleCommitting
+                  ? "正在拆分落盘…"
+                  : "确认拆分并生成各课独立大纲"}
+              </button>
+            </div>
+          </div>
+        </AdminModal>
+      )}
+
+      {/* 弹窗 5：单课大纲解析确认与入库 */}
+      {syllabusModal && (
+        <AdminModal
+          open
+          onClose={() => setSyllabusModal(null)}
+          size="xl"
+          busy={busy}
+          title={`核对《${syllabusModal.courseName}》教学大纲解析结果`}
+          description={`文件：${syllabusModal.fileName}（${syllabusModal.usedAi ? "AI 智能解析" : "结构提取"}）`}
+        >
+          <div className="space-y-4 text-xs">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block font-semibold text-slate-700">
+                  课程归类
+                </label>
+                <select
+                  value={syllabusModal.category}
+                  onChange={(e) =>
+                    setSyllabusModal({
+                      ...syllabusModal,
+                      category: e.target.value as CourseCategory,
+                    })
+                  }
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 outline-none focus:border-sky-500"
+                >
+                  <option value="CORE">本院核心课</option>
+                  <option value="PRACTICE">本院实践环节</option>
+                  <option value="PUBLIC">外院公共课</option>
+                </select>
+              </div>
+              {syllabusModal.category !== "PUBLIC" && (
+                <div>
+                  <label className="mb-1 block font-semibold text-slate-700">
+                    绑定授课教师（选填）
+                  </label>
+                  <select
+                    value={syllabusModal.teacherId}
+                    onChange={(e) =>
+                      setSyllabusModal({
+                        ...syllabusModal,
+                        teacherId: e.target.value,
+                      })
+                    }
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 outline-none focus:border-sky-500"
+                  >
+                    <option value="">暂不指定教师</option>
+                    {teachers.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-slate-700">
+                  课程目标明细（{syllabusModal.goals.length} 项）
+                </span>
+                <button
+                  type="button"
+                  className="font-semibold text-sky-700 hover:underline"
+                  onClick={() =>
+                    setSyllabusModal({
+                      ...syllabusModal,
+                      goals: [
+                        ...syllabusModal.goals,
+                        {
+                          id: `OBJ${syllabusModal.goals.length + 1}`,
+                          name: "",
+                        },
+                      ],
+                    })
+                  }
+                >
+                  + 新增目标
+                </button>
+              </div>
+              <div className="max-h-56 space-y-2 overflow-y-auto">
+                {syllabusModal.goals.map((g, idx) => (
+                  <div key={idx} className="flex items-center gap-2">
+                    <input
+                      value={g.id}
+                      onChange={(e) => {
+                        const next = [...syllabusModal.goals];
+                        next[idx] = { ...next[idx], id: e.target.value };
+                        setSyllabusModal({ ...syllabusModal, goals: next });
+                      }}
+                      className="w-20 rounded-lg border border-slate-200 px-2.5 py-1.5 font-mono"
+                    />
+                    <input
+                      value={g.name}
+                      onChange={(e) => {
+                        const next = [...syllabusModal.goals];
+                        next[idx] = { ...next[idx], name: e.target.value };
+                        setSyllabusModal({ ...syllabusModal, goals: next });
+                      }}
+                      className="flex-1 rounded-lg border border-slate-200 px-2.5 py-1.5"
+                      placeholder="请输入课程目标描述"
+                    />
+                    <button
+                      type="button"
+                      className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                      onClick={() =>
+                        setSyllabusModal({
+                          ...syllabusModal,
+                          goals: syllabusModal.goals.filter(
+                            (_, i) => i !== idx,
+                          ),
+                        })
+                      }
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                className={btn}
+                onClick={() => setSyllabusModal(null)}
               >
                 取消
               </button>
               <button
                 type="button"
                 disabled={busy}
+                className={primaryBtn}
                 onClick={async () => {
-                  const cleanGoals = syllabusModal.goals
-                    .map((g) => ({ id: g.id.trim(), name: g.name.trim() }))
-                    .filter((g) => g.id && g.name);
+                  const cleanGoals = syllabusModal.goals.filter(
+                    (g) => g.id.trim() && g.name.trim(),
+                  );
+                  if (syllabusModal.rawFile) {
+                    await saveRawDocument(
+                      "syllabus",
+                      syllabusModal.rawFile,
+                      syllabusModal.courseName,
+                      syllabusModal.summary,
+                    );
+                  }
                   const ok = await onSyncCourseSyllabus({
+                    cycleId: activeCycle.id,
                     targetCourse: syllabusModal.courseName,
                     category: syllabusModal.category,
                     teacherId:
@@ -1053,313 +1910,135 @@ export function PlanVersionHub({
                     syncToTeacherCourse:
                       syllabusModal.category !== "PUBLIC" &&
                       Boolean(syllabusModal.teacherId),
-                    reason: `上传并核对《${syllabusModal.courseName}》教学大纲（${syllabusModal.fileName}）`,
+                    reason: `原地上传并解析《${syllabusModal.courseName}》教学大纲`,
                   });
-                  if (ok) setSyllabusModal(null);
+                  if (ok) {
+                    setSyllabusModal(null);
+                    setStatusMessage(
+                      `已保存《${syllabusModal.courseName}》教学大纲与原件（支持随时预览与单课下载）。`,
+                    );
+                  }
                 }}
-                className={primaryBtn}
               >
-                <CheckCircle2 className="size-3.5" />
-                {syllabusModal.category !== "PUBLIC" && syllabusModal.teacherId
-                  ? "保存大纲并同步至教师端"
-                  : "保存教学大纲与目标"}
+                确认保存并入库
               </button>
-            </>
-          ) : null
-        }
-      >
-        {syllabusModal && (
-          <div className="space-y-4">
-            <div>
-              <label className="block text-xs font-bold text-slate-700">
-                大纲摘要
-              </label>
-              <textarea
-                rows={2}
-                value={syllabusModal.summary}
-                onChange={(e) =>
-                  setSyllabusModal((prev) =>
-                    prev ? { ...prev, summary: e.target.value } : prev,
-                  )
-                }
-                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-700 outline-none focus:border-sky-400"
-              />
-            </div>
-
-            {syllabusModal.category !== "PUBLIC" && (
-              <div>
-                <label className="block text-xs font-bold text-slate-700">
-                  同步下发至责任教师（保存时自动在教师端「课程管理」绑定或建课）
-                </label>
-                <select
-                  value={syllabusModal.teacherId}
-                  onChange={(e) =>
-                    setSyllabusModal((prev) =>
-                      prev ? { ...prev, teacherId: e.target.value } : prev,
-                    )
-                  }
-                  className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 outline-none focus:border-sky-400"
-                >
-                  <option value="">暂不分配（仅保存大纲与 OBJ）</option>
-                  {teachers.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            <div>
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-700">
-                  识别的课程目标（OBJ，共 {syllabusModal.goals.length} 项）
-                </span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setSyllabusModal((prev) =>
-                      prev
-                        ? {
-                            ...prev,
-                            goals: [
-                              ...prev.goals,
-                              {
-                                id: `OBJ-${prev.goals.length + 1}`,
-                                name: "",
-                              },
-                            ],
-                          }
-                        : prev,
-                    )
-                  }
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-sky-700 hover:underline"
-                >
-                  <Plus className="size-3.5" />
-                  新增目标
-                </button>
-              </div>
-              <div className="mt-2 space-y-2">
-                {syllabusModal.goals.map((g, idx) => (
-                  <div key={idx} className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      value={g.id}
-                      onChange={(e) =>
-                        setSyllabusModal((prev) => {
-                          if (!prev) return prev;
-                          const next = [...prev.goals];
-                          next[idx] = { ...next[idx], id: e.target.value };
-                          return { ...prev, goals: next };
-                        })
-                      }
-                      className="w-24 shrink-0 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-bold text-slate-800 outline-none focus:border-sky-400"
-                    />
-                    <input
-                      type="text"
-                      value={g.name}
-                      placeholder="输入课程目标描述"
-                      onChange={(e) =>
-                        setSyllabusModal((prev) => {
-                          if (!prev) return prev;
-                          const next = [...prev.goals];
-                          next[idx] = { ...next[idx], name: e.target.value };
-                          return { ...prev, goals: next };
-                        })
-                      }
-                      className="min-w-0 flex-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700 outline-none focus:border-sky-400"
-                    />
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setSyllabusModal((prev) =>
-                          prev
-                            ? {
-                                ...prev,
-                                goals: prev.goals.filter((_, i) => i !== idx),
-                              }
-                            : prev,
-                        )
-                      }
-                      className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                    >
-                      <Trash2 className="size-3.5" />
-                    </button>
-                  </div>
-                ))}
-              </div>
             </div>
           </div>
-        )}
-      </AdminModal>
+        </AdminModal>
+      )}
 
-      <AdminModal
-        open={preview?.kind === "方案" && !!selected}
-        onClose={() => setPreview(null)}
-        size="2xl"
-        title={`${summary.name}（${summary.version}）· 培养方案`}
-        description={`${selected?.name} · ${summary.requirements.length} 项毕业要求 · ${summary.points.length} 个指标点 · ${summary.courses.length} 门支撑课程`}
-        headerActions={
-          <button
-            type="button"
-            className={primaryBtn}
-            disabled={busy}
-            onClick={() => selected && exportVersion(selected, "方案")}
-          >
-            <Download className="size-3.5" />
-            导出 Excel
-          </button>
-        }
-      >
-        {preview?.kind === "方案" && <PlanSummaryTable plan={summary} />}
-      </AdminModal>
-
-      {/* 一键生成专业教学大纲汇总弹窗（统一 AdminModal） */}
-      <AdminModal
-        open={preview?.kind === "大纲" && !!selected}
-        onClose={() => setPreview(null)}
-        size="2xl"
-        title={`${summary.name}（${summary.version}）· 专业教学大纲汇总表`}
-        description={`${selected?.name} · 已关联大纲 ${summaryStats.uploaded}/${summary.courses.length} 门 · 本院已同步教师端 ${summaryStats.syncedTeacher}/${summaryStats.core + summaryStats.practice} 门 · 外院公共课 ${summaryStats.pub} 门`}
-        headerActions={
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => selected && exportVersion(selected, "大纲")}
-            className={primaryBtn}
-          >
-            <Download className="size-3.5" />
-            导出 Excel
-          </button>
-        }
-      >
-        <table className="w-full min-w-[760px] table-fixed text-left text-xs [overflow-wrap:anywhere]">
-          <colgroup>
-            <col className="w-[26%]" />
-            <col className="w-[15%]" />
-            <col className="w-[22%]" />
-            <col className="w-[13%]" />
-            <col className="w-[12%]" />
-            <col className="w-[12%]" />
-          </colgroup>
-          <thead className="sticky top-0 z-10 bg-slate-50 whitespace-nowrap text-slate-500">
-            <tr>
-              <th className="px-3 py-2 font-semibold">课程名称</th>
-              <th className="px-3 py-2 font-semibold">归类</th>
-              <th className="px-3 py-2 font-semibold">支撑指标点</th>
-              <th className="px-3 py-2 text-center font-semibold">
-                课程目标数
-              </th>
-              <th className="px-3 py-2 font-semibold">责任教师</th>
-              <th className="px-3 py-2 font-semibold">教师端同步</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {summaryCourses.map((c) => (
-              <tr key={c.name}>
-                <td className="px-3 py-2.5 font-semibold text-slate-900">
-                  {c.name}
-                </td>
-                <td className="px-3 py-2.5">
-                  <span
-                    className={
-                      "rounded-md px-2 py-0.5 text-[10px] font-bold " +
-                      CATEGORY_META[c.effectiveCategory].badgeClass
-                    }
-                  >
-                    {CATEGORY_META[c.effectiveCategory].label}
-                  </span>
-                </td>
-                <td className="px-3 py-2.5 leading-5 text-slate-600 tabular-nums">
-                  {c.linkedPoints.length
-                    ? c.linkedPoints.map((id, index) => (
-                        <span
-                          key={id}
-                          className="inline-block whitespace-nowrap"
-                        >
-                          {id}
-                          {index < c.linkedPoints.length - 1 && "、"}
-                        </span>
-                      ))
-                    : "—"}
-                </td>
-                <td
-                  className="px-3 py-2.5 text-center text-slate-700 tabular-nums"
-                  title={c.syllabusName}
-                >
-                  {c.goals.length}
-                </td>
-                <td className="px-3 py-2.5 text-slate-700">
-                  {c.effectiveCategory === "PUBLIC"
-                    ? "外院统筹"
-                    : c.teacher || "待分配"}
-                </td>
-                <td className="px-3 py-2.5">
-                  {c.effectiveCategory === "PUBLIC" ? (
-                    <span className="text-slate-400">仅收成绩</span>
-                  ) : c.sourceCourseId ? (
-                    <span className="font-semibold text-emerald-700">
-                      已同步 ✓
-                    </span>
-                  ) : (
-                    <span className="text-amber-600">待分配</span>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </AdminModal>
-    </div>
-  );
-}
-
-export function PlanSummaryTable({ plan }: { plan: Plan }) {
-  return (
-    <table className="w-full min-w-[700px] table-fixed border-separate border-spacing-0 border-t border-l border-slate-300 text-left text-xs leading-5 text-slate-800">
-      <colgroup>
-        <col className="w-[23%]" />
-        <col className="w-[34%]" />
-        <col className="w-[33%]" />
-        <col className="w-[10%]" />
-      </colgroup>
-      <thead className="sticky top-0 z-10 bg-slate-100 text-center">
-        <tr>
-          {planColumns.map((title) => (
-            <th
-              key={title}
-              scope="col"
-              className="border-r border-b border-slate-300 px-2 py-2.5 font-semibold"
-            >
-              {title}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody className="[&_td]:border-r [&_td]:border-b [&_td]:border-slate-300 [&_td]:px-3 [&_td]:py-2 [&_td]:break-words">
-        {planRows(plan).map(({ values, requirementSpan, pointSpan }, i) => (
-          <tr key={i} className="hover:bg-sky-50">
-            {requirementSpan > 0 && (
-              <td
-                rowSpan={requirementSpan}
-                className="align-middle font-medium"
+      {/* 弹窗 6：根据大纲绑定平台课程 */}
+      {bindModal && (
+        <AdminModal
+          open
+          onClose={() => setBindModal(null)}
+          size="md"
+          busy={busy}
+          title={`按本年度大纲绑定《${bindModal.courseName}》`}
+          description={`将「${activeCycle.name}」的该门支撑课程绑定至本院授课教师，并同步课程目标至教师端「课程管理」。`}
+        >
+          <div className="space-y-4 text-xs">
+            <div>
+              <label className="mb-1 block font-semibold text-slate-700">
+                课程归类
+              </label>
+              <select
+                value={bindModal.category}
+                onChange={(e) =>
+                  setBindModal({
+                    ...bindModal,
+                    category: e.target.value as CourseCategory,
+                  })
+                }
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 outline-none focus:border-sky-500"
               >
-                {values[0]}
-              </td>
+                <option value="CORE">本院核心课</option>
+                <option value="PRACTICE">本院实践环节</option>
+                <option value="PUBLIC">外院公共课</option>
+              </select>
+            </div>
+            {bindModal.category !== "PUBLIC" && (
+              <>
+                <div>
+                  <label className="mb-1 block font-semibold text-slate-700">
+                    授课教师
+                  </label>
+                  <select
+                    value={bindModal.teacherId}
+                    onChange={(e) =>
+                      setBindModal({
+                        ...bindModal,
+                        teacherId: e.target.value,
+                      })
+                    }
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 outline-none focus:border-sky-500"
+                  >
+                    <option value="">请选择授课教师</option>
+                    {teachers.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <label className="flex items-center gap-2 text-slate-600">
+                  <input
+                    type="checkbox"
+                    checked={bindModal.syncToTeacherCourse}
+                    onChange={(e) =>
+                      setBindModal({
+                        ...bindModal,
+                        syncToTeacherCourse: e.target.checked,
+                      })
+                    }
+                  />
+                  <span>同步按本年度教学大纲下发/绑定教师端课程</span>
+                </label>
+              </>
             )}
-            {pointSpan > 0 && (
-              <td rowSpan={pointSpan} className="align-top">
-                <span className="font-medium">
-                  {String(values[1]).match(/^\d+-\d+/)?.[0]}
-                </span>{" "}
-                {String(values[1]).replace(/^\d+-\d+\s*/, "")}
-              </td>
-            )}
-            <td>{values[2]}</td>
-            <td className="text-center tabular-nums">{values[3]}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                className={btn}
+                onClick={() => setBindModal(null)}
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                disabled={
+                  busy ||
+                  (bindModal.category !== "PUBLIC" && !bindModal.teacherId)
+                }
+                className={primaryBtn}
+                onClick={async () => {
+                  const ok = await onSyncCourseSyllabus({
+                    cycleId: activeCycle.id,
+                    targetCourse: bindModal.courseName,
+                    category: bindModal.category,
+                    teacherId:
+                      bindModal.category === "PUBLIC"
+                        ? ""
+                        : bindModal.teacherId,
+                    syncToTeacherCourse:
+                      bindModal.category !== "PUBLIC" &&
+                      bindModal.syncToTeacherCourse,
+                    reason: `按 ${activeCycle.name} 教学大纲绑定《${bindModal.courseName}》授课教师与课程`,
+                  });
+                  if (ok) {
+                    setBindModal(null);
+                    setStatusMessage(
+                      `已完成《${bindModal.courseName}》课程绑定与同步。`,
+                    );
+                  }
+                }}
+              >
+                确认绑定
+              </button>
+            </div>
+          </div>
+        </AdminModal>
+      )}
+    </div>
   );
 }

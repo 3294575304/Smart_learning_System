@@ -483,7 +483,7 @@ function fallbackExtractCourseReport(
   return {
     usedAI: false,
     courseName: expectedCourseName || fileName.replace(/\.(pdf|docx?)$/iu, ""),
-    summary: `已从《${fileName}》提取 ${found.length} 项课程目标达成度，请核对分配比例 α 与数值后单独保存。`,
+    summary: `已从《${fileName}》提取 ${found.length} 项课程目标达成度，请核对各目标的达成度后单独保存。`,
     objectives: normalizeAlphas(found),
   };
 }
@@ -497,7 +497,7 @@ export async function parseCourseQualityReportWithAI(
   const fullText = extracted.pages.map((p) => p.text).join("\n\n");
 
   const aiResult = await callJsonAI(
-    `你是高校课程教学质量报告（OBE 达成度分析）提取助手。请从报告中提取该课程的全部课程目标（OBJ-1、OBJ-2…，保留原始编号如 OBJ-1.1）、目标名称、实际达成度分值（统一转为 0~1 小数，例如 84.2% -> 0.842），以及各目标在课程内的分配权重 alpha（若未注明则返回 0，禁止推断或均分）。仅返回 JSON 对象。`,
+    `你是高校课程教学质量报告（OBE 达成度分析）提取助手。请从报告中提取该课程的全部课程目标（OBJ-1、OBJ-2…，保留原始编号如 OBJ-1.1）、目标名称、实际达成度分值（统一转为 0~1 小数，例如 84.2% -> 0.842）。仅返回 JSON 对象。`,
     `文件名：${fileName}\n预期课程名：${expectedCourseName ?? "请从文档提取"}\n\n报告正文：\n${fullText.slice(0, 24_000)}`,
     aiCourseReportSchema,
   );
@@ -772,7 +772,7 @@ export async function parseConsolidatedCourseReportsWithAI(
       `正在解析汇总报告第 ${ci + 1}/${chunks.length} 段…`,
     );
     const aiChunk = await callJsonAI(
-      `你是高校工程教育专业认证（OBE）汇总课程质量报告提取专家。用户上传的一份文档可能包含 1 门或多达 54 门课程的达成度数据。请逐门提取文档中出现的每一门课程及其全部课程目标（OBJ-1、OBJ-2…，保留原始编号如 OBJ-1.1，若仅给出课程综合评价值/达成度则记录为 OBJ-1）、目标名称、达成度分值（统一转为 0~1 小数，如 84.2% -> 0.842）和目标内部分配比例 alpha（若未注明则返回 0，禁止推断或均分）。严格忠于原文数值，绝不编造未出现的课程。仅返回 JSON 对象 { "courses": [...] }。`,
+      `你是高校工程教育专业认证（OBE）汇总课程质量报告提取专家。用户上传的一份文档可能包含 1 门或多达 54 门课程的达成度数据。请逐门提取文档中出现的每一门课程及其全部课程目标（OBJ-1、OBJ-2…，保留原始编号如 OBJ-1.1，若仅给出课程综合评价值/达成度则记录为 OBJ-1）、目标名称、达成度分值（统一转为 0~1 小数，如 84.2% -> 0.842）。严格忠于原文数值，绝不编造未出现的课程。仅返回 JSON 对象 { "courses": [...] }。`,
       `文件名：${fileName}\n${courseHint}\n\n文档片段（第 ${ci + 1}/${chunks.length} 段）：\n${chunks[ci]}`,
       aiMultiCourseReportSchema,
       (chars) => {

@@ -167,7 +167,7 @@ export function summarizeCoursePointMappings(
     const sup = pt.supports.find((s) => s.course === courseName);
     if (!sup) continue;
     const alphaSum = sup.goals.reduce((acc, g) => acc + g.weight, 0);
-    const alphaValid = sup.goals.length > 0 && Math.abs(alphaSum - 1) <= 1e-6;
+    const alphaValid = sup.goals.length === 1 && sup.goals[0].weight === 1 && !!plan.courses.find(c=>c.name===courseName)?.goals.some(g=>g.id===sup.goals[0].id);
     let weightedScore: number | null = null;
     if (alphaValid && scores) {
       let sum = 0;

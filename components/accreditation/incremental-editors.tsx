@@ -1,5 +1,6 @@
 "use client";
 
+import { ObjectiveLink } from "./objective-detail";
 import { useEffect, useState, type ChangeEvent } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -376,9 +377,6 @@ export function CourseReportObjPanel({
     `上传并核对《${course.name}》课程教学质量报告 OBJ 达成度`,
   );
 
-  const alphaSum = rows.reduce((sum, r) => sum + r.alpha, 0);
-  const alphaValid = alphaSum===0||Math.abs(alphaSum - 1) <= 1e-6;
-  const weightedScore = rows.reduce((sum, r) => sum + r.alpha * r.score, 0);
 
   async function handleFileUpload(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -432,7 +430,7 @@ export function CourseReportObjPanel({
             </span>
           </div>
           <p className="mt-1 text-xs text-slate-500">
-            上传该课程的 PDF/Word 质量报告自动提取各 OBJ 达成度分值；核对后点击「单独保存本课程」将实时重算上述受影响观测点。指标点内 α 权重请在「指标点管理」单独核定。
+            上传该课程的 PDF/Word 质量报告自动提取各 OBJ 达成度分值；核对后点击「单独保存本课程」将实时重算上述受影响观测点。指标点对应的 OBJ请在「指标点管理」单独核定。
           </p>
         </div>
         <label
@@ -482,9 +480,6 @@ export function CourseReportObjPanel({
             <tr>
               <th className="px-3 py-2 font-semibold">OBJ 编号</th>
               <th className="px-3 py-2 font-semibold">课程目标名称</th>
-              <th className="px-3 py-2 font-semibold">
-                报告考核占比参考（选填，不覆盖指标点 α）
-              </th>
               <th className="px-3 py-2 font-semibold">达成度分值 A (0~1)</th>
               <th className="px-3 py-2 text-right font-semibold">操作</th>
             </tr>
@@ -504,6 +499,8 @@ export function CourseReportObjPanel({
                       )
                     }
                   />
+                  <ObjectiveLink course={course.name} goal={row.id} className="mt-1 block text-xs"
+                    draft={Number.isFinite(row.score) && row.score!==cycle.scores[course.name]?.[row.id] ? {name:row.name,score:row.score}:undefined}>查看计算过程 ›</ObjectiveLink>
                 </td>
                 <td className="px-3 py-2">
                   <input
@@ -513,25 +510,6 @@ export function CourseReportObjPanel({
                       setRows((prev) =>
                         prev.map((r, i) =>
                           i === idx ? { ...r, name: e.target.value } : r,
-                        ),
-                      )
-                    }
-                  />
-                </td>
-                <td className="px-3 py-2">
-                  <input
-                    type="number"
-                    step="0.05"
-                    min="0"
-                    max="1"
-                    className={field + " w-20 tabular-nums"}
-                    value={row.alpha}
-                    onChange={(e) =>
-                      setRows((prev) =>
-                        prev.map((r, i) =>
-                          i === idx
-                            ? { ...r, alpha: Number(e.target.value) || 0 }
-                            : r,
                         ),
                       )
                     }
@@ -594,17 +572,6 @@ export function CourseReportObjPanel({
           >
             ＋ 添加 OBJ
           </button>
-          <span
-            className={
-              "font-semibold tabular-nums " +
-              (alphaValid ? "text-emerald-700" : "text-rose-700")
-            }
-          >
-            报告比例：{alphaSum===0?"未提供":alphaSum.toFixed(7)} {alphaValid ? "✓" : "（须等于 1.00）"}
-          </span>
-          <span className="font-semibold text-sky-800 tabular-nums">
-            报告参考值：{alphaSum&&Number.isFinite(weightedScore)?weightedScore.toFixed(4):"待补齐"} · 仅保存达成度，指标权重另行核定
-          </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -617,7 +584,7 @@ export function CourseReportObjPanel({
           />
           <button
             type="button"
-            disabled={disabled || busy || rows.some(r=>!Number.isFinite(r.score)||r.score<0||r.score>1)|| !alphaValid || !reason.trim()}
+            disabled={disabled || busy || rows.some(r=>!Number.isFinite(r.score)||r.score<0||r.score>1)|| !reason.trim()}
             className={primaryBtn}
             onClick={() => void onSaveCourseObj(course.name, rows, reason.trim())}
           >

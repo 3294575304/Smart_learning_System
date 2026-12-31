@@ -1,4 +1,5 @@
 "use client";
+import { ObjectiveLink } from "./objective-detail";
 import { previewMinimum, courseProgress } from "@/services/accreditation/helpers";
 
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from "react";
@@ -439,14 +440,14 @@ export function InstancesBoard({
 
   return (
     <div className="space-y-5">
-      {/* 顶部标题与最近三年 / 历年全部切换 */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm">
+      {/* 顶部轻量标题与最近三年 / 历年全部切换（去掉冗余白卡外框） */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
             <CalendarRange className="size-4 text-sky-700" />
             历届评价档案看板（共 {state.cycles.length} 届）
           </h2>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-0.5 text-xs text-slate-500">
             默认聚焦展示最近 3 届评价档案实景卡片，更早的历史届次可一键切至「历年全部」检索查阅。
           </p>
         </div>
@@ -1043,7 +1044,7 @@ export function InstancesBoard({
                       {row.objList.length > 0 ? (
                         <div className="flex flex-wrap gap-1">
                           {row.objList.map((o) => (
-                            <span
+                            <ObjectiveLink course={row.name} goal={o.id} cycleId={focused?.cycle.id}
                               key={o.id}
                               className={
                                 "rounded-md px-2 py-0.5 font-medium tabular-nums " +
@@ -1056,7 +1057,7 @@ export function InstancesBoard({
                               {o.score !== null
                                 ? formatAttainment(o.score, 4, "—")
                                 : "—"}
-                            </span>
+                            </ObjectiveLink>
                           ))}
                         </div>
                       ) : (
@@ -1073,7 +1074,7 @@ export function InstancesBoard({
                           }
                         >
                           {row.mapping.configuredPoints}/{row.mapping.totalPoints}{" "}
-                          指标已核定 α
+                          指标已核定 OBJ
                         </span>
                       ) : (
                         "—"

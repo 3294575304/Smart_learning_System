@@ -1,4 +1,5 @@
 "use client";
+import { ObjectiveLink } from "./objective-detail";
 import {
   UploadFeedback,
   uploadLabel,
@@ -53,6 +54,10 @@ import { inferCourseCategory } from "./plan-version-hub";
 import { inspectMappings } from "@/services/accreditation/goal-matching";
 import { mergeReports } from "@/services/accreditation/course-merge";
 import { matchImportedCourseName } from "@/services/accreditation/helpers";
+import {
+  WizardUploadArea,
+  wizardPrimaryButton as primaryBtn,
+} from "./wizard-upload-area";
 import { GoalReview, type SaveMappings } from "./goal-review";
 import { RequirementResults } from "./requirement-results";
 import type { Flow } from "./approval-tracker";
@@ -62,8 +67,6 @@ import { wizardProgress } from "@/services/accreditation/wizard-progress";
 const card = "rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm";
 const btn =
   "inline-flex items-center justify-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50/50 hover:text-indigo-700 disabled:cursor-not-allowed disabled:opacity-40";
-const primaryBtn =
-  "inline-flex items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-indigo-600 to-sky-600 px-5 py-2 text-xs font-bold text-white shadow-sm transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40";
 
 interface BatchReportItem {
   localId: string;
@@ -101,7 +104,7 @@ export function AiEvaluationWizard({
   cycle: Cycle;
   report: Report;
   flow: Flow;
-  renderApproval: (allowSubmit:boolean)=>React.ReactNode;
+  renderApproval: (allowSubmit: boolean) => React.ReactNode;
   initialStep?: 1 | 2 | 3 | 4 | 5;
   sourceProblems?: string[];
   busy: boolean;
@@ -181,7 +184,6 @@ export function AiEvaluationWizard({
     }
   }
   // Step 1 状态
-  const [draggingPlan, setDraggingPlan] = useState(false);
   const [parsingPlan, setParsingPlan] = useState(false);
   const [planProgress, setPlanProgress] = useState(0);
   const [planStageText, setPlanStageText] = useState("");
@@ -549,20 +551,6 @@ export function AiEvaluationWizard({
     }
   }
 
-  function handlePlanInputChange(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    if (file) void processPlanFile(file);
-    event.target.value = "";
-  }
-
-  function handlePlanDrop(event: DragEvent<HTMLDivElement>) {
-    event.preventDefault();
-    setDraggingPlan(false);
-    if (locked || parsingPlan || busy) return;
-    const file = event.dataTransfer.files?.[0];
-    if (file) void processPlanFile(file);
-  }
-
   function resetReportFeedback() {
     setBatchPercent(0);
     setBatchStageText("");
@@ -855,29 +843,6 @@ export function AiEvaluationWizard({
     }
   }
 
-  function fixBatchItemAlphaSum(localId: string) {
-    setBatchItems((prev) =>
-      prev.map((item) => {
-        if (item.localId !== localId || item.objectives.length === 0)
-          return item;
-        const total = item.objectives.reduce((s, o) => s + o.alpha, 0);
-        if (total <= 0) return item;
-        const normalized = item.objectives.map((o) => ({
-          ...o,
-          alpha: Number((o.alpha / total).toFixed(2)),
-        }));
-        const diff = Number(
-          (1 - normalized.reduce((s, o) => s + o.alpha, 0)).toFixed(2),
-        );
-        normalized[0] = {
-          ...normalized[0],
-          alpha: Number((normalized[0].alpha + diff).toFixed(2)),
-        };
-        return { ...item, objectives: normalized };
-      }),
-    );
-  }
-
   function differsFromSaved(item: BatchReportItem) {
     const scores = cycle.scores[item.matchedCourse];
     return (
@@ -893,13 +858,6 @@ export function AiEvaluationWizard({
     if (!item.matchedCourse) {
       setBatchError(
         `《${item.detectedCourseName || item.fileName}》尚未选择对应的支撑课程，请在下拉框中手动匹配后再保存。`,
-      );
-      return false;
-    }
-    const alphaSum = item.objectives.reduce((s, o) => s + o.alpha, 0);
-    if (alphaSum !== 0 && Math.abs(alphaSum - 1) > 1e-6) {
-      setBatchError(
-        `课程《${item.matchedCourse}》的 α 合计为 ${alphaSum.toFixed(4)}（须为 0 或 1.00），请点击「配平至 1.00」后再保存。`,
       );
       return false;
     }
@@ -986,10 +944,6 @@ export function AiEvaluationWizard({
     if (unsaved.length === 0) return;
 
     const unmatched = unsaved.filter((item) => !item.matchedCourse);
-    const badAlpha = unsaved.filter((item) => {
-      const s = item.objectives.reduce((acc, o) => acc + o.alpha, 0);
-      return s !== 0 && Math.abs(s - 1) > 1e-6;
-    });
     const seen = new Map<string, number>();
     for (const item of unsaved) {
       if (item.matchedCourse) {
@@ -1033,14 +987,6 @@ export function AiEvaluationWizard({
     if (duplicates.length > 0) {
       blockingReasons.push(
         `同一课程有不同的目标、成绩或权重（${duplicates.slice(0, 4).join("、")}），请核对并选择要保留的记录`,
-      );
-    }
-    if (badAlpha.length > 0) {
-      blockingReasons.push(
-        `有 ${badAlpha.length} 门课程 α 合计不为 1.00（${badAlpha
-          .slice(0, 3)
-          .map((b) => b.matchedCourse || b.detectedCourseName)
-          .join("、")}），请点击条目上的「配平至 1.00」`,
       );
     }
     if (blockingReasons.length > 0) {
@@ -1135,9 +1081,6 @@ export function AiEvaluationWizard({
   const mappings = useMemo(() => inspectMappings(state), [state]);
   const unmapped = mappings.filter((row) => !row.valid);
   const needReview = unmapped.length;
-  const equalCount = mappings.filter(
-    (row) => row.support.equalObjFallback && row.valid,
-  ).length;
 
   const syllabusCount = state.courses.filter(
     (c) => c.syllabusTargets?.length,
@@ -1250,7 +1193,9 @@ export function AiEvaluationWizard({
     try {
       if (
         await adminConfirm({
-          title: progress.returned ? "重新提交培养方案审核" : "提交培养方案审核",
+          title: progress.returned
+            ? "重新提交培养方案审核"
+            : "提交培养方案审核",
           message: `请确认「${state.name} · ${cycle.name} · ${state.version}」的大纲差异、课程权重、目标映射及达标阈值（${state.threshold}）均已核对。提交后由院级管理员审核，审核通过后方案生效。`,
           confirmLabel: "确认送审",
           cancelLabel: "继续核对",
@@ -1283,21 +1228,22 @@ export function AiEvaluationWizard({
     }
   }
   const statusTitle = step === 4 ? progress.reviewLabel : progress.resultLabel;
-  const nextMessage = (progress.approved || progress.locked) && !issue
-    ? flow.stage + "。支撑课程已复核 " + flow.fraction + " 门。"
-    : progress.locked
-    ? "当前批次已锁定，可查看报告和达成明细。"
-    : issue
-      ? issue.message
-      : progress.pending
-        ? "培养方案已提交，等待学院审核。审核通过后由学院复核课程，无需重复报送。"
-        : progress.ready
-          ? "请核对报告并在全部课程复核通过后提交终审。"
-          : progress.returned
-            ? "请根据退回意见完成修订，核对后重新提交院级审核。"
-            : progress.canSubmit
-              ? `${submittedCount} 门课程已报送，${readyPointsCount} 个指标点和 ${report.requirements.length} 项毕业要求已完成试算。请核对后提交院级审核。`
-              : "请刷新数据，核对方案审批状态及正式成绩来源。";
+  const nextMessage =
+    (progress.approved || progress.locked) && !issue
+      ? flow.stage + "。支撑课程已复核 " + flow.fraction + " 门。"
+      : progress.locked
+        ? "当前批次已锁定，可查看报告和达成明细。"
+        : issue
+          ? issue.message
+          : progress.pending
+            ? "培养方案已提交，等待学院审核。审核通过后由学院复核课程，无需重复报送。"
+            : progress.ready
+              ? "请核对报告并在全部课程复核通过后提交终审。"
+              : progress.returned
+                ? "请根据退回意见完成修订，核对后重新提交院级审核。"
+                : progress.canSubmit
+                  ? `${submittedCount} 门课程已报送，${readyPointsCount} 个指标点和 ${report.requirements.length} 项毕业要求已完成试算。请核对后提交院级审核。`
+                  : "请刷新数据，核对方案审批状态及正式成绩来源。";
   const reviewAction = (
     <div
       className={
@@ -1607,65 +1553,31 @@ export function AiEvaluationWizard({
                 : null)
             }
           />
-          <div
-            onDragOver={(e) => {
-              e.preventDefault();
-              if (!locked && !parsingPlan) setDraggingPlan(true);
-            }}
-            onDragLeave={() => setDraggingPlan(false)}
-            onDrop={handlePlanDrop}
-            className={
-              "rounded-2xl border-2 border-dashed p-7 text-center transition-all duration-200 " +
-              (draggingPlan
-                ? "scale-[1.01] border-indigo-500 bg-indigo-50/70 shadow-inner"
-                : "border-sky-200 bg-gradient-to-b from-sky-50/50 to-white hover:border-indigo-300")
+          <WizardUploadArea
+            prompt="将人才培养方案（PDF / DOCX）拖放到此处，或点击下方按钮上传"
+            dragPrompt="松开鼠标即可开始 AI 解析人才培养方案"
+            accept=".pdf,.doc,.docx"
+            repeat={planRepeat}
+            disabled={locked || parsingPlan || busy}
+            onFiles={([file]) => void processPlanFile(file)}
+            title={
+              locked
+                ? "当前批次已送审院级终审、发布或归档，已锁定只读"
+                : "上传或替换当前培养方案并重新执行 AI 解析"
             }
-          >
-            <div className="mx-auto mb-3 flex size-12 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-100 to-sky-100 text-indigo-700 shadow-xs">
-              <UploadCloud className="size-6" />
-            </div>
-            <p className="text-sm font-bold text-slate-900">
-              {draggingPlan
-                ? "松开鼠标即可开始 AI 解析人才培养方案"
-                : "将人才培养方案（PDF / DOCX）拖放到此处，或点击下方按钮上传"}
-            </p>
-            <div className="mt-4 flex flex-wrap justify-center gap-3">
-              <label
-                className={
-                  primaryBtn +
-                  (locked || parsingPlan || busy
-                    ? " cursor-not-allowed opacity-40"
-                    : " cursor-pointer")
-                }
-                title={
-                  locked
-                    ? "当前批次已送审院级终审、发布或归档，已锁定只读"
-                    : "上传或替换当前培养方案并重新执行 AI 解析"
-                }
-              >
-                {planRepeat ? (
-                  <RefreshCw className="size-4" />
-                ) : (
-                  <FileUp className="size-4" />
-                )}
-                {parsingPlan
-                  ? planStatus?.phase === "saving"
-                    ? "保存中…"
-                    : planStatus?.repeat
-                      ? "重新上传中…"
-                      : "上传中…"
-                  : planRepeat
-                    ? "重新上传培养方案"
-                    : "选择培养方案"}
-                <input
-                  type="file"
-                  accept=".pdf,.doc,.docx"
-                  hidden
-                  disabled={locked || parsingPlan || busy}
-                  onChange={handlePlanInputChange}
-                />
-              </label>
-              {parsingPlan && (
+            label={
+              parsingPlan
+                ? planStatus?.phase === "saving"
+                  ? "保存中…"
+                  : planStatus?.repeat
+                    ? "重新上传中…"
+                    : "上传中…"
+                : planRepeat
+                  ? "重新上传培养方案"
+                  : "选择培养方案"
+            }
+            actions={
+              parsingPlan && (
                 <button
                   type="button"
                   className={btn}
@@ -1674,9 +1586,9 @@ export function AiEvaluationWizard({
                   <X className="size-3.5" />
                   取消本次识别
                 </button>
-              )}
-            </div>
-
+              )
+            }
+          >
             {planStatus?.phase === "reading" && planProgress > 0 && (
               <div className="mx-auto mt-5 max-w-xl text-left">
                 <div className="flex items-center justify-between gap-3 text-xs font-semibold text-indigo-800">
@@ -1698,7 +1610,7 @@ export function AiEvaluationWizard({
                 </div>
               </div>
             )}
-          </div>
+          </WizardUploadArea>
 
           {planError && (
             <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700">
@@ -2182,7 +2094,7 @@ export function AiEvaluationWizard({
                     </h3>
                     <p className="text-xs text-slate-500">
                       可搜索筛选课程、核对匹配的支撑课程、微调各 OBJ
-                      达成度分值与 α 比例，支持逐门保存或一键批量保存。
+                      达成度分值，支持逐门保存或一键批量保存。
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -2237,16 +2149,6 @@ export function AiEvaluationWizard({
                           .includes(batchSearch.trim().toLowerCase()),
                     )
                     .map((item) => {
-                      const alphaSum = item.objectives.reduce(
-                        (s, o) => s + o.alpha,
-                        0,
-                      );
-                      const alphaOk =
-                        alphaSum === 0 || Math.abs(alphaSum - 1) <= 1e-6;
-                      const courseTotal = item.objectives.reduce(
-                        (s, o) => s + o.alpha * o.score,
-                        0,
-                      );
                       const duplicateCount = item.matchedCourse
                         ? batchItems.filter(
                             (x) =>
@@ -2263,7 +2165,7 @@ export function AiEvaluationWizard({
                             "rounded-xl border bg-white p-3.5 text-xs " +
                             (item.saved
                               ? "border-emerald-200 bg-emerald-50/30"
-                              : isUnmatched || isDuplicate || !alphaOk
+                              : isUnmatched || isDuplicate
                                 ? "border-rose-300 bg-rose-50/20"
                                 : "border-slate-200")
                           }
@@ -2354,12 +2256,6 @@ export function AiEvaluationWizard({
                               )}
                             </div>
                             <div className="flex items-center gap-2">
-                              <span className="font-bold text-sky-800 tabular-nums">
-                                {alphaSum === 0
-                                  ? "未提供比例"
-                                  : "报告参考值 " + courseTotal.toFixed(4)}{" "}
-                                · 仅保存得分，指标权重另行核定
-                              </span>
                               {!item.saved && (
                                 <button
                                   type="button"
@@ -2367,7 +2263,6 @@ export function AiEvaluationWizard({
                                     locked ||
                                     isUnmatched ||
                                     isDuplicate ||
-                                    !alphaOk ||
                                     busy ||
                                     savingBatch
                                   }
@@ -2404,37 +2299,10 @@ export function AiEvaluationWizard({
                                 className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1"
                               >
                                 <span className="font-mono font-bold text-indigo-700">
-                                  {obj.id}
+                                  <ObjectiveLink course={item.matchedCourse||item.detectedCourseName} goal={obj.id}
+                                    draft={item.saved?undefined:{score:obj.score,name:obj.name,file:item.fileName}}/>
                                 </span>
-                                <span>α=</span>
-                                <input
-                                  type="number"
-                                  step="0.05"
-                                  min="0"
-                                  max="1"
-                                  disabled={item.saved}
-                                  value={obj.alpha}
-                                  onChange={(e) => {
-                                    const v = Number(e.target.value) || 0;
-                                    setBatchItems((prev) =>
-                                      prev.map((x) =>
-                                        x.localId === item.localId
-                                          ? {
-                                              ...x,
-                                              objectives: x.objectives.map(
-                                                (o, idx) =>
-                                                  idx === oi
-                                                    ? { ...o, alpha: v }
-                                                    : o,
-                                              ),
-                                            }
-                                          : x,
-                                      ),
-                                    );
-                                  }}
-                                  className="w-14 rounded border border-slate-200 bg-white px-1.5 py-0.5 tabular-nums"
-                                />
-                                <span>A=</span>
+                                <span>达成度</span>
                                 <input
                                   type="number"
                                   step="0.01"
@@ -2460,28 +2328,10 @@ export function AiEvaluationWizard({
                                       ),
                                     );
                                   }}
-                                  className="w-16 rounded border border-slate-200 bg-white px-1.5 py-0.5 tabular-nums"
+                                  className="w-24 rounded border border-slate-200 bg-white px-1.5 py-0.5 tabular-nums"
                                 />
                               </div>
                             ))}
-                            {!alphaOk && (
-                              <div className="flex items-center gap-2">
-                                <span className="font-semibold text-rose-600">
-                                  α 合计 {Number(alphaSum.toFixed(4))} ≠ 1.00
-                                </span>
-                                {!item.saved && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      fixBatchItemAlphaSum(item.localId)
-                                    }
-                                    className="rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100"
-                                  >
-                                    配平至 1.00
-                                  </button>
-                                )}
-                              </div>
-                            )}
                           </div>
                         </div>
                       );
@@ -2694,10 +2544,12 @@ export function AiEvaluationWizard({
 
           {renderApproval(false)}
           {flow.approved && !issue ? (
-            <button type="button" className={btn} onClick={()=>selectStep(5)}>
+            <button type="button" className={btn} onClick={() => selectStep(5)}>
               {flow.canSubmit ? "核对报告并提交终审" : "查看报告与审批进度"} →
             </button>
-          ) : reviewAction}
+          ) : (
+            reviewAction
+          )}
           {/* 方案 1：顶部三合一审核 Tab（彻底消除步骤 4 内多层折叠下拉条） */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
             <div className="inline-flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1 text-xs">
@@ -2792,11 +2644,8 @@ export function AiEvaluationWizard({
             <div className="space-y-3">
               {!locked && !state.confirmed && mappings.length > 0 && (
                 <GoalReview
-                  rows={[
-                    ...unmapped.filter((r) => r.course?.goals.length),
-                    ...unmapped.filter((r) => !r.course?.goals.length),
-                    ...mappings.filter((r) => r.valid),
-                  ]}
+                  plan={state}
+                  rows={mappings}
                   scores={cycle.scores}
                   busy={busy}
                   save={onSaveMappings}
@@ -2807,8 +2656,7 @@ export function AiEvaluationWizard({
                   role="status"
                   className="rounded-xl bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-800"
                 >
-                  {mappings.length} 条支撑已配置，其中 {equalCount}{" "}
-                  条按课程内全部 OBJ 等权计算。
+                  {mappings.length} 条支撑已全部对应到唯一的 OBJ。
                   <button
                     type="button"
                     className="ml-2 font-semibold underline"
@@ -3156,24 +3004,6 @@ export function AiEvaluationWizard({
                 onClick={() => selectStep(4)}
               >
                 核对目标映射 →
-              </button>
-            </div>
-          )}
-          {equalCount > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-sky-50 p-4 text-xs text-sky-900">
-              <span>
-                共 {mappings.length} 条支撑，其中 {equalCount}{" "}
-                条未指定目标映射，按课程内全部 OBJ
-                的平均分计算。课程对观测点的支撑权重保持不变。
-              </span>
-              <button
-                type="button"
-                className={btn}
-                onClick={() =>
-                  onNavigate("points", { fromStep: 5, subTab: "alpha" })
-                }
-              >
-                查看目标权重 →
               </button>
             </div>
           )}

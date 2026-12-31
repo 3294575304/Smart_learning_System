@@ -1,15 +1,11 @@
 import { normalizeCourseName } from "./helpers";
 import type { Cycle, Plan } from "./schemas";
 
-type Objective = { id: string; score: number; alpha: number };
+type Objective = { id: string; score: number };
 export function sameResults(a: Objective[], b: Objective[]) {
   return (
     a.length === b.length &&
-    a.every((g) =>
-      b.some(
-        (h) => g.id === h.id && g.score === h.score && g.alpha === h.alpha,
-      ),
-    )
+    a.every((g) => b.some((h) => g.id === h.id && g.score === h.score))
   );
 }
 

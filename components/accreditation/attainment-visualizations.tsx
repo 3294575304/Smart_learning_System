@@ -1,5 +1,6 @@
 "use client";
 
+import { ObjectiveLink } from "./objective-detail";
 import { useState } from "react";
 import { Calculator } from "lucide-react";
 import { AdminModal } from "@/components/ui/admin-modal";
@@ -463,26 +464,12 @@ export function AttainmentVisualizations({
                   ：培养方案规定的课程支撑权重（指标点内合计 = 1.00）
                 </div>
                 <div>
-                  <strong className="font-mono text-indigo-800">α</strong>
-                  ：课程内部各 OBJ 的分配比例（课内合计 = 1.00）
-                </div>
-                <div>
                   <strong className="font-mono text-indigo-800">A</strong>
                   ：对应课程目标（OBJ）的实际达成度
                 </div>
                 <div>
-                  <strong className="font-mono text-indigo-800">β = W × α</strong>
-                  ：单个 OBJ 对本指标点的有效权重
-                </div>
-                <div>
                   <strong className="font-mono text-indigo-800">
-                    A<sub>c</sub> = Σ(α·A)
-                  </strong>
-                  ：单门支撑课程的综合达成度
-                </div>
-                <div>
-                  <strong className="font-mono text-indigo-800">
-                    贡献值 = W × A<sub>c</sub>
+贡献值 = W × A
                   </strong>
                   ：该课程对本指标点分值的实际贡献
                 </div>
@@ -501,7 +488,7 @@ export function AttainmentVisualizations({
                       方案权重 W
                     </th>
                     <th className="px-3 py-2.5 font-semibold">
-                      课程目标（OBJ）明细（α · A · β）
+对应课程目标及达成度
                     </th>
                     <th className="whitespace-nowrap px-3 py-2.5 font-semibold">
                       课程达成 A<sub>c</sub>
@@ -533,15 +520,12 @@ export function AttainmentVisualizations({
                             <div className="flex flex-wrap gap-1">
                               {goals.map((g) => {
                                 const score = cycle?.scores[s.course]?.[g.id];
-                                const beta = s.weight * g.weight;
                                 return (
                                   <span
                                     key={g.id}
                                     className="rounded-md bg-indigo-50 px-2 py-0.5 font-mono text-[11px] text-indigo-800"
                                   >
-                                    {g.id}: α={g.weight.toFixed(2)}, A=
-                                    {score == null ? "—" : score.toFixed(3)}, β=
-                                    {beta.toFixed(3)}
+<ObjectiveLink course={s.course} goal={g.id} cycleId={cycle?.id}>{g.id} · {score == null ? "—" : score.toFixed(4)}</ObjectiveLink>
                                   </span>
                                 );
                               })}
