@@ -29,9 +29,7 @@ type QuestionCategoryOption = TeacherCourseCategoryOption;
 
 interface CreateCourseFormProps {
   mode: "create";
-  templates: TeacherCourseTemplateOption[];
   categories: QuestionCategoryOption[];
-  defaultTemplateId?: string;
   defaultValues?: CreateCourseInput;
 }
 
@@ -62,22 +60,14 @@ const inputClass =
 const lockedInputClass =
   "mt-1.5 min-h-10 w-full cursor-default rounded-[8px] border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-sm text-slate-600 outline-none";
 
-function buildTemplateDefaults(
-  templates: TeacherCourseTemplateOption[],
-  defaultTemplateId?: string,
-) {
-  const selected =
-    templates.find((template) => template.id === defaultTemplateId) ??
-    templates[0] ??
-    null;
+function buildCourseDefaults() {
   return {
-    templateId: selected?.id ?? "",
     // 课程目录必须由教师显式选择，避免默认选中一门与本次开课无关的课程。
     questionCategoryId: "",
     createNewCategory: false,
     courseNo: "",
     term: "",
-    name: selected?.name ?? "",
+    name: "",
     description: "",
   };
 }
@@ -260,9 +250,7 @@ function CourseTermField({
 }
 
 function CreateCourseForm({
-  templates,
   categories,
-  defaultTemplateId,
   defaultValues,
 }: CreateCourseFormProps) {
   const router = useRouter();
@@ -279,17 +267,13 @@ function CreateCourseForm({
     formState: { errors, isSubmitting },
   } = useForm<CreateCourseInput, unknown, CreateCourseData>({
     resolver: zodResolver(createCourseSchema),
-    defaultValues:
-      defaultValues ?? buildTemplateDefaults(templates, defaultTemplateId),
+    defaultValues: defaultValues ?? buildCourseDefaults(),
   });
 
   const categoryId = watch("questionCategoryId") ?? "";
   const selectedCategory =
     categories.find((category) => category.id === categoryId) ?? null;
   const lockedCourseNo = selectedCategory?.courseNo ?? null;
-  // 本校只有一种可用模板时不展示选择器，直接沿用默认模板；多模板时才让教师选。
-  const hasTemplateChoice = templates.length > 1;
-
   useEffect(() => {
     if (!categoryId) {
       setSharedSummary(null);
@@ -375,32 +359,6 @@ function CreateCourseForm({
       onSubmit={onSubmit}
       noValidate
     >
-      {hasTemplateChoice ? (
-        <div>
-          <label className="text-sm font-medium" htmlFor="course-template">
-            <span>
-              课程模板
-              <FieldRequirement />
-            </span>
-          </label>
-          <select
-            {...register("templateId")}
-            className="border-input focus:ring-ring mt-2 w-full rounded-md border bg-white px-3 py-2 outline-none focus:ring-2"
-            id="course-template"
-          >
-            {templates.map((template) => (
-              <option key={template.id} value={template.id}>
-                {template.name} ({template.code})
-              </option>
-            ))}
-          </select>
-          {errors.templateId ? (
-            <p className="text-destructive mt-1 text-sm">
-              {errors.templateId.message}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
       <div className="flex flex-wrap gap-2">
         <button
           className={!creatingCategory ? "tt-btn" : "tt-btn-line"}
@@ -526,9 +484,6 @@ function CreateCourseForm({
       >
         {isSubmitting ? "创建中..." : "创建课程"}
       </button>
-      {hasTemplateChoice ? null : (
-        <input type="hidden" {...register("templateId")} />
-      )}
     </form>
   );
 }
@@ -637,7 +592,14 @@ function EditCourseForm({
               className={inputClass}
               id="course-name"
               placeholder="如 Python 程序设计（Tab 补全）"
-onKeyDown={event=>completePlaceholderExampleOnTab(event,example=>setValue("name",example,{shouldValidate:true,shouldDirty:true}))}
+              onKeyDown={(event) =>
+                completePlaceholderExampleOnTab(event, (example) =>
+                  setValue("name", example, {
+                    shouldValidate: true,
+                    shouldDirty: true,
+                  }),
+                )
+              }
             />
             {errors.name ? (
               <p className="text-destructive mt-1 text-xs">

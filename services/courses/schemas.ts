@@ -96,7 +96,7 @@ export const updateCourseTemplateSchema = z
 
 export const createCourseSchema = z
   .object({
-    templateId: courseTemplateIdSchema,
+    templateId: courseTemplateIdSchema.optional(),
     questionCategoryId: z.string(),
     createNewCategory: z.boolean().optional(),
     courseNo: courseNoSchema,

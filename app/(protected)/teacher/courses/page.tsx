@@ -1,17 +1,14 @@
 import { Role } from "@prisma/client";
-import { BookOpenCheck } from "lucide-react";
 import { CourseForm } from "@/components/courses/course-form";
 import { TeacherCourseList } from "@/components/courses/teacher-course-list";
 import {
   CreateEntry,
   CreateEntryProvider,
 } from "@/components/dashboard/create-entry";
-import { EmptyState } from "@/components/dashboard/empty-state";
 import { readAllowedParam, readTextParam } from "@/lib/list-filter";
 import { requirePageRole } from "@/services/auth/page-authorization";
 import {
   listTeacherQuestionCourseCategories,
-  listTeacherCourseTemplates,
   listTeacherCourseLibrary,
 } from "@/services/courses/service";
 
@@ -33,9 +30,8 @@ export default async function TeacherCoursesPage({
 }) {
   const teacher = await requirePageRole(Role.TEACHER);
   const params = await searchParams;
-  const [courses, templates, categories] = await Promise.all([
+  const [courses, categories] = await Promise.all([
     listTeacherCourseLibrary(teacher.id),
-    listTeacherCourseTemplates(teacher.id),
     listTeacherQuestionCourseCategories(teacher.id),
   ]);
 
@@ -48,11 +44,6 @@ export default async function TeacherCoursesPage({
 
   const initialFilters =
     params.status || filters.keyword || filters.term ? filters : undefined;
-
-  const defaultTemplateId =
-    templates.find((template) => template.code === "python-programming-v1")
-      ?.id ?? templates[0]?.id;
-  const canCreate = templates.length > 0;
 
   // 页头副标题：门数 / 进行中 / 最近一次改动，替代原来大段说明文字
   const activeCourseCount = courses.filter(
@@ -77,44 +68,7 @@ export default async function TeacherCoursesPage({
   return (
     <CreateEntryProvider
       title="创建课程"
-      form={
-        canCreate ? (
-          <div className="space-y-4">
-            <CourseForm
-              defaultTemplateId={defaultTemplateId}
-              mode="create"
-              categories={categories}
-              templates={templates}
-            />
-            {templates.length > 1 ? (
-              <details className="border-t pt-3">
-                <summary className="cursor-pointer text-sm text-sky-800">
-                  查看模板说明
-                </summary>
-                <ul className="mt-2 space-y-2 text-sm text-slate-600">
-                  {templates.map((template) => (
-                    <li key={template.id} className="rounded-lg bg-sky-50 p-3">
-                      <strong className="text-slate-800">
-                        {template.name}
-                      </strong>
-                      {" · 版本 "}
-                      {template.version}
-                      {template.description && <p>{template.description}</p>}
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            ) : null}
-          </div>
-        ) : (
-          <EmptyState
-            compact
-            description="请联系管理员启用课程模板。"
-            icon={BookOpenCheck}
-            title="暂无可用模板"
-          />
-        )
-      }
+      form={<CourseForm mode="create" categories={categories} />}
     >
       <section className="tc-course-page w-full min-w-0 space-y-5">
         <header className="tt-phead">

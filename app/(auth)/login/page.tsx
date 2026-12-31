@@ -64,12 +64,29 @@ export default async function LoginPage() {
       entryLabel="教师 · 学生统一入口"
       announcement={config.platformAnnouncement}
       bottomEntry={
-        <p className={styles.adminEntry}>
-          <ShieldCheck aria-hidden="true" size={14} />
-          <Link className={styles.adminLink} href="/admin-login">
-            管理员入口
-          </Link>
-        </p>
+        <>
+          <p className={styles.adminEntry}>
+            <ShieldCheck aria-hidden="true" size={14} />
+            <Link className={styles.adminLink} href="/admin-login">
+              管理员入口
+            </Link>
+          </p>
+
+          <footer className={styles.credits}>
+            <p>
+              Copyright © {new Date().getFullYear()} 智学课堂. All Rights
+              Reserved.
+            </p>
+            <p>
+              南京信息工程大学　<span>计算机学院、软件学院</span>　
+              <span>AIS 课题组</span>
+            </p>
+            <p>
+              Designed &amp; Developed by{" "}
+              <span>王涛、肖俊熙、谢硕、易康雄、李赞</span>
+            </p>
+          </footer>
+        </>
       }
     >
       <LoginForm
