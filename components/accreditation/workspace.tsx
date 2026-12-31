@@ -1,4 +1,5 @@
 "use client";
+import { planStatusLabel } from "@/services/accreditation/plan-status";
 import { previewMinimum, courseProgress } from "@/services/accreditation/helpers";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -783,7 +784,7 @@ export function AccreditationWorkspace({
                       reason: "撤回院级待审培养方案以恢复草稿修订",
                     });
                     if (ok) {
-                      setNotice("已撤回院级审核，当前培养方案已恢复为可编辑草稿。");
+                      setNotice("已撤回院级审核，当前培养方案已恢复为待报送，可继续编辑。");
                     }
                     return ok;
                   }
@@ -929,7 +930,7 @@ export function AccreditationWorkspace({
               setNotice(
                 mode === "lock"
                   ? `「${state.name} · ${state.version}」已送审，审核通过后生效。`
-                  : "已解除方案定版，当前方案恢复为可修订草稿。",
+                  : "已解除方案定版，当前方案已恢复为待报送，可继续修订。",
               );
             }
             return ok;
@@ -1203,7 +1204,7 @@ export function AccreditationWorkspace({
               label="评价状态"
               value={cycle?.phase === "历史补录" ? "历史补录" : cycle?.locked ? "已归档" : cycle?.phase === "已发布" ? "已发布" : workspace.sourceProblems.length ? "来源待核对" : report.ready ? "数据齐备" : previewMinimum(report) !== null ? "试算齐备" : "待完善"}
               icon={ShieldCheck}
-              hint={state.approval?.status ?? (state.confirmed ? "方案已确认" : "方案待确认")}
+              hint={planStatusLabel(state.approval?.status)}
             />
           </div>
           {workspace.sourceProblems.length > 0 && (
@@ -1332,6 +1333,7 @@ export function AccreditationWorkspace({
           key={planSubTabFromUrl}
           state={state}
           cycles={state.cycles}
+          currentCycle={cycle}
           teachers={data.teachers.filter(
             (t) =>
               preview ||
@@ -1347,19 +1349,15 @@ export function AccreditationWorkspace({
                   cycle.phase === "已发布" ||
                   cycle.phase === "院级审核")),
           )}
-          onExportPlan={() =>
+          onExportPlan={(targetCycleId, kind, download) =>
             void mutate(
               {
                 action: "export",
                 format: "plan",
-                cycleId,
-                reason: "导出培养方案",
+                cycleId: targetCycleId,
+                reason: kind === "方案" ? "导出培养方案" : "导出教学大纲汇总",
               },
-              () =>
-                saveFile(
-                  state.name + "-培养方案.json",
-                  JSON.stringify(planSchema.parse(state), null, 2),
-                ),
+              download,
             )
           }
           onFinalizePlan={async (mode, saveReason) => {
@@ -1372,7 +1370,7 @@ export function AccreditationWorkspace({
               setNotice(
                 mode === "lock"
                   ? `「${state.name} · ${state.version}」已送审，审核通过后生效。`
-                  : "已解除方案定版，当前方案恢复为可修订草稿。",
+                  : "已解除方案定版，当前方案已恢复为待报送，可继续修订。",
               );
             }
             return ok;
@@ -1393,13 +1391,6 @@ export function AccreditationWorkspace({
           }}
           onGoWizard={() => navigateTab("wizard")}
           onGoPoints={() => navigateTab("points")}
-          onGoInstances={(targetCycleId) =>
-            isCollegeAdmin
-              ? navigateTab("overview", selected, targetCycleId ?? cycleId, {
-                  view: "detail",
-                })
-              : navigateTab("instances", selected, targetCycleId ?? cycleId)
-          }
         />
         )
       )}

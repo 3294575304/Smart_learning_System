@@ -1,5 +1,6 @@
 "use client";
 
+import { planStatusLabel } from "@/services/accreditation/plan-status";
 import { useMemo, useState } from "react";
 import {
   BookOpen,
@@ -561,9 +562,7 @@ export function CollegePlanReviewBoard({
                     : "bg-slate-200 text-slate-700")
                 }
               >
-                {planApproved
-                  ? "培养方案已通过院级审核"
-                  : `当前状态：${state.approval?.status ?? "草稿（待专业提交）"}`}
+                培养方案 · {planStatusLabel(state.approval?.status)}
               </span>
               {state.approval?.reason && (
                 <span className="text-slate-500">

@@ -1,4 +1,5 @@
 "use client";
+import { planStatusLabel } from "@/services/accreditation/plan-status";
 import { previewMinimum, publicationChecks } from "@/services/accreditation/helpers";
 
 import { useMemo, useState } from "react";
@@ -263,13 +264,7 @@ export function CollegeApprovalWizard({
       title: "培养方案审核",
       desc: `核验 ${state.points.length} 项指标点权重与附表异常`,
       done: planApproved,
-      badge: planApproved
-        ? "已通过 ✓"
-        : planPending
-          ? "待审核"
-          : state.approval?.status === "已退回"
-            ? "已退回"
-            : "草稿待送审",
+      badge: planStatusLabel(state.approval?.status),
       badgeCls: planApproved
         ? "bg-emerald-100 text-emerald-800"
         : planPending
@@ -758,7 +753,11 @@ export function CollegeApprovalWizard({
             ) : (
               <>
                 <span className="text-xs text-amber-800">
-                  当前培养方案尚处于草稿/退回状态，需等待专业管理员提交院级审核后在此审定。
+                  {planPending
+                    ? "培养方案待复核，请由院级管理员审定。"
+                    : state.approval?.status === "已退回"
+                      ? "培养方案已退回，等待专业管理员修订后重新送审。"
+                      : "培养方案待报送，等待专业管理员提交院级审核。"}
                 </span>
                 <div className="flex gap-2">
                   <button

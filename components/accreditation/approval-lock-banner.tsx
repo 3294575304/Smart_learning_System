@@ -174,7 +174,7 @@ export function ApprovalLockBanner({
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-full bg-amber-200/90 px-2 py-0.5 text-[10.5px] font-bold text-amber-950">
-                当前卡点 · 培养方案待院级审核
+                当前卡点 · 培养方案待复核
               </span>
               <strong>
                 「{state.name} · {state.version}」已送交院级审核，等待院级管理员审定生效
@@ -183,7 +183,7 @@ export function ApprovalLockBanner({
             <p className="mt-1 leading-5 text-amber-900/90">
               {roleView === "college"
                 ? "该专业已提交培养方案审核申请，请前往「院级审批向导 · 步骤 01」或「培养方案审核」审定通过或退回修订。"
-                : "无需原地干等：您现在仍可直接推进「步骤 03 导入课程 OBJ」；若需要重新上传替换培养方案或微调指标点权重，请先点击右侧「撤回送审恢复草稿」后再修改。"}
+                : "无需原地干等：您现在仍可直接推进「步骤 03 导入课程 OBJ」；若需要重新上传替换培养方案或微调指标点权重，请先点击右侧「撤回送审」后再修改。"}
             </p>
           </div>
         </div>
@@ -205,8 +205,8 @@ export function ApprovalLockBanner({
               onClick={async () => {
                 const confirmed = await adminConfirm({
                   title: "撤回院级审核以继续修改",
-                  message: `确认将「${state.name} · ${state.version}」从院级待审核状态撤回为草稿？撤回后即可重新上传替换培养方案或微调权重，完成后需重新提交院级审核。`,
-                  confirmLabel: "确认撤回草稿",
+                  message: `确认将「${state.name} · ${state.version}」撤回至待报送状态？撤回后即可重新上传替换培养方案或微调权重，完成后需重新提交院级审核。`,
+                  confirmLabel: "确认撤回送审",
                   tone: "warning",
                 });
                 if (confirmed) {
@@ -216,7 +216,7 @@ export function ApprovalLockBanner({
               className="inline-flex items-center gap-1 rounded-xl border border-amber-300 bg-white px-3 py-1.5 font-semibold text-amber-900 transition hover:bg-amber-100 disabled:opacity-40"
             >
               <Unlock className="size-3.5" />
-              撤回送审恢复草稿
+              撤回送审
             </button>
           )}
         </div>
