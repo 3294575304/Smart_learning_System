@@ -1,4 +1,6 @@
 "use client";
+import { planBadgeClass } from "./plan-status-style";
+import { planStatusLabel } from "@/services/accreditation/plan-status";
 import { previewMinimum, publicationChecks, courseProgress } from "@/services/accreditation/helpers";
 import { adminPrompt } from "@/components/ui/admin-dialog";
 import {
@@ -113,13 +115,7 @@ export function Workflow({
     const isCycleArchived = Boolean(c.locked);
     const isPlanFinalized =
       isCycleArchived || (s.confirmed && s.approval?.status === "已通过");
-    const planLabel = isCycleArchived
-      ? "历史归档"
-      : isPlanFinalized
-        ? "已定版生效"
-        : s.approval?.status === "待审核"
-          ? "待院级审核"
-          : s.approval?.status === "已退回" ? "已退回" : "草稿（待定版）";
+    const planLabel = planStatusLabel(s.approval?.status, c.locked);
 
     if (isSingleMajorView) {
       const courseTotal = Math.max(1, s.courses.length);
@@ -154,16 +150,16 @@ export function Workflow({
             }
           : s.approval?.status === "待审核"
             ? {
-                badge: "等待院级审核",
+                badge: "待复核",
                 badgeClass: "bg-amber-100 text-amber-800",
                 title: `培养方案（${s.version}）已送交院级审核`,
-                desc: "无需等待审批完成：您现在可直接推进 AI 评价向导步骤 03 并行导入课程 OBJ；若需替换方案或调整权重，可先撤回送审恢复草稿。",
+                desc: "无需等待审批完成：您现在可直接推进 AI 评价向导步骤 03 并行导入课程 OBJ；若需替换方案或调整权重，可先撤回送审。",
                 cta: "并行导入课程 OBJ",
                 to: "wizard",
               }
             : s.approval?.status === "已退回"
               ? {
-                  badge: "院级已退回",
+                  badge: "已退回",
                   badgeClass: "bg-rose-100 text-rose-800",
                   title: `培养方案（${s.version}）被院级退回修订`,
                   desc: `退回说明：${s.approval.reason || "请核对指标点权重与课程支撑关系后重新提交院级审核。"}`,
@@ -630,10 +626,10 @@ export function Workflow({
             if (r.plan === "待审核") {
               items.push({
                 key: `${r.id}-plan`,
-                kind: "方案待审",
+                kind: "方案待复核",
                 badgeClass:
                   "border-amber-200 bg-amber-50 text-amber-800",
-                title: `${wsName}（${r.version}）培养方案待院级审核`,
+                title: `${wsName}（${r.version}）培养方案待复核`,
                 actionLabel: "去审核方案",
                 onClick: () =>
                   open("approval", r.id, r.cycleId, { step: "1" }),
@@ -896,14 +892,10 @@ export function Workflow({
                           <span
                             className={
                               "inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold " +
-                              (r.plan === "已通过"
-                                ? "bg-emerald-50 text-emerald-700"
-                                : r.plan === "待审核"
-                                  ? "bg-amber-50 text-amber-800"
-                                  : "bg-slate-100 text-slate-600")
+                              planBadgeClass(planStatusLabel(r.plan))
                             }
                           >
-                            {r.plan}
+                            {planStatusLabel(r.plan)}
                           </span>
                         </td>
                         <td className="px-3 py-3">
@@ -1041,7 +1033,7 @@ export function Workflow({
       <section className={card}>
         <div className={line}>
           <div className="flex flex-wrap items-center gap-2">
-            <strong>培养方案 · {s.approval?.status ?? "草稿"}</strong>
+            <strong>培养方案 · {planStatusLabel(s.approval?.status, c.locked)}</strong>
             {s.approval?.reason && (
               <span className="text-xs text-slate-500">
                 {s.approval.reason}
@@ -1067,10 +1059,10 @@ export function Workflow({
         </div>
         <p className="text-xs text-slate-500">
           {s.approval?.status === "待审核"
-            ? w.collegeManager && !readOnly ? "方案已送审，请核对指标点与支撑课程后审批。" : "方案已送审，等待院级审核。"
+            ? w.collegeManager && !readOnly ? "方案已送审，请核对指标点与支撑课程后审批。" : "方案已报送，等待院级复核。"
             : s.approval?.status === "已通过"
-              ? "当前培养方案已通过院级审核生效；如本批次尚未送审或归档，需修订时可点击下方「解除定版」退回草稿（修订后须重新送审）。"
-              : "方案尚未定版，点击下方「提交院级审核」送审后，院级管理员可在此处执行「审核通过 / 退回修订」。"}
+              ? "当前培养方案已通过院级审核生效；如本批次尚未送审或归档，需修订时可点击下方「解除定版」恢复为待报送，修订后须重新送审。"
+              : "请核对方案和审核意见，完成修订后点击「提交院级审核」。"}
         </p>
       </section>
     );
@@ -1079,7 +1071,7 @@ export function Workflow({
       <section className={card}>
         <div className={line}>
           <strong>
-            {phase} · 方案{s.approval?.status ?? "未提交"}
+            {phase} · 方案{planStatusLabel(s.approval?.status, c.locked)}
           </strong>
           {canEdit && (
             <button

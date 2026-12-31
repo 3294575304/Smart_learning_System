@@ -1,4 +1,5 @@
 "use client";
+import { planStatusLabel } from "@/services/accreditation/plan-status";
 import { previewMinimum, publicationChecks } from "@/services/accreditation/helpers";
 
 import { useMemo, useState } from "react";
@@ -577,7 +578,7 @@ export function CollegeAttainmentReviewBoard({
                 : "bg-amber-100 text-amber-800")
             }
           >
-            方案{planApproved ? "已过 ✓" : "待审"}
+            方案{planStatusLabel(state.approval?.status)}
           </span>
           <span
             className={

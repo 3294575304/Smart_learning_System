@@ -1,5 +1,6 @@
 "use client";
 
+import { planStatusLabel } from "@/services/accreditation/plan-status";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -1428,7 +1429,7 @@ export function SchoolOrganizationView({
                 <p className="mt-1 leading-5">
                   {selectedMajor.blockingAnomalyCount > 0
                     ? `检测到 ${selectedMajor.blockingAnomalyCount} 项阻断级异常、${selectedMajor.warningAnomalyCount} 项待核对项（来源：${selectedMajor.source}），已拦截正式发布。`
-                    : `无阻断级权重异常，当前方案审批状态为「${selectedMajor.approvalStatus}」。`}
+                    : `无阻断级权重异常，当前方案审批状态为「${planStatusLabel(selectedMajor.approvalStatus)}」。`}
                 </p>
               </div>
             </div>

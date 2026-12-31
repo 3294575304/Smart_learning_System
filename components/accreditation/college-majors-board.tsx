@@ -1,5 +1,6 @@
 "use client";
 
+import { planStatusLabel } from "@/services/accreditation/plan-status";
 import { useMemo, useState } from "react";
 import {
   AlertTriangle,
@@ -141,7 +142,7 @@ export function CollegeMajorsBoard({
             iconClass: "bg-sky-50 text-sky-700",
           },
           {
-            label: "待院级审核方案",
+            label: "待复核方案",
             value: `${stats.pending} 个`,
             hint: "点击下方卡片进入审核",
             tone: stats.pending > 0 ? "text-amber-700" : "text-slate-900",
@@ -149,7 +150,7 @@ export function CollegeMajorsBoard({
             iconClass: "bg-amber-50 text-amber-700",
           },
           {
-            label: "已定版生效",
+            label: "已通过方案",
             value: `${stats.done} 个`,
             hint: "方案通过后可开展达成发布",
             tone: "text-emerald-700",
@@ -242,12 +243,12 @@ export function CollegeMajorsBoard({
               ["ALL", `全部专业 (${stats.total})`],
               [
                 "PENDING",
-                `${mode === "plan" ? "待审核方案" : "待审核发布"} (${stats.pending})`,
+                `${mode === "plan" ? "待复核" : "待审核发布"} (${stats.pending})`,
               ],
               ["ISSUE", `需关注异常 (${stats.issues})`],
               [
                 "DONE",
-                `${mode === "plan" ? "已通过定版" : "已发布/归档"} (${stats.done})`,
+                `${mode === "plan" ? "已通过" : "已发布/归档"} (${stats.done})`,
               ],
             ] as const
           ).map(([key, label]) => (
@@ -337,7 +338,7 @@ export function CollegeMajorsBoard({
                         statusBadgeClass(focusStatus)
                       }
                     >
-                      {focusStatus}
+                      {mode === "plan" ? planStatusLabel(focusStatus) : focusStatus}
                     </span>
                   </div>
 
@@ -348,7 +349,7 @@ export function CollegeMajorsBoard({
                         ① 培养方案
                       </div>
                       <div className="mt-0.5 flex flex-wrap items-center gap-1 font-semibold text-slate-800">
-                        <span>{m.planStatus}</span>
+                        <span>{planStatusLabel(m.planStatus)}</span>
                         {m.planIssues > 0 && (
                           <span className="text-[11px] text-rose-600">
                             · {m.planIssues} 异常

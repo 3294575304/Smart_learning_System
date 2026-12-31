@@ -1,3 +1,4 @@
+import { planStatusLabel } from "@/services/accreditation/plan-status";
 import type { State } from "./schemas";
 
 export type GrantStatus = "ACTIVE" | "EXPIRING" | "EXPIRED" | "VACANT";
@@ -293,7 +294,7 @@ export function scanMajorComplianceAnomalies(input: {
       majorName,
       cycleId,
       title: `${majorName} · 培养方案尚未确认定稿`,
-      detail: `当前方案审批状态为「${approvalStatus}」，需核对权重、教师分配与 OBJ 映射并经院级审批后方可正式发布达成度报告。`,
+      detail: `当前方案审批状态为「${planStatusLabel(approvalStatus)}」，需核对权重、教师分配与 OBJ 映射并经院级审批后方可正式发布达成度报告。`,
       sourceLabel: `${effPlan.version} 培养方案`,
     });
   }

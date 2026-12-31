@@ -1,4 +1,6 @@
 "use client";
+import { planBadgeClass } from "./plan-status-style";
+import { planStatusLabel } from "@/services/accreditation/plan-status";
 import { previewMinimum, courseProgress } from "@/services/accreditation/helpers";
 
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from "react";
@@ -205,6 +207,7 @@ export function AiEvaluationWizard({
   const [overrideModalOpen, setOverrideModalOpen] = useState(false);
   const batchAbortRef = useRef<AbortController | null>(null);
 
+  const statusLabel = planStatusLabel(state.approval?.status, cycle.locked);
   const isFinalized = state.confirmed && state.approval?.status === "已通过";
   const isPlanPending = state.approval?.status === "待审核";
   const missingCourses = useMemo(
@@ -280,9 +283,9 @@ export function AiEvaluationWizard({
   async function processPlanFile(file: File) {
     if (isPlanPending) {
       const confirmed = await adminConfirm({
-        title: "当前培养方案正在院级审核中",
+        title: "当前培养方案已报送，等待院级复核",
         message:
-          "替换并重新上传培养方案将自动撤回当前院级待审核状态，恢复为草稿以便重新核对。确认继续替换？",
+          "重新上传将撤回正在审核的培养方案，替换后需重新核对并送审。确认继续替换？",
         confirmLabel: "确认撤回并替换",
         tone: "warning",
       });
@@ -1148,12 +1151,10 @@ export function AiEvaluationWizard({
               <span
                 className={
                   "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold " +
-                  (isFinalized
-                    ? "bg-emerald-100 text-emerald-800"
-                    : "bg-amber-100 text-amber-800")
+                  planBadgeClass(statusLabel)
                 }
               >
-                {isFinalized ? "✓ 方案已定版生效" : state.approval?.status??"草稿（待送审）"}
+                {statusLabel}
               </span>
             </div>
             <p className="mt-2 text-xs text-slate-600">
@@ -2645,15 +2646,15 @@ export function AiEvaluationWizard({
             </div>
             <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
               <div className="text-xs font-semibold text-slate-500">
-                方案定版状态
+                方案审核状态
               </div>
               <div
                 className={
                   "mt-1 text-xl font-extrabold " +
-                  (isFinalized ? "text-emerald-700" : "text-amber-700")
+                  planBadgeClass(statusLabel, true)
                 }
               >
-                {isFinalized ? "已定版生效" : state.approval?.status??"草稿（待送审）"}
+                {statusLabel}
               </div>
             </div>
             <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
