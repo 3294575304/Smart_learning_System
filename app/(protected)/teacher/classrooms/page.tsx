@@ -1,3 +1,5 @@
+import { redirect } from "next/navigation";
+import { isAccreditationManagementOnly } from "@/services/accreditation/access";
 import { Role } from "@prisma/client";
 import { Archive } from "lucide-react";
 
@@ -86,6 +88,9 @@ export default async function TeacherClassroomsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const teacher = await requirePageRole(Role.TEACHER);
+  // Old notification tabs could expose the teacher's classroom shortcut.
+  if (await isAccreditationManagementOnly(teacher))
+    redirect("/teacher/accreditation/home");
   const params = await searchParams;
   const history = params.view === "history";
   const deleted = !history && params.deleted === "1";

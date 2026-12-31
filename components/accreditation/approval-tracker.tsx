@@ -39,7 +39,7 @@ export function ApprovalTracker({
       if (flow.reportReturned) {
         const message = await adminPrompt({
           title: "补正后重新提交",
-          message: "将保留历次记录，学院会重新核对本版全部毕业要求。",
+          message: `${cycle.name} · ${state.name} · ${state.version}培养方案 · 达成度报告 V${(review?.version??0)+1}。退回意见${review?.returnPoint?"（指标点 "+review.returnPoint+"）":""}　${cycle.reportReturnReason??"请核对材料"}。重新提交后保留历次记录，学院会重新核对全部毕业要求。`,
           label: "补正说明",
           inputType: "textarea",
           required: true,

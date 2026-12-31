@@ -104,7 +104,8 @@ export function transition(
   if (!active?.acceptedAt) return fail("请先受理本批次");
   if (sourceStamp !== active.sourceStamp)
     return fail("送审后成绩来源有变化，请退回专业重新核对");
-  if (input.step === "confirm") {
+  // 发布时可一次确认全部剩余达标项。未达标项仍须单独填写改进意见。
+  if (input.step === "confirm" || input.requirements?.length) {
     const ids = input.requirements ?? [];
     const rows = report.requirements.filter((r) => ids.includes(r.id));
     if (
@@ -114,14 +115,21 @@ export function transition(
     )
       return fail("请选择尚未确认的毕业要求，请勿重复确认");
     if (
-      ids.length > 1 &&
+      (input.step === "publish" || ids.length > 1) &&
       rows.some(
         (r) => r.value == null || r.value < (cycle.plan?.threshold ?? 0),
       )
     )
       return fail("未达标要求须逐项复核，并填写改进意见");
+    if (
+      input.step === "publish" &&
+      report.requirements.some(
+        (row) => !active.confirmed.includes(row.id) && !ids.includes(row.id),
+      )
+    )
+      return fail("请先逐项完成毕业要求复核");
     active.confirmed.push(...ids);
-    return "已确认毕业要求 " + ids.join("、");
+    if (input.step === "confirm") return "已确认毕业要求 " + ids.join("、");
   }
   if (!report.requirements.every((r) => active.confirmed.includes(r.id)))
     return fail("请先逐项完成毕业要求复核");

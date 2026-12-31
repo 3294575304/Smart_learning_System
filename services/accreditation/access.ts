@@ -44,7 +44,9 @@ export async function getAccreditationScope(
       ],
     },
   });
-  if (colleges.some((c) => c.managerIds.includes(userId) && validGrant(c.audit)))
+  if (
+    colleges.some((c) => c.managerIds.includes(userId) && validGrant(c.audit))
+  )
     return "college";
   if (colleges.some((c) => c.workspaces.some((w) => validGrant(c.audit, w.id))))
     return "major";
@@ -58,7 +60,7 @@ export async function hasAccreditationAdminGrant(userId: string) {
 export const canManageAccreditation = cache(async (user: AuthenticatedUser) => {
   if (user.role === Role.ADMIN) return true;
   if (user.role !== Role.TEACHER) return false;
-  return hasAccreditationAdminGrant(user.id);
+  return (await getUserAccreditationScope(user)) !== null;
 });
 
 export const getUserAccreditationScope = cache(
@@ -79,3 +81,21 @@ export const isAccreditationManagementOnly = cache(
     return courses === 0 && classrooms === 0;
   },
 );
+
+// Shared pages such as notifications must use the same grants as the teacher layout.
+// Both checks use the same request-cached scope, never a role from a URL.
+export async function withAccreditationContext(
+  user: AuthenticatedUser,
+): Promise<AuthenticatedUser> {
+  if (user.role !== Role.TEACHER) return user;
+  const [scope, managementOnly] = await Promise.all([
+    getUserAccreditationScope(user),
+    isAccreditationManagementOnly(user),
+  ]);
+  return {
+    ...user,
+    accreditationManager: scope !== null,
+    accreditationScope: scope,
+    accreditationManagementOnly: managementOnly,
+  };
+}

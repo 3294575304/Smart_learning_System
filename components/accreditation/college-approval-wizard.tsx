@@ -45,6 +45,12 @@ export function CollegeApprovalWizard({
 }) {
   const flow = approvalFlow(state, cycle, report, statuses, sourceProblems);
   const review = cycle.attainment;
+  const identity = [
+    cycle.name,
+    state.name,
+    state.version + "培养方案",
+    "达成度报告" + (review ? " V" + review.version : ""),
+  ].join(" · ");
   const [selected, setSelected] = useState<number>();
   const rows = report.requirements;
   const confirmed = (id: number) =>
@@ -77,11 +83,22 @@ export function CollegeApprovalWizard({
         !blockers(r.id).length,
     )
     .map((r) => r.id);
+  const blockedCourses = flow.required.flatMap((name) => {
+    const course = state.courses.find((c) => c.name === name);
+    const reason = course
+      ? reviewBlock(course, cycle, currentUserId, sourceProblems)
+      : "缺少课程";
+    return reason ? [name + " · " + reason] : [];
+  });
+  const pendingLow = rows.filter(
+    (r) => !confirmed(r.id) && r.value != null && r.value < state.threshold,
+  );
   const save = (step: string, reason: string, data = {}) =>
     onMutate({ action: "workflow", cycleId: cycle.id, step, reason, ...data });
   async function sendBack(pointId?: string) {
     const reason = await adminPrompt({
       title: "退回专业补正" + (pointId ? " · 指标点 " + pointId : ""),
+      message: identity,
       label: "退回意见",
       inputType: "textarea",
       required: true,
@@ -97,7 +114,7 @@ export function CollegeApprovalWizard({
     if (low) {
       const note = await adminPrompt({
         title: "确认未达标要求 " + ids[0],
-        message: "保留实际分值，请填写改进措施和复查安排。",
+        message: identity + "。保留实际分值，请填写改进措施和复查安排。",
         label: "改进意见",
         inputType: "textarea",
         required: true,
@@ -108,7 +125,9 @@ export function CollegeApprovalWizard({
     } else if (
       !(await adminConfirm({
         title: "确认毕业要求 " + ids.join("、") + "？",
-        message: "请确保已核对所选要求下的全部指标点、课程权重与成绩来源。",
+        message:
+          identity +
+          "。请确保已核对所选要求下的全部指标点、课程权重与成绩来源。",
         confirmLabel: "确认复核",
       }))
     )
@@ -121,13 +140,15 @@ export function CollegeApprovalWizard({
       !(await adminConfirm({
         title: archive ? "手动归档本批次？" : "审核通过并正式发布？",
         message:
-          state.name +
-          " · " +
-          cycle.name +
+          identity +
           "。" +
           (archive
             ? "冻结本届结果与来源，归档后只读。"
-            : "正式结果将锁定，未达标项按原值发布。归档须单独操作。"),
+            : "请确认已核对全部 " +
+              rows.length +
+              " 项毕业要求、指标点及课程证据。发布后，" +
+              flow.required.length +
+              " 门支撑课程将同步标记为已通过，正式结果锁定，未达标项保留实际分值。"),
         tone: archive ? "danger" : "primary",
         confirmLabel: archive ? "确认归档" : "确认发布",
         focusCancel: true,
@@ -140,18 +161,22 @@ export function CollegeApprovalWizard({
         cycleId: cycle.id,
         reason: "学院核对正式结果及来源后手动归档",
       });
-    else await save("publish", "全部毕业要求复核完成，正式发布达成度结果");
+    else
+      await save(
+        "publish",
+        "院级审核通过并发布，同步通过 " + flow.required.length + " 门支撑课程",
+        batch.length ? { requirements: batch } : {},
+      );
   }
   return (
     <section className="min-w-0 space-y-4 rounded-2xl border border-slate-200 bg-white p-4 text-xs text-slate-600 shadow-xs sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-base font-bold text-slate-900">
-            {state.name} · {cycle.name}
-          </h2>
+          <h2 className="text-base font-bold text-slate-900">{identity}</h2>
           <p className="mt-1">
             {flow.stage} · {rows.length} 项毕业要求 · {report.points.length}{" "}
-            个指标点 · 阈值 {state.threshold}
+            个指标点 · {flow.required.length} 门支撑课程 · 阈值{" "}
+            {state.threshold}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -184,19 +209,45 @@ export function CollegeApprovalWizard({
           )}
         </div>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-100 bg-sky-50 p-3 text-sky-900">
+      <div
+        className={
+          "flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3 " +
+          (flow.reportReturned
+            ? "border-amber-200 bg-amber-50 text-amber-900"
+            : "border-sky-100 bg-sky-50 text-sky-900")
+        }
+      >
         <strong>
           {flow.submitted && !reviewer
             ? "本人提交的结果须由其他院级管理员复核"
             : flow.submitted
-              ? "本版已确认 " + flow.reviewCount + " / " + rows.length + " 项"
+              ? reviewing
+                ? "审核通过并发布后，" +
+                  flow.required.length +
+                  " 门支撑课程将同步通过。"
+                : "请先受理本批次，再统一审核报告与课程证据。"
               : flow.reportReturned
-                ? cycle.reportReturnReason
+                ? "退回意见" +
+                  (review?.returnPoint
+                    ? " · 指标点 " + review.returnPoint
+                    : "") +
+                  "　" +
+                  (cycle.reportReturnReason || "请查看审核记录")
                 : flow.published || flow.historical
                   ? flow.stage
-                  : "等待专业提交毕业要求达成度"}
+                  : state.approval?.status === "待审核"
+                    ? "培养方案已送审，达成度报告尚未提交"
+                    : "等待专业提交达成度报告"}
         </strong>
         <div className="flex flex-wrap gap-2">
+          {!cycle.phase && state.approval?.status === "待审核" && (
+            <button
+              className={button}
+              onClick={() => onNavigate("plan", { view: "detail" })}
+            >
+              审核培养方案
+            </button>
+          )}
           {reviewer && (
             <button
               disabled={busy}
@@ -211,25 +262,29 @@ export function CollegeApprovalWizard({
               disabled={busy}
               className={primary}
               onClick={() =>
-                void save("accept", "开始核对毕业要求和指标点支撑证据")
+                void adminConfirm({
+                  title: "受理本批次达成度报告？",
+                  message:
+                    identity + "。受理后专业端不能自行撤回，可由学院退回补正。",
+                  confirmLabel: "确认受理",
+                }).then((ok) => {
+                  if (ok)
+                    void save("accept", "开始核对毕业要求和指标点支撑证据");
+                })
               }
             >
               受理本批次
             </button>
           )}
-          {reviewing && batch.length > 0 && (
+          {reviewing && (
             <button
               className={primary}
-              disabled={busy || !!flow.issues.length}
-              onClick={() => void confirm(batch)}
-            >
-              批量确认 {batch.length} 项达标要求
-            </button>
-          )}
-          {reviewing && flow.reviewDone && (
-            <button
-              className={primary}
-              disabled={busy || !!flow.issues.length}
+              disabled={
+                busy ||
+                !!flow.issues.length ||
+                !!blockedCourses.length ||
+                !!pendingLow.length
+              }
               onClick={() => void finalize(false)}
             >
               审核通过并发布
@@ -248,6 +303,21 @@ export function CollegeApprovalWizard({
             )}
         </div>
       </div>
+      {reviewing && blockedCourses.length > 0 && (
+        <p className="text-amber-800">
+          暂不能发布，请核对 {blockedCourses.slice(0, 3).join("、")}
+          {blockedCourses.length > 3
+            ? "等 " + blockedCourses.length + " 门课程"
+            : ""}
+          。
+        </p>
+      )}
+      {reviewing && pendingLow.length > 0 && (
+        <p className="text-amber-800">
+          毕业要求 {pendingLow.map((r) => r.id).join("、")}{" "}
+          未达标，请逐项填写改进意见后再发布。
+        </p>
+      )}
       {flow.submitted && flow.issues.length > 0 && (
         <p className="text-amber-800">
           {flow.issues.join("、")}，请退回专业补正。
@@ -288,7 +358,7 @@ export function CollegeApprovalWizard({
                       : r.value != null && r.value < state.threshold
                         ? "未达标"
                         : flow.submitted
-                          ? "待确认"
+                          ? "待审核"
                           : "试算"}
                   </span>
                 </span>

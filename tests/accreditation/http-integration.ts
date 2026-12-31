@@ -10,6 +10,8 @@ import {
 } from "@/services/quality-reports/standalone-syllabus";
 import { assertIsolatedIntegrationEnvironment } from "../integration/database";
 import type { readAccreditation } from "@/services/accreditation/service";
+import { collegeTasks } from "@/components/accreditation/college-review-inbox";
+import type { ReviewDiff } from "@/services/accreditation/review-comparison";
 import { compareRequirements } from "@/services/accreditation/reference-report";
 
 assertIsolatedIntegrationEnvironment("HTTP_INTEGRATION_SCHEMA");
@@ -486,6 +488,7 @@ async function exercise() {
   assert.notEqual(activeRow.key, key);
   await request(m, { ...verification, key: activeRow.key });
   await request(m, { ...review, revision: 6 }, 403);
+  await request(c, { ...review, revision: 6 }, 409);
   const action=(step:string,revision:number)=>({...scoped,action:"workflow",step,revision});
   const progressPath=api+"/progress?"+new URLSearchParams({workspaceId,cycleId});
   await request("",undefined,401,progressPath);
@@ -513,6 +516,20 @@ async function exercise() {
   assert.equal(returnedBatch.state.cycles[0].attainment?.returnPoint,"1-1");
   assert.equal(returnedBatch.state.cycles[0].scores[course.name].G1,0.85);
   assert.equal(returnedBatch.state.confirmed,false);
+  const collegeDashboard=await request<Payload>(c,undefined,200,api+"?workspaceId="+second.id);
+  const followUp=collegeTasks(collegeDashboard,collegeId).filter(t=>t.workspace===workspaceId && t.cycle===cycleId);
+  assert.equal(followUp.length,1);
+  assert.equal(followUp[0].type,"达成度报告");
+  assert.equal(followUp[0].returned,true);
+  assert.equal(followUp[0].reason,"补充支撑依据");
+  assert.equal(followUp[0].point,"1-1");
+  assert.deepEqual(collegeTasks(collegeDashboard,"unknown-college"),[]);
+  const returnedAtCollege=collegeDashboard.summaries
+    .find(r=>r.id===workspaceId && r.cycleId===cycleId)!;
+  assert.equal(returnedAtCollege.reportReturn,returnedBatch.state.cycles[0].reportReturnReason);
+  assert.equal(returnedAtCollege.returnPoint,"1-1");
+  assert.equal(returnedAtCollege.reviewVersion,2);
+  assert.equal(returnedAtCollege.phase,"已退回");
   await request(m,{...action("submit",11),reason:"已核对原始证据"});
   await request(c,action("accept",12));
   await request(c,action("publish",13),409);
@@ -520,16 +537,44 @@ async function exercise() {
   await request(c,{...action("confirm",13),requirements:[1]});
   await request(c,{...action("confirm",14),requirements:[1]},409);
   await request(m,action("publish",14),403);
+  for(const who of [m,c]) {
+    const snapshot=await request<Payload>(who,undefined,200,api+"?workspaceId="+workspaceId);
+    const pending=snapshot.summaries.find(r=>r.id===workspaceId&&r.cycleId===cycleId)!;
+    assert.equal(pending.progress,"待发布");
+    assert.equal(pending.confirmedCount,1);
+    assert.equal(pending.reviewed, 0);
+    assert.equal(snapshot.workspace?.statuses[course.name], "待复核");
+    assert.deepEqual(snapshot.workspace?.state.cycles[0].reviews, {});
+    assert.equal(pending.reviewVersion,3);
+    assert.equal(pending.reportReturn,undefined);
+    assert.equal(snapshot.workspace?.state.cycles[0].reportReturnReason,undefined);
+  }
   await request(c,action("publish",14));
   const published=(await request<Payload>(m)).workspace!;
   assert.equal(published.state.cycles[0].locked,false);
   assert.equal(published.report.minimum,0.85);
+  assert.equal(published.statuses[course.name], "通过");
+  assert.equal(published.state.cycles[0].reviews?.[course.name]?.status, "通过");
+  assert.deepEqual(published.approvalEntries[0].courses, [course.name]);
   const publishedAudit=published.approvalEntries;
   assert.equal(publishedAudit[0].label,"审核通过并发布");
   assert.equal(publishedAudit[0].version,3);
   assert.ok(publishedAudit.some(e=>e.label==="提交毕业要求达成度审核"));
   assert.ok(publishedAudit.some(e=>e.label==="退回补正 · 指标点 1-1"&&e.version===2));
   assert.ok(publishedAudit.every(e=>!("snapshot" in e)));
+  const lastSubmit=publishedAudit.find(e=>e.version===3&&e.label==="重新提交毕业要求达成度审核")!;
+  const comparison=(eventId:string,cycle=cycleId,ws=workspaceId)=>api+"/comparison?"+new URLSearchParams({workspaceId:ws,cycleId:cycle,eventId});
+  const compareReport=comparison(lastSubmit.id);
+  const reportDiff=await request<ReviewDiff>(m,undefined,200,compareReport);
+  assert.ok(reportDiff.available);
+  assert.ok(reportDiff.rows.some(r=>r.group==="OBJ 成绩"&&r.before==="0.85"&&r.after==="0.85"&&r.status==="未变"));
+  assert.ok(!JSON.stringify(reportDiff).includes(student.id));
+  assert.deepEqual(reportDiff,await request<ReviewDiff>(c,undefined,200,compareReport));
+  await request("",undefined,401,compareReport);
+  await request(o,undefined,404,compareReport);
+  await request(c,undefined,404,comparison(publishedAudit[0].id));
+  await request(c,undefined,404,comparison(lastSubmit.id,cycleId,second.id));
+  await request(m,undefined,422,api+"/comparison");
   await request(a,{...archive,revision:15},403);
   await request(m,{...archive,revision:15},409);
   await request(c,{...archive,revision:15});
@@ -625,6 +670,7 @@ async function exercise() {
   assert.deepEqual(cloned.state.courses[0].goals,[]);
   assert.deepEqual(cloned.state.points[0].supports[0].goals,[]);
   assert.equal(cloned.approvalEntries.length,0);
+  await request(c,undefined,404,comparison(lastSubmit.id,nextCycle));
   await request(c, { ...patch, cycleId: nextCycle, revision: 19 });
   const afterNext = await request<Payload>(
     c,
@@ -1167,13 +1213,108 @@ async function exercise() {
   const directStep=(step:string,revision:number)=>({...draftScope,action:"workflow",step,revision});
   await request(m,directStep("submit",3));
   await request(c,directStep("accept",4));
+  await request(c, { ...directStep("publish", 5), requirements: [1] }, 409);
   await request(c,{...directStep("confirm",5),requirements:[1],reason:"下学期补充练习后复查"});
   await request(c,directStep("publish",6));
   const actual = (await request<Payload>(m,undefined,200,api+"?workspaceId="+direct.id)).workspace!;
   assert.equal(actual.report.minimum,0.3);
+  assert.equal(actual.statuses[course.name], "通过");
   assert.equal(actual.state.cycles[0].scores[course.name].G1,0.3);
   assert.equal(actual.state.cycles[0].locked,false);
   assert.ok(!actual.approvalEntries.some(e=>e.label.startsWith("方案")));
+
+  // 旧版发布、归档时没有逐门记录。重新开放时即使残留有效的旧记录，也不能作为本次通过依据。
+  const original = actual.state.cycles[0];
+  const legacy = {
+    ...original,
+    reviews: undefined,
+    attainment: undefined,
+    snapshot: undefined,
+  };
+  const legacyCycles = [
+    { ...legacy, id: "2025", name: "2025级", locked: false },
+    { ...legacy, id: "2023", name: "2023级", locked: true, phase: undefined },
+    {
+      ...legacy,
+      id: "2024",
+      name: "2024级",
+      phase: undefined,
+      archivedReport: undefined,
+      reviews: original.reviews,
+    },
+  ];
+  const beforeLegacyRead = await db.accreditationWorkspace.update({
+    where: { id: direct.id },
+    data: {
+      data: JSON.parse(JSON.stringify({
+        ...actual.state,
+        cycles: [original, ...legacyCycles],
+      })),
+    },
+  });
+  for (const item of legacyCycles) {
+    const url = api + "?workspaceId=" + direct.id + "&cycleId=" + item.id;
+    const result = await request<Payload>(m, undefined, 200, url);
+    const summary = result.summaries.find(
+      (row) => row.id === direct.id && row.cycleId === item.id,
+    );
+    const open = item.id === "2024";
+    assert.equal(result.workspace?.statuses[course.name], open ? "待复核" : "通过");
+    assert.equal(summary?.reviewed, open ? 0 : 1);
+    assert.deepEqual(
+      result.workspace?.state.cycles.find((row) => row.id === item.id)?.scores,
+      original.scores,
+    );
+  }
+  assert.deepEqual(
+    await db.accreditationWorkspace.findUniqueOrThrow({ where: { id: direct.id } }),
+    beforeLegacyRead,
+  );
+
+  // The college's open dashboard receives a change from a different major.
+  const extra = await request(c,{...create,name:"方案复审"});
+  await request(c,{...grant,workspaceId:extra.id});
+  const ps={...scoped, workspaceId:extra.id};
+  const extraPage=api+"?workspaceId="+extra.id+"&cycleId="+cycleId;
+  const sample={...plan,name:"方案复审",confirmed:false,courses:[{name:course.name,goals:plan.courses[0].goals}]};
+  await request(m,{...ps,action:"plan",revision:1,plan:sample});
+  const collegeFeed=await fetch(origin+progressPath+"&scope=college",{headers:{cookie:c},signal:AbortSignal.timeout(12000)});
+  const events=collegeFeed.body!.getReader();
+  assert.match(new TextDecoder().decode((await events.read()).value),/data: \d+/);
+  const lockPlan={...ps, action:"finalizePlan",mode:"lock"};
+  await request(m,{...lockPlan,revision:2});
+  assert.match(new TextDecoder().decode((await events.read()).value),/data: changed/);
+  await events.cancel();
+  await request(c,{...ps,action:"decision",revision:3,approve:false,reason:"请调整达标阈值"});
+  await request(m,{...ps,action:"plan",revision:4,plan:{...sample,threshold:0.71}});
+  const left=await request<Payload>(m,undefined,200,extraPage);
+  const right=await request<Payload>(c,undefined,200,extraPage);
+  assert.equal(left.workspace?.state.approval?.reason,"请调整达标阈值");
+  assert.deepEqual(left.workspace?.state.approval,right.workspace?.state.approval);
+  assert.equal(right.summaries.find(x=>x.id===extra.id&&x.cycleId===cycleId)?.planReturn,"请调整达标阈值");
+  await request(m,{...lockPlan,revision:5,reason:"已更新阈值"});
+  // Simulate old events without labels in this isolated fixture. The older
+  // lock and rejection must still be distinguishable from a withdrawal.
+  await db.$executeRaw`UPDATE "AccreditationEvent" SET snapshot = snapshot - 'approvalLabel'
+    WHERE "workspaceId" = ${extra.id} AND snapshot->>'cycleId' = ${cycleId} AND action IN ('finalizePlan','decision')`;
+  // The selected batch is in the original major, while another major needs review.
+  const allBatches=await request<Payload>(c,undefined,200,api+"?workspaceId="+workspaceId+"&cycleId="+nextCycle);
+  const queue=collegeTasks(allBatches,collegeId).filter(t=>t.workspace===extra.id);
+  assert.equal(queue.length,1);
+  assert.equal(queue[0].type,"培养方案");
+  assert.equal(queue[0].cycle,cycleId);
+  assert.equal(queue[0].target,"plan");
+  assert.ok(!queue[0].returned);
+  const resubmitted=(await request<Payload>(c,undefined,200,extraPage)).workspace!;
+  assert.deepEqual(resubmitted.approvalEntries.map(e=>e.label),["方案送审","方案退回","方案送审"]);
+  assert.equal(resubmitted.state.approval?.status,"待审核");
+  const planUrl=comparison(resubmitted.approvalEntries[0].id,cycleId,extra.id);
+  const delta=await request<ReviewDiff>(c,undefined,200,planUrl);
+  assert.ok(delta.rows.some(r=>r.item==="达标阈值"&&r.status==="修改"&&r.after==="0.71"));
+  assert.deepEqual(delta,await request<ReviewDiff>(m,undefined,200,planUrl));
+  await request(c,{...ps,action:"decision",revision:6,approve:true});
+  assert.equal((await request<Payload>(m,undefined,200,extraPage)).workspace?.state.approval?.status,"已通过");
+  console.log("College and major review passed: multi-batch events, returns, V2/V3 comparisons, permissions and unchanged history.");
   console.log(
     "Accreditation HTTP passed: permissions, course reporting, published revisions, archive, export and mock exclusion.",
   );

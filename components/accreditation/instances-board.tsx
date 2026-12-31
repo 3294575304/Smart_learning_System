@@ -1,7 +1,9 @@
 "use client";
 import { batchReview } from "@/services/accreditation/batch-review";
 import { ReviewBadge } from "./batch-review-dialog";
-import { ObjectiveLink } from "./objective-detail";
+import { CourseResults } from "./course-results";
+import { courseSnapshotRows } from "@/services/accreditation/course-snapshot";
+import type { Report } from "@/services/accreditation/calculation.mjs";
 import {
   useEffect,
   useMemo,
@@ -24,7 +26,6 @@ import {
   Eye,
   FileText,
   History,
-  Search,
   SquarePen,
   Upload,
 } from "lucide-react";
@@ -33,9 +34,7 @@ import { evaluate } from "@/services/accreditation/calculation.mjs";
 import {
   courseProgress,
   previewMinimum,
-  formatAttainment,
   resolveCyclePlan,
-  summarizeCoursePointMappings,
 } from "@/services/accreditation/helpers";
 import type { Cycle, State, Plan } from "@/services/accreditation/schemas";
 
@@ -356,7 +355,11 @@ export function InstancesBoard({
                         )}
                       </td>
                       <td className="md:px-3 md:py-4">
-                        <ReviewBadge review={batchReview(state, cycle)} onOpen={() => onReview(cycle)} compact />
+                        <ReviewBadge
+                          review={batchReview(state, cycle)}
+                          onOpen={() => onReview(cycle)}
+                          compact
+                        />
                         {!readOnly && (
                           <div className="mt-1 text-[11px] text-slate-500">
                             {stepNames[step - 1]}
@@ -479,6 +482,7 @@ export function InstancesBoard({
           key={focused.cycle.id}
           cycle={focused.cycle}
           cyclePlan={focused.cyclePlan}
+          report={focused.rep}
           major={state.name}
           description={`最低达成度 ${focused.minVal?.toFixed(4) ?? "待完成"} · 达标 ${focused.passReqs}/${focused.totalReqs} 项 · 课程已报送 ${focused.submittedCount}/${focused.totalCourses} 门`}
           onClose={() => setDetailId(undefined)}
@@ -735,6 +739,7 @@ export function InstancesBoard({
 function CourseSnapshotModal({
   cycle,
   cyclePlan,
+  report,
   major,
   description,
   onClose,
@@ -742,14 +747,13 @@ function CourseSnapshotModal({
 }: {
   cycle: Cycle;
   cyclePlan: Plan;
+  report?: Report;
   major: string;
   description: string;
   onClose: () => void;
   footer: ReactNode;
 }) {
-  const [query, setQuery] = useState("");
   const panel = useRef<HTMLDivElement>(null);
-  const scrollArea = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const trigger = document.activeElement;
     const dialog = panel.current?.closest<HTMLElement>('[role="dialog"]');
@@ -781,202 +785,36 @@ function CourseSnapshotModal({
         trigger.focus({ preventScroll: true });
     };
   }, []);
-  const rows = useMemo(() => {
-    return cyclePlan.courses
-      .map((course) => {
-        const scores = cycle.scores[course.name] ?? {};
-        const mapping = summarizeCoursePointMappings(
-          cyclePlan,
-          course.name,
-          scores,
-        );
-        const objList = course.goals.map((g) => {
-          const score = scores[g.id];
-          return {
-            id: g.id,
-            score: typeof score === "number" ? score : null,
-          };
-        });
-        const scoredValues = objList
-          .map((o) => o.score)
-          .filter((v): v is number => v !== null);
-        const minObj =
-          scoredValues.length > 0 ? Math.min(...scoredValues) : null;
-        const cohortEntries = (cycle.cohort ?? []).filter(
-          (co) => co.course === course.name,
-        );
-        const participants =
-          cohortEntries.length > 0
-            ? cohortEntries.reduce((sum, item) => sum + item.count, 0)
-            : null;
-        return {
-          name: course.name,
-          submitted: Boolean(cycle.submitted[course.name]),
-          objList,
-          minObj,
-          mapping,
-          participants,
-        };
-      })
-      .sort((a, b) => Number(b.submitted) - Number(a.submitted));
-  }, [cycle, cyclePlan]);
-  const term = query.trim().toLowerCase();
-  const filtered = term
-    ? rows.filter((row) => row.name.toLowerCase().includes(term))
-    : rows;
+  const rows = useMemo(
+    () =>
+      courseSnapshotRows(cyclePlan, cycle).sort(
+        (a, b) => Number(b.submitted) - Number(a.submitted),
+      ),
+    [cycle, cyclePlan],
+  );
 
   return (
     <AdminModal
       open
       size="2xl"
-      title={cycle.name + " · " + major + " 课程快照"}
+      title={cycle.name + " · " + major + " 评价快照"}
       description={description}
       onClose={onClose}
       footer={footer}
     >
-      <div ref={panel} className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span
-            className="text-sm font-semibold text-slate-800"
-            aria-live="polite"
-          >
-            支撑课程{" "}
-            <span className="ml-1 text-xs font-medium text-slate-500">
-              {term ? filtered.length + " / " : ""}
-              {rows.length} 门
-            </span>
-          </span>
-          <label className="relative w-full sm:w-60">
-            <Search
-              aria-hidden
-              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400"
-            />
-            <input
-              type="search"
-              aria-label="搜索课程名称"
-              placeholder="搜索课程名称"
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                scrollArea.current?.scrollTo(0, 0);
-              }}
-              className="w-full rounded-lg border border-slate-200 bg-white py-2 pr-3 pl-9 text-xs outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
-            />
-          </label>
-        </div>
-        <div
-          ref={scrollArea}
-          className="max-h-[min(52dvh,28rem)] overflow-auto overscroll-contain rounded-xl border border-slate-200"
-        >
-          <table
-            aria-label="支撑课程快照"
-            className="block w-full text-left text-xs md:table"
-          >
-            <thead className="sticky top-0 z-10 hidden bg-slate-50 text-slate-500 md:table-header-group">
-              <tr>
-                <th className="px-3 py-2.5 font-semibold whitespace-nowrap">
-                  支撑课程
-                </th>
-                <th className="px-3 py-2.5 font-semibold whitespace-nowrap">
-                  课程目标（OBJ）达成度
-                </th>
-                <th className="px-3 py-2.5 font-semibold whitespace-nowrap">
-                  指标点映射
-                </th>
-                <th className="px-3 py-2.5 font-semibold whitespace-nowrap">
-                  有效参评人数
-                </th>
-                <th className="px-3 py-2.5 text-right font-semibold">
-                  最低 OBJ 值
-                </th>
-              </tr>
-            </thead>
-            <tbody className="block divide-y divide-slate-100 md:table-row-group">
-              {filtered.map((row) => (
-                <tr
-                  key={row.name}
-                  className="grid grid-cols-2 items-center gap-2 px-3 py-3 hover:bg-slate-50/50 md:table-row md:p-0"
-                >
-                  <td className="col-span-2 font-semibold break-words text-slate-800 md:px-3 md:py-3">
-                    {row.name}
-                  </td>
-                  <td className="col-span-2 md:px-3 md:py-2.5">
-                    {row.objList.length > 0 ? (
-                      <div className="flex flex-wrap gap-1">
-                        {row.objList.map((o) => (
-                          <ObjectiveLink
-                            course={row.name}
-                            goal={o.id}
-                            cycleId={cycle.id}
-                            key={o.id}
-                            className={
-                              "rounded-md px-2 py-0.5 font-medium tabular-nums " +
-                              (o.score !== null && o.score < cyclePlan.threshold
-                                ? "bg-rose-50 text-rose-800"
-                                : "bg-indigo-50 text-indigo-800")
-                            }
-                          >
-                            {o.id} ·{" "}
-                            {o.score !== null
-                              ? formatAttainment(o.score, 4, "—")
-                              : "—"}
-                          </ObjectiveLink>
-                        ))}
-                      </div>
-                    ) : (
-                      <span className="text-slate-400">尚未配置 OBJ</span>
-                    )}
-                  </td>
-                  <td className="col-span-2 text-slate-600 tabular-nums md:px-3 md:py-2.5">
-                    {row.mapping.totalPoints > 0 ? (
-                      <span
-                        className={
-                          row.mapping.allConfigured
-                            ? "font-semibold text-emerald-700"
-                            : "font-semibold text-amber-700"
-                        }
-                      >
-                        {row.mapping.configuredPoints}/{row.mapping.totalPoints}{" "}
-                        指标已核定 OBJ
-                      </span>
-                    ) : (
-                      "—"
-                    )}
-                  </td>
-                  <td className="text-slate-600 tabular-nums md:px-3 md:py-2.5">
-                    <span className="block text-[11px] text-slate-500 md:hidden">
-                      有效参评人数
-                    </span>
-                    {row.participants !== null ? `${row.participants} 人` : "—"}
-                  </td>
-                  <td className="text-right font-bold tabular-nums md:px-3 md:py-2.5">
-                    <span className="block text-[11px] font-normal text-slate-500 md:hidden">
-                      最低 OBJ 值
-                    </span>
-                    {row.minObj !== null ? (
-                      <span
-                        className={
-                          row.minObj >= cyclePlan.threshold
-                            ? "text-emerald-700"
-                            : "text-rose-700"
-                        }
-                      >
-                        {formatAttainment(row.minObj, 4)}
-                      </span>
-                    ) : (
-                      <span className="text-slate-400">待报送</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {filtered.length === 0 && (
-            <p className="p-8 text-center text-sm text-slate-500">
-              {term ? "未找到匹配的课程，请更换关键词。" : "该届暂无支撑课程。"}
-            </p>
+      <div ref={panel}>
+        <CourseResults
+          plan={cyclePlan}
+          rows={rows}
+          cycleId={cycle.id}
+          report={report}
+          published={Boolean(
+            cycle.snapshot ||
+            cycle.archivedReport ||
+            cycle.phase === "已发布" ||
+            cycle.locked,
           )}
-        </div>
+        />
       </div>
     </AdminModal>
   );

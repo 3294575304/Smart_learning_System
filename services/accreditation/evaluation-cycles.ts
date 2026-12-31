@@ -14,7 +14,7 @@ export function cohortYear(name: string) {
     text.match(/^((?:19|20)?\d{2})$/u)?.[1];
   return year ? Number(year.length === 2 ? "20" + year : year) : undefined;
 }
-export function newestFirst(a: Cycle, b: Cycle) {
+export function newestFirst(a: Pick<Cycle,"name">, b: Pick<Cycle,"name">) {
   return (cohortYear(b.name) ?? 0) - (cohortYear(a.name) ?? 0);
 }
 

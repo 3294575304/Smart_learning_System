@@ -1,7 +1,9 @@
 "use client";
+import { archivePaused } from "@/services/accreditation/attainment-review";
+import { planReviewLabel } from "@/services/accreditation/batch-review";
 import { previewMinimum } from "@/services/accreditation/helpers";
 import { approvalFlow } from "@/services/accreditation/approval-flow";
-import {archivePaused} from "@/services/accreditation/attainment-review";
+import { CollegeReviewInbox, collegeTasks } from "./college-review-inbox";
 import {
   AlertTriangle,
   ArrowRight,
@@ -32,7 +34,6 @@ const card =
   "rounded-xl border border-slate-200 bg-white p-5 text-sm shadow-sm";
 const btn =
   "rounded-lg border border-slate-200 px-3 py-2 text-sm text-sky-700 hover:bg-sky-50 disabled:opacity-40";
-const primary = btn + " !bg-sky-700 !text-white";
 const line =
   "flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 py-3 last:border-none";
 export function Workflow({
@@ -145,8 +146,8 @@ export function Workflow({
           to: "courses",
         },
         {
-          label: "课程复核状态",
-          value: pendingReview > 0 ? `${pendingReview} 门待复核` : returnedCount ? `${returnedCount} 门已退回` : unsubmittedCount ? `${unsubmittedCount} 门待报送` : `已通过 ${reviewed} 门`,
+          label: "课程院级审核状态",
+          value: pendingReview > 0 ? `${pendingReview} 门待院级审核` : returnedCount ? `${returnedCount} 门已退回` : unsubmittedCount ? `${unsubmittedCount} 门待报送` : `已通过 ${reviewed} 门`,
           hint: `通过 ${reviewed} · 退回 ${returnedCount} · 待报送 ${unsubmittedCount}`,
           valueClass: reviewed < flow.required.length ? "text-amber-700" : "text-emerald-700",
           iconClass:
@@ -260,8 +261,8 @@ export function Workflow({
             </div>
           </section>
 
-          {/* 中部双栏：左=11 项毕业要求实时达成分布，右=课程复核状态分布 */}
-          <div className="grid gap-4 xl:grid-cols-[1.5fr_1fr]">
+          {/* 中部双栏：左=11 项毕业要求实时达成分布，右=课程院级审核状态分布 */}
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1.5fr_1fr]">
             <section className={card}>
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -345,7 +346,7 @@ export function Workflow({
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <h2 className="text-base font-bold text-slate-900">
-                    {s.name} · 课程复核分布
+                    {s.name} · 课程院级审核分布
                   </h2>
                   <p className="mt-0.5 text-xs text-slate-500">
                     共 {flow.required.length} 门支撑课程，正式发布前需完成课程核验。
@@ -371,7 +372,7 @@ export function Workflow({
                     <strong className="text-xl font-extrabold text-slate-900 tabular-nums">
                       {percent}%
                     </strong>
-                    <span className="text-[11px] text-slate-500">复核通过率</span>
+                    <span className="text-[11px] text-slate-500">院级通过率</span>
                   </div>
                 </div>
 
@@ -379,7 +380,7 @@ export function Workflow({
                   {(
                     [
                       ["通过", reviewed, "bg-emerald-500"],
-                      ["待复核", pendingReview, "bg-sky-600"],
+                      ["待院级审核", pendingReview, "bg-sky-600"],
                       ["退回", returnedCount, "bg-rose-500"],
                       ["待报送", unsubmittedCount, "bg-slate-300"],
                     ] as const
@@ -486,53 +487,9 @@ export function Workflow({
     const collegeFilledManagers = summary.filter(
       (r) => r.managers.length > 0,
     ).length;
-    const collegeTodos =
-      !admin && w.collegeManager
-        ? summary.flatMap((r) => {
-            const wsName =
-              data.workspaces.find((t) => t.id === r.id)?.name ?? "未命名专业";
-            const items: Array<{
-              key: string;
-              kind: string;
-              badgeClass: string;
-              title: string;
-              actionLabel: string;
-              onClick: () => void;
-            }> = [];
-            if (r.plan==="待审核"&&r.phase==="采集中") {
-              items.push({key:r.id+"-legacy",kind:"历史待审",badgeClass:"border-slate-200 bg-slate-50 text-slate-800",title:wsName+" · 旧流程待审方案",actionLabel:"查看原方案",onClick:()=>open("plan",r.id,r.cycleId,{view:"detail"})});
-            }
-            if (r.phase === "已发布" && !archivePaused({name:r.name,id:r.cycleId})) {
-              items.push({key:r.id+"-archive",kind:"待归档",badgeClass:"border-emerald-200 bg-emerald-50 text-emerald-800",
-                title:wsName+" · 评价报告已发布",actionLabel:"查看归档",onClick:()=>open("approval",r.id,r.cycleId,{step:"4"})});
-            }
-            if (r.phase === "院级审核") {
-              items.push({
-                key: `${r.id}-report`,
-                kind: "达成度待审",
-                badgeClass:
-                  "border-indigo-200 bg-indigo-50 text-indigo-800",
-                title: `${wsName}（${c.name}）毕业要求达成度 · ${r.progress??"待复核"}`,
-                actionLabel: "去复核",
-                onClick: () =>
-                  open("approval", r.id, r.cycleId, { step: "3" }),
-              });
-            }
-            if (r.managers.length === 0) {
-              items.push({
-                key: `${r.id}-grant`,
-                kind: "授权空缺",
-                badgeClass:
-                  "border-rose-200 bg-rose-50 text-rose-700",
-                title: `${wsName} 尚未指定专业管理员`,
-                actionLabel: "去授权",
-                onClick: () => open("permissions", r.id, r.cycleId),
-              });
-            }
-            return items;
-          })
-        : [];
-    const totalPendingTodos = collegeTodos.length + data.inbox.length;
+    const collegeTodos = isCollegeOnly ? collegeTasks(data, college) : [];
+    const pendingCount = collegeTodos.filter(t => !t.returned).length;
+    const totalPendingTodos = pendingCount + data.inbox.length;
     const tiles = [
       {
         label: section + "在评专业",
@@ -559,7 +516,7 @@ export function Workflow({
         value: `${totalPendingTodos} 项`,
         hint:
           totalPendingTodos > 0
-            ? `含 ${collegeTodos.length} 院务 · ${data.inbox.length} 跨院`
+            ? `全部批次 ${pendingCount} · 跨院 ${data.inbox.length}`
             : "本院待办已清零",
         valueClass:
           totalPendingTodos > 0 ? "text-amber-700" : "text-emerald-700",
@@ -568,7 +525,7 @@ export function Workflow({
             ? "bg-amber-50 text-amber-700"
             : "bg-emerald-50 text-emerald-700",
         icon: ClipboardCheck,
-        to: collegeTodos[0] ? "approval" : "overview",
+        to: isCollegeOnly ? "inbox" : "overview",
         subTab: undefined as string | undefined,
       },
       {
@@ -599,8 +556,9 @@ export function Workflow({
                 card +
                 " flex items-start justify-between gap-3 text-left transition hover:-translate-y-0.5 hover:border-sky-300"
               }
-              onClick={() =>
-                open(
+              onClick={() => t.to === "inbox"
+                ? document.getElementById("college-review-inbox")?.scrollIntoView({block:"start"})
+                : open(
                   t.to,
                   undefined,
                   undefined,
@@ -635,69 +593,9 @@ export function Workflow({
           ))}
         </div>
 
-        {!admin && w.collegeManager && (
-          <section className={card}>
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-[15px] font-bold text-slate-900">
-                  本院待审核与院务督办
-                </h2>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  集中处理专业送审的毕业要求达成度、发布归档和授权事项。
-                </p>
-              </div>
-              <span
-                className={
-                  "rounded-full border px-2.5 py-0.5 text-xs font-semibold " +
-                  (collegeTodos.length > 0
-                    ? "border-amber-200 bg-amber-50 text-amber-800"
-                    : "border-emerald-200 bg-emerald-50 text-emerald-700")
-                }
-              >
-                {collegeTodos.length > 0
-                  ? `${collegeTodos.length} 项待处理`
-                  : "本院待办已清零"}
-              </span>
-            </div>
-            {collegeTodos.length === 0 ? (
-              <p className="rounded-xl border border-emerald-100 bg-emerald-50/50 px-3.5 py-2.5 text-xs text-emerald-800">
-                当前本院所有专业均已配置管理员，无待审培养方案或待审达成度报告。
-              </p>
-            ) : (
-              <div className="space-y-2">
-                {collegeTodos.map((item) => (
-                  <div
-                    key={item.key}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/60 px-3.5 py-2.5"
-                  >
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={
-                          "rounded-full border px-2 py-0.5 text-[11px] font-semibold " +
-                          item.badgeClass
-                        }
-                      >
-                        {item.kind}
-                      </span>
-                      <span className="text-xs font-semibold text-slate-800">
-                        {item.title}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      className={primary + " px-3 py-1.5 text-xs"}
-                      onClick={item.onClick}
-                    >
-                      {item.actionLabel} →
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        )}
+        {isCollegeOnly && <CollegeReviewInbox tasks={collegeTodos} open={open} />}
 
-        <div className="grid gap-4 xl:grid-cols-[1.5fr_1fr]">
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1.5fr_1fr]">
           <section className={card}>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -747,7 +645,7 @@ export function Workflow({
                             {ws?.name ?? "未命名专业"}
                           </div>
                           <div className="text-[11px] text-slate-400">
-                            {r.version}
+                            {r.name} · {r.version}培养方案
                           </div>
                         </td>
                         <td className="px-3 py-3 text-slate-600">
@@ -770,7 +668,7 @@ export function Workflow({
                                   : "bg-slate-100 text-slate-600")
                             }
                           >
-                            {r.plan}
+                            {planReviewLabel(r.plan,r.phase)}
                           </span>
                         </td>
                         <td className="px-3 py-3">
@@ -793,7 +691,7 @@ export function Workflow({
                         </td>
                         <td className="px-3 py-3">
                           <span className="inline-flex rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-800">
-                            {r.progress??r.phase}
+                            {r.reviewVersion?"V"+r.reviewVersion+" · ":""}{r.progress??r.phase}
                           </span>
                         </td>
                         <td className="px-3 py-3 text-right">
@@ -801,7 +699,7 @@ export function Workflow({
                             <button
                               type="button"
                               className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-sky-300 hover:bg-sky-50 hover:text-sky-800"
-                              onClick={() => open("plan", r.id, r.cycleId)}
+                              onClick={() => open("plan", r.id, r.cycleId, {view:"detail"})}
                             >
                               {r.plan === "待审核" ? "审核方案" : "查看方案"}
                             </button>
@@ -830,16 +728,20 @@ export function Workflow({
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <h2 className="text-[15px] font-bold text-slate-900">
-                    当前聚焦：{s.name} · 复核进度
+                    {s.name} · 支撑课程院级审核进度
                   </h2>
                   <p className="mt-0.5 text-xs text-slate-500">
-                    {c.name} · 按最新正式成绩版本统计
+                    {c.name} · {s.version}培养方案
                   </p>
                 </div>
                 <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-bold text-sky-800">
                   {percent}% 通过
                 </span>
               </div>
+              <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-700">
+                达成度报告{c.attainment?" V"+c.attainment.version:""} · {flow.stage}
+                {flow.submitted && " · 已确认 "+flow.reviewCount+"/"+s.requirements.length+" 项毕业要求"}
+              </p>
               <div className="mt-5 flex flex-wrap items-center justify-around gap-5">
                 <div
                   className="grid size-28 place-items-center rounded-full"
@@ -859,7 +761,7 @@ export function Workflow({
                   {(
                     [
                       ["通过", "bg-sky-600", "text-slate-900"],
-                      ["待复核", "bg-amber-500", "text-amber-700"],
+                      ["待院级审核", "bg-amber-500", "text-amber-700"],
                       ["退回", "bg-rose-500", "text-rose-700"],
                       ["待报送", "bg-slate-300", "text-slate-600"],
                     ] as const
@@ -893,7 +795,7 @@ export function Workflow({
               <button
                 type="button"
                 className="font-semibold text-sky-700 hover:underline"
-                onClick={() => open("overview")}
+                onClick={() => open(isCollegeOnly?"approval":"overview",w.id,c.id)}
               >
                 进入达成度审核 →
               </button>

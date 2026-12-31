@@ -12,7 +12,7 @@ export function notifyProgress(id: string) {
   updates.get(id)?.forEach((wake) => wake());
 }
 export function progressFeed(
-  id: string,
+  ids: string[],
   revision: number,
   signal: AbortSignal,
 ) {
@@ -23,9 +23,11 @@ export function progressFeed(
       const send = (text: string) =>
         controller.enqueue(encoder.encode(text + "\n\n"));
       const wake = () => send("data: changed");
-      const group = updates.get(id) ?? new Set<() => void>();
-      updates.set(id, group);
-      group.add(wake);
+      for (const id of ids) {
+        const group = updates.get(id) ?? new Set<() => void>();
+        updates.set(id, group);
+        group.add(wake);
+      }
       let ended = false;
       const beat = setInterval(() => send(": heartbeat"), 12000);
       // Periodically reconnect to revalidate the session and grant.
@@ -40,8 +42,11 @@ export function progressFeed(
         clearTimeout(timeout);
         clearInterval(beat);
         signal.removeEventListener("abort", finish);
-        group.delete(wake);
-        if (!group.size) updates.delete(id);
+        for (const id of ids) {
+          const group = updates.get(id);
+          group?.delete(wake);
+          if (!group?.size) updates.delete(id);
+        }
       };
       signal.addEventListener("abort", finish, { once: true });
       if (signal.aborted) finish();

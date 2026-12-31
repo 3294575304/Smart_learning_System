@@ -1,8 +1,23 @@
 "use client";
 
 import Link, { useLinkStatus } from "next/link";
-import { ArrowRight, LoaderCircle } from "lucide-react";
-import type { ReactNode } from "react";
+import { ArrowLeft, ArrowRight, LoaderCircle } from "lucide-react";
+import { createContext, useContext, type ReactNode } from "react";
+
+export const NotificationQuery = createContext("");
+
+export function NotificationCenterBack() {
+  const query = useContext(NotificationQuery);
+  return (
+    <Link
+      className="border-line bg-card inline-flex min-h-11 items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium text-sky-800 transition hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
+      href={"/notifications" + query}
+    >
+      <ArrowLeft aria-hidden="true" className="size-4" />
+      返回通知中心
+    </Link>
+  );
+}
 
 function LinkFeedback({ label }: { label: string }) {
   const { pending } = useLinkStatus();
@@ -30,9 +45,13 @@ export function NotificationLink({
   className?: string;
   onClick?: () => void;
 }) {
+  const query = useContext(NotificationQuery);
+  // Only the list/detail round trip inherits the originating workspace. A
+  // notification's own business link can refer to a completely different batch.
+  const detail = /^\/notifications\/[^/?#]+$/.test(href);
   return (
     <Link
-      href={href}
+      href={detail ? href + query : href}
       aria-label={label}
       prefetch={false}
       onClick={onClick}

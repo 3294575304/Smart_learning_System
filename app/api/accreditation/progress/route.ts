@@ -9,12 +9,21 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   try {
     const user = await requireAuthenticatedUser([Role.ADMIN, Role.TEACHER]);
+    const url = new URL(request.url);
     const { workspaceId, cycleId } = querySchema
       .pick({ workspaceId: true, cycleId: true })
       .required()
-      .parse(Object.fromEntries(new URL(request.url).searchParams));
-    const revision = await readProgressRevision(user, workspaceId, cycleId);
-    return new Response(progressFeed(workspaceId, revision, request.signal), {
+      .parse({
+        workspaceId: url.searchParams.get("workspaceId"),
+        cycleId: url.searchParams.get("cycleId"),
+      });
+    const { revision, ids } = await readProgressRevision(
+      user,
+      workspaceId,
+      cycleId,
+      url.searchParams.get("scope") === "college",
+    );
+    return new Response(progressFeed(ids, revision, request.signal), {
       headers: {
         "Content-Type": "text/event-stream",
         "Cache-Control": "private, no-store, no-transform",

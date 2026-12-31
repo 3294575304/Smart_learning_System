@@ -54,6 +54,8 @@ import {
   TEACHER_FOOTER_NAVIGATION,
   type NavigationGroup,
 } from "@/components/dashboard/navigation";
+import { NotificationQuery } from "@/components/notifications/notification-link";
+import { managementIdentity, notificationNavigation } from "@/components/notifications/navigation";
 import { NotificationIndicator } from "@/components/notifications/notification-indicator";
 import { TeacherCommandPalette } from "@/components/dashboard/teacher-command-palette";
 import { WorkspaceSearch } from "@/components/dashboard/workspace-search";
@@ -90,7 +92,11 @@ function displayUserName(user: AuthenticatedUser): string {
 function Breadcrumbs({
   pathname,
   accreditationScope,
+  notificationQuery,
+  batchQuery,
 }: {
+  notificationQuery: string;
+  batchQuery: string;
   pathname: string;
   accreditationScope?: "college" | "major" | null;
 }) {
@@ -140,6 +146,8 @@ function Breadcrumbs({
       courseId: searchParams.get("courseId"),
     }),
     accreditationScope,
+    notificationQuery,
+    batchQuery,
   }).map((crumb) =>
     classroomId &&
     crumb.href.startsWith("/student/courses/") &&
@@ -218,12 +226,14 @@ function Breadcrumbs({
 }
 
 function ContextPageTitle({
+  notificationQuery,
   pathname,
   groups,
   accreditationScope,
 }: {
   pathname: string;
   groups: NavigationGroup[];
+  notificationQuery: string;
   accreditationScope?: "college" | "major" | null;
 }) {
   const query = useSearchParams();
@@ -235,6 +245,7 @@ function ContextPageTitle({
         view: query.get("view"),
         source: query.get("source"),
         accreditationScope,
+        notificationQuery,
         reportCrumb:
           reportReturn &&
           /^\/student\/exams\/[^/?#]+\/report(\?|$)/.test(reportReturn)
@@ -253,6 +264,7 @@ function SidebarNavigation({
   pathname,
   collapsed = false,
   stableLayout = false,
+  batchQuery = "",
   badges,
   onNavigate,
 }: {
@@ -260,18 +272,13 @@ function SidebarNavigation({
   pathname: string;
   collapsed?: boolean;
   stableLayout?: boolean;
+  batchQuery?: string;
   badges?: Record<string, number>;
   onNavigate?: () => void;
 }) {
   // 全角色侧栏仅裁切可见区域，保留分组和图标的纵向位置。
   const searchParams = useSearchParams();
   const courseId = searchParams.get("courseId");
-  const workspaceId = searchParams.get("workspaceId");
-  const cycleId = searchParams.get("cycleId");
-  const accreditationScope =
-    pathname.includes("/accreditation/") && workspaceId && cycleId
-      ? "?" + new URLSearchParams({ workspaceId, cycleId })
-      : "";
   const compact = collapsed && !stableLayout;
   return (
     <nav
@@ -330,7 +337,7 @@ function SidebarNavigation({
                   )}
                   href={
                     item.href.includes("/accreditation/")
-                      ? item.href + accreditationScope
+                      ? item.href + batchQuery
                       : teacherModuleHref(item.href, pathname, courseId)
                   }
                   key={item.href}
@@ -390,11 +397,9 @@ export function DashboardShell({
     user.role === Role.TEACHER &&
     user.accreditationManager === true &&
     user.accreditationManagementOnly !== true;
-  const inAccreditationIdentity =
-    user.role === Role.TEACHER &&
-    user.accreditationManager === true &&
-    (user.accreditationManagementOnly === true ||
-      pathname.startsWith("/teacher/accreditation"));
+  const query = useSearchParams();
+  const { management: inAccreditationIdentity, notificationQuery, batchQuery } =
+    notificationNavigation(user, pathname, query);
   const navigationGroups = useMemo(
     () =>
       filterAccreditationNavigation(
@@ -413,7 +418,7 @@ export function DashboardShell({
     ],
   );
   const accreditationRoleLabel =
-    user.accreditationScope === "college" ? "院级管理员" : "专业管理员";
+    managementIdentity(user.accreditationScope ?? "major").role;
   const roleDisplayLabel =
     user.role === Role.TEACHER && user.accreditationManagementOnly
       ? accreditationRoleLabel
@@ -424,7 +429,7 @@ export function DashboardShell({
     user.role === Role.STUDENT
       ? STUDENT_FOOTER_NAVIGATION
       : user.role === Role.TEACHER
-        ? user.accreditationManagementOnly
+        ? inAccreditationIdentity
           ? null
           : TEACHER_FOOTER_NAVIGATION
         : user.role === Role.ADMIN
@@ -702,6 +707,7 @@ export function DashboardShell({
                 }
               >
                 <ContextPageTitle
+                  notificationQuery={notificationQuery}
                   pathname={pathname}
                   groups={navigationGroups}
                   accreditationScope={user.accreditationScope}
@@ -710,6 +716,8 @@ export function DashboardShell({
             </div>
             <Suspense fallback={null}>
               <Breadcrumbs
+                notificationQuery={notificationQuery}
+                batchQuery={batchQuery}
                 pathname={pathname}
                 accreditationScope={user.accreditationScope}
               />
@@ -721,7 +729,7 @@ export function DashboardShell({
               <WorkspaceSearch action="/student/search" />
             </Suspense>
           ) : user.role === Role.TEACHER &&
-            !user.accreditationManagementOnly ? (
+            !inAccreditationIdentity ? (
             <Suspense fallback={null}>
               <TeacherCommandPalette teacherId={user.id} />
             </Suspense>
@@ -738,7 +746,7 @@ export function DashboardShell({
               </Link>
             )}
             {headerAction}
-            <NotificationIndicator />
+            <NotificationIndicator query={notificationQuery} />
             <div className="relative hidden sm:block" ref={accountMenuRef}>
               <button
                 aria-expanded={accountMenuOpen}
@@ -817,13 +825,13 @@ export function DashboardShell({
                   {user.role === Role.TEACHER && (
                     <Link
                       className="my-2 flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-sky-50 hover:text-sky-800 focus-visible:outline-2 focus-visible:outline-sky-700"
-                      href="/teacher/settings"
+                      href={"/teacher/settings" + notificationQuery}
                       onClick={() => setAccountMenuOpen(false)}
                     >
                       <span className="flex size-8 items-center justify-center rounded-lg bg-sky-50 text-sky-700">
                         <Settings aria-hidden="true" className="size-4" />
                       </span>
-                      设置
+                      {inAccreditationIdentity ? "账号设置" : "设置"}
                     </Link>
                   )}
                   <div className="flex items-center justify-between gap-2 border-t border-sky-100 pt-3">
@@ -867,6 +875,7 @@ export function DashboardShell({
         ) : null}
         <div className="relative z-10 flex flex-1 flex-col overflow-x-hidden overflow-y-auto">
           <SidebarNavigation
+            batchQuery={batchQuery}
             badges={navBadges}
             stableLayout
             collapsed={sidebarCollapsed}
@@ -1016,6 +1025,7 @@ export function DashboardShell({
             </div>
             <div className="flex-1 overflow-y-auto">
               <SidebarNavigation
+                batchQuery={batchQuery}
                 badges={navBadges}
                 groups={navigationGroups}
                 onNavigate={() => setMobileMenuOpen(false)}
@@ -1068,7 +1078,7 @@ export function DashboardShell({
                 <div className="min-w-0">
                   <p className="truncate font-medium">{userName}</p>
                   <p className="text-muted-foreground truncate text-xs">
-                    {user.email} · {ROLE_LABELS[user.role]}
+                    {user.email} · {roleDisplayLabel}
                   </p>
                 </div>
               </div>
@@ -1142,7 +1152,9 @@ export function DashboardShell({
                 {children}
               </AdminDashboardCacheProvider>
             ) : (
-              children
+              <NotificationQuery.Provider value={notificationQuery}>
+                {children}
+              </NotificationQuery.Provider>
             )}
           </NavigationMemoryProvider>
         </main>

@@ -18,6 +18,69 @@ import type { TeacherTeachingPreferences } from "@/services/dashboard/teacher-se
 const panel = "min-w-0 rounded-xl border border-border bg-card p-5";
 const secondaryButton = `inline-flex min-h-10 items-center gap-2 rounded-lg border border-border px-3 text-sm font-medium text-sky-800 hover:bg-sky-50 ${FOCUS_RING}`;
 
+export function AccountSettingsCard({
+  account,
+  email,
+  management = false,
+}: {
+  account: { label: string; value: string }[];
+  email: string | null;
+  management?: boolean;
+}) {
+  const passwordTrigger = useRef<HTMLButtonElement>(null);
+  const [passwordOpen, setPasswordOpen] = useState(false);
+
+  return (
+    <>
+      <section
+        className={`${panel} md:col-span-2`}
+        aria-labelledby="account-information"
+      >
+        <h2 id="account-information" className="text-base font-semibold">
+          账号信息
+        </h2>
+        <dl className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
+          {account.map(({ label, value }) => (
+            <div key={label} className="min-w-0">
+              <dt className="text-muted-foreground text-xs">{label}</dt>
+              <dd className="mt-1 text-sm font-medium wrap-anywhere">
+                {value}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+          <p className="text-muted-foreground text-sm">
+            {management
+              ? "如需调整管理权限，请联系学校管理员。"
+              : "姓名与工号由学校管理员维护，登录邮箱由本人绑定。"}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <BindEmailButton email={email} />
+            <button
+              className={secondaryButton}
+              onClick={() => setPasswordOpen(true)}
+              ref={passwordTrigger}
+              type="button"
+            >
+              <KeyRound aria-hidden="true" className="size-4" />
+              修改密码
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <ChangePasswordDialog
+        open={passwordOpen}
+        onClose={() => {
+          setPasswordOpen(false);
+          passwordTrigger.current?.focus();
+        }}
+      />
+    </>
+  );
+}
+
 export function TeacherSettingsPanel({
   account,
   email,
@@ -38,8 +101,6 @@ export function TeacherSettingsPanel({
   assistantEnabled: boolean;
 }) {
   const router = useRouter();
-  const passwordTrigger = useRef<HTMLButtonElement>(null);
-  const [passwordOpen, setPasswordOpen] = useState(false);
   const [savedCourseId, setSavedCourseId] = useState(initialCourseId ?? "");
   const [courseId, setCourseId] = useState(initialCourseId ?? "");
   const [saving, setSaving] = useState(false);
@@ -74,42 +135,7 @@ export function TeacherSettingsPanel({
 
   return (
     <div className="grid gap-4 md:grid-cols-2">
-      <section
-        className={`${panel} md:col-span-2`}
-        aria-labelledby="teacher-account"
-      >
-        <h2 id="teacher-account" className="text-base font-semibold">
-          账号信息
-        </h2>
-        <dl className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
-          {account.map(({ label, value }) => (
-            <div key={label} className="min-w-0">
-              <dt className="text-muted-foreground text-xs">{label}</dt>
-              <dd className="mt-1 text-sm font-medium wrap-anywhere">
-                {value}
-              </dd>
-            </div>
-          ))}
-        </dl>
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-          <p className="text-muted-foreground text-sm">
-            姓名与工号由学校管理员维护，登录邮箱由本人绑定。
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <BindEmailButton email={email} />
-            <button
-              className={secondaryButton}
-              onClick={() => setPasswordOpen(true)}
-              ref={passwordTrigger}
-              type="button"
-            >
-              <KeyRound aria-hidden="true" className="size-4" />
-              修改密码
-            </button>
-          </div>
-        </div>
-      </section>
-
+      <AccountSettingsCard account={account} email={email} />
       <section className={panel} aria-labelledby="teacher-workbench-settings">
         <h2 id="teacher-workbench-settings" className="text-base font-semibold">
           教师工作台
@@ -225,14 +251,6 @@ export function TeacherSettingsPanel({
       <TeacherTeachingPreferencesForm
         initial={teachingPreferences}
         platformDueDays={platformDueDays}
-      />
-
-      <ChangePasswordDialog
-        open={passwordOpen}
-        onClose={() => {
-          setPasswordOpen(false);
-          passwordTrigger.current?.focus();
-        }}
       />
     </div>
   );

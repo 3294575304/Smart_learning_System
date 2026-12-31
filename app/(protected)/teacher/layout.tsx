@@ -1,8 +1,4 @@
-import {
-  canManageAccreditation,
-  getUserAccreditationScope,
-  isAccreditationManagementOnly,
-} from "@/services/accreditation/access";
+import { withAccreditationContext } from "@/services/accreditation/access";
 import { Role } from "@prisma/client";
 import type { ReactNode } from "react";
 
@@ -20,23 +16,10 @@ export default async function TeacherLayout({
   children: ReactNode;
 }) {
   const teacher = await requirePageRole(Role.TEACHER);
-  const [
-    config,
-    accreditationManager,
-    accreditationManagementOnly,
-    accreditationScope,
-  ] = await Promise.all([
+  const [config, user] = await Promise.all([
     getPublicSystemConfig(),
-    canManageAccreditation(teacher),
-    isAccreditationManagementOnly(teacher),
-    getUserAccreditationScope(teacher),
+    withAccreditationContext(teacher),
   ]);
-  const user = {
-    ...teacher,
-    accreditationManager,
-    accreditationManagementOnly,
-    accreditationScope,
-  };
   return (
     // 外层再挂一次 data-shell-role：ToastHost 与教师助手浮层渲染在
     // DashboardShell 之外，需要同一作用域才能继承教师皮肤令牌。

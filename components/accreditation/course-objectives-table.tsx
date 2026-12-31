@@ -1,19 +1,19 @@
 "use client";
 
+import { CourseResults } from "./course-results";
+import { courseSnapshotRows } from "@/services/accreditation/course-snapshot";
+import type { Report } from "@/services/accreditation/calculation.mjs";
 import { ObjectiveLink } from "./objective-detail";
 import { useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Bell,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   Database,
   Download,
   FileSpreadsheet,
   Info,
   Link2,
-  Search,
   Sparkles,
   Upload,
 } from "lucide-react";
@@ -23,7 +23,7 @@ import {
   formatAttainment,
   getCourseDataSourceKind,
   matchImportedCourseName,
-  summarizeCoursePointMappings,
+  courseStatusLabel,
   summarizeDataSourceBreakdown,
   type CourseDataSourceKind,
 } from "@/services/accreditation/helpers";
@@ -41,8 +41,6 @@ interface CsvImportRow {
   fuzzy: boolean;
   scores: Record<string, number>;
 }
-
-const PAGE_SIZE = 15;
 
 const btn =
   "inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-sky-300 hover:bg-sky-50 hover:text-sky-800 disabled:cursor-not-allowed disabled:opacity-40";
@@ -86,19 +84,17 @@ function downloadCsvTemplate(courses: Plan["courses"], cycle: Cycle) {
 }
 
 export function CourseObjectivesTable({
-  showReturned=false,
+  showReturned = false,
   state,
   cycle,
+  report,
   statuses,
   sourceProblems,
   teachers = [],
   gradebooks = [],
-  currentUserId = "",
   canReplaceBinding = false,
   readOnly = false,
-  allowReview = !readOnly,
   locked,
-  reviewLocked = locked,
   busy,
   onGoWizardBatch,
   onGoPoints,
@@ -108,32 +104,33 @@ export function CourseObjectivesTable({
   showReturned?: boolean;
   state: Plan;
   cycle: Cycle;
+  report?: Report;
   statuses: Record<string, string>;
   sourceProblems: string[];
   teachers?: Array<{ id: string; name: string }>;
   gradebooks?: Payload["gradebooks"];
-  currentUserId?: string;
   canReplaceBinding?: boolean;
   readOnly?: boolean;
-  allowReview?: boolean;
   locked: boolean;
-  reviewLocked?: boolean;
   busy: boolean;
   onGoWizardBatch?: () => void;
   onGoPoints?: () => void;
   onSaveCourseObj: (
     courseName: string,
-    objectives: Array<{ id: string; name: string; alpha: number; score: number }>,
+    objectives: Array<{
+      id: string;
+      name: string;
+      alpha: number;
+      score: number;
+    }>,
     reason: string,
   ) => Promise<boolean>;
   onMutate: (input: Record<string, unknown>) => Promise<boolean>;
 }) {
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<StatusKey>(showReturned?"退回":"ALL");
+  const [statusFilter, setStatusFilter] = useState<StatusKey>(
+    showReturned ? "退回" : "ALL",
+  );
   const [sourceFilter, setSourceFilter] = useState<SourceFilterKey>("ALL");
-  const [onlyReviewable, setOnlyReviewable] = useState(false);
-  const [page, setPage] = useState(1);
-  const [selectedCourses, setSelectedCourses] = useState<string[]>([]);
   const [csvPending, setCsvPending] = useState<CsvImportRow[]>([]);
   const [csvError, setCsvError] = useState("");
   const [detailCourse, setDetailCourse] = useState<string | null>(null);
@@ -143,7 +140,6 @@ export function CourseObjectivesTable({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const canWrite = !locked && !readOnly;
-  const canDoReview = !reviewLocked && allowReview;
 
   const teacherNameMap = useMemo(
     () => new Map(teachers.map((t) => [t.id, t.name])),
@@ -156,18 +152,8 @@ export function CourseObjectivesTable({
   );
 
   const rows = useMemo(() => {
-    return state.courses.map((course) => {
-      const scores = cycle.scores[course.name] ?? {};
-      const mapping = summarizeCoursePointMappings(state, course.name, scores);
-      const objs = course.goals.map((g) => {
-        const val = scores[g.id];
-        return {
-          id: g.id,
-          name: g.name,
-          score: typeof val === "number" && Number.isFinite(val) ? val : null,
-        };
-      });
-      const submitted = Boolean(cycle.submitted[course.name]);
+    return courseSnapshotRows(state, cycle).map((row) => {
+      const { course, submitted } = row;
       const reviewStatus = (statuses[course.name] ??
         (submitted ? "待复核" : "待报送")) as Exclude<StatusKey, "ALL">;
       const sourceKind = getCourseDataSourceKind(cycle, course.name);
@@ -178,64 +164,30 @@ export function CourseObjectivesTable({
       const cohortEntries = (cycle.cohort ?? []).filter(
         (co) => co.course === course.name,
       );
-      const participantCount =
-        cohortEntries.length > 0
-          ? cohortEntries.reduce((sum, item) => sum + item.count, 0)
-          : null;
-      const isSelfAuthored =
-        Boolean(currentUserId) &&
-        (cycle.authors?.[course.name] === currentUserId ||
-          course.teacherId === currentUserId);
-      const reviewDisabledReason = !canDoReview
-        ? reviewLocked
-          ? "当前批次已发布或归档，不可复核"
-          : "当前为只读监管视图"
-        : reviewStatus === "待报送"
-          ? "课程尚未报送数据"
-          : isSelfAuthored
-            ? "由您本人导入或任课，按交叉复核规范须由其他管理员复核"
-            : null;
-      const reviewable = reviewDisabledReason === null;
-      const reviewNote = cycle.reviews?.[course.name]?.reason;
-      const belowThreshold = objs.some(
-        (o) => o.score !== null && o.score < state.threshold,
-      );
-
       return {
-        course,
+        ...row,
         teacherName,
-        mapping,
-        objs,
-        submitted,
         reviewStatus,
         sourceKind,
         cohortEntries,
-        participantCount,
-        isSelfAuthored,
-        reviewable,
-        reviewDisabledReason,
-        reviewNote,
-        belowThreshold,
+        reviewNote:
+          cycle.reviews?.[course.name]?.status === reviewStatus
+            ? cycle.reviews[course.name].reason
+            : undefined,
+        statusLabel: courseStatusLabel(reviewStatus),
       };
     });
-  }, [
-    state,
-    cycle,
-    statuses,
-    teacherNameMap,
-    currentUserId,
-    canDoReview,
-    reviewLocked,
-  ]);
+  }, [state, cycle, statuses, teacherNameMap]);
 
   const counts = useMemo(() => {
-    const waitingSubmit = rows.filter((r) => r.reviewStatus === "待报送").length;
-    const waitingReview = rows.filter((r) => r.reviewStatus === "待复核").length;
+    const waitingSubmit = rows.filter(
+      (r) => r.reviewStatus === "待报送",
+    ).length;
+    const waitingReview = rows.filter(
+      (r) => r.reviewStatus === "待复核",
+    ).length;
     const returned = rows.filter((r) => r.reviewStatus === "退回").length;
     const approved = rows.filter((r) => r.reviewStatus === "通过").length;
-    const selfBlockedPending = rows.filter(
-      (r) => r.reviewStatus === "待复核" && r.isSelfAuthored,
-    ).length;
     return {
       all: rows.length,
       submitted: rows.length - waitingSubmit,
@@ -243,39 +195,8 @@ export function CourseObjectivesTable({
       waitingReview,
       returned,
       approved,
-      selfBlockedPending,
     };
   }, [rows]);
-
-  const filteredRows = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return rows.filter((r) => {
-      if (statusFilter !== "ALL" && r.reviewStatus !== statusFilter)
-        return false;
-      if (sourceFilter !== "ALL" && r.sourceKind !== sourceFilter) return false;
-      if (onlyReviewable && !r.reviewable) return false;
-      if (q) {
-        const hay = [
-          r.course.name,
-          r.teacherName,
-          ...r.mapping.pointIds,
-          r.reviewStatus,
-        ]
-          .join(" ")
-          .toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-  }, [rows, statusFilter, sourceFilter, onlyReviewable, search]);
-
-  const totalPages = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
-  const safePage = Math.min(page, totalPages);
-  const pagedRows = useMemo(
-    () =>
-      filteredRows.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
-    [filteredRows, safePage],
-  );
 
   async function handleCsvFile(file: File) {
     setCsvPending([]);
@@ -339,7 +260,9 @@ export function CourseObjectivesTable({
           scores: {},
         };
         if (Object.hasOwn(entry.scores, goalId)) {
-          throw new Error(`第 ${index + 2} 行重复填写了 ${matched} · ${goalId}`);
+          throw new Error(
+            `第 ${index + 2} 行重复填写了 ${matched} · ${goalId}`,
+          );
         }
         entry.scores[goalId] = num;
         map.set(matched, entry);
@@ -350,35 +273,13 @@ export function CourseObjectivesTable({
     }
   }
 
-  async function submitReview(approve: boolean, list: string[]) {
-    if (!list.length) return;
-    const reason = await adminPrompt({
-      title: `${approve ? "复核通过" : "退回补正"}（${list.length} 门课程）`,
-      label: "复核依据 / 退回意见（必填，写入审计）",
-      inputType: "textarea",
-      placeholder: approve
-        ? "核对课程目标达成度与原始成绩/报告无误，确认通过"
-        : "请说明需补正的具体目标或证据缺口…",
-      confirmLabel: approve ? "确认通过" : "确认退回",
-    });
-    if (!reason) return;
-    const ok = await onMutate({
-      action: "review",
-      cycleId: cycle.id,
-      approve,
-      courses: list,
-      reason,
-    });
-    if (ok) setSelectedCourses([]);
-  }
-
   async function submitCsvImport() {
     const reason = await adminPrompt({
       title: `确认导入 ${csvPending.length} 门课程目标达成度`,
       label: "数据来源、参评范围及替换依据（必填）",
       inputType: "textarea",
       placeholder: "例如：导入 2026 级期末课程教学质量汇总报告 CSV",
-      confirmLabel: "确认导入并进入待复核",
+      confirmLabel: "确认导入课程数据",
     });
     if (!reason) return;
     const ok = await onMutate({
@@ -437,7 +338,7 @@ export function CourseObjectivesTable({
         </div>
         <div className="px-4 py-1">
           <div className="text-xs font-semibold text-slate-500">
-            待复核 / 已退回
+            待院级审核 / 已退回
           </div>
           <div className="mt-0.5 text-xl font-extrabold text-amber-700 tabular-nums">
             {counts.waitingReview} / {counts.returned}
@@ -447,7 +348,7 @@ export function CourseObjectivesTable({
           </div>
         </div>
         <div className="px-4 py-1">
-          <div className="text-xs font-semibold text-slate-500">已复核通过</div>
+          <div className="text-xs font-semibold text-slate-500">院级已通过</div>
           <div className="mt-0.5 text-xl font-extrabold text-emerald-700 tabular-nums">
             {counts.approved} 门
           </div>
@@ -473,13 +374,14 @@ export function CourseObjectivesTable({
         </div>
       )}
 
-      {counts.selfBlockedPending > 0 && canDoReview && (
+      {counts.waitingReview > 0 && (
         <div className="flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50/80 px-4 py-2.5 text-xs text-sky-900">
           <Info className="mt-0.5 size-4 shrink-0 text-sky-700" />
-          <span>
-            当前有 <strong>{counts.selfBlockedPending} 门</strong>
-            「待复核」课程由您本人导入或任课。按交叉复核规范，系统已自动禁用自审勾选，须由本专业其他管理员或院级管理员完成复核。
-          </span>
+          {cycle.phase === "院级审核"
+            ? "达成度报告已送审。院级审核通过并发布后，支撑课程将同步显示为已通过。"
+            : cycle.phase === "已退回"
+              ? "达成度报告已退回，请按院级意见补正并重新送审。课程无需单独送审。"
+              : "课程数据已保存。请在评价向导第五步提交达成度报告，院级审核通过后将同步更新课程状态。"}
         </div>
       )}
 
@@ -505,7 +407,7 @@ export function CourseObjectivesTable({
                 className={primaryBtn}
                 onClick={() => void submitCsvImport()}
               >
-                确认导入并进入待复核
+                确认导入课程数据
               </button>
               <button
                 type="button"
@@ -546,451 +448,208 @@ export function CourseObjectivesTable({
 
       {/* 2. 唯一结构化数据主工作台 */}
       <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm">
-        {/* 顶部工具栏：左=统一四态筛选 + 来源筛选，右=采集导入 + 批量复核 */}
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(
-              [
-                ["ALL", `全部 (${counts.all})`],
-                ["待报送", `待报送 (${counts.waitingSubmit})`],
-                ["待复核", `待复核 (${counts.waitingReview})`],
-                ["退回", `已退回 (${counts.returned})`],
-                ["通过", `已通过 (${counts.approved})`],
-              ] as const
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => {
-                  setStatusFilter(key);
-                  setPage(1);
-                  setSelectedCourses([]);
-                }}
-                className={
-                  "rounded-lg px-3 py-1.5 text-xs font-semibold transition " +
-                  (statusFilter === key
-                    ? "bg-sky-700 text-white shadow-xs"
-                    : "bg-slate-100 text-slate-600 hover:bg-sky-50 hover:text-sky-800")
-                }
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {canWrite && (
-              <>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".csv"
-                  hidden
-                  disabled={busy}
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) void handleCsvFile(f);
-                    e.target.value = "";
-                  }}
-                />
-                <button
-                  type="button"
-                  disabled={busy}
-                  className={btn}
-                  onClick={() => downloadCsvTemplate(state.courses, cycle)}
-                >
-                  <Download className="size-3.5" />
-                  下载 CSV 模板
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  className={btn}
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  <Upload className="size-3.5" />
-                  导入 CSV
-                </button>
-                {onGoWizardBatch && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    className={aiBtn}
-                    onClick={onGoWizardBatch}
-                  >
-                    <Sparkles className="size-3.5" />
-                    AI 识别汇总报告
-                  </button>
-                )}
-              </>
-            )}
-            {canDoReview && (
-              <>
-                <button
-                  type="button"
-                  disabled={busy}
-                  className={btn}
-                  onClick={() =>
-                    setSelectedCourses(
-                      filteredRows
-                        .filter(
-                          (r) => r.reviewable && r.reviewStatus === "待复核",
-                        )
-                        .map((r) => r.course.name),
-                    )
-                  }
-                >
-                  全选可复核项
-                </button>
-                <button
-                  type="button"
-                  disabled={busy || selectedCourses.length === 0}
-                  className={primaryBtn}
-                  onClick={() => void submitReview(true, selectedCourses)}
-                >
-                  批量通过 ({selectedCourses.length})
-                </button>
-              </>
-            )}
-          </div>
-        </div>
-
-        {/* 次级筛选行：搜索 + 来源过滤 + 仅看可复核 */}
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
-              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                  setPage(1);
-                }}
-                placeholder="搜索课程名称、教师或指标点…"
-                className="w-60 rounded-xl border border-slate-200 bg-slate-50/70 py-1.5 pr-3 pl-8 text-xs outline-none focus:border-sky-500 focus:bg-white"
-              />
-            </div>
-            <select
-              aria-label="按数据来源筛选"
-              value={sourceFilter}
-              onChange={(e) => {
-                setSourceFilter(e.target.value as SourceFilterKey);
-                setPage(1);
-              }}
-              className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700 outline-none focus:border-sky-500"
-            >
-              <option value="ALL">全部来源</option>
-              <option value="DIRECT_GRADEBOOK">平台台账直连</option>
-              <option value="REPORT_OR_MANUAL">报告 / 手工导入</option>
-              <option value="COLLABORATION">跨院协作报送</option>
-              <option value="PENDING">未报送</option>
-            </select>
-            {canDoReview && (
-              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-50">
-                <input
-                  type="checkbox"
-                  checked={onlyReviewable}
-                  onChange={(e) => {
-                    setOnlyReviewable(e.target.checked);
-                    setPage(1);
-                  }}
-                />
-                仅看我可复核
-              </label>
-            )}
-          </div>
-          <span className="text-xs text-slate-400 tabular-nums">
-            共匹配 {filteredRows.length} 门课程 · 第 {safePage}/{totalPages} 页
-          </span>
-        </div>
-
-        {/* 固定列对齐的主表（分页，无嵌套滚动条） */}
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[980px] text-left text-xs">
-            <thead className="border-y border-slate-200 bg-slate-50 text-slate-500">
-              <tr>
-                {canDoReview && (
-                  <th className="w-9 px-3 py-2.5 text-center font-semibold">
-                    选
-                  </th>
-                )}
-                <th className="w-[22%] px-3 py-2.5 font-semibold">
-                  支撑课程 / 任课教师
-                </th>
-                <th className="w-[15%] px-3 py-2.5 font-semibold">
-                  支撑指标点 & OBJ 映射
-                </th>
-                <th className="w-[27%] px-3 py-2.5 font-semibold">
-                  课程目标（OBJ）达成度（4位精度）
-                </th>
-                <th className="w-[13%] px-3 py-2.5 font-semibold">
-                  来源 / 参评证据
-                </th>
-                <th className="w-[10%] px-3 py-2.5 font-semibold">
-                  {allowReview ? "复核状态" : "院级复核"}
-                </th>
-                <th className="px-3 py-2.5 text-right font-semibold">操作</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {pagedRows.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={canDoReview ? 7 : 6}
-                    className="py-10 text-center text-slate-400"
-                  >
-                    当前筛选条件下暂无匹配课程
-                  </td>
-                </tr>
-              ) : (
-                pagedRows.map((row) => {
-                  const checked = selectedCourses.includes(row.course.name);
-                  return (
-                    <tr
-                      key={row.course.name}
-                      className={
-                        "transition hover:bg-slate-50/70 " +
-                        (row.belowThreshold ? "bg-rose-50/20" : "")
-                      }
+        <CourseResults
+          plan={state}
+          cycleId={cycle.id}
+          rows={rows}
+          report={report}
+          published={Boolean(
+            cycle.snapshot ||
+            cycle.archivedReport ||
+            cycle.phase === "已发布" ||
+            cycle.locked,
+          )}
+          controls={{
+            filterKey:
+              statusFilter === "ALL" && sourceFilter === "ALL"
+                ? ""
+                : statusFilter + "|" + sourceFilter,
+            include: (row) =>
+              (statusFilter === "ALL" || row.reviewStatus === statusFilter) &&
+              (sourceFilter === "ALL" || row.sourceKind === sourceFilter),
+            toolbar: (
+              <div className="flex flex-wrap items-center gap-2">
+                {canWrite && (
+                  <>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept=".csv"
+                      hidden
+                      disabled={busy}
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) void handleCsvFile(f);
+                        e.target.value = "";
+                      }}
+                    />
+                    <button
+                      type="button"
+                      disabled={busy}
+                      className={btn}
+                      onClick={() => downloadCsvTemplate(state.courses, cycle)}
                     >
-                      {canDoReview && (
-                        <td className="px-3 py-3 text-center">
-                          <input
-                            type="checkbox"
-                            disabled={!row.reviewable}
-                            title={
-                              row.reviewDisabledReason ?? "勾选以参与批量复核"
-                            }
-                            checked={checked}
-                            onChange={(e) =>
-                              setSelectedCourses((prev) =>
-                                e.target.checked
-                                  ? [...prev, row.course.name]
-                                  : prev.filter((n) => n !== row.course.name),
-                              )
-                            }
-                          />
-                        </td>
-                      )}
-                      <td className="px-3 py-3">
-                        <div className="font-bold text-slate-900">
-                          {row.course.name}
-                        </div>
-                        <div className="mt-0.5 text-[11px] text-slate-500">
-                          教师：
-                          <span
-                            className={
-                              row.teacherName === "未分配"
-                                ? "text-amber-700"
-                                : "text-slate-600"
-                            }
-                          >
-                            {row.teacherName}
-                          </span>
-                        </div>
-                      </td>
-                      <td className="px-3 py-3">
-                        <div className="flex flex-wrap gap-1">
-                          {row.mapping.pointIds.map((pid) => (
-                            <span
-                              key={pid}
-                              className="rounded bg-sky-50 px-1.5 py-0.5 font-mono text-[11px] font-bold text-sky-800"
-                            >
-                              {pid}
-                            </span>
-                          ))}
-                        </div>
-                        <div className="mt-1 text-[11px] tabular-nums">
-                          {row.mapping.totalPoints === 0 ? (
-                            <span className="text-slate-400">未关联指标点</span>
-                          ) : row.mapping.allConfigured ? (
-                            <span className="font-medium text-emerald-700">
-                              ✓ {row.mapping.configuredPoints}/
-                              {row.mapping.totalPoints} 项已核定 OBJ
-                            </span>
-                          ) : (
-                            <span className="font-medium text-amber-700">
-                              ⚠ {row.mapping.configuredPoints}/
-                              {row.mapping.totalPoints} 项已核定 OBJ
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-3 py-3">
-                        {row.objs.length > 0 ? (
-                          <div className="flex flex-wrap gap-1.5">
-                            {row.objs.map((o) => {
-                              const low =
-                                o.score !== null && o.score < state.threshold;
-                              return (
-                                <ObjectiveLink course={row.course.name} goal={o.id}
-                                  key={o.id}
-                                  className={
-                                    "inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums " +
-                                    (o.score === null
-                                      ? "bg-slate-100 text-slate-500"
-                                      : low
-                                        ? "bg-rose-100 text-rose-800 ring-1 ring-rose-200"
-                                        : "bg-indigo-50 text-indigo-800")
-                                  }
-                                >
-                                  <span>{o.id}</span>
-                                  <span>
-                                    {o.score !== null
-                                      ? formatAttainment(o.score, 4, "—")
-                                      : "—"}
-                                  </span>
-                                </ObjectiveLink>
-                              );
-                            })}
-                          </div>
-                        ) : (
-                          <span className="text-slate-400">
-                            尚未配置课程目标（OBJ）
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-3 py-3">
-                        <div className="font-medium text-slate-700">
-                          {SOURCE_LABELS[row.sourceKind]}
-                        </div>
-                        <div className="mt-0.5 text-[11px] text-slate-400 tabular-nums">
-                          {row.participantCount !== null
-                            ? `${row.cohortEntries.length} 班 · ${row.participantCount} 人`
-                            : row.submitted
-                              ? "无单生明细"
-                              : "—"}
-                        </div>
-                      </td>
-                      <td className="px-3 py-3">
-                        <span
-                          title={
-                            row.reviewNote ||
-                            row.reviewDisabledReason ||
-                            undefined
-                          }
-                          className={
-                            "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold " +
-                            (row.reviewStatus === "通过"
-                              ? "bg-emerald-100 text-emerald-800"
-                              : row.reviewStatus === "待复核"
-                                ? "bg-sky-100 text-sky-800"
-                                : row.reviewStatus === "退回"
-                                  ? "bg-rose-100 text-rose-800"
-                                  : "bg-amber-100 text-amber-800")
-                          }
+                      <Download className="size-3.5" />
+                      下载 CSV 模板
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      className={btn}
+                      onClick={() => fileInputRef.current?.click()}
+                    >
+                      <Upload className="size-3.5" />
+                      导入 CSV
+                    </button>
+                    {onGoWizardBatch && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        className={aiBtn}
+                        onClick={onGoWizardBatch}
+                      >
+                        <Sparkles className="size-3.5" />
+                        AI 识别汇总报告
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            ),
+            status: (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    ["ALL", `全部 (${counts.all})`],
+                    ["待报送", `待报送 (${counts.waitingSubmit})`],
+                    ["待复核", `待院级审核 (${counts.waitingReview})`],
+                    ["退回", `已退回 (${counts.returned})`],
+                    ["通过", `已通过 (${counts.approved})`],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => {
+                      setStatusFilter(key);
+                    }}
+                    className={
+                      "rounded-lg px-3 py-1.5 text-xs font-semibold transition " +
+                      (statusFilter === key
+                        ? "bg-sky-700 text-white shadow-xs"
+                        : "bg-slate-100 text-slate-600 hover:bg-sky-50 hover:text-sky-800")
+                    }
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            ),
+            source: (
+              <select
+                aria-label="按数据来源筛选"
+                value={sourceFilter}
+                onChange={(e) => {
+                  setSourceFilter(e.target.value as SourceFilterKey);
+                }}
+                className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700 outline-none focus:border-sky-500"
+              >
+                <option value="ALL">全部来源</option>
+                <option value="DIRECT_GRADEBOOK">平台台账直连</option>
+                <option value="REPORT_OR_MANUAL">报告 / 手工导入</option>
+                <option value="COLLABORATION">跨院协作报送</option>
+                <option value="PENDING">未报送</option>
+              </select>
+            ),
+            cells: (row) => (
+              <>
+                <td className="min-w-0 wrap-anywhere @3xl:px-3 @3xl:py-2.5">
+                  <div className="mb-0.5 text-[11px] text-slate-500 @3xl:hidden">
+                    来源 / 参评证据
+                  </div>
+                  <div className="font-medium text-slate-700">
+                    {SOURCE_LABELS[row.sourceKind]}
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-slate-400 tabular-nums">
+                    {row.participants !== null
+                      ? `${row.cohortEntries.length} 班 · ${row.participants} 人`
+                      : row.submitted
+                        ? "无单生明细"
+                        : "—"}
+                  </div>
+                </td>
+                <td className="min-w-0 wrap-anywhere @3xl:px-3 @3xl:py-2.5">
+                  <span
+                    title={
+                      row.reviewStatus === "待复核"
+                        ? "随达成度报告统一审核"
+                        : row.reviewNote
+                    }
+                    className={
+                      "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold " +
+                      (row.reviewStatus === "通过"
+                        ? "bg-emerald-100 text-emerald-800"
+                        : row.reviewStatus === "待复核"
+                          ? "bg-sky-100 text-sky-800"
+                          : row.reviewStatus === "退回"
+                            ? "bg-rose-100 text-rose-800"
+                            : "bg-amber-100 text-amber-800")
+                    }
+                  >
+                    {row.reviewStatus === "通过" && (
+                      <CheckCircle2 className="size-3" />
+                    )}
+                    {courseStatusLabel(row.reviewStatus)}
+                  </span>
+                  {row.reviewStatus === "退回" && (
+                    <p className="mt-1 max-w-60 text-xs break-words whitespace-pre-wrap text-rose-800">
+                      {row.reviewNote}
+                    </p>
+                  )}
+                </td>
+                <td className="text-right @3xl:px-3 @3xl:py-2.5">
+                  <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDetailCourse(row.course.name);
+                        setDetailTab(
+                          !canWrite
+                            ? row.cohortEntries.length > 0
+                              ? "gradebook"
+                              : "points"
+                            : "obj",
+                        );
+                      }}
+                      className="rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 font-semibold text-sky-800 transition hover:bg-sky-100"
+                    >
+                      {canWrite
+                        ? row.submitted
+                          ? "编辑 / 证据"
+                          : "录入 / 关联"
+                        : "查看证据"}
+                    </button>
+                    {canWrite &&
+                      row.course.sourceCourseId &&
+                      (row.reviewStatus === "待报送" ||
+                        row.reviewStatus === "退回") && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          title="向任课教师发送站内催报提醒"
+                          onClick={() => void handleRemind(row.course.name)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 font-medium text-slate-600 hover:border-sky-300 hover:text-sky-700 disabled:opacity-40"
                         >
-                          {row.reviewStatus === "通过" && (
-                            <CheckCircle2 className="size-3" />
-                          )}
-                          {row.reviewStatus}
-                        </span>
-                        {row.reviewStatus==="退回" && <p className="mt-1 max-w-60 text-xs break-words whitespace-pre-wrap text-rose-800">{row.reviewNote}</p>}
-                      </td>
-                      <td className="px-3 py-3 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setDetailCourse(row.course.name);
-                              setDetailTab(
-                                readOnly
-                                  ? row.cohortEntries.length > 0
-                                    ? "gradebook"
-                                    : "points"
-                                  : "obj",
-                              );
-                            }}
-                            className="rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 font-semibold text-sky-800 transition hover:bg-sky-100"
-                          >
-                            {canWrite
-                              ? row.submitted
-                                ? "编辑 / 证据"
-                                : "录入 / 关联"
-                              : "查看证据"}
-                          </button>
-                          {row.reviewable && (
-                            <>
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() =>
-                                  void submitReview(true, [row.course.name])
-                                }
-                                className="rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1 font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-40"
-                              >
-                                通过
-                              </button>
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() =>
-                                  void submitReview(false, [row.course.name])
-                                }
-                                className="rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-40"
-                              >
-                                退回
-                              </button>
-                            </>
-                          )}
-                          {canWrite &&
-                            row.course.sourceCourseId &&
-                            (row.reviewStatus === "待报送" ||
-                              row.reviewStatus === "退回") && (
-                              <button
-                                type="button"
-                                disabled={busy}
-                                title="向任课教师发送站内催报提醒"
-                                onClick={() =>
-                                  void handleRemind(row.course.name)
-                                }
-                                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 font-medium text-slate-600 hover:border-sky-300 hover:text-sky-700 disabled:opacity-40"
-                              >
-                                <Bell className="size-3" />
-                                催报
-                              </button>
-                            )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {/* 分页控件 */}
-        {totalPages > 1 && (
-          <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-500">
-            <span>
-              显示第 {(safePage - 1) * PAGE_SIZE + 1}–
-              {Math.min(safePage * PAGE_SIZE, filteredRows.length)} 条，共{" "}
-              {filteredRows.length} 条
-            </span>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                disabled={safePage <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className={btn}
-              >
-                <ChevronLeft className="size-3.5" />
-                上一页
-              </button>
-              <button
-                type="button"
-                disabled={safePage >= totalPages}
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className={btn}
-              >
-                下一页
-                <ChevronRight className="size-3.5" />
-              </button>
-            </div>
-          </div>
-        )}
+                          <Bell className="size-3" />
+                          催报
+                        </button>
+                      )}
+                  </div>
+                </td>
+              </>
+            ),
+          }}
+        />
       </section>
 
       {/* 3. 单课就地操作与证据溯源 3-Tab 弹窗（替代底部静默表单，同时恢复 cohort 参评人数明细） */}
@@ -1001,7 +660,7 @@ export function CourseObjectivesTable({
           size="xl"
           busy={busy}
           title={`${activeDetailRow.course.name} · 课程目标达成与证据详情`}
-          description={`任课教师：${activeDetailRow.teacherName} · 来源：${SOURCE_LABELS[activeDetailRow.sourceKind]} · 复核状态：${activeDetailRow.reviewStatus}`}
+          description={`任课教师：${activeDetailRow.teacherName} · 来源：${SOURCE_LABELS[activeDetailRow.sourceKind]} · 院级审核：${courseStatusLabel(activeDetailRow.reviewStatus)}`}
         >
           <div className="space-y-4">
             <div className="inline-flex flex-wrap rounded-xl bg-slate-100 p-1">
@@ -1091,7 +750,8 @@ export function CourseObjectivesTable({
               <div className="space-y-3">
                 <div className="flex items-center justify-between text-xs text-slate-500">
                   <span>
-每个指标点对应本课程的一个 OBJ，贡献值为课程权重乘以该目标的达成度。
+                    每个指标点对应本课程的一个
+                    OBJ，贡献值为课程权重乘以该目标的达成度。
                   </span>
                   {onGoPoints && (
                     <button
@@ -1120,7 +780,8 @@ export function CourseObjectivesTable({
                               指标点 {entry.pointId}
                             </span>
                             <span className="font-semibold text-slate-700 tabular-nums">
-                              课程权重 W = {(entry.courseWeight * 100).toFixed(1)}%
+                              课程权重 W ={" "}
+                              {(entry.courseWeight * 100).toFixed(1)}%
                             </span>
                             {entry.level && (
                               <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600">
@@ -1143,7 +804,11 @@ export function CourseObjectivesTable({
                                 key={g.id}
                                 className="rounded-md bg-indigo-50 px-2 py-0.5 font-mono text-[11px] text-indigo-800 tabular-nums"
                               >
-<ObjectiveLink course={activeDetailRow.course.name} goal={g.id}/> {entry.alphaValid ? "" : "· 待核对"}
+                                <ObjectiveLink
+                                  course={activeDetailRow.course.name}
+                                  goal={g.id}
+                                />{" "}
+                                {entry.alphaValid ? "" : "· 待核对"}
                               </span>
                             ))
                           ) : (
@@ -1200,7 +865,8 @@ function CourseGradebookAndCohortPanel({
         </h4>
         {cohortEntries.length === 0 ? (
           <p className="mt-1.5 text-slate-500">
-            当前暂无平台直连教学班参评明细（若为 CSV / 报告导入或尚未绑定已发布成绩台账，则无单班参评记录）。
+            当前暂无平台直连教学班参评明细（若为 CSV /
+            报告导入或尚未绑定已发布成绩台账，则无单班参评记录）。
           </p>
         ) : (
           <div className="mt-2.5 overflow-x-auto rounded-lg border border-slate-200 bg-white">
@@ -1305,7 +971,8 @@ function CourseGradebookAndCohortPanel({
                     className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2"
                   >
                     <span className="truncate font-semibold text-slate-700">
-                      <ObjectiveLink course={course.name} goal={g.id}/> · {g.name}
+                      <ObjectiveLink course={course.name} goal={g.id} /> ·{" "}
+                      {g.name}
                     </span>
                     <input
                       className={field + " w-28"}

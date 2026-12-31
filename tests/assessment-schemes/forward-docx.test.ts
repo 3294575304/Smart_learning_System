@@ -76,6 +76,24 @@ test("双行表头按原列生成计分项、目标分值与达成度比例", ()
     {
       assessmentMethod: "FORWARD_DECOMPOSITION",
       forwardAssessmentTable: table,
+      courseInfo: {
+        courseName: "计分项测试",
+        courseCode: null,
+        description: null,
+        credits: null,
+        totalHours: null,
+        theoryHours: null,
+        practiceHours: null,
+        sourceRefs: [],
+      },
+      chapters: [],
+      practiceItems: [],
+      prerequisites: [],
+      keyTopics: [],
+      difficultTopics: [],
+      assessments: [],
+      objectiveAssessmentMappings: [],
+      materials: [],
       warnings: [],
       objectives: [1, 2, 3].map((i) => ({
         code: "OBJ-" + i,
@@ -83,7 +101,7 @@ test("双行表头按原列生成计分项、目标分值与达成度比例", ()
         description: "目标" + i,
         sourceRefs: [],
       })),
-    } as SyllabusParseOutput,
+    } satisfies SyllabusParseOutput,
     [],
   );
   assert.deepEqual(

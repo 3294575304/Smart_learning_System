@@ -11,7 +11,7 @@ import { formatUnreadBadge } from "@/components/notifications/presenters";
 export const NOTIFICATIONS_CHANGED_EVENT = "notifications:changed";
 const POLLING_INTERVAL_MS = 15_000;
 
-export function NotificationIndicator() {
+export function NotificationIndicator({ query = "" }: { query?: string }) {
   const pathname = usePathname();
   const [count, setCount] = useState(0);
   const badge = formatUnreadBadge(count);
@@ -59,7 +59,7 @@ export function NotificationIndicator() {
     <Link
       aria-label={count > 0 ? `通知中心，${count} 条未读通知` : "通知中心"}
       className="relative rounded-md border bg-white p-2 text-gray-600 hover:bg-sky-50/70 hover:text-sky-900"
-      href="/notifications"
+      href={"/notifications" + query}
     >
       <Bell className="h-5 w-5" />
       {badge ? (

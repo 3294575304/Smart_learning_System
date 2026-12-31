@@ -2,6 +2,20 @@ import type { Cycle, State } from "./schemas";
 import { resolveCycleApproval, resolveCyclePlan } from "./helpers";
 import { awaitingPlan } from "./evaluation-cycles";
 
+// A joint submission is one report to review, not a second standalone plan task.
+export function planReviewLabel(approval: string | undefined, phase?: string) {
+  if (phase === "历史补录") return "历史补录";
+  if (phase === "院级审核") return "随报告复核";
+  if (phase === "已退回") return "随报告补正";
+  if (approval === "已通过") return "已定版";
+  if (approval === "待审核") return "院级审核中";
+  return approval || "草稿";
+}
+export function pendingReportLabel(cycle: Cycle, count: number) {
+  if (!cycle.attainment?.acceptedAt) return "待学院受理";
+  return cycle.attainment.confirmed.length === count ? "待发布" : "学院复核中";
+}
+
 // The selected plan is projected onto state. A different cohort with its own
 // plan and no decision must never inherit the selected cohort's approval.
 export function batchReview(state: State, cycle: Cycle) {
@@ -31,7 +45,7 @@ export function batchReview(state: State, cycle: Cycle) {
     if (cycle.phase === "院级审核")
       return {
         key: "PENDING",
-        label: cycle.attainment?.acceptedAt ? "学院复核中" : "待学院受理",
+        label: pendingReportLabel(cycle, plan.requirements.length),
       } as const;
     if (cycle.phase === "已退回" || approval?.status === "已退回" || legacy)
       return {
@@ -71,6 +85,15 @@ export function batchReview(state: State, cycle: Cycle) {
     reason,
     identity,
     canUnlock,
+    planLabel:
+      legacy && !report
+        ? "待重新核对"
+        : planReviewLabel(approval?.status, cycle.phase),
+    reportLabel: report
+      ? label
+      : cycle.attainment?.withdrawn
+        ? "已撤回"
+        : "待专业提交",
   };
 }
 export type BatchReview = ReturnType<typeof batchReview>;

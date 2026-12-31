@@ -1,7 +1,7 @@
 "use client";
 
 import { ObjectiveLink } from "./objective-detail";
-import { planStatusLabel } from "@/services/accreditation/plan-status";
+import { batchReview } from "@/services/accreditation/batch-review";
 import { useMemo, useState } from "react";
 import {
   BookOpen,
@@ -12,7 +12,7 @@ import {
   Search,
   ShieldCheck,
 } from "lucide-react";
-import { adminPrompt } from "@/components/ui/admin-dialog";
+import { adminConfirm, adminPrompt } from "@/components/ui/admin-dialog";
 import type { Cycle, State } from "@/services/accreditation/schemas";
 
 interface Props {
@@ -138,12 +138,19 @@ export function CollegePlanReviewBoard({
     [state.courses, state.points],
   );
 
-  const planPending = state.approval?.status === "待审核";
+  const batch = batchReview(state,cycle);
+  const planPending = !batch.report && batch.key==="PENDING";
   const planApproved =
     state.approval?.status === "已通过" && Boolean(state.approval.submittedBy);
 
   return (
     <div className="space-y-5">
+      <section className="rounded-xl border border-slate-200 bg-white p-4 text-xs leading-5 text-slate-600">
+        <h2 className="text-base font-bold text-slate-900">{batch.identity}</h2>
+        <p className="mt-1">培养方案 · {batch.planLabel}　达成度报告{cycle.attainment?" V"+cycle.attainment.version:""} · {batch.reportLabel}</p>
+        {batch.reason ? <p className="mt-2 whitespace-pre-wrap break-words rounded-lg bg-amber-50 p-3 text-amber-900">{batch.subject}退回意见{cycle.attainment?.returnPoint && batch.report?" · 指标点 "+cycle.attainment.returnPoint:""}　{batch.reason}</p>
+          : planPending && batch.approval?.reason && <p className="mt-2 break-words">送审说明　{batch.approval.reason}</p>}
+      </section>
       {/* 1. 方案合规体检 4 卡 */}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
@@ -507,7 +514,7 @@ export function CollegePlanReviewBoard({
           <>
             <div className="flex min-w-[260px] flex-1 items-center gap-2.5">
               <span className="shrink-0 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
-                待院级审定
+                院级审核中
               </span>
               <input
                 type="text"
@@ -525,12 +532,14 @@ export function CollegePlanReviewBoard({
                 onClick={async () => {
                   const reason = await adminPrompt({
                     title: "退回培养方案修订",
+                    message: batch.identity,
+                    required: true,
                     label: "退回理由与修改要求",
                     inputType: "textarea",
                     placeholder: "请填写具体修订要求…",
                     confirmLabel: "确认退回",
                   });
-                  if (reason) void onDecision(false, reason);
+                  if (reason?.trim()) void onDecision(false, reason.trim());
                 }}
               >
                 <RotateCcw className="size-3.5" />
@@ -540,12 +549,11 @@ export function CollegePlanReviewBoard({
                 type="button"
                 disabled={busy || badWeightPoints.length>0 || missingObjMappingCount>0}
                 className={primaryBtn}
-                onClick={() =>
-                  void onDecision(
-                    true,
-                    reviewReason.trim() || "院级审核通过培养方案",
-                  )
-                }
+                onClick={async () => {
+                  const reason=reviewReason.trim() || "院级审核通过培养方案";
+                  if(await adminConfirm({title:"通过本批次培养方案？", message:batch.identity+"。"+reason, confirmLabel:"确认通过", focusCancel:true}))
+                    await onDecision(true,reason);
+                }}
               >
                 <CheckCircle2 className="size-3.5" />
                 审核通过培养方案
@@ -563,9 +571,9 @@ export function CollegePlanReviewBoard({
                     : "bg-slate-200 text-slate-700")
                 }
               >
-                培养方案 · {planStatusLabel(state.approval?.status)}
+                培养方案 · {batch.planLabel}
               </span>
-              {state.approval?.reason && (
+              {state.approval?.reason && !batch.reason && (
                 <span className="text-slate-500">
                   说明：{state.approval.reason}
                 </span>

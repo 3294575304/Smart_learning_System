@@ -1,7 +1,5 @@
 import { StudentBackLink } from "@/components/dashboard/student-back-link";
 import { NotificationPriority, NotificationType } from "@prisma/client";
-import { ArrowLeft } from "lucide-react";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { requireAuthenticatedPageUser } from "@/services/auth/page-authorization";
@@ -16,7 +14,10 @@ import {
   taskNotificationHref,
 } from "@/components/notifications/presenters";
 
-import { NotificationLink } from "@/components/notifications/notification-link";
+import {
+  NotificationCenterBack,
+  NotificationLink,
+} from "@/components/notifications/notification-link";
 import { NotificationReadStatus } from "@/components/notifications/notification-read-status";
 import { StudentNotificationAction } from "@/components/notifications/student-notification-action";
 
@@ -91,13 +92,7 @@ export default async function NotificationDetailPage({
             </StudentBackLink>
           </div>
         ) : (
-          <Link
-            className="border-line bg-card inline-flex min-h-11 items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium text-sky-800 transition hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
-            href="/notifications"
-          >
-            <ArrowLeft aria-hidden="true" className="size-4" />
-            返回通知中心
-          </Link>
+          <NotificationCenterBack />
         )}
 
         <article className="border-line bg-card overflow-hidden rounded-xl border shadow-[var(--shadow-card)]">

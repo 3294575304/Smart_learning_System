@@ -1,18 +1,16 @@
 "use client";
 import { ObjectiveLink } from "./objective-detail";
 import { reviewBlock, requiredCourses } from "@/services/accreditation/approval-flow";
-import { previewMinimum } from "@/services/accreditation/helpers";
+import { courseStatusLabel, previewMinimum } from "@/services/accreditation/helpers";
 
 import { useMemo, useState } from "react";
 import {
-  CheckCircle2,
   ClipboardCheck,
   Download,
   GraduationCap,
   ShieldAlert,
   ShieldCheck,
 } from "lucide-react";
-import { adminConfirm, adminPrompt } from "@/components/ui/admin-dialog";
 import { AttainmentVisualizations } from "./attainment-visualizations";
 import { Coordination } from "./coordination";
 import type { Report } from "@/services/accreditation/calculation.mjs";
@@ -29,7 +27,6 @@ interface Props {
   statuses: Record<string, string>;
   sourceProblems: string[];
   currentUserId: string;
-  collegeManager: boolean;
   initialSubTab?: "summary" | "courses" | "coordination";
   busy: boolean;
   onMutate: (input: Record<string, unknown>) => Promise<boolean>;
@@ -41,8 +38,6 @@ const btnCls =
   "inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:border-sky-300 hover:bg-sky-50 hover:text-sky-800 disabled:cursor-not-allowed disabled:opacity-40";
 const primaryBtn =
   "inline-flex items-center justify-center gap-1.5 rounded-xl bg-sky-700 px-4 py-2 text-xs font-semibold text-white transition hover:bg-sky-800 disabled:cursor-not-allowed disabled:opacity-40";
-const emeraldBtn =
-  "inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-40";
 
 export function CollegeAttainmentReviewBoard({
   data,
@@ -52,7 +47,6 @@ export function CollegeAttainmentReviewBoard({
   statuses,
   sourceProblems,
   currentUserId,
-  collegeManager,
   initialSubTab = "summary",
   busy,
   onMutate,
@@ -87,23 +81,17 @@ export function CollegeAttainmentReviewBoard({
           (e): e is [string, number] =>
             typeof e[1] === "number" && Number.isFinite(e[1]),
         );
-        const canReview = !cycle.attainment && collegeManager && state.approval?.status==="已通过" && !!state.approval.submittedBy &&
-          st==="待复核" && !reviewBlock(c,cycle,currentUserId,sourceProblems);
         return {
           course: c,
           status: st,
           entries,
           isPlatform: Boolean(cycle.bindings?.[c.name]),
-          canReview,
         };
       }),
-    [state.courses, statuses, cycle, currentUserId,sourceProblems,collegeManager,state.approval,required],
+    [state.courses, statuses, cycle, required],
   );
 
-  const approvedCount = courseRows.filter((r) => r.status === "通过").length;
-  const reviewablePendingNames = courseRows
-    .filter((r) => r.canReview)
-    .map((r) => r.course.name);
+  const receivedCount = courseRows.filter((r) => r.status !== "待报送").length;
   const visibleCourses = useMemo(
     () =>
       courseFilter === "all"
@@ -121,25 +109,6 @@ export function CollegeAttainmentReviewBoard({
 
   const minimum = previewMinimum(report);
   const reportPublished = cycle.phase === "已发布" || cycle.locked;
-
-  async function handleBatchReview() {
-    if (!reviewablePendingNames.length) return;
-    const confirmed = await adminConfirm({
-      title: "一键批量复核通过",
-      message: `确认批量复核通过当前 ${reviewablePendingNames.length} 门待复核支撑课程？`,
-      confirmLabel: "确认通过",
-      tone: "primary",
-    });
-    if (!confirmed) return;
-    await onMutate({
-      action: "review",
-      cycleId: cycle.id,
-      courses: reviewablePendingNames,
-      approve: true,
-      reason: "院级达成度核验台批量复核通过",
-    });
-  }
-
 
   return (
     <div className="space-y-5">
@@ -182,13 +151,13 @@ export function CollegeAttainmentReviewBoard({
 
         <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
           <div className="text-xs font-semibold text-slate-500">
-            支撑课程复核率
+            支撑课程报送进度
           </div>
           <div className="mt-1.5 text-xl font-extrabold text-sky-700 tabular-nums">
-            {approvedCount} / {required.length}
+            {receivedCount} / {required.length}
           </div>
           <p className="mt-0.5 text-[11px] text-slate-500">
-            全部支撑课程复核通过后方可发布
+            院级审核通过后统一更新课程状态
           </p>
         </div>
 
@@ -223,7 +192,7 @@ export function CollegeAttainmentReviewBoard({
               ],
               [
                 "courses",
-                `② 课程结果与复核证据（${approvedCount}/${required.length}）`,
+                `② 课程结果与复核证据（${receivedCount}/${required.length}）`,
                 ClipboardCheck,
               ],
               [
@@ -302,22 +271,11 @@ export function CollegeAttainmentReviewBoard({
                   >
                     {key === "all"
                       ? `全部 (${courseRows.length})`
-                      : `${key} (${courseRows.filter((r) => r.status === key).length})`}
+                      : `${courseStatusLabel(key)} (${courseRows.filter((r) => r.status === key).length})`}
                   </button>
                 ),
               )}
             </div>
-            {reviewablePendingNames.length > 0 && !reportPublished && (
-              <button
-                type="button"
-                disabled={busy}
-                className={emeraldBtn}
-                onClick={() => void handleBatchReview()}
-              >
-                <CheckCircle2 className="size-3.5" />
-                一键批量复核通过（{reviewablePendingNames.length} 门）
-              </button>
-            )}
           </div>
 
           <div className="max-h-[460px] overflow-auto">
@@ -327,8 +285,8 @@ export function CollegeAttainmentReviewBoard({
                   <th className="px-3 py-2.5 font-semibold">支撑课程</th>
                   <th className="px-3 py-2.5 font-semibold">数据来源</th>
                   <th className="px-3 py-2.5 font-semibold">课程目标（OBJ）分值</th>
-                  <th className="px-3 py-2.5 font-semibold">复核状态</th>
-                  <th className="px-3 py-2.5 text-right font-semibold">操作</th>
+                  <th className="px-3 py-2.5 font-semibold">院级审核</th>
+                  <th className="px-3 py-2.5 text-right font-semibold">审核说明</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -367,55 +325,10 @@ export function CollegeAttainmentReviewBoard({
                                 : "bg-slate-100 text-slate-600")
                         }
                       >
-                        {r.status}
+                        {courseStatusLabel(r.status)}
                       </span>
                     </td>
                     <td className="px-3 py-2.5 text-right">
-                      {!reportPublished && r.canReview ? (
-                        <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                          <button
-                            type="button"
-                            disabled={busy}
-                            className="rounded-lg bg-sky-700 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-sky-800"
-                            onClick={() =>
-                              void onMutate({
-                                action: "review",
-                                cycleId: cycle.id,
-                                courses: [r.course.name],
-                                approve: true,
-                                reason: `院级核验通过《${r.course.name}》`,
-                              })
-                            }
-                          >
-                            通过
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busy}
-                            className="rounded-lg border border-rose-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-50"
-                            onClick={async () => {
-                              const reason = await adminPrompt({
-                                title: `退回补正 · ${r.course.name}`,
-                                label: "退回原因",
-                                inputType: "textarea",
-                                placeholder: "请填写需补正原因…",
-                                confirmLabel: "确认退回",
-                              });
-                              if (reason) {
-                                void onMutate({
-                                  action: "review",
-                                  cycleId: cycle.id,
-                                  courses: [r.course.name],
-                                  approve: false,
-                                  reason,
-                                });
-                              }
-                            }}
-                          >
-                            退回补正
-                          </button>
-                        </div>
-                      ) : (
                         <span
                           className={
                             "text-[11px] " +
@@ -430,12 +343,11 @@ export function CollegeAttainmentReviewBoard({
                           }
                         >
                           {r.status === "通过"
-                            ? "已复核"
+                            ? "已通过"
                             : r.status === "待复核"
-                              ? reviewBlock(r.course,cycle,currentUserId,sourceProblems) || "随毕业要求复核"
+                              ? reviewBlock(r.course,cycle,currentUserId,sourceProblems) || "随达成度报告统一审核"
                               : "—"}
                         </span>
-                      )}
                     </td>
                   </tr>
                 ))}

@@ -213,6 +213,11 @@ test("跨版本复核不覆盖原成绩，变更后的来源不能发布，未�
   };
   transition(cycle, { ...base, step: "submit" }, report, "major", "src1");
   transition(cycle, { ...base, step: "accept" }, report, "reviewer", "src1");
+  const publish = (requirements: number[]) =>
+    transition(cycle, { ...base, step: "publish", requirements }, report, "reviewer", "src1");
+  assert.throws(() => publish([1]), /逐项/);
+  assert.throws(() => publish([2]), /逐项/);
+  assert.deepEqual(cycle.attainment?.confirmed, []);
   assert.throws(
     () =>
       transition(
@@ -242,6 +247,12 @@ test("跨版本复核不覆盖原成绩，变更后的来源不能发布，未�
       ),
     /来源/,
   );
+  const copy = structuredClone(cycle);
+  assert.equal(
+    transition(copy, { ...base, step: "publish", requirements: [2] }, report, "reviewer", "src1"),
+    "审核通过并发布",
+  );
+  assert.deepEqual(copy.attainment?.confirmed, [1, 2]);
   transition(
     cycle,
     { ...base, step: "return", pointId: "1-1" },
@@ -250,6 +261,7 @@ test("跨版本复核不覆盖原成绩，变更后的来源不能发布，未�
     "src1",
   );
   transition(cycle, { ...base, step: "submit" }, report, "major", "src2");
+  assert.deepEqual(cycle.reviews ?? {}, {});
   assert.deepEqual(cycle.attainment?.confirmed, []);
   assert.equal(cycle.attainment?.version, 2);
   assert.equal(JSON.stringify(cycle.scores), initial);

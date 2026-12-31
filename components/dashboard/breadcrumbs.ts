@@ -1,3 +1,4 @@
+import { managementIdentity } from "@/components/notifications/navigation";
 import {
   getDashboardPageTitle,
   getSegmentLabels,
@@ -49,10 +50,30 @@ export function buildBreadcrumbs(
     reportCrumb?: { href: string; label: string } | null;
     /** 院级或专业级认证管理员视角，用于统一面包屑与侧栏文案。 */
     accreditationScope?: "college" | "major" | null;
+    notificationQuery?: string;
+    batchQuery?: string;
   },
 ): BreadcrumbItem[] {
   const segments = pathname.split("/").filter(Boolean);
   const labels = getSegmentLabels(pathname, segmentLabels);
+
+  if (
+    (segments[0] === "notifications" || pathname === "/teacher/settings") &&
+    context?.notificationQuery &&
+    context.accreditationScope
+  ) {
+    const identity = managementIdentity(context.accreditationScope, context.batchQuery);
+    const root: [string, string] = [identity.home, identity.label];
+    if (pathname === "/teacher/settings")
+      return trail(root, [pathname + context.notificationQuery, "账号设置"]);
+    const center: [string, string] = [
+      "/notifications" + context.notificationQuery,
+      "通知中心",
+    ];
+    return segments[1]
+      ? trail(root, center, [pathname, "通知中心详情"])
+      : trail(root, center);
+  }
 
   if (segments[0] === "admin" && segments[1] === "governance") {
     const root: [string, string] = ["/admin", labels.admin ?? "校级驾驶舱"];
@@ -68,7 +89,7 @@ export function buildBreadcrumbs(
       labels.admin ?? "校级驾驶舱",
     ];
     const workRoot: [string, string] = [
-      "/admin/accreditation/home",
+      "/admin/accreditation/home" + (context?.batchQuery ?? ""),
       "单专业穿透核查",
     ];
     return segments[2] && segments[2] !== "home"
@@ -80,11 +101,8 @@ export function buildBreadcrumbs(
   }
 
   if (segments[0] === "teacher" && segments[1] === "accreditation") {
-    const isCollege = context?.accreditationScope === "college";
-    const root: [string, string] = [
-      "/teacher/accreditation/home",
-      isCollege ? "院级评价管理" : "专业评价管理",
-    ];
+    const identity = managementIdentity(context?.accreditationScope ?? "major", context?.batchQuery);
+    const root: [string, string] = [identity.home, identity.label];
     return segments[2] && segments[2] !== "home"
       ? trail(root, [
           pathname,

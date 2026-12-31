@@ -1,6 +1,6 @@
 "use client";
 
-import { planStatusLabel } from "@/services/accreditation/plan-status";
+import { planReviewLabel } from "@/services/accreditation/batch-review";
 import { useMemo, useState } from "react";
 import {
   AlertTriangle,
@@ -28,6 +28,8 @@ export interface CollegeMajorBoardItem {
   receivedCourses: number;
   reviewedCourses: number;
   reportPhase: string;
+  progress?: string;
+  reviewVersion?: number;
   minimumAttainment: number | null;
   trial?: boolean;
   threshold: number;
@@ -339,7 +341,7 @@ export function CollegeMajorsBoard({
                         statusBadgeClass(focusStatus)
                       }
                     >
-                      {mode === "plan" ? planStatusLabel(focusStatus) : focusStatus}
+                      {mode === "plan" ? planReviewLabel(focusStatus,m.reportPhase) : m.progress ?? focusStatus}
                     </span>
                   </div>
 
@@ -350,7 +352,7 @@ export function CollegeMajorsBoard({
                         ① 培养方案
                       </div>
                       <div className="mt-0.5 flex flex-wrap items-center gap-1 font-semibold text-slate-800">
-                        <span>{planStatusLabel(m.planStatus)}</span>
+                        <span>{planReviewLabel(m.planStatus,m.reportPhase)}</span>
                         {m.planIssues > 0 && (
                           <span className="text-[11px] text-rose-600">
                             · {m.planIssues} 异常
@@ -360,10 +362,10 @@ export function CollegeMajorsBoard({
                     </div>
                     <div>
                       <div className="text-[11px] text-slate-400">
-                        ② 达成度报告
+                        ② 达成度报告{m.reviewVersion ? " V"+m.reviewVersion : ""}
                       </div>
                       <div className="mt-0.5 flex flex-wrap items-center gap-1 font-semibold text-slate-800">
-                        <span>{m.reportPhase}</span>
+                        <span>{m.progress ?? m.reportPhase}</span>
                         {low && (
                           <span className="text-[11px] text-rose-600">
                             · 低于阈值

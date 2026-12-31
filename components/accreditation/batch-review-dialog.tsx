@@ -9,6 +9,7 @@ import {
   RotateCcw,
   Undo2,
 } from "lucide-react";
+import { ReviewComparison } from "./review-comparison";
 import { AdminModal } from "@/components/ui/admin-modal";
 import type { Cycle } from "@/services/accreditation/schemas";
 import type { BatchReview } from "@/services/accreditation/batch-review";
@@ -98,6 +99,9 @@ export function BatchReviewDialog({
   busy,
   onClose,
   onUnlock,
+  onResubmit,
+  workspaceId,
+  currentEntries,
   onContinue,
   readEntries,
   teachers,
@@ -108,6 +112,9 @@ export function BatchReviewDialog({
   major: boolean;
   busy: boolean;
   onClose: () => void;
+  workspaceId: string;
+  currentEntries?: ApprovalEntry[];
+  onResubmit?: (reason: string) => Promise<boolean>;
   onUnlock?: () => Promise<boolean>;
   onContinue?: (target: "report" | "wizard" | "points") => void;
   readEntries: () => Promise<ApprovalEntry[]>;
@@ -116,7 +123,10 @@ export function BatchReviewDialog({
   const [entries, setEntries] = useState<ApprovalEntry[]>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState<"unlock" | "submit" | null>(
+    null,
+  );
+  const [note, setNote] = useState("");
   const { key, label, subject, plan, report, identity } = review;
   const point =
     report && key === "RETURNED" ? cycle.attainment?.returnPoint : undefined;
@@ -144,7 +154,13 @@ export function BatchReviewDialog({
       busy={busy}
       size="lg"
       onClose={onClose}
-      title={confirming ? "确认" + unlockLabel + "？" : subject + "审核详情"}
+      title={
+        confirming === "submit"
+          ? "重新提交培养方案"
+          : confirming
+            ? "确认" + unlockLabel + "？"
+            : subject + "审核详情"
+      }
       badge={<ReviewBadge review={review} />}
       footer={
         confirming ? (
@@ -153,23 +169,35 @@ export function BatchReviewDialog({
               type="button"
               disabled={busy}
               className={button}
-              onClick={() => setConfirming(false)}
+              onClick={() => setConfirming(null)}
             >
               取消
             </button>
             <button
               type="button"
-              disabled={busy}
-              className={button + " !bg-amber-700 !text-white"}
+              disabled={busy || (confirming === "submit" && !note.trim())}
+              className={
+                button +
+                (confirming === "submit" ? " !bg-sky-700" : " !bg-amber-700") +
+                " !text-white"
+              }
               onClick={async () => {
-                if (await onUnlock?.()) onClose();
+                const ok =
+                  confirming === "submit"
+                    ? await onResubmit?.(note.trim())
+                    : await onUnlock?.();
+                if (ok) onClose();
                 else {
-                  setConfirming(false);
-                  setError("未能撤回，请关闭弹窗查看提示，刷新后再试。");
+                  setConfirming(null);
+                  setError("操作未完成，请关闭弹窗查看提示，刷新后再试。");
                 }
               }}
             >
-              {busy ? "处理中…" : "确认撤回"}
+              {busy
+                ? "处理中…"
+                : confirming === "submit"
+                  ? "确认重新送审"
+                  : "确认撤回"}
             </button>
           </>
         ) : (
@@ -179,7 +207,7 @@ export function BatchReviewDialog({
                 type="button"
                 className={button + " mr-auto !text-amber-800"}
                 disabled={busy}
-                onClick={() => setConfirming(true)}
+                onClick={() => setConfirming("unlock")}
               >
                 <Undo2 size={14} />
                 {unlockLabel}
@@ -193,6 +221,16 @@ export function BatchReviewDialog({
             >
               关闭
             </button>
+            {onResubmit && (
+              <button
+                type="button"
+                className={button + " !text-sky-800"}
+                disabled={busy}
+                onClick={() => setConfirming("submit")}
+              >
+                重新提交培养方案
+              </button>
+            )}
             {onContinue && (
               <button
                 type="button"
@@ -247,7 +285,22 @@ export function BatchReviewDialog({
             </div>
           ))}
         </dl>
-        {confirming ? (
+        {confirming === "submit" ? (
+          <label className="block rounded-xl bg-sky-50 p-4 text-sky-900">
+            <b>方案退回意见</b>
+            <p className="my-2 whitespace-pre-wrap">{review.reason}</p>
+            修订说明
+            <textarea
+              className="mt-2 w-full rounded-lg border border-slate-200 bg-white p-3"
+              rows={4}
+              required
+              maxLength={2000}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="请说明本次修改的内容，重新送审后可对比两次材料。"
+            />
+          </label>
+        ) : confirming ? (
           <div className="rounded-xl bg-amber-50 p-4 text-amber-900">
             <b>仅撤回「{identity}」</b>
             <p>
@@ -256,6 +309,14 @@ export function BatchReviewDialog({
           </div>
         ) : (
           <>
+            <div className="flex flex-wrap justify-between gap-2 font-semibold text-slate-800">
+              <span>培养方案 · {review.planLabel}</span>
+              <span>
+                达成度报告
+                {cycle.attainment ? " V" + cycle.attainment.version : ""} ·{" "}
+                {review.reportLabel}
+              </span>
+            </div>
             <div className={"rounded-xl p-3.5 " + tones[key]}>
               <b>
                 {returned && review.label === "已退回"
@@ -270,8 +331,10 @@ export function BatchReviewDialog({
             {key !== "LOCKED" && (
               <ol aria-label={subject + "审核进度"} className="space-y-3">
                 {nodes.map((t, i) => {
-                  const complete = done || (!draft && i === 0);
-                  const current = !done && i === (draft ? 0 : 1);
+                  const step =
+                    draft || returned ? 0 : label === "待发布" ? 2 : 1;
+                  const complete = done || i < step;
+                  const current = !done && i === step;
                   return (
                     <li key={t} className="flex items-center gap-2">
                       <span
@@ -305,6 +368,18 @@ export function BatchReviewDialog({
               <p role="alert" className="text-rose-700">
                 {error}
               </p>
+            )}
+            {(entries || currentEntries) && (
+              <ReviewComparison
+                stacked
+                entries={entries ?? currentEntries ?? []}
+                workspaceId={workspaceId}
+                cycleId={cycle.id}
+                identity={identity}
+              />
+            )}
+            {!entries && !currentEntries && (
+              <p>展开本批次审核记录，可对比同类材料的历次送审版本。</p>
             )}
             {entries ? (
               <section className="space-y-3 border-t border-slate-100 pt-3">

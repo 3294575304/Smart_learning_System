@@ -8,6 +8,7 @@ import { requireUserSchoolId } from "@/services/schools/tenant";
 import { grantEnd } from "./access";
 import { evaluate } from "./calculation.mjs";
 import {
+  isCourseApproved,
   resolveCycleApproval,
   resolveCyclePlan,
   summarizeDataSourceBreakdown,
@@ -47,11 +48,9 @@ function summarizeCycle(state: State, cycle: Cycle): SchoolMajorCycleSummary {
   const receivedCourses = effPlan.courses.filter((c) =>
     Boolean(cycle.submitted[c.name]),
   ).length;
-  const reviewedCourses = effPlan.courses.filter((c) => {
-    if (!cycle.submitted[c.name]) return false;
-    if (cycle.locked) return true;
-    return cycle.reviews?.[c.name]?.status === "通过";
-  }).length;
+  const reviewedCourses = effPlan.courses.filter((course) =>
+    isCourseApproved(cycle, course.name),
+  ).length;
   const official = cycle.phase==="已发布" || cycle.locked;
   const breakdown = summarizeDataSourceBreakdown(effPlan, cycle);
   return {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Check,
   ChevronLeft,
@@ -8,7 +8,6 @@ import {
   Clock3,
   History,
   PanelRightClose,
-  X,
 } from "lucide-react";
 import type { Cycle, State } from "@/services/accreditation/schemas";
 import type {
@@ -16,6 +15,8 @@ import type {
   approvalFlow,
 } from "@/services/accreditation/approval-flow";
 import { batchReview } from "@/services/accreditation/batch-review";
+import { AdminModal } from "@/components/ui/admin-modal";
+import { ReviewComparison } from "./review-comparison";
 import { ReviewBadge } from "./batch-review-dialog";
 import { archivePaused } from "@/services/accreditation/attainment-review";
 
@@ -49,6 +50,7 @@ const link =
   "inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold text-sky-700 hover:bg-sky-50";
 
 export function ReviewProgress({
+  workspaceId,
   cycle,
   state,
   entries,
@@ -60,6 +62,7 @@ export function ReviewProgress({
   onReview,
   openHistory = false,
 }: {
+  workspaceId: string;
   cycle: Cycle;
   state: State;
   entries: ApprovalEntry[];
@@ -75,9 +78,12 @@ export function ReviewProgress({
     openHistory ? "history" : "summary",
   );
   const [filter, setFilter] = useState("all");
-  const drawer = useRef<HTMLDialogElement>(null);
+  const [drawerOpen, setDrawerOpen] = useState(openHistory);
   useEffect(() => {
-    if (openHistory) drawer.current?.showModal();
+    if (openHistory) {
+      setView("history");
+      setDrawerOpen(true);
+    }
   }, [openHistory]);
   const batch = batchReview(state, cycle);
   const review = cycle.attainment;
@@ -89,13 +95,17 @@ export function ReviewProgress({
   const history = () => {
     setView("history");
     setFilter("all");
-    drawer.current?.showModal();
+    setDrawerOpen(true);
   };
   const versions = [...new Set(entries.map((e) => e.version).filter(Boolean))];
   const logs =
     filter === "all"
       ? entries
-      : entries.filter((e) => String(e.version) === filter);
+      : entries.filter((e) =>
+          filter === "plan"
+            ? e.label.startsWith("方案")
+            : String(e.version) === filter && !e.label.startsWith("方案"),
+        );
   const sent = flow.submitted || flow.reportReturned || flow.published;
   const latest = entries[0];
   const showAll = (
@@ -180,13 +190,21 @@ export function ReviewProgress({
   const summary = (
     <>
       <div className="mb-3 space-y-2">
-        <p className="font-semibold leading-5 text-slate-800">{batch.identity}</p>
-        <ReviewBadge review={batch} onOpen={() => {
-          drawer.current?.close();
-          onReview();
-        }} />
+        <p className="leading-5 font-semibold text-slate-800">
+          {batch.identity}
+        </p>
+        {batch.report && <p>培养方案 · {batch.planLabel}</p>}
+        <ReviewBadge
+          review={batch}
+          onOpen={() => {
+            setDrawerOpen(false);
+            onReview();
+          }}
+        />
         {!batch.report && batch.key === "RETURNED" && (
-          <p className="break-words rounded-lg bg-amber-50 p-2 leading-5 text-amber-900">{batch.reason || "培养方案已退回，请核对材料。"}</p>
+          <p className="rounded-lg bg-amber-50 p-2 leading-5 break-words text-amber-900">
+            {batch.reason || "培养方案已退回，请核对材料。"}
+          </p>
         )}
       </div>
       <section
@@ -199,7 +217,7 @@ export function ReviewProgress({
       >
         <div className="flex items-center justify-between gap-2">
           <strong className="text-sm" role="status">
-            {!batch.report && "达成度 · "}{flow.stage}
+            达成度报告 · {flow.stage}
           </strong>
           <span className="shrink-0 rounded-full bg-white/80 px-2 py-0.5 text-[11px]">
             {review ? "V" + review.version : sent ? "本批次" : "草稿"}
@@ -346,7 +364,8 @@ export function ReviewProgress({
         {/* 窄屏（< xl）仍保留紧凑顶栏入口；宽屏（xl+）改为右侧边缘悬浮拉手，不占顶部纵向空间 */}
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-100 bg-sky-50 px-3 py-2 xl:hidden">
           <span className="font-semibold text-sky-900">
-            {cycle.name} · {batch.report ? flow.stage : batch.subject+" · "+batch.label}{" "}
+            {cycle.name} ·{" "}
+            {batch.report ? flow.stage : batch.subject + " · " + batch.label}{" "}
             {flow.submitted
               ? " · " + flow.reviewCount + "/" + total + " 项"
               : ""}
@@ -357,7 +376,7 @@ export function ReviewProgress({
               className={link}
               onClick={() => {
                 setView("summary");
-                drawer.current?.showModal();
+                setDrawerOpen(true);
               }}
             >
               审核进度
@@ -415,46 +434,41 @@ export function ReviewProgress({
           </div>
         )}
       </aside>
-      <dialog
-        ref={drawer}
-        aria-label={view === "history" ? "审核记录" : "审核进度"}
-        className="fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-[430px] max-w-full overflow-auto bg-white text-xs text-slate-600 shadow-xl backdrop:bg-slate-950/30"
-        onClick={(e) => {
-          if (
-            e.target === e.currentTarget &&
-            e.clientX < e.currentTarget.getBoundingClientRect().left
-          )
-            drawer.current?.close();
-        }}
+      <AdminModal
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        size="md"
+        placement="right"
+        title={view === "history" ? "审核记录" : "审核进度"}
+        description={batch.identity}
       >
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b bg-white px-5 py-4">
-          <h2 className="text-base font-bold text-slate-900">
-            {view === "history" ? "审核记录" : "审核进度"}
-          </h2>
-          <button className={link} onClick={() => drawer.current?.close()}>
-            <X size={16} />
-            关闭
-          </button>
-        </div>
-        <div className="p-5">
+        <div className="text-xs text-slate-600">
           {view === "summary" ? (
             summary
           ) : (
             <>
+              <div className="mb-4">
+                <ReviewComparison
+                  stacked
+                  entries={entries}
+                  workspaceId={workspaceId}
+                  cycleId={cycle.id}
+                  identity={batch.identity}
+                />
+              </div>
               <div className="mb-5 flex items-center justify-between">
-                <span>
-                  {batch.identity} · 共 {logs.length} 条 · 最新在前
-                </span>
+                <span>共 {logs.length} 条 · 最新在前</span>
                 <select
                   aria-label="送审版本"
                   className="rounded-lg border border-slate-200 p-2"
                   value={filter}
                   onChange={(e) => setFilter(e.target.value)}
                 >
-                  <option value="all">全部版本</option>
+                  <option value="all">全部记录</option>
+                  <option value="plan">培养方案</option>
                   {versions.map((v) => (
                     <option key={v} value={String(v)}>
-                      V{v}
+                      达成度报告 V{v}
                     </option>
                   ))}
                 </select>
@@ -470,7 +484,11 @@ export function ReviewProgress({
                   <i className="absolute top-1.5 -left-1 size-2 rounded-full bg-sky-600 ring-4 ring-sky-100" />
                   <div className="flex flex-wrap justify-between">
                     <b className="rounded bg-sky-50 px-2 text-sky-800">
-                      {e.version ? "V" + e.version : "历史记录"}
+                      {e.label.startsWith("方案")
+                        ? "培养方案"
+                        : e.version
+                          ? "达成度 V" + e.version
+                          : "历史记录"}
                     </b>
                     <time>{stamp(e.createdAt, true)}</time>
                   </div>
@@ -488,7 +506,7 @@ export function ReviewProgress({
             </>
           )}
         </div>
-      </dialog>
+      </AdminModal>
     </>
   );
 }
