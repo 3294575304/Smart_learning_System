@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {getFiveStepSummary} from "@/services/accreditation/five-step-summary";
 import type { Cycle, State } from "@/services/accreditation/schemas";
 import type { SchoolCollegeOverview } from "@/services/accreditation/school-overview-types";
 import {
@@ -92,9 +93,45 @@ test("校级合规与专业端口径一致，等级和映射阻断，低分跟�
     "MAPPING_INVALID",
     "REPORT_INVALID",
     "REPORT_MISSING",
-    "SYLLABUS_MISSING",
   ])
     assert.ok(issues.some((a) => a.kind === kind && a.severity === "BLOCKING"));
+  const syllabus = issues.find((a) => a.kind === "SYLLABUS_MISSING");
+  assert.equal(syllabus?.severity, "WARNING");
+  assert.equal(syllabus?.step, 2);
+  assert.equal(syllabus?.courseName, "课程甲");
+  const mapped = scanMajorComplianceAnomalies({
+    ...ctx,
+    minimumPointId: "3-2",
+    steps: {
+      ...getFiveStepSummary(state,state.cycles[0]),
+      planUploaded: true,
+      reportPublished: false,
+      syllabusReady: false,
+      missingSyllabusCourses: ["课程甲"],
+      missingReportCourses: [],
+      invalidReportCourses: [],
+      invalidMappings: [{ pointId: "2-1", course: "课程甲" }],
+    } as NonNullable<
+      Parameters<typeof scanMajorComplianceAnomalies>[0]["steps"]
+    >,
+  });
+  assert.ok(
+    mapped.some(
+      (a) =>
+        a.kind === "MAPPING_INVALID" &&
+        a.severity === "BLOCKING" &&
+        a.pointId === "2-1" &&
+        a.courseName === "课程甲",
+    ),
+  );
+  assert.ok(
+    mapped.some(
+      (a) =>
+        a.kind === "ATTAINMENT_BELOW_THRESHOLD" &&
+        a.pointId === "3-2" &&
+        a.step === 5,
+    ),
+  );
   assert.equal(
     issues.find((a) => a.kind === "ATTAINMENT_BELOW_THRESHOLD")?.severity,
     "WARNING",

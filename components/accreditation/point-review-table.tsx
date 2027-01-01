@@ -1,4 +1,5 @@
 "use client";
+import { CorrectionMarker } from "./correction-list";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -651,6 +652,7 @@ export function PointReviewTable({
             {point.supports.length > 1 && <CourseDot index={rowIndex} />}
             {support.course}
           </span>
+          <CorrectionMarker step={4} pointId={point.id} course={support.course}/>
           {support.level === "待核对" && (
             <span className="ml-1 text-[11px] text-amber-800">权重待确认</span>
           )}
@@ -1012,6 +1014,7 @@ export function PointReviewTable({
                 </strong>
                 {pointText(active.point)}
               </p>
+              <CorrectionMarker step={4} pointId={active.point.id}/>
               {!locked && active.point.supports.length > 0 && (
                 <div className="ml-auto flex flex-wrap justify-end gap-1">
                   {changed.has(active.point.id) && (

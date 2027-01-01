@@ -7,11 +7,10 @@ import {
   ChevronDown,
   Download,
   ShieldAlert,
-  X,
 } from "lucide-react";
 import Link from "next/link";
-import { createPortal } from "react-dom";
-import React, { useEffect, useState } from "react";
+import { AdminModal } from "@/components/ui/admin-modal";
+import React, { useRef, useEffect, useState } from "react";
 import type {
   SchoolComplianceAnomaly,
   SchoolMajorOverview,
@@ -164,14 +163,14 @@ export function MajorDrilldownDrawer({
     }
   }, [major, focusPointId]);
 
+  const focused = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!major) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [major, onClose]);
+    if (!major || !focusPointId || expandedPointId !== focusPointId) return;
+    const frame = requestAnimationFrame(() =>
+      focused.current?.scrollIntoView({ block: "center" }),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [focusPointId, expandedPointId, major]);
 
   if (!major || typeof document === "undefined") return null;
   const historical = major.activeCycle?.phase === "历史补录";
@@ -197,361 +196,355 @@ export function MajorDrilldownDrawer({
       ...origin,
     });
 
-  return createPortal(
-    <div
-      className="ai-backdrop-fade fixed inset-0 z-[80] flex justify-end bg-slate-900/30 backdrop-blur-[2px]"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
-      <aside
-        role="dialog"
-        aria-modal="true"
-        aria-label={`${major.name} 校级只读穿透视图`}
-        className="flex h-full w-full max-w-[640px] flex-col bg-white shadow-2xl"
-      >
-        <header className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-200 bg-slate-50/70 px-6 py-5">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <EvaluationBadge status="只读">校级只读穿透</EvaluationBadge>
-              <span className="text-xs font-medium text-slate-600">
-                {major.collegeName}
-                {major.activeCycle && " · " + major.activeCycle.name}
-              </span>
-              {major.activeCycle && (
-                <EvaluationBadge
-                  status={reportStageLabel(
-                    major.activeCycle.steps.reviewStage,
-                    major.activeCycle.reviewProgress,
-                  )}
-                />
+  const target =
+    focusPointId && major.points.some((p) => p.id === focusPointId)
+      ? focusPointId
+      : undefined;
+  const openReview =
+    approvalHref +
+    (target ? "&step=4&pointId=" + encodeURIComponent(target) : "&step=5");
+  return (
+    <AdminModal
+      open
+      placement="center"
+      size="2xl"
+      onClose={onClose}
+      title={
+        major.name +
+        " · " +
+        (historical ? "历史毕业要求汇总" : "毕业要求与 OBJ 追溯")
+      }
+      badge={
+        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+          <EvaluationBadge status="只读">校级只读核查</EvaluationBadge>
+          {major.collegeName} {major.activeCycle?.name}
+          {major.activeCycle && (
+            <EvaluationBadge
+              status={reportStageLabel(
+                major.activeCycle.steps.reviewStage,
+                major.activeCycle.reviewProgress,
               )}
-            </div>
-            <h2 className="mt-2 text-lg font-bold text-slate-900">
-              {major.name} ·{" "}
-              {historical ? "历史毕业要求汇总" : "毕业要求与 OBJ 追溯"}
-            </h2>
-            <p className="mt-0.5 text-xs text-slate-500">
-              {major.version} · {major.requirementCount} 条毕业要求 ·{" "}
-              {historical ? (
-                "仅保留历史汇总"
-              ) : (
-                <>
-                  {major.pointCount} 个指标点 · 达标线 {major.threshold}
-                  （取所属指标点最小值）
-                </>
-              )}
-            </p>
-          </div>
+            />
+          )}
+        </div>
+      }
+      description={
+        major.version +
+        " · " +
+        major.requirementCount +
+        " 项毕业要求" +
+        (historical
+          ? " · 仅保留历史汇总"
+          : " · " +
+            major.pointCount +
+            " 个指标点 · 达标线 " +
+            major.threshold +
+            "（取所属指标点最小值）")
+      }
+      footer={
+        <>
           <button
-            type="button"
-            onClick={onClose}
-            aria-label="关闭穿透抽屉"
-            className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
+            disabled={!major.activeCycle}
+            onClick={() => downloadMajorCsv(major)}
+            className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50"
           >
-            <X aria-hidden="true" className="size-4" />
+            <Download className="size-4" />
+            导出穿透追溯 CSV
           </button>
-        </header>
-
-        <div className="min-h-0 flex-1 [scrollbar-width:thin] [scrollbar-color:#cbd5e1_transparent] space-y-6 overflow-y-auto px-6 py-5">
-          {major.activeCycle && !historical && (
-            <section className="space-y-2 rounded-xl bg-sky-50 p-3 text-xs text-sky-900">
-              <div className="flex flex-wrap justify-between gap-2">
-                <b>
-                  <EvaluationBadge status={resultLabel(major)} />
-                  {major.activeCycle.reportVersion
-                    ? " · V" + major.activeCycle.reportVersion
-                    : ""}
-                </b>
+          {major.activeCycle && (
+            <Link
+              href={openReview}
+              className="inline-flex items-center gap-2 rounded-lg bg-sky-700 px-3 py-2 text-xs font-semibold text-white"
+            >
+              五步穿透核查
+              <ArrowUpRight className="size-4" />
+            </Link>
+          )}
+        </>
+      }
+    >
+      <div className="space-y-6">
+        {major.activeCycle && !historical && (
+          <section className="space-y-2 rounded-xl bg-sky-50 p-3 text-xs text-sky-900">
+            <div className="flex flex-wrap justify-between gap-2">
+              <b>
+                <EvaluationBadge status={resultLabel(major)} />
+                {major.activeCycle.reportVersion
+                  ? " · V" + major.activeCycle.reportVersion
+                  : ""}
+              </b>
+              <Link
+                prefetch={false}
+                href={approvalHref + "&review=history"}
+                className="underline"
+              >
+                查看本批次审核记录
+              </Link>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {[
+                "方案 " +
+                  (major.activeCycle.steps.planUploaded ? "已上传" : "待上传"),
+                "大纲 " +
+                  major.activeCycle.steps.syllabusCount +
+                  "/" +
+                  major.courseCount,
+                "课程数据 " +
+                  major.activeCycle.steps.reportCount +
+                  "/" +
+                  major.courseCount,
+                "映射 " +
+                  major.activeCycle.steps.validMappingCount +
+                  "/" +
+                  major.supportCount,
+                "达成度报告",
+              ].map((name, i) => (
                 <Link
-                  prefetch={false}
-                  href={approvalHref + "&review=history"}
-                  className="underline"
+                  key={i}
+                  className="rounded border border-sky-200 bg-white px-2 py-1 hover:bg-sky-100"
+                  href={
+                    approvalHref +
+                    "&step=" +
+                    (i + 1) +
+                    (target && (i === 3 || i === 4)
+                      ? "&pointId=" + encodeURIComponent(target)
+                      : "")
+                  }
                 >
-                  查看本批次审核记录
+                  0{i + 1} {name}
                 </Link>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {[
-                  "方案 " +
-                    (major.activeCycle.steps.planUploaded
-                      ? "已上传"
-                      : "待上传"),
-                  "大纲 " +
-                    major.activeCycle.steps.syllabusCount +
-                    "/" +
-                    major.courseCount,
-                  "课程数据 " +
-                    major.activeCycle.steps.reportCount +
-                    "/" +
-                    major.courseCount,
-                  "映射 " +
-                    major.activeCycle.steps.validMappingCount +
-                    "/" +
-                    major.supportCount,
-                  "达成度报告",
-                ].map((name, i) => (
-                  <Link
-                    key={i}
-                    className="rounded border border-sky-200 bg-white px-2 py-1 hover:bg-sky-100"
-                    href={approvalHref + "&step=" + (i + 1)}
-                  >
-                    0{i + 1} {name}
-                  </Link>
-                ))}
-              </div>
-            </section>
-          )}
-          {/* 本专业异常提醒 */}
-          {majorAnomalies.length > 0 && (
-            <section className="space-y-2.5">
-              <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
-                <ShieldAlert
-                  aria-hidden="true"
-                  className="size-4 text-rose-600"
-                />
-                需关注异常与治理项（{majorAnomalies.length}）
-              </h3>
-              <div className="space-y-2">
-                {majorAnomalies.map((item) => (
-                  <div
-                    key={item.id}
-                    className={`rounded-xl border px-3.5 py-2.5 text-xs ${
-                      item.severity === "BLOCKING"
-                        ? "border-rose-200 bg-rose-50/70 text-rose-900"
-                        : "border-amber-200 bg-amber-50/70 text-amber-900"
-                    }`}
-                  >
-                    <p className="font-bold">{item.title}</p>
-                    <p className="mt-0.5 leading-5 opacity-90">{item.detail}</p>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
-
-          {/* 毕业要求达成度概览 */}
+              ))}
+            </div>
+          </section>
+        )}
+        {/* 本专业异常提醒 */}
+        {majorAnomalies.length > 0 && (
           <section className="space-y-2.5">
-            <div className="flex items-center justify-between">
+            <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
+              <ShieldAlert
+                aria-hidden="true"
+                className="size-4 text-rose-600"
+              />
+              需关注异常与治理项（{majorAnomalies.length}）
+            </h3>
+            <div className="space-y-2">
+              {majorAnomalies.map((item) => (
+                <div
+                  key={item.id}
+                  className={`rounded-xl border px-3.5 py-2.5 text-xs ${
+                    item.severity === "BLOCKING"
+                      ? "border-rose-200 bg-rose-50/70 text-rose-900"
+                      : "border-amber-200 bg-amber-50/70 text-amber-900"
+                  }`}
+                >
+                  <p className="font-bold">{item.title}</p>
+                  <p className="mt-0.5 leading-5 opacity-90">{item.detail}</p>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* 毕业要求达成度概览 */}
+        <section className="space-y-2.5">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold text-slate-900">
+              毕业要求达成度（{major.requirements.length} 项）
+            </h3>
+            <span className="text-xs text-slate-500">
+              {trial ? "试算最低达成度" : "最低达成度"}
+              <strong className="ml-1 text-slate-900 tabular-nums">
+                {minimum != null ? minimum.toFixed(4) : "待完成"}
+              </strong>
+            </span>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {major.requirements.map((req) => {
+              const below =
+                !historical &&
+                req.value !== null &&
+                req.value < major.threshold;
+              const pct =
+                req.value !== null
+                  ? Math.min(100, Math.round(req.value * 100))
+                  : 0;
+              return (
+                <div
+                  key={req.id}
+                  className={`rounded-xl border p-3 ${
+                    below
+                      ? "border-rose-200 bg-rose-50/50"
+                      : "border-slate-200/80 bg-slate-50/60"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="truncate font-semibold text-slate-800">
+                      GR{req.id} · {req.name}
+                    </span>
+                    <span
+                      className={`shrink-0 font-bold tabular-nums ${
+                        req.value === null
+                          ? "text-slate-400"
+                          : historical
+                            ? "text-slate-700"
+                            : below
+                              ? "text-rose-700"
+                              : "text-emerald-700"
+                      }`}
+                    >
+                      {req.value !== null ? req.value.toFixed(4) : "待完成"}
+                    </span>
+                  </div>
+                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80">
+                    <div
+                      className={`h-full rounded-full ${
+                        below ? "bg-rose-500" : "bg-sky-600"
+                      }`}
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* 指标点与 OBJ 有效权重钻取 */}
+        {!historical && (
+          <section className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-slate-900">
-                毕业要求达成度（{major.requirements.length} 项）
+                指标点 × 课程支撑 × OBJ 有效权重明细（{major.points.length} 项）
               </h3>
-              <span className="text-xs text-slate-500">
-                {trial ? "试算最低达成度" : "最低达成度"}
-                <strong className="ml-1 text-slate-900 tabular-nums">
-                  {minimum != null ? minimum.toFixed(4) : "待完成"}
-                </strong>
+              <span className="text-[11.5px] text-slate-500">
+                有效权重 β = W × α
               </span>
             </div>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {major.requirements.map((req) => {
-                const below =
-                  !historical &&
-                  req.value !== null &&
-                  req.value < major.threshold;
-                const pct =
-                  req.value !== null
-                    ? Math.min(100, Math.round(req.value * 100))
-                    : 0;
+            <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
+              {major.points.map((pt) => {
+                const isOpen = expandedPointId === pt.id;
+                const weightBad = Math.abs(pt.sum - 1) > 1e-6;
                 return (
-                  <div
-                    key={req.id}
-                    className={`rounded-xl border p-3 ${
-                      below
-                        ? "border-rose-200 bg-rose-50/50"
-                        : "border-slate-200/80 bg-slate-50/60"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="truncate font-semibold text-slate-800">
-                        GR{req.id} · {req.name}
-                      </span>
-                      <span
-                        className={`shrink-0 font-bold tabular-nums ${
-                          req.value === null
-                            ? "text-slate-400"
-                            : historical
-                              ? "text-slate-700"
-                              : below
-                                ? "text-rose-700"
-                                : "text-emerald-700"
-                        }`}
-                      >
-                        {req.value !== null ? req.value.toFixed(4) : "待完成"}
-                      </span>
-                    </div>
-                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80">
-                      <div
-                        className={`h-full rounded-full ${
-                          below ? "bg-rose-500" : "bg-sky-600"
-                        }`}
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
+                  <div key={pt.id} ref={target === pt.id ? focused : undefined}>
+                    <button
+                      type="button"
+                      onClick={() => setExpandedPointId(isOpen ? "" : pt.id)}
+                      className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-xs transition hover:bg-slate-50"
+                    >
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span className="shrink-0 rounded-md bg-slate-100 px-2 py-0.5 font-mono font-bold text-slate-700">
+                          {pt.id}
+                        </span>
+                        <span className="truncate font-medium text-slate-800">
+                          {pt.description}
+                        </span>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        {weightBad && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700">
+                            <AlertTriangle
+                              aria-hidden="true"
+                              className="size-3"
+                            />
+                            权重 {Math.round(pt.sum * 100)}%
+                          </span>
+                        )}
+                        <span className="font-semibold text-slate-600 tabular-nums">
+                          {pt.value !== null ? pt.value.toFixed(4) : "待完成"}
+                        </span>
+                        <ChevronDown
+                          aria-hidden="true"
+                          className={`size-4 text-slate-400 transition-transform ${
+                            isOpen ? "rotate-180" : ""
+                          }`}
+                        />
+                      </div>
+                    </button>
+                    {isOpen && (
+                      <div className="border-t border-slate-100 bg-slate-50/70 px-4 py-3">
+                        <p className="text-xs leading-5 text-slate-600">
+                          {pt.description}
+                          {pt.page ? (
+                            <span className="ml-1.5 text-slate-400">
+                              （来源 PDF 第 {pt.page} 页）
+                            </span>
+                          ) : null}
+                        </p>
+                        <div className="mt-2.5 overflow-x-auto rounded-lg border border-slate-200 bg-white">
+                          <table className="w-full text-left text-xs">
+                            <thead className="bg-slate-50 text-[11px] text-slate-500">
+                              <tr>
+                                <th className="px-3 py-2 font-semibold">
+                                  支撑课程
+                                </th>
+                                <th className="px-2 py-2 font-semibold">
+                                  等级
+                                </th>
+                                <th className="px-2 py-2 font-semibold">
+                                  PDF 权重 W
+                                </th>
+                                <th className="px-2 py-2 font-semibold">
+                                  OBJ 分配 α
+                                </th>
+                                <th className="px-2 py-2 text-right font-semibold">
+                                  达成度
+                                </th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                              {pt.supports.map((sup) => (
+                                <tr key={`${pt.id}-${sup.course}`}>
+                                  <td className="px-3 py-2 font-medium text-slate-800">
+                                    {sup.course}
+                                  </td>
+                                  <td className="px-2 py-2">
+                                    <span
+                                      className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${
+                                        sup.level === "待核对"
+                                          ? "bg-amber-100 text-amber-800"
+                                          : "bg-slate-100 text-slate-600"
+                                      }`}
+                                    >
+                                      {sup.level ?? "—"}
+                                    </span>
+                                  </td>
+                                  <td className="px-2 py-2 tabular-nums">
+                                    {Math.round(sup.weight * 100)}%
+                                  </td>
+                                  <td className="px-2 py-2 text-slate-600">
+                                    {!sup.validMapping && (
+                                      <span className="text-amber-800">
+                                        待核对 ·{" "}
+                                      </span>
+                                    )}
+                                    {sup.goals.length > 0
+                                      ? sup.goals
+                                          .map(
+                                            (g) =>
+                                              `${g.id}(${Math.round(g.weight * 100)}% → β=${Math.round(sup.weight * g.weight * 100)}%)`,
+                                          )
+                                          .join("、")
+                                      : "尚未细分 OBJ"}
+                                  </td>
+                                  <td className="px-2 py-2 text-right font-semibold tabular-nums">
+                                    {sup.value !== null
+                                      ? sup.value.toFixed(4)
+                                      : "—"}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 );
               })}
             </div>
           </section>
-
-          {/* 指标点与 OBJ 有效权重钻取 */}
-          {!historical && (
-            <section className="space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-bold text-slate-900">
-                  指标点 × 课程支撑 × OBJ 有效权重明细（{major.points.length}{" "}
-                  项）
-                </h3>
-                <span className="text-[11.5px] text-slate-500">
-                  有效权重 β = W × α
-                </span>
-              </div>
-              <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
-                {major.points.map((pt) => {
-                  const isOpen = expandedPointId === pt.id;
-                  const weightBad = Math.abs(pt.sum - 1) > 0.0005;
-                  return (
-                    <div key={pt.id}>
-                      <button
-                        type="button"
-                        onClick={() => setExpandedPointId(isOpen ? "" : pt.id)}
-                        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-xs transition hover:bg-slate-50"
-                      >
-                        <div className="flex min-w-0 items-center gap-2">
-                          <span className="shrink-0 rounded-md bg-slate-100 px-2 py-0.5 font-mono font-bold text-slate-700">
-                            {pt.id}
-                          </span>
-                          <span className="truncate font-medium text-slate-800">
-                            {pt.description}
-                          </span>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-2">
-                          {weightBad && (
-                            <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700">
-                              <AlertTriangle
-                                aria-hidden="true"
-                                className="size-3"
-                              />
-                              权重 {Math.round(pt.sum * 100)}%
-                            </span>
-                          )}
-                          <span className="font-semibold text-slate-600 tabular-nums">
-                            {pt.value !== null ? pt.value.toFixed(4) : "待完成"}
-                          </span>
-                          <ChevronDown
-                            aria-hidden="true"
-                            className={`size-4 text-slate-400 transition-transform ${
-                              isOpen ? "rotate-180" : ""
-                            }`}
-                          />
-                        </div>
-                      </button>
-                      {isOpen && (
-                        <div className="border-t border-slate-100 bg-slate-50/70 px-4 py-3">
-                          <p className="text-xs leading-5 text-slate-600">
-                            {pt.description}
-                            {pt.page ? (
-                              <span className="ml-1.5 text-slate-400">
-                                （来源 PDF 第 {pt.page} 页）
-                              </span>
-                            ) : null}
-                          </p>
-                          <div className="mt-2.5 overflow-x-auto rounded-lg border border-slate-200 bg-white">
-                            <table className="w-full text-left text-xs">
-                              <thead className="bg-slate-50 text-[11px] text-slate-500">
-                                <tr>
-                                  <th className="px-3 py-2 font-semibold">
-                                    支撑课程
-                                  </th>
-                                  <th className="px-2 py-2 font-semibold">
-                                    等级
-                                  </th>
-                                  <th className="px-2 py-2 font-semibold">
-                                    PDF 权重 W
-                                  </th>
-                                  <th className="px-2 py-2 font-semibold">
-                                    OBJ 分配 α
-                                  </th>
-                                  <th className="px-2 py-2 text-right font-semibold">
-                                    达成度
-                                  </th>
-                                </tr>
-                              </thead>
-                              <tbody className="divide-y divide-slate-100">
-                                {pt.supports.map((sup) => (
-                                  <tr key={`${pt.id}-${sup.course}`}>
-                                    <td className="px-3 py-2 font-medium text-slate-800">
-                                      {sup.course}
-                                    </td>
-                                    <td className="px-2 py-2">
-                                      <span
-                                        className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${
-                                          sup.level === "待核对"
-                                            ? "bg-amber-100 text-amber-800"
-                                            : "bg-slate-100 text-slate-600"
-                                        }`}
-                                      >
-                                        {sup.level ?? "—"}
-                                      </span>
-                                    </td>
-                                    <td className="px-2 py-2 tabular-nums">
-                                      {Math.round(sup.weight * 100)}%
-                                    </td>
-                                    <td className="px-2 py-2 text-slate-600">
-                                      {!sup.validMapping && (
-                                        <span className="text-amber-800">
-                                          待核对 ·{" "}
-                                        </span>
-                                      )}
-                                      {sup.goals.length > 0
-                                        ? sup.goals
-                                            .map(
-                                              (g) =>
-                                                `${g.id}(${Math.round(g.weight * 100)}% → β=${Math.round(sup.weight * g.weight * 100)}%)`,
-                                            )
-                                            .join("、")
-                                        : "尚未细分 OBJ"}
-                                    </td>
-                                    <td className="px-2 py-2 text-right font-semibold tabular-nums">
-                                      {sup.value !== null
-                                        ? sup.value.toFixed(4)
-                                        : "—"}
-                                    </td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-          )}
-        </div>
-
-        <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50/70 px-6 py-3.5">
-          <button
-            type="button"
-            disabled={!major.activeCycle}
-            onClick={() => downloadMajorCsv(major)}
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
-          >
-            <Download aria-hidden="true" className="size-3.5" />
-            导出穿透追溯 CSV
-          </button>
-          <Link
-            href={approvalHref}
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-sky-700 px-4 text-xs font-semibold text-white transition hover:bg-sky-800"
-          >
-            五步穿透核查
-            <ArrowUpRight aria-hidden="true" className="size-3.5" />
-          </Link>
-        </footer>
-      </aside>
-    </div>,
-    document.body,
+        )}
+      </div>
+    </AdminModal>
   );
 }

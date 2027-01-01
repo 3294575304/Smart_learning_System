@@ -16,6 +16,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import Link from "next/link";
+import {useSearchParams} from "next/navigation";
 import React, { useCallback, useMemo, useState } from "react";
 import {
   chinaDate,
@@ -62,7 +63,7 @@ const ACTION_LABELS: Record<string, string> = {
   cycle: "新建批次",
 };
 
-function useSchoolGovernance(initial: SchoolGovernanceOverview) {
+function useSchoolGovernance(initial: SchoolGovernanceOverview, live = false) {
   const [data, setData] = useState<SchoolGovernanceOverview>(initial);
   const latestRequest = React.useRef(0);
   const [selectedCycleName, setSelectedCycleName] = useState<string>(
@@ -73,12 +74,11 @@ function useSchoolGovernance(initial: SchoolGovernanceOverview) {
   const [error, setError] = useState("");
 
   const reload = useCallback(
-    async (successMessage?: string, overrideCycleName?: string) => {
+    async (successMessage?: string, overrideCycleName?: string, background=false) => {
       const requestId = ++latestRequest.current;
       const targetCycle =
         overrideCycleName !== undefined ? overrideCycleName : selectedCycleName;
-      setRefreshing(true);
-      setError("");
+      if(!background){setRefreshing(true); setError("");}
       try {
         const qs = targetCycle
           ? `?cycleName=${encodeURIComponent(targetCycle)}`
@@ -96,6 +96,7 @@ function useSchoolGovernance(initial: SchoolGovernanceOverview) {
         }
         if (requestId !== latestRequest.current) return;
         setData(payload.data);
+        if(background)setError("");
         if (overrideCycleName !== undefined) {
           setSelectedCycleName(overrideCycleName);
         }
@@ -109,6 +110,38 @@ function useSchoolGovernance(initial: SchoolGovernanceOverview) {
     },
     [selectedCycleName],
   );
+
+  // Only a wake-up is streamed. Read the latest authorised projection for the selected scope.
+  React.useEffect(()=>{
+    if(!live || refreshing)return;
+    let disposed=false, pending=false, queued=false;
+    let timer:number | undefined;
+    async function sync(){
+      if(disposed||document.hidden)return;
+      if(pending){queued=true;return}
+      pending=true;
+      await reload(undefined,undefined,true);
+      pending=false;
+      if(queued){queued=false;schedule()}
+    }
+    function schedule(){
+      window.clearTimeout(timer);
+      timer=window.setTimeout(()=>void sync(),180);
+    }
+    const channel=typeof EventSource==="function"?new EventSource("/api/accreditation/progress?scope=school"):null;
+    if(channel)channel.onmessage=schedule;
+    const poll=window.setInterval(()=>void sync(),15000);
+    window.addEventListener("focus",schedule);
+    document.addEventListener("visibilitychange",schedule);
+    return ()=>{
+      disposed=true;
+      channel?.close();
+      window.clearTimeout(timer);
+      window.clearInterval(poll);
+      window.removeEventListener("focus",schedule);
+      document.removeEventListener("visibilitychange",schedule);
+    };
+  },[live,refreshing,reload]);
 
   const allMajors = useMemo(
     () => data.colleges.flatMap((c) => c.majors),
@@ -267,13 +300,14 @@ export function SchoolCockpitView({
 }) {
   const {
     data,
+    allMajors,
     selectedCycleName,
     refreshing,
     notice,
     setNotice,
     error,
     reload,
-  } = useSchoolGovernance(initial);
+  } = useSchoolGovernance(initial,true);
   const [perspective, setPerspective] = useState<"obe" | "ops">("obe");
   const [collegeFilter, setCollegeFilter] = useState<string>(
     initial.colleges.some((c) => c.id === initialCollege)
@@ -447,7 +481,7 @@ export function SchoolCockpitView({
           scopeBatch: selectedCycleName,
           scopeCollege: collegeFilter,
         }}
-        major={drillMajor}
+        major={allMajors.find(m=>m.id===drillMajor?.id)??null}
         anomalies={data.anomalies}
         focusPointId={drillPointId}
         onClose={() => setDrillMajor(null)}
@@ -888,7 +922,7 @@ export function SchoolOrganizationView({
                           {c.phase === "历史补录"
                             ? "仅保留历史汇总"
                             : c.totalCourses
-                              ? `课程数据已收齐 ${c.receivedCourses} / ${c.totalCourses} 门`
+                          ? `课程数据已收集 ${c.receivedCourses} / ${c.totalCourses} 门`
                               : "暂无支撑课程"}
                           {c.totalCourses > c.receivedCourses && ` · 待补齐 ${c.totalCourses - c.receivedCourses} 门`}
                           {c.returnedCourses > 0 && ` · 需补正 ${c.returnedCourses} 门`}
@@ -902,11 +936,11 @@ export function SchoolOrganizationView({
                   </div>
                 </div>
 
-                <div
-                  className={`rounded-xl border p-4 text-xs ${
-                    selectedMajor.blockingAnomalyCount > 0
+            {!!(selectedMajor.blockingAnomalyCount||selectedMajor.warningAnomalyCount)&&<div
+              className={`rounded-xl border p-4 text-xs ${
+                selectedMajor.blockingAnomalyCount > 0
                       ? "border-rose-200 bg-rose-50/60 text-rose-900"
-                      : "border-emerald-200 bg-emerald-50/60 text-emerald-900"
+                  : "border-sky-200 bg-sky-50/60 text-sky-900"
                   }`}
                 >
                   <p className="flex flex-wrap items-center gap-2 font-bold">
@@ -918,10 +952,10 @@ export function SchoolOrganizationView({
                   </p>
                   <p className="mt-1 leading-5">
                     {selectedMajor.blockingAnomalyCount > 0
-                      ? `检测到 ${selectedMajor.blockingAnomalyCount} 项阻断级异常、${selectedMajor.warningAnomalyCount} 项待核对项（来源：${selectedMajor.source}），已拦截正式发布。`
-                      : "无阻断级权重异常。"}
+                      ? `有 ${selectedMajor.blockingAnomalyCount} 项需在发布前处理，另有 ${selectedMajor.warningAnomalyCount} 项提醒。`
+                      : `材料与改进提醒 ${selectedMajor.warningAnomalyCount} 项`}
                   </p>
-                </div>
+                </div>}
               </div>
             ) : (
               <p className="py-12 text-center text-sm text-slate-400">
@@ -1364,12 +1398,15 @@ export function SchoolComplianceView({
     reload,
     selectedCycleName,
     refreshing,
-  } = useSchoolGovernance(initial);
-  const [filter, setFilter] = useState<"ALL" | ComplianceSeverity>("ALL");
+  } = useSchoolGovernance(initial,true);
+  const query=useSearchParams();
+  const savedFilter=query?.get("scopeFilter");
+  const [filter, setFilter] = useState<"ALL" | ComplianceSeverity>(
+    savedFilter==="BLOCKING"||savedFilter==="WARNING"||savedFilter==="GOVERNANCE"?savedFilter:"ALL");
   const [collegeFilter, setCollegeFilter] = useState(
     initial.colleges.find((c) => c.id === initialCollegeId)?.id ?? "ALL",
   );
-  const [searchKeyword, setSearchKeyword] = useState("");
+  const [searchKeyword, setSearchKeyword] = useState(query?.get("scopeQuery")??"");
   const [nudgingId, setNudgingId] = useState<string | null>(null);
   const [target, setTarget] = useState<SchoolComplianceAnomaly | null>(null);
   const [tasks, setTasks] = useState<
@@ -1726,7 +1763,7 @@ export function SchoolComplianceView({
                       ) : anom.severity === "WARNING" ? (
                         <EvaluationBadge
                           status={
-                            anom.kind === "OPTIONAL_MATERIALS"
+                            anom.kind === "OPTIONAL_MATERIALS" || anom.kind==="SYLLABUS_MISSING"
                               ? "仅提示"
                               : anom.kind === "ATTAINMENT_BELOW_THRESHOLD"
                                 ? "需改进"
@@ -1836,9 +1873,7 @@ export function SchoolComplianceView({
                           }}
                           className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-800 hover:bg-sky-100"
                         >
-                          {anom.kind === "OPTIONAL_MATERIALS"
-                            ? "查看材料"
-                            : "穿透定位指标"}
+                          {anom.pointId?"定位指标点":"查看专业明细"}
                         </button>
                         <Link
                           href={
@@ -1847,6 +1882,9 @@ export function SchoolComplianceView({
                               workspaceId: matchedMajor.id,
                               cycleId: anom.cycleId ?? "",
                               step: String(anom.step ?? 4),
+                              ...(anom.courseName?{course:anom.courseName}:{}),
+                              ...(anom.pointId?{pointId:anom.pointId}:{}),
+                              scopeFilter:filter,scopeQuery:searchKeyword,
                               from: "compliance",
                               scopeBatch: selectedCycleName,
                               scopeCollege: collegeFilter,
@@ -1854,7 +1892,7 @@ export function SchoolComplianceView({
                           }
                           className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                         >
-                          查看对应步骤
+                          {anom.courseName?"查看对应课程":anom.pointId?"核查对应指标":"查看对应步骤"}
                           <ArrowUpRight aria-hidden="true" className="size-3" />
                         </Link>
                       </>
@@ -1873,7 +1911,7 @@ export function SchoolComplianceView({
           scopeBatch: selectedCycleName,
           scopeCollege: collegeFilter,
         }}
-        major={drillMajor}
+        major={allMajors.find(m=>m.id===drillMajor?.id)??null}
         anomalies={data.anomalies}
         focusPointId={drillPointId}
         onClose={() => setDrillMajor(null)}

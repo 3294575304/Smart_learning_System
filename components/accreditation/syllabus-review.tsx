@@ -1,4 +1,5 @@
 "use client";
+import { CorrectionMarker } from "./correction-list";
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import {
   ArrowRight,
@@ -163,6 +164,8 @@ function Detail({
       className={styles.detail}
       aria-label="大纲映射详情"
     >
+      <div>
+      <CorrectionMarker step={2} course={name}/>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 pr-1">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <h3 className="text-sm font-bold break-words text-slate-900">
@@ -194,6 +197,7 @@ function Detail({
             <Maximize2 size={12} />
           </button>
         )}
+      </div>
       </div>
       <div
         className={styles.region}

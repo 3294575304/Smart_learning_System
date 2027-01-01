@@ -1,5 +1,6 @@
 "use client";
 import { EvaluationBadge } from "@/components/accreditation/evaluation-status";
+import {useSearchParams} from "next/navigation";
 import { completionPercent } from "@/services/accreditation/course-scope";
 import { reportStageLabel } from "@/services/accreditation/evaluation-scope";
 import Link from "next/link";
@@ -28,8 +29,10 @@ export function SchoolProgressTable({
   batch: string;
   onOpen: (major: SchoolMajorOverview) => void;
 }) {
-  const [status, setStatus] = useState("");
-  const [query, setQuery] = useState("");
+  const search=useSearchParams();
+  const restore=search?.get("scopeTab")==="progress";
+  const [status, setStatus] = useState(restore?search?.get("scopeFilter")??"":"");
+  const [query, setQuery] = useState(restore?search?.get("scopeQuery")??"":"");
   const visible = majors.filter(
     (m) =>
       (!status || reportPhase(m) === status) &&
@@ -183,6 +186,7 @@ export function SchoolProgressTable({
                             c.reviewProgress,
                           )}
                         />
+                        {c.reportVersion ? <div className="mt-1 text-xs text-slate-600">V{c.reportVersion}{c.correctionProgress && " · 补正 "+c.correctionProgress}</div> : null}
                         {!!m.blockingAnomalyCount && (
                           <p className="mt-1 text-rose-700">
                             {m.blockingAnomalyCount} 项阻断
@@ -233,6 +237,8 @@ export function SchoolProgressTable({
                               workspaceId: m.id,
                               cycleId: c.id,
                               step: "5",
+                            ...(c.phase==="已退回"?{review:"corrections"}:{}),
+                            scopeTab:"progress",scopeFilter:status,scopeQuery:query,
                               from: "cockpit",
                               scopeBatch: batch,
                               scopeCollege: college ? m.collegeId : "ALL",

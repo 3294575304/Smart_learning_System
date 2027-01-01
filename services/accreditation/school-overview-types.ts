@@ -81,6 +81,7 @@ export interface SchoolMajorCycleSummary {
   reviewProgress?: string;
   steps: ReturnType<typeof getFiveStepSummary>;
   reportVersion?: number;
+  correctionProgress?: string;
   totalCourses: number;
   receivedCourses: number;
   reviewedCourses: number;
@@ -199,6 +200,7 @@ export function scanMajorComplianceAnomalies(input: {
   plan?: import("./schemas").Plan;
   cycleId?: string;
   minimumAttainment: number | null;
+  minimumPointId?: string;
 }): SchoolComplianceAnomaly[] {
   const {
     collegeId,
@@ -220,7 +222,8 @@ export function scanMajorComplianceAnomalies(input: {
   if (optional?.length && steps?.planUploaded) {
     anomalies.push({
       id:key+":optional", severity:"WARNING",kind:"OPTIONAL_MATERIALS",
-      collegeId,collegeName,workspaceId,majorName,cycleId,step:3,
+      collegeId,collegeName,workspaceId,majorName,cycleId,step:optional[0].missing[0]==="教学大纲"?2:3,
+      courseName:optional[0].course,
       title:majorName+" · "+optional.length+" 门非支撑课程材料不完整",
       detail:"仅作提示，不影响送审和发布。"+optional.slice(0,4).map(r=>r.course+"缺少"+r.missing.join("、")).join("；")+(optional.length>4?"等。":"。"),
       sourceLabel:effPlan.version+" · 非支撑课程",
@@ -237,7 +240,7 @@ export function scanMajorComplianceAnomalies(input: {
     ) =>
       anomalies.push({
         id: key + ":" + kind + ":" + (pointId ?? ""),
-        severity: "BLOCKING",
+        severity: kind === "SYLLABUS_MISSING" ? "WARNING" : "BLOCKING",
         kind,
         collegeId,
         collegeName,
@@ -249,7 +252,7 @@ export function scanMajorComplianceAnomalies(input: {
         step,
         title: majorName + " · " + title,
         detail,
-        sourceLabel: effPlan.version + " · 第 " + step + " 步",
+        sourceLabel: effPlan.version,
       });
     function list(names: string[]) {
       return (
@@ -271,7 +274,7 @@ export function scanMajorComplianceAnomalies(input: {
         "SYLLABUS_MISSING",
         2,
         "教学大纲缺 " + steps.missingSyllabusCourses.length + " 门",
-        list(steps.missingSyllabusCourses),
+        list(steps.missingSyllabusCourses)+"。仅缺大纲不单独阻止送审和发布。",
         undefined,
         steps.missingSyllabusCourses[0],
       );
@@ -295,8 +298,6 @@ export function scanMajorComplianceAnomalies(input: {
       );
     const groups = new Map<string, string[]>();
     for (const { pointId, course } of steps.invalidMappings) {
-      if (!steps.syllabusReady && steps.missingSyllabusCourses.includes(course))
-        continue;
       const names = groups.get(pointId) ?? [];
       names.push(course);
       groups.set(pointId, names);
@@ -371,6 +372,7 @@ export function scanMajorComplianceAnomalies(input: {
       severity: "WARNING",
       step: 5,
       kind: "ATTAINMENT_BELOW_THRESHOLD",
+      pointId:input.minimumPointId,
       collegeId,
       collegeName,
       workspaceId,
@@ -392,7 +394,7 @@ export function scanMajorComplianceAnomalies(input: {
           severity: "WARNING" as const,
           detail:
             "历史材料需核查，不改变原结果。" +
-            a.detail.replace("阻断该专业正式发布，", ""),
+            a.detail.split("请专业管理员核对并修正权重后再提交")[0],
         }
       : {}),
   }));

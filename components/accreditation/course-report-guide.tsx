@@ -1,9 +1,7 @@
 "use client";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import {
-  ChevronUp,
   ArrowRight,
-  CheckCircle2,
   ChevronDown,
   ChevronRight,
   CircleAlert,
@@ -114,59 +112,36 @@ export function MissingCourseList({
 
 export function ReviewAction({
   issue,
-  count,
   disabled,
   onResolve,
   children,
-  points,
 }: {
   issue: { message: string; label: string; cool?: boolean } | null;
-  count: number;
   disabled: boolean;
   onResolve: () => void;
   children?: ReactNode;
-  points?: number;
 }) {
-  const [collapsed, setCollapsed] = useState(false);
-  const Icon = issue ? CircleAlert : CheckCircle2;
-  if (!issue && collapsed)
-    return (
-      <div className="flex justify-end">
-        <button
-          type="button"
-          className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-emerald-800 hover:bg-emerald-50"
-          onClick={() => setCollapsed(false)}
-        >
-          <CheckCircle2 size={14} />
-          查看核对状态
-          <ChevronDown size={14} />
-        </button>
-      </div>
-    );
+  if (!issue) return null;
   return (
     <div
       data-review-notice
       className={
         "flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-[13px] " +
-        (!issue
-          ? "border-emerald-200/70 bg-emerald-50/70 text-emerald-800"
-          : issue.cool
-            ? "border-sky-200 bg-sky-50/70 text-sky-900"
-            : "border-amber-200/70 bg-amber-50/70 text-amber-900")
+        (issue.cool
+          ? "border-sky-200 bg-sky-50/70 text-sky-900"
+          : "border-amber-200/70 bg-amber-50/70 text-amber-900")
       }
     >
       <span
         role="status"
         className="inline-flex min-w-0 items-center gap-2 leading-5"
       >
-        <Icon aria-hidden className="size-4 shrink-0" />
-        {issue?.message ??
-          `全部 ${count} 门支撑课程均已报送` +
-            (points ? `，${points} 个指标点均已出分。` : "。")}
+        <CircleAlert aria-hidden className="size-4 shrink-0" />
+        <span className="wrap-anywhere">{issue.message}</span>
       </span>
       <div className="ml-auto flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
         {children}
-        {(!issue || issue.label) && (
+        {issue.label && (
           <button
             type="button"
             disabled={disabled}
@@ -174,23 +149,13 @@ export function ReviewAction({
             className={[
               action,
               "w-full sm:w-auto",
-              issue && !issue.cool
+              !issue.cool
                 ? "border-amber-200 hover:bg-amber-50"
                 : "border-slate-200 hover:bg-slate-50",
             ].join(" ")}
           >
-            {issue?.label ?? "返回第三步查看报告"}
+            {issue.label}
             <ArrowRight aria-hidden className="size-3.5" />
-          </button>
-        )}
-        {!issue && (
-          <button
-            type="button"
-            className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2 text-xs font-semibold hover:bg-emerald-100"
-            onClick={() => setCollapsed(true)}
-          >
-            收起
-            <ChevronUp size={14} />
           </button>
         )}
       </div>

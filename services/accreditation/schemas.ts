@@ -156,6 +156,13 @@ const returnIssue = z.object({
   reason: z.string().trim().min(2).max(300),
 });
 export type ReturnIssue = z.infer<typeof returnIssue>;
+export type CorrectionResponse = {
+  index: number;
+  status: "已保存" | "已说明";
+  reason?: string;
+  by: string;
+  at: string;
+};
 
 export interface Cycle {
   courseNameReviews?: import("./course-name-actions").NameReviewRecord[];
@@ -208,6 +215,7 @@ export interface Cycle {
     returnPoint?: string;
     returnIssues?: ReturnIssue[];
     correctedCourses?: string[];
+    corrections?: CorrectionResponse[];
     withdrawn?: boolean;
     revocationReason?: string;
   };
@@ -275,6 +283,14 @@ const pointReviewEdit = z
 export type PointReviewEdit = z.infer<typeof pointReviewEdit>;
 
 export const actionSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("explainCorrection"),
+    ...base,
+    cycleId: id,
+    version: z.number().int().positive(),
+    index: z.number().int().min(0).max(19),
+    reason: z.string().trim().min(2).max(500),
+  }).strict(),
   z.object({
     action: z.literal("reviewCourseName"),
     ...base,

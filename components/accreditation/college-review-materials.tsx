@@ -1,148 +1,256 @@
 "use client";
 import { useMemo, useState } from "react";
 import type { Cycle, State } from "@/services/accreditation/schemas";
-import type { FiveStepSummary } from "@/services/accreditation/five-step-summary";
+import { AdminModal } from "@/components/ui/admin-modal";
+import {
+  asReturn,
+  locationLabel,
+  stepLabels,
+  type ReviewItem,
+  type ReviewFocus,
+} from "@/services/accreditation/review-guidance";
 import { inspectMappings } from "@/services/accreditation/goal-matching";
 import { ObjectiveLink } from "./objective-detail";
-import { locationLabel, type Issue } from "./college-return-issues";
-import { stepLabels } from "./college-five-overview";
+import type { Issue } from "./college-return-issues";
 
-export function reviewFindings(
-  state: State,
-  s: FiveStepSummary,
-  problems: string[],
-  blocks: Map<string, string>,
-) {
-  const items: Issue[] = [];
-  if (!s.planUploaded) return items;
-  for (const p of state.points) {
-    const sum = p.supports.reduce((v, a) => v + a.weight, 0);
-    if (Math.abs(sum - 1) > 1e-6)
-      items.push({
-        step: 4,
-        pointId: p.id,
-        reason: "课程权重合计为 " + sum.toFixed(6) + "，请核对",
-      });
-    for (const a of p.supports)
-      if (a.level === "待核对")
-        items.push({
-          step: 4,
-          course: a.course,
-          pointId: p.id,
-          reason: "支撑等级待核对",
-        });
-  }
-  for (const course of s.missingSyllabusCourses)
-    items.push({ step: 2, course, reason: "缺少大纲目标与指标点对应关系" });
-  for (const course of s.missingReportCourses)
-    items.push({ step: 3, course, reason: "课程数据待补齐" });
-  for (const course of s.invalidReportCourses)
-    items.push({ step: 3, course, reason: "课程目标达成度待核对" });
-  for (const { course, pointId } of s.invalidMappings)
-    items.push({ step: 4, course, pointId, reason: "OBJ 映射无效或缺失" });
-  for (const [course, reason] of blocks)
-    if (
-      reason &&
-      !(reason === "待报送" && s.missingReportCourses.includes(course))
-    )
-      items.push({ step: 3, course, reason });
-  for (const problem of problems) {
-    const course = state.courses.find((c) =>
-      problem.startsWith(c.name + "："),
-    )?.name;
-    items.push({ step: 3, course, reason: problem });
-  }
-  return items.sort((a, b) => a.step - b.step);
-}
 const button =
-  "rounded-lg border border-slate-200 bg-white px-3 py-2 font-medium text-sky-800 hover:bg-sky-50 disabled:opacity-50";
+  "rounded-lg border border-slate-200 bg-white px-3 py-2 font-semibold text-sky-800 hover:bg-sky-50 disabled:opacity-50";
+const actionFor = (i: ReviewItem) =>
+  i.step === 1
+    ? "查看培养方案"
+    : i.step === 2
+      ? "查看大纲"
+      : i.step === 3
+        ? /来源|同步/.test(i.reason)
+          ? "查看成绩来源"
+          : "查看课程"
+        : i.step === 4
+          ? "查看指标点"
+          : "查看未达标项";
+
 export function ReviewFindings({
   items,
-  onReturn,
+  identity,
   busy,
+  onReturn,
+  onLocate,
+  initialOpen,
+  focused,
+  readOnly,
+  final,
+  extraReason,
+  onHistory,
+  blocked,
 }: {
-  items: Issue[];
-  onReturn?: (items: Issue[]) => void;
+  items: ReviewItem[];
+  identity: string;
   busy: boolean;
+  initialOpen: boolean;
+  focused: boolean;
+  readOnly: boolean;
+  final: boolean;
+  blocked: boolean;
+  extraReason?: string;
+  onHistory: () => void;
+  onReturn?: (items: Issue[]) => void;
+  onLocate: (item: ReviewItem) => void;
 }) {
-  const [selected, setSelected] = useState<Issue[]>([]);
+  const [open, setOpen] = useState(initialOpen);
+  const [selected, setSelected] = useState<string[]>([]);
   const [filter, setFilter] = useState(0);
-  const selectedItems = items.filter((i) =>
-    selected.some(
-      (s) =>
-        s.step === i.step &&
-        s.course === i.course &&
-        s.pointId === i.pointId &&
-        s.reason === i.reason,
-    ),
+  const first = items[0];
+  if (!first) return null;
+  const returned = first.kind === "return";
+  const multi = items.length > 1;
+  const chosen = items
+    .filter((i) => selected.includes(JSON.stringify(i)))
+    .flatMap((i) => asReturn(i) ?? []);
+  const visible = items.filter((i) => !filter || filter === i.step);
+  const attention = items.some(
+    (i) => i.kind !== "material" && !(final && i.kind === "improve"),
   );
-  const visible = items.filter((i) => !filter || i.step === filter);
-  if (!items.length) return null;
+  const title = returned ? "本轮补正清单" : "材料与数据核对清单";
+  const locate = (i: ReviewItem) => {
+    setOpen(false);
+    if (i.kind === "return" && i.step === 5) onHistory();
+    else onLocate(i);
+  };
+  const color = returned
+    ? "border-rose-200 bg-rose-50 text-rose-900"
+    : attention
+      ? "border-amber-200 bg-amber-50 text-amber-900"
+      : "border-sky-100 bg-sky-50 text-sky-900";
+  const showList = multi || returned;
   return (
-    <details className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-900">
-      <summary className="cursor-pointer font-semibold">
-        材料与数据核对清单 · {items.length} 项
-      </summary>
-      <div className="my-2 flex flex-wrap items-center gap-2">
-        <select
-          aria-label="按步骤筛选问题"
-          className={button}
-          value={filter}
-          onChange={(e) => setFilter(Number(e.target.value))}
+    <>
+      <div
+        data-review-guidance
+        className={
+          focused
+            ? "flex flex-wrap items-center justify-between gap-2 text-sky-800"
+            : "flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3 " +
+              color
+        }
+      >
+        <div
+          role="status"
+          className="min-w-0 flex-1 basis-52 leading-5 wrap-anywhere"
         >
-          <option value={0}>全部步骤</option>
-          {stepLabels.slice(1, 4).map((label, i) => (
-            <option key={label} value={i + 2}>
-              {label}
-            </option>
-          ))}
-        </select>
-        {onReturn && (
+          {focused ? (
+            <b>已定位到相关材料</b>
+          ) : (
+            <>
+              <b>
+                {returned
+                  ? "本轮退回 " + items.length + " 项" + (first.status?" · 已处理 "+items.filter(i=>i.status!=="待处理").length+" / "+items.length:"")
+                  : multi
+                    ? "有 " + items.length + " 项材料与数据需核查"
+                    : [first.step !== 5 && locationLabel(first), first.reason]
+                        .filter(Boolean)
+                        .join(" · ")}
+              </b>
+              {blocked && !returned && (
+                <span className="ml-2">
+                  {readOnly
+                    ? "暂不能发布，由学院和专业核对。"
+                    : "请先处理影响发布的问题。"}
+                </span>
+              )}
+              {!attention && first.kind === "material" && (
+                <span className="ml-2">仅作材料提醒，不单独阻止发布。</span>
+              )}
+            </>
+          )}
+        </div>
+        {showList ? (
           <button
-            type="button"
             className={button}
-            disabled={busy || !selectedItems.length}
+            disabled={busy}
+            aria-haspopup="dialog"
+            onClick={() => setOpen(true)}
+          >
+            {focused ? "返回" : "查看"}
+            {returned ? "补正清单" : "核对清单"}
+          </button>
+        ) : (
+          <button
+            className={button}
+            disabled={busy}
             onClick={() =>
-              onReturn(
-                selectedItems.map((i) => ({
-                  ...i,
-                  reason: i.reason.slice(0, 300),
-                })),
-              )
+              focused
+                ? onLocate({ step: 5, kind: "check", reason: "" })
+                : locate(first)
             }
           >
-            退回报告并附所选问题（{selectedItems.length}/20）
+            {focused ? "返回报告概览" : actionFor(first)}
           </button>
         )}
       </div>
-      <div className="max-h-72 divide-y divide-amber-100 overflow-y-auto rounded-lg bg-white text-slate-700">
-        {visible.map((i, index) => (
-          <label key={index} className="flex items-start gap-2 p-2">
-            {onReturn && (
-              <input
-                type="checkbox"
-                disabled={
-                  busy ||
-                  (!selectedItems.includes(i) && selectedItems.length >= 20)
-                }
-                checked={selectedItems.includes(i)}
-                onChange={(e) =>
-                  setSelected(
-                    e.target.checked
-                      ? [...selectedItems, i]
-                      : selectedItems.filter((v) => v !== i),
-                  )
-                }
-              />
-            )}
-            <span className="break-words">
-              <strong>{locationLabel(i)}</strong> · {i.reason}
-            </span>
-          </label>
-        ))}
-        {!visible.length && <p className="p-2">本步骤暂无待核对问题。</p>}
-      </div>
-    </details>
+      {open && (
+        <AdminModal
+          open
+          placement="center"
+          size="xl"
+          busy={busy}
+          title={title + " · " + items.length + " 项"}
+          description={identity}
+          onClose={() => setOpen(false)}
+          footer={
+            <>
+              <button
+                className={button}
+                disabled={busy}
+                onClick={() => setOpen(false)}
+              >
+                关闭
+              </button>
+              {onReturn && items.some(asReturn) && (
+                <button
+                  className={button + " text-rose-700"}
+                  disabled={busy || !chosen.length}
+                  onClick={() => {
+                    setOpen(false);
+                    onReturn(chosen);
+                  }}
+                >
+                  退回报告并附所选问题（{chosen.length}/20）
+                </button>
+              )}
+            </>
+          }
+        >
+          {extraReason && (
+            <p className="mb-3 rounded-lg bg-rose-50 p-3 text-xs break-words text-rose-900">
+              {extraReason}
+            </p>
+          )}
+          {multi && (
+            <select
+              aria-label="按步骤筛选问题"
+              className={button + " text-xs"}
+              value={filter}
+              onChange={(e) => setFilter(Number(e.target.value))}
+            >
+              <option value={0}>全部步骤</option>
+              {stepLabels.map(
+                (s, j) =>
+                  items.some((i) => i.step === j + 1) && (
+                    <option key={s} value={j + 1}>
+                      {s}
+                    </option>
+                  ),
+              )}
+            </select>
+          )}
+          <ol className="divide-y divide-slate-100 text-xs text-slate-700">
+            {visible.map((i, n) => {
+              const key = JSON.stringify(i);
+              const checked = selected.includes(key);
+              return (
+                <li
+                  key={key + n}
+                  className="flex flex-wrap items-center gap-3 py-3"
+                >
+                  {onReturn && asReturn(i) && (
+                    <input
+                      type="checkbox"
+                      aria-label={"选中" + locationLabel(i)}
+                      checked={checked}
+                      disabled={busy || (!checked && selected.length >= 20)}
+                      onChange={() =>
+                        setSelected(
+                          checked
+                            ? selected.filter((k) => k !== key)
+                            : [...selected, key],
+                        )
+                      }
+                    />
+                  )}
+                  <div className="min-w-0 flex-1 basis-52 wrap-anywhere">
+                    <b>
+                      第 {i.step} 步 · {locationLabel(i)}
+                    </b>
+                      {i.status && <span className="ml-2 text-sky-800">{i.status}</span>}
+                    <p className="mt-1 leading-5">
+                      {i.reason}
+                      {i.kind === "material" ? "（仅作材料提醒）" : ""}
+                    </p>
+                    {i.explanation&&<p className="mt-1 text-emerald-800">专业说明　{i.explanation}</p>}
+                  </div>
+                  <button
+                    disabled={busy}
+                    className={button}
+                    onClick={() => locate(i)}
+                  >
+                    {i.step === 5 && returned ? "审核记录" : actionFor(i)} →
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+        </AdminModal>
+      )}
+    </>
   );
 }
 
@@ -151,13 +259,15 @@ export function CollegeReviewMaterials({
   cycle,
   step,
   items,
+  focus,
   onReturn,
   busy,
 }: {
   state: State;
   cycle: Cycle;
   step: number;
-  items: Issue[];
+  items: ReviewItem[];
+  focus?: ReviewFocus;
   onReturn?: (items: Issue[]) => void;
   busy: boolean;
 }) {
@@ -224,7 +334,12 @@ export function CollegeReviewMaterials({
           ? points.map((p) => {
               const sum = p.supports.reduce((s, r) => s + r.weight, 0);
               return (
-                <article key={p.id} className="space-y-2 p-3">
+                <article
+                  key={p.id}
+                  tabIndex={-1}
+                  data-review-target={focus?.pointId === p.id || undefined}
+                  className="space-y-2 p-3 data-[review-target]:bg-sky-50"
+                >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <strong>
                       指标点 {p.id} ·{" "}
@@ -267,7 +382,12 @@ export function CollegeReviewMaterials({
               const rows = mappings.filter((r) => r.course === c);
               const submitted = !!cycle.submitted[c.name];
               return (
-                <article key={c.name} className="space-y-2 p-3">
+                <article
+                  key={c.name}
+                  tabIndex={-1}
+                  data-review-target={focus?.course === c.name || undefined}
+                  className="space-y-2 p-3 data-[review-target]:border-l-4 data-[review-target]:border-sky-600 data-[review-target]:bg-sky-50"
+                >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <strong className="text-slate-900">{c.name}</strong>
                     <span className="min-w-0 flex-1 break-words text-slate-500">
@@ -279,7 +399,7 @@ export function CollegeReviewMaterials({
                             ? "平台正式成绩"
                             : "课程报告 / 手工录入"}
                     </span>
-                    {onReturn && (
+                    {onReturn && !!rows.length && (
                       <button
                         disabled={busy}
                         className="text-rose-700"
@@ -298,7 +418,13 @@ export function CollegeReviewMaterials({
                     )}
                   </div>
                   {issues
-                    .filter((i) => i.course === c.name)
+                    .filter(
+                      (i) =>
+                        i.course === c.name &&
+                        (items.length > 1 ||
+                          focus?.course === c.name ||
+                          i.kind === "return"),
+                    )
                     .map((i, n) => (
                       <p key={n} className="text-amber-700">
                         {i.reason}
@@ -332,7 +458,12 @@ export function CollegeReviewMaterials({
                       ? rows.map((r) => (
                           <span
                             key={r.point.id}
-                            className="rounded-md bg-slate-50 px-2 py-1"
+                            className={
+                              focus?.pointId === r.point.id &&
+                              focus.course === c.name
+                                ? "rounded-md bg-sky-100 px-2 py-1 font-semibold text-sky-900"
+                                : "rounded-md bg-slate-50 px-2 py-1"
+                            }
                           >
                             {r.point.id} →{" "}
                             {r.valid ? (

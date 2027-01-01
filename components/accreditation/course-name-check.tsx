@@ -121,7 +121,7 @@ export function CourseNameCheck({
   const from = reverse ? item?.to : item?.from,
     to = reverse ? item?.from : item?.to;
   return (
-    <div className="space-y-3 text-xs text-slate-600" aria-busy={saving}>
+    <div id="wizard-course-names" className="space-y-3 text-xs text-slate-600" aria-busy={saving}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span>
           识别结果　

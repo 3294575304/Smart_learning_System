@@ -6,6 +6,7 @@ import { AdminModal } from "@/components/ui/admin-modal";
 import type { Cycle } from "@/services/accreditation/schemas";
 import type { BatchReview } from "@/services/accreditation/batch-review";
 import type { ApprovalEntry } from "@/services/accreditation/approval-flow";
+import {returnSummary} from "@/services/accreditation/review-guidance";
 
 // 记录描述的是当时发生的动作，不能沿用批次目前的状态。
 function eventStatus(label: string) {
@@ -58,6 +59,7 @@ export function BatchReviewDialog({
   busy,
   onClose,
   onContinue,
+  onLocate,
   readEntries,
   teachers,
 }: {
@@ -66,6 +68,7 @@ export function BatchReviewDialog({
   busy: boolean;
   onClose: () => void;
   onContinue?: (target: "report" | "wizard") => void;
+  onLocate?: (index:number)=>void;
   readEntries: () => Promise<ApprovalEntry[]>;
   teachers: { id: string; name: string }[];
 }) {
@@ -115,6 +118,7 @@ export function BatchReviewDialog({
           entry.reason,
           entry.courses?.join("、"),
           entry.issues?.map((issue) => [issue.pointId, issue.course, issue.reason].join(" ")).join(" "),
+      entry.resolutions?.map(r=>[r.course,r.pointId,r.explanation].join(" ")).join(" "),
         ].join(" ").toLowerCase().includes(term),
       )
     : selected;
@@ -313,7 +317,7 @@ export function BatchReviewDialog({
                         {actor || "未设置姓名"}
                         {e.role && " · " + e.role}
                       </p>
-                      {e.reason && (
+                    {e.reason && (!e.issues?.length || e.reason !== returnSummary(e.issues)) && (
                         <p
                           className={
                             "text-sm leading-6 whitespace-pre-wrap " +
@@ -331,8 +335,21 @@ export function BatchReviewDialog({
                           {[issue.pointId, issue.course, issue.reason]
                             .filter(Boolean)
                             .join(" · ")}
+                       {onLocate && e.version===cycle.attainment?.version &&
+                         cycle.attainment?.returnIssues?.[i]?.reason===issue.reason &&
+                         cycle.attainment?.returnIssues?.[i]?.step===issue.step &&
+                         cycle.attainment?.returnIssues?.[i]?.course===issue.course &&
+                         cycle.attainment?.returnIssues?.[i]?.pointId===issue.pointId &&
+                         <button type="button" disabled={busy} className={button+" ml-2"} onClick={()=>onLocate(i)}>定位第 {issue.step} 步 →</button>}
                         </p>
                       ))}
+                  {!!e.resolutions?.length && <details className="text-xs">
+                    <summary className="cursor-pointer text-sky-800">逐项补正记录 · {e.resolutions.length} 项</summary>
+                    <ol className="divide-y divide-slate-100">{e.resolutions.map((r,i)=><li className="py-2 wrap-anywhere" key={i}>
+                      <b>第 {r.step} 步 · {[r.course,r.pointId&&"指标点 "+r.pointId,r.status].filter(Boolean).join(" · ")}</b>
+                      <p>{r.reason}</p>{r.explanation&&<p className="text-emerald-800">专业说明　{r.explanation}</p>}
+                    </li>)}</ol>
+                  </details>}
                       {!!e.courses?.length && (
                         <details className="text-xs">
                           <summary className="cursor-pointer text-sky-800">

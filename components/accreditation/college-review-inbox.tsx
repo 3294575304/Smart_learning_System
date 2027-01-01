@@ -312,7 +312,7 @@ export function CollegeReviewInbox({
                             t.target,
                             t.workspace,
                             t.cycle,
-                            t.target === "approval" ? { step: "5" } : undefined,
+                            t.target === "approval" ? { step: "5",...(t.returned?{review:"corrections"}:{}) } : undefined,
                           )
                         }
                       >

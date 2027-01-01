@@ -1,30 +1,35 @@
 "use client";
 import { EvaluationBadge } from "@/components/accreditation/evaluation-status";
-import { useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { adminConfirm, adminPrompt } from "@/components/ui/admin-dialog";
 import {
-  type ApprovalEntry,
   approvalFlow,
   reviewBlock,
 } from "@/services/accreditation/approval-flow";
-import { archivePaused, canUnpublish } from "@/services/accreditation/attainment-review";
+import {
+  archivePaused,
+  canUnpublish,
+} from "@/services/accreditation/attainment-review";
 import type { Cycle, State } from "@/services/accreditation/schemas";
 import type { Report } from "@/services/accreditation/calculation.mjs";
 import { OptionalMaterials } from "./optional-materials";
 import { getFiveStepSummary } from "@/services/accreditation/five-step-summary";
 import { reviewSteps, stepLabels } from "./college-five-overview";
-import {
-  CollegeReturnIssues,
-  locationLabel,
-  type Issue,
-} from "./college-return-issues";
+import { CollegeReturnIssues, type ReturnDraft } from "./college-return-issues";
 import {
   ReviewFindings,
   CollegeReviewMaterials,
-  reviewFindings,
 } from "./college-review-materials";
+import {
+  focusMatches,
+  reviewFindings,
+  returnSummary,
+  type ReviewFocus,
+  type ReviewItem,
+} from "@/services/accreditation/review-guidance";
 import { inspectMappings } from "@/services/accreditation/goal-matching";
 import { ObjectiveLink } from "./objective-detail";
+import Link from "next/link";
 
 const button =
   "rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-sky-800 hover:bg-sky-50 disabled:opacity-50";
@@ -44,14 +49,20 @@ export function CollegeApprovalWizard({
   onMutate,
   onExportReport,
   onNavigate,
-  entries = [],
+  focus: requested,
+  openReturns = false,
+  supervisionHref,
+  onHistory = () => {},
   step: controlledStep,
   onStepChange,
   readOnly = false,
 }: {
-  entries?: ApprovalEntry[];
   step?: number;
-  onStepChange?: (step: number) => void;
+  focus?: ReviewFocus;
+  openReturns?: boolean;
+  supervisionHref?: string;
+  onHistory?: () => void;
+  onStepChange?: (step: number, focus?: ReviewFocus) => void;
   readOnly?: boolean;
   state: State;
   cycle: Cycle;
@@ -77,11 +88,32 @@ export function CollegeApprovalWizard({
     controlledStep && [1, 2, 3, 4, 5].includes(controlledStep)
       ? controlledStep
       : localStep;
-  const changeStep = (value: number) => {
+  const [localFocus, setLocalFocus] = useState<ReviewFocus>();
+  const target = onStepChange ? requested : (localFocus ?? requested);
+  const focus =
+    target && focusMatches(state, step, target) ? target : undefined;
+  const pane = useRef<HTMLElement>(null);
+  const point = focus?.pointId,
+    course = focus?.course;
+  useEffect(() => {
+    if (!point && !course) return;
+    const element = pane.current?.querySelector<HTMLElement>(
+      "[data-review-target]",
+    );
+    if (!element) return;
+    const frame = requestAnimationFrame(() => {
+      element.scrollIntoView({ block: "center", inline: "nearest" });
+      element.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [step, point, course]);
+  const changeStep = (value: number, location?: ReviewFocus) => {
     setLocalStep(value);
-    onStepChange?.(value);
+    setLocalFocus(location);
+    setSelected(undefined);
+    onStepChange?.(value, location);
   };
-  const [draft, setDraft] = useState<Issue[]>();
+  const [draft, setDraft] = useState<ReturnDraft[]>();
   const summary = getFiveStepSummary(state, cycle);
   const mappings = inspectMappings(state);
   const cards = reviewSteps(summary, state.points.length);
@@ -94,8 +126,12 @@ export function CollegeApprovalWizard({
   const [selected, setSelected] = useState<number>();
   const rows = report.requirements;
   const confirmed = (id: number) =>
-    flow.published || !!review?.confirmed.includes(id);
+    flow.published ||
+    (flow.submitted &&
+      !!review?.acceptedAt &&
+      !!review?.confirmed.includes(id));
   const current =
+    rows.find((r) => point && r.points.includes(point)) ??
     rows.find((r) => r.id === selected) ??
     rows.find((r) => !confirmed(r.id)) ??
     rows[0];
@@ -120,8 +156,51 @@ export function CollegeApprovalWizard({
     state,
     summary,
     sourceProblems,
-    flow.published || flow.historical ? new Map() : blocks,
+    flow.published || flow.historical || !reviewer ? new Map() : blocks,
+    cycle,
+    flow,
+    report,
   );
+  const blocked =
+    !!flow.issues.length || (reviewer && [...blocks.values()].some(Boolean));
+  const returnItems = flow.reportReturned ? review?.returnIssues : undefined;
+  const extraReason =
+    returnItems?.length &&
+    cycle.reportReturnReason !== returnSummary(returnItems)
+      ? cycle.reportReturnReason
+      : undefined;
+  const locate = (item: ReviewItem) => {
+    const { course, pointId } = item;
+    changeStep(item.step, course || pointId ? { course, pointId } : undefined);
+  };
+  const focusedItems = focus
+    ? findings.filter(
+        (i) =>
+          i.step === step &&
+          i.course === course &&
+          (step < 4 || i.pointId === point),
+      )
+    : [];
+  const focusNote = point && focusedItems.length > 0 && (
+    <div className="space-y-1 rounded-md border-l-4 border-sky-600 bg-sky-50 px-3 py-2 text-left leading-5 wrap-anywhere text-sky-900">
+      {focusedItems.map((item, index) => (
+        <p key={index}>
+          <strong className="mr-2">
+            {item.kind === "return" ? "补正意见" : "核对事项"}
+          </strong>
+          {item.reason}
+        </p>
+      ))}
+    </div>
+  );
+  const reviewStatus =
+    flow.submitted && flow.reviewDone && blocked
+      ? "复核完成 · 待处理异常"
+      : flow.submitted && !review?.acceptedAt
+        ? "待学院受理"
+        : flow.reportReturned
+          ? "已退回 · 等待专业补正"
+          : flow.stage;
   const blockers = (id: number) =>
     mappings
       .filter(
@@ -144,13 +223,14 @@ export function CollegeApprovalWizard({
   const save = (step: string, reason: string, data = {}) =>
     onMutate({ action: "workflow", cycleId: cycle.id, step, reason, ...data });
   function sendBack(pointId?: string) {
-    setDraft([
-      {
-        step: pointId || step === 4 || step === 1 ? 4 : step === 3 ? 3 : 2,
-        pointId,
-        reason: "",
-      },
-    ]);
+    if (pointId) setDraft([{ step: 4, pointId, reason: "" }]);
+    else if (step === 2 || step === 3)
+      setDraft([{ step, course: focus?.course, reason: "" }]);
+    else if (step === 4)
+      setDraft([
+        { step: 4, pointId: focus?.pointId, course: focus?.course, reason: "" },
+      ]);
+    else setDraft([{ reason: "" }]);
   }
   async function confirm(ids: number[]) {
     const low = rows.some(
@@ -184,7 +264,9 @@ export function CollegeApprovalWizard({
   async function unpublish() {
     const reason = await adminPrompt({
       title: "撤销本次发布？",
-      message: identity + "。撤销后，本届结果恢复为草稿，原成绩和历次审核记录保留。专业管理员可重新上传培养方案和教学大纲，修改后需重新送审。",
+      message:
+        identity +
+        "。撤销后，本届结果恢复为草稿，原成绩和历次审核记录保留。专业管理员可重新上传培养方案和教学大纲，修改后需重新送审。",
       label: "撤销原因（选填）",
       placeholder: "说明需要专业管理员修改的内容",
       inputType: "textarea",
@@ -192,7 +274,12 @@ export function CollegeApprovalWizard({
       confirmLabel: "确认撤销发布",
     });
     if (reason === null) return;
-    if (await save("unpublish", reason.trim() || "学院撤销发布，交由专业修改后重新送审")) {
+    if (
+      await save(
+        "unpublish",
+        reason.trim() || "学院撤销发布，交由专业修改后重新送审",
+      )
+    ) {
       setSelected(undefined);
       setDraft(undefined);
     }
@@ -229,14 +316,34 @@ export function CollegeApprovalWizard({
       );
   }
   return (
-    <section className="min-w-0 space-y-4 rounded-2xl border border-slate-200 bg-white p-4 text-xs text-slate-600 shadow-xs sm:p-5">
+    <section
+      ref={pane}
+      className="min-w-0 space-y-4 rounded-2xl border border-slate-200 bg-white p-4 text-xs text-slate-600 shadow-xs sm:p-5"
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className={readOnly ? "text-base font-bold text-slate-900" : "sr-only"}>{identity}</h2>
-          <p className={readOnly ? "mt-1" : "text-sm font-medium text-slate-800"}>
-            {rows.length} 项毕业要求 · {report.points.length}{" "}
-            个指标点 · {flow.required.length} 门支撑课程 · 阈值{" "}
-            {state.threshold}
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-base font-bold text-slate-900">{identity}</h2>
+            <EvaluationBadge status={reviewStatus} />
+            {readOnly && (
+              <EvaluationBadge status="只读">校级只读核查</EvaluationBadge>
+            )}
+          </div>
+          <p>
+            {flow.historical ? (
+              "仅保留历史汇总"
+            ) : (
+              <>
+                {rows.length} 项毕业要求 · {report.points.length} 个指标点 ·{" "}
+                {flow.required.length} 门支撑课程 · 阈值 {state.threshold}
+                {flow.submitted && review?.acceptedAt && (
+                  <>
+                    {" "}
+                    · 已确认 {flow.reviewCount} / {rows.length} 项
+                  </>
+                )}
+              </>
+            )}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -269,6 +376,14 @@ export function CollegeApprovalWizard({
               </button>
             </>
           )}
+          {readOnly &&
+            supervisionHref &&
+            flow.published &&
+            findings.some((i) => i.kind === "improve") && (
+              <Link className={button} href={supervisionHref}>
+                查看改进督办
+              </Link>
+            )}
           {flow.published && (
             <button className={button} onClick={onExportReport}>
               导出报告 CSV
@@ -276,7 +391,9 @@ export function CollegeApprovalWizard({
           )}
         </div>
       </div>
-      <OptionalMaterials items={summary.optionalMaterials} />
+      {(step === 2 || step === 3) && (
+        <OptionalMaterials items={summary.optionalMaterials} />
+      )}
       <div
         aria-label="达成度报告及支撑材料"
         className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5"
@@ -296,7 +413,9 @@ export function CollegeApprovalWizard({
           >
             <b className="flex flex-wrap items-center gap-1">
               0{i + 1} {stepLabels[i]}
-              {i === 0 && !readOnly && <EvaluationBadge status="只读" compact />}
+              {i === 0 && !readOnly && (
+                <EvaluationBadge status="只读" compact />
+              )}
             </b>
             <span
               className={
@@ -304,46 +423,32 @@ export function CollegeApprovalWizard({
                 (card.ok ? "text-emerald-700" : "text-slate-600")
               }
             >
-              {i === 4 || card.label === "待上传"
-                ? <EvaluationBadge status={card.label} />
-                : card.label}
+              {i === 4 ? (
+                flow.historical ? (
+                  "历史汇总"
+                ) : flow.published ? (
+                  "正式结果"
+                ) : (
+                  "试算结果"
+                )
+              ) : i === 1 &&
+                summary.syllabusReady &&
+                summary.syllabusCount < summary.totalCourses ? (
+                "申请书已提供对应关系"
+              ) : card.label === "待上传" ? (
+                <EvaluationBadge status={card.label} />
+              ) : (
+                card.label
+              )}
             </span>
           </button>
         ))}
       </div>
-      <div
-        className={
-          "flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3 " +
-          (flow.reportReturned
-            ? "border-rose-200 bg-rose-50 text-rose-900"
-            : "border-sky-100 bg-sky-50 text-sky-900")
-        }
-      >
-        <strong className="min-w-0 break-words">
-          {readOnly
-            ? <><EvaluationBadge status="只读">校级只读核查</EvaluationBadge>{" "}{flow.reportReturned ? "退回意见 · " + (cycle.reportReturnReason || "请查看审核记录") : "可查看各步骤材料及审核记录，审核和发布由学院办理。"}</>
-            : flow.submitted && !reviewer
-              ? "本人提交的结果须由其他院级管理员复核"
-              : flow.submitted
-                ? reviewing
-                  ? "请按毕业要求核对指标点与课程证据，确认后发布达成度报告。"
-                  : "请先受理本批次，再统一审核报告与课程证据。"
-                : flow.reportReturned
-                  ? "退回意见" +
-                    (review?.returnPoint
-                      ? " · 指标点 " + review.returnPoint
-                      : "") +
-                    "　" +
-                    (cycle.reportReturnReason || "请查看审核记录")
-                  : flow.published || flow.historical
-                    ? <EvaluationBadge status={flow.stage} />
-                    : review?.revocationReason
-                      ? "已撤销发布，等待专业修改后重新送审"
-                    : cycle.attainment?.withdrawn
-                      ? "专业已撤回送审，等待重新提交"
-                      : "等待专业提交达成度报告"}
-        </strong>
-        <div className="flex flex-wrap gap-2">
+      {!readOnly && flow.submitted && !reviewer && (
+        <p className="text-amber-800">本人提交的报告须由其他院级管理员复核。</p>
+      )}
+      {!readOnly && (reviewer || canUnpublish(cycle)) && (
+        <div className="flex flex-wrap justify-end gap-2">
           {reviewer && (
             <button
               disabled={busy}
@@ -386,11 +491,18 @@ export function CollegeApprovalWizard({
               审核通过并发布
             </button>
           )}
-          {!readOnly && canUnpublish(cycle) && currentUserId !== cycle.submittedBy && (
-            <button type="button" className={danger} disabled={busy} onClick={() => void unpublish()}>
-              撤销发布
-            </button>
-          )}
+          {!readOnly &&
+            canUnpublish(cycle) &&
+            currentUserId !== cycle.submittedBy && (
+              <button
+                type="button"
+                className={danger}
+                disabled={busy}
+                onClick={() => void unpublish()}
+              >
+                撤销发布
+              </button>
+            )}
           {!readOnly &&
             cycle.phase === "已发布" &&
             !cycle.locked &&
@@ -404,37 +516,11 @@ export function CollegeApprovalWizard({
               </button>
             )}
         </div>
-      </div>
-      {flow.reportReturned && review?.returnIssues?.length ? (
-        <ol className="space-y-2 rounded-xl bg-rose-50 p-3 text-rose-950">
-          {review.returnIssues.map((i, j) => (
-            <li key={j} className="break-words">
-              {j + 1}. {locationLabel(i)} · {i.reason}
-            </li>
-          ))}
-        </ol>
-      ) : null}
-      {entries.some((e) => e.issues?.length) && (
-        <details className="rounded-lg border border-slate-200 p-3">
-          <summary className="cursor-pointer font-semibold text-sky-800">
-            历次退回补正清单
-          </summary>
-          {entries
-            .filter((e) => e.issues?.length)
-            .map((e) => (
-              <div className="mt-3 space-y-1" key={e.id}>
-                <b>
-                  {e.version ? "报告 V" + e.version : e.label} ·{" "}
-                  {new Date(e.createdAt).toLocaleString("zh-CN")}
-                </b>
-                {e.issues?.map((i, j) => (
-                  <p className="break-words" key={j}>
-                    {j + 1}. {locationLabel(i)} · {i.reason}
-                  </p>
-                ))}
-              </div>
-            ))}
-        </details>
+      )}
+      {target && !focus && (
+        <p role="status" className="text-amber-800">
+          当前批次已无此定位项，请按最新材料核查。
+        </p>
       )}
       {draft && reviewer && (
         <CollegeReturnIssues
@@ -444,47 +530,37 @@ export function CollegeApprovalWizard({
           initial={draft}
           onClose={() => setDraft(undefined)}
           onReturn={(issues) =>
-            save(
-              "return",
-              issues.length === 1
-                ? issues[0].reason
-                : issues
-                    .map(
-                      (i, j) =>
-                        j + 1 + ". " + locationLabel(i) + "：" + i.reason,
-                    )
-                    .join("；")
-                    .slice(0, 500),
-              { pointId: issues.find((i) => i.pointId)?.pointId, issues },
-            )
+            save("return", returnSummary(issues), {
+              pointId: issues.find((i) => i.pointId)?.pointId,
+              issues,
+            })
           }
         />
       )}
       <ReviewFindings
+        key={JSON.stringify([
+          cycle.id,
+          review?.version,
+          cycle.phase,
+          openReturns,
+        ])}
         busy={busy}
         items={findings}
+        identity={identity}
+        readOnly={readOnly}
+        blocked={flow.submitted && (blocked || !!pendingLow.length)}
+        final={flow.published}
+        focused={focusedItems.length > 0}
+        extraReason={extraReason}
+        initialOpen={openReturns && flow.reportReturned && !focus}
+        onLocate={locate}
+        onHistory={onHistory}
         onReturn={reviewer ? setDraft : undefined}
       />
-      {reviewing && blockedCourses.length > 0 && (
-        <p className="text-amber-800">
-          暂不能发布，{blockedCourses.length}{" "}
-          门课程需核对，请展开核对清单查看详情。
-        </p>
-      )}
-      {reviewing && pendingLow.length > 0 && (
-        <p className="text-amber-800">
-          毕业要求 {pendingLow.map((r) => r.id).join("、")}{" "}
-          未达标，请逐项填写改进意见后再发布。
-        </p>
-      )}
-      {flow.submitted && flow.issues.length > 0 && (
-        <p className="text-amber-800">
-          {flow.issues.join("、")}{readOnly ? "，需由学院和专业核对。" : "，请退回专业补正。"}
-        </p>
-      )}
       {step < 4 ? (
         <CollegeReviewMaterials
-          key={step}
+          key={JSON.stringify([step, point, course])}
+          focus={focus}
           step={step}
           state={state}
           cycle={cycle}
@@ -497,11 +573,9 @@ export function CollegeApprovalWizard({
           <h3 className="font-bold text-slate-900">
             {step === 4
               ? "评价数据核对 · 按毕业要求查看支撑关系"
-              : "达成度报告 · 已确认 " +
-                rows.filter((r) => confirmed(r.id)).length +
-                " / " +
-                rows.length +
-                " 项毕业要求"}
+              : flow.historical
+                ? "历史毕业要求汇总"
+                : "达成度报告"}
           </h3>
           {current ? (
             <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(185px,30%)_1fr]">
@@ -510,7 +584,10 @@ export function CollegeApprovalWizard({
                   <button
                     key={r.id}
                     aria-pressed={current.id === r.id}
-                    onClick={() => setSelected(r.id)}
+                    onClick={() => {
+                      if (target) changeStep(step);
+                      setSelected(r.id);
+                    }}
                     className={
                       "flex w-full items-center justify-between gap-2 rounded-xl p-3 text-left " +
                       (current.id === r.id
@@ -524,12 +601,28 @@ export function CollegeApprovalWizard({
                     <span className="shrink-0 text-right tabular-nums">
                       {r.value?.toFixed(4) ?? "—"}
                       <br />
-                      {confirmed(r.id) ? (
-                        <EvaluationBadge status="已确认" compact />
-                      ) : r.value != null && r.value < state.threshold ? (
+                      {r.value != null && r.value < state.threshold ? (
                         <span className="text-amber-700">未达标</span>
+                      ) : confirmed(r.id) ? (
+                        <EvaluationBadge
+                          status={flow.published ? "达标" : "已确认"}
+                          compact
+                        />
                       ) : (
-                        <EvaluationBadge status={flow.submitted ? "待审核" : "试算"} compact />
+                        <EvaluationBadge
+                          status={
+                            flow.historical
+                              ? "历史补录"
+                              : r.value == null
+                                ? "待出分"
+                                : flow.submitted
+                                  ? review?.acceptedAt
+                                    ? "待审核"
+                                    : "待受理"
+                                  : "试算"
+                          }
+                          compact
+                        />
                       )}
                     </span>
                   </button>
@@ -540,9 +633,9 @@ export function CollegeApprovalWizard({
                   毕业要求 {current.id} · {current.name}
                 </h3>
                 {current.value != null && current.value < state.threshold && (
-                  <p className="rounded-lg bg-amber-50 p-3 text-amber-800">
-                    最低指标点 {current.minimum.join("、")}{" "}
-                    未达标，需单独记录改进意见。
+                  <p className="text-amber-800">
+                    最低指标点 {current.minimum.join("、")}
+                    {flow.submitted && confirmed(current.id) ? " · 已复核" : ""}
                   </p>
                 )}
                 {report.points
@@ -550,11 +643,23 @@ export function CollegeApprovalWizard({
                   .map((p) => (
                     <article
                       key={p.id}
-                      className="space-y-2 rounded-xl border p-3"
+                      tabIndex={point === p.id && !course ? -1 : undefined}
+                      data-review-target={
+                        (point === p.id && !course) || undefined
+                      }
+                      className={
+                        "space-y-2 rounded-xl border p-3 " +
+                        (point === p.id ? "border-sky-500 bg-sky-50/40" : "")
+                      }
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <b className="text-slate-900">
                           指标点 {p.id} · {p.value?.toFixed(4) ?? "待出分"}
+                          {point === p.id && (
+                            <span className="ml-2 inline-block rounded-md bg-sky-700 px-2 py-0.5 text-[11px] font-medium text-white">
+                              当前定位
+                            </span>
+                          )}
                         </b>
                         {reviewer && (
                           <button
@@ -566,6 +671,7 @@ export function CollegeApprovalWizard({
                           </button>
                         )}
                       </div>
+                      {point === p.id && !course && focusNote}
                       <p>{p.description}</p>
                       {step === 4 && (
                         <p className="text-slate-500">
@@ -609,50 +715,68 @@ export function CollegeApprovalWizard({
                                   flow.historical)
                                   ? relation.support.goals
                                   : [];
+                              const isTarget =
+                                point === p.id && course === d.course;
                               return (
-                                <tr
-                                  key={d.course}
-                                  className="border-b border-slate-100"
-                                >
-                                  <td className="p-1">
-                                    {d.course}
-                                    {step === 4 && (
-                                      <div className="text-[11px] text-slate-500">
-                                        {relation?.support.level ||
-                                          "未标注等级"}{" "}
-                                        ·{" "}
-                                        {!cycle.submitted[d.course]
-                                          ? "待补齐"
-                                          : cycle.bindings?.[d.course]
-                                            ? "平台正式成绩"
-                                            : "课程报告 / 手工录入"}
-                                      </div>
-                                    )}
-                                  </td>
-                                  <td>{+(100 * d.weight).toFixed(3)}%</td>
-                                  <td>
-                                    {!ids.length && (
-                                      <span className="text-amber-700">
-                                        待核对
-                                      </span>
-                                    )}
-                                    {ids.map((g) => (
-                                      <ObjectiveLink
-                                        key={g.id}
-                                        course={d.course}
-                                        goal={g.id}
-                                      >
-                                        {g.id} · 查看计算过程
-                                      </ObjectiveLink>
-                                    ))}
-                                  </td>
-                                  <td>{d.value?.toFixed(4) ?? "—"}</td>
-                                  <td>
-                                    {d.value != null
-                                      ? (d.value * d.weight).toFixed(4)
-                                      : "—"}
-                                  </td>
-                                </tr>
+                                <Fragment key={d.course}>
+                                  <tr
+                                    tabIndex={isTarget ? -1 : undefined}
+                                    data-review-target={isTarget || undefined}
+                                    className="border-b border-slate-100 data-[review-target]:bg-sky-100"
+                                  >
+                                    <td className="p-1">
+                                      {isTarget ? (
+                                        <strong className="inline-flex items-center gap-1 rounded-md bg-sky-700 px-2 py-0.5 text-white">
+                                          {d.course}
+                                        </strong>
+                                      ) : (
+                                        d.course
+                                      )}
+                                      {step === 4 && (
+                                        <div className="text-[11px] text-slate-500">
+                                          {relation?.support.level ||
+                                            "未标注等级"}{" "}
+                                          ·{" "}
+                                          {!cycle.submitted[d.course]
+                                            ? "待补齐"
+                                            : cycle.bindings?.[d.course]
+                                              ? "平台正式成绩"
+                                              : "课程报告 / 手工录入"}
+                                        </div>
+                                      )}
+                                    </td>
+                                    <td>{+(100 * d.weight).toFixed(3)}%</td>
+                                    <td>
+                                      {!ids.length && (
+                                        <span className="text-amber-700">
+                                          待核对
+                                        </span>
+                                      )}
+                                      {ids.map((g) => (
+                                        <ObjectiveLink
+                                          key={g.id}
+                                          course={d.course}
+                                          goal={g.id}
+                                        >
+                                          {g.id} · 查看计算过程
+                                        </ObjectiveLink>
+                                      ))}
+                                    </td>
+                                    <td>{d.value?.toFixed(4) ?? "—"}</td>
+                                    <td>
+                                      {d.value != null
+                                        ? (d.value * d.weight).toFixed(4)
+                                        : "—"}
+                                    </td>
+                                  </tr>
+                                  {isTarget && focusNote && (
+                                    <tr>
+                                      <td colSpan={5} className="py-1">
+                                        {focusNote}
+                                      </td>
+                                    </tr>
+                                  )}
+                                </Fragment>
                               );
                             })}
                           </tbody>
@@ -663,11 +787,7 @@ export function CollegeApprovalWizard({
                 {step === 5 &&
                   reviewing &&
                   !confirmed(current.id) &&
-                  (blockers(current.id).length ? (
-                    <p className="text-amber-800">
-                      {[...new Set(blockers(current.id))].join("、")}
-                    </p>
-                  ) : (
+                  !blockers(current.id).length && (
                     <button
                       disabled={busy || !!flow.issues.length}
                       className={primary}
@@ -675,7 +795,7 @@ export function CollegeApprovalWizard({
                     >
                       确认本项及证据
                     </button>
-                  ))}
+                  )}
               </div>
             </div>
           ) : (

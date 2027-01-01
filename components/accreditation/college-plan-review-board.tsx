@@ -162,7 +162,7 @@ export function CollegePlanReviewBoard({
           <p className="mt-0.5 text-[11px] text-slate-500">
             {badWeightPoints.length === 0
               ? "全部指标点权重之和严格 = 1.00"
-              : `${badWeightPoints.length} 项权重异常待退回修正`}
+              : `${badWeightPoints.length} 项权重异常，需核对分配`}
           </p>
         </div>
 

@@ -1,4 +1,5 @@
 "use client";
+import { CorrectionMarker } from "./correction-list";
 
 import { useEffect, useMemo, useRef } from "react";
 import {
@@ -413,6 +414,7 @@ function ReportDetail({
           </button>
         )}
       </div>
+      <CorrectionMarker step={3} course={name}/>
       {draft && !manual && (
         <div className="or-match">
           <span>{draft.detectedCourseName || draft.fileName}</span>

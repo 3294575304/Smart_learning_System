@@ -47,22 +47,27 @@ test("待补录清单仅展示筛选后的课程，保留指标点和定位入�
   assert.doesNotMatch(html, /待出分/);
 });
 
-test("全部报送后只提供查看入口，有待保存报告时不提示报送完成", () => {
+test("第四、五步校验通过不渲染提示，缺少材料或有待保存报告时才显示对应操作", () => {
   const render = (issue: { label: string; message: string } | null) =>
     renderToStaticMarkup(
       React.createElement(ReviewAction, {
         issue,
-        count: 54,
         disabled: false,
         onResolve() {},
       }),
     );
-  assert.match(render(null), /全部 54 门支撑课程均已报送/);
-  assert.match(render(null), /返回第三步查看报告/);
+  assert.equal(render(null), "");
   const pending = render({ label: "去第三步核对并保存", message: "待保存" });
   assert.match(pending, /去第三步核对并保存/);
   assert.doesNotMatch(pending, /均已报送|补齐/);
-  for (const html of [pending, render(null)]) {
+  const missing = render({
+    label: "去第二步补充教学大纲",
+    message: "缺少教学大纲",
+  });
+  assert.doesNotMatch(missing, /第三步/);
+  for (const html of [pending, missing]) {
+    assert.match(html, /data-review-notice/);
+    assert.doesNotMatch(html, /返回第三步查看报告|查看核对状态|收起/);
     assert.match(html, /\bw-full sm:w-auto\s/);
   }
 });

@@ -1,4 +1,5 @@
 "use client";
+import {correctionStats,correctionLink} from "@/services/accreditation/corrections";
 
 import { useEffect, useState, type ReactNode } from "react";
 import { Check, Clock3, History, ArrowRight } from "lucide-react";
@@ -131,8 +132,9 @@ export function ReviewProgress({
             }
           >
             {flow.reportReturned
-              ? "退回意见" +
-                (review?.returnPoint ? " · 指标点 " + review.returnPoint : "")
+                ? review?.returnIssues?.length
+                  ? "补正进度"
+                  : "退回意见" + (review?.returnPoint ? " · 指标点 " + review.returnPoint : "")
               : flow.archived
                 ? "归档结果"
                 : "下一步"}
@@ -162,9 +164,9 @@ export function MajorHomeProgress({
   open: (section: string, step?: number) => void;
 }) {
   const { flow, cycle } = props;
+  const corrections=correctionStats(cycle);
   const step = flow.reportReturned
-    ? (cycle.attainment?.returnIssues?.[0]?.step ??
-      (cycle.attainment?.returnPoint ? 4 : 5))
+    ? Number(correctionLink(cycle).step)
     : flow.submitted || flow.canSubmit
       ? 5
       : resumeEvaluationStep(state, cycle);
@@ -176,7 +178,11 @@ export function MajorHomeProgress({
         "查看正式报告",
       ]
     : flow.reportReturned
-      ? [cycle.reportReturnReason || "请按学院意见补正后重新提交。", "前往补正"]
+      ? corrections.total
+        ? ["已处理 "+corrections.done+" / "+corrections.total+" 项"+
+          (corrections.next?"，下一项为"+[corrections.next.issue.course,corrections.next.issue.pointId&&"指标点 "+corrections.next.issue.pointId,corrections.next.issue.reason].filter(Boolean).join(" · "):"，请核对并重新提交。"),
+          corrections.next?"前往补正":"前往重新送审"]
+        : [cycle.reportReturnReason || "请按学院意见补正后重新提交。", "前往补正"]
       : flow.submitted
         ? [
             flow.reviewDone

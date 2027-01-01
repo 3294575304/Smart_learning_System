@@ -53,7 +53,7 @@ export function Workflow({
           data={data}
           collegeId={college}
           cycleName={c.name}
-          onOpen={(id,batch,step)=>open("approval",id,batch,{step:String(step)})}
+          onOpen={(id,batch,step,returned)=>open("approval",id,batch,{step:String(step),...(returned?{review:"corrections"}:{})})}
           onPlan={(id,batch)=>open("plan",id,batch,{view:"detail"})}
           onManagers={()=>open("permissions")}
         >

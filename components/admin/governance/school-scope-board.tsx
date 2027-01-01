@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import {useSearchParams} from "next/navigation";
 import { useState } from "react";
 import {
   ArrowRight,
@@ -58,7 +59,8 @@ export function SchoolScopeBoard({
   onCollege,
   onGrant,
 }: Props) {
-  const [tab, setTab] = useState<(typeof labels)[number]>("专业进度");
+  const search=useSearchParams();
+  const [tab, setTab] = useState<(typeof labels)[number]>(search?.get("scopeTab")==="alerts"?"监管预警":"专业进度");
   const majors = colleges
     .flatMap((c) => c.majors)
     .sort(
@@ -400,7 +402,7 @@ function CollegeComparison({
 }
 
 function category(a: Anomaly) {
-  if (a.kind === "OPTIONAL_MATERIALS") return "材料提示";
+  if (a.kind === "OPTIONAL_MATERIALS" || a.kind==="SYLLABUS_MISSING") return "材料提示";
   if (a.severity === "GOVERNANCE") return "授权预警";
   if (a.severity === "BLOCKING") return "材料阻断";
   return a.kind === "ATTAINMENT_BELOW_THRESHOLD" ? "持续改进" : "历史核对";
@@ -419,7 +421,9 @@ function WarningList({
 > & {
   majors: Major[];
 }) {
-  const [type, setType] = useState("全部");
+  const search=useSearchParams();
+  const restored=search?.get("scopeFilter");
+  const [type, setType] = useState(search?.get("scopeTab")==="alerts"&&restored&&anomalies.some(a=>category(a)===restored)?restored:"全部");
   const list = anomalies.filter((a) => type === "全部" || category(a) === type);
   return (
     <>
@@ -505,6 +509,9 @@ function WarningList({
                     workspaceId: m.id,
                     cycleId: a.cycleId,
                     step: String(a.step ?? 4),
+                    ...(a.courseName?{course:a.courseName}:{}),
+                    ...(a.pointId?{pointId:a.pointId}:{}),
+                    scopeTab:"alerts",scopeFilter:type,
                     from: "cockpit",
                     scopeBatch: batch,
                     scopeCollege: collegeId,

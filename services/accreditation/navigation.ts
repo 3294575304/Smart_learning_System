@@ -23,9 +23,14 @@ const locationKeys = [
   "from",
   "scopeCollege",
   "scopeBatch",
+  "scopeTab",
+  "scopeFilter",
+  "scopeQuery",
   "auditFilters",
   "review",
   "course",
+  "issue",
+  "reviewVersion",
   "pointId",
 ] as const;
 
@@ -160,6 +165,10 @@ export function accreditationBack(
     if (batch) scope.set("cycleName", batch);
     const college = query.get("scopeCollege");
     if (college) scope.set("collegeId", college);
+    for (const key of ["scopeTab", "scopeFilter", "scopeQuery"]) {
+      const value=query.get(key);
+      if(value)scope.set(key,value.slice(0,160));
+    }
     return source === "compliance"
       ? {
           href: path("/admin/governance/compliance", scope),

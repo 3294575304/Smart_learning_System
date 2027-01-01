@@ -2,14 +2,10 @@
 import { useState } from "react";
 import { AdminModal } from "@/components/ui/admin-modal";
 import type { State, ReturnIssue } from "@/services/accreditation/schemas";
-import { stepLabels } from "./college-five-overview";
+import { stepLabels } from "@/services/accreditation/review-guidance";
 
 export type Issue = ReturnIssue;
-export function locationLabel(i: Issue) {
-  return [stepLabels[i.step - 1], i.pointId && "指标点 " + i.pointId, i.course]
-    .filter(Boolean)
-    .join(" · ");
-}
+export type ReturnDraft = Omit<Issue, "step"> & { step?: Issue["step"] };
 const field =
   "min-w-0 max-w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs text-slate-800";
 export function CollegeReturnIssues({
@@ -22,7 +18,7 @@ export function CollegeReturnIssues({
 }: {
   identity: string;
   state: State;
-  initial: Issue[];
+  initial: ReturnDraft[];
   busy: boolean;
   onClose: () => void;
   onReturn: (items: Issue[]) => Promise<boolean>;
@@ -31,13 +27,22 @@ export function CollegeReturnIssues({
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
   const locked = busy || sending;
-  function update(index: number, item: Issue) {
+  function update(index: number, item: ReturnDraft) {
     setList((prev) => prev.map((v, j) => (index === j ? item : v)));
     setError("");
   }
   async function submit() {
     if (locked) return;
-    const items = list.map((i) => ({ ...i, reason: i.reason.trim() }));
+    const unassigned = list.findIndex((i) => !i.step);
+    if (unassigned >= 0)
+      return setError(
+        "请为第 " + (unassigned + 1) + " 项选择实际需要补正的步骤。",
+      );
+    const items: Issue[] = list.map((i) => ({
+      ...i,
+      step: i.step!,
+      reason: i.reason.trim(),
+    }));
     const bad = items.findIndex(
       (i) =>
         i.reason.length < 2 ||
@@ -71,6 +76,7 @@ export function CollegeReturnIssues({
   return (
     <AdminModal
       title="退回达成度报告补正"
+      placement="center"
       description={identity}
       open
       size="xl"
@@ -124,14 +130,17 @@ export function CollegeReturnIssues({
                 <select
                   aria-label={"问题步骤 " + no}
                   className={field}
-                  value={item.step}
+                  value={item.step ?? ""}
                   onChange={(e) =>
                     update(index, {
-                      step: Number(e.target.value) as Issue["step"],
+                      step: e.target.value
+                        ? (Number(e.target.value) as ReturnDraft["step"])
+                        : undefined,
                       reason: item.reason,
                     })
                   }
                 >
+                  <option value="">请选择补正步骤</option>
                   {stepLabels.slice(1, 4).map((s, j) => (
                     <option key={s} value={j + 2}>
                       0{j + 2} {s}
@@ -151,9 +160,7 @@ export function CollegeReturnIssues({
                       })
                     }
                   >
-                    <option value="">
-                      请选择指标点
-                    </option>
+                    <option value="">请选择指标点</option>
                     {points.map((p) => (
                       <option key={p.id} value={p.id}>
                         指标点 {p.id}
@@ -214,7 +221,7 @@ export function CollegeReturnIssues({
           type="button"
           className={field + " disabled:opacity-50"}
           disabled={list.length >= 20}
-          onClick={() => setList([...list, { step: 2, reason: "" }])}
+          onClick={() => setList([...list, { reason: "" }])}
         >
           ＋ 新增问题（{list.length}/20）
         </button>

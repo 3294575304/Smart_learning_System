@@ -1,4 +1,5 @@
 import "server-only";
+import {correctionStats} from "./corrections";
 
 import { Prisma, Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -45,6 +46,7 @@ function summarizeCycle(state: State, cycle: Cycle, sources?: unknown): SchoolMa
   const summary = evaluationBatchSummary(state, cycle, sources);
   const report = cycle.archivedReport ?? evaluate(state, cycle.id);
   const official = summary.steps.reportPublished;
+  const corrections=correctionStats(cycle);
   return {
     id: cycle.id,
     name: cycle.name,
@@ -54,6 +56,7 @@ function summarizeCycle(state: State, cycle: Cycle, sources?: unknown): SchoolMa
     totalCourses: summary.total,
     steps: summary.steps,
     reportVersion: cycle.attainment?.version,
+    correctionProgress:corrections.total ? corrections.done+" / "+corrections.total:undefined,
     receivedCourses: summary.received,
     reviewedCourses: summary.reviewed,
     returnedCourses: summary.returnedCourses,
@@ -273,6 +276,7 @@ export async function readSchoolGovernanceOverview(
                 plan: effPlan,
                 cycleId: activeRawCycle?.id,
                 minimumAttainment: activeCycle?.minimumAttainment ?? null,
+                minimumPointId:report?.requirements.find(r=>r.value===activeCycle.minimumAttainment)?.minimum[0],
               });
           anomalies.push(...majorAnomalies);
 

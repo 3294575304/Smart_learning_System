@@ -133,6 +133,30 @@ test("校级穿透核查沿用审计筛选或合规检查范围，不使用外�
   );
 });
 
+test("核查返回保留校级预警类别、筛选词与原批次，不携带其他专业的定位目标", () => {
+  const query = new URLSearchParams({
+    from: "cockpit", scopeTab: "alerts", scopeFilter: "材料阻断", scopeBatch: "2026级",
+    scopeCollege: "software", workspaceId: "m", cycleId: "2026", pointId: "2-3",
+    course: "数据结构", step: "4",
+  });
+  rememberSection(query, "approval", "overview");
+  const via = accreditationBack("school", "overview", schoolInspectionTabs, query);
+  const restored = new URL(via!.href, "http://localhost").searchParams;
+  assert.equal(restored.get("pointId"), "2-3");
+  assert.equal(restored.get("course"), "数据结构");
+  const back = accreditationBack("school", "approval", schoolInspectionTabs, restored);
+  const scope = new URL(back!.href, "http://localhost").searchParams;
+  assert.equal(scope.get("scopeTab"), "alerts");
+  assert.equal(scope.get("scopeFilter"), "材料阻断");
+  assert.equal(scope.get("cycleName"), "2026级");
+  assert.equal(scope.get("collegeId"), "software");
+  assert.ok(!scope.has("pointId") && !scope.has("course"));
+  restored.set("from", "compliance");
+  restored.set("scopeQuery", "权重");
+  const report = accreditationBack("school", "approval", schoolInspectionTabs, restored);
+  assert.equal(new URL(report!.href, "http://localhost").searchParams.get("scopeQuery"), "权重");
+});
+
 test("从校级单专业查看审计记录不限制届次，返回时还原原专业、批次和上级来源", () => {
   const source = new URLSearchParams(
     "workspaceId=m&cycleId=2024&from=compliance&scopeCollege=c",

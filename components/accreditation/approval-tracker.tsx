@@ -1,4 +1,5 @@
 "use client";
+import {correctionRows,correctionStats} from "@/services/accreditation/corrections";
 import { useState } from "react";
 import {
   ClipboardCheck,
@@ -142,6 +143,7 @@ export function ApprovalTracker({
 }) {
   const [asking, setAsking] = useState(false);
   const review = cycle.attainment;
+  const corrections=correctionStats(cycle);
   async function act(withdraw = false) {
     if (busy || asking) return;
     setAsking(true);
@@ -152,7 +154,11 @@ export function ApprovalTracker({
       if (flow.reportReturned) {
         const message = await adminPrompt({
           title: "补正后重新提交",
-          message: `${cycle.name} · ${state.name} · ${state.version}培养方案 · 达成度报告 V${(review?.version ?? 0) + 1}。退回意见${review?.returnPoint ? "（指标点 " + review.returnPoint + "）" : ""}　${cycle.reportReturnReason ?? "请核对材料"}。重新提交后保留历次记录，学院会重新核对全部毕业要求。`,
+          message: [cycle.name+" · "+state.name+" · "+state.version+"培养方案 · 达成度报告 V"+((review?.version??0)+1),
+            corrections.total?correctionRows(cycle).map(({issue,index,status,response})=>
+              (index+1)+". "+[issue.course,issue.pointId&&"指标点 "+issue.pointId,status,response?.reason].filter(Boolean).join(" · ")).join("\n")
+              :cycle.reportReturnReason||"请核对材料",
+            "重新提交后保留历次记录，学院将重新核对全部毕业要求。"].join("\n"),
           label: "补正说明",
           inputType: "textarea",
           required: true,
@@ -196,7 +202,7 @@ export function ApprovalTracker({
     !!review &&
     !review.acceptedAt &&
     cycle.submittedBy === userId;
-  const ready = flow.canSubmit && allowSubmit;
+  const ready = flow.canSubmit && allowSubmit && !corrections.next;
   const { variant, Icon, title, status, hint } = approvalSummary(
     flow,
     cycle,
@@ -208,10 +214,10 @@ export function ApprovalTracker({
   const final = variant === "published" || variant === "historical";
   const actions = (
     <div className="ml-auto flex flex-wrap items-center gap-2">
-      {flow.reportReturned && (
+      {flow.reportReturned && review?.returnPoint && !review.returnIssues?.length && (
         <button
           type="button"
-          disabled={busy}
+          disabled={busy || workbench?.blocked}
           className={btn}
           onClick={() => locate()}
         >
@@ -284,9 +290,9 @@ export function ApprovalTracker({
       workbench.step !== 5 && (ready || flow.submitted || flow.published);
     const instruction =
       flow.reportReturned && review?.returnIssues?.length
-        ? "请逐项核对下方的 " +
-          review.returnIssues.length +
-          " 条退回意见，补正后重新提交。"
+        ? corrections.next
+          ? "共 "+corrections.total+" 条退回意见，剩余 "+(corrections.total-corrections.done)+" 项待处理。"
+          : "本轮补正已处理，请在第 5 步核对并重新提交。"
         : flow.submitted && review?.acceptedAt && !flow.reviewDone
           ? "学院已确认 " +
             flow.reviewCount +

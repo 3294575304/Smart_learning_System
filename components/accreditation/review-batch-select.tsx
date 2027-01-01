@@ -31,7 +31,6 @@ export function ReviewBatchSelect({
     choices.filter((w) => w.collegeId === college).map((w) => w.id),
   );
   const here = data.summaries.filter((s) => s.id === target.id);
-  const selected = here.find((s) => s.cycleId === target.cycleId);
   const names = new Set(
     data.summaries.filter((s) => members.has(s.id)).map((s) => s.name),
   );
@@ -107,11 +106,6 @@ export function ReviewBatchSelect({
             })}
           </select>
         </label>
-        {selected && data.user.role !== "ADMIN" && (
-          <span className="text-slate-600">
-            {selected.version}培养方案 · 达成度报告{selected.reviewVersion ? " V"+selected.reviewVersion : ""}
-          </span>
-        )}
         {data.user.role === "ADMIN" && missing && (
           <EvaluationBadge status="只读" className="ml-auto">校级只读</EvaluationBadge>
         )}

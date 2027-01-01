@@ -2,6 +2,7 @@ import type { Cycle, State } from "./schemas";
 import type { Report } from "./calculation.mjs";
 import { approvalFlow } from "./approval-flow";
 import { courseMaterials } from "./course-scope";
+import type { WizardIssue } from "./wizard-issues";
 
 function reportState(
   plan: Parameters<typeof courseMaterials>[0],
@@ -12,6 +13,9 @@ function reportState(
     missing: data.missingReportCourses.length - data.waitingSource,
     waitingSource: data.waitingSource,
     invalid: data.invalidReportCourses.length,
+    boundInvalid: data.invalidReportCourses.some(
+      (name) => cycle.bindings?.[name],
+    ),
     complete: data.totalCourses > 0 && data.totalCourses === data.reportCount,
   };
 }
@@ -24,7 +28,6 @@ export function reviewSummary({
   missing,
   pending,
   syncing,
-  received,
   count,
   dirty,
 }: {
@@ -32,7 +35,6 @@ export function reviewSummary({
   missing: number;
   pending: number;
   syncing: number;
-  received: number;
   count: number;
   dirty: boolean;
 }) {
@@ -47,11 +49,7 @@ export function reviewSummary({
   if (parts.length || count) {
     const message = parts.length
       ? "还有 " + parts.join("，")
-      : setup
-        ? setup.message.replace(/。$/, "")
-        : received
-          ? `${received} 门支撑课程均已报送`
-          : "";
+      : (setup?.message.replace(/。$/, "") ?? "");
     const extra = count
       ? (message ? (parts.length ? "，另有 " : "，仍有 ") : "") +
         count +
@@ -67,31 +65,60 @@ export function reviewSummary({
   return issue;
 }
 
+// 单项直接定位原始记录。多项仍由问题清单逐条定位，避免把不同来源的问题指向同一步。
+export function reviewProblemAction(item: WizardIssue, currentStep: number) {
+  const location = [
+    item.requirement && "毕业要求 " + item.requirement,
+    item.pointId && "指标点 " + item.pointId,
+    item.course,
+    item.goalId,
+  ].filter(Boolean);
+  const message = [...location, item.message].join(" · ");
+  if (item.field === "source") return { message, label: "核对成绩来源" };
+  const subject =
+    item.step === 1
+      ? "培养方案"
+      : item.step === 2
+        ? "教学大纲"
+        : item.step === 3
+          ? "成绩"
+          : item.field === "weight"
+            ? "权重"
+            : item.field === "mapping"
+              ? " OBJ 映射"
+              : "指标点";
+  const label =
+    item.step === currentStep
+      ? "定位" + subject
+      : "去第" + "一二三四五"[item.step - 1] + "步核对" + subject;
+  return { message, label };
+}
+
 export function pendingPlanHint(
   plan: Pick<State, "courses">,
   cycle: Pick<Cycle, "submitted" | "bindings">,
 ) {
-  const { missing, waitingSource, invalid, complete } = reportState(
-    plan,
-    cycle,
-  );
+  const { missing, waitingSource, invalid, boundInvalid, complete } =
+    reportState(plan, cycle);
   if (missing)
     return {
       message: `还有 ${missing} 门支撑课程未报送。`,
       label: fillReportsLabel,
       step: "3",
     };
-  if (waitingSource)
+  if (waitingSource || boundInvalid)
     return {
-      message: `有 ${waitingSource} 门课程待同步正式成绩，请核对成绩来源，无需重新上传。`,
+      message: boundInvalid
+        ? "平台成绩不完整，请核对成绩来源，无需重新上传。"
+        : `有 ${waitingSource} 门课程待同步正式成绩，请核对成绩来源，无需重新上传。`,
       label: "核对成绩来源",
       step: "",
     };
   if (invalid)
     return {
       message: `有 ${invalid} 门已报送课程的 OBJ 成绩不完整。`,
-      label: "核对成绩",
-      step: "4",
+      label: "去第三步核对成绩",
+      step: "3",
     };
   return {
     message: complete
@@ -103,7 +130,13 @@ export function pendingPlanHint(
 }
 
 type Target =
-  "plan" | "reports" | "source" | "weights" | "mapping" | "indicator";
+  | "plan"
+  | "reports"
+  | "scores"
+  | "source"
+  | "weights"
+  | "mapping"
+  | "indicator";
 export function wizardProgress({
   state,
   cycle,
@@ -125,10 +158,8 @@ export function wizardProgress({
   mapping: number;
   sources: number;
 }) {
-  const { missing, waitingSource, invalid, complete } = reportState(
-    state,
-    cycle,
-  );
+  const { missing, waitingSource, invalid, boundInvalid, complete } =
+    reportState(state, cycle);
   const pending = cycle.phase === "院级审核";
   const approved = cycle.phase === "已发布";
   const returned = cycle.phase === "已退回";
@@ -170,7 +201,7 @@ export function wizardProgress({
               `还有 ${missing} 门支撑课程未报送。`,
               fillReportsLabel,
             )
-          : waitingSource || sources
+          : waitingSource || sources || boundInvalid
             ? problem(
                 "source",
                 "部分课程的正式成绩待同步或来源异常，请核对成绩来源，无需重复上传。",
@@ -178,9 +209,9 @@ export function wizardProgress({
               )
             : invalid
               ? problem(
-                  "indicator",
+                  "scores",
                   `有 ${invalid} 门已报送课程的 OBJ 成绩不完整。`,
-                  "核对成绩",
+                  "去第三步核对成绩",
                 )
               : !complete
                 ? problem("plan", "培养方案尚未配置支撑课程。", "核对培养方案")

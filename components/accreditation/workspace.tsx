@@ -1,4 +1,6 @@
 "use client";
+import { ActiveCorrection } from "./correction-list";
+import {correctionKeys,correctionLink,readCorrectionTarget,correctionTargetValid} from "@/services/accreditation/corrections";
 import { ObjectiveProvider } from "./objective-detail";
 import { MajorHomeProgress } from "./review-progress";
 
@@ -173,7 +175,7 @@ export function AccreditationWorkspace({
       url.searchParams.set("from", "instances");
     }
     url.searchParams.delete("step");
-    for (const key of ["taskId","pointId","course","unavailable","compareTo"]) url.searchParams.delete(key);
+    for (const key of ["taskId",...correctionKeys,"unavailable","compareTo"]) url.searchParams.delete(key);
     url.searchParams.delete("subTab");
     url.searchParams.delete("view");
     url.searchParams.delete("review");
@@ -239,14 +241,14 @@ export function AccreditationWorkspace({
               if (url.searchParams.get("review") === "history") url.searchParams.delete("review");
             }
             if (url.searchParams.get("workspaceId")!==next.workspace.id || url.searchParams.get("cycleId")!==next.workspace.cycleId) {
-              for (const key of ["taskId","review","pointId","course"]) url.searchParams.delete(key);
+              for (const key of ["taskId",...correctionKeys]) url.searchParams.delete(key);
             }
             url.searchParams.delete("unavailable");
             url.searchParams.set("workspaceId", next.workspace.id);
             url.searchParams.set("cycleId", next.workspace.cycleId);
             if(evaluationStep) {
               url.searchParams.set("step",String(evaluationStep));
-              url.searchParams.delete("review");
+              for(const key of correctionKeys)url.searchParams.delete(key);
               url.searchParams.delete("from");
             }
             window.history.replaceState(null, "", url);
@@ -402,10 +404,16 @@ export function AccreditationWorkspace({
       }
       const id = input.action === "workspace" ? result.data.id : selected;
       await load(id, input.action === "workspace" ? "" : cycleId);
+      if (!preview && input.action==="workflow" && input.step==="submit" && tab==="wizard"){
+        const url=new URL(window.location.href);
+        for(const key of correctionKeys)url.searchParams.delete(key);
+        url.searchParams.set("step","5");
+        window.history.replaceState(null,"",url);
+      }
       setDraft(null);
       setNotice(
-        input.action === "workflow" && input.step === "unpublish"
-          ? "已撤销发布。专业管理员可修改本届材料并重新送审，原成绩和审核记录已保留。"
+        (tab==="approval" && (input.action==="workflow" || input.action==="archive"))
+          ? ""
           : input.action === "export" ? "文件已导出，操作已记录。" : "已保存。",
       );
       return true;
@@ -595,6 +603,11 @@ export function AccreditationWorkspace({
   }
   const returnPoint = cycle?.phase === "已退回" && searchParams.get("review") === "point" &&
     searchParams.get("cycleId") === cycle.id ? cycle.attainment?.returnPoint : undefined;
+  const linkedIssue=currentTab==="wizard"&&cycle&&state&&!preview&&
+    searchParams.get("workspaceId")===selected&&searchParams.get("cycleId")===cycle.id
+    ?readCorrectionTarget(cycle,searchParams):undefined;
+  const activeIssue=linkedIssue&&linkedIssue!=="stale"&&state&&correctionTargetValid(state,linkedIssue)?linkedIssue:undefined;
+  const staleIssue=!!linkedIssue&&!activeIssue;
   const reviewSelector = currentTab==="approval" && cycle && !preview ? (
     <ReviewBatchSelect data={data} busy={busy||loading} missing={!!missingReview}
       target={missingReview ?? {id:selected,name:cycle.name,cycleId}}
@@ -662,6 +675,7 @@ export function AccreditationWorkspace({
         }
         title={currentTabTitle}
         description={
+          currentTab==="approval" || schoolHome ? undefined :
           isSchoolAdmin
             ? "按批次核查五步材料及审核记录。需补正时，可在评价合规检查中下发督办。"
             : currentTab==="audit" ? "核对批次间的培养方案、课程支撑和目标映射变更，追溯操作记录。"
@@ -891,11 +905,8 @@ export function AccreditationWorkspace({
       {workbench && currentTab==="home" && flow && !flow.historical && cycle && state && (
         <MajorHomeProgress key={"progress:"+selected+":"+cycleId} flow={flow} state={state} cycle={cycle}
           onReview={() => showReview(cycle)} busy={busy||loading} connected={connected}
-          open={(section,step)=>navigateTab(section,selected,cycleId,step ? {
-            step:String(step),
-            review:flow.reportReturned && cycle.attainment?.returnPoint ? "point" : undefined,
-            course:flow.reportReturned ? cycle.attainment?.returnIssues?.[0]?.course : undefined,
-          }:undefined)}/>
+          open={(section,step)=>navigateTab(section,selected,cycleId,flow.reportReturned
+            ?correctionLink(cycle):step?{step:String(step)}:undefined)}/>
       )}
       {!preview && currentTab !== "wizard" && fromWizardStep && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-gradient-to-r from-indigo-50/90 via-sky-50/80 to-white px-4 py-3 shadow-xs">
@@ -974,12 +985,23 @@ export function AccreditationWorkspace({
       )}
       {manager && state && cycle && report && (currentTab === "approval" || schoolHome) && (
         <CollegeApprovalWizard
-          key={"approval:" + selected + ":" + cycleId}
+          key={JSON.stringify(["approval",selected,cycleId,cycle.attainment?.version,cycle.phase,cycle.locked])}
           readOnly={!isCollegeAdmin}
-          entries={workspace?.approvalEntries}
+          onHistory={()=>showReview(cycle)}
+          supervisionHref={isSchoolAdmin&&currentMajor?"/admin/governance/compliance?"+new URLSearchParams({
+            cycleName:cycle.name,collegeId:currentMajor.collegeId,scopeFilter:"WARNING",scopeQuery:currentMajor.name+" · 毕业要求最低达成度"
+          }):undefined}
+          openReturns={searchParams.get("review")==="corrections"&&searchParams.get("cycleId")===cycle.id}
+          focus={searchParams.get("workspaceId")===selected && searchParams.get("cycleId")===cycle.id &&
+            (searchParams.has("course")||searchParams.has("pointId")) ? {
+              pointId:searchParams.get("pointId")||undefined,course:searchParams.get("course")||undefined
+            }:undefined}
           step={rawStepParam || 5}
-          onStepChange={step=>{
+          onStepChange={(step,focus)=>{
             const url=new URL(window.location.href);
+            for(const key of ["course","pointId","review"])url.searchParams.delete(key);
+            if(focus?.pointId)url.searchParams.set("pointId",focus.pointId);
+            if(focus?.course)url.searchParams.set("course",focus.course);
             url.searchParams.set("step",String(step));
             window.history.replaceState(null,"",url);
           }}
@@ -998,6 +1020,7 @@ export function AccreditationWorkspace({
         />
       )}
       {manager && state && cycle && report && flow && currentTab === "wizard" && (
+        <ActiveCorrection.Provider value={activeIssue}>
         <AiEvaluationWizard
           saveError={notice.startsWith("操作失败") ? notice : undefined}
           workspaceId={preview ? undefined : selected}
@@ -1006,14 +1029,19 @@ export function AccreditationWorkspace({
           cycle={cycle}
           report={report}
           flow={flow}
-          initialPoint={returnPoint}
-          initialCourse={cycle.phase==="已退回" ? cycle.attainment?.returnIssues?.find(i=>i.course===searchParams.get("course"))?.course : undefined}
+          linkedIssue={activeIssue}
+          staleIssue={staleIssue}
+          onExplain={isMajorAdmin&&!preview?async(index,version,reason)=>{
+            const ok=await mutate({action:"explainCorrection",cycleId:cycle.id,index,version,reason});
+            if(ok)setNotice("");
+            return ok;
+          }:undefined}
           renderApproval={(allowSubmit,locate,controls)=>(
             <ApprovalTracker state={state} cycle={cycle} report={report} flow={flow} busy={busy||loading}
               userId={data.user.id} save={mutate} allowSubmit={allowSubmit} locate={locate}
               workbench={workbench && controls ? {...controls,connected,onReview:()=>showReview(cycle)} : undefined}/>
           )}
-          initialStep={preview ? resumeEvaluationStep(state,cycle) : !rawStepParam&&(cycle.phase || flow.published)?5:wizardStepFromUrl}
+          initialStep={preview ? resumeEvaluationStep(state,cycle) : staleIssue?5:activeIssue?.step??(!rawStepParam&&(cycle.phase || flow.published)?5:wizardStepFromUrl)}
           sourceProblems={workspace?.sourceProblems ?? []}
           clearNotice={() => setNotice("")}
           busy={busy || loading}
@@ -1103,6 +1131,7 @@ export function AccreditationWorkspace({
             })
           }
         />
+        </ActiveCorrection.Provider>
       )}
       {manager && state && currentTab === "instances" && (
         <InstancesBoard
@@ -1654,13 +1683,15 @@ export function AccreditationWorkspace({
               throw Error("审核记录批次不符");
             return target.approvalEntries ?? [];
           }}
-          onContinue={isMajorAdmin && currentTab !== "wizard" && !((currentTab === "instances" || currentTab === "plan") && isEvaluationReadOnly(reviewCycle)) ? (target) => {
+          onLocate={isMajorAdmin && review.key==="RETURNED" && !reviewDirty ? index=>{
+            setReviewTarget(null);
+            navigateTab("wizard",selected,reviewCycle.id,correctionLink(reviewCycle,index));
+          }:undefined}
+          onContinue={isMajorAdmin && (currentTab !== "wizard" || (review.key==="RETURNED"&&!reviewDirty)) && !((currentTab === "instances" || currentTab === "plan") && isEvaluationReadOnly(reviewCycle)) ? (target) => {
             if (target === "report") navigateTab("wizard", selected, reviewCycle.id, { step: "5" });
-            else navigateTab("wizard", selected, reviewCycle.id, {
-              step: review.key === "RETURNED"
-                ? String(reviewCycle.attainment?.returnIssues?.[0]?.step ?? (reviewCycle.attainment?.returnPoint ? 4 : 5))
-                : review.key === "DRAFT" ? String(resumeEvaluationStep(state,reviewCycle)) : "5",
-            });
+            else navigateTab("wizard", selected, reviewCycle.id, review.key==="RETURNED"
+              ?correctionLink(reviewCycle)
+              :{step:review.key === "DRAFT"? String(resumeEvaluationStep(state,reviewCycle)) : "5"});
           } : undefined}
         />
       )}

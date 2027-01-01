@@ -1,4 +1,5 @@
 import { courseMaterials, requiredCourses } from "./course-scope";
+import { correctionRows } from "./corrections";
 import type { Cycle, Plan } from "./schemas";
 
 export type CourseDataFilter =
@@ -26,10 +27,8 @@ export function courseCorrections(
       reasons.set(name, cycle.reviews?.[name]?.reason || "请核对课程数据");
   }
   if (cycle.phase === "已退回") {
-    const saved = new Set(cycle.attainment?.correctedCourses);
-    for (const { step, course, reason } of cycle.attainment?.returnIssues ??
-      []) {
-      if (step !== 3 || !course || saved.has(course)) continue;
+    for (const { issue: { step, course, reason }, status } of correctionRows(cycle)) {
+      if (step !== 3 || !course || status !== "待处理") continue;
       const before = reasons.get(course);
       reasons.set(
         course,

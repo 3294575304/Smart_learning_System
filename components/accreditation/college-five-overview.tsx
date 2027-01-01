@@ -18,13 +18,8 @@ import { sameBatchCandidates } from "@/services/accreditation/evaluation-cycles"
 import type { readAccreditation } from "@/services/accreditation/service";
 import type { FiveStepSummary } from "@/services/accreditation/five-step-summary";
 
-export const stepLabels = [
-  "培养方案",
-  "教学大纲",
-  "课程质量报告",
-  "评价数据核对",
-  "达成度报告",
-];
+import { stepLabels } from "@/services/accreditation/review-guidance";
+export {stepLabels};
 
 export function reviewSteps(s: FiveStepSummary, points: number) {
   return [
@@ -72,7 +67,7 @@ export function CollegeFiveOverview({
   data: Awaited<ReturnType<typeof readAccreditation>>;
   collegeId?: string;
   cycleName: string;
-  onOpen: (workspaceId: string, cycleId: string, step: number) => void;
+  onOpen: (workspaceId: string, cycleId: string, step: number, returned?:boolean) => void;
 }) {
   const [detailed, setDetailed] = useState(false);
   const [query, setQuery] = useState("");
@@ -473,7 +468,7 @@ export function CollegeFiveOverview({
                                 ? "inline-flex items-center gap-1 rounded-lg bg-sky-700 px-3 py-2 font-semibold text-white hover:bg-sky-800"
                                 : link
                             }
-                            onClick={() => onOpen(w.id, r.cycleId, 5)}
+                            onClick={() => onOpen(w.id, r.cycleId, 5, r.phase==="已退回")}
                           >
                             {r.phase === "院级审核"
                               ? "审核报告"

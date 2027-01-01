@@ -1552,6 +1552,47 @@ async function exercise() {
   assert.deepEqual(legacyDraft.retainedResults,[]);
   console.log("Unpublish passed: college only, legacy, audit, plan/outline re-upload and V2 publication");
 
+  // Validate per-issue resolution and history on an independent version.
+  await request(c, directStep("unpublish", 15));
+  await request(m, directStep("submit", 16));
+  const issues = [
+    {step: 2, course: course.name, reason: "补充大纲考核依据"},
+    {step: 4, course: course.name, pointId: "1-1", reason: "复核权重"},
+  ];
+  await request(c, {...directStep("return", 17), issues});
+  const response = {
+    ...draftScope, revision: 18, action: "explainCorrection", version: 3, index: 1,
+    reason: "本项仅有一门支撑课程，核对权重为 100%。",
+  };
+  await request(a, response, 403);
+  await request(c, response, 403);
+  await request(m, {...response, version: 2}, 409);
+  await request(m, {...response, index: 5}, 409);
+  await request(m, directStep("submit", 18), 409);
+  await request(m, response);
+  await request(m, response, 409);
+  await request(m, directStep("submit", 19), 409);
+  await request(m, {
+    ...draftScope, revision: 19, action: "importSyllabi", items: [{
+      course: course.name, file: "补正大纲.docx",
+      targets: [{id: "G1", name: "程序设计基础", points: ["1-1"], evidence: "1.1 期末考核"}],
+    }],
+  });
+  const fixed = await readDirect();
+  assert.deepEqual(fixed.state.cycles[0].scores, original.scores);
+  await request(m, directStep("submit", 20));
+  const submittedAgain = await readDirect();
+  const nextRound = submittedAgain.state.cycles.find(row=>row.id===cycleId)?.attainment;
+  assert.equal(nextRound?.version,4);
+  assert.equal(nextRound?.returnIssues,undefined);
+  assert.deepEqual(nextRound?.confirmed,[]);
+  assert.deepEqual(submittedAgain.approvalEntries[1].issues,issues);
+  assert.equal(submittedAgain.approvalEntries[0].resolutions?.[0].status,"已保存");
+  assert.equal(submittedAgain.approvalEntries[0].resolutions?.[1].explanation,response.reason);
+  assert.deepEqual(submittedAgain.approvalEntries.slice(-nextRelease.approvalEntries.length),nextRelease.approvalEntries);
+  console.log("Return item responses, version isolation, permissions and history passed.");
+
+
   // The college's open dashboard receives a change from a different major.
   const extra = await request(c,{...create,name:"方案复审"});
   await request(c,{...grant,workspaceId:extra.id});

@@ -9,6 +9,7 @@ import { blankEvaluationPlan, createEvaluationCycle, isEvaluationReadOnly } from
 import { planStatusLabel } from "./plan-status";
 import { compareSubmissions, reviewPairs } from "./review-comparison";
 import { notifyProgress } from "./progress-events";
+import { correctionRows,correctionEvidence,correctionTargetValid,correctionLink,setCorrection } from "./corrections";
 import { archivePaused, submissionIssues, transition } from "./attainment-review";
 import { getFiveStepSummary } from "./five-step-summary";
 import { evaluationPhase, reportReviewProgress } from "./evaluation-scope";
@@ -682,6 +683,7 @@ function readApprovalEntries(tx:Tx,workspaceId:string,active:string) {
           WHEN 'review' THEN '课程数据补正'
           WHEN 'archive' THEN '归档' ELSE '历史审核' END) AS label,
         snapshot->'reviewCourses' AS courses, snapshot->'returnIssues' AS issues,
+        snapshot->'resolvedIssues' AS resolutions,
         (snapshot->>'reviewVersion')::int AS version, snapshot->>'reviewerRole' AS role
       FROM "AccreditationEvent"
       WHERE "workspaceId" = ${workspaceId} AND snapshot->>'cycleId' = ${active}
@@ -1139,6 +1141,15 @@ export async function readAccreditation(
   }, {timeout: 20000});
 }
 
+export async function schoolProgressScope(user: AuthenticatedUser) {
+  check(user.role===Role.ADMIN,"仅校级管理员可查看全校进度",403);
+  const schoolId=await requireUserSchoolId(user.id);
+  const workspaces=await prisma.accreditationWorkspace.findMany({
+    where:{college:{schoolId}},select:{id:true,revision:true},
+  });
+  return {ids:workspaces.map(w=>w.id),revision:workspaces.reduce((n,w)=>n+w.revision,0)};
+}
+
 export async function readProgressRevision(user: AuthenticatedUser,id:string,cycleId:string,includeCollege=false){
   check(await canManageAccreditation(user));
   return prisma.$transaction(async tx=>{
@@ -1354,6 +1365,14 @@ async function applyAction(
         input.plan.confirmed = false;
       }
       const before = json(state);
+      const originalBatch="cycleId" in input && input.cycleId ? state.cycles.find(c=>c.id===input.cycleId):undefined;
+      const originalIssues=originalBatch ? correctionRows(originalBatch):[];
+      const evidence=originalBatch&&originalIssues.length
+        ?originalIssues.map(({issue})=>correctionEvidence(cycleEffectivePlan(state,originalBatch),originalBatch,issue)):[];
+      if(input.action==="explainCorrection") {
+        check(user.role===Role.TEACHER&&row.managerIds.includes(user.id)&&validGrant(row.college.audit,row.id),
+          "仅本专业管理员可填写补正说明",403);
+      }
       let createdCycleId: string | undefined;
       let approvalLabel = "";
       let reviewScores: Cycle["scores"] | undefined;
@@ -2199,7 +2218,14 @@ async function applyAction(
           });
         }
         cycle.bindings ??= {};
-        if (input.action === "cooperate") {
+        if (input.action==="explainCorrection") {
+          check(cycle.phase==="已退回"&&!cycle.snapshot&&!cycle.archivedReport&&cycle.attainment?.version===input.version,
+            "退回版本已变更，请刷新本批次",409);
+          const item=originalIssues[input.index];
+          check(item,"本轮补正意见不存在",409);
+          check(item.status!=="已保存","该项材料已更新，请在送审时补充说明",409);
+          setCorrection(cycle,input.index,user.id,input.reason);
+        } else if (input.action === "cooperate") {
           const course = batchPlan.courses.find(
             (x) => x.name === input.targetCourse,
           );
@@ -2575,6 +2601,10 @@ async function applyAction(
               check(collegeManager && user.role === Role.TEACHER, "请由本院管理员审核毕业要求达成度");
               check(cycle.submittedBy !== user.id, "不能审核本人提交的达成度", 403);
             }
+            if (input.step==="submit" && originalIssues.length) {
+              const outstanding=originalIssues.filter(r=>r.status==="待处理");
+              check(!outstanding.length,"还有 "+outstanding.length+" 项退回意见未处理，请保存修改或逐项说明保留依据",409);
+            }
             const effPlan = effPlanForCycle;
             const report = evaluate(live.state, cycle.id);
             if (input.step === "return") {
@@ -2886,6 +2916,17 @@ async function applyAction(
         }
       const batchId = "cycleId" in input ? input.cycleId : createdCycleId;
       const batch = state.cycles.find(c => c.id === batchId);
+      if (batch?.phase==="已退回" && originalIssues.length && input.action!=="explainCorrection" &&
+          input.action!=="workflow" && input.action!=="export") {
+        const plan=cycleEffectivePlan(state,batch);
+        for(const {index,issue} of originalIssues){
+          if(!correctionTargetValid(plan,issue))continue;
+          const saved=correctionEvidence(plan,batch,issue);
+          if(saved!==undefined && saved!==evidence[index] &&
+            (issue.step!==3 || (issue.course && batch.submitted[issue.course])))
+            setCorrection(batch,index,user.id);
+        }
+      }
       if (batch && input.action !== "export" && input.action !== "saveComparisonMapping")
         batch.updatedAt = new Date().toISOString();
       const update = await tx.accreditationWorkspace.updateMany({
@@ -2913,12 +2954,9 @@ async function applyAction(
           const section = toCollege ? "approval" : "wizard";
           const query = new URLSearchParams({ workspaceId: row.id, cycleId: batch.id });
           if (!toCollege) {
-            const issue = input.action==="workflow" && input.step==="return" ? input.issues?.[0] : undefined;
-            const pointId = issue?.pointId ?? (input.action==="workflow" && input.step==="return" && !issue ? input.pointId : undefined);
-            const reopened = input.action === "workflow" && input.step === "unpublish";
-            query.set("step",String(reopened ? 1 : issue?.step ?? (pointId ? 4 : 5)));
-            if (pointId) { query.set("review","point"); query.set("pointId",pointId); }
-            if (issue?.course) query.set("course",issue.course);
+              if (input.action==="workflow" && input.step==="return") {
+                for (const [key,value] of Object.entries(correctionLink(batch))) if(value) query.set(key,value);
+              } else query.set("step",input.action==="workflow" && input.step==="unpublish"?"1":"5");
           }
           const identity = [batch.name, state.name, cycleEffectivePlan(state,batch).version+"培养方案",
             batch.attainment ? "达成度 V"+batch.attainment.version : ""].filter(Boolean).join(" · ");
@@ -2949,6 +2987,9 @@ async function applyAction(
             ...(approvalLabel ? { approvalLabel, reviewVersion: batch?.attainment?.version, reviewerRole: user.role===Role.ADMIN?"校级管理员":collegeManager?"院级管理员":"专业管理员" } : {}),
             ...(input.action === "workflow" && input.step === "return" ? {returnIssues: input.issues} : {}),
             ...(input.action === "review" ? {reviewCourses: input.courses} : {}),
+            ...(input.action==="workflow"&&input.step==="submit"&&originalIssues.length
+              ?{resolvedIssues:originalIssues.map(({issue,response,status})=>({...issue,status,explanation:response?.reason}))}:{}),
+            ...(input.action==="explainCorrection"?{issueIndex:input.index,reviewVersion:input.version}:{}),
             ...(input.action === "workflow" && input.step === "publish" && batch?.plan
               ? { reviewCourses: requiredCourses(batch.plan) } : {}),
             ...(previousMappings.length ? {previousMappings, mappingRevision: row.revision + 1} : {}),

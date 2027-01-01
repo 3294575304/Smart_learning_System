@@ -16,6 +16,7 @@ export type ApprovalEntry = {
   reason: string;
   courses: string[] | null;
   issues?: NonNullable<Cycle["attainment"]>["returnIssues"] | null;
+  resolutions?: (import("./schemas").ReturnIssue & {status:string;explanation?:string})[] | null;
 };
 
 export function preparation(

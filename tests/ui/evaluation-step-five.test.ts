@@ -178,6 +178,28 @@ test("退回时可定位具体指标点并重新提交，主动撤回后回到�
   ])
     assert.ok(returned.includes(text));
   assert.doesNotMatch(returned, /预览评价报告|查看送审稿/);
+  const general = render({
+    phase: "已退回",
+    reportReturnReason: "核对报告正文",
+  });
+  assert.match(general, /核对报告正文/);
+  assert.match(general, /补充说明并重新提交/);
+  assert.doesNotMatch(general, /定位问题/);
+  const details = render(
+    {
+      phase: "已退回",
+      attainment: {
+        ...accepted,
+        returnPoint: "1-1",
+        returnIssues: [{ step: 3, pointId: "1-1", reason: "核对成绩" }],
+      },
+    },
+    true,
+    "major",
+    5,
+  );
+  assert.match(details, /1 条退回意见/);
+  assert.doesNotMatch(details, /定位问题/);
   const withdrawn = render({ attainment: { ...submission, withdrawn: true } });
   assert.match(withdrawn, /已撤回/);
   assert.match(withdrawn, /预览报告草稿/);

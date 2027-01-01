@@ -10,6 +10,16 @@ import {
 import { CollegeMajorsBoard } from "@/components/accreditation/college-majors-board";
 import { CollegeFiveOverview } from "@/components/accreditation/college-five-overview";
 import { getFiveStepSummary } from "@/services/accreditation/five-step-summary";
+import {
+  approvalFlow,
+  reviewBlock,
+} from "@/services/accreditation/approval-flow";
+import {
+  reviewFindings,
+  returnSummary,
+  focusMatches,
+  asReturn,
+} from "@/services/accreditation/review-guidance";
 import { evaluate } from "@/services/accreditation/calculation.mjs";
 import type { State, Cycle } from "@/services/accreditation/schemas";
 Object.assign(globalThis, { React });
@@ -63,6 +73,7 @@ function render(
   { state, cycle }: ReturnType<typeof fixture>,
   step: number,
   readOnly = false,
+  focus?: React.ComponentProps<typeof CollegeApprovalWizard>["focus"],
 ) {
   const before = structuredClone(state);
   const html = renderToStaticMarkup(
@@ -73,6 +84,7 @@ function render(
       busy: false,
       readOnly,
       step,
+      focus,
       currentUserId: "college",
       statuses: { 课程A: "待复核" },
       sourceProblems: [],
@@ -126,6 +138,7 @@ test("只读穿透不出现审核和退回操作；已退回的补正清单可�
       /受理本批次|审核通过并发布|退回报告并|退回此课|退回此项|退回此指标点|退回补正<|退回所选问题/,
     );
   f.cycle.phase = "已退回";
+  f.cycle.attainment!.confirmed = [1];
   f.cycle.attainment!.returnIssues = [
     { step: 2, course: "课程A", reason: "补充目标" },
     { step: 4, pointId: "1-1", reason: "纠正映射" },
@@ -133,8 +146,116 @@ test("只读穿透不出现审核和退回操作；已退回的补正清单可�
   const html = render(f, 5, true);
   assert.match(html, /data-evaluation-status="readonly"/);
   assert.match(html, /data-evaluation-status="returned"/);
-  assert.match(html, /补充目标/);
-  assert.match(html, /纠正映射/);
+  assert.match(html, /本轮退回 2 项/);
+  assert.match(html, /查看补正清单/);
+  assert.doesNotMatch(html, /补充目标|纠正映射|已确认|历次退回补正清单/);
+  const items = guidance(f);
+  assert.deepEqual(
+    items.map((i) => [i.step, i.course, i.pointId, i.reason]),
+    [
+      [2, "课程A", undefined, "补充目标"],
+      [4, undefined, "1-1", "纠正映射"],
+    ],
+  );
+  assert.equal(
+    returnSummary(f.cycle.attainment!.returnIssues),
+    "1. 教学大纲 · 课程A：补充目标；2. 评价数据核对 · 指标点 1-1：纠正映射",
+  );
+});
+test("两端只在定位行展示对应补正意见，区分同一指标点的整项意见和课程意见", () => {
+  const f = fixture();
+  f.cycle.phase = "已退回";
+  const row = { pointId: "1-1", course: "课程A" };
+  f.cycle.attainment!.returnIssues = [
+    { step: 4, pointId: row.pointId, reason: "核对权重总和" },
+    { step: 4, ...row, reason: "核对课程权重" },
+    { step: 4, ...row, reason: "补充映射依据" },
+  ];
+  for (const readOnly of [false, true]) {
+    const html = render(f, 4, readOnly, row);
+    assert.match(
+      html,
+      /data-review-target="true".*课程A.*补正意见.*核对课程权重.*补充映射依据/,
+    );
+    assert.equal(html.split("核对课程权重").length, 2);
+    assert.doesNotMatch(html, /核对权重总和/);
+    const point = render(f, 4, readOnly, { pointId: row.pointId });
+    assert.match(point, /当前定位.*核对权重总和/);
+    assert.doesNotMatch(point, /核对课程权重|补充映射依据/);
+    const missing = render(f, 4, readOnly, { ...row, course: "课程B" });
+    assert.match(missing, /当前批次已无此定位项/);
+    assert.doesNotMatch(missing, /data-review-target|核对课程权重/);
+  }
+});
+function guidance(
+  { state, cycle }: ReturnType<typeof fixture>,
+  problems: string[] = [],
+) {
+  const report = evaluate(state, cycle.id);
+  const flow = approvalFlow(state, cycle, report, {}, problems);
+  const blocks = new Map(
+    state.courses.map((c) => [
+      c.name,
+      reviewBlock(c, cycle, "college", problems),
+    ]),
+  );
+  return reviewFindings(
+    state,
+    getFiveStepSummary(state, cycle),
+    problems,
+    blocks,
+    cycle,
+    flow,
+    report,
+  );
+}
+test("正常待发布无额外提示，撤回和退回不沿用旧版已确认数量，已发布低分只跟进改进", () => {
+  const f = fixture();
+  f.state.source = "认证申请书.docx";
+  f.cycle.scores.课程A["OBJ-1"] = 0.8;
+  const r = f.cycle.attainment!;
+  r.acceptedAt = "2026-12-25";
+  r.confirmed = [1];
+  for (const readonly of [false, true]) {
+    const html = render(f, 5, readonly);
+    assert.match(html, /待发布/);
+    assert.doesNotMatch(
+      html,
+      /data-review-guidance|需单独记录|缺少大纲|按毕业要求核对/,
+    );
+  }
+  f.cycle.phase = undefined;
+  r.withdrawn = true;
+  assert.doesNotMatch(
+    render(f, 5),
+    /已确认|审核通过并发布|data-review-guidance/,
+  );
+  f.cycle.phase = "已发布";
+  r.withdrawn = false;
+  f.cycle.scores.课程A["OBJ-1"] = 0.612;
+  assert.match(render(f, 5, true), /持续改进/);
+  assert.doesNotMatch(render(f, 5), /需单独记录|填写改进意见后/);
+  assert.equal(guidance(f)[0].pointId, "1-1");
+});
+test("实际来源错误合并到课程，不重复计入核对清单，跨课程定位无效", () => {
+  const f = fixture();
+  f.state.source = "申请书.docx";
+  const issues = guidance(f, [
+    "课程A：正式成绩未同步",
+    "课程A：正式成绩未同步",
+  ]);
+  assert.equal(issues.length, 1);
+  assert.equal(issues[0].step, 3);
+  assert.equal(issues[0].reason, "正式成绩未同步");
+  assert.equal(asReturn(issues[0])?.course, "课程A");
+  assert.ok(focusMatches(f.state, 3, issues[0]));
+  assert.ok(!focusMatches(f.state, 4, { course: "课程B", pointId: "1-1" }));
+  assert.ok(!focusMatches(f.state, 4, { course: "课程A", pointId: "1-8" }));
+  assert.ok(focusMatches(f.state, 4, { course: "课程A", pointId: "1-1" }));
+  f.state.courses[0].teacherId = "college";
+  assert.ok(guidance(f).every((i) => i.kind === "reviewer" && !asReturn(i)));
+  f.cycle.submittedBy = "college";
+  assert.doesNotMatch(render(f, 5), /受理本批次|退回达成度报告|审核通过并发布/);
 });
 test("跨专业五步进度限本院，同届标准化匹配，不回退至其他届", () => {
   const { state, cycle } = fixture();

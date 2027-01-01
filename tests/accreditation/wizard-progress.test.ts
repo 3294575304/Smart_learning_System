@@ -7,6 +7,7 @@ import test from "node:test";
 import {
   wizardProgress,
   pendingPlanHint,
+  reviewProblemAction,
   reviewSummary,
 } from "../../services/accreditation/wizard-progress";
 import {
@@ -105,14 +106,17 @@ test("已交报告成绩不完整时引导核对，试算不伪报缺课或已�
   const x = input();
   x.cycle.scores.数学 = {};
   const issue = wizardProgress(x).issue;
-  assert.equal(issue?.target, "indicator");
+  assert.equal(issue?.target, "scores");
+  assert.equal(pendingPlanHint(x.state, x.cycle).step, "3");
+  x.cycle.bindings.数学 = { gradebookIds: ["a"], goalMap: { G1: "g" } };
+  assert.equal(wizardProgress(x).issue?.target, "source");
+  assert.equal(pendingPlanHint(x.state, x.cycle).step, "");
   assert.doesNotMatch(issue?.message ?? "", /未报送|补齐/);
   const stats = {
     issue,
     missing: 0,
     pending: 0,
     syncing: 0,
-    received: 1,
     count: 1,
     dirty: false,
   };
@@ -135,6 +139,53 @@ test("已交报告成绩不完整时引导核对，试算不伪报缺课或已�
     "还有 12 门支撑课程未报送，2 份报告待保存，另有 3 项问题待核对。",
   );
   assert.equal(mixed.label, "去第三步核对并保存");
+});
+
+test("数据完整的草稿和撤回批次均不显示反向引导，低分不触发异常", () => {
+  const x = input();
+  for (const withdrawn of [false, true]) {
+    x.cycle.attainment = {
+      version: 1,
+      submittedAt: "",
+      confirmed: [],
+      sourceStamp: "",
+      withdrawn,
+    };
+    const progress = wizardProgress(x);
+    assert.equal(progress.canSubmit, true);
+    assert.equal(progress.done[3], true);
+    assert.equal(
+      reviewSummary({
+        issue: progress.issue,
+        missing: 0,
+        pending: 0,
+        syncing: 0,
+        count: 0,
+        dirty: false,
+      }),
+      null,
+    );
+  }
+});
+
+test("问题入口对应实际步骤，同一步定位字段，平台成绩单独核对来源", () => {
+  const base = { message: "待核对", pointId: "2-1", course: "数学" };
+  for (const [step, field, expected] of [
+    [1, "upload", "去第一步核对培养方案"],
+    [2, "upload", "去第二步核对教学大纲"],
+    [3, "score", "去第三步核对成绩"],
+    [3, "source", "核对成绩来源"],
+    [4, "weight", "去第四步核对权重"],
+    [4, "mapping", "去第四步核对 OBJ 映射"],
+  ] as const) {
+    const action = reviewProblemAction({ ...base, step, field }, 5);
+    assert.equal(action.label, expected);
+    assert.match(action.message, /2-1.*数学/);
+  }
+  assert.equal(
+    reviewProblemAction({ ...base, step: 4, field: "weight" }, 4).label,
+    "定位权重",
+  );
 });
 
 test("权重、映射和指标点异常定位到审核页，锁定批次不允许提交", () => {
