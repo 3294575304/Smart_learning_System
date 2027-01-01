@@ -2,6 +2,7 @@
 
 import { Download, Loader2 } from "lucide-react";
 import { useState } from "react";
+import { GradeTemplateButton } from "./grade-template-dialog";
 import type { FormativeExport as Format } from "@/services/quality-reports/formative-workbook";
 import {
   STANDALONE_REPORT_BASE,
@@ -77,6 +78,7 @@ export function FormativeExports({
           导出全班 Excel（{totalCount} 人）
         </span>
         <div className="flex flex-wrap gap-2">
+          <GradeTemplateButton disabled={busy || !synced || pending !== null} createBody={createBody} />
           {(["attainment", "regular"] as const).map((format) => (
             <button
               key={format}
@@ -97,7 +99,7 @@ export function FormativeExports({
       </div>
       <p role="status" className={synced ? "text-slate-600" : "text-amber-800"}>
         {synced
-          ? "平时成绩按全部考核分项的原权重计算，与加权总评一致。"
+          ? "按全部考核分项的原权重计算总评，四舍五入取整后导出。"
           : "成绩或配置已变化，请重新试算后导出。"}
       </p>
       {synced && error && (

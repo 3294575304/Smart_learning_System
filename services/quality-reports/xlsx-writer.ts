@@ -562,7 +562,7 @@ export function buildGradeWorkbook(
   return writeWorkbook(sheets, !reference);
 }
 
-function writeWorkbook(sheets: Sheet[], uniformDataRows = false): Buffer {
+export function writeWorkbook(sheets: Sheet[], uniformDataRows = false): Buffer {
   const files: ZipEntry[] = [
     {
       name: "[Content_Types].xml",

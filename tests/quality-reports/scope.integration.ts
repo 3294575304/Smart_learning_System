@@ -116,12 +116,12 @@ async function checkFormativeDownloads(
     );
     assert.equal(
       workbook.sheets[0]?.name,
-      format === "regular" ? "平时成绩表" : "总评",
+      format === "regular" ? "总评成绩表" : "总评",
     );
     const [names, weights, student] = workbook.sheets[0].rows;
     assert.equal(
       names.cells[3].value,
-      format === "regular" ? "平时成绩" : "总评成绩",
+      "总评成绩",
     );
     assert.equal(weights.cells[2].value, "（100%）");
     assert.equal(student.cells[3].value, "70");

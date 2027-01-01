@@ -8,6 +8,7 @@ import {
 
 import { PageHeader } from "@/components/dashboard/page-header";
 import { ReportFlow } from "./report-flow";
+import { GradeTemplateButton } from "./grade-template-dialog";
 import type {
   GradeAnomalyStudent,
   GradeSummary,
@@ -1278,6 +1279,7 @@ function ReportContent({
                   }
                 }}
                 summary={boundGradebook?.gradeSummary ?? null}
+                basis="每位学生的总评四舍五入取整后统计，课程目标达成度保持原精度。"
                 template={Boolean(templateSelection.templateFileVersionId)}
                 survey={surveyMode !== "NONE"}
                 notice={
@@ -1323,6 +1325,9 @@ function ReportContent({
                         </p>
                       </div>
 
+                      {boundGradebook && activeBookHasGrades && (
+                        <GradeTemplateButton key={boundGradebook.id} courseId={courseId} gradebookId={boundGradebook.id} disabled={busy} />
+                      )}
                       {boundGradebook ? (
                         <Link
                           href={withTeacherReturnOrigin(

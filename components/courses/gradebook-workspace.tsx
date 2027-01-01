@@ -1,4 +1,5 @@
 "use client";
+import { GradeTemplateButton } from "@/components/quality-reports/grade-template-dialog";
 import { moveTabFocus } from "@/components/ui/tab-list-keys";
 import { DraggableHorizontalStrip } from "@/components/ui/draggable-horizontal-strip";
 import type { GradeSummary } from "@/services/quality-reports/grade-summary";
@@ -556,7 +557,7 @@ export function GradebookWorkspace({
         const saved = student.latestGrade;
         const grade = dirtyStudentIds.has(student.id) ? live : (saved ?? live);
         if (grade?.effectiveStatus === "SCORED" && grade.effectiveScore != null)
-          summary.scores.push(Number(grade.effectiveScore));
+          summary.scores.push(Math.round(Number(grade.effectiveScore)));
         else if (!grade || grade.effectiveStatus === "NOT_ENTERED") {
           summary.missing++;
           first.missing ||= student.id;
@@ -1534,6 +1535,7 @@ export function GradebookWorkspace({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <GradeTemplateButton key={gradebookId} courseId={courseId} gradebookId={gradebookId} disabled={busy || dirtyEntriesList.length > 0 || Boolean(file || preview) || !data.students.length} />
           <div className="relative" data-more-dropdown>
             <button
               type="button"

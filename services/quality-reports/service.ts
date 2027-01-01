@@ -11,6 +11,7 @@ import { manualSurveySnapshot } from "./manual-survey";
 import { withClassroomVersions } from "./classroom-versions";
 import { reviewStats } from "./review-stats";
 import type { z } from "zod";
+import { reportStudents, reportTotal } from "./grade-summary";
 import "server-only";
 
 import { createHash, randomUUID } from "node:crypto";
@@ -501,7 +502,8 @@ export async function getTeacherQualityReportPlatformSource(
         );
       })(),
       totalScore:
-        row.gradeRevision.effectiveStatus === GradeValueStatus.SCORED
+        row.gradeRevision.effectiveStatus === GradeValueStatus.SCORED &&
+        row.gradeRevision.effectiveScore !== null
           ? Number(row.gradeRevision.effectiveScore)
           : null,
     }));
@@ -1019,6 +1021,7 @@ async function uploadSource(
       classroom,
       sourceType: QualityReportSourceType.UPLOAD,
       ...parsed,
+      students: reportStudents(parsed.students),
       outcomes: reportOutcomes,
       attendance: { sessionCount: 0, presentRate: null },
       survey,
@@ -1613,7 +1616,7 @@ export async function queuePlatformQualityReport(
       409,
       "GRADEBOOK_PUBLICATION_CHANGED",
     );
-  const source = await getTeacherQualityReportPlatformSource(
+  const platform = await getTeacherQualityReportPlatformSource(
     teacherId,
     courseId,
     {
@@ -1624,6 +1627,8 @@ export async function queuePlatformQualityReport(
     },
     true,
   );
+  // 台账导出也读取平台数据，只在冻结报告时取整。
+  const source = { ...platform, students: reportStudents(platform.students) };
   return queueReport(
     teacherId,
     courseId,
@@ -2255,7 +2260,7 @@ export async function getTeacherQualityReports(
           rev.effectiveScore !== null
         ) {
           const num = Number(rev.effectiveScore);
-          if (Number.isFinite(num)) scores.push(num);
+          if (Number.isFinite(num)) scores.push(reportTotal(num));
         } else {
           specialOrMissingCount += 1;
           reasons.push(

@@ -7,7 +7,7 @@ import {
 } from "./survey-attainment-fields";
 import { manualSurveySchema } from "@/services/quality-reports/manual-survey";
 import { ReportFlow, ReportSteps } from "./report-flow";
-import { weightedTotal } from "@/services/quality-reports/grade-summary";
+import { weightedTotal, reportTotal } from "@/services/quality-reports/grade-summary";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
@@ -597,9 +597,10 @@ export function StandaloneQualityReportWorkspace({
     const totalDelta=delta!==null&&Math.abs(delta)<=0.005+1e-12?0:delta;
     const missing = regular && weighted === null;
     const differences = totalDelta !== null && totalDelta !== 0;
-    const issueKind = row.issueLabel === "学号重复" || missing || weighted === 0
-      ? "issue" : !regular ? "special" : weighted !== null && weighted < 60 ? "fail" : "normal";
-    return {...row,issueKind,totalScore:weighted,weighted,totalDelta,missing,differences};
+    const totalScore = weighted === null ? null : reportTotal(weighted);
+    const issueKind = row.issueLabel === "学号重复" || missing || totalScore === 0
+      ? "issue" : !regular ? "special" : totalScore !== null && totalScore < 60 ? "fail" : "normal";
+    return {...row,issueKind,totalScore,weighted,totalDelta,missing,differences};
   });
   const issueRows = liveRows.filter(row => row.issueKind === "issue");
   const summary={
@@ -880,7 +881,7 @@ export function StandaloneQualityReportWorkspace({
               }
             }}
             summary={step >= 3 ? summary : null}
-            basis="按系统加权总评统计，原表总评仅供参考"
+            basis="加权总评四舍五入到整数后统计，原表总评仅供参考"
             template={Boolean(template.templateFileVersionId)}
             survey={Boolean(manualSurvey || surveyFile)}
             notice={
@@ -2013,7 +2014,7 @@ onKeyDown={event=>completePlaceholderExampleOnTab(event,example=>changeComponent
 
                   {/* 子视图 1：形成性评价数据检查 */}
                   <p className="rounded-lg bg-sky-50 px-4 py-3 text-sm text-sky-900" role="status">
-                    统计和报告统一采用系统加权总评。原表总评仅供参考。
+                    统计、报告和导出均采用四舍五入后的整数总评。原表总评仅供参考。
                     {summary.differences > 0 && `有 ${summary.differences} 人与原表不同，无需修正差值，可继续下一步。`}
                   </p>
                   {reviewTab === "ledger" ? (
@@ -2202,7 +2203,7 @@ onKeyDown={event=>completePlaceholderExampleOnTab(event,example=>changeComponent
                                     原表总评（参考）
                                   </th>
                                   <th className="border-b border-slate-200 px-3 py-2 font-semibold whitespace-nowrap">
-                                    加权总评
+                                    加权总评 / 取整
                                   </th>
                                   <th className="border-b border-slate-200 px-3 py-2 font-semibold whitespace-nowrap">
                                     差值
@@ -2324,7 +2325,7 @@ onKeyDown={event=>completePlaceholderExampleOnTab(event,example=>changeComponent
                                               : "text-slate-900"
                                           }`}
                                         >
-                                          {row.weighted?.toFixed(2)??"—"}</td>
+                                          {row.weighted?.toFixed(2)??"—"} / {row.totalScore ?? "—"}</td>
                                         <td
                                           className={`px-3 py-2 font-mono whitespace-nowrap ${row.totalDelta ? "font-semibold text-amber-700" : ""}`}
                                         >

@@ -1,3 +1,18 @@
+/** 报告与教务回填只取整最终总评，保留台账与目标证据的原始精度。 */
+export function reportTotal(score: number): number {
+  return Math.round(score);
+}
+
+export function reportStudents<T extends { totalScore: number | null }>(
+  students: readonly T[],
+) {
+  return students.map((student) => ({
+    ...student,
+    totalScore:
+      student.totalScore === null ? null : reportTotal(student.totalScore),
+  }));
+}
+
 export function gradeDistribution(scores: readonly number[]) {
   const count = scores.length;
   const ranges = [

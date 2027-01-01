@@ -42,6 +42,19 @@ const valid = {
   },
 };
 
+test("一键报告的总评先取整再统计，目标得分仍按分项计算", async () => {
+  const input = {...valid,survey:undefined,grade:{components:[
+    {code:"C1",name:"考试",column:"考试成绩",weight:0.5},
+    {code:"C2",name:"实验",column:"实验",weight:0.5}
+  ]},outcomes:[{...valid.outcomes[0],allocations:[{componentCode:"C1",rate:1},{componentCode:"C2",rate:1}]}]};
+  const file=new File(["学号,考试成绩,实验\n001,59,60\n002,89,90\n"],"grades.csv",{type:"text/csv"});
+  const preview=await previewStandaloneQualityReport("test",input,file,null);
+  assert.deepEqual(preview.ledger.rows.map(r=>r.totalScore),[60,90]);
+  assert.equal(preview.mean,75);
+  assert.deepEqual(preview.distribution.map(r=>r.count),[1,0,0,1,0]);
+  assert.equal(preview.outcomes[0]?.attainmentIndex,0.745);
+});
+
 test("一键生成的两张表复用试算修正，按学号对齐，保留零分并区分特殊状态", async () => {
   const input = {
     ...valid,

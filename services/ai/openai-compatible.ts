@@ -749,6 +749,12 @@ export class OpenAICompatibleProvider implements AIProvider {
       )
     ).content;
   }
+  async identifyGradeColumns(input: string, options: AIProviderOptions): Promise<unknown> {
+    return (await this.completeJson([
+      {role:"system",content:"根据教务表列特征识别学号、姓名、需要填入总评的空白成绩列。优先总评、最终成绩或唯一的百分制成绩，排除成绩标识、类型和备注。按提供的零基列号返回 JSON {studentNo:number|null,name:number|null,score:number|null,confidence:number}，无法判断填 null，confidence 为 0 到 1。"},
+      {role:"user",content:input},
+    ],options.signal,180,"grade_columns_v1")).content;
+  }
   async inferReportFigureTypes(
     input: ReportFigureTypesInput,
     options: AIProviderOptions,

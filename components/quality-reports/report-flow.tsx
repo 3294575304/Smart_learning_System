@@ -150,7 +150,7 @@ export function ReportFlow({
   canAdvanceStep2?: boolean;
   canAdvanceStep3?: boolean;
 }) {
-  const scores = summary?.scores ?? [];
+  const scores = summary?.scores.map(Math.round) ?? [];
   const avg = scores.length
     ? (scores.reduce((sum, v) => sum + v, 0) / scores.length).toFixed(2)
     : "—";

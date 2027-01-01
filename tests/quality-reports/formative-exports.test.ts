@@ -78,12 +78,13 @@ test("一键生成的两张表均导出全班，平时成绩无分项筛选", ()
   assert.match(html, /全班 Excel（32 人）/u);
   assert.match(html, /导出课程目标达成度表/u);
   assert.match(html, /导出总评成绩表/u);
+  assert.match(html, /上传模板并填充最终成绩/u);
   assert.match(html, /全部考核分项的原权重/u);
   assert.doesNotMatch(html, /checkbox|<button[^>]* disabled=/u);
 });
 
 test("试算失效时两张表均禁用", () => {
   const stale = render(false);
-  assert.equal(stale.match(/<button[^>]* disabled=/gu)?.length, 2);
+  assert.equal(stale.match(/<button[^>]* disabled=/gu)?.length, 3);
   assert.match(stale, /请重新试算后导出/u);
 });

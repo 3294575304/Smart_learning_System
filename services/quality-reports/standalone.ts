@@ -1,6 +1,6 @@
 import { manualSurveySchema, manualSurveySnapshot } from "./manual-survey";
 import { reviewStats } from "./review-stats";
-import { weightedTotal } from "./grade-summary";
+import { weightedTotal, reportTotal } from "./grade-summary";
 import { historySelectionSchema, reportSurveyMappingSchema } from "./schemas";
 import "server-only";
 
@@ -550,7 +550,7 @@ export async function prepareStandaloneQualityReport(
     );
     const weighted = effectiveStatus === GradeValueStatus.SCORED && complete
       ? weightedTotal(input.grade.components, componentScores) : null;
-    const totalScore = weighted;
+    const totalScore = weighted === null ? null : reportTotal(weighted);
     return {
       studentId: null,
       studentNo,
