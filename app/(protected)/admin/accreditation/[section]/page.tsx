@@ -14,6 +14,7 @@ export default async function Page({
   if (
     ![
       "home",
+      "approval",
       "wizard",
       "instances",
       "points",

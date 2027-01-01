@@ -96,8 +96,9 @@ export async function reserveAIQuota(
   });
 }
 
-export function createAIAttemptRunner(scope: AIRequestScope, model: string) {
-  const key = createHash("sha256")
+// 持久任务的调用追踪与额度预留共用同一标识，重试也归入同一个任务。
+export function aiAttemptKey(scope: AIRequestScope) {
+  return createHash("sha256")
     .update(
       JSON.stringify([
         scope.actorId,
@@ -106,6 +107,10 @@ export function createAIAttemptRunner(scope: AIRequestScope, model: string) {
       ]),
     )
     .digest("hex");
+}
+
+export function createAIAttemptRunner(scope: AIRequestScope, model: string) {
+  const key = aiAttemptKey(scope);
   return async (
     signal: AbortSignal,
     operation: string,

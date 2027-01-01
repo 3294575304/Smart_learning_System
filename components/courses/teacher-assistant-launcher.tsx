@@ -69,6 +69,11 @@ export function TeacherAssistantLauncher({
 }) {
   const pathname = usePathname();
   const query = useSearchParams();
+  // 管理页没有独立的助手话题，会回退到 WORKBENCH。此时保留入口，避免教学提示遮挡审核区。
+  const inManagement =
+    pathname === "/teacher/accreditation" ||
+    pathname.startsWith("/teacher/accreditation/") ||
+    (pathname === "/teacher/settings" && query.get("from") === "accreditation");
   const { visible } = useTeacherAssistantVisibility(teacherId);
   const currentId =
     /^\/teacher\/courses\/([^/]+)/u.exec(pathname)?.[1] ??
@@ -91,6 +96,7 @@ export function TeacherAssistantLauncher({
       currentCourse={currentCourse}
       classroomId={classroomId}
       area={currentArea(pathname)}
+      inManagement={inManagement}
     />
   );
 }
@@ -102,6 +108,7 @@ function AssistantPanel({
   currentCourse,
   classroomId,
   area,
+  inManagement,
 }: {
   alerts: TeacherAssistantAlert[];
   courses: Course[];
@@ -109,6 +116,7 @@ function AssistantPanel({
   currentCourse?: Course;
   classroomId?: string;
   area: AssistantTopic;
+  inManagement: boolean;
 }) {
   const panelId = useId();
   const panel = useRef<HTMLElement>(null);
@@ -142,7 +150,7 @@ function AssistantPanel({
   }, []);
 
   useEffect(() => {
-    if (!alerts.length) {
+    if (inManagement || !alerts.length) {
       setShowProactiveBubble(false);
       return;
     }
@@ -153,7 +161,7 @@ function AssistantPanel({
     } catch {
       setShowProactiveBubble(true);
     }
-  }, [alerts.length, proactiveStorageKey]);
+  }, [alerts.length, inManagement, proactiveStorageKey]);
 
   function dismissProactiveBubble() {
     setShowProactiveBubble(false);
@@ -165,7 +173,7 @@ function AssistantPanel({
   }
 
   useEffect(() => {
-    if (area !== "WORKBENCH") {
+    if (inManagement || area !== "WORKBENCH") {
       setShowWorkbenchGuide(false);
       return;
     }
@@ -177,7 +185,7 @@ function AssistantPanel({
     } catch {
       setShowWorkbenchGuide(true);
     }
-  }, [area, guideStorageKey]);
+  }, [area, inManagement, guideStorageKey]);
 
   function dismissWorkbenchGuide(persist = true) {
     setShowWorkbenchGuide(false);

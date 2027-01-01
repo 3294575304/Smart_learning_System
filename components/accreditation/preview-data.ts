@@ -5,6 +5,7 @@ import {
 } from "@/services/accreditation/calculation.mjs";
 import seed from "@/services/accreditation/seed.json";
 import { createEvaluationCycle } from "@/services/accreditation/evaluation-cycles";
+import { applyComparisonMapping } from "@/services/accreditation/cohort-results";
 import { archivePaused } from "@/services/accreditation/attainment-review";
 import { actionSchema, planSchema } from "@/services/accreditation/schemas";
 export const dynamic = "force-dynamic";
@@ -118,10 +119,18 @@ export function createPreview(role: string) {
       if (input.action === "export")
         return Response.json({
           success: true,
-          data: { id: workspace.id, report: evaluate(state, id) },
+          data: {
+            id: workspace.id,
+            report: cycle.archivedReport ?? evaluate(state, id),
+            comparisonReport: input.comparisonCycleId
+              ? state.cycles.find(c => c.id === input.comparisonCycleId)?.archivedReport ?? evaluate(state, input.comparisonCycleId)
+              : undefined,
+          },
         });
       let createdCycleId: string | undefined;
-      if (input.action === "cycle") {
+      if (input.action === "saveComparisonMapping") {
+        applyComparisonMapping(state, input);
+      } else if (input.action === "cycle") {
         if (collegeManager) throw Error("仅专业管理员可新建评价");
         const created = createEvaluationCycle(state, input);
         state.cycles.push(created);

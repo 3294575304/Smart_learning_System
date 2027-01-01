@@ -13,6 +13,7 @@ export type ApprovalEntry = {
   label: string;
   reason: string;
   courses: string[] | null;
+  issues?: NonNullable<Cycle["attainment"]>["returnIssues"] | null;
 };
 
 export function preparation(
@@ -50,7 +51,7 @@ export function reviewBlock(
   problems: string[],
 ) {
   if (!cycle.submitted[course.name]) return "待报送";
-  if (course.teacherId === actor || cycle.authors?.[course.name] === actor)
+  if (actor && (course.teacherId === actor || cycle.authors?.[course.name] === actor))
     return "需其他管理员复核";
   if (
     cycle.exceptions?.some(

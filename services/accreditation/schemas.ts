@@ -131,6 +131,14 @@ export interface ExceptionRow {
   person: string;
   issues: string[];
 }
+const returnIssue = z.object({
+  step: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
+  pointId: z.string().regex(/^\d+-\d+$/).optional(),
+  course: courseName.optional(),
+  reason: z.string().trim().min(2).max(300),
+});
+export type ReturnIssue = z.infer<typeof returnIssue>;
+
 export interface Cycle {
   // 已恢复编辑的批次启用成绩保留。空数组表示全部成绩已匹配。
   retainedResults?: {
@@ -179,6 +187,7 @@ export interface Cycle {
     acceptedBy?: string;
     confirmed: number[];
     returnPoint?: string;
+    returnIssues?: ReturnIssue[];
     withdrawn?: boolean;
   };
   reportReturnReason?: string;
@@ -210,6 +219,19 @@ export type State = Plan & {
     reason: string;
   };
   cycles: Cycle[];
+  // 两届共用一份核对结果，独立于成绩、审批和归档快照。
+  comparisonMappings?: {
+    firstId: string;
+    secondId: string;
+    firstVersion: string;
+    secondVersion: string;
+    choices: {
+      left: number | null;
+      right: number | null;
+      leftName: string | null;
+      rightName: string | null;
+    }[];
+  }[];
   audit: unknown[];
   emergencyGrant?: {
     by: string;
@@ -231,6 +253,16 @@ const pointReviewEdit = z
 export type PointReviewEdit = z.infer<typeof pointReviewEdit>;
 
 export const actionSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("saveComparisonMapping"),
+    ...base,
+    cycleId: id,
+    comparisonCycleId: id,
+    requirementId: z.number().int().positive(),
+    comparisonRequirementId: z.number().int().positive().nullable(),
+    reset: z.boolean().optional(),
+    reason,
+  }).strict(),
   z.object({
     action: z.literal("reviewPoints"),
     ...base,
@@ -297,6 +329,7 @@ export const actionSchema = z.discriminatedUnion("action", [
     action: z.literal("workflow"),
     ...base,
     cycleId: id,
+    issues: z.array(returnIssue).min(1).max(20).optional(),
     step: z.enum(["submit", "accept", "confirm", "withdraw", "publish", "return"]),
     requirements: z.array(z.number().int().min(1).max(30)).min(1).max(30).optional(),
     pointId: z.string().regex(/^\d+-\d+$/).optional(),
@@ -552,6 +585,7 @@ export const actionSchema = z.discriminatedUnion("action", [
     action: z.literal("export"),
     ...base,
     cycleId: id,
+    comparisonCycleId: id.optional(),
     format: z.enum(["plan", "report"]).default("report"),
     reason,
   }),

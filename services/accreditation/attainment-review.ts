@@ -53,6 +53,7 @@ export function transition(
   const fail = (message: string): never => {
     throw new AccreditationError(message, 409);
   };
+  if (input.issues && input.step !== "return") return fail("只有退回时可指定补正事项");
   if (input.step === "submit") {
     if (cycle.phase && cycle.phase !== "已退回")
       return fail("本批次已送审或冻结");
@@ -79,9 +80,16 @@ export function transition(
   if (input.step === "return") {
     if (input.pointId && !report.points.some((p) => p.id === input.pointId))
       return fail("退回指标点不存在");
+    if (input.issues?.some(i=>i.pointId && !report.points.some(p=>p.id===i.pointId)))
+      return fail("补正事项中的指标点不存在");
+    if (!active && input.issues?.length)
+      cycle.attainment = {version:1, submittedAt:"", sourceStamp, confirmed:[]};
     cycle.phase = "已退回";
     cycle.reportReturnReason = input.reason;
-    if (active) active.returnPoint = input.pointId;
+    if (cycle.attainment) {
+      cycle.attainment.returnPoint = input.issues?.find(i=>i.pointId)?.pointId ?? input.pointId;
+      cycle.attainment.returnIssues = input.issues;
+    }
     return input.pointId
       ? "退回补正 · 指标点 " + input.pointId
       : "退回达成度补正";

@@ -3,9 +3,11 @@
 import { RefreshFeedback } from "@/components/ui/refresh-feedback";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import {
+  BarChart3,
   Building2,
   Globe2,
   GraduationCap,
@@ -127,6 +129,12 @@ export function ApplicationShowcase({
         </div>
         <div className={styles.actions}>
           <RefreshFeedback active={pending} />
+          {!fullscreen && (
+            <Link href="/super-admin/usage">
+              <BarChart3 className="size-4" aria-hidden="true" />
+              使用与 AI 统计
+            </Link>
+          )}
           <button
             onClick={() => startTransition(() => router.refresh())}
             type="button"

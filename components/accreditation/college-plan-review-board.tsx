@@ -2,6 +2,7 @@
 
 import { assignedTeacherName, planCourseSource } from "@/services/accreditation/course-source";
 import { ObjectiveLink } from "./objective-detail";
+import { inspectMappings } from "@/services/accreditation/goal-matching";
 import { batchReview } from "@/services/accreditation/batch-review";
 import { useMemo, useState } from "react";
 import {
@@ -24,7 +25,7 @@ interface Props {
   busy: boolean;
   onExportPlan: () => void;
   onDecision: (approve: boolean, reason: string) => Promise<boolean>;
-  onGoApprovalWizard: (step: "1" | "2" | "3" | "4") => void;
+  onGoApprovalWizard: (step: "1" | "2" | "3" | "4" | "5") => void;
 }
 
 const COLORS = [
@@ -84,24 +85,11 @@ export function CollegePlanReviewBoard({
       ),
     [state.points],
   );
-  const coursesWithGoalsCount = useMemo(
-    () => state.courses.filter((c) => c.goals.length > 0).length,
-    [state.courses],
-  );
-  const missingObjMappingCount = useMemo(
-    () =>
-      state.points.reduce(
-        (acc, pt) =>
-          acc +
-          pt.supports.filter(
-            (s) =>
-              s.goals.length !== 1 || s.goals[0].weight !== 1,
-          ).length,
-        0,
-      ),
-    [state.points],
-  );
-
+  const syllabusCount=state.courses.filter(c=>c.syllabusTargets?.length).length;
+ const mappings=useMemo(()=>inspectMappings(state),[state]);
+ const invalid=useMemo(()=>new Set(mappings.filter(r=>!r.valid).map(r=>r.support)),[mappings]);
+ const missingObjMappingCount=mappings.length-mappings.filter(r=>r.valid).length;
+ const problemPoints=state.points.filter(p=>Math.abs(p.supports.reduce((sum,s)=>sum+s.weight,0)-1)>1e-6||p.supports.some(s=>s.level==="待核对"||invalid.has(s)));
   const groupedPoints = useMemo(() => {
     const q = query.trim().toLowerCase();
     return state.requirements
@@ -113,7 +101,7 @@ export function CollegePlanReviewBoard({
             const sum = pt.supports.reduce((a, s) => a + s.weight, 0);
             const hasIssue =
               Math.abs(sum - 1) > 1e-6 ||
-              pt.supports.some((s) => s.level === "待核对");
+              pt.supports.some((s) => s.level === "待核对"||invalid.has(s));
             if (onlyIssues && !hasIssue) return false;
             if (!q) return true;
             return (
@@ -125,7 +113,7 @@ export function CollegePlanReviewBoard({
         return { reqNo, reqTitle, pts };
       })
       .filter((g) => g.pts.length > 0);
-  }, [state.requirements, state.points, onlyIssues, query]);
+  }, [state.requirements, state.points, onlyIssues, query,invalid]);
 
   const enrichedCourses = useMemo(
     () =>
@@ -215,13 +203,13 @@ export function CollegePlanReviewBoard({
 
         <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
           <div className="text-xs font-semibold text-slate-500">
-            课程大纲与 OBJ 齐备度
+            教学大纲齐备度
           </div>
           <div className="mt-1.5 text-xl font-extrabold text-sky-700 tabular-nums">
-            {coursesWithGoalsCount} / {state.courses.length}
+            {syllabusCount} / {state.courses.length}
           </div>
           <p className="mt-0.5 text-[11px] text-slate-500">
-            纯院级只读审查视角（审评职责分离）
+            有效 OBJ 映射 {mappings.length-missingObjMappingCount} / {mappings.length} 条
           </p>
         </div>
       </div>
@@ -312,7 +300,7 @@ export function CollegePlanReviewBoard({
                     : "bg-rose-50 text-rose-700 hover:bg-rose-100")
                 }
               >
-                仅看异常项 ({badWeightPoints.length + unresolvedLevelCount})
+                仅看异常指标点 ({problemPoints.length})
               </button>
             </div>
             <div className="relative">
@@ -405,7 +393,7 @@ export function CollegePlanReviewBoard({
                                 key={s.course}
                                 className={
                                   "inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-semibold " +
-                                  (s.level === "待核对"
+                                  (s.level === "待核对"||invalid.has(s)
                                     ? "border-amber-300 bg-amber-50 text-amber-800"
                                     : "border-slate-200 bg-slate-50 text-slate-700")
                                 }
@@ -414,6 +402,7 @@ export function CollegePlanReviewBoard({
                                 <strong className="tabular-nums">
                                   {Math.round(s.weight * 100)}%
                                 </strong>
+                                {invalid.has(s)? " · OBJ 待核对":" · "+s.goals[0]?.id}
                                 {s.level && (
                                   <span className="text-[10px] opacity-75">
                                     · {s.level}
@@ -471,12 +460,12 @@ export function CollegePlanReviewBoard({
                       {c.linkedPoints.join("、") || "—"}
                     </td>
                     <td className="px-3 py-2.5">
-                      {c.syllabusName ? (
+                      {c.syllabusTargets?.length ? (
                         <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-700">
-                          {c.syllabusName}
+                          {c.syllabusName||"已关联大纲目标"}
                         </span>
                       ) : (
-                        <span className="text-slate-400">尚未上传</span>
+                        <span className="text-amber-700">{c.syllabusName?c.syllabusName+" · 未关联目标":"尚未关联大纲目标"}</span>
                       )}
                     </td>
                     <td className="px-3 py-2.5 text-slate-600">
@@ -499,7 +488,7 @@ export function CollegePlanReviewBoard({
       {/* 4. 底部院级审定结论栏 */}
       {planPending &&
         collegeManager &&
-        (badWeightPoints.length > 0 || missingObjMappingCount > 0) && (
+        (badWeightPoints.length > 0 || missingObjMappingCount > 0||unresolvedLevelCount>0) && (
           <div className="rounded-xl border border-amber-300 bg-amber-50/90 px-4 py-3 text-xs text-amber-950">
             <strong className="font-bold">
               前置合规拦截提示：
@@ -510,7 +499,7 @@ export function CollegePlanReviewBoard({
             {missingObjMappingCount > 0
               ? `尚有 ${missingObjMappingCount} 处指标点—课程 OBJ 分配权重未核定；`
               : ""}
-            直接点击「审核通过」会被合规门禁拦截，建议先「退回专业修订」补齐后再送审。
+            {unresolvedLevelCount>0&&"支撑等级待核对 "+unresolvedLevelCount+" 处。"}请先退回专业修订，补齐后再送审。
           </div>
         )}
       <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-200 bg-gradient-to-r from-slate-50 to-sky-50/70 p-4 shadow-xs">
@@ -551,7 +540,7 @@ export function CollegePlanReviewBoard({
               </button>
               <button
                 type="button"
-                disabled={busy || badWeightPoints.length>0 || missingObjMappingCount>0}
+                disabled={busy || !!problemPoints.length}
                 className={primaryBtn}
                 onClick={async () => {
                   const reason=reviewReason.trim() || "院级审核通过培养方案";
@@ -586,7 +575,7 @@ export function CollegePlanReviewBoard({
             <button
               type="button"
               className={btnCls}
-              onClick={() => onGoApprovalWizard(planApproved ? "2" : "1")}
+              onClick={() => onGoApprovalWizard(planApproved ? "5" : "1")}
             >
               前往毕业要求达成度审核 →
             </button>

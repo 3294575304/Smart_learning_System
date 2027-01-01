@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { carryCourseResults } from "@/services/accreditation/carry-course-results";
+import {
+  carryCourseResults,
+  retainIncompatibleGrades,
+} from "@/services/accreditation/carry-course-results";
 import { planSchema, type Cycle } from "@/services/accreditation/schemas";
 
 function plan(names: string[], id = "") {
@@ -85,4 +88,25 @@ test("未启用保留策略的其他批次仍按原规则重置", () => {
   delete prev.retainedResults;
   carryCourseResults(prev, old, next, plan(["数据结构", "离散数学"]));
   assert.deepEqual(next, empty());
+});
+
+test("同一编号的目标内容变动，仅隔离受影响的成绩并保留原始值", () => {
+  const prev = initial();
+  const changed = plan(["数据结构", "离散数学"], "OBJ-1");
+  changed.courses[0].goals[0].name = "改用实验设计评价";
+  const next = empty();
+  carryCourseResults(prev, old, next, changed);
+  assert.deepEqual(next.scores, { 离散数学: { "OBJ-1": 0.88 } });
+  assert.equal(next.retainedResults?.[0].scores["OBJ-1"], 0);
+  const course = changed.courses[1];
+  retainIncompatibleGrades(next, changed, course, [
+    { id: "OBJ-1", name: "ＯＢＪ-1。" },
+  ]);
+  assert.equal(next.scores["离散数学"]["OBJ-1"], 0.88);
+  retainIncompatibleGrades(next, changed, course, [
+    { id: "OBJ-1", name: "图论方法" },
+  ]);
+  assert.equal(next.submitted["离散数学"], undefined);
+  assert.equal(next.retainedResults?.[1].author, "owner");
+  assert.deepEqual(prev, initial());
 });

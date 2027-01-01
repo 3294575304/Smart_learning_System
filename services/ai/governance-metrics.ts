@@ -70,6 +70,11 @@ const CAPABILITY_LABELS: Record<string, string> = {
   course_catalog: "课程目录识别",
 };
 
+export function aiCostPerMillion() {
+  const price = Number(process.env.AI_ESTIMATED_COST_PER_1M_TOKENS_CNY);
+  return Number.isFinite(price) && price > 0 ? price : 2.0;
+}
+
 export function formatCapabilityLabel(capability: string): string {
   return CAPABILITY_LABELS[capability] ?? capability;
 }
@@ -216,9 +221,7 @@ export async function getAIGovernanceMetrics(
       select: { id: true, name: true },
     }),
   ]);
-  const parsedCost = Number(process.env.AI_ESTIMATED_COST_PER_1M_TOKENS_CNY);
-  const costPerMillionTokensCny =
-    Number.isFinite(parsedCost) && parsedCost > 0 ? parsedCost : 2.0;
+  const costPerMillionTokensCny = aiCostPerMillion();
 
   return summarizeAIGovernanceLogs(
     logs,

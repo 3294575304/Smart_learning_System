@@ -1,0 +1,28 @@
+<svg viewBox="0 0 380 142" xmlns="http://www.w3.org/2000/svg" fill="none" aria-hidden="true">
+    <defs>
+      <linearGradient id="cx-fade"><stop stop-color="#478bc5" stop-opacity="0"/><stop offset=".58" stop-color="#478bc5"/><stop offset="1" stop-color="#478bc5"/></linearGradient>
+      <pattern id="cx-windows" width="10" height="12" patternUnits="userSpaceOnUse"><path d="M2 2h4v7H2z" stroke="#478bc5" stroke-width=".8" fill="#478bc5" fill-opacity=".19"/></pattern>
+      <g id="cx-tree"><path d="M0 0v-13m0 9-5-5m5 2 4-4"/><path d="M-1-5c-9 2-9-10-5-13-1-6 3-10 7-10s6 7 6 11c5 6 0 13-5 12" fill="#478bc5" fill-opacity=".12"/></g>
+      <g id="cx-wing">
+        <path d="M0 0h82v34H0z" fill="#478bc5" fill-opacity=".06"/>
+        <path d="M3 2h76v31H3z" fill="url(#cx-windows)" stroke="none"/>
+        <path d="M-2-4h86v4H-2zM1-4v-4h80v4M0 12h82M0 24h82"/>
+      </g>
+    </defs>
+    <path d="M0 122Q33 113 71 94T139 88Q182 53 212 75Q239 67 274 93Q336 66 380 54V142H0Z" fill="url(#cx-fade)" opacity=".12"/>
+    <g stroke="#478bc5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M26 119q20-20 52-19t64-20t50-8M294 95q35-17 67-20t26-3M87 65h58m-49 0q5-8 12-5a12 12 0 0 1 22 0q5-2 9 5m133-13h40m-34-1q3-4 8-3a8 8 0 0 1 16 2" opacity=".31"/>
+      <g opacity=".6" stroke-width="1">
+        <use href="#cx-wing" transform="translate(103 91)"/><use href="#cx-wing" transform="translate(278 91)"/>
+        <path d="M191 124V74h81v50M181 124V87h-5l55-26 55 26h-5v37M173 86h115v4H173zM183 84l48-22 47 22zM179 124h104v4H179zM174 128h113v4H174zM169 132h123"/>
+        <path d="M205 74V57h52v17M212 57V42h38v15M209 42h44l-22-13zM231 29V10l15 4-15 4M209 57h43M219 43v12m24 0V43M213 59v8m36 0v-8"/>
+        <circle cx="231" cy="49" r="5"/><path d="M231 45v4l3 1"/>
+        <path d="M188 92v30h6V92zm16 0v30h6V92zm16 0v30h6V92zm16 0v30h6V92zm16 0v30h6V92zm16 0v30h6V92z" fill="#478bc5" fill-opacity=".09"/>
+        <path d="M219 124v-17a12 12 0 0 1 24 0v17" fill="#478bc5" fill-opacity=".22"/>
+        <path d="M54 132h108m136 0h91m-60 5h44m-96 0h23m-220 0h64m-56-10h88m114 0h90"/>
+        <use href="#cx-tree" transform="translate(90 130) scale(.8)"/><use href="#cx-tree" transform="translate(111 130) scale(1.25)"/><use href="#cx-tree" transform="translate(131 130)"/><use href="#cx-tree" transform="translate(152 130) scale(1.25)"/>
+        <use href="#cx-tree" transform="translate(308 130) scale(1.2)"/><use href="#cx-tree" transform="translate(326 130) scale(.8)"/><use href="#cx-tree" transform="translate(356 130) scale(1.4)"/><use href="#cx-tree" transform="translate(374 130)"/>
+        <path d="M137 35q6-1 8 4 2-5 8-4m8-10q4-1 6 3 1-4 6-3m-4 19q4-1 6 3 1-4 6-3" stroke-width="1.6"/>
+      </g>
+    </g>
+  </svg>

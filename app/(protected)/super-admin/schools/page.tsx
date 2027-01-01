@@ -2,7 +2,7 @@ import { Role } from "@prisma/client";
 import Link from "next/link";
 import { SchoolAdminDirectory } from "@/components/super-admin/directory";
 import { requirePageRole } from "@/services/auth/page-authorization";
-import { getSchoolAdminDirectory } from "@/services/super-admin/directory";
+import { getWorkbench } from "@/services/super-admin/workbench";
 import { schoolAdminDirectorySchema } from "@/services/super-admin/directory-schemas";
 
 export default async function SchoolsPage({
@@ -10,7 +10,9 @@ export default async function SchoolsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  await requirePageRole(Role.SUPER_ADMIN, { loginPath: "/admin-login" });
+  const actor = await requirePageRole(Role.SUPER_ADMIN, {
+    loginPath: "/admin-login",
+  });
   const params = await searchParams;
   const parsed = schoolAdminDirectorySchema.safeParse({
     view: params.view,
@@ -32,11 +34,19 @@ export default async function SchoolsPage({
         </Link>
       </section>
     );
-  const data = await getSchoolAdminDirectory(parsed.data);
+  const data = await getWorkbench(actor.id);
+  const create =
+    params.create === "school" || params.create === "admin"
+      ? params.create
+      : undefined;
+  const schoolId = data.schools.find(
+    (s) => s.id === params.schoolId && !s.pausedAt,
+  )?.id;
   return (
     <SchoolAdminDirectory
       data={data}
-      query={{ ...parsed.data, page: data.page }}
+      query={parsed.data}
+      entry={{ create, schoolId }}
     />
   );
 }

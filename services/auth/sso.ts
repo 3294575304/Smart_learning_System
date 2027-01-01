@@ -3,6 +3,7 @@ import "server-only";
 import { Role, UserStatus } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
+import { normalizeStudentNo } from "@/services/student-identities/normalization";
 
 export type SSOProtocol = "oidc" | "cas";
 
@@ -164,26 +165,43 @@ export async function exchangeSSOCallback(
 
 export async function findSSOUser(identity: SSOIdentity) {
   const email = identity.email?.toLowerCase();
-  const username = identity.username?.toLowerCase();
-  const studentNo = identity.studentNo;
+  const username = identity.username && normalizeStudentNo(identity.username);
+  const studentNo =
+    identity.studentNo && normalizeStudentNo(identity.studentNo);
 
   const orConditions = [
     ...(email ? [{ email }] : []),
-    ...(username ? [{ teacherUsername: username }] : []),
+    ...(username ? [{ username }] : []),
     ...(studentNo ? [{ profile: { is: { studentNo } } }] : []),
   ];
   if (!orConditions.length) return null;
 
-  return prisma.user.findFirst({
+  const matches = await prisma.user.findMany({
     where: {
-      status: UserStatus.ACTIVE,
+      deletedAt: null,
       role: { in: [Role.TEACHER, Role.STUDENT] },
       OR: orConditions,
     },
+    take: 2,
     select: {
       id: true,
       role: true,
       mustChangePassword: true,
+      status: true,
+      school: { select: { pausedAt: true } },
     },
   });
+  const account = matches.length === 1 ? matches[0] : null;
+  if (
+    !account ||
+    account.status !== UserStatus.ACTIVE ||
+    !account.school ||
+    account.school.pausedAt
+  )
+    return null;
+  return {
+    id: account.id,
+    role: account.role,
+    mustChangePassword: account.mustChangePassword,
+  };
 }

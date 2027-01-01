@@ -54,6 +54,11 @@ export const NAVIGATION: Record<Role, NavigationGroup[]> = {
           icon: MapPinned,
         },
         {
+          href: "/super-admin/usage",
+          label: "使用与 AI 统计",
+          icon: BarChart3,
+        },
+        {
           href: "/super-admin/development-logs",
           label: "系统开发日志",
           icon: NotebookPen,
@@ -87,7 +92,7 @@ export const NAVIGATION: Record<Role, NavigationGroup[]> = {
       items: [
         {
           href: "/admin/governance/compliance",
-          label: "培养方案合规审查",
+          label: "评价合规检查",
           icon: FileCheck2,
         },
         {
@@ -96,6 +101,7 @@ export const NAVIGATION: Record<Role, NavigationGroup[]> = {
           icon: GraduationCap,
           relatedPaths: ["/admin/accreditation"],
         },
+        { href: "/admin/supervision", label: "整改与持续改进", icon: ClipboardList },
         { href: "/admin/audit-logs", label: "评价追溯与审计", icon: ScrollText },
       ],
     },
@@ -227,12 +233,14 @@ export const SEGMENT_LABELS: Readonly<Record<string, string>> = {
   "new-school": "添加合作学校",
   "new-admin": "新建高校管理员",
   showcase: "系统应用情况",
+  usage: "使用与 AI 统计",
   "development-logs": "系统开发日志",
   admin: "校级驾驶舱",
   governance: "四级治理",
   organization: "学院与专业架构",
   grants: "角色与分级授权",
-  compliance: "培养方案合规审查",
+  supervision: "整改与持续改进",
+  compliance: "评价合规检查",
   users: "全校师生名录",
   "audit-logs": "评价追溯与审计",
   "system-config": "系统配置",
@@ -448,7 +456,7 @@ const accreditationLabels: Record<string, string> = {
   points: "指标点管理",
   courses: "课程目标达成数据",
   overview: "毕业要求达成度",
-  improvement: "毕业要求评价报告",
+  improvement: "历届对比与持续改进",
   audit: "评价记录与追溯",
 };
 
@@ -561,7 +569,7 @@ export function filterAccreditationNavigation(
     {
       label: "追溯与改进",
       items: [
-        entry("improvement", ClipboardCheck, "毕业要求评价报告"),
+        entry("improvement", ClipboardCheck, "历届对比与持续改进"),
         entry("audit", ScrollText, "评价记录与追溯"),
       ],
     },

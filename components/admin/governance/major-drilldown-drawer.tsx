@@ -15,16 +15,37 @@ import type {
   SchoolMajorOverview,
 } from "@/services/accreditation/school-overview-types";
 
+function resultLabel(major: SchoolMajorOverview) {
+  const cycle = major.activeCycle;
+  return !cycle
+    ? "未建批次"
+    : cycle.phase === "历史补录"
+      ? "历史补录"
+      : cycle.steps.reportPublished
+        ? "正式结果"
+        : cycle.phase === "院级审核"
+          ? "送审稿 · 非正式"
+          : "试算 · 非正式";
+}
 function downloadMajorCsv(major: SchoolMajorOverview) {
   const rows: Array<Array<string | number>> = [
     ["学院", major.collegeName, "专业", major.name],
+    ["评价批次", major.activeCycle?.name ?? "", "结果口径", resultLabel(major)],
+    [
+      "审核阶段",
+      major.activeCycle?.steps.reviewStage ?? "",
+      "报告版本",
+      major.activeCycle?.reportVersion
+        ? "V" + major.activeCycle.reportVersion
+        : "—",
+    ],
     ["培养方案版本", major.version, "达标阈值", major.threshold],
     [],
     [
       "指标点",
       "支撑课程",
       "支撑等级",
-      "PDF权重(W)",
+      "方案权重(W)",
       "OBJ编号",
       "OBJ分配(α)",
       "有效权重(β)",
@@ -57,7 +78,7 @@ function downloadMajorCsv(major: SchoolMajorOverview) {
             g.weight.toFixed(4),
             (sup.weight * g.weight).toFixed(4),
             g.score != null ? g.score.toFixed(4) : "",
-            "已核定",
+            sup.validMapping ? "已核定" : "映射无效，待核对",
           ]);
         }
       }
@@ -167,7 +188,54 @@ export function MajorDrilldownDrawer({
           </button>
         </header>
 
-        <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-6 py-5 [scrollbar-color:#cbd5e1_transparent] [scrollbar-width:thin]">
+        <div className="min-h-0 flex-1 [scrollbar-width:thin] [scrollbar-color:#cbd5e1_transparent] space-y-6 overflow-y-auto px-6 py-5">
+          {major.activeCycle && (
+            <section className="space-y-2 rounded-xl bg-sky-50 p-3 text-xs text-sky-900">
+              <div className="flex flex-wrap justify-between gap-2">
+                <b>
+                  {resultLabel(major)} · {major.activeCycle.steps.reviewStage}
+                  {major.activeCycle.reportVersion
+                    ? " · V" + major.activeCycle.reportVersion
+                    : ""}
+                </b>
+                <Link
+                  href={`/admin/audit-logs?workspaceId=${encodeURIComponent(major.id)}${cycleParam}`}
+                  className="underline"
+                >
+                  查看本批次审核记录
+                </Link>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {[
+                  "方案 " +
+                    (major.activeCycle.steps.planUploaded
+                      ? "已上传"
+                      : "待上传"),
+                  "大纲 " +
+                    major.activeCycle.steps.syllabusCount +
+                    "/" +
+                    major.courseCount,
+                  "报告 " +
+                    major.activeCycle.steps.reportCount +
+                    "/" +
+                    major.courseCount,
+                  "映射 " +
+                    major.activeCycle.steps.validMappingCount +
+                    "/" +
+                    major.supportCount,
+                  major.activeCycle.steps.reviewStage,
+                ].map((name, i) => (
+                  <Link
+                    key={i}
+                    className="rounded border border-sky-200 bg-white px-2 py-1 hover:bg-sky-100"
+                    href={`/admin/accreditation/approval?workspaceId=${encodeURIComponent(major.id)}${cycleParam}&step=${i + 1}`}
+                  >
+                    0{i + 1} {name}
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
           {/* 本专业异常提醒 */}
           {majorAnomalies.length > 0 && (
             <section className="space-y-2.5">
@@ -213,10 +281,11 @@ export function MajorDrilldownDrawer({
             </div>
             <div className="grid gap-2 sm:grid-cols-2">
               {major.requirements.map((req) => {
-                const below =
-                  req.value !== null && req.value < major.threshold;
+                const below = req.value !== null && req.value < major.threshold;
                 const pct =
-                  req.value !== null ? Math.min(100, Math.round(req.value * 100)) : 0;
+                  req.value !== null
+                    ? Math.min(100, Math.round(req.value * 100))
+                    : 0;
                 return (
                   <div
                     key={req.id}
@@ -274,9 +343,7 @@ export function MajorDrilldownDrawer({
                   <div key={pt.id}>
                     <button
                       type="button"
-                      onClick={() =>
-                        setExpandedPointId(isOpen ? "" : pt.id)
-                      }
+                      onClick={() => setExpandedPointId(isOpen ? "" : pt.id)}
                       className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-xs transition hover:bg-slate-50"
                     >
                       <div className="flex min-w-0 items-center gap-2">
@@ -360,6 +427,11 @@ export function MajorDrilldownDrawer({
                                     {Math.round(sup.weight * 100)}%
                                   </td>
                                   <td className="px-2 py-2 text-slate-600">
+                                    {!sup.validMapping && (
+                                      <span className="text-amber-800">
+                                        待核对 ·{" "}
+                                      </span>
+                                    )}
                                     {sup.goals.length > 0
                                       ? sup.goals
                                           .map(
@@ -391,6 +463,7 @@ export function MajorDrilldownDrawer({
         <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50/70 px-6 py-3.5">
           <button
             type="button"
+            disabled={!major.activeCycle}
             onClick={() => downloadMajorCsv(major)}
             className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
           >
@@ -398,10 +471,10 @@ export function MajorDrilldownDrawer({
             导出穿透追溯 CSV
           </button>
           <Link
-            href={`/admin/accreditation/overview?workspaceId=${encodeURIComponent(major.id)}${cycleParam}`}
+            href={`/admin/accreditation/approval?workspaceId=${encodeURIComponent(major.id)}${cycleParam}`}
             className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-sky-700 px-4 text-xs font-semibold text-white transition hover:bg-sky-800"
           >
-            进入单专业认证工作区
+            五步穿透核查
             <ArrowUpRight aria-hidden="true" className="size-3.5" />
           </Link>
         </footer>

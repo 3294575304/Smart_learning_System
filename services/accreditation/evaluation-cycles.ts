@@ -14,6 +14,17 @@ export function cohortYear(name: string) {
     text.match(/^((?:19|20)?\d{2})$/u)?.[1];
   return year ? Number(year.length === 2 ? "20" + year : year) : undefined;
 }
+// Never guess between parallel batches of one cohort. Keep distinct rounds separate.
+export function sameBatchCandidates<T extends {id:string; name:string}>(items:T[],workspaceId:string,name:string) {
+  const pool = items.filter(item=>item.id===workspaceId);
+  const exact = pool.filter(item=>item.name===name);
+  if (exact.length) return exact;
+  return pool.filter(item=>normalizedBatchName(item.name)===normalizedBatchName(name));
+}
+
+export function normalizedBatchName(name:string) {
+  return name.normalize("NFKC").replace(/\s/g,"").replace(/^((?:19|20)?\d{2}级)本科$/u,"$1");
+}
 export function newestFirst(a: Pick<Cycle,"name">, b: Pick<Cycle,"name">) {
   return (cohortYear(b.name) ?? 0) - (cohortYear(a.name) ?? 0);
 }

@@ -17,6 +17,50 @@ export function savedResult(
   };
 }
 
+// 编号相同而实际考核内容已经改变时，旧分数只能供核对，不能当作新目标的成绩。
+export function goalsChanged(
+  before: SavedResult["goals"],
+  after: SavedResult["goals"],
+) {
+  const text = (s: string) =>
+    s
+      .normalize("NFKC")
+      .replace(/\s+/gu, "")
+      .replace(/[。.]$/u, "");
+  return (
+    before.length !== after.length ||
+    before.some((g) => {
+      const next = after.find((t) => t.id === g.id);
+      return !next || text(g.name) !== text(next.name);
+    })
+  );
+}
+
+export function retainIncompatibleGrades(
+  cycle: Cycle,
+  plan: Plan,
+  course: Plan["courses"][number],
+  targets: SavedResult["goals"],
+) {
+  const name = course.name;
+  if (
+    course.sourceCourseId ||
+    cycle.bindings?.[name] ||
+    !cycle.scores[name] ||
+    !cycle.retainedResults
+  )
+    return;
+  const prior = course.syllabusTargets?.length
+    ? course.syllabusTargets
+    : course.goals;
+  if (!prior.length || !goalsChanged(prior, targets)) return;
+  cycle.retainedResults.push(savedResult(cycle, plan, name));
+  delete cycle.scores[name];
+  delete cycle.submitted[name];
+  delete cycle.authors?.[name];
+  delete cycle.reviews?.[name];
+}
+
 // 仅已开启成绩保留的批次参与。待核对记录不进入计算，也不沿用旧大纲和复核。
 export function carryCourseResults(
   previous: Cycle,
@@ -41,6 +85,7 @@ export function carryCourseResults(
     if (
       !goals.length ||
       goals.length !== ids.length ||
+      goalsChanged(record.goals, goals) ||
       !goals.every((g) => Object.hasOwn(record.scores, g.id))
     )
       return;

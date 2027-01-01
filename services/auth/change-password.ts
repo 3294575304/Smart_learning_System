@@ -19,6 +19,7 @@ import {
   AuthorizationError,
 } from "@/services/auth/policy";
 import { hashPassword, verifyPassword } from "@/services/auth/password";
+import { lockActiveSchool } from "@/services/auth/school-access";
 
 const SELF_SERVICE_PASSWORD_ROLES = [
   Role.SUPER_ADMIN,
@@ -43,10 +44,11 @@ export async function changePassword(
   input: ChangePasswordData,
 ): Promise<{ role: UserRole }> {
   const user = await prisma.user.findUnique({
-    where: { id: userId },
+    where: { id: userId, deletedAt: null },
     select: {
       id: true,
       role: true,
+      schoolId: true,
       status: true,
       passwordHash: true,
     },
@@ -77,9 +79,13 @@ export async function changePassword(
 
   const passwordHash = await hashPassword(input.password);
   await prisma.$transaction(async (transaction) => {
+    if (user.schoolId && !(await lockActiveSchool(transaction, user.schoolId)))
+      throw new AuthenticationError("登录状态已失效");
     const update = await transaction.user.updateMany({
       where: {
         id: user.id,
+        schoolId: user.schoolId,
+        deletedAt: null,
         passwordHash: user.passwordHash,
         role: { in: [...SELF_SERVICE_PASSWORD_ROLES] },
         status: UserStatus.ACTIVE,
@@ -143,13 +149,15 @@ export async function changeInitialPassword(
   input: ChangeInitialPasswordData,
 ): Promise<{ role: Role; changed: boolean }> {
   const user = await prisma.user.findUnique({
-    where: { id: userId },
+    where: { id: userId, deletedAt: null },
     select: {
       id: true,
       role: true,
+      schoolId: true,
       status: true,
       passwordHash: true,
       mustChangePassword: true,
+      passwordChangedAt: true,
     },
   });
 
@@ -179,9 +187,13 @@ export async function changeInitialPassword(
 
   const passwordHash = await hashPassword(input.password);
   await prisma.$transaction(async (transaction) => {
+    if (user.schoolId && !(await lockActiveSchool(transaction, user.schoolId)))
+      throw new AuthenticationError("登录状态已失效");
     const update = await transaction.user.updateMany({
       where: {
         id: user.id,
+        schoolId: user.schoolId,
+        deletedAt: null,
         passwordHash: user.passwordHash,
         mustChangePassword: true,
         status: UserStatus.ACTIVE,
@@ -210,6 +222,20 @@ export async function changeInitialPassword(
     await transaction.authSession.deleteMany({
       where: { userId: user.id },
     });
+    if (user.role === Role.ADMIN && user.schoolId) {
+      await transaction.auditLog.create({
+        data: {
+          actorId: user.id,
+          action: AuditAction.USER_UPDATED,
+          targetType: AuditTargetType.USER,
+          targetId: user.id,
+          summary: user.passwordChangedAt
+            ? "高校管理员完成临时密码修改"
+            : "高校管理员首次改密激活",
+          afterData: { schoolId: user.schoolId, role: user.role },
+        },
+      });
+    }
   });
 
   return { role: user.role, changed: true };

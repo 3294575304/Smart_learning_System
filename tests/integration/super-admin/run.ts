@@ -46,6 +46,13 @@ async function main() {
         resolve(
           "tests/integration/super-admin/provisioning.integration.test.ts",
         ),
+        resolve(
+          "tests/integration/super-admin/school-operations.integration.test.ts",
+        ),
+        resolve(
+          "tests/integration/super-admin/admin-operations.integration.test.ts",
+        ),
+        resolve("tests/integration/super-admin/workbench.integration.test.ts"),
       ],
       environment,
     );

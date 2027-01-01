@@ -1,444 +1,332 @@
 "use client";
-
-import { FieldRequirement } from "@/components/ui/field-requirement";
-import { zodResolver } from "@hookform/resolvers/zod";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
-import { requestAdminApi } from "@/components/admin/request-api";
-import { PROVINCES, provinceName } from "@/services/schools/provinces";
-import type { SchoolOption } from "@/services/schools/types";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { KeyRound } from "lucide-react";
+import { PROVINCES } from "@/services/schools/provinces";
 import {
   createPartnerSchoolSchema,
   createSchoolAdminSchema,
-  type CreatePartnerSchoolInput,
   type CreatePartnerSchoolData,
-  type CreateSchoolAdminInput,
-  type CreateSchoolAdminData,
 } from "@/services/super-admin/provisioning-schemas";
 import type {
-  CreatedPartnerSchool,
   CreatedSchoolAdmin,
+  CreatedPartnerSchool,
 } from "@/services/super-admin/provisioning-types";
+import {
+  provisionAdminSchema,
+  type ProvisionAdminData,
+} from "@/services/super-admin/admin-operations-schemas";
+import { useDirectory, type Issued } from "./directory-context";
+import { type Dialog, type School, schoolPath } from "./directory-model";
+import { Cancel, Modal } from "./modal";
 
-const inputClass =
-  "mt-2 w-full rounded-lg border border-sky-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100";
-const submitClass =
-  "rounded-lg bg-sky-600 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-60";
-
-function Field({
-  id,
-  label,
-  error,
-  children,
-}: {
-  id: string;
-  label: string;
-  error?: string;
-  children: ReactNode;
-}) {
+function Actions({ label }: { label: string }) {
   return (
-    <div>
-      <label htmlFor={id} className="text-sm font-medium text-slate-700">
+    <>
+      <Cancel />
+      <button type="submit" form="directory-editor" className="z-primary">
         {label}
-        <FieldRequirement />
-      </label>
-      {children}
-      {error ? (
-        <p
-          id={`${id}-error`}
-          role="alert"
-          className="mt-1 text-sm text-red-600"
-        >
-          {error}
-        </p>
-      ) : null}
-    </div>
+      </button>
+    </>
   );
 }
 
-export function CreatePartnerSchoolForm() {
-  const router = useRouter();
-  const [created, setCreated] = useState<CreatedPartnerSchool | null>(null);
-  const [error, setError] = useState<string | null>(null);
+export function SchoolForm({ school: s }: { school?: School }) {
+  const { mutate, focusSchool, setMessage, open, schools } = useDirectory();
   const {
-    register,
     handleSubmit,
-    setError: setFieldError,
-    reset,
-    formState: { errors, isSubmitting },
-  } = useForm<CreatePartnerSchoolInput, unknown, CreatePartnerSchoolData>({
+    register,
+    watch,
+    formState: { errors },
+  } = useForm<CreatePartnerSchoolData>({
     resolver: zodResolver(createPartnerSchoolSchema),
-    defaultValues: { name: "", provinceCode: "" },
+    defaultValues: { name: s?.name ?? "", provinceCode: s?.provinceCode ?? "" },
   });
-  const submit = handleSubmit(async (input) => {
-    setError(null);
-    const result = await requestAdminApi<CreatedPartnerSchool>(
-      "/api/super-admin/schools",
-      {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(input),
+  const name = watch("name");
+  const match = schools.find(
+    (v) =>
+      v.id !== s?.id &&
+      v.name.toLowerCase() === name.normalize("NFKC").trim().toLowerCase(),
+  );
+  function submit(values: CreatePartnerSchoolData) {
+    if (match) return;
+    void mutate<CreatedPartnerSchool>(
+      s ? schoolPath(s) : "/api/super-admin/schools",
+      s ? "PATCH" : "POST",
+      s ? { action: "edit", ...values } : values,
+      (value, fresh) => {
+        focusSchool(value.id, fresh);
+        if (s) setMessage("已更新学校资料。");
+        else open({ kind: "created", schoolId: value.id, name: value.name });
       },
     );
-    if (!result.success) {
-      setError(result.error);
-      for (const field of ["name", "provinceCode"] as const) {
-        const message = result.fieldErrors?.[field]?.[0];
-        if (message) setFieldError(field, { message });
-      }
-      return;
-    }
-    reset();
-    setCreated(result.data);
-    router.refresh();
-  });
-  if (created)
-    return (
-      <section
-        className="rounded-xl border border-emerald-200 bg-white p-6"
-        role="status"
-      >
-        <h2 className="text-lg font-semibold text-emerald-800">
-          合作学校已添加
-        </h2>
-        <p className="mt-3 font-medium text-slate-800">
-          {created.name}
-          <span className="ml-3 text-sm font-normal text-slate-500">
-            {provinceName(created.provinceCode)}
-          </span>
-        </p>
-        <p className="mt-2 text-sm text-slate-500">
-          接下来为该校创建管理员账号，开通后将计入系统应用统计。
-        </p>
-        <div className="mt-6 flex flex-wrap items-center gap-4">
-          <Link
-            className={submitClass}
-            href={`/super-admin/schools/new-admin?${new URLSearchParams({ schoolId: created.id })}`}
-          >
-            为该校新建管理员
-          </Link>
-          <Link
-            href="/super-admin/schools"
-            className="text-sm text-sky-700 underline"
-          >
-            返回学校目录
-          </Link>
-          <button
-            onClick={() => setCreated(null)}
-            type="button"
-            className="text-sm text-slate-500 underline"
-          >
-            继续添加学校
-          </button>
-        </div>
-      </section>
-    );
+  }
   return (
-    <form
-      data-validate-required=""
-      onSubmit={submit}
-      noValidate
-      className="max-w-3xl space-y-6 rounded-xl border border-sky-100 bg-white p-6"
+    <Modal
+      title={s ? "编辑学校信息" : "添加合作学校"}
+      actions={<Actions label={s ? "保存修改" : "添加学校"} />}
     >
-      <Field
-        id="partner-school-name"
-        label="合作学校名称"
-        error={errors.name?.message}
+      <form
+        id="directory-editor"
+        className="sd-list"
+        noValidate
+        onSubmit={handleSubmit(submit)}
       >
-        <input
-          {...register("name")}
-          id="partner-school-name"
-          className={inputClass}
-          autoComplete="organization"
-          maxLength={120}
-          placeholder="请输入学校全称"
-          aria-invalid={!!errors.name}
-          aria-describedby={
-            errors.name ? "partner-school-name-error" : undefined
-          }
-        />
-      </Field>
-      <Field
-        id="partner-school-province"
-        label="所在省级地区"
-        error={errors.provinceCode?.message}
-      >
-        <select
-          {...register("provinceCode")}
-          id="partner-school-province"
-          className={inputClass}
-          aria-invalid={!!errors.provinceCode}
-          aria-describedby={
-            errors.provinceCode ? "partner-school-province-error" : undefined
-          }
-        >
-          <option value="">请选择省级地区</option>
-          {PROVINCES.map((province) => (
-            <option key={province.code} value={province.code}>
-              {province.name}
-            </option>
-          ))}
-        </select>
-      </Field>
-      <p className="text-sm leading-6 text-slate-500">
-        学校添加后，可继续创建该校的管理员。校徽和校名图片可由学校管理员登录后在“系统配置”中上传。
-      </p>
-      {error ? (
-        <p
-          className="rounded-lg bg-red-50 p-3 text-sm text-red-700"
-          role="alert"
-        >
-          {error}
-        </p>
-      ) : null}
-      <div className="flex flex-wrap items-center gap-4 border-t border-sky-100 pt-5">
-        <button type="submit" className={submitClass} disabled={isSubmitting}>
-          {isSubmitting ? "正在添加…" : "添加合作学校"}
-        </button>
-        <Link href="/super-admin/schools" className="text-sm text-slate-500">
-          取消
-        </Link>
-      </div>
-    </form>
+        <label>
+          学校全称
+          <input
+            {...register("name")}
+            autoComplete="organization"
+            maxLength={120}
+            placeholder="请输入学校全称"
+            required
+          />
+        </label>
+        {errors.name && (
+          <p role="alert" className="sd-error">
+            {errors.name.message}
+          </p>
+        )}
+        {match && (
+          <div className="z-attention" role="alert">
+            学校已在目录中。
+            <button
+              className="z-link"
+              type="button"
+              onClick={() => {
+                open(null);
+                focusSchool(match.id, null);
+              }}
+            >
+              查看该校
+            </button>
+          </div>
+        )}
+        <label>
+          所在地区
+          <select {...register("provinceCode")} required>
+            <option value="">请选择所在省级地区</option>
+            {PROVINCES.map((v) => (
+              <option key={v.code} value={v.code}>
+                {v.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {errors.provinceCode && (
+          <p className="sd-error" role="alert">
+            {errors.provinceCode.message}
+          </p>
+        )}
+        {!s && (
+          <p className="z-info">添加学校后，可继续为该校开通管理员账号。</p>
+        )}
+      </form>
+    </Modal>
   );
 }
 
-export function CreateSchoolAdminForm({
-  schools,
-  initialSchoolId,
+export function AdminForm({
+  entry,
 }: {
-  schools: SchoolOption[];
-  initialSchoolId: string;
+  entry: Extract<Dialog, { kind: "create" }>;
 }) {
-  const router = useRouter();
-  const [created, setCreated] = useState<CreatedSchoolAdmin | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { schools, mutate, open, setMessage, setError, focusSchool } =
+    useDirectory();
+  const options = schools.filter((s) => !s.pausedAt);
+  const [manual, setManual] = useState(false);
+  const from = entry.from;
   const {
-    register,
     handleSubmit,
-    setError: setFieldError,
-    reset,
-    formState: { errors, isSubmitting },
-  } = useForm<CreateSchoolAdminInput, unknown, CreateSchoolAdminData>({
-    resolver: zodResolver(createSchoolAdminSchema),
+    register,
+    formState: { errors },
+  } = useForm<ProvisionAdminData>({
+    resolver: zodResolver(provisionAdminSchema),
     defaultValues: {
-      schoolId: initialSchoolId,
+      schoolId: entry.schoolId ?? (options.length === 1 ? options[0].id : ""),
       displayName: "",
       email: "",
-      password: "123456",
-      confirmPassword: "123456",
+      handoverFromId: from?.id,
     },
   });
-  const submit = handleSubmit(async (input) => {
-    setError(null);
-    const result = await requestAdminApi<CreatedSchoolAdmin>(
-      "/api/super-admin/administrators",
-      {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(input),
-      },
-    );
-    if (!result.success) {
-      setError(result.error);
-      for (const field of [
-        "schoolId",
-        "displayName",
-        "email",
-        "password",
-        "confirmPassword",
-      ] as const) {
-        const message = result.fieldErrors?.[field]?.[0];
-        if (message) setFieldError(field, { message });
-      }
+  async function submit(
+    values: ProvisionAdminData,
+    event?: React.BaseSyntheticEvent,
+  ) {
+    const body = manual ? new FormData(event?.target) : null;
+    const manualData = manual
+      ? createSchoolAdminSchema.safeParse({
+          schoolId: values.schoolId,
+          email: values.email,
+          displayName: values.displayName,
+          password: body?.get("password"),
+          confirmPassword: body?.get("confirmPassword"),
+        })
+      : null;
+    if (manualData && !manualData.success) {
+      setError(manualData.error.issues[0]?.message ?? "请检查初始密码。");
       return;
     }
-    reset();
-    setCreated(result.data);
-    router.refresh();
-  });
-  if (schools.length === 0)
-    return (
-      <section className="rounded-xl border border-dashed border-sky-200 bg-white p-8 text-center">
-        <h2 className="font-semibold">请先添加合作学校</h2>
-        <p className="mt-2 text-sm text-slate-500">
-          高校管理员必须绑定一所已存在的合作学校。
-        </p>
-        <Link
-          href="/super-admin/schools/new-school"
-          className={`${submitClass} mt-5 inline-block`}
-        >
-          添加合作学校
-        </Link>
-      </section>
+    await mutate<CreatedSchoolAdmin & Partial<Issued>>(
+      "/api/super-admin/administrators",
+      "POST",
+      manualData?.data ?? values,
+      (value, fresh) => {
+        focusSchool(value.school.id, fresh);
+        setMessage(
+          value.displayName +
+            " 的账号已创建，请将登录邮箱和初始密码单独交给本人。",
+        );
+        if (value.password)
+          open({
+            kind: "secret",
+            adminId: value.id,
+            schoolName: value.school.name,
+            name: value.displayName,
+            email: value.email,
+            password: value.password,
+            retained: Boolean(value.retained),
+            temporary: false,
+            title: from ? "接任账号已创建" : "管理员账号已创建",
+          });
+      },
     );
-  if (created)
+  }
+  if (!options.length)
     return (
-      <section
-        className="rounded-xl border border-emerald-200 bg-white p-6"
-        role="status"
+      <Modal
+        title="新建管理员"
+        actions={
+          <>
+            <Cancel />
+            <button
+              className="z-primary"
+              onClick={() => open({ kind: "school" })}
+            >
+              添加学校
+            </button>
+          </>
+        }
       >
-        <h2 className="text-lg font-semibold text-emerald-800">
-          管理员账号已创建
-        </h2>
-        <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-[6rem_1fr]">
-          <dt className="text-slate-500">管理员</dt>
-          <dd>{created.displayName}</dd>
-          <dt className="text-slate-500">登录邮箱</dt>
-          <dd>{created.email}</dd>
-          <dt className="text-slate-500">绑定学校</dt>
-          <dd>{created.school.name}</dd>
-        </dl>
-        <p className="mt-5 text-sm leading-6 text-slate-500">
-          请将设置的初始密码交付给管理员本人。账号从“管理员入口”登录，首次登录需要修改密码。
-        </p>
-        <Link
-          className={`${submitClass} mt-6 inline-block`}
-          href="/super-admin/schools?view=ADMINS"
-        >
-          返回管理员列表
-        </Link>
-      </section>
+        <div className="z-info">
+          当前没有可用的合作学校，请先添加学校或恢复已有学校的合作。
+        </div>
+      </Modal>
     );
   return (
-    <form
-      data-validate-required=""
-      onSubmit={submit}
-      noValidate
-      className="max-w-3xl space-y-6 rounded-xl border border-sky-100 bg-white p-6"
+    <Modal
+      title={from ? "邀请接任人" : "新建管理员"}
+      actions={<Actions label={from ? "创建接任账号" : "创建管理员"} />}
     >
-      <Field
-        id="new-admin-school"
-        label="绑定合作学校"
-        error={errors.schoolId?.message}
+      <form
+        id="directory-editor"
+        className="sd-list"
+        onSubmit={handleSubmit(submit)}
+        noValidate
       >
-        <select
-          {...register("schoolId")}
-          id="new-admin-school"
-          className={inputClass}
-          aria-invalid={!!errors.schoolId}
-          aria-describedby={
-            errors.schoolId ? "new-admin-school-error" : undefined
-          }
-        >
-          <option value="">请选择已有合作学校</option>
-          {schools.map((school) => (
-            <option key={school.id} value={school.id}>
-              {school.name}
-            </option>
-          ))}
-        </select>
-        <Link
-          href="/super-admin/schools/new-school"
-          className="mt-2 inline-block text-xs text-sky-700 underline"
-        >
-          找不到学校？先添加合作学校
-        </Link>
-      </Field>
-      <div className="grid gap-5 sm:grid-cols-2">
-        <Field
-          id="new-admin-name"
-          label="管理员姓名"
-          error={errors.displayName?.message}
-        >
+        <label>
+          绑定学校
+          <select {...register("schoolId")} disabled={Boolean(from)} required>
+            <option value="">请选择合作学校</option>
+            {options.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {errors.schoolId && (
+          <p className="sd-error" role="alert">
+            {errors.schoolId.message}
+          </p>
+        )}
+        <label>
+          {from ? "接任人姓名" : "管理员姓名"}
           <input
             {...register("displayName")}
-            id="new-admin-name"
-            className={inputClass}
-            autoComplete="off"
             maxLength={50}
-            placeholder="请输入管理员姓名"
-            aria-invalid={!!errors.displayName}
-            aria-describedby={
-              errors.displayName ? "new-admin-name-error" : undefined
-            }
-          />
-        </Field>
-        <Field
-          id="new-admin-email"
-          label="登录邮箱"
-          error={errors.email?.message}
-        >
-          <input
-            {...register("email")}
-            id="new-admin-email"
-            className={inputClass}
+            required
             autoComplete="off"
+            placeholder="请输入姓名"
+          />
+        </label>
+        {errors.displayName && (
+          <p className="sd-error" role="alert">
+            {errors.displayName.message}
+          </p>
+        )}
+        <label>
+          登录邮箱
+          <input
             type="email"
+            {...register("email")}
             maxLength={254}
-            placeholder="admin@university.edu.cn"
-            aria-invalid={!!errors.email}
-            aria-describedby={
-              errors.email ? "new-admin-email-error" : undefined
-            }
+            required
+            autoComplete="off"
+            placeholder="请输入管理员邮箱"
           />
-        </Field>
-        <Field
-          id="new-admin-password"
-          label="初始密码"
-          error={errors.password?.message}
-        >
-          <input
-            {...register("password")}
-            id="new-admin-password"
-            className={inputClass}
-            autoComplete="new-password"
-            type="password"
-            aria-invalid={!!errors.password}
-            aria-describedby={
-              errors.password
-                ? "new-admin-password-error"
-                : "new-admin-password-hint"
-            }
-          />
-        </Field>
-        <Field
-          id="new-admin-confirm"
-          label="确认初始密码"
-          error={errors.confirmPassword?.message}
-        >
-          <input
-            {...register("confirmPassword")}
-            id="new-admin-confirm"
-            className={inputClass}
-            autoComplete="new-password"
-            type="password"
-            aria-invalid={!!errors.confirmPassword}
-            aria-describedby={
-              errors.confirmPassword ? "new-admin-confirm-error" : undefined
-            }
-          />
-        </Field>
-      </div>
-      <p
-        id="new-admin-password-hint"
-        className="text-sm leading-6 text-slate-500"
-      >
-        默认初始密码为
-        123456；也可自定义初始密码，无需大小写或数字组合要求。新账号固定为高校管理员，首次登录必须设置至少
-        8 位且包含大小写字母和数字的新密码。
-      </p>
-      {error ? (
-        <p
-          className="rounded-lg bg-red-50 p-3 text-sm text-red-700"
-          role="alert"
-        >
-          {error}
+        </label>
+        {errors.email && (
+          <p className="sd-error" role="alert">
+            {errors.email.message}
+          </p>
+        )}
+        <div className="pw-ticket">
+          <b>
+            <KeyRound />
+            初始密码
+          </b>
+          {!from && (
+            <label className="sd-check">
+              <input
+                type="checkbox"
+                checked={manual}
+                onChange={(e) => {
+                  setManual(e.target.checked);
+                  setError("");
+                }}
+              />
+              自定义初始密码
+            </label>
+          )}
+          {manual ? (
+            <>
+              <label>
+                初始密码
+                <input
+                  name="password"
+                  type="password"
+                  autoComplete="new-password"
+                  maxLength={72}
+                  required
+                />
+              </label>
+              <label>
+                确认初始密码
+                <input
+                  name="confirmPassword"
+                  type="password"
+                  autoComplete="new-password"
+                  maxLength={72}
+                  required
+                />
+              </label>
+            </>
+          ) : (
+            <p>
+              系统将随机生成初始密码，创建后可复制。请单独交给本人，系统不会发送邮件。
+            </p>
+          )}
+        </div>
+        <p className="z-info">
+          {from
+            ? "接任人首次登录改密后，需再次确认交接，才会停用 " +
+              from.displayName +
+              " 的账号。"
+            : "请使用管理员入口登录，首次登录必须修改密码。"}
         </p>
-      ) : null}
-      <div className="flex flex-wrap items-center gap-4 border-t border-sky-100 pt-5">
-        <button type="submit" className={submitClass} disabled={isSubmitting}>
-          {isSubmitting ? "正在创建…" : "创建并绑定管理员"}
-        </button>
-        <Link
-          href="/super-admin/schools?view=ADMINS"
-          className="text-sm text-slate-500"
-        >
-          取消
-        </Link>
-      </div>
-    </form>
+      </form>
+    </Modal>
   );
 }

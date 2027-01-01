@@ -8,15 +8,17 @@ import { blankEvaluationPlan, createEvaluationCycle } from "./evaluation-cycles"
 import { compareSubmissions, reviewPairs } from "./review-comparison";
 import { notifyProgress } from "./progress-events";
 import { archivePaused, submissionIssues, transition } from "./attainment-review";
+import { getFiveStepSummary } from "./five-step-summary";
 import { requiredCourses, reviewBlock, type ApprovalEntry } from "./approval-flow";
 import { AuditAction, AuditTargetType, Prisma, Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireUserSchoolId } from "@/services/schools/tenant";
 import type { AuthenticatedUser } from "@/services/auth/types";
 import { AccreditationError } from "./errors";
+import { applyComparisonMapping } from "./cohort-results";
 import { applyPointReview } from "./point-review";
 import { fillCertainMappings, inspectMappings, seedSyllabusGoals, syllabusGoals } from "./goal-matching";
-import { carryCourseResults, savedResult } from "./carry-course-results";
+import { carryCourseResults, retainIncompatibleGrades, savedResult } from "./carry-course-results";
 import { mergeDraftCourses, sameResults } from "./course-merge";
 import { createPlan, evaluate, isSingleGoal, validatePlan } from "./calculation.mjs";
 import { aggregatePublishedResults } from "./aggregate.mjs";
@@ -616,7 +618,7 @@ function readApprovalEntries(tx:Tx,workspaceId:string,active:string) {
             WHEN '已退回' THEN '方案退回' WHEN '已通过' THEN '方案通过' ELSE '方案审批' END
           WHEN 'review' THEN '课程复核'
           WHEN 'archive' THEN '归档' ELSE '历史审核' END) AS label,
-        snapshot->'reviewCourses' AS courses,
+        snapshot->'reviewCourses' AS courses, snapshot->'returnIssues' AS issues,
         (snapshot->>'reviewVersion')::int AS version, snapshot->>'reviewerRole' AS role
       FROM "AccreditationEvent"
       WHERE "workspaceId" = ${workspaceId} AND snapshot->>'cycleId' = ${active}
@@ -843,7 +845,8 @@ export async function readAccreditation(
         } catch {
           minimumAttainment = null;
         }
-        const planIssues = effPlan.points.reduce((acc, pt) => {
+        const steps = getFiveStepSummary(s,c);
+        const planIssues = steps.invalidMappings.length + effPlan.points.reduce((acc, pt) => {
           const sum = pt.supports.reduce((w, sup) => w + sup.weight, 0);
           const badWeight =
             !pt.supports.length || Math.abs(sum - 1) > 1e-6 ? 1 : 0;
@@ -870,11 +873,12 @@ export async function readAccreditation(
           reportReturn: c.phase === "已退回" ? c.reportReturnReason : undefined,
           managers: r.managerIds,
           plan: legacy ? "已退回" : effApproval?.status ?? "草稿",
+          steps,
           planIssues,
           pointCount: effPlan.points.length,
           threshold: effPlan.threshold,
           minimumAttainment,
-          trial: minimumAttainment !== null && !c.archivedReport && (!effPlan.confirmed || effApproval?.status === "待审核" || effApproval?.status === "已退回" || legacy),
+          trial: minimumAttainment !== null && !steps.reportPublished,
           progress: c.phase==="院级审核" ? !c.attainment?.acceptedAt?"待学院受理":
             c.attainment.confirmed.length===effPlan.requirements.length?"待发布":
             "复核中 "+c.attainment.confirmed.length+"/"+effPlan.requirements.length:undefined,
@@ -1400,7 +1404,8 @@ async function applyAction(
         );
       };
       let exported:
-        { report: ReturnType<typeof evaluate>; sources: unknown } | undefined;
+        { report: ReturnType<typeof evaluate>; sources: unknown;
+          comparisonCycleId?: string; comparisonReport?: ReturnType<typeof evaluate> } | undefined;
       function validateApproval(plan: ReturnType<typeof planSchema.parse>) {
         try {
           validatePlan({ ...plan, confirmed: true });
@@ -1453,6 +1458,9 @@ async function applyAction(
         } else {
           delete state.emergencyGrant;
         }
+      } else if (input.action === "saveComparisonMapping") {
+        // 允许核对已发布和已归档的届次，不修改两届的数据与审批状态。
+        applyComparisonMapping(state, input);
       } else if (input.action === "managers") {
         check(collegeManager);
         check(
@@ -1683,6 +1691,11 @@ async function applyAction(
             reviews: {},
           };
           carryCourseResults(target, scope.plan, replacement, parsedPlan);
+          if (replacement.attainment) {
+            replacement.attainment = {...replacement.attainment,confirmed:[]};
+            const point = replacement.attainment.returnPoint;
+            if (point && !parsedPlan.points.some(p=>p.id===point)) delete replacement.attainment.returnPoint;
+          }
           state.cycles[state.cycles.indexOf(target)] = replacement;
         } else {
           Object.assign(scope.plan, parsedPlan);
@@ -1761,8 +1774,9 @@ async function applyAction(
             "大纲目标编号重复：" + item.course,
             422,
           );
-          // A replacement syllabus may change provisional goals, never a graded course's identifiers.
-          if (course.syllabusTargets?.length && !course.sourceCourseId &&
+          for (const batch of scope.affectedCycles()) retainIncompatibleGrades(batch,scope.plan,course,item.targets);
+          // Only rebuild unbound provisional goals after isolating incompatible results.
+          if (course.syllabusTargets && !course.sourceCourseId &&
             !scope.affectedCycles().some(c => c.bindings?.[item.course] ||
               c.submitted[item.course] || Object.keys(c.scores[item.course] ?? {}).length)) {
             course.goals = [];
@@ -2591,6 +2605,16 @@ async function applyAction(
             }
             const effPlan = effPlanForCycle;
             const report = evaluate(live.state, cycle.id);
+            if (input.step === "return") {
+              for (const issue of input.issues ?? []) {
+                if (issue.step===2 || issue.step===3) check(issue.course,"请选择需补正的课程",422);
+                if (issue.step===4) check(issue.pointId,"请选择需补正的指标点",422);
+                if (!issue.course) continue;
+                check(effPlan.courses.some(c=>c.name===issue.course),"补正课程不属于当前批次",409);
+                if (issue.pointId) check(effPlan.points.some(p=>p.id===issue.pointId &&
+                  p.supports.some(s=>s.course===issue.course)),"补正课程与指标点不对应",409);
+              }
+            }
             const required = requiredCourses(effPlan);
             const sourceStamp = createHash("sha256").update(JSON.stringify(
               required.map(name=>[name,stamp(current,name,live.sources)])
@@ -2717,6 +2741,18 @@ async function applyAction(
               }),
               sources: live.sources,
             };
+            // 在同一授权范围和事务内读取两届结果，导出记录同时保留被比较的届次。
+            if (input.comparisonCycleId) {
+              check(input.format === "report" && input.comparisonCycleId !== cycle.id,
+                "请选择两个不同的评价届次", 422);
+              const other = state.cycles.find(c => c.id === input.comparisonCycleId);
+              check(other, "对比届次不存在", 404);
+              const comparison = await liveState(tx, state, other.id, schoolId, row.college);
+              const otherReport = other.archivedReport ?? evaluate(comparison.state, other.id);
+              exported.comparisonCycleId = other.id;
+              exported.comparisonReport = comparison.problems.length
+                ? { ...otherReport, ready: false, minimum: null } : otherReport;
+            }
           } else {
             check(!archivePaused(cycle), "2024、2025 级暂不归档，成绩和评价记录保留",409);
             check(
@@ -2872,7 +2908,8 @@ async function applyAction(
         const live = await liveState(tx,state,batch.id,schoolId,row.college);
         if(!live.problems.length) reviewScores=live.state.cycles.find(c=>c.id===batch.id)?.scores;
       }
-      if (batch && input.action !== "export") batch.updatedAt = new Date().toISOString();
+      if (batch && input.action !== "export" && input.action !== "saveComparisonMapping")
+        batch.updatedAt = new Date().toISOString();
       const update = await tx.accreditationWorkspace.updateMany({
         where: { id: row.id, revision: input.revision },
         data: {
@@ -2899,7 +2936,13 @@ async function applyAction(
           const section = planEvent ? "plan" : toCollege ? "approval" : "wizard";
           const query = new URLSearchParams({ workspaceId: row.id, cycleId: batch.id });
           if (planEvent) query.set("view",toCollege?"detail":"review");
-          else if (!toCollege) query.set("step","5");
+          else if (!toCollege) {
+            const issue = input.action==="workflow" && input.step==="return" ? input.issues?.[0] : undefined;
+            const pointId = issue?.pointId ?? (input.action==="workflow" && input.step==="return" && !issue ? input.pointId : undefined);
+            query.set("step",String(issue?.step ?? (pointId ? 4 : 5)));
+            if (pointId) { query.set("review","point"); query.set("pointId",pointId); }
+            if (issue?.course) query.set("course",issue.course);
+          }
           const identity = [batch.name, state.name, cycleEffectivePlan(state,batch).version+"培养方案",
             !planEvent && batch.attainment ? "达成度 V"+batch.attainment.version : ""].filter(Boolean).join(" · ");
           if (users.length) await tx.notification.createMany({
@@ -2927,6 +2970,7 @@ async function applyAction(
             after: state,
             ...(reviewScores ? { reviewScores } : {}),
             ...(approvalLabel ? { approvalLabel, reviewVersion: approvalLabel.startsWith("方案") ? undefined : batch?.attainment?.version, reviewerRole: user.role===Role.ADMIN?"校级管理员":collegeManager?"院级管理员":"专业管理员" } : {}),
+            ...(input.action === "workflow" && input.step === "return" ? {returnIssues: input.issues} : {}),
             ...(input.action === "review" ? {reviewCourses: input.courses} : {}),
             ...(input.action === "workflow" && input.step === "publish" && batch?.plan
               ? { reviewCourses: requiredCourses(batch.plan) } : {}),
@@ -2934,6 +2978,12 @@ async function applyAction(
             ...(importedCourses ? { importedCourses } : {}),
             ...(input.action === "plan" && input.resetDownstream ? { resetDownstream: true } : {}),
             ...(batchId ? { cycleId: batchId } : {}),
+            ...(input.action === "saveComparisonMapping" ? {
+              comparisonCycleId: input.comparisonCycleId,
+              requirementId: input.requirementId,
+              comparisonRequirementId: input.comparisonRequirementId,
+              reset: !!input.reset,
+            } : {}),
             ...("targetCourse" in input
               ? { targetCourse: input.targetCourse }
               : {}),
@@ -2949,7 +2999,7 @@ async function applyAction(
           }),
         },
       });
-      return { id: row.id, createdCycleId, report: exported?.report };
+      return { id: row.id, createdCycleId, report: exported?.report, comparisonReport: exported?.comparisonReport };
     },
     { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
   );

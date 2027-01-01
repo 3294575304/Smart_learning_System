@@ -20,6 +20,7 @@ type Task = {
   reason?: string;
   point?: string;
   round?: number;
+  details?:string;
 };
 
 export function collegeTasks(data: Data, collegeId?: string) {
@@ -58,6 +59,7 @@ export function collegeTasks(data: Data, collegeId?: string) {
         type: "达成度报告",
         target: "approval",
         round: r.reviewVersion,
+        details:r.steps?"大纲 "+r.steps.syllabusCount+"/"+r.steps.totalCourses+" · 报告 "+r.steps.reportCount+"/"+r.steps.totalCourses+" · OBJ 映射 "+r.steps.validMappingCount+"/"+r.steps.supportCount:undefined,
       } as const;
       if (r.phase === "院级审核") {
         result.push({
@@ -261,6 +263,7 @@ export function CollegeReviewInbox({
                           {t.version ? t.version + "培养方案" : "专业授权"}
                           {t.round ? " · 报告 V" + t.round : ""}
                         </p>
+                        {t.details&&<p className="mt-1 text-slate-600">{t.details}</p>}
                         {t.returned && (
                           <p className="mt-1 line-clamp-2 break-words text-amber-800">
                             {t.point ? "指标点 " + t.point + " · " : ""}
@@ -286,7 +289,7 @@ export function CollegeReviewInbox({
                             t.cycle,
                             t.target === "plan"
                               ? { view: "detail" }
-                              : undefined,
+                              : t.target==="approval"?{step:"5"}:undefined,
                           )
                         }
                       >

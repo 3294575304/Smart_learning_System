@@ -22,6 +22,7 @@ import type {
 const ACTION_LABELS: Record<string, string> = {
   emergencyIntervention: "校级应急干预",
   inspectStudent: "学生具名查阅",
+  supervision: "督办跟进",
   nudge: "校级合规督办",
   decision: "方案审批",
   workflow: "报告流转",
@@ -55,13 +56,28 @@ const ACTION_LABELS: Record<string, string> = {
 
 function exportAccreditationAuditCsv(items: SchoolAccreditationAuditItem[]) {
   const rows: string[][] = [
-    ["时间", "风险等级", "操作类型", "所属学院", "专业", "操作人", "身份", "操作依据与说明"],
+    [
+      "时间",
+      "风险等级",
+      "操作类型",
+      "所属学院",
+      "专业",
+      "批次",
+      "送审版本",
+      "办理环节",
+      "操作人",
+      "身份",
+      "操作依据与说明",
+    ],
     ...items.map((item) => [
       new Date(item.createdAt).toLocaleString("zh-CN"),
       item.isHighRisk ? "高敏操作" : "常规记录",
       ACTION_LABELS[item.action] ?? item.action,
       item.collegeName,
       item.majorName,
+      item.cycleName ?? item.cycleId ?? "",
+      item.reviewVersion ?? "",
+      item.label ?? "",
       item.actorName,
       item.actorRole,
       item.reason,
@@ -98,6 +114,7 @@ export function SchoolAccreditationAuditView({
   initialTab: "accreditation" | "system";
   initialFilters: {
     collegeId: string;
+    cycleId: string;
     workspaceId: string;
     action: string;
     highRiskOnly: boolean;
@@ -110,6 +127,7 @@ export function SchoolAccreditationAuditView({
   const [tab, setTab] = useState<"accreditation" | "system">(initialTab);
   const [collegeId, setCollegeId] = useState(initialFilters.collegeId);
   const [workspaceId, setWorkspaceId] = useState(initialFilters.workspaceId);
+  const [cycleId, setCycleId] = useState(initialFilters.cycleId);
   const [action, setAction] = useState(initialFilters.action);
   const [highRiskOnly, setHighRiskOnly] = useState(initialFilters.highRiskOnly);
   const [keyword, setKeyword] = useState(initialFilters.keyword);
@@ -125,6 +143,7 @@ export function SchoolAccreditationAuditView({
   function pushAuditQuery(next: {
     tab?: "accreditation" | "system";
     collegeId?: string;
+    cycleId?: string;
     workspaceId?: string;
     action?: string;
     highRiskOnly?: boolean;
@@ -141,6 +160,7 @@ export function SchoolAccreditationAuditView({
       next.highRiskOnly !== undefined ? next.highRiskOnly : highRiskOnly;
     const kw = next.keyword !== undefined ? next.keyword : keyword;
     if (cId) params.set("collegeId", cId);
+    if (next.cycleId ?? cycleId) params.set("cycleId", next.cycleId ?? cycleId);
     if (wId) params.set("workspaceId", wId);
     if (act) params.set("evalAction", act);
     if (hr) params.set("highRisk", "1");
@@ -206,8 +226,7 @@ export function SchoolAccreditationAuditView({
                 : "text-slate-600 hover:text-slate-900")
             }
           >
-            <ScrollText className="size-3.5" />
-            ① 全校专业评价追溯
+            <ScrollText className="size-3.5" />① 全校专业评价追溯
             <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[10.5px] font-bold text-sky-700 tabular-nums">
               {accreditationAudit.summary.totalAll}
             </span>
@@ -227,8 +246,7 @@ export function SchoolAccreditationAuditView({
                 : "text-slate-600 hover:text-slate-900")
             }
           >
-            <ShieldCheck className="size-3.5" />
-            ② 平台账号与配置审计
+            <ShieldCheck className="size-3.5" />② 平台账号与配置审计
             <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-bold text-slate-600 tabular-nums">
               {systemAuditTotal}
             </span>
@@ -300,10 +318,12 @@ export function SchoolAccreditationAuditView({
               onChange={(e) => {
                 const nextCollege = e.target.value;
                 setCollegeId(nextCollege);
+                setCycleId("");
                 setWorkspaceId("");
                 pushAuditQuery({
                   collegeId: nextCollege,
                   workspaceId: "",
+                  cycleId: "",
                   evalPage: 1,
                 });
               }}
@@ -322,8 +342,13 @@ export function SchoolAccreditationAuditView({
               value={workspaceId}
               onChange={(e) => {
                 const nextWs = e.target.value;
+                setCycleId("");
                 setWorkspaceId(nextWs);
-                pushAuditQuery({ workspaceId: nextWs, evalPage: 1 });
+                pushAuditQuery({
+                  cycleId: "",
+                  workspaceId: nextWs,
+                  evalPage: 1,
+                });
               }}
               aria-label="按专业筛选"
               className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 outline-none focus:border-sky-500 focus:bg-white"
@@ -334,6 +359,28 @@ export function SchoolAccreditationAuditView({
                   {w.name}
                 </option>
               ))}
+            </select>
+
+            <select
+              aria-label="按评价批次筛选"
+              value={cycleId}
+              disabled={!workspaceId}
+              onChange={(e) => {
+                setCycleId(e.target.value);
+                pushAuditQuery({ cycleId: e.target.value, evalPage: 1 });
+              }}
+              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 disabled:opacity-60"
+            >
+              <option value="">
+                {workspaceId ? "全部批次" : "先选择专业"}
+              </option>
+              {accreditationAudit.cycles
+                .filter((c) => c.workspaceId === workspaceId)
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
             </select>
 
             <select
@@ -390,10 +437,15 @@ export function SchoolAccreditationAuditView({
           <div className="rounded-2xl border border-slate-200/90 bg-white shadow-xs">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3 text-xs text-slate-500">
               <span>
-                共匹配 <strong className="text-slate-900">{accreditationAudit.total}</strong> 条全校专业评价追溯记录
+                共匹配{" "}
+                <strong className="text-slate-900">
+                  {accreditationAudit.total}
+                </strong>{" "}
+                条全校专业评价追溯记录
               </span>
               <span className="tabular-nums">
-                第 {accreditationAudit.page} / {accreditationAudit.totalPages} 页
+                第 {accreditationAudit.page} / {accreditationAudit.totalPages}{" "}
+                页
               </span>
             </div>
             {accreditationAudit.items.length === 0 ? (
@@ -409,8 +461,12 @@ export function SchoolAccreditationAuditView({
                       <th className="px-4 py-2.5 font-semibold">操作类型</th>
                       <th className="px-4 py-2.5 font-semibold">学院 / 专业</th>
                       <th className="px-4 py-2.5 font-semibold">操作人</th>
-                      <th className="px-4 py-2.5 font-semibold">修订依据与说明</th>
-                      <th className="px-4 py-2.5 text-right font-semibold">穿透核查</th>
+                      <th className="px-4 py-2.5 font-semibold">
+                        修订依据与说明
+                      </th>
+                      <th className="px-4 py-2.5 text-right font-semibold">
+                        穿透核查
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -442,7 +498,9 @@ export function SchoolAccreditationAuditView({
                             {item.majorName}
                           </div>
                           <div className="text-[11px] text-slate-400">
-                            {item.collegeName}
+                            {item.collegeName} ·{" "}
+                            {item.cycleName ?? item.cycleId ?? "未关联批次"}
+                            {item.reviewVersion && " · V" + item.reviewVersion}
                           </div>
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap">
@@ -454,16 +512,21 @@ export function SchoolAccreditationAuditView({
                           </div>
                         </td>
                         <td className="max-w-md px-4 py-3 leading-5 text-slate-700">
+                          {item.label && <b className="block">{item.label}</b>}
                           {item.reason}
                         </td>
                         <td className="px-4 py-3 text-right whitespace-nowrap">
-                          <Link
-                            href={`/admin/accreditation/home?workspaceId=${encodeURIComponent(item.workspaceId)}&from=audit`}
-                            className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-800 hover:bg-sky-100"
-                          >
-                            穿透核查
-                            <ArrowUpRight className="size-3" />
-                          </Link>
+                          {item.cycleId && item.cycleName ? (
+                            <Link
+                              href={`/admin/accreditation/approval?workspaceId=${encodeURIComponent(item.workspaceId)}&cycleId=${encodeURIComponent(item.cycleId)}&from=audit`}
+                              className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-800 hover:bg-sky-100"
+                            >
+                              穿透核查
+                              <ArrowUpRight className="size-3" />
+                            </Link>
+                          ) : (
+                            <span className="text-slate-500">仅审计记录</span>
+                          )}
                         </td>
                       </tr>
                     ))}

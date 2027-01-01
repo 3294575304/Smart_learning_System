@@ -9,10 +9,15 @@ import {
   STANDALONE_SYLLABUS_JOB_TYPE,
 } from "@/services/quality-reports/standalone-syllabus";
 import { assertIsolatedIntegrationEnvironment } from "../integration/database";
+import { verifySupervision } from "./supervision-http";
 import type { readAccreditation } from "@/services/accreditation/service";
 import { collegeTasks } from "@/components/accreditation/college-review-inbox";
 import type { ReviewDiff } from "@/services/accreditation/review-comparison";
 import { compareRequirements } from "@/services/accreditation/reference-report";
+import {
+  resultSide,
+  storedChoices,
+} from "@/services/accreditation/cohort-results";
 
 assertIsolatedIntegrationEnvironment("HTTP_INTEGRATION_SCHEMA");
 const db = new PrismaClient();
@@ -271,6 +276,7 @@ async function exercise() {
   assert.equal(initial.workspace?.state.points.length, 31);
   assert.equal(initial.workspace?.state.courses.length, 55);
   assert.equal(initial.workspace?.report.ready, false);
+  await verifySupervision(db, request, { a, m, c, t, o, s }, { collegeId, workspaceId, cycleId });
   const landing = await fetch(origin + "/teacher", {
     headers: { cookie: m },
     redirect: "manual",
@@ -590,6 +596,11 @@ async function exercise() {
   );
   await request(m, { ...manual, revision: 16 }, 409);
   await request(m, { ...scoped, action: "plan", plan, revision: 16 }, 409);
+  const compareExport = { ...scoped, action: "export", revision: 16, comparisonCycleId: "other-workspace-cycle" };
+  await request("", compareExport, 401);
+  await request(o, compareExport, 404);
+  await request(m, compareExport, 404);
+  await request(m, { ...compareExport, comparisonCycleId: cycleId }, 422);
   const exported = await request<{ report: { minimum: number } }>(m, {
     ...scoped,
     action: "export",
@@ -740,6 +751,115 @@ async function exercise() {
   assert.equal(uploaded.state.source,"新版培养方案.docx");
   assert.deepEqual(uploaded.state.cycles[0],replaced.workspace!.state.cycles[0]);
   assert.deepEqual(uploaded.state.cycles[1],replaced.workspace!.state.cycles[1]);
+  const pair = await request<{report:{minimum:number|null};comparisonReport:{minimum:number|null}}>(t,{
+    ...scoped, action:"export", cycleId:blank.createdCycleId, comparisonCycleId:cycleId, revision:uploaded.revision
+  });
+  assert.equal(pair.report.minimum,uploaded.report.minimum);
+  assert.equal(pair.comparisonReport.minimum,0.85);
+  const afterExport=(await request<Payload>(t,undefined,200,blankURL)).workspace!;
+  assert.deepEqual(afterExport.state.cycles,uploaded.state.cycles);
+
+  {
+    // 新版第 2 项对应旧版第 1 项，互换后可检验届次和要求编号是否一并反转。
+    const currentId = blank.createdCycleId;
+    await request(t, {
+      ...reimport,
+      cycleId: currentId,
+      revision: afterExport.revision,
+      plan: {
+        ...reimport.plan,
+        version: "v2",
+        requirements: ["问题分析", "工程基础知识"],
+        points: [
+          { ...plan.points[0], description: "识别复杂问题" },
+          { ...plan.points[0], id: "2-1" },
+        ],
+      },
+    });
+    const readPair = async (id: string) => {
+      const url = api + "?" + new URLSearchParams({ workspaceId, cycleId: id });
+      const { workspace } = await request<Payload>(t, undefined, 200, url);
+      assert.ok(workspace);
+      return workspace;
+    };
+    const before = await readPair(currentId);
+    const historical = await readPair(cycleId);
+    const choices = (view: typeof before, otherId: string) => {
+      const { state } = view;
+      const leftCycle = state.cycles.find((batch) => batch.id === view.cycleId);
+      const rightCycle = state.cycles.find((batch) => batch.id === otherId);
+      assert.ok(leftCycle && rightCycle);
+      return storedChoices(
+        state,
+        resultSide(state, leftCycle, view.report),
+        resultSide(state, rightCycle),
+      );
+    };
+    const unchanged = (view: typeof before, original: typeof before) => {
+      // 包括两届成绩、方案、审核记录、冻结快照及各届 updatedAt。
+      assert.deepEqual(view.state.cycles, original.state.cycles);
+      assert.deepEqual(view.state.approval, original.state.approval);
+      assert.deepEqual(view.approvalEntries, original.approvalEntries);
+      assert.deepEqual(view.report, original.report);
+    };
+    const save = {
+      ...scoped,
+      action: "saveComparisonMapping",
+      cycleId: currentId,
+      comparisonCycleId: cycleId,
+      requirementId: 2,
+      comparisonRequirementId: 1,
+      revision: before.revision,
+    };
+    assert.deepEqual(choices(before, cycleId), []);
+    await request("", save, 401);
+    await request(s, save, 403);
+    await request(m, save, 403); // 专业权限已移交。
+    await request(a, save, 403);
+    await request(o, save, 404);
+    await request(t, { ...save, workspaceId: held.id }, 404);
+    await request(t, { ...save, comparisonCycleId: currentId }, 422);
+    await request(t, { ...save, comparisonCycleId: "missing" }, 404);
+    await request(t, { ...save, requirementId: 0 }, 422);
+    await request(t, { ...save, requirementId: 3 }, 422);
+    await request(t, { ...save, comparisonRequirementId: 2 }, 422);
+
+    await request(t, save);
+    await request(t, { ...save, comparisonRequirementId: null }, 409);
+    const saved = await readPair(currentId);
+    const reverse = await readPair(cycleId);
+    assert.equal(saved.revision, before.revision + 1);
+    assert.ok(saved.state.comparisonMappings?.length);
+    assert.deepEqual(choices(saved, cycleId), [{ left: 2, right: 1 }]);
+    assert.deepEqual(choices(reverse, currentId), [{ left: 1, right: 2 }]);
+    assert.deepEqual(choices(saved, nextCycle), []);
+    unchanged(saved, before);
+    unchanged(reverse, historical);
+
+    const exclude = {
+      ...save,
+      cycleId,
+      comparisonCycleId: currentId,
+      requirementId: 1,
+      comparisonRequirementId: null,
+      revision: reverse.revision,
+    };
+    await request(t, exclude);
+    const excluded = await readPair(cycleId);
+    const mirrored = await readPair(currentId);
+    assert.deepEqual(choices(excluded, currentId), [{ left: 1, right: null }]);
+    assert.deepEqual(choices(mirrored, cycleId), [{ left: null, right: 1 }]);
+    unchanged(excluded, historical);
+    unchanged(mirrored, before);
+
+    await request(t, { ...exclude, reset: true, revision: excluded.revision });
+    const cleared = await readPair(currentId);
+    const restoredHistory = await readPair(cycleId);
+    assert.deepEqual(choices(cleared, cycleId), []);
+    assert.deepEqual(choices(restoredHistory, currentId), []);
+    unchanged(cleared, before);
+    unchanged(restoredHistory, historical);
+  }
 
   const sec = await request(c, { ...create, name: "信息安全" });
   const secData = await request<Payload>(

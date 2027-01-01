@@ -12,6 +12,8 @@ import {
   SESSION_DURATION_SECONDS,
 } from "@/services/auth/constants";
 import type { AuthenticatedUser } from "@/services/auth/types";
+import { AuthenticationError } from "@/services/auth/policy";
+import { lockActiveSchool } from "@/services/auth/school-access";
 
 function createSessionToken(): string {
   return randomBytes(32).toString("base64url");
@@ -29,12 +31,23 @@ export async function createSession(userId: string): Promise<void> {
   const token = createSessionToken();
   const expiresAt = sessionExpiresAt();
 
-  await prisma.authSession.create({
-    data: {
-      userId,
-      tokenHash: hashSessionToken(token),
-      expiresAt,
-    },
+  await prisma.$transaction(async (tx) => {
+    const account = await tx.user.findUnique({
+      where: { id: userId, status: UserStatus.ACTIVE, deletedAt: null },
+      select: { schoolId: true },
+    });
+    if (
+      !account ||
+      (account.schoolId && !(await lockActiveSchool(tx, account.schoolId)))
+    )
+      throw new AuthenticationError("账号当前不可用，请联系管理员");
+    await tx.authSession.create({
+      data: {
+        userId,
+        tokenHash: hashSessionToken(token),
+        expiresAt,
+      },
+    });
   });
 
   const cookieStore = await cookies();
@@ -72,6 +85,7 @@ export const getCurrentUser = cache(
     if (
       session.expiresAt <= new Date() ||
       session.user.status !== UserStatus.ACTIVE ||
+      session.user.school?.pausedAt ||
       session.user.deletedAt
     ) {
       await prisma.authSession.deleteMany({ where: { id: session.id } });

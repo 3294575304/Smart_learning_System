@@ -378,7 +378,7 @@ export function CollegeMajorsBoard({
                   {/* 课程归集条 + 最低达成度 */}
                   <div className="space-y-1.5 text-xs">
                     <div className="flex items-center justify-between">
-                      <span className="text-slate-500">课程目标归集</span>
+                      <span className="text-slate-500">支撑课程报送</span>
                       <span className="font-semibold text-slate-700 tabular-nums">
                         {m.receivedCourses} / {m.totalCourses} 门（{pct}%）
                       </span>
@@ -413,7 +413,7 @@ export function CollegeMajorsBoard({
 
                 <div className="flex w-full items-center justify-between border-t border-slate-100 pt-3 text-xs">
                   <span className="text-slate-400 tabular-nums">
-                    {m.pointCount} 指标点 · 已复核 {m.reviewedCourses} 门
+                    {m.pointCount} 指标点 · 已通过 {m.reviewedCourses} 门
                   </span>
                   <span className="inline-flex items-center gap-1 font-bold text-sky-700 group-hover:translate-x-0.5 transition">
                     {m.cycleId ? ctaLabel : "本专业暂无所选批次"}

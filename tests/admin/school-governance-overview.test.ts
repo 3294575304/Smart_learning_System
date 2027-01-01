@@ -48,7 +48,7 @@ test("校级合规扫描器能自动捕获 2026 版培养方案权重异常与�
 
   assert.ok(
     secAnomalies.some((item) => item.kind === "ATTAINMENT_BELOW_THRESHOLD"),
-    "低于达标阈值应触发阻断预警",
+    "低于达标阈值应跟进持续改进",
   );
   assert.ok(
     secAnomalies.some((item) => item.kind === "LEVEL_CHECK_REQUIRED"),
@@ -84,7 +84,7 @@ test("校级管理员侧栏包含四级治理完整分组、不重复注入专�
     crumbs.map((c) => [c.href, c.label, c.linkable]),
     [
       ["/admin", "校级驾驶舱", true],
-      ["/admin/governance/compliance", "培养方案合规审查", false],
+      ["/admin/governance/compliance", "评价合规检查", false],
     ],
   );
   const adminAccCrumbs = buildBreadcrumbs("/admin/accreditation/overview");

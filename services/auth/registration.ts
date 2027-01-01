@@ -16,6 +16,7 @@ import { prisma } from "@/lib/prisma";
 import { writeUserAuditLog } from "@/services/audit/repository";
 import type { AuditRequestContext } from "@/services/audit/types";
 import { hashPasswordCore } from "@/services/auth/password-core";
+import { lockActiveSchool } from "@/services/auth/school-access";
 import type {
   RegisterData,
   TeacherRegisterData,
@@ -64,8 +65,7 @@ async function resolveSchool(
   id: string,
   create: boolean,
 ) {
-  if (!id.startsWith("moe:"))
-    return tx.school.findUnique({ where: { id }, select: { id: true } });
+  if (!id.startsWith("moe:")) return lockActiveSchool(tx, id);
   const entry = directory.get(id);
   if (!entry) return null;
   const { name, provinceCode } = entry;
@@ -74,7 +74,8 @@ async function resolveSchool(
     where: { name },
     select: { id: true },
   });
-  if (existing || !create) return existing;
+  if (existing) return lockActiveSchool(tx, existing.id);
+  if (!create) return null;
   // 与管理员建校共用唯一键，并发注册时只初始化一次。
   const inserted = await tx.school.createMany({
     data: [{ key, name, provinceCode }],
@@ -84,7 +85,8 @@ async function resolveSchool(
     where: { key },
     select: { id: true },
   });
-  if (inserted.count) await ensureSchoolCatalogDefaults(tx, school.id);
+  if (!inserted.count) return lockActiveSchool(tx, school.id);
+  await ensureSchoolCatalogDefaults(tx, school.id);
   return school;
 }
 
@@ -115,7 +117,8 @@ export async function registerTeacherAccount(
         throw new TeacherRegistrationError("请选择有效学校", 400, {
           schoolId: ["请选择有效学校"],
         });
-      let boundCollege: { id: string; name: string; audit: unknown } | null = null;
+      let boundCollege: { id: string; name: string; audit: unknown } | null =
+        null;
       if (input.collegeId) {
         boundCollege = await transaction.accreditationCollege.findFirst({
           where: { id: input.collegeId, schoolId: school.id },

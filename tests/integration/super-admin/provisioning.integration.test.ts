@@ -448,7 +448,7 @@ test("学校管理员、师生、禁用超级管理员和不存在的操作者�
       AuthorizationError,
     );
     await assert.rejects(
-      deletePartnerSchool(id, partner.id, context),
+      deletePartnerSchool(id, partner.id, context, partner.name),
       AuthorizationError,
     );
   }
@@ -456,7 +456,7 @@ test("学校管理员、师生、禁用超级管理员和不存在的操作者�
 
 test("可删除未绑定账号的合作学校，重复删除返回不存在并保留删除审计", async () => {
   const partner = await school();
-  await deletePartnerSchool(actorId, partner.id, context);
+  await deletePartnerSchool(actorId, partner.id, context, partner.name);
   assert.equal(
     await prisma.school.findUnique({ where: { id: partner.id } }),
     null,
@@ -468,7 +468,7 @@ test("可删除未绑定账号的合作学校，重复删除返回不存在并�
     1,
   );
   await assert.rejects(
-    deletePartnerSchool(actorId, partner.id, context),
+    deletePartnerSchool(actorId, partner.id, context, partner.name),
     ResourceNotFoundError,
   );
 });
@@ -494,7 +494,7 @@ test("解除合作会停用并解绑账号、撤销会话，同时保留课程�
       },
     });
 
-    await deletePartnerSchool(actorId, partner.id, context);
+    await deletePartnerSchool(actorId, partner.id, context, partner.name);
 
     assert.equal(
       await prisma.school.findUnique({ where: { id: partner.id } }),
@@ -544,7 +544,9 @@ test("审计失败时学校创建、账号创建和学校删除均完整回滚",
     assert.equal(await prisma.school.count({ where: { name: schoolName } }), 0);
     await assert.rejects(createSchoolAdmin(actorId, input, context));
     assert.equal(await prisma.user.count({ where: { email: input.email } }), 0);
-    await assert.rejects(deletePartnerSchool(actorId, partner.id, context));
+    await assert.rejects(
+      deletePartnerSchool(actorId, partner.id, context, partner.name),
+    );
     assert.ok(await prisma.school.findUnique({ where: { id: partner.id } }));
     await assert.rejects(deleteSchoolAdmin(actorId, existingAdmin.id, context));
     const preservedAdmin = await prisma.user.findUniqueOrThrow({
