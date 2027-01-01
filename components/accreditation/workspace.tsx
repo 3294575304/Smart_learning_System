@@ -1,6 +1,5 @@
 "use client";
 import { ObjectiveProvider } from "./objective-detail";
-import { ReviewComparison } from "./review-comparison";
 import { ReviewProgress } from "./review-progress";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -73,8 +72,9 @@ const actionLabels: Record<string, string> = {
   nudge: "校级合规督办",
   finalizePlan: "培养方案送审或撤回",
   importSyllabi:"批量关联大纲目标与指标点",
-  syncCourseSyllabus: "教学大纲关联与教师端同步",
+  syncCourseSyllabus: "教学大纲与课程来源维护",
   patchPoint: "观测点权重局部修订",
+  reviewPoints: "评价数据核对",
   patchCourseObj: "单课 OBJ 增量保存",
   patchCourseObjBatch: "批量合并保存课程 OBJ",
   binding: "正式结果绑定",
@@ -205,6 +205,7 @@ export function AccreditationWorkspace({
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [reviewDirty, setReviewDirty] = useState(false);
   const [draft, setDraft] = useState<Plan | null>(null);
   const [courseEdit, setCourseEdit] = useState("");
   const [reason, setReason] = useState("");
@@ -279,7 +280,7 @@ export function AccreditationWorkspace({
     [load, selected, cycleId],
   );
   useEffect(() => {
-    if (preview || !selected || !cycleId || busy || loading || draft || courseEdit ||
+    if (preview || !selected || !cycleId || busy || loading || reviewDirty || draft || courseEdit ||
         !["wizard","home","approval","overview","improvement","plan","courses","points","instances"].includes(tab)) return;
     const controller = new AbortController();
     let pending = false;
@@ -316,7 +317,7 @@ export function AccreditationWorkspace({
       window.removeEventListener("focus",poll);
       document.removeEventListener("visibilitychange",resume);
     };
-  }, [tab,selected,cycleId,preview,busy,loading,draft,courseEdit,refreshResults,workspace?.revision,workspace?.collegeManager]);
+  }, [tab,selected,cycleId,preview,busy,loading,reviewDirty,draft,courseEdit,refreshResults,workspace?.revision,workspace?.collegeManager]);
   async function mutate(
     input: Record<string, unknown>,
     onExport?: (
@@ -654,7 +655,7 @@ export function AccreditationWorkspace({
           <div className="flex flex-wrap items-center gap-2">
             <button
               className={button}
-              disabled={busy || loading}
+              disabled={busy || loading || reviewDirty}
               onClick={() => void load(selected, cycleId)}
             >
               <RefreshCw size={16} />
@@ -663,7 +664,7 @@ export function AccreditationWorkspace({
             {manager && (
               <button
                 className={button}
-                disabled={busy || loading}
+                disabled={busy || loading || reviewDirty}
                 onClick={exportReport}
               >
                 <Download size={16} />
@@ -750,7 +751,7 @@ export function AccreditationWorkspace({
             当前专业
             <select
               className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-sky-500"
-              disabled={busy || loading}
+              disabled={busy || loading || reviewDirty}
               value={selected}
               onChange={(e) => {
                 void load(e.target.value, "");
@@ -769,7 +770,7 @@ export function AccreditationWorkspace({
               {currentTab==="wizard"?"评价届次":"评价批次"}
               <select
                 className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-sky-500"
-                disabled={busy || loading}
+                disabled={busy || loading || reviewDirty}
                 value={cycleId}
                 onChange={(e) => {
                   const target = state.cycles.find(c=>c.id===e.target.value);
@@ -800,16 +801,8 @@ export function AccreditationWorkspace({
               <ReviewBadge review={activeReview} onOpen={() => showReview(cycle)} />
             </div>
           )}
-          {manager && activeReview && cycle && workspace && !preview &&
-            (currentTab==="wizard" || currentTab==="approval" ||
-              (currentTab==="overview" && (!isCollegeAdmin || collegeDetailView)) ||
-              (currentTab==="plan" && isCollegeAdmin && collegeDetailView)) && (
-            <div className="flex flex-wrap items-center gap-2">
-              {currentTab==="plan" && <ReviewBadge review={activeReview} onOpen={() => showReview(cycle)} />}
-              <ReviewComparison key={workspace.id+":"+cycle.id} entries={workspace.approvalEntries ?? []}
-                workspaceId={workspace.id} cycleId={cycle.id} identity={activeReview.identity}
-                kind={currentTab==="approval"?"report":currentTab==="plan"?"plan":undefined} />
-            </div>
+          {manager && activeReview && cycle && workspace && !preview && currentTab==="plan" && isCollegeAdmin && collegeDetailView && (
+            <ReviewBadge review={activeReview} onOpen={() => showReview(cycle)} />
           )}
           {isMajorAdmin && currentTab==="wizard" && state && workspace && (
             <NewEvaluation
@@ -999,9 +992,11 @@ export function AccreditationWorkspace({
             if(ok) setNotice("");
             return ok;
           }}
-          onSaveMappings={(targetCourse,mappings)=>mutate({
-            action:"mapping",cycleId:cycle.id,targetCourse,mappings,
-            reason:"评价向导按观测点核对课程目标"
+          reviewDirty={reviewDirty}
+          onReviewDirty={setReviewDirty}
+          onSaveReview={(edits)=>mutate({
+            action:"reviewPoints",cycleId:cycle.id,edits,
+            reason:"评价数据核对，更新 " + new Set(edits.map(e=>e.pointId)).size + " 个指标点的课程支撑权重或 OBJ",
           })}
           onApplyParsedPlan={async (parsed, resetDownstream) => {
             const nextPlan = planSchema.parse({
@@ -1035,7 +1030,7 @@ export function AccreditationWorkspace({
             });
             if (ok) {
               setNotice(
-                "已为全部 0 权重观测点按支撑课程均分初值（合计严格为 1.00），并保留原始 0% 记录于追溯审计；如需细调可逐项点击「局部微调权重」。",
+                "已按支撑课程均分初值，原始权重保留在审核记录中，可在表格内继续调整。",
               );
             }
             return ok;
@@ -1048,20 +1043,6 @@ export function AccreditationWorkspace({
               reason: saveReason,
             });
             if (ok) setNotice("");
-            return ok;
-          }}
-          onSavePoint={async (pointId, supports, saveReason) => {
-            const ok = await mutate({
-              action: "patchPoint",
-              pointId,
-              supports,
-              reason: saveReason,
-            });
-            if (ok) {
-              setNotice(
-                `已单独保存观测点 ${pointId} 支撑权重，无需重传整份培养方案，达成度图表已增量重算。`,
-              );
-            }
             return ok;
           }}
           onSaveCourseObj={async (courseName, objectives, saveReason) => {
@@ -1434,7 +1415,7 @@ export function AccreditationWorkspace({
             if (ok) {
               setNotice(
                 payload.syncToTeacherCourse && payload.teacherId
-                  ? `已保存《${payload.targetCourse}》教学大纲并同步至教师端「课程管理」（专业下发）。`
+                  ? `已关联《${payload.targetCourse}》对应的平台课程。`
                   : `已更新《${payload.targetCourse}》大纲与课程配置。`,
               );
             }
@@ -1673,7 +1654,7 @@ export function AccreditationWorkspace({
         </div>
       )}
         </div>
-        {showProgress&&flow&&workspace&&cycle&&state&&<ReviewProgress workspaceId={workspace.id} key={selected+":"+cycleId} flow={flow} state={state} cycle={cycle}
+        {showProgress&&flow&&workspace&&cycle&&state&&<ReviewProgress key={selected+":"+cycleId} flow={flow} state={state} cycle={cycle}
           onReview={() => showReview(cycle)}
           openHistory={searchParams.get("review")==="history" && searchParams.get("cycleId")===cycle.id}
           entries={workspace.approvalEntries??[]} teachers={data.teachers} collapsed={collapsed} toggle={()=>setCollapsed(v=>!v)} connected={connected}/>}
@@ -1682,8 +1663,6 @@ export function AccreditationWorkspace({
         <BatchReviewDialog
           key={workspace.id+":"+reviewCycle.id+":"+workspace.revision}
           review={review}
-          currentEntries={workspace.cycleId===reviewCycle.id ? workspace.approvalEntries : undefined}
-          workspaceId={workspace.id}
           cycle={reviewCycle}
           onResubmit={isMajorAdmin && !review.report && !review.canUnlock && review.approval?.status==="已退回" ? async reason => {
             const ok = await mutate({action:"finalizePlan", mode:"lock", cycleId:reviewCycle.id,reason});
@@ -2127,7 +2106,7 @@ function CourseConfig({
   return (
     <>
       <label className="block text-sm text-slate-600">
-        原系统任课教师
+        平台授课教师（选填）
         <select
           className={field + " mt-2 w-full"}
           value={c.teacherId}
@@ -2135,11 +2114,12 @@ function CourseConfig({
             update((p) => {
               const target = p.courses[index];
               target.teacherId = e.target.value;
+              target.teacher = teachers.find((t) => t.id === target.teacherId)?.name ?? "";
               target.sourceCourseId = "";
             })
           }
         >
-          <option value="">待分配</option>
+          <option value="">不指定教师</option>
           {teachers.map((t) => (
             <option key={t.id} value={t.id}>
               {t.name}
@@ -2148,7 +2128,7 @@ function CourseConfig({
         </select>
       </label>
       <label className="block text-sm text-slate-600">
-        关联智学课堂课程
+        关联平台课程（选填）
         <select
           className={field + " mt-2 w-full"}
           value={c.sourceCourseId ?? ""}
@@ -2159,7 +2139,7 @@ function CourseConfig({
             })
           }
         >
-          <option value="">待关联（关联后教师可在课程内填报）</option>
+          <option value="">文件导入（默认）</option>
           {options
             .filter((sc) => sc.teacherId === c.teacherId)
             .map((sc) => (

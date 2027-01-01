@@ -30,6 +30,7 @@ const ACTION_LABELS: Record<string, string> = {
   plan: "培养方案修订",
   finalizePlan: "方案送审/撤回",
   patchPoint: "指标点权重微调",
+  reviewPoints: "评价数据核对",
   batchEqualizeZeroWeights: "0权重一键均分",
   mapping: "逐指标核定OBJ",
   syncCourseSyllabus: "教学大纲同步",

@@ -1,0 +1,92 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { PointReviewTable } from "@/components/accreditation/point-review-table";
+import { evaluate } from "@/services/accreditation/calculation.mjs";
+import type { Plan, Cycle } from "@/services/accreditation/schemas";
+import type { ReviewSelection } from "@/services/accreditation/point-review";
+
+Object.assign(globalThis, { React });
+
+function render(selection: Partial<ReviewSelection> = {}, locked = false) {
+  const plan: Plan = {
+    name: "计算机",
+    version: "方案",
+    source: "",
+    threshold: 0.68,
+    confirmed: false,
+    requirements: ["工程知识", "问题分析"],
+    courses: [
+      {
+        name: "数学",
+        teacher: "",
+        teacherId: "",
+        goals: [
+          { id: "OBJ-1", name: "推导" },
+          { id: "OBJ-2", name: "应用" },
+        ],
+      },
+    ],
+    points: ["1-1", "1-2", "2-1"].map((id) => ({
+      id,
+      description: "说明" + id,
+      supports: [
+        {
+          course: "数学",
+          weight: 1,
+          goals: [{ id: id === "1-2" ? "OBJ-2" : "OBJ-1", weight: 1 }],
+        },
+      ],
+    })),
+  };
+  const cycle: Cycle = {
+    id: "2024",
+    name: "2024级",
+    locked,
+    bindings: {},
+    scores: { 数学: { "OBJ-1": 0.8, "OBJ-2": 0.65 } },
+    submitted: { 数学: "2026-01-01" },
+  };
+  return renderToStaticMarkup(
+    React.createElement(PointReviewTable, {
+      plan,
+      cycle,
+      locked,
+      busy: false,
+      report: evaluate({ ...plan, cycles: [cycle] }, cycle.id),
+      selection: { query: "", requirement: 1, filter: "all", ...selection },
+      onSelection: () => {},
+      onDirty: () => {},
+      onSave: async () => true,
+    }),
+  );
+}
+
+test("第四步左右分栏显示全部毕业要求，右侧只显示选中指标点的明细和试算入口", () => {
+  const html = render();
+  assert.match(html, /毕业要求目录/);
+  assert.match(html, /问题分析/);
+  assert.match(html, /说明1-2/);
+  assert.doesNotMatch(html, /说明1-1|说明2-1/);
+  assert.equal(html.match(/<table\b/g)?.length, 1);
+  assert.match(html, /数学 指标点 1-2 对应 OBJ/);
+  assert.match(html, /数学 指标点 1-2 支撑权重百分比/);
+  assert.match(html, /0\.6500/);
+  assert.match(html, /各课程贡献占比/);
+  assert.match(html, /计算明细/);
+  assert.match(render({ pointId: "1-1" }), /说明1-1/);
+});
+
+test("冻结届次保留查看入口且隐藏所有编辑控件，空结果可清除筛选", () => {
+  const html = render({ requirement: 2 }, true);
+  assert.match(html, /说明2-1/);
+  assert.match(html, /计算明细/);
+  assert.doesNotMatch(
+    html,
+    /支撑权重百分比|指标点 2-1 对应 OBJ|均分权重|保存核对结果/,
+  );
+  const none = render({ query: "未找到的课程" });
+  assert.match(none, /清除筛选/);
+  assert.doesNotMatch(none, /<table\b/);
+});

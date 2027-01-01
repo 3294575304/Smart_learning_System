@@ -189,16 +189,6 @@ test("迁移生成的课程分类 ID 可用于题库、课程、导入及管理�
   );
   assert.equal(
     createCourseSchema.safeParse({
-      questionCategoryId: migratedCategoryId,
-      courseNo: "PYTHON-2026",
-      term: "2026",
-      name: "Python 程序设计",
-      description: "",
-    }).success,
-    true,
-  );
-  assert.equal(
-    createCourseSchema.safeParse({
       templateId: `ct_${"b".repeat(24)}`,
       questionCategoryId: migratedCategoryId,
       courseNo: "PYTHON-2026",

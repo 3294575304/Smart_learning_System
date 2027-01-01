@@ -1,6 +1,7 @@
 import { strToU8, zipSync } from "fflate";
 import type { CourseSyllabusInfo } from "./document-store";
 import type { Plan } from "./schemas";
+import { cleanTeacherName } from "./course-source";
 
 export function syllabusCourses(plan: Plan): CourseSyllabusInfo[] {
   return plan.courses.map((c) => {
@@ -11,7 +12,7 @@ export function syllabusCourses(plan: Plan): CourseSyllabusInfo[] {
     );
     return {
       name: c.name,
-      teacher: c.teacher,
+      teacher: cleanTeacherName(c.teacher),
       category: c.category,
       syllabusName: c.syllabusName,
       syllabusSummary: c.syllabusSummary,
@@ -110,6 +111,7 @@ export function syllabusWord(
             : c.category === "CORE"
               ? "本院核心课"
               : "未分类";
+      const teacher = cleanTeacherName(c.teacher);
       const rows = c.goals.map((g) => [
         g.id,
         g.name,
@@ -124,9 +126,7 @@ export function syllabusWord(
           true,
         ) +
         table([1600, 8000], [["课程名称", c.name]]) +
-        p(
-          "课程归类：" + category + "　　授课教师：" + (c.teacher || "待指定"),
-        ) +
+        p("课程归类：" + category + (teacher ? "　　授课教师：" + teacher : "")) +
         p("支撑指标点：" + (c.linkedPoints?.join("、") || "待核对")) +
         (c.syllabusSummary
           ? p("课程简介", 24, true) + p(c.syllabusSummary)

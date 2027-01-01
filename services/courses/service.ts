@@ -868,26 +868,11 @@ export async function createTeacherCourse(
   try {
     const course = await prisma.$transaction(async (transaction) => {
       const schoolId = await requireUserSchoolId(teacherId, transaction);
-      // 兼容旧客户端和课程表的必填外键，新建课程无需学校预先配置模板。
-      const code = "general-course-v1";
-      const template = input.templateId
-        ? await resolveActiveCourseTemplateForSchool(
-            input.templateId,
-            schoolId,
-            transaction,
-          )
-        : await transaction.courseTemplate.upsert({
-            where: { schoolId_code: { schoolId, code } },
-            create: {
-              schoolId,
-              code,
-              name: "通用课程",
-              isBuiltin: true,
-              coverKey: "general",
-            },
-            update: {},
-            select: { id: true },
-          });
+      const template = await resolveActiveCourseTemplateForSchool(
+        input.templateId,
+        schoolId,
+        transaction,
+      );
       if (!template) {
         throw new ResourceNotFoundError("课程模板不存在或已停用");
       }

@@ -21,6 +21,8 @@ export function simulationPath(workspaceId: string, cycleId: string) {
 }
 
 export async function hasSimulation(workspaceId: string, cycleId: string) {
+  // 工作台入口和模拟详情页共用此判断，正式环境不探测演示快照。
+  if (process.env.NODE_ENV === "production") return false;
   return access(simulationPath(workspaceId, cycleId)).then(
     () => true,
     () => false,

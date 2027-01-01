@@ -9,7 +9,6 @@ import {
   RotateCcw,
   Undo2,
 } from "lucide-react";
-import { ReviewComparison } from "./review-comparison";
 import { AdminModal } from "@/components/ui/admin-modal";
 import type { Cycle } from "@/services/accreditation/schemas";
 import type { BatchReview } from "@/services/accreditation/batch-review";
@@ -100,8 +99,6 @@ export function BatchReviewDialog({
   onClose,
   onUnlock,
   onResubmit,
-  workspaceId,
-  currentEntries,
   onContinue,
   readEntries,
   teachers,
@@ -112,8 +109,6 @@ export function BatchReviewDialog({
   major: boolean;
   busy: boolean;
   onClose: () => void;
-  workspaceId: string;
-  currentEntries?: ApprovalEntry[];
   onResubmit?: (reason: string) => Promise<boolean>;
   onUnlock?: () => Promise<boolean>;
   onContinue?: (target: "report" | "wizard" | "points") => void;
@@ -297,7 +292,7 @@ export function BatchReviewDialog({
               maxLength={2000}
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              placeholder="请说明本次修改的内容，重新送审后可对比两次材料。"
+              placeholder="请说明本次修改的内容。"
             />
           </label>
         ) : confirming ? (
@@ -368,18 +363,6 @@ export function BatchReviewDialog({
               <p role="alert" className="text-rose-700">
                 {error}
               </p>
-            )}
-            {(entries || currentEntries) && (
-              <ReviewComparison
-                stacked
-                entries={entries ?? currentEntries ?? []}
-                workspaceId={workspaceId}
-                cycleId={cycle.id}
-                identity={identity}
-              />
-            )}
-            {!entries && !currentEntries && (
-              <p>展开本批次审核记录，可对比同类材料的历次送审版本。</p>
             )}
             {entries ? (
               <section className="space-y-3 border-t border-slate-100 pt-3">

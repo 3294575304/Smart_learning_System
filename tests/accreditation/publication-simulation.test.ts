@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import test from "node:test";
 import {
+  hasSimulation,
   parseSimulation,
   simulationPath,
 } from "@/services/accreditation/publication-simulation";
@@ -36,6 +40,24 @@ const sample = {
   },
   scores: { 数学: { "OBJ-1": 0.8 }, 程序设计: { "OBJ-1": 0.6 } },
 };
+test("同一份模拟快照在开发环境可见，在正式环境不可见", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "accreditation-simulation-"));
+  const env = process.env;
+  t.after(async () => {
+    process.env = env;
+    await rm(root, { recursive: true, force: true });
+  });
+  t.mock.method(process, "cwd", () => root);
+  const path = simulationPath(sample.workspaceId, sample.cycleId);
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, JSON.stringify(sample));
+
+  process.env = { ...env, NODE_ENV: "development" };
+  assert.equal(await hasSimulation(sample.workspaceId, sample.cycleId), true);
+  assert.equal(await hasSimulation(sample.workspaceId, "other"), false);
+  process.env = { ...env, NODE_ENV: "production" };
+  assert.equal(await hasSimulation(sample.workspaceId, sample.cycleId), false);
+});
 test("模拟发布按原支撑权重计算，课程状态同步通过，原输入保持不变", () => {
   const before = structuredClone(sample);
   const { cycle, report, statuses } = parseSimulation(sample, "major", "2025");

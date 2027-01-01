@@ -16,7 +16,6 @@ import type {
 } from "@/services/accreditation/approval-flow";
 import { batchReview } from "@/services/accreditation/batch-review";
 import { AdminModal } from "@/components/ui/admin-modal";
-import { ReviewComparison } from "./review-comparison";
 import { ReviewBadge } from "./batch-review-dialog";
 import { archivePaused } from "@/services/accreditation/attainment-review";
 
@@ -50,7 +49,6 @@ const link =
   "inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold text-sky-700 hover:bg-sky-50";
 
 export function ReviewProgress({
-  workspaceId,
   cycle,
   state,
   entries,
@@ -62,7 +60,6 @@ export function ReviewProgress({
   onReview,
   openHistory = false,
 }: {
-  workspaceId: string;
   cycle: Cycle;
   state: State;
   entries: ApprovalEntry[];
@@ -447,15 +444,6 @@ export function ReviewProgress({
             summary
           ) : (
             <>
-              <div className="mb-4">
-                <ReviewComparison
-                  stacked
-                  entries={entries}
-                  workspaceId={workspaceId}
-                  cycleId={cycle.id}
-                  identity={batch.identity}
-                />
-              </div>
               <div className="mb-5 flex items-center justify-between">
                 <span>共 {logs.length} 条 · 最新在前</span>
                 <select

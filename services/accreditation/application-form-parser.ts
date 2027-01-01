@@ -1,4 +1,5 @@
 import { strFromU8, unzipSync } from "fflate";
+import { cleanTeacherName } from "./course-source";
 
 export interface ApplicationFormSupport {
   course: string;
@@ -482,7 +483,7 @@ export function parseApplicationFormDocx(
         weight: hasExplicitWeight ? weight : 0,
         goalId: entry.goalId,
         goalName: entry.goalName,
-        teacher: col5Text,
+        teacher: cleanTeacherName(col5Text),
         rawScore,
         hasExplicitWeight,
       });
