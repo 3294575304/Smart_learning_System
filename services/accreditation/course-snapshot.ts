@@ -11,8 +11,13 @@ interface ObjectiveRow {
   points: CoursePointMappingEntry[];
 }
 
-function searchKey(value: string) {
+export function snapshotSearchKey(value: string) {
   return value.normalize("NFKC").toLowerCase().replace(/\s+/g, "");
+}
+
+export function requirementNumber(term: string) {
+  const match = /^(?:毕业要求|gr-?)0*(\d+)$/.exec(term);
+  return match ? Number(match[1]) : undefined;
 }
 
 export function courseSnapshotRows(
@@ -53,7 +58,7 @@ export function courseSnapshotRows(
       participants: participants.get(name) ?? null,
       minObj: values.length ? Math.min(...values) : null,
       searchTerms: [name, ...goals.map((g) => g.id), ...mapping.pointIds].map(
-        searchKey,
+        snapshotSearchKey,
       ),
     };
   });
@@ -117,23 +122,25 @@ export function filterCourseResults<T extends DisplayCourse>(
   requirement: number,
   include?: (row: T) => boolean,
 ) {
-  const term = searchKey(query);
+  const term = snapshotSearchKey(query).replace(/^指标点(?=\d+-\d+$)/, "");
   const exactPoint = /^\d+-\d+$/.test(term);
-  const exactRequirement = /^毕业要求0*(\d+)$/.exec(term);
+  const exactRequirement = requirementNumber(term);
   const eligible = courses.filter((row) => !include || include(row));
   const allowed = new Set(eligible);
   const matches = (...parts: string[]) =>
-    parts.some((value) => searchKey(value).includes(term));
+    parts.some((value) => snapshotSearchKey(value).includes(term));
   const common = (row: T) =>
     matches(row.name, row.teacherName ?? "", row.statusLabel ?? "");
   const linked = new Set<T>();
   const visible = groups.flatMap((group) => {
     if (requirement && requirement !== group.reqId) return [];
     if (exactPoint && group.id !== term) return [];
-    if (exactRequirement && group.reqId !== Number(exactRequirement[1]))
+    if (exactRequirement !== undefined && group.reqId !== exactRequirement)
       return [];
     const pointMatches =
-      !term || !!exactRequirement || matches(group.id, group.requirement);
+      !term ||
+      exactRequirement !== undefined ||
+      matches(group.id, group.requirement, group.description);
     const supports = group.supports.filter(
       ({ row, goal }) =>
         allowed.has(row) &&
@@ -149,7 +156,7 @@ export function filterCourseResults<T extends DisplayCourse>(
       linked.has(row) ||
       (!requirement &&
         !exactPoint &&
-        !exactRequirement &&
+        exactRequirement === undefined &&
         (!term ||
           common(row) ||
           row.searchTerms.some((t) => t.includes(term)))),

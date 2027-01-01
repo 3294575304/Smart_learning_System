@@ -33,6 +33,7 @@ interface Props {
   plan: Plan;
   cycle: Cycle;
   drafts: BatchReportItem[];
+  enteredOnly?: boolean;
   selection: ReportSelection;
   select: (selection: ReportSelection) => void;
   locked: boolean;
@@ -87,6 +88,7 @@ export function ReportReviewBoard(props: Props) {
     plan,
     cycle,
     drafts,
+    enteredOnly = false,
     selection,
     select,
     locked,
@@ -97,10 +99,12 @@ export function ReportReviewBoard(props: Props) {
     save,
     source,
   } = props;
-  const rows = useMemo(
-    () => reportReviewRows(plan, cycle, drafts),
-    [plan, cycle, drafts],
-  );
+  const rows = useMemo(() => {
+    const all = reportReviewRows(plan, cycle, drafts);
+    return enteredOnly
+      ? all.filter((row) => row.draft || cycle.submitted[row.name])
+      : all;
+  }, [plan, cycle, drafts, enteredOnly]);
   const { items, index, counts, selected } = filterReports(rows, selection);
   const missing = rows.filter((r) => r.status === "missing");
   const single = selection.layout === "single";
@@ -169,7 +173,10 @@ export function ReportReviewBoard(props: Props) {
       <div className="or-toolbar">
         <div role="group" aria-label="按报告状态筛选" className="or-filters">
           {(Object.keys(labels) as ReportFilter[]).map((f) =>
-            (f === "source" || f === "review" || f === "optional") &&
+            (f === "source" ||
+              f === "review" ||
+              f === "optional" ||
+              (enteredOnly && f === "missing")) &&
             !counts[f] &&
             selection.filter !== f ? null : (
               <button
@@ -311,6 +318,10 @@ export function ReportReviewBoard(props: Props) {
               <>
                 <CircleAlert />
                 {missing.length} 门课程待补录
+              </>
+            ) : enteredOnly ? (
+              <>
+                <Check /> 已保存 {rows.length} 门课程的达成值
               </>
             ) : rows.some((r) => r.status === "source") ? (
               "请核对平台数据来源"

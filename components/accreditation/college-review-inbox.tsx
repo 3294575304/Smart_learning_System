@@ -13,7 +13,7 @@ type Task = {
   batch: string;
   name: string;
   version: string;
-  type: "达成度报告" | "院务";
+  type: "达成度报告" | "报告归档" | "院务";
   status: string;
   action: string;
   target: "approval" | "permissions";
@@ -46,7 +46,7 @@ export function collegeTasks(data: Data, collegeId?: string) {
             r.steps.syllabusCount +
             "/" +
             r.steps.totalCourses +
-            " · 报告 " +
+            " · 课程数据 " +
             r.steps.reportCount +
             "/" +
             r.steps.totalCourses +
@@ -82,6 +82,7 @@ export function collegeTasks(data: Data, collegeId?: string) {
       ) {
         result.push({
           ...report,
+          type: "报告归档",
           status: "已发布 · 待归档",
           action: "查看归档",
         });
@@ -153,7 +154,7 @@ export function CollegeReviewInbox({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
           <Inbox size={18} className="text-sky-700" />
-          全院审核待办
+          全院待办
         </h2>
         <div className={cross ? "hidden" : "flex flex-wrap gap-2"}>
           <select
@@ -189,13 +190,14 @@ export function CollegeReviewInbox({
             )}
           </select>
           <select
-            aria-label="筛选审核类型"
+            aria-label="筛选待办类型"
             className={field}
             value={kind}
             onChange={(e) => setKind(e.target.value)}
           >
             <option value="">全部类型</option>
             <option>达成度报告</option>
+            <option>报告归档</option>
             <option>院务</option>
           </select>
           {(batch || kind || major) && (
@@ -266,13 +268,13 @@ export function CollegeReviewInbox({
             {returned ? "当前范围暂无已退回事项" : "当前范围暂无待处理事项"}
           </p>
         )}
-        {(["达成度报告", "院务"] as const).map((type) => {
+        {(["达成度报告", "报告归档", "院务"] as const).map((type) => {
           const rows = visible.filter((t) => t.type === type);
           return (
             rows.length > 0 && (
               <section key={type} aria-label={type}>
                 <h3 className="sticky top-0 z-10 bg-slate-50 px-2 py-2 text-xs font-bold text-slate-700">
-                  {type === "院务" ? type : type + "审核"} · {rows.length} 项
+                  {type === "达成度报告" ? returned ? "已退回报告" : "达成度报告审核" : type} · {rows.length} 项
                 </h3>
                 <div className="divide-y divide-slate-100">
                   {rows.map((t) => (

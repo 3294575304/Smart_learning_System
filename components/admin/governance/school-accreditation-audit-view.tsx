@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
 import {
-  ArrowLeft,
   ArrowUpRight,
   Download,
   Filter,
@@ -15,6 +14,11 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { PageHeader } from "@/components/dashboard/page-header";
+import { AdminBackLink } from "@/components/dashboard/admin-back-link";
+import {
+  accreditationBack,
+  schoolInspectionTabs,
+} from "@/services/accreditation/navigation";
 import type {
   SchoolAccreditationAuditItem,
   SchoolAccreditationAuditPayload,
@@ -39,7 +43,7 @@ const ACTION_LABELS: Record<string, string> = {
   patchCourseObj: "课程OBJ保存",
   patchCourseObjBatch: "课程OBJ批量入库",
   importScores: "批量导入成绩",
-  review: "课程复核",
+  review: "课程数据核对",
   verifyStudent: "特殊学籍核对",
   cooperate: "跨院协作申请",
   resolveCooperation: "跨院协作审批",
@@ -51,7 +55,7 @@ const ACTION_LABELS: Record<string, string> = {
   task: "改进分派",
   feedback: "改进反馈",
   accept: "改进验收",
-  manual: "手工报送",
+  manual: "手工录入",
   binding: "正式台账绑定",
 };
 
@@ -105,12 +109,14 @@ function exportAccreditationAuditCsv(items: SchoolAccreditationAuditItem[]) {
 }
 
 export function SchoolAccreditationAuditView({
+  via,
   accreditationAudit,
   initialTab,
   initialFilters,
   systemAuditSlot,
   systemAuditTotal,
 }: {
+  via?: string;
   accreditationAudit: SchoolAccreditationAuditPayload;
   initialTab: "accreditation" | "system";
   initialFilters: {
@@ -125,6 +131,12 @@ export function SchoolAccreditationAuditView({
   systemAuditTotal: number;
 }) {
   const router = useRouter();
+  const back = accreditationBack(
+    "school",
+    "audit",
+    schoolInspectionTabs,
+    new URLSearchParams(via ? { via } : {}),
+  );
   const [tab, setTab] = useState<"accreditation" | "system">(initialTab);
   const [collegeId, setCollegeId] = useState(initialFilters.collegeId);
   const [workspaceId, setWorkspaceId] = useState(initialFilters.workspaceId);
@@ -141,7 +153,7 @@ export function SchoolAccreditationAuditView({
     [accreditationAudit.workspaces, collegeId],
   );
 
-  function pushAuditQuery(next: {
+  function auditQuery(next: {
     tab?: "accreditation" | "system";
     collegeId?: string;
     cycleId?: string;
@@ -152,6 +164,7 @@ export function SchoolAccreditationAuditView({
     evalPage?: number;
   }) {
     const params = new URLSearchParams();
+    if (via) params.set("via", via);
     const targetTab = next.tab ?? tab;
     if (targetTab === "system") params.set("tab", "system");
     const cId = next.collegeId !== undefined ? next.collegeId : collegeId;
@@ -169,7 +182,11 @@ export function SchoolAccreditationAuditView({
     if (next.evalPage && next.evalPage > 1) {
       params.set("evalPage", String(next.evalPage));
     }
-    const qs = params.toString();
+    return params.toString();
+  }
+
+  function pushAuditQuery(next: Parameters<typeof auditQuery>[0]) {
+    const qs = auditQuery(next);
     router.push(qs ? `/admin/audit-logs?${qs}` : "/admin/audit-logs");
   }
 
@@ -194,13 +211,7 @@ export function SchoolAccreditationAuditView({
                 导出当前取证 CSV
               </button>
             )}
-            <Link
-              href="/admin"
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              <ArrowLeft aria-hidden="true" className="size-3.5" />
-              返回校级驾驶舱
-            </Link>
+            {back && <AdminBackLink {...back} />}
           </div>
         }
       />
@@ -267,7 +278,9 @@ export function SchoolAccreditationAuditView({
                 {accreditationAudit.summary.totalAll}
               </div>
               <p className="mt-0.5 flex flex-wrap items-center gap-1 text-[11px] text-slate-500">
-                <EvaluationBadge status="只读" compact>只读防篡改</EvaluationBadge>
+                <EvaluationBadge status="只读" compact>
+                  只读防篡改
+                </EvaluationBadge>
                 覆盖全校全部专业与届次
               </p>
             </div>
@@ -520,7 +533,17 @@ export function SchoolAccreditationAuditView({
                         <td className="px-4 py-3 text-right whitespace-nowrap">
                           {item.cycleId && item.cycleName ? (
                             <Link
-                              href={`/admin/accreditation/approval?workspaceId=${encodeURIComponent(item.workspaceId)}&cycleId=${encodeURIComponent(item.cycleId)}&from=audit`}
+                              href={{
+                                pathname: "/admin/accreditation/approval",
+                                query: {
+                                  workspaceId: item.workspaceId,
+                                  cycleId: item.cycleId,
+                                  from: "audit",
+                                  auditFilters: auditQuery({
+                                    evalPage: accreditationAudit.page,
+                                  }),
+                                },
+                              }}
                               className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-800 hover:bg-sky-100"
                             >
                               穿透核查

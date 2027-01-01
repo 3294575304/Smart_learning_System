@@ -3,7 +3,6 @@ import { EvaluationBadge } from "@/components/accreditation/evaluation-status";
 
 import Link from "next/link";
 import {
-  ArrowLeft,
   ArrowUpRight,
   Building2,
   Clock,
@@ -16,10 +15,9 @@ import { adminConfirm, adminPrompt } from "@/components/ui/admin-dialog";
 import type { State } from "@/services/accreditation/schemas";
 
 interface SchoolDrilldownBarProps {
-  workspaceId: string;
+  auditHref?: string;
   state: State | null;
   currentUserId: string;
-  fromSource: string | null;
   busy: boolean;
   onToggleEmergency: (
     mode: "unlock" | "lock",
@@ -31,13 +29,12 @@ interface SchoolDrilldownBarProps {
  * P2 轻量化校级单专业穿透核查壳层：
  * 1) 依据后端 emergencyGrant 实时展示 30 分钟应急窗口倒计时与只读保护状态；
  * 2) 解锁应急干预强制填写依据并落入不可篡改审计表；
- * 3) 根据来源路由 (?from=compliance / ?from=audit) 提供一键原路返回，并直连全校「评价追溯与审计」。
+ * 3) 提供本专业审计入口。返回来源的链接统一放在工作区页头。
  */
 export function SchoolDrilldownBar({
-  workspaceId,
+  auditHref,
   state,
   currentUserId,
-  fromSource,
   busy,
   onToggleEmergency,
 }: SchoolDrilldownBarProps) {
@@ -48,19 +45,6 @@ export function SchoolDrilldownBar({
       : 0;
   const emergencyActive = remainingMs > 0;
   const remainingMin = Math.max(1, Math.ceil(remainingMs / 60_000));
-
-  const backHref =
-    fromSource === "compliance"
-      ? "/admin/governance/compliance"
-      : fromSource === "audit"
-        ? "/admin/audit-logs"
-        : "/admin";
-  const backLabel =
-    fromSource === "compliance"
-      ? "返回培养方案合规审查"
-      : fromSource === "audit"
-        ? "返回评价追溯与审计"
-        : "返回校级驾驶舱";
 
   return (
     <div
@@ -111,17 +95,9 @@ export function SchoolDrilldownBar({
       </div>
 
       <div className="flex shrink-0 flex-wrap items-center gap-2">
-        <Link
-          href={backHref}
-          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-semibold text-slate-700 transition hover:border-sky-300 hover:bg-sky-50 hover:text-sky-800"
-        >
-          <ArrowLeft aria-hidden="true" className="size-3" />
-          {backLabel}
-        </Link>
-
-        {workspaceId && (
+        {auditHref && (
           <Link
-            href={`/admin/audit-logs?workspaceId=${encodeURIComponent(workspaceId)}`}
+            href={auditHref}
             className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-white px-2.5 py-1 font-semibold text-sky-800 transition hover:bg-sky-100"
           >
             <ScrollText aria-hidden="true" className="size-3" />

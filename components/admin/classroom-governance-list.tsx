@@ -8,8 +8,10 @@ import type { AdminClassroomView } from "@/services/admin/classrooms/types";
 
 export function ClassroomGovernanceList({
   classrooms,
+  suffix = "",
 }: {
   classrooms: AdminClassroomView[];
+  suffix?: string;
 }) {
   if (classrooms.length === 0) {
     return (
@@ -39,7 +41,7 @@ export function ClassroomGovernanceList({
               <td className="px-4 py-3">
                 <Link
                   className="font-medium hover:underline"
-                  href={`/admin/classrooms/${classroom.id}`}
+                  href={`/admin/classrooms/${classroom.id}${suffix}`}
                 >
                   {classroom.name}
                 </Link>
@@ -62,7 +64,7 @@ export function ClassroomGovernanceList({
                   <Link
                     aria-label={`查看班级 ${classroom.name}`}
                     className="inline-flex items-center gap-1.5 rounded-md border border-gray-200 bg-white px-2.5 py-2 text-xs font-medium text-gray-700 transition hover:bg-gray-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:text-sm"
-                    href={`/admin/classrooms/${classroom.id}`}
+                    href={`/admin/classrooms/${classroom.id}${suffix}`}
                     title="查看班级详情"
                   >
                     <Eye aria-hidden="true" className="size-4" />

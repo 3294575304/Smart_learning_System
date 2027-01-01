@@ -213,7 +213,7 @@ function ObjectiveDrawer({
     : preview
       ? "导入试算"
       : (evidence?.label ??
-        (binding ? "平台正式成绩" : submitted ? "已报送课程成绩" : "待报送"));
+        (binding ? "平台正式成绩" : submitted ? "已保存课程成绩" : "待补齐"));
   return (
     <AdminModal
       open

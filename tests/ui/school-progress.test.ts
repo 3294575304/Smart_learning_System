@@ -52,7 +52,8 @@ test("专业进度保留批次核查与未建原因，不再重复显示汇总�
   assert.match(first, /各专业评价进度/);
   assert.match(first, /212 \/ 212/);
   assert.doesNotMatch(first, /已建批次 1 个|已完成核对|材料齐全/);
-  assert.match(first, /支撑课报送/);
+  assert.match(first, /课程数据收集进度/);
+  assert.doesNotMatch(first, /归集|课程复核|待送审|支撑课报送/);
   assert.match(first, /查看原因/);
   assert.equal(first.match(/data-evaluation-status="approved"/g)?.length, 1);
   assert.match(first, /data-evaluation-status="neutral"/);

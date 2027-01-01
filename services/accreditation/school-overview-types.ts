@@ -1,5 +1,5 @@
-import { completionPercent } from "./course-scope";
-import { newestFirst, normalizedBatchName } from "./evaluation-cycles";
+import { evaluationScopeTotals } from "./evaluation-scope";
+import { batchCandidates, newestFirst } from "./evaluation-cycles";
 import type { getFiveStepSummary } from "./five-step-summary";
 import type { Cycle, State } from "./schemas";
 
@@ -84,6 +84,9 @@ export interface SchoolMajorCycleSummary {
   totalCourses: number;
   receivedCourses: number;
   reviewedCourses: number;
+  version: string;
+  returnedCourses: number;
+  collaborationCourses?: number;
   boundCourses?: number;
   directCourses?: number;
   manualOrReportCourses?: number;
@@ -153,28 +156,7 @@ export interface SchoolGovernanceOverview {
   anomalies: SchoolComplianceAnomaly[];
   teachers: TeacherRef[];
   recentEvents: SchoolGovernanceEventItem[];
-  totals: {
-    collegeCount: number;
-    majorCount: number;
-    missingCount: number;
-    publishedCount: number;
-    pendingReports: number;
-    returnedReports: number;
-    teacherCount: number;
-    grantSlotsTotal: number;
-    grantSlotsFilled: number;
-    grantCoveragePercent: number;
-    expiringOrVacantGrantCount: number;
-    totalSupports: number;
-    receivedCourses: number;
-    totalCourses: number;
-    directCourses: number;
-    manualOrReportCourses: number;
-    courseReportPercent: number;
-    blockingAnomalyCount: number;
-    warningAnomalyCount: number;
-    belowThresholdMajorCount: number;
-  };
+  totals: ReturnType<typeof schoolScopeTotals> & { teacherCount: number };
 }
 
 const EXPIRING_SOON_DAYS = 14;
@@ -232,9 +214,10 @@ export function scanMajorComplianceAnomalies(input: {
 
   const steps = input.steps;
   const cycle = state.cycles.find((c) => c.id === cycleId);
+  if (cycle?.phase === "历史补录") return [];
   const key = JSON.stringify([workspaceId, cycleId]);
   const optional = steps?.optionalMaterials;
-  if (optional?.length && steps?.planUploaded && cycle?.phase !== "历史补录") {
+  if (optional?.length && steps?.planUploaded) {
     anomalies.push({
       id:key+":optional", severity:"WARNING",kind:"OPTIONAL_MATERIALS",
       collegeId,collegeName,workspaceId,majorName,cycleId,step:3,
@@ -243,7 +226,7 @@ export function scanMajorComplianceAnomalies(input: {
       sourceLabel:effPlan.version+" · 非支撑课程",
     });
   }
-  if (steps && !steps.reportPublished && cycle?.phase !== "历史补录") {
+  if (steps && !steps.reportPublished) {
     const add = (
       kind: ComplianceKind,
       step: number,
@@ -296,7 +279,7 @@ export function scanMajorComplianceAnomalies(input: {
       add(
         "REPORT_MISSING",
         3,
-        "课程报告缺 " + steps.missingReportCourses.length + " 门",
+        "课程数据待补齐 " + steps.missingReportCourses.length + " 门",
         list(steps.missingReportCourses),
         undefined,
         steps.missingReportCourses[0],
@@ -305,7 +288,7 @@ export function scanMajorComplianceAnomalies(input: {
       add(
         "REPORT_INVALID",
         3,
-        "课程目标成绩不完整",
+        steps.invalidReportCourses.length + " 门课程的 OBJ 成绩不完整",
         list(steps.invalidReportCourses),
         undefined,
         steps.invalidReportCourses[0],
@@ -404,7 +387,7 @@ export function scanMajorComplianceAnomalies(input: {
     cycleName: cycle?.name,
     step: a.step ?? 4,
     ...(a.severity === "BLOCKING" &&
-    (steps?.reportPublished || cycle?.phase === "历史补录")
+    steps?.reportPublished
       ? {
           severity: "WARNING" as const,
           detail:
@@ -418,12 +401,7 @@ export function scanMajorComplianceAnomalies(input: {
 /** 指定批次时严禁借用其他年级的评价结果。 */
 export function selectSchoolCycle(cycles: Cycle[], name: string | null) {
   if (name) {
-    const exact = cycles.filter((c) => c.name === name);
-    const matches = exact.length
-      ? exact
-      : cycles.filter(
-          (c) => normalizedBatchName(c.name) === normalizedBatchName(name),
-        );
+    const matches = batchCandidates(cycles, name);
     return matches.length === 1 ? matches[0] : null;
   }
   const sorted = [...cycles].sort(newestFirst);
@@ -437,20 +415,24 @@ export function schoolScopeTotals(
   anomalies: SchoolComplianceAnomaly[],
 ) {
   const majors = colleges.flatMap((c) => c.majors);
-  const active = majors.flatMap((m) => (m.activeCycle ? [m.activeCycle] : []));
+  const batches = majors.flatMap((m) => (m.activeCycle ? [m.activeCycle] : []));
+  const active = batches.filter(c => c.phase !== "历史补录");
+  const scope = evaluationScopeTotals(batches.map(c => ({
+    phase: c.phase,
+    total: c.totalCourses,
+    received: c.receivedCourses,
+    returnedCourses: c.returnedCourses,
+  })));
   const grants = [...colleges, ...majors];
   const grantSlotsFilled = grants.filter(
     (g) => g.grantStatus === "ACTIVE" || g.grantStatus === "EXPIRING",
   ).length;
-  const totalCourses = active.reduce((n, c) => n + c.totalCourses, 0);
-  const receivedCourses = active.reduce((n, c) => n + c.receivedCourses, 0);
   return {
+    ...scope,
     collegeCount: colleges.length,
     majorCount: majors.length,
-    missingCount: majors.length - active.length,
-    publishedCount: active.filter(
-      (c) => c.phase === "已发布" || c.phase === "已归档",
-    ).length,
+    expectedCount: majors.length - scope.historicalCount,
+    missingCount: majors.length - batches.length,
     grantSlotsTotal: grants.length,
     grantSlotsFilled,
     grantCoveragePercent: grants.length
@@ -458,10 +440,8 @@ export function schoolScopeTotals(
       : 100,
     expiringOrVacantGrantCount: grants.filter((g) => g.grantStatus !== "ACTIVE")
       .length,
-    receivedCourses,
-    totalCourses,
     totalSupports: majors.reduce(
-      (n, m) => n + (m.activeCycle ? m.supportCount : 0),
+      (n, m) => n + (m.activeCycle && m.activeCycle.phase !== "历史补录" ? m.supportCount : 0),
       0,
     ),
     directCourses: active.reduce((n, c) => n + (c.directCourses ?? 0), 0),
@@ -469,9 +449,7 @@ export function schoolScopeTotals(
       (n, c) => n + (c.manualOrReportCourses ?? 0),
       0,
     ),
-    courseReportPercent: completionPercent(receivedCourses,totalCourses),
-    pendingReports: active.filter(c=>c.phase==="院级审核").length,
-    returnedReports: active.filter(c=>c.phase==="已退回").length,
+    collaborationCourses: active.reduce((n,c) => n + (c.collaborationCourses ?? 0), 0),
     blockingAnomalyCount: anomalies.filter((a) => a.severity === "BLOCKING")
       .length,
     warningAnomalyCount: anomalies.filter((a) => a.severity === "WARNING")

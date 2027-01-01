@@ -4,6 +4,7 @@ import { courseMaterials, requiredCourses } from "@/services/accreditation/cours
 import { EvaluationBadge } from "./evaluation-status";
 import { awaitingPlan } from "@/services/accreditation/evaluation-cycles";
 import { ReportReviewBoard } from "./report-review-board";
+import { CourseReportUpload } from "./course-report-upload";
 import {
   initialReportSelection,
   reportKey,
@@ -43,8 +44,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type ChangeEvent,
-  type DragEvent,
 } from "react";
 import {
   AlertCircle,
@@ -53,9 +52,7 @@ import {
   Check,
   CheckCircle2,
   Circle,
-  FileUp,
   Sparkles,
-  UploadCloud,
   X,
 } from "lucide-react";
 import { AdminModal } from "@/components/ui/admin-modal";
@@ -216,7 +213,8 @@ export function AiEvaluationWizard({
   });
 
   // Step 3 批量/汇总报告上传状态
-  const [draggingReports, setDraggingReports] = useState(false);
+  const [manualPicker, setManualPicker] = useState(false);
+  const [manualSession, setManualSession] = useState(false);
   const [batchParsing, setBatchParsing] = useState(false);
   const [batchPercent, setBatchPercent] = useState(0);
   const [batchStageText, setBatchStageText] = useState("");
@@ -242,6 +240,7 @@ export function AiEvaluationWizard({
   const editDirty = useRef(false);
   const [scoreLocation, setScoreLocation] = useState<{goalId?:string; back: 3|4|5}>();
   function openCourse(name: string, target?:{goalId?:string; back: 3|4|5}, draft?: BatchReportItem) {
+    setManualPicker(false);
     setEditingDraft(draft?.localId);
     setScoreLocation(target);
     editDirty.current = false;
@@ -313,10 +312,10 @@ export function AiEvaluationWizard({
             cycle.name +
             "」的培养方案。",
           keepResults
-            ? "保留已保存的课程成绩。能唯一匹配且目标编号兼容的成绩继续使用，其余单独保留，不参与计算。旧大纲映射和复核结果将重置，未保存的上传内容会被清除。"
+            ? "保留已保存的课程成绩。能唯一匹配且目标编号兼容的成绩继续使用，其余单独保留，不参与计算。旧大纲映射和数据核对记录将重置，未保存的上传内容会被清除。"
             : "保存成功后，将清除本批次的教学大纲映射（已关联 " +
               state.courses.filter(c=>c.syllabusTargets?.length).length +
-              " 门）、课程质量报告（已报送 " +
+              " 门）、课程质量报告（已保存 " +
               savedCount +
               " 门）及未保存的上传内容，重置审核和达成结果。",
           state.referenceReport?.length ? "原表 6 也将由新文档内容替换。" : "",
@@ -477,6 +476,7 @@ export function AiEvaluationWizard({
               : ""),
       });
       setPlanRevision((x) => x + 1);
+      setManualSession(false);
       setSyllabusStatus(null);
       resetReportFeedback();
       setReviewSelection({ filter: "all", query: "", requirement: 1 });
@@ -540,13 +540,22 @@ export function AiEvaluationWizard({
     setFileIssues([]);
   }
   const hasReports = savedCount > 0 || batchItems.length > 0;
+  const focusUpload = step === 3 && !hasReports && !nameLocked;
   const coverage = reportCoverage(requiredCourses(state).map(name=>({name})), cycle, batchItems);
   const pending = batchItems.length;
   const importedReports = batchItems.filter(row=>!row.localId.startsWith("manual-"));
+  // 手工录入期间仅展示已录入的课，避免把整份培养方案判为缺交。
+  const manualOnly = manualSession && hasReports && !importedReports.length && !nameLocked;
+  const entryCourses = useMemo(() => {
+    if (nameLocked || (hasReports && !manualOnly)) return [];
+    const required = new Set(requiredCourses(state));
+    return state.courses.filter(c => required.has(c.name) &&
+      !cycle.bindings?.[c.name] && !cycle.submitted[c.name] && !namesInReview.has(c.name));
+  }, [state, cycle, namesInReview, hasReports, manualOnly, nameLocked]);
   const reportChecks = uniqueIssues([
     ...reportIssues,
     ...fileIssues.map((message): WizardIssue=>({message,step:3,field:"upload"})),
-    ...evaluationIssues.filter(i=>i.step===3),
+    ...evaluationIssues.filter(i=>i.step===3 && (hasReports || i.field==="source")),
   ]);
   const pendingText = [
     coverage.pending ? coverage.pending + " 门待保存" : "",
@@ -569,6 +578,10 @@ export function AiEvaluationWizard({
     });
     setBatchPercent(0);
     setBatchStageText("");
+    if (manualOnly && !fileIssues.length) {
+      setReportStatus(null);
+      return;
+    }
     setReportStatus({
       phase: remaining ? "review" : fileIssues.length ? "failed" : "saved",
       repeat: reportStatus?.repeat ?? false,
@@ -785,6 +798,7 @@ export function AiEvaluationWizard({
           mode,
           coverage.missing,
         );
+        if (staged.added) setManualSession(false);
         setRawReports(staged.rows);
         finished = true;
         if (mode === "fill" && !staged.added) {
@@ -826,25 +840,6 @@ export function AiEvaluationWizard({
       setBatchStageText("");
       batchAbortRef.current = null;
       setBatchParsing(false);
-    }
-  }
-
-  function handleBatchInputChange(
-    event: ChangeEvent<HTMLInputElement>,
-    mode: ReportUploadMode,
-  ) {
-    if (event.target.files?.length) {
-      void processBatchReportFiles(event.target.files, mode);
-    }
-    event.target.value = "";
-  }
-
-  function handleBatchDrop(event: DragEvent<HTMLDivElement>) {
-    event.preventDefault();
-    setDraggingReports(false);
-    if (nameLocked || uploadBusy) return;
-    if (event.dataTransfer.files?.length) {
-      void processBatchReportFiles(event.dataTransfer.files, "replace");
     }
   }
 
@@ -967,7 +962,7 @@ export function AiEvaluationWizard({
     const replacements = unsaved.filter(goalsChanged);
     if (!replacements.length && changed.length && !(await adminConfirm({
       title: "确认更新已保存的 OBJ 达成值？",
-      message: "将覆盖 " + changed.length + " 门课程的达成值并清除受影响的复核记录。",
+      message: "将覆盖 " + changed.length + " 门课程的达成值，并重新计算相关指标点。",
       confirmLabel: "确认更新并保存", tone: "warning",
     }))) return;
 
@@ -980,7 +975,7 @@ export function AiEvaluationWizard({
           unsaved.length +
           " 门课程，其中 " +
           changed.length +
-          " 门覆盖原成绩。目标编号变化的课程将重新匹配指标点，涉及的复核结果需要重新核对。",
+          " 门覆盖原成绩。目标编号变化的课程将重新匹配指标点，请核对新的对应关系。",
         confirmLabel: "确认更新并保存",
         tone: "warning",
       }))
@@ -1041,10 +1036,12 @@ export function AiEvaluationWizard({
           " 个指标点",
         (previewingSyllabus ? "已保存 " : "已关联 ") +
           syllabusCount + " / " + totalCourses + " 门",
-        pending
+        focusUpload
+          ? totalCourses + " 门支撑课程"
+          : pending
           ? pendingText
           : invalidReportCourses.length ? `${reportCount} / ${totalCourses} 门成绩齐全`
-          : submittedCount + " / " + totalCourses + " 门已报送",
+          : reportCount + " / " + totalCourses + " 门已收齐",
         anomalousPointsCount || actionableMappings || previewingSyllabus
           ? [
               anomalousPointsCount && "权重待核对 " + anomalousPointsCount,
@@ -1074,14 +1071,17 @@ export function AiEvaluationWizard({
     sources: sourceProblems.length,
   });
   const { done, issue } = progress;
+  const awaitingFirstReport = focusUpload && !progress.returned &&
+    !sourceProblems.length && !waitingSource && issue?.target === "reports";
   const waitingLabel =
     !progress.locked && !evaluationIssues.length && !reportIssues.length
       ? issue?.target === "reports"
-        ? pending ? "待保存" : "待报送"
+        ? pending ? "待保存" : "待补齐"
         : issue?.target === "source" ? "待同步" : null
       : null;
   const steps = ([1, 2, 3, 4, 5] as const).map((num, i) => {
     const outcome = outcomes[i];
+    const upcoming = awaitingFirstReport && num >= 4;
     const status: string =
       awaiting && num !== 1
         ? "blocked"
@@ -1089,7 +1089,7 @@ export function AiEvaluationWizard({
           ? "attention"
         : done[i]
           ? "complete"
-          : num >= 4 && (issue || progress.returned)
+          : num >= 4 && !upcoming && (issue || progress.returned)
             ? "attention"
             : num === step
               ? "recommended"
@@ -1106,10 +1106,13 @@ export function AiEvaluationWizard({
       code: "0" + num,
       status,
       desc:
+        upcoming ? (num === 4 ? "核对权重与 OBJ 映射" : "预览报告并提交复核") :
         outcome?.phase === "reading" || outcome?.phase === "saving"
           ? outcome.detail
           : descriptions[i],
       badgeLabel:
+        upcoming ? "待开始" :
+        manualOnly && num === 3 && pending && !outcome ? "待保存" :
         num === 1 && pendingNames.length && !uploadBusy
           ? "待确认"
           : num === 4
@@ -1155,11 +1158,11 @@ export function AiEvaluationWizard({
     const firstDraft = batchItems[0];
     setSelection({
       ...initialReportSelection,
-      filter: !firstDraft && coverage.missing.size ? "missing" : "all",
+      filter: hasReports && !manualOnly && !firstDraft && coverage.missing.size ? "missing" : "all",
       key: firstDraft ? reportKey("", firstDraft) : "",
     });
     selectStep(3);
-    revealIssue("course-report-details");
+    revealIssue(hasReports ? "course-report-details" : "wizard-upload-3");
   }
   function resolveIssue() {
     if (!issue) return;
@@ -1208,7 +1211,8 @@ export function AiEvaluationWizard({
       if (field==="score" && name && editable && (!row || !!row.matchedCourse)) {
         openCourse(name,{goalId,back:step===4||step===5?step:3},row);
         if(goalId) revealIssue("course-score-"+goalId,"input");
-      } else if(row) revealIssue("report-row-"+row.localId,"select:not(:disabled)");
+      } else if (!hasReports) revealIssue("wizard-upload-3");
+      else if(row) revealIssue("report-row-"+row.localId,"select:not(:disabled)");
       else revealIssue("report-course-"+course);
     } else if (target.step === 4) {
       const point = state.points.find(p=>p.id===pointId) ??
@@ -1312,10 +1316,10 @@ export function AiEvaluationWizard({
           </div>
           <span className="text-xs text-slate-600">
             资料准备 {progress.preparedCount}/3
-            {!awaiting && (
+            {!awaiting && !focusUpload && (
               <>
                 {" "}
-                · 支撑课有效报送 {reportCount}/{totalCourses}
+                · 课程数据已收齐 {reportCount}/{totalCourses}
               </>
             )}
           </span>
@@ -1421,7 +1425,7 @@ export function AiEvaluationWizard({
         </div>
       </section>
 
-      <OptionalMaterials items={optionalMaterials} />
+      {!focusUpload && <OptionalMaterials items={optionalMaterials} />}
       {saveError && !activeCourse && !syllabusSaveFailed && (
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-900">
           <span className="min-w-0 flex-1 basis-48 wrap-anywhere" role="alert">{saveError}</span>
@@ -1432,11 +1436,14 @@ export function AiEvaluationWizard({
       {flow.reportReturned && !!cycle.attainment?.returnIssues?.length && (
         <section className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-950">
           <h3 className="font-semibold">
-            <EvaluationBadge status="已退回补正">院级退回补正 · {cycle.attainment.returnIssues.length} 项</EvaluationBadge>
+            <EvaluationBadge status="已退回补正">达成度报告退回意见 · {cycle.attainment.returnIssues.length} 项</EvaluationBadge>
           </h3>
           <ol className="mt-2 divide-y divide-rose-200">
             {cycle.attainment.returnIssues.map((item,i)=><li key={i} className="flex flex-wrap items-center justify-between gap-2 py-2">
               <span className="min-w-0 flex-1 break-words">{i+1}. {[["培养方案","教学大纲","课程质量报告","评价数据核对"][item.step-1],item.pointId && "指标点 "+item.pointId,item.course,item.reason].filter(Boolean).join(" · ")}</span>
+              {item.step===3 && item.course && cycle.attainment?.correctedCourses?.includes(item.course) && (
+                <span className="rounded-md bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800">已重新保存</span>
+              )}
               <button type="button" className={btn} disabled={uploadBusy || reviewDirty} onClick={()=>locateIssue(item)}>定位到第 {item.step} 步</button>
             </li>)}
           </ol>
@@ -1641,9 +1648,28 @@ export function AiEvaluationWizard({
       {step === 3 && (
         <div key="step-3" className="wizard-panel-enter space-y-4">
           <section className={card + " space-y-4"}>
+            <CourseReportUpload
+              total={totalCourses}
+              submitted={reportCount}
+              hasReports={hasReports}
+              missing={coverage.canFill ? coverage.missing.size : 0}
+              manualOnly={manualOnly}
+              locked={nameLocked}
+              busy={uploadBusy}
+              preloaded={isApplicationFormSource}
+              retry={reportStatus?.phase==="failed"}
+              reading={batchParsing ? {percent:batchPercent, detail:batchStageText} : undefined}
+              onUpload={(files,mode)=>void processBatchReportFiles(files,mode)}
+              cancel={()=>batchAbortRef.current?.abort()}
+              manual={entryCourses.length ? () => {
+                openCourse(entryCourses[0].name);
+                setManualPicker(true);
+              } : undefined}
+            >
             <ReportFeedback
               problems={reportIssues}
               items={importedReports}
+              missing={coverage.canFill ? coverage.missing.size : 0}
               rawCount={rawReports.filter(row=>!row.localId.startsWith("manual-")).length}
               plan={state}
               cycle={cycle}
@@ -1654,127 +1680,7 @@ export function AiEvaluationWizard({
               {waitingSource>0 && !sourceProblems.length && <button type="button" className={btn}
                 disabled={uploadBusy} onClick={()=>onNavigate("courses",{fromStep:3})}>核对 {waitingSource} 门待同步课程</button>}
             </ReportFeedback>
-            <div
-              id="wizard-upload-3"
-              onDragOver={(e) => {
-                e.preventDefault();
-                if (!nameLocked && !uploadBusy) setDraggingReports(true);
-              }}
-              onDragLeave={() => setDraggingReports(false)}
-              onDrop={handleBatchDrop}
-              className={
-                "flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 " +
-                (draggingReports ? "border-sky-500 bg-sky-50" : "border-slate-200 bg-slate-50")
-              }
-            >
-              <div className="flex min-w-0 items-center gap-3">
-                <UploadCloud aria-hidden className="size-6 shrink-0 text-sky-700" />
-                <div>
-                  <h2 className="text-base font-bold text-slate-900">
-                    {draggingReports ? "松开文件，识别 OBJ 达成值" : "课程目标达成值"}
-                  </h2>
-                  <p className="mt-0.5 text-xs leading-5 text-slate-600">
-                    {isApplicationFormSource && "免重传模式 · "}
-                    支撑课程已报送 {reportCount} / {totalCourses} 门
-                    {!nameLocked && !hasReports && " · 可拖入 Excel、CSV、PDF 或 Word 文件，也可逐门补录"}
-                    {nameLocked && " · 当前批次只读"}
-                  </p>
-                </div>
-              </div>
-              {!nameLocked && <div className="flex flex-wrap justify-center gap-2">
-                <label
-                  className={
-                    (hasReports && !batchParsing
-                      ? btn
-                      : "inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-sky-700 px-5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-sky-800") +
-                    " relative focus-within:ring-2 focus-within:ring-sky-400 focus-within:ring-offset-2" +
-                    (locked || uploadBusy
-                      ? " cursor-not-allowed opacity-40"
-                      : " cursor-pointer")
-                  }
-                  title={
-                    locked
-                      ? "当前批次已送审、发布或归档，暂不可上传"
-                      : pending
-                        ? "替换待保存列表，已保存成绩不会自动改变"
-                        : "选择报告，核对后保存"
-                  }
-                >
-                  <FileUp className="size-4" />
-                  {batchParsing
-                    ? reportStatus?.repeat
-                      ? "重新上传中…"
-                      : "上传中…"
-                    : hasReports
-                      ? "重新上传课程质量报告"
-                      : "上传课程质量报告"}
-                  <input
-                    type="file"
-                    multiple
-                    accept=".pdf,.doc,.docx,.xlsx,.xls,.csv"
-                    className="sr-only"
-                    disabled={locked || uploadBusy}
-                    onChange={(e) => handleBatchInputChange(e, "replace")}
-                  />
-                </label>
-                {coverage.canFill && !batchParsing && !locked && (
-                  <label
-                    className={
-                      btn + " relative focus-within:ring-2 focus-within:ring-sky-400 focus-within:ring-offset-2" +
-                      (uploadBusy
-                        ? " cursor-not-allowed opacity-40"
-                        : " cursor-pointer")
-                    }
-                    title={
-                      "只补传缺失课程，跳过已报送和待保存课程。缺少：" +
-                      [...coverage.missing].join("、")
-                    }
-                  >
-                    <FileUp className="size-3.5" />
-                    仅补传缺失课程（{coverage.missing.size} 门）
-                    <input
-                      type="file"
-                      multiple
-                      accept=".pdf,.doc,.docx,.xlsx,.xls,.csv"
-                      className="sr-only"
-                      disabled={uploadBusy}
-                      onChange={(e) => handleBatchInputChange(e, "fill")}
-                    />
-                  </label>
-                )}
-                {batchParsing && (
-                  <button
-                    type="button"
-                    className={btn}
-                    onClick={() => batchAbortRef.current?.abort()}
-                  >
-                    <X className="size-3.5" />
-                    取消本次识别
-                  </button>
-                )}
-              </div>}
-              {batchParsing && batchPercent > 0 && (
-                <div className="w-full text-left">
-                  <div className="flex items-center justify-between gap-3 text-xs font-semibold text-indigo-800">
-                    <span
-                      className="min-w-0 flex-1 truncate"
-                      title={batchStageText}
-                    >
-                      {batchStageText}
-                    </span>
-                    <span className="shrink-0 tabular-nums">
-                      {Math.round(batchPercent)}%
-                    </span>
-                  </div>
-                  <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-slate-200/90">
-                    <div
-                      className="ai-progress-shimmer h-full rounded-full transition-[width] duration-150 ease-linear"
-                      style={{ width: `${batchPercent}%` }}
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
+            </CourseReportUpload>
 
             {batchError && (
               <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
@@ -1821,15 +1727,16 @@ export function AiEvaluationWizard({
                   </div>
                 </details>
                 <p className="text-xs">
-                  保存后更新对应课程的成绩并清除受影响的复核结果。课程目标变更时将按大纲重新匹配。
+                  保存后更新课程成绩并重新计算达成度。课程目标变更时将按大纲重新匹配。
                 </p>
               </div>
             )}
-            {!batchParsing && (state.courses.length > 0 || pending > 0) && (
+            {!batchParsing && hasReports && (
               <ReportReviewBoard
                 plan={state}
                 cycle={cycle}
                 drafts={batchItems}
+                enteredOnly={manualOnly || (!savedCount && !coverage.matched)}
                 selection={selection}
                 select={setSelection}
                 locked={nameLocked}
@@ -1857,7 +1764,7 @@ export function AiEvaluationWizard({
               size={selectedCourseObj.goals.length || activeDraft ? "md" : "xl"}
               busy={uploadBusy || confirming}
               title={
-                activeCourse +
+                manualPicker ? "手动录入 OBJ 达成值" : activeCourse +
                 (cycle.submitted[activeCourse] || activeDraft ? " · 编辑 OBJ 达成值" : " · 补录 OBJ 达成值")
               }
               description={returnAfterEdit ? "保存后重新计算并返回原步骤。" : "确认后列为待保存，可单独保存或批量提交。"}
@@ -1877,6 +1784,34 @@ export function AiEvaluationWizard({
                 setActiveCourse("");
               }}
             >
+              {manualPicker && (
+                <label className="mb-4 flex flex-wrap items-center gap-3 text-sm font-semibold text-slate-800">
+                  选择课程
+                  <select
+                    className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-normal"
+                    value={activeCourse}
+                    disabled={uploadBusy || confirming}
+                    onChange={async event => {
+                      const next = event.currentTarget.value;
+                      if (editDirty.current) {
+                        setConfirming(true);
+                        const discard = await adminConfirm({
+                          title: "切换录入课程？",
+                          message: "切换后将放弃当前课程尚未确认的修改。",
+                          confirmLabel: "放弃并切换", cancelLabel: "继续录入", tone: "warning",
+                        });
+                        setConfirming(false);
+                        if (!discard) return;
+                      }
+                      editDirty.current = false;
+                      setEditError("");
+                      setActiveCourse(next);
+                    }}
+                  >
+                    {entryCourses.map(c=><option key={c.name} value={c.name}>{c.name}</option>)}
+                  </select>
+                </label>
+              )}
               {(editError || saveError) && (
                 <p
                   role="alert"
@@ -1904,8 +1839,9 @@ export function AiEvaluationWizard({
                   onSaveCourseObj={async (name, rows, reason) => {
                     if (!returnAfterEdit) {
                       const id=activeDraft?.localId ?? "manual-"+(crypto.randomUUID?.() ?? Date.now());
+                      if (!hasReports) setManualSession(true);
                       setRawReports(prev=>stageAttainments(prev,activeDraft,name,rows,id,reason));
-                      setSelection(prev=>({...prev,filter:prev.filter==="pending"?"pending":"all",key:"draft:"+id}));
+                      setSelection(prev=>({...prev,query:manualPicker?"":prev.query,filter:prev.filter==="pending"?"pending":"all",key:"draft:"+id}));
                       setActiveCourse("");
                       setScoreLocation(undefined);
                       setBatchError("");
@@ -1922,7 +1858,7 @@ export function AiEvaluationWizard({
                       setScoreLocation(undefined);
                     } else
                       setEditError(
-                        "未能保存，请核对目标编号、成绩及审核状态。",
+                        "未能保存，请核对目标编号、成绩及报告状态。",
                       );
                     return ok;
                   }}
@@ -1931,7 +1867,7 @@ export function AiEvaluationWizard({
             </AdminModal>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          {hasReports && !batchParsing && <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
             <span className="text-xs text-slate-400">
               顶部 01–05 步骤卡片支持随时返回核对前序步骤
             </span>
@@ -1943,7 +1879,7 @@ export function AiEvaluationWizard({
             >
               下一步 · 评价数据核对 →
             </button>
-          </div>
+          </div>}
         </div>
       )}
 

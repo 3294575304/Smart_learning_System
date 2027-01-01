@@ -1,6 +1,7 @@
 import { courseMaterials } from "./course-scope";
 import { preparation } from "./approval-flow";
 import { inspectMappings } from "./goal-matching";
+import { awaitingPlan } from "./evaluation-cycles";
 import { resolveCyclePlan } from "./helpers";
 import type { Cycle, State } from "./schemas";
 
@@ -8,8 +9,13 @@ import type { Cycle, State } from "./schemas";
 export function getFiveStepSummary(state: State, cycle: Cycle) {
   const reportPublished =
     cycle.phase !== "历史补录" && (cycle.locked || cycle.phase === "已发布");
-  const plan =
+  const selectedPlan =
     (reportPublished && cycle.snapshot?.plan) || resolveCyclePlan(state, cycle);
+  // 空白方案的占位行、历史补录借用的工作区方案都不代表本批次有课程明细。
+  const plan =
+    cycle.phase === "历史补录" || awaitingPlan(selectedPlan)
+      ? { ...selectedPlan, courses: [], points: [], requirements: [] }
+      : selectedPlan;
   const mappings = inspectMappings(plan);
   const invalidMappings = mappings
     .filter((m) => !m.valid)
@@ -17,8 +23,8 @@ export function getFiveStepSummary(state: State, cycle: Cycle) {
       pointId: point.id,
       course: support.course,
     }));
-  const materials = courseMaterials(plan,cycle);
-  const {totalCourses, reportCount} = materials;
+  const materials = courseMaterials(plan, cycle);
+  const { totalCourses, reportCount } = materials;
   const [planUploaded, syllabusReady] = preparation(
     { ...state, ...plan },
     cycle,
@@ -63,7 +69,7 @@ export function getFiveStepSummary(state: State, cycle: Cycle) {
                 ? "已撤销发布"
                 : cycle.attainment?.withdrawn
                   ? "已撤回"
-                  : "待送审";
+                  : "未送审";
   return {
     planUploaded,
     planReady,

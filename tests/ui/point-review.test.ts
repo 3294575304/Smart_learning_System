@@ -13,6 +13,7 @@ function render(
   selection: Partial<ReviewSelection> = {},
   locked = false,
   courseCount = 1,
+  firstName = "工程知识",
 ) {
   const plan: Plan = {
     name: "计算机",
@@ -20,7 +21,7 @@ function render(
     source: "",
     threshold: 0.68,
     confirmed: false,
-    requirements: ["工程知识", "问题分析"],
+    requirements: [firstName, "问题分析"],
     courses: [
       {
         name: "数学",
@@ -91,6 +92,20 @@ test("第四步左右分栏显示全部毕业要求，右侧只显示选中指�
   assert.match(html, /各课程贡献占比/);
   assert.match(html, /计算明细/);
   assert.match(render({ pointId: "1-1" }), /说明1-1/);
+});
+
+test("长题名的目录、手机选择器和核对标题一致，冻结时同样能查看原文", () => {
+  const name = "毕业要求1：工程知识：能够将数学、自然科学用于解决复杂问题。";
+  for (const locked of [false, true]) {
+    const html = render({ query: "自然科学" }, locked, 1, name);
+    assert.match(html, /<aside\b[\s\S]*?>工程知识<\/span>/);
+    assert.match(html, /<option[^>]*>01　工程知识 · 0\.6500<\/option>/);
+    assert.match(html, /<h3[^>]*>工程知识<\/h3>/);
+    assert.match(html, /aria-label="工程知识指标点核对"/);
+    assert.match(html, /查看原文/);
+    assert.doesNotMatch(html, /用于解决复杂问题|问题分析/);
+    assert.match(html, /说明1-2/);
+  }
 });
 
 test("冻结届次保留查看入口且隐藏所有编辑控件，空结果可清除筛选", () => {

@@ -4,6 +4,7 @@ import Link from "next/link";
 
 import { UserFilters } from "@/components/admin/user-filters";
 import { UserList } from "@/components/admin/user-list";
+import { listSuffix } from "@/components/admin/list-navigation";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { PageIndex } from "@/components/dashboard/page-index";
 import {
@@ -42,9 +43,9 @@ export default async function AdminUsersPage({
   searchParams,
 }: AdminUsersPageProps) {
   const admin = await requirePageRole(Role.ADMIN);
-  const parsed = adminUserListQuerySchema.safeParse(
-    firstValues(await searchParams),
-  );
+  const values = await searchParams;
+  const suffix = listSuffix(values);
+  const parsed = adminUserListQuerySchema.safeParse(firstValues(values));
   const query = parsed.success
     ? parsed.data
     : adminUserListQuerySchema.parse({});
@@ -56,7 +57,7 @@ export default async function AdminUsersPage({
         actions={
           <Link
             className="flex items-center gap-2 rounded-md bg-sky-700 px-4 py-2 text-sm font-medium text-white transition hover:bg-sky-800"
-            href="/admin/users/new"
+            href={"/admin/users/new" + suffix}
           >
             <Plus className="h-4 w-4" />
             创建用户
@@ -73,7 +74,7 @@ export default async function AdminUsersPage({
           {Math.max(users.pagination.totalPages, 1)} 页
         </span>
       </div>
-      <UserList currentAdminId={admin.id} users={users.items} />
+      <UserList currentAdminId={admin.id} users={users.items} suffix={suffix} />
       {users.pagination.totalPages > 1 ? (
         <PageIndex
           ariaLabel="用户分页"

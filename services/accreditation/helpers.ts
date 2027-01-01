@@ -281,13 +281,6 @@ export function isCourseApproved(
 }
 
 // 保持旧接口状态值兼容，页面统一使用院级审核文案。
-export function courseStatusLabel(status: string) {
-  if (status === "待复核") return "待院级审核";
-  if (status === "通过") return "已通过";
-  if (status === "退回") return "已退回";
-  return status;
-}
-
 export function publicationChecks(plan: State, cycle: Cycle, report: import("./calculation.mjs").Report, statuses: Record<string,string>, sourceProblems: string[]) {
   const open = (cycle.collaborations ?? []).filter(t => t.status === "待本院确认" || t.status === "待审批");
   const pending = (cycle.exceptions ?? []).filter(e => !cycle.checks?.[e.key]?.confirmed);
@@ -295,7 +288,7 @@ export function publicationChecks(plan: State, cycle: Cycle, report: import("./c
   const coursesReady = required.size > 0 && [...required].every(name => ["待复核", "通过"].includes(statuses[name]));
   const reviewReady = coursesReady && !pending.length && !open.length && !sourceProblems.length;
   const issues = [
-    !coursesReady && "支撑课程未报送齐全或已退回",
+    !coursesReady && "支撑课程数据待补齐或补正",
     pending.length > 0 && "特殊学籍待核对",
     open.length > 0 && "跨院协作待确认",
     sourceProblems.length > 0 && "成绩来源异常",

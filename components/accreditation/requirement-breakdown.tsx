@@ -18,13 +18,21 @@ const statusTone = {
 };
 const grid =
   "items-center gap-2 px-3 py-3 text-xs @3xl:grid-cols-[minmax(0,1.3fr)_4.5rem_5rem_minmax(9rem,1fr)_5.25rem_4rem_1rem] @4xl:gap-4 @4xl:px-4";
+const progressGrid =
+  "items-center gap-2 px-3 py-3 text-xs @3xl:grid-cols-[minmax(0,1.3fr)_4rem_4.5rem_5.5rem_minmax(9rem,1fr)_4rem_1rem] @4xl:gap-4 @4xl:px-4 @5xl:grid-cols-[minmax(0,1.3fr)_4.5rem_5rem_6rem_minmax(9rem,1fr)_5.25rem_4rem_1rem]";
 const chip =
   "rounded-full px-2 py-1 text-center text-[11px] font-semibold whitespace-nowrap ";
 
-export function RequirementCounts({ items }: { items: RequirementSummary[] }) {
+export function RequirementCounts({
+  items,
+  filtered,
+}: {
+  items: RequirementSummary[];
+  filtered?: boolean;
+}) {
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs">
-      <strong>全部毕业要求</strong>
+      <strong>{filtered ? "匹配的毕业要求" : "全部毕业要求"}</strong>
       {(["达标", "未达标", "待完成"] as const).map((status) => (
         <span key={status} className={chip + statusTone[status]}>
           {items.filter((i) => i.status === status).length} 项{status}
@@ -37,25 +45,30 @@ export function RequirementCounts({ items }: { items: RequirementSummary[] }) {
 export function RequirementHeader({
   threshold,
   published,
+  showProgress,
 }: {
+  showProgress?: boolean;
   threshold: number;
   published: boolean;
 }) {
   return (
     <div
       className={
-        grid +
+        (showProgress ? progressGrid : grid) +
         " hidden bg-slate-50 text-center font-semibold text-slate-600 @3xl:grid"
       }
     >
       <span className="text-left">毕业要求</span>
       <span>指标点</span>
       <span>支撑课程</span>
+      {showProgress && <span>已收齐 / 总数</span>}
       <span className="flex flex-wrap justify-between gap-1">
         {published ? "达成度" : "达成度试算"}
         <span className="text-[11px] font-normal">阈值 {threshold}</span>
       </span>
-      <span>最低指标点</span>
+      <span className={showProgress ? "hidden @5xl:block" : ""}>
+        最低指标点
+      </span>
       <span>状态</span>
     </div>
   );
@@ -63,6 +76,7 @@ export function RequirementHeader({
 
 export function RequirementRow<T extends SnapshotCourse>({
   item,
+  collected,
   threshold,
   points,
   expanded,
@@ -70,6 +84,7 @@ export function RequirementRow<T extends SnapshotCourse>({
   renderTable,
 }: {
   item: RequirementSummary;
+  collected?: number;
   threshold: number;
   points: IndicatorGroup<T>[];
   expanded: boolean;
@@ -85,7 +100,7 @@ export function RequirementRow<T extends SnapshotCourse>({
         aria-expanded={expanded}
         aria-controls={expanded ? id : undefined}
         onClick={onToggle}
-        className={`${grid} grid w-full grid-cols-[minmax(0,1fr)_auto_1rem] text-left tabular-nums transition hover:bg-sky-50 focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-inset ${expanded ? "bg-sky-50" : "bg-white"}`}
+        className={`${collected !== undefined ? progressGrid : grid} grid w-full grid-cols-[minmax(0,1fr)_auto_1rem] text-left tabular-nums transition hover:bg-sky-50 focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-inset ${expanded ? "bg-sky-50" : "bg-white"}`}
       >
         <span className="flex min-w-0 items-center gap-2 text-[13px] font-bold wrap-anywhere text-slate-900 @4xl:text-sm">
           <span
@@ -94,6 +109,7 @@ export function RequirementRow<T extends SnapshotCourse>({
               (expanded ? "bg-sky-700 text-white" : "bg-sky-50 text-sky-800")
             }
           >
+            {collected !== undefined && "GR"}
             {String(item.id).padStart(2, "0")}
           </span>
           {item.name}
@@ -104,6 +120,12 @@ export function RequirementRow<T extends SnapshotCourse>({
         <span className="hidden text-center text-slate-600 @3xl:block">
           {item.courseCount} 门
         </span>
+        {collected !== undefined && (
+          <span className="hidden text-center text-slate-700 @3xl:block">
+            <span className="sr-only">支撑课程已收齐 </span>
+            {collected} / {item.courseCount}
+          </span>
+        )}
         <span className="flex items-center gap-2 @max-3xl:col-start-1 @max-3xl:row-start-2">
           <span
             className="relative h-1.5 min-w-0 flex-1 rounded-full bg-slate-200"
@@ -139,8 +161,11 @@ export function RequirementRow<T extends SnapshotCourse>({
         </span>
         <span
           className={
-            "text-center font-semibold wrap-anywhere @max-3xl:col-span-2 @max-3xl:row-start-2 @max-3xl:text-right @max-3xl:text-[11px] " +
-            (low ? "text-amber-700" : "text-slate-600")
+            [
+              "text-center font-semibold wrap-anywhere @max-3xl:col-span-2 @max-3xl:row-start-2 @max-3xl:text-right @max-3xl:text-[11px]",
+              collected !== undefined ? "@3xl:hidden @5xl:block" : "",
+              low ? "text-amber-700" : "text-slate-600",
+            ].join(" ")
           }
         >
           <span className="sr-only">最低指标点</span>
@@ -170,8 +195,11 @@ export function RequirementRow<T extends SnapshotCourse>({
           }
         />
         <span className="col-span-full text-[11px] text-slate-500 @3xl:hidden">
-          {item.pointCount} 个指标点 · {item.courseCount} 门支撑课程 · 阈值{" "}
-          {threshold}
+          {item.pointCount} 个指标点 ·{" "}
+          {collected !== undefined
+            ? "支撑课程已收齐 " + collected + " / " + item.courseCount + " 门"
+            : item.courseCount + " 门支撑课程"}{" "}
+          · 阈值 {threshold}
         </span>
       </button>
       {expanded && (

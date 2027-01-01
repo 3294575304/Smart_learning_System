@@ -11,8 +11,10 @@ import {
 
 export function QuestionGovernanceList({
   questions,
+  suffix = "",
 }: {
   questions: AdminQuestionView[];
+  suffix?: string;
 }) {
   if (questions.length === 0) {
     return (
@@ -42,7 +44,7 @@ export function QuestionGovernanceList({
               <td className="max-w-sm px-4 py-3">
                 <Link
                   className="font-medium hover:underline"
-                  href={`/admin/questions/${question.id}`}
+                  href={`/admin/questions/${question.id}${suffix}`}
                 >
                   {question.title}
                 </Link>
@@ -80,7 +82,7 @@ export function QuestionGovernanceList({
                   <Link
                     aria-label={`查看题目 ${question.title}`}
                     className="inline-flex items-center gap-1.5 rounded-md border border-gray-200 bg-white px-2.5 py-2 text-xs font-medium text-gray-700 transition hover:bg-gray-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:text-sm"
-                    href={`/admin/questions/${question.id}`}
+                    href={`/admin/questions/${question.id}${suffix}`}
                     title="查看题目详情"
                   >
                     <Eye aria-hidden="true" className="size-4" />

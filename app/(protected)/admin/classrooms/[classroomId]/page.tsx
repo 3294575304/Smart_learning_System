@@ -3,6 +3,10 @@ import { Role } from "@prisma/client";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import {
+  listSuffix,
+  type ListSearch,
+} from "@/components/admin/list-navigation";
 
 import { ClassroomGovernanceAction } from "@/components/admin/classroom-governance-action";
 import { adminClassroomIdSchema } from "@/services/admin/classrooms/schemas";
@@ -12,9 +16,13 @@ import { requirePageRole } from "@/services/auth/page-authorization";
 
 interface PageProps {
   params: Promise<{ classroomId: string }>;
+  searchParams: Promise<ListSearch>;
 }
 
-export default async function AdminClassroomDetailPage({ params }: PageProps) {
+export default async function AdminClassroomDetailPage({
+  params,
+  searchParams,
+}: PageProps) {
   const admin = await requirePageRole(Role.ADMIN);
   const id = adminClassroomIdSchema.safeParse((await params).classroomId);
   if (!id.success) notFound();
@@ -39,7 +47,7 @@ export default async function AdminClassroomDetailPage({ params }: PageProps) {
           <ClassroomGovernanceAction classroom={classroom} />
           <Link
             className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:border-sky-300 hover:bg-sky-50 hover:text-sky-800"
-            href="/admin/classrooms"
+            href={"/admin/classrooms" + listSuffix(await searchParams)}
           >
             <ArrowLeft aria-hidden="true" className="size-3.5" />
             返回班级治理

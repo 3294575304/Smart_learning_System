@@ -7,6 +7,7 @@ import { AdminModal } from "@/components/ui/admin-modal";
 import type { State, Cycle } from "@/services/accreditation/schemas";
 import {
   matrixCourses,
+  matrixScope,
   selectedGoal,
   singleMapping,
   goalResult,
@@ -14,6 +15,11 @@ import {
   type Mapping,
 } from "@/services/accreditation/alpha-matrix";
 import { GoalSelect } from "./goal-select";
+import {
+  PointCourseMatrix,
+  supportPercent as pct,
+} from "./point-course-matrix";
+import { requirementTitle } from "@/services/accreditation/requirement-comparison";
 const styles = {
   pending: ["待核定", "bg-amber-50 text-amber-800", "bg-amber-600"],
   missing: ["缺少目标", "bg-slate-100 text-slate-600", "bg-slate-400"],
@@ -29,8 +35,6 @@ const link =
   "text-xs font-semibold text-sky-700 hover:underline disabled:opacity-40";
 const field =
   "min-w-0 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-800 focus:border-sky-500 focus:ring-2 focus:ring-sky-100";
-const fmt = (x: number) => Number((x * 100).toFixed(6));
-const pct = (x: number) => fmt(x) + "%";
 const pageSize = 18;
 type Change = {
   targetCourse: string;
@@ -79,7 +83,8 @@ export function MappingPanel({
   const items = useMemo(() => matrixCourses(plan), [plan]);
   const [query, setQuery] = useState(""),
     [filter, setFilter] = useState<Status | "all">("all"),
-    [group, setGroup] = useState(""),
+    [group, setGroup] = useState("all"),
+    [pointId, setPointId] = useState(""),
     [matrix, setMatrix] = useState(true),
     [page, setPage] = useState(0);
   const [open, setOpen] = useState<{
@@ -95,23 +100,29 @@ export function MappingPanel({
     .filter((x) => x.status === "pending")
     .concat(items.filter((x) => x.status === "missing"));
   const next = queue.find((x) => x !== current);
-  const q = query.trim().toLowerCase();
-  const pointFilter = plan.points.some((p) => p.id === q) ? q : "";
-  const cols = plan.points.filter((p) =>
-    pointFilter ? p.id === pointFilter : !group || p.id.split("-")[0] === group,
+  const scope = useMemo(
+    () =>
+      matrixScope(plan, items, {
+        group,
+        pointId: matrix ? pointId : "",
+        query,
+      }),
+    [plan, items, group, pointId, query, matrix],
   );
-  const filtered = items.filter(
-    (x) =>
-      (!q ||
-        x.course.name.toLowerCase().includes(q) ||
-        x.rows.some((r) => r.point.id === q)) &&
-      (!matrix ||
-        !group ||
-        !!pointFilter ||
-        x.rows.some((r) => r.point.id.split("-")[0] === group)),
+  const { courses: filtered, focused, points } = scope;
+  const courses = filtered.filter(
+    (x) => filter === "all" || x.status === filter,
   );
-  const rows = filtered.filter((x) => filter === "all" || x.status === filter);
-  const pages = Math.max(1, Math.ceil(rows.length / pageSize)),
+  // 合计使用培养方案的整行支撑关系，避免状态或课程名筛选改变口径。
+  const total = focused?.supports.reduce((sum, s) => sum + s.weight, 0) ?? 0;
+  function selectPoint(id: string, groupId = scope.group) {
+    setGroup(groupId);
+    setPointId(id);
+    setQuery("");
+    setFilter("all");
+    setPage(0);
+  }
+  const pages = Math.max(1, Math.ceil(courses.length / pageSize)),
     index = Math.min(page, pages - 1);
   const counts = (s: Status) => items.filter((x) => x.status === s).length;
   const ready = items.length - queue.length;
@@ -165,11 +176,13 @@ export function MappingPanel({
           </p>
         </div>
         <div className="flex gap-1 rounded-xl bg-slate-100 p-1">
-          {[false, true].map((v) => (
+          {[true, false].map((v) => (
             <button
+              type="button"
               key={String(v)}
               aria-pressed={matrix === v}
               onClick={() => {
+                if (matrix === v) return;
                 setMatrix(v);
                 setPage(0);
               }}
@@ -181,7 +194,7 @@ export function MappingPanel({
               }
             >
               {v ? <Table2 size={15} /> : <Grid2X2 size={15} />}
-              {v ? "课程 × 指标点" : "课程卡片"}
+              {v ? "指标点 × 课程" : "课程卡片"}
             </button>
           ))}
         </div>
@@ -281,127 +294,95 @@ export function MappingPanel({
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
+              setPointId("");
               setPage(0);
             }}
             placeholder="搜索课程或指标点，如 1-1"
           />
         </label>
       </div>
-      {matrix && (
-        <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+        <label className="flex max-w-full min-w-0 items-center gap-2">
+          <span className="shrink-0">毕业要求</span>
           <select
             aria-label="筛选毕业要求"
-            className={field + " max-w-full"}
-            value={pointFilter ? "" : group}
-            disabled={!!pointFilter}
-            onChange={(e) => setGroup(e.target.value)}
+            className={field + " max-w-72 truncate font-semibold"}
+            value={scope.group}
+            onChange={(e) => selectPoint("", e.target.value)}
           >
-            <option value="">全部毕业要求</option>
-            {plan.requirements.map((name, i) => (
-              <option key={i} value={i + 1}>
-                GR{i + 1} · {name.split(/[：:]/)[0]}
+            <option value="all">
+              {matrix ? "全部指标点" : "全部毕业要求"}
+            </option>
+            {scope.groups.map((id) => (
+              <option key={id} value={id}>
+                {id} ·{" "}
+                {requirementTitle(
+                  plan.requirements[Number(id) - 1] || "毕业要求 " + id,
+                )}
               </option>
             ))}
           </select>
-          {frozen
-            ? "当前方案只读。"
-            : "选择后自动保存映射，原始成绩保持不变。"}
-          空格表示无支撑关系。
+        </label>
+        <div
+          aria-live="polite"
+          className="flex flex-wrap items-center gap-2 tabular-nums"
+        >
+          {focused ? (
+            <strong className="text-sky-700">指标点 {focused.id}</strong>
+          ) : (
+            <span>{points.length} 个指标点</span>
+          )}
+          <span>· {courses.length} 门支撑课程</span>
+          {focused && (
+            <strong
+              className={
+                Math.abs(total - 1) <= 1e-6
+                  ? "text-emerald-700"
+                  : "text-amber-700"
+              }
+            >
+              {courses.length < focused.supports.length ? "全部支撑课程" : ""}
+              权重合计 {pct(total)}
+            </strong>
+          )}
         </div>
+      </div>
+      {focused?.description && (
+        <p className="rounded-lg bg-sky-50 px-3 py-2 text-xs leading-5 break-words text-sky-900">
+          {focused.description}
+        </p>
       )}
-      {!rows.length ? (
+      {!courses.length ? (
         <div className="p-8 text-center text-sm">
           没有匹配课程。
-          <button
-            className={link}
-            onClick={() => {
-              setFilter("all");
-              setQuery("");
-              setGroup("");
-              setPage(0);
-            }}
-          >
+          <button className={link} onClick={() => selectPoint("", "all")}>
             清除筛选
           </button>
         </div>
       ) : matrix ? (
-        <div className="max-h-[60vh] overflow-auto rounded-xl border border-slate-200">
-          <table className="w-full border-separate border-spacing-0 text-center text-xs">
-            <thead>
-              <tr>
-                <th className="sticky top-0 left-0 z-20 min-w-36 bg-slate-100 p-3 text-left text-slate-600 sm:min-w-48">
-                  支撑课程 / 指标点
-                </th>
-                {cols.map((p) => (
-                  <th
-                    key={p.id}
-                    title={p.description}
-                    className="sticky top-0 z-10 min-w-20 bg-slate-100 p-3 text-slate-600"
-                  >
-                    {p.id}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((x) => {
-                const byId = new Map(x.rows.map((r) => [r.point.id, r]));
-                return (
-                  <tr key={x.course.name} className="hover:bg-sky-50/60">
-                    <th className="sticky left-0 z-[1] max-w-48 border-t border-slate-100 bg-white px-3 py-2 text-left">
-                      <button
-                        onClick={() => show(x)}
-                        className="text-left break-words hover:text-sky-700"
-                      >
-                        {x.course.name}
-                      </button>
-                    </th>
-                    {cols.map((p) => {
-                      const r = byId.get(p.id);
-                      return (
-                        <td
-                          key={p.id}
-                          className="border-t border-l border-slate-100 p-1"
-                        >
-                          {r &&
-                            (x.course.goals.length ? (
-                              <GoalSelect
-                                row={r}
-                                value={selectedGoal(r)}
-                                disabled={frozen || busy}
-                                onSelect={async (id) => {
-                                  const change = {
-                                    targetCourse: x.course.name,
-                                    mappings: [singleMapping(r, id)],
-                                    reason:
-                                      "修改指标点 " + p.id + " 对应的 OBJ",
-                                  };
-                                  if (
-                                    await save({ action: "mapping", ...change })
-                                  )
-                                    setUndo({ change, revision: revision + 1 });
-                                }}
-                              />
-                            ) : (
-                              <button
-                                className={link + " min-w-20"}
-                                onClick={() => show(x, p.id)}
-                              >
-                                缺少目标
-                              </button>
-                            ))}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <PointCourseMatrix
+          key={scope.group}
+          points={points}
+          courses={courses}
+          focused={focused}
+          filterKey={JSON.stringify([filter, query, focused?.id])}
+          onFocusPoint={selectPoint}
+          onCourse={show}
+          frozen={frozen}
+          disabled={frozen || busy}
+          onGoal={async (row, id) => {
+            const change = {
+              targetCourse: row.support.course,
+              mappings: [singleMapping(row, id)],
+              reason: "修改指标点 " + row.point.id + " 对应的 OBJ",
+            };
+            if (await save({ action: "mapping", ...change }))
+              setUndo({ change, revision: revision + 1 });
+          }}
+        />
       ) : (
         <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
-          {rows.slice(index * pageSize, (index + 1) * pageSize).map((x) => {
+          {courses.slice(index * pageSize, (index + 1) * pageSize).map((x) => {
             const missing = x.status === "missing",
               bad = x.rows.filter((r) => !r.valid);
             return (
@@ -444,7 +425,8 @@ export function MappingPanel({
                           : "border-slate-200 bg-slate-50 text-slate-600")
                       }
                     >
-                      {r.point.id}
+                      {r.point.id} · {selectedGoal(r) || "待核对"} ·{" "}
+                      {pct(r.support.weight)}
                     </span>
                   ))}
                 </div>
@@ -478,23 +460,27 @@ export function MappingPanel({
           })}
         </div>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-        <span>共 {rows.length} 门 · 点击课程名称可查看达成度和贡献值。</span>
-        {!matrix && pages > 1 && (
-          <div className="flex flex-wrap gap-1">
-            {Array.from({ length: pages }, (_, i) => (
-              <button
-                key={i}
-                aria-current={i === index ? "page" : undefined}
-                className={i === index ? primary : btn}
-                onClick={() => setPage(i)}
-              >
-                {i + 1}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+      {!matrix && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+          <span>
+            共 {courses.length} 门课程 · 点击课程名称可查看达成度和贡献值。
+          </span>
+          {pages > 1 && (
+            <div className="flex flex-wrap gap-1">
+              {Array.from({ length: pages }, (_, i) => (
+                <button
+                  key={i}
+                  aria-current={i === index ? "page" : undefined}
+                  className={i === index ? primary : btn}
+                  onClick={() => setPage(i)}
+                >
+                  {i + 1}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       {current && open && (
         <GoalEditor
           key={current.course.name}
@@ -751,8 +737,15 @@ function GoalEditor({
             </div>
             <div className="grid gap-2 sm:grid-cols-3">
               {course.goals.map((g) => (
-                <div key={g.id} className="rounded-lg bg-slate-50 px-3 py-2 hover:bg-sky-50">
-                  <ObjectiveLink course={course.name} goal={g.id} className="flex w-full justify-between gap-2 font-semibold text-sky-800">
+                <div
+                  key={g.id}
+                  className="rounded-lg bg-slate-50 px-3 py-2 hover:bg-sky-50"
+                >
+                  <ObjectiveLink
+                    course={course.name}
+                    goal={g.id}
+                    className="flex w-full justify-between gap-2 font-semibold text-sky-800"
+                  >
                     <span>{g.id}</span>
                     <span>{scores?.[g.id]?.toFixed(4) ?? "待出分"}</span>
                   </ObjectiveLink>
@@ -824,7 +817,11 @@ function GoalEditor({
                             }}
                           />
                         </td>
-                        <td className="px-3"><ObjectiveLink course={course.name} goal={current}>{score?.toFixed(4) ?? "—"}</ObjectiveLink></td>
+                        <td className="px-3">
+                          <ObjectiveLink course={course.name} goal={current}>
+                            {score?.toFixed(4) ?? "—"}
+                          </ObjectiveLink>
+                        </td>
                         <td className="px-3 font-semibold text-sky-800">
                           {contribution?.toFixed(4) ?? "—"}
                         </td>

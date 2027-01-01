@@ -1,3 +1,4 @@
+import { traceEvents, type TraceQuery } from "./trace-events";
 import { objectiveEvidence, type ObjectiveQuery } from "./objective-evidence";
 import { hasSimulation } from "./publication-simulation";
 import { createHash } from "node:crypto";
@@ -10,13 +11,15 @@ import { compareSubmissions, reviewPairs } from "./review-comparison";
 import { notifyProgress } from "./progress-events";
 import { archivePaused, submissionIssues, transition } from "./attainment-review";
 import { getFiveStepSummary } from "./five-step-summary";
+import { evaluationPhase, reportReviewProgress } from "./evaluation-scope";
+import { courseDataSummary, recordCourseCorrection } from "./course-data";
 import { requiredCourses, reviewBlock, type ApprovalEntry } from "./approval-flow";
 import { AuditAction, AuditTargetType, Prisma, Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireUserSchoolId } from "@/services/schools/tenant";
 import type { AuthenticatedUser } from "@/services/auth/types";
 import { AccreditationError } from "./errors";
-import { applyComparisonMapping } from "./cohort-results";
+import { applyComparisonMapping, cohortInfo } from "./cohort-results";
 import { applyPointReview } from "./point-review";
 import { fillCertainMappings, inspectMappings, seedSyllabusGoals, syllabusGoals } from "./goal-matching";
 import { carryCourseResults, retainIncompatibleGrades, savedResult } from "./carry-course-results";
@@ -26,6 +29,7 @@ import { createPlan, evaluate, isSingleGoal, validatePlan } from "./calculation.
 import { aggregatePublishedResults } from "./aggregate.mjs";
 import {
   previewMinimum,
+  summarizeDataSourceBreakdown,
   isCourseApproved,
   needsPlanReplacement,
   matchImportedCourseName,
@@ -543,6 +547,56 @@ export async function liveState(
   return { state: next, problems, sources, included };
 }
 
+// 校级、院级及专业端读取同一份批次数据。旧草稿只在内存中补齐，已发布的成绩保持冻结。
+export async function resolveEvaluationBatches(
+  tx: Tx | typeof prisma,
+  state: State,
+  schoolId: string,
+  college: { id: string; audit: Prisma.JsonValue },
+  onlyId?: string,
+) {
+  const resolved = new Map<Cycle, Awaited<ReturnType<typeof liveState>>>();
+  for (const [index, batch] of state.cycles.entries()) {
+    if (onlyId !== undefined && batch.id !== onlyId) continue;
+    prepareCycleForRead(state, batch);
+    if (batch.locked || batch.phase === "已发布" || batch.phase === "历史补录" ||
+        !Object.keys(batch.bindings ?? {}).length) continue;
+    const result = await liveState(tx, state, batch.id, schoolId, college);
+    const current = result.state.cycles[index];
+    state.cycles[index] = current;
+    resolved.set(current, result);
+  }
+  return resolved;
+}
+
+export function evaluationBatchSummary(state: State, cycle: Cycle, sources?: unknown) {
+  const plan = cycle.snapshot?.plan ?? cycleEffectivePlan(state, cycle);
+  const steps = getFiveStepSummary(state, cycle);
+  const currentStatuses = statuses(cycle, plan, sources ?? cycle.sourceVersions ?? []);
+  const collection = courseDataSummary(plan, cycle, currentStatuses, steps);
+  const required = [...collection.required];
+  const valid = required.filter(name => collection.matches(name, "已收齐"));
+  const breakdown = summarizeDataSourceBreakdown({
+    ...plan, courses: plan.courses.filter(c => collection.matches(c.name, "已收齐")),
+  }, cycle);
+  return {
+    steps,
+    phase: evaluationPhase(cycle),
+    progress: reportReviewProgress(cycle, plan.requirements.length),
+    version: cohortInfo(state, cycle).version,
+    total: collection.counts.全部,
+    received: collection.counts.已收齐,
+    returnedCourses: collection.counts.需补正,
+    automatic: required.filter(name => cycle.bindings?.[name]).length,
+    directCourses: breakdown.directCount,
+    manualOrReportCourses: breakdown.manualOrReportCount,
+    collaborationCourses: breakdown.collaborationCount,
+    // 兼容旧接口的课程计数，院级报告待办仅按批次阶段统计。
+    reviewed: valid.filter(name => currentStatuses[name] === "通过").length,
+    pendingReview: valid.filter(name => currentStatuses[name] === "待复核").length,
+  };
+}
+
 export async function readObjectiveEvidence(user:AuthenticatedUser,input:ObjectiveQuery) {
   check(user.role===Role.TEACHER && await canManageAccreditation(user));
   return prisma.$transaction(async tx=>{
@@ -625,7 +679,7 @@ function readApprovalEntries(tx:Tx,workspaceId:string,active:string) {
             FROM jsonb_array_elements(snapshot->'after'->'cycles') item
             WHERE item->>'id' = ${active} LIMIT 1)
             WHEN '已退回' THEN '方案退回' WHEN '已通过' THEN '方案通过' ELSE '方案审批' END
-          WHEN 'review' THEN '课程复核'
+          WHEN 'review' THEN '课程数据补正'
           WHEN 'archive' THEN '归档' ELSE '历史审核' END) AS label,
         snapshot->'reviewCourses' AS courses, snapshot->'returnIssues' AS issues,
         (snapshot->>'reviewVersion')::int AS version, snapshot->>'reviewerRole' AS role
@@ -633,6 +687,17 @@ function readApprovalEntries(tx:Tx,workspaceId:string,active:string) {
       WHERE "workspaceId" = ${workspaceId} AND snapshot->>'cycleId' = ${active}
         AND (action IN ('decision','review','workflow','archive','finalizePlan') OR snapshot ? 'approvalLabel')
       ORDER BY "createdAt" DESC, id DESC`;
+}
+
+export async function readEvaluationTrace(user: AuthenticatedUser, query: TraceQuery) {
+  check(await canManageAccreditation(user));
+  return prisma.$transaction(async (tx) => {
+    const schoolId = await requireUserSchoolId(user.id, tx);
+    const { state } = await workspace(tx, user, schoolId, query.workspaceId);
+    if ("cycleId" in query)
+      check(state.cycles.some((cycle) => cycle.id === query.cycleId), "评价批次不存在", 404);
+    return traceEvents(tx, schoolId, query);
+  }, { timeout: 20000 });
 }
 
 export async function readReviewComparison(user:AuthenticatedUser, workspaceId:string,cycleId:string,eventId:string){
@@ -822,15 +887,8 @@ export async function readAccreditation(
       states.set(r.id,state);
       const college = colleges.find(c => c.workspaces.some(w => w.id === r.id));
       check(college);
-      for(const [index,batch] of state.cycles.entries()){
-        // 旧草稿读取时只在内存中补齐，不因浏览页面写库或改变审核状态。
-        prepareCycleForRead(state,batch);
-        if(batch.locked || batch.phase==="已发布" || !Object.keys(batch.bindings ?? {}).length) continue;
-        const result=await liveState(tx,state,batch.id,schoolId,college);
-        const current=result.state.cycles[index];
-        state.cycles[index]=current;
-        resolved.set(current,result);
-      }
+      for (const [current, result] of await resolveEvaluationBatches(tx, state, schoolId, college))
+        resolved.set(current, result);
     }
     const summaries = rows.flatMap((r) => {
       const s = states.get(r.id)!;
@@ -843,8 +901,10 @@ export async function readAccreditation(
         } catch {
           minimumAttainment = null;
         }
-        const steps = getFiveStepSummary(s,c);
-        const planIssues = steps.invalidMappings.length + effPlan.points.reduce((acc, pt) => {
+        const summary = evaluationBatchSummary(s, c, resolved.get(c)?.sources);
+        const { steps } = summary;
+        const hasPlan = c.phase !== "历史补录" && steps.planUploaded;
+        const planIssues = !hasPlan ? 0 : steps.invalidMappings.length + effPlan.points.reduce((acc, pt) => {
           const sum = pt.supports.reduce((w, sup) => w + sup.weight, 0);
           const badWeight =
             !pt.supports.length || Math.abs(sum - 1) > 1e-6 ? 1 : 0;
@@ -853,42 +913,23 @@ export async function readAccreditation(
           ).length;
           return acc + badWeight + pendingLevels;
         }, 0);
-        const required = requiredCourses(effPlan);
-        const received = steps.reportCount;
-        const invalid = new Set(steps.invalidReportCourses);
-        const valid = required.filter(name=>!invalid.has(name));
-        const currentStatuses = statuses(c,effPlan,resolved.get(c)?.sources ?? c.sourceVersions ?? []);
-        const reviewed = valid.filter(n=>currentStatuses[n]==="通过").length;
         return {
           id: r.id,
           cycleId: c.id,
           name: c.name,
-          version: (c.snapshot?.plan ?? effPlan).version,
+          ...summary,
           reviewVersion: c.attainment?.version,
-          requirementCount: effPlan.requirements.length,
+          requirementCount: hasPlan ? effPlan.requirements.length : c.archivedReport?.requirements.length ?? 0,
           confirmedCount: c.attainment?.confirmed.length ?? 0,
           returnPoint: c.phase === "已退回" ? c.attainment?.returnPoint : undefined,
           reportReturn: c.phase === "已退回" ? c.reportReturnReason : undefined,
           managers: r.managerIds,
           plan: planStatusLabel(steps, c.phase),
-          steps,
           planIssues,
-          pointCount: effPlan.points.length,
+          pointCount: hasPlan ? effPlan.points.length : 0,
           threshold: effPlan.threshold,
           minimumAttainment,
-          trial: minimumAttainment !== null && !steps.reportPublished,
-          progress: c.phase==="院级审核" ? !c.attainment?.acceptedAt?"待学院受理":
-            c.attainment.confirmed.length===effPlan.requirements.length?"待发布":
-            "复核中 "+c.attainment.confirmed.length+"/"+effPlan.requirements.length:undefined,
-          phase: c.phase === "历史补录" ? "历史补录" : c.locked ? "已归档" : (c.phase ?? "采集中"),
-          total: required.length,
-          // P0-04: 与校级/单专业口径严格一致，仅计有效已报送课程；已绑定台账数另列 automatic
-          received,
-          reviewed,
-          // 课程复核按本批次支撑课的实时状态计数，和报告级的待办数量分开。
-          pendingReview: valid.filter((name) => currentStatuses[name] === "待复核").length,
-          returnedCourses: valid.filter((name) => currentStatuses[name] === "退回").length,
-          automatic: required.filter(name=>c.bindings?.[name]).length,
+          trial: hasPlan && minimumAttainment !== null && !steps.reportPublished,
         };
       });
     });
@@ -2443,6 +2484,7 @@ async function applyAction(
               );
             }
             // Report percentages describe a course, never overwrite point-specific shares.
+            recordCourseCorrection(cycle, name);
             if(cycle.reviews?.[name]?.status !== "退回" && cycle.submitted[name] && Object.keys(cycle.scores[name]??{}).length===objectives.length && objectives.every(g=>cycle.scores[name]?.[g.id]===g.score)) continue;
             cycle.scores[name] = Object.fromEntries(
               objectives.map((g) => [g.id, g.score]),
@@ -2474,6 +2516,7 @@ async function applyAction(
               "请先核对平台正式绑定：" + targetName,
               409,
             );
+            recordCourseCorrection(cycle, targetName);
             cycle.scores[targetName] = r.scores;
             cycle.submitted[targetName] = new Date().toISOString();
             (cycle.authors ??= {})[targetName] = user.id;
@@ -2492,8 +2535,8 @@ async function applyAction(
           const status = statuses(current, effPlanForCycle, live.sources);
           if (input.action === "review") {
             check(!cycle.attainment || cycle.phase!=="院级审核","请在毕业要求达成度审核中按要求复核或退回",409);
-            check(collegeManager, "请由院级管理员复核课程");
-            check(!input.approve, "课程随毕业要求达成度审核统一通过，请在院级审核中发布", 409);
+            check(collegeManager, "请由院级管理员退回补正");
+            check(!input.approve, "请在达成度报告中核对毕业要求并统一发布", 409);
             approvalLabel = "课程退回";
             if (cycle.phase === "院级审核") {
               check(cycle.submittedBy !== user.id,"不能退回本人提交的报告",403);
@@ -2503,7 +2546,7 @@ async function applyAction(
             }
             check(
               new Set(input.courses).size === input.courses.length,
-              "请勿重复复核同一课程",
+              "请勿重复选择同一课程",
               422,
             );
             for (const name of input.courses) {
@@ -2512,7 +2555,7 @@ async function applyAction(
               check(
                 user.id !== course.teacherId &&
                   user.id !== cycle.authors?.[name],
-                "请由其他管理员复核本人课程或导入结果",
+                "本人授课或导入的数据，请由其他管理员处理",
               );
               if (course.sourceCourseId)
                 await notifyTeacher(name, "专业评价 · 退回补正", input.reason);
@@ -2811,6 +2854,7 @@ async function applyAction(
               "存在未定义目标",
               422,
             );
+            recordCourseCorrection(cycle, target.name);
             cycle.scores[target.name] = input.scores;
             cycle.submitted[target.name] = new Date().toISOString();
             delete cycle.bindings[target.name];

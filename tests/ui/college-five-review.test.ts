@@ -103,19 +103,19 @@ test("审核五步分别读取方案、大纲、成绩、映射和送审状态�
 });
 test("仅院级已发布未归档批次可撤销，24、25 级允许撤销但不显示归档入口", () => {
   const f = fixture();
-  assert.doesNotMatch(render(f,5), /撤销发布/);
+  assert.doesNotMatch(render(f, 5), /撤销发布/);
   f.cycle.phase = "已发布";
-  assert.match(render(f,5), /撤销发布/);
-  assert.match(render(f,5), /手动归档/);
-  assert.doesNotMatch(render(f,5,true), /撤销发布/);
-  for (const year of ["2024","2025"]) {
+  assert.match(render(f, 5), /撤销发布/);
+  assert.match(render(f, 5), /手动归档/);
+  assert.doesNotMatch(render(f, 5, true), /撤销发布/);
+  for (const year of ["2024", "2025"]) {
     f.cycle.name = year + "级";
     f.cycle.id = year;
-    assert.match(render(f,5), /撤销发布/);
-    assert.doesNotMatch(render(f,5), /手动归档/);
+    assert.match(render(f, 5), /撤销发布/);
+    assert.doesNotMatch(render(f, 5), /手动归档/);
   }
   f.cycle.locked = true;
-  assert.doesNotMatch(render(f,5), /撤销发布/);
+  assert.doesNotMatch(render(f, 5), /撤销发布/);
 });
 
 test("只读穿透不出现审核和退回操作；已退回的补正清单可查", () => {
@@ -123,7 +123,7 @@ test("只读穿透不出现审核和退回操作；已退回的补正清单可�
   for (let step = 1; step <= 5; step++)
     assert.doesNotMatch(
       render(f, step, true),
-      /受理本批次|审核通过并发布|退回此课|退回此项|退回此指标点|退回补正<|退回所选问题/,
+      /受理本批次|审核通过并发布|退回报告并|退回此课|退回此项|退回此指标点|退回补正<|退回所选问题/,
     );
   f.cycle.phase = "已退回";
   f.cycle.attainment!.returnIssues = [
@@ -168,7 +168,7 @@ test("跨专业五步进度限本院，同届标准化匹配，不回退至其�
   assert.doesNotMatch(html, /专业丙/);
 });
 
-test("院级首页区分报告件数和待复核课程，批次统计排除外院、其他届次及同名歧义", () => {
+test("院级首页只按报告件数计待审，课程按完整性展示，批次统计排除外院、其他届次及同名歧义", () => {
   const { state, cycle } = fixture();
   const row = {
     id: "a",
@@ -225,9 +225,12 @@ test("院级首页区分报告件数和待复核课程，批次统计排除外�
       }),
     ),
   );
-  assert.match(html, /待院级审核课程 84 门/);
-  assert.match(html, /待复核 84 门/);
-  assert.match(html, /data-evaluation-status="reviewing"/);
+  const plain = html.replace(/<[^>]+>/g, "").replace(/\s+/g, "");
+  assert.match(plain, /课程数据收集进度84\/84门次100%/);
+  assert.match(plain, /待审核报告1份/);
+  assert.match(plain, /已发布报告0份/);
+  assert.doesNotMatch(html, /待院级审核课程|待复核|归集|84 份/);
+  assert.match(html, /data-evaluation-status="submitted"/);
   assert.match(html, /待我院处理 1/);
   assert.match(html, /已退回 · 等待专业处理 1/);
   assert.match(html, /跨院协作 2/);
@@ -239,6 +242,87 @@ test("院级首页区分报告件数和待复核课程，批次统计排除外�
   );
   assert.equal(html.match(/<table/g)?.length, 1);
   assert.deepEqual(data, before);
+});
+
+test("跨届待办将已发布待归档的报告单列，不叠加到送审报告", () => {
+  const data = {
+    workspaces: [{ id: "a", name: "软件工程", collegeId: "学院" }],
+    summaries: ["院级审核", "已发布"].map((phase, i) => ({
+      id: "a",
+      cycleId: String(i),
+      name: 2028 - i + "级",
+      version: "2026版",
+      managers: ["t"],
+      phase,
+    })),
+  } as unknown as React.ComponentProps<typeof CollegeFiveOverview>["data"];
+  const tasks = collegeTasks(data, "学院");
+  assert.deepEqual(
+    tasks.map((t) => t.type),
+    ["达成度报告", "报告归档"],
+  );
+  const html = renderToStaticMarkup(
+    React.createElement(CollegeReviewInbox, { tasks, open: () => {} }),
+  );
+  assert.match(html, /达成度报告审核 · 1 项/);
+  assert.match(html, /报告归档 · 1 项/);
+  assert.doesNotMatch(html, /达成度报告审核 · 2 项/);
+});
+
+test("院级概览仅合计本届参评专业，归档计入已发布且历史补录不产生待补齐课程", () => {
+  const { state, cycle } = fixture();
+  const summaries = ["已归档", "历史补录", "已发布", "采集中"].map(
+    (phase, i) => {
+      const current: Cycle = {
+        ...cycle,
+        id: String(i),
+        locked: i < 2,
+        phase: i === 1 ? "历史补录" : i === 3 ? undefined : "已发布",
+        submitted: i === 1 ? {} : cycle.submitted,
+      };
+      const steps = getFiveStepSummary(state, current);
+      return {
+        id: current.id,
+        cycleId: current.id,
+        name: "2026级",
+        phase,
+        managers: [],
+        steps,
+        total: steps.totalCourses,
+        received: steps.reportCount,
+        pointCount: 1,
+        threshold: state.threshold,
+        minimumAttainment: null,
+        pendingReview: 98,
+      };
+    },
+  );
+  const data = {
+    summaries,
+    teachers: [],
+    workspaces: summaries.map(({ id }) => ({
+      id,
+      name: "专业" + id,
+      collegeId: "a",
+    })),
+  } as unknown as React.ComponentProps<typeof CollegeFiveOverview>["data"];
+  const html = renderToStaticMarkup(
+    React.createElement(CollegeFiveOverview, {
+      data,
+      collegeId: "a",
+      cycleName: "2026级",
+      onOpen: () => {},
+    }),
+  )
+    .replace(/<[^>]+>/g, "")
+    .replace(/\s+/g, "");
+  assert.match(html, /参评专业3个/);
+  assert.match(html, /课程数据收集进度3\/3门次100%/);
+  assert.match(html, /待审核报告0份/);
+  assert.match(html, /已发布报告2份含1份已归档报告/);
+  assert.match(html, /仅保留历史汇总/);
+  assert.match(html, /未送审/);
+  assert.doesNotMatch(html, /待复核|归集|98门/);
 });
 
 test("方案和达成度专业列表用筛选项显示专业数量，各卡片状态只出现一次", () => {
@@ -263,7 +347,7 @@ test("方案和达成度专业列表用筛选项显示专业数量，各卡片�
             pointCount: 40,
             totalCourses: 84,
             receivedCourses: 84,
-            reviewedCourses: 0,
+            returnedCourses: 0,
             reportPhase: "院级审核",
             progress: "待学院受理",
             reviewVersion: 1,
@@ -307,7 +391,7 @@ test("不混用不同届次的材料，不把校验不通过的成绩计入有�
   assert.equal(s.reportCount, 0);
   assert.deepEqual(s.invalidReportCourses, ["课程A"]);
   assert.deepEqual(s.missingReportCourses, ["课程B"]);
-  assert.deepEqual(s.optionalMaterials,[]);
+  assert.deepEqual(s.optionalMaterials, []);
   assert.equal(s.checksReady, false);
   assert.equal(s.reportPublished, false);
 });

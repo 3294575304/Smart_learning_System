@@ -133,7 +133,7 @@ export function CollegeOrgAuthHub({
     });
   }, [workspaces, summaries, teacherNameMap]);
 
-  // 本院教师库（自动归集本院教师）
+  // 本院教师库（自动汇总本院教师）
   const collegeAdminIds = useMemo(
     () => new Set(colleges.flatMap((c) => c.managerIds)),
     [colleges],

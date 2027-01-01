@@ -1,9 +1,17 @@
 "use client";
-import { EvaluationBadge, StatusIcon } from "@/components/accreditation/evaluation-status";
+import { EvaluationBadge } from "@/components/accreditation/evaluation-status";
 import { batchReview } from "@/services/accreditation/batch-review";
 import { ObjectiveLink } from "./objective-detail";
-import { reviewBlock, requiredCourses } from "@/services/accreditation/approval-flow";
-import { courseStatusLabel, previewMinimum } from "@/services/accreditation/helpers";
+import { reviewBlock } from "@/services/accreditation/approval-flow";
+import {
+  courseDataSummary,
+  type CourseDataFilter,
+} from "@/services/accreditation/course-data";
+import { CourseDataFilters } from "./course-data-overview";
+import {
+  getCourseDataSourceKind,
+  previewMinimum,
+} from "@/services/accreditation/helpers";
 
 import { useMemo, useState } from "react";
 import {
@@ -28,7 +36,6 @@ interface Props {
   report: Report;
   statuses: Record<string, string>;
   sourceProblems: string[];
-  currentUserId: string;
   initialSubTab?: "summary" | "courses" | "coordination";
   busy: boolean;
   onMutate: (input: Record<string, unknown>) => Promise<boolean>;
@@ -48,7 +55,6 @@ export function CollegeAttainmentReviewBoard({
   report,
   statuses,
   sourceProblems,
-  currentUserId,
   initialSubTab = "summary",
   busy,
   onMutate,
@@ -58,9 +64,7 @@ export function CollegeAttainmentReviewBoard({
   const [subTab, setSubTab] = useState<"summary" | "courses" | "coordination">(
     initialSubTab,
   );
-  const [courseFilter, setCourseFilter] = useState<
-    "all" | "待复核" | "通过" | "退回" | "待报送"
-  >("all");
+  const [courseFilter, setCourseFilter] = useState<CourseDataFilter>("全部");
 
   const passReqCount = report.requirements.filter(
     (r) => r.value !== null && r.value >= state.threshold,
@@ -73,33 +77,14 @@ export function CollegeAttainmentReviewBoard({
     return valid.reduce((min, cur) => (cur.value < min.value ? cur : min));
   }, [report.requirements]);
 
-  const required = useMemo(()=>requiredCourses(state),[state]);
-  const courseRows = useMemo(
-    () =>
-      state.courses.filter(c=>required.includes(c.name)).map((c) => {
-        const st = statuses[c.name] ?? "待报送";
-        const scoreMap = cycle.scores[c.name] ?? {};
-        const entries = Object.entries(scoreMap).filter(
-          (e): e is [string, number] =>
-            typeof e[1] === "number" && Number.isFinite(e[1]),
-        );
-        return {
-          course: c,
-          status: st,
-          entries,
-          isPlatform: Boolean(cycle.bindings?.[c.name]),
-        };
-      }),
-    [state.courses, statuses, cycle, required],
+  const summary = useMemo(
+    () => courseDataSummary(state, cycle, statuses),
+    [state, cycle, statuses],
   );
-
-  const receivedCount = courseRows.filter((r) => !!cycle.submitted[r.course.name]).length;
-  const visibleCourses = useMemo(
-    () =>
-      courseFilter === "all"
-        ? courseRows
-        : courseRows.filter((r) => r.status === courseFilter),
-    [courseFilter, courseRows],
+  const receivedCount = summary.counts.已收齐;
+  const historical = cycle.phase === "历史补录";
+  const visibleCourses = state.courses.filter((c) =>
+    summary.matches(c.name, courseFilter),
   );
 
   const uncheckedExceptions = (cycle.exceptions ?? []).filter(
@@ -118,7 +103,10 @@ export function CollegeAttainmentReviewBoard({
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
           <div className="text-xs font-semibold text-slate-500">
-            本期最低达成度{minimum !== null && report.minimum == null && <EvaluationBadge status="试算" className="ml-1" compact />}
+            本期最低达成度
+            {minimum !== null && report.minimum == null && (
+              <EvaluationBadge status="试算" className="ml-1" compact />
+            )}
           </div>
           <div
             className={
@@ -153,13 +141,15 @@ export function CollegeAttainmentReviewBoard({
 
         <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
           <div className="text-xs font-semibold text-slate-500">
-            支撑课程报送进度
+            课程数据收集进度
           </div>
           <div className="mt-1.5 text-xl font-extrabold text-sky-700 tabular-nums">
-            {receivedCount} / {required.length}
+            {historical ? "—" : receivedCount + " / " + summary.counts.全部}
           </div>
           <p className="mt-0.5 text-[11px] text-slate-500">
-            院级审核通过后统一更新课程状态
+            {historical
+              ? "仅保留历史汇总"
+              : `待补齐 ${summary.counts.待补齐} 门 · 需补正 ${summary.counts.需补正} 门`}
           </p>
         </div>
 
@@ -194,7 +184,9 @@ export function CollegeAttainmentReviewBoard({
               ],
               [
                 "courses",
-                `② 课程结果与复核证据（${receivedCount}/${required.length}）`,
+                historical
+                  ? "② 课程数据与证据"
+                  : `② 课程数据与证据（${receivedCount}/${summary.counts.全部}）`,
                 ClipboardCheck,
               ],
               [
@@ -253,93 +245,108 @@ export function CollegeAttainmentReviewBoard({
         />
       )}
 
-      {/* Sub 2：54 门课程目标结果与复核证据 */}
+      {/* Sub 2：课程数据与证据 */}
       {subTab === "courses" && (
         <section className="space-y-4 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              {(["all", "待复核", "通过", "退回", "待报送"] as const).map(
-                (key) => (
-                  <button
-                    key={key}
-                    type="button"
-                    aria-pressed={courseFilter === key}
-                    onClick={() => setCourseFilter(key)}
-                    className={
-                      "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition " +
-                      (courseFilter === key
-                        ? "bg-sky-700 text-white shadow-xs"
-                        : "bg-slate-100 text-slate-600 hover:bg-slate-200")
-                    }
-                  >
-                    {key !== "all" && (
-                      <StatusIcon status={courseStatusLabel(key)} selected={courseFilter === key} />
-                    )}
-                    {key === "all"
-                      ? `全部 (${courseRows.length})`
-                      : `${courseStatusLabel(key)} (${courseRows.filter((r) => r.status === key).length})`}
-                  </button>
-                ),
-              )}
-            </div>
-          </div>
-
-          <div className="max-h-[460px] overflow-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="sticky top-0 border-y border-slate-200 bg-slate-50 text-[11px] text-slate-500">
-                <tr>
-                  <th className="px-3 py-2.5 font-semibold">支撑课程</th>
-                  <th className="px-3 py-2.5 font-semibold">数据来源</th>
-                  <th className="px-3 py-2.5 font-semibold">课程目标（OBJ）分值</th>
-                  <th className="px-3 py-2.5 font-semibold">院级审核</th>
-                  <th className="px-3 py-2.5 text-right font-semibold">审核说明</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {visibleCourses.map((r) => (
-                  <tr key={r.course.name} className="hover:bg-slate-50/60">
-                    <td className="px-3 py-2.5 font-bold text-slate-900">
-                      {r.course.name}
-                    </td>
-                    <td className="px-3 py-2.5">
-                      {cycle.submitted[r.course.name] ? (
-                        <span className="rounded-md bg-slate-100 px-2 py-1 text-[11px] text-slate-600">
-                          {r.isPlatform ? "平台正式成绩直连" : "报告 / 手工录入"}
-                        </span>
-                      ) : "—"}
-                    </td>
-                    <td className="px-3 py-2.5 text-slate-600 tabular-nums">
-                      {cycle.submitted[r.course.name]&&r.course.goals.length ? <div className="flex flex-wrap gap-2">
-                        {r.course.goals.map(g=><ObjectiveLink key={g.id} course={r.course.name} goal={g.id}>{g.id} · {cycle.scores[r.course.name]?.[g.id]?.toFixed(4)??"待出分"}</ObjectiveLink>)}
-                      </div> : "—"}
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <EvaluationBadge status={courseStatusLabel(r.status)} />
-                    </td>
-                    <td className="px-3 py-2.5 text-right">
-                        <span
-                          className={
-                            "text-[11px] " +
-                            (r.status === "待复核"
-                              ? "font-semibold text-indigo-800"
-                              : "text-slate-400")
-                          }
-                          title={
-                            r.status === "待复核"
-                              ? reviewBlock(r.course,cycle,currentUserId,sourceProblems) || "请到达成度审核中核对支撑证据"
-                              : undefined
-                          }
+          {historical ? (
+            <p className="text-sm text-slate-600">
+              历史补录仅保留汇总结果，无逐门课程数据。
+            </p>
+          ) : (
+            <>
+              <CourseDataFilters
+                summary={summary}
+                value={courseFilter}
+                onChange={setCourseFilter}
+                includeOptional={false}
+              />
+              <div className="max-h-[460px] overflow-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="sticky top-0 border-y border-slate-200 bg-slate-50 text-[11px] text-slate-500">
+                    <tr>
+                      <th className="px-3 py-2.5 font-semibold">支撑课程</th>
+                      <th className="px-3 py-2.5 font-semibold">数据来源</th>
+                      <th className="px-3 py-2.5 font-semibold">
+                        课程目标（OBJ）分值
+                      </th>
+                      <th className="px-3 py-2.5 font-semibold">数据状态</th>
+                      <th className="px-3 py-2.5 text-right font-semibold">
+                        数据说明
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {visibleCourses.map((course) => (
+                      <tr key={course.name} className="hover:bg-slate-50/60">
+                        <td className="px-3 py-2.5 font-bold text-slate-900">
+                          {course.name}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          {cycle.submitted[course.name] ? (
+                            <span className="rounded-md bg-slate-100 px-2 py-1 text-[11px] text-slate-600">
+                              {cycle.bindings?.[course.name]
+                                ? "平台正式成绩直连"
+                                : getCourseDataSourceKind(
+                                      cycle,
+                                      course.name,
+                                    ) === "COLLABORATION"
+                                  ? "跨院协作"
+                                  : "报告 / 手工录入"}
+                            </span>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5 text-slate-600 tabular-nums">
+                          {cycle.submitted[course.name] &&
+                          course.goals.length ? (
+                            <div className="flex flex-wrap gap-2">
+                              {course.goals.map((g) => (
+                                <ObjectiveLink
+                                  key={g.id}
+                                  course={course.name}
+                                  goal={g.id}
+                                >
+                                  {g.id} ·{" "}
+                                  {cycle.scores[course.name]?.[g.id]?.toFixed(
+                                    4,
+                                  ) ?? "待出分"}
+                                </ObjectiveLink>
+                              ))}
+                            </div>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <EvaluationBadge
+                            status={summary.label(course.name)}
+                          />
+                        </td>
+                        <td className="px-3 py-2.5 text-right">
+                          {summary.note(course.name) ||
+                            (!cycle.locked &&
+                              cycle.phase !== "已发布" &&
+                              reviewBlock(course, cycle, "", sourceProblems)) ||
+                            "—"}
+                        </td>
+                      </tr>
+                    ))}
+                    {!visibleCourses.length && (
+                      <tr>
+                        <td
+                          colSpan={5}
+                          className="p-5 text-center text-slate-500"
                         >
-                          {r.status === "待复核"
-                            ? reviewBlock(r.course,cycle,currentUserId,sourceProblems) || "随达成度报告统一审核"
-                            : "—"}
-                        </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                          当前条件下没有匹配的课程。
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
         </section>
       )}
 
@@ -400,7 +407,6 @@ export function CollegeAttainmentReviewBoard({
           />
         </div>
       )}
-
     </div>
   );
 }

@@ -26,7 +26,6 @@ import {
   ChartNoAxesCombined,
   Download,
   Eye,
-  FileText,
   History,
   SquarePen,
   Upload,
@@ -81,7 +80,7 @@ const actionIcon = "hidden size-3.5 shrink-0 sm:max-md:block xl:block";
 
 export function InstancesBoard({
   state,
-  onNavigateReport,
+  onNavigateComparison,
   onReview,
   busy,
   onNavigateCourses,
@@ -90,7 +89,7 @@ export function InstancesBoard({
   onImportHistoricalCycle,
 }: {
   state: State;
-  onNavigateReport: (cycleId: string) => void;
+  onNavigateComparison: (cycleId: string) => void;
   onReview: (cycle: Cycle) => void;
   busy: boolean;
   onNavigateCourses: (cycleId: string) => void;
@@ -230,7 +229,6 @@ export function InstancesBoard({
   }, [state]);
 
   const focused = summaries.find((s) => s.cycle.id === detailId);
-  const comparable = summaries.filter((s) => s.minVal !== null);
   function navigateFromDetails(
     id: string,
     navigate: (cycleId: string) => void,
@@ -245,32 +243,19 @@ export function InstancesBoard({
         <span className="text-sm font-semibold text-slate-700">
           {state.name} · 历届评价总览（共 {state.cycles.length} 届）
         </span>
-        <div className="flex flex-wrap items-center gap-2">
-          {onImportHistoricalCycle && (
-            <button
-              type="button"
-              className={btn}
-              onClick={() => {
-                setHistError("");
-                setHistOpen(true);
-              }}
-            >
-              <History className="size-3.5 text-sky-700" />
-              补录历史归档届次
-            </button>
-          )}
-          {comparable.length > 1 && (
-            <button
-              type="button"
-              className={btn}
-              disabled={busy}
-              onClick={() => onNavigateReport(comparable[0].cycle.id)}
-            >
-              <ChartNoAxesCombined className="size-4" />
-              对比历届结果
-            </button>
-          )}
-        </div>
+        {onImportHistoricalCycle && (
+          <button
+            type="button"
+            className={btn}
+            onClick={() => {
+              setHistError("");
+              setHistOpen(true);
+            }}
+          >
+            <History className="size-3.5 text-sky-700" />
+            补录历史归档届次
+          </button>
+        )}
       </div>
       <section className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs">
         <div className="overflow-x-auto">
@@ -284,7 +269,7 @@ export function InstancesBoard({
                   "评价届次",
                   "培养方案",
                   "当前进度",
-                  "课程归集",
+                  "课程数据收集进度",
                   "最低达成度",
                   "达标项",
                 ].map((label) => (
@@ -369,7 +354,7 @@ export function InstancesBoard({
                       </td>
                       <td className="text-slate-600 tabular-nums md:px-3 md:py-4">
                         <span className="block text-slate-500 md:hidden">
-                          课程归集
+                          课程数据收集进度
                         </span>
                         {historical
                           ? "仅汇总"
@@ -457,17 +442,17 @@ export function InstancesBoard({
                           <button
                             type="button"
                             disabled={busy || blank}
-                            onClick={() => onNavigateReport(cycle.id)}
+                            onClick={() => onNavigateComparison(cycle.id)}
                             title={
-                              blank ? "上传培养方案后可查看评价报告" : undefined
+                              blank ? "上传培养方案后可查看历届对比" : "历届对比与持续改进"
                             }
                             className={
                               actionButton +
                               " border-transparent bg-sky-700 text-white enabled:hover:bg-sky-800"
                             }
                           >
-                            <FileText aria-hidden className={actionIcon} />
-                            查看评价报告
+                            <ChartNoAxesCombined aria-hidden className={actionIcon} />
+                            对比与改进
                           </button>
                         </div>
                       </td>
@@ -486,7 +471,7 @@ export function InstancesBoard({
           cyclePlan={focused.cyclePlan}
           report={focused.rep}
           major={state.name}
-          description={`最低达成度 ${focused.minVal?.toFixed(4) ?? "待完成"} · 达标 ${focused.passReqs}/${focused.totalReqs} 项 · 课程已报送 ${focused.submittedCount}/${focused.totalCourses} 门`}
+          description={`最低达成度 ${focused.minVal?.toFixed(4) ?? "待完成"} · 达标 ${focused.passReqs}/${focused.totalReqs} 项 · 课程数据已收齐 ${focused.submittedCount}/${focused.totalCourses} 门`}
           onClose={() => setDetailId(undefined)}
           footer={
             <div className="flex w-full flex-wrap items-center justify-end gap-2">
@@ -519,11 +504,11 @@ export function InstancesBoard({
                 className={primaryBtn + " grow sm:grow-0"}
                 disabled={busy}
                 onClick={() =>
-                  navigateFromDetails(focused.cycle.id, onNavigateReport)
+                  navigateFromDetails(focused.cycle.id, onNavigateComparison)
                 }
               >
-                <FileText aria-hidden className="size-3.5" />
-                查看评价报告
+                <ChartNoAxesCombined aria-hidden className="size-3.5" />
+                历届对比与持续改进
               </button>
             </div>
           }

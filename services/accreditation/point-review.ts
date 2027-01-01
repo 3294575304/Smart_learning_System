@@ -2,6 +2,7 @@ import type { Cycle, Plan, PointReviewEdit } from "./schemas";
 import { evaluate, isSingleGoal, type Report } from "./calculation.mjs";
 import { AccreditationError } from "./errors";
 import { inspectMappings } from "./goal-matching";
+import { requirementTitle } from "./requirement-comparison";
 
 type Support = Plan["points"][number]["supports"][number];
 export type DraftEdit = Omit<PointReviewEdit, "weight"> & { percent?: string };
@@ -164,6 +165,28 @@ export function matchesReview(
   );
 }
 
+// 不按序号套用固定名称。不同培养方案的要求可能重排、合并或改名。
+function reviewTitle(name: string) {
+  const title = requirementTitle(
+    name
+      .normalize("NFKC")
+      .replace(/^\s*毕业要求\s*[一二三四五六七八九十]*\s*[:、.]\s*/u, "")
+      .replace(/^\s*(?:\(\d+\)|\d+(?=\p{Script=Han}))\s*/u, ""),
+  );
+  // 附表中标题和正文也可能以换行、句号或空格分隔。保留标题里的斜杠和空格。
+  const label =
+    title
+      .replace(/^\(([^()]+)\)$/u, "$1")
+      .replace(/\(待上传本专业培养方案.*$/u, "")
+      .split(
+        /[\r\n。]|(?:\s+|[—–]+)(?=能够|具备|掌握|理解|熟悉|运用|具有|能将|了解)/u,
+        1,
+      )[0]
+      .trim() || title;
+  const chars = Array.from(label);
+  return chars.length > 16 ? chars.slice(0, 15).join("") + "…" : label;
+}
+
 export function reviewGroups(
   plan: Plan,
   preview: ReturnType<typeof reviewPreview>,
@@ -226,7 +249,15 @@ export function reviewGroups(
     const courses = new Set(
       members.flatMap((item) => item.point.supports.map((s) => s.course)),
     );
-    return [{ req, members, visible, courseCount: courses.size }];
+    return [
+      {
+        req,
+        title: reviewTitle(req.name),
+        members,
+        visible,
+        courseCount: courses.size,
+      },
+    ];
   });
   const group =
     groups.find((g) => g.req.id === selection.requirement) ?? groups[0];

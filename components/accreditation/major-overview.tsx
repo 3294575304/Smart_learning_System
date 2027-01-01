@@ -52,7 +52,7 @@ export function MajorOverview({
   const gap = lowest == null ? null : lowest - threshold;
   const pending = !historical && !published && awaitingPlan(state);
   const metrics = [
-    { name: "支撑课程报送", count: received, total, tab: "courses" },
+    { name: "课程数据收集进度", count: received, total, tab: "courses" },
     { name: "指标点出分", count: ready, total: points.length, tab: "points" },
     {
       name: "要求达标",

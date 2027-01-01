@@ -1049,7 +1049,7 @@ export function PlanVersionHub({
               门支撑课程
             </p>
             <p className="text-xs text-slate-600">
-              平台关联 {syllabusStats.bound} 门 · 课程报送 {progress.received} / {progress.total} 门
+              平台关联 {syllabusStats.bound} 门 · 课程数据已收齐 {progress.received} / {progress.total} 门
             </p>
           </div>
 

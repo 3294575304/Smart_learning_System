@@ -30,7 +30,7 @@ const formFields = [
 const inputClassName =
   "border-input focus:ring-ring mt-2 w-full rounded-md border px-3 py-2 outline-none focus:ring-2";
 
-export function CreateUserForm() {
+export function CreateUserForm({ returnHref = "/admin/users" }: { returnHref?: string }) {
   const router = useRouter();
   const [serverError, setServerError] = useState<string | null>(null);
   const {
@@ -103,7 +103,7 @@ export function CreateUserForm() {
         ? "管理员账号创建成功。请通过安全渠道提供登录邮箱和初始密码。"
         : `账号创建成功。请通过安全渠道向本人提供${input.role === Role.STUDENT ? "学号" : "工号"}和初始密码，邮箱由本人登录后绑定。`,
     );
-    router.push("/admin/users");
+    router.push(returnHref);
     router.refresh();
   });
 

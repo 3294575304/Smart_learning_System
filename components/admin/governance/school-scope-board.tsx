@@ -1,7 +1,16 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowRight } from "lucide-react";
+import {
+  ArrowRight,
+  ClipboardList,
+  FileCheck2,
+  GraduationCap,
+} from "lucide-react";
+import {
+  CollectionMetric,
+  SummaryMetric,
+} from "@/components/accreditation/course-data-overview";
 import {
   completionLabel,
   completionPercent,
@@ -60,85 +69,84 @@ export function SchoolScopeBoard({
   const formal = majors
     .flatMap((m) => {
       const c = m.activeCycle;
-      return c?.steps.reportPublished && c.minimumAttainment != null
+      return c?.phase !== "历史补录" &&
+        c?.steps.reportPublished &&
+        c.minimumAttainment != null
         ? [{ m, value: c.minimumAttainment }]
         : [];
     })
     .sort((a, b) => a.value - a.m.threshold - (b.value - b.m.threshold));
   const t = schoolScopeTotals(colleges, anomalies);
-  const built = t.majorCount - t.missingCount;
   const ambiguous = majors.filter((m) => m.ambiguousBatch).length;
-  const stats = [
-    {
-      name: "已建批次 / 应评专业",
-      value: built,
-      unit: "/ " + t.majorCount + " 个",
-      caption:
-        "未建批次 " +
-        (t.missingCount - ambiguous) +
-        " 个" +
-        (ambiguous ? " · 同名待选 " + ambiguous + " 个" : ""),
-    },
-    {
-      name: "支撑课报送率",
-      value: completionLabel(t.receivedCourses, t.totalCourses),
-      color: "text-sky-700",
-      caption: t.totalCourses
-        ? t.receivedCourses +
-          " / " +
-          t.totalCourses +
-          " 门次 · 缺 " +
-          (t.totalCourses - t.receivedCourses)
-        : "暂无支撑课程",
-    },
-    {
-      name: "待院级审核报告",
-      value: t.pendingReports,
-      unit: "份",
-      caption: "已退回待补正 " + t.returnedReports + " 份",
-      color: t.pendingReports ? "text-amber-700" : "",
-    },
-    {
-      name: "发布覆盖率",
-      value: rate(t.publishedCount, t.majorCount),
-      caption: t.publishedCount + " / " + t.majorCount + " 个专业 · 含归档",
-    },
-  ];
+  const scopeNotes = [
+    t.missingCount > ambiguous &&
+      "未建批次 " + (t.missingCount - ambiguous) + " 个",
+    ambiguous > 0 && "同名待匹配 " + ambiguous + " 个",
+    t.historicalCount > 0 && "历史补录 " + t.historicalCount + " 个",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const gaps = [
+    t.missingCourses > 0 && "待补齐 " + t.missingCourses + " 门次",
+    t.correctionCourses > 0 && "需补正 " + t.correctionCourses + " 门次",
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const counts = [
     majors.length,
     colleges.length,
     formal.length,
     anomalies.length,
   ];
-  const compliance =
-    "/admin/governance/compliance?" +
-    new URLSearchParams({ cycleName: batch, collegeId });
+  const origin = new URLSearchParams({ from: "cockpit", cycleName: batch, collegeId });
+  const compliance = "/admin/governance/compliance?" + origin;
   return (
     <div className="min-w-0 space-y-4 text-xs text-slate-600">
-      <dl
+      <section
         aria-label="评价批次概况"
-        className="grid grid-cols-2 gap-y-5 rounded-xl border border-slate-200 bg-white py-5 shadow-xs lg:grid-cols-4"
+        className="grid grid-cols-2 rounded-xl border border-slate-200 bg-white shadow-xs lg:grid-cols-4 lg:py-4"
       >
-        {stats.map((stat) => (
-          <div
-            key={stat.name}
-            className="border-slate-200 px-4 even:border-l sm:px-5 lg:border-l lg:first:border-l-0"
-          >
-            <dt className="font-semibold text-slate-700">{stat.name}</dt>
-            <dd className="my-1.5 flex flex-wrap items-baseline gap-1.5 tabular-nums">
-              <b
-                className={
-                  "text-2xl tracking-tight " + (stat.color || "text-slate-900")
-                }
-              >
-                {stat.value}
-              </b>
-              {stat.unit}
-            </dd>
-            <dd className="leading-5">{stat.caption}</dd>
-          </div>
-        ))}
-      </dl>
+        <SummaryMetric
+          icon={GraduationCap}
+          title="参评专业"
+          note={scopeNotes || `共 ${t.collegeCount} 个学院`}
+        >
+          {t.participatingCount} <span className="text-sm font-medium">个</span>
+        </SummaryMetric>
+        <CollectionMetric
+          count={t.receivedCourses}
+          total={t.totalCourses}
+          unit="门次"
+        />
+        <SummaryMetric
+          icon={ClipboardList}
+          title="待院级审核报告"
+          tone={t.pendingReports ? "text-sky-700" : "text-slate-900"}
+          note={
+            t.returnedReports
+              ? `已退回 ${t.returnedReports} 份`
+              : "暂无退回报告"
+          }
+        >
+          {t.pendingReports} <span className="text-sm font-medium">份</span>
+        </SummaryMetric>
+        <SummaryMetric
+          icon={FileCheck2}
+          title="已发布报告"
+          tone={t.publishedCount ? "text-emerald-700" : "text-slate-900"}
+          note={
+            `发布覆盖率 ${rate(t.publishedCount, t.expectedCount)}` +
+            (t.archivedCount ? ` · 含归档 ${t.archivedCount} 份` : "")
+          }
+        >
+          {t.publishedCount} <span className="text-sm font-medium">份</span>
+        </SummaryMetric>
+        {gaps && (
+          <p className="col-span-full mx-4 border-t border-slate-100 py-2.5 sm:mx-5 lg:mt-3 lg:pb-0">
+            课程数据 · {gaps}
+          </p>
+        )}
+      </section>
       <section className="min-w-0 rounded-xl border border-slate-200 bg-white shadow-xs">
         <div
           className="grid grid-cols-2 gap-x-3 border-b border-slate-200 px-4 sm:flex sm:gap-x-5 sm:px-5"
@@ -248,6 +256,8 @@ export function SchoolScopeBoard({
           {tab === "监管预警" && (
             <WarningList
               key={collegeId + ":" + batch}
+              batch={batch}
+              collegeId={collegeId}
               colleges={colleges}
               majors={majors}
               anomalies={anomalies}
@@ -255,11 +265,18 @@ export function SchoolScopeBoard({
               onGrant={onGrant}
             />
           )}
+          {(tab === "院际对比" || tab === "专业进度") && (
+            <p className="mt-2 text-slate-500 md:hidden">
+              左右滑动表格查看更多
+            </p>
+          )}
           <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 border-t border-slate-100 pt-2 leading-5">
             <span>
               {tab === "监管预警"
                 ? "材料提示不阻断发布，授权预警按当前组织统计。"
-                : "同一专业、同一批次内支撑课去重。发布覆盖率按全部应评专业计算。"}
+                : tab === "院际对比"
+                  ? "发布覆盖率按应评专业计算，参评专业发布率只计已匹配的参评专业。历史补录不计入两项比率。"
+                  : "同一专业、同一批次内支撑课去重。历史补录不计入参评和发布统计。"}
             </span>
             {tab === "监管预警" ? (
               <Link className={link} href={compliance}>
@@ -281,10 +298,10 @@ export function SchoolScopeBoard({
         </div>
       </section>
       <div className="flex flex-wrap items-center gap-x-5 px-1">
-        <Link className={link} href="/admin/governance/organization">
+        <Link className={link} href={"/admin/governance/organization?" + origin}>
           学院与专业架构
         </Link>
-        <Link className={link} href="/admin/governance/grants">
+        <Link className={link} href={"/admin/governance/grants?" + origin}>
           分级授权 {t.grantSlotsFilled} / {t.grantSlotsTotal}
         </Link>
         <Link className={link} href={compliance}>
@@ -304,16 +321,18 @@ function CollegeComparison({
 }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[42rem] text-left tabular-nums">
+      <table className="w-full min-w-[60rem] text-left tabular-nums">
         <thead>
           <tr className="bg-slate-50">
             {[
               "学院",
-              "应评专业",
+              "参评 / 应评专业",
               "未建 / 待匹配",
-              "支撑课报送",
+              "课程数据收集进度",
+              "待院级审核报告",
+              "已发布报告",
               "发布覆盖率",
-              "已建批次内发布率",
+              "参评专业发布率",
               "操作",
             ].map((n) => (
               <th key={n} className="p-3 font-medium last:text-right">
@@ -325,18 +344,22 @@ function CollegeComparison({
         <tbody className="divide-y divide-slate-100">
           {!colleges.length && (
             <tr>
-              <td colSpan={7} className={empty}>
+              <td colSpan={9} className={empty}>
                 暂无学院
               </td>
             </tr>
           )}
           {colleges.map((c) => {
             const t = schoolScopeTotals([c], []);
-            const built = t.majorCount - t.missingCount;
             return (
               <tr key={c.id}>
                 <th className="p-3 text-slate-900">{c.name}</th>
-                <td className="p-3">{t.majorCount}</td>
+                <td className="p-3">
+                  {t.participatingCount} / {t.expectedCount}
+                  {t.historicalCount > 0 && (
+                    <div>历史补录 {t.historicalCount} 个</div>
+                  )}
+                </td>
                 <td className="p-3">{t.missingCount}</td>
                 <td className="p-3">
                   {completionLabel(t.receivedCourses, t.totalCourses)}
@@ -344,7 +367,9 @@ function CollegeComparison({
                     {t.receivedCourses} / {t.totalCourses} 门次
                   </div>
                 </td>
-                {[t.majorCount, built].map((total, index) => (
+                <td className="p-3">{t.pendingReports} 份</td>
+                <td className="p-3">{t.publishedCount} 份</td>
+                {[t.expectedCount, t.participatingCount].map((total, index) => (
                   <td key={index} className="p-3">
                     <b className={index ? "" : "text-sky-700"}>
                       {rate(t.publishedCount, total)}
@@ -381,12 +406,17 @@ function category(a: Anomaly) {
   return a.kind === "ATTAINMENT_BELOW_THRESHOLD" ? "持续改进" : "历史核对";
 }
 function WarningList({
+  batch,
+  collegeId,
   colleges,
   majors,
   anomalies,
   onOpen,
   onGrant,
-}: Pick<Props, "colleges" | "anomalies" | "onOpen" | "onGrant"> & {
+}: Pick<
+  Props,
+  "batch" | "collegeId" | "colleges" | "anomalies" | "onOpen" | "onGrant"
+> & {
   majors: Major[];
 }) {
   const [type, setType] = useState("全部");
@@ -476,6 +506,8 @@ function WarningList({
                     cycleId: a.cycleId,
                     step: String(a.step ?? 4),
                     from: "cockpit",
+                    scopeBatch: batch,
+                    scopeCollege: collegeId,
                   })
                 }
               >

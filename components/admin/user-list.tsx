@@ -42,9 +42,11 @@ function roleSummary(user: AdminUserView): string {
 export function UserList({
   users,
   currentAdminId,
+  suffix = "",
 }: {
   users: AdminUserView[];
   currentAdminId: string;
+  suffix?: string;
 }) {
   if (users.length === 0) {
     return (
@@ -150,7 +152,7 @@ export function UserList({
                     <Link
                       aria-label={`编辑用户 ${user.displayName ?? user.email ?? user.id}`}
                       className="inline-flex items-center gap-1.5 rounded-md border border-gray-200 bg-white px-2.5 py-2 text-xs font-medium text-gray-700 transition hover:bg-gray-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:text-sm"
-                      href={`/admin/users/${user.id}/edit`}
+                      href={`/admin/users/${user.id}/edit${suffix}`}
                       title="编辑用户"
                     >
                       <Pencil aria-hidden="true" className="size-4" />

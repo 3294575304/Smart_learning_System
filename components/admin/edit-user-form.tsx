@@ -39,10 +39,12 @@ const inputClassName =
 
 export function EditUserForm({
   user,
+  returnHref = "/admin/users",
   currentAdminId,
   colleges = [],
 }: {
   user: AdminUserView;
+  returnHref?: string;
   currentAdminId: string;
   colleges?: Array<{ id: string; name: string }>;
 }) {
@@ -146,7 +148,7 @@ export function EditUserForm({
       }
       return;
     }
-    router.push("/admin/users");
+    router.push(returnHref);
     router.refresh();
   });
 

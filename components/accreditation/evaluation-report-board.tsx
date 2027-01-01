@@ -5,7 +5,6 @@ import {
   ArrowLeftRight,
   ClipboardCheck,
   Download,
-  FolderOpen,
   TrendingUp,
 } from "lucide-react";
 import type { Report } from "@/services/accreditation/calculation.mjs";
@@ -81,7 +80,7 @@ function CohortPicker({
         {secondary && <option value="">不对比</option>}
         {all.map((c) => {
           const year = cohortYear(c.name);
-          const hint = selectedId ? "交换两个届次" : "当前届";
+          const hint = selectedId ? "交换届次" : "当前届";
           return (
             <option
               key={c.id}
@@ -110,9 +109,9 @@ type BoardProps = {
   report: Report;
   busy: boolean;
   readOnly: boolean;
-  onBackToInstances: () => void;
   onReview: () => void;
   onCycleChange: (id: string) => void;
+  initialComparisonId?: string;
   onExportReport?: (comparison?: ComparisonExport) => void;
   mappingError?: string;
   onSaveMapping: (
@@ -133,7 +132,6 @@ export function EvaluationReportBoard(props: BoardProps) {
     report,
     busy,
     onCycleChange,
-    onBackToInstances,
     onReview,
     onExportReport,
   } = props;
@@ -142,7 +140,7 @@ export function EvaluationReportBoard(props: BoardProps) {
   const focusId = scope?.taskId;
   type View = "results" | "tasks" | "college";
   const [view, setView] = useState<View>(
-    college && (!scope.fromArchives || focusId)
+    college && !props.initialComparisonId && (!scope.fromArchives || focusId)
       ? "college"
       : focusId
         ? "tasks"
@@ -170,7 +168,7 @@ export function EvaluationReportBoard(props: BoardProps) {
     setView(next);
   }
   // 主届次以工作区成功加载的结果为准。网络失败时两个选择框仍与表内数据一致。
-  const [pair, setPair] = useState({ left: cycle.id, right: "" });
+  const [pair, setPair] = useState({ left: cycle.id, right: props.initialComparisonId ?? "" });
   const rightId = cycle.id === pair.right ? pair.left : pair.right;
   const baselineCycle = state.cycles.find(
     (c) => c.id === rightId && c.id !== cycle.id,
@@ -241,10 +239,10 @@ export function EvaluationReportBoard(props: BoardProps) {
           >
             <ClipboardCheck className="size-4" aria-hidden />
             {college ? "课程改进" : "改进任务"}{" "}
-            {(!major || supervision.data) && (
+            {open > 0 && (!major || supervision.data) && (
               <span
                 title="未办结任务"
-                className="rounded-full bg-slate-100 px-2 text-xs"
+                className="relative -top-1.5 -ml-0.5 inline-flex h-4.5 min-w-4.5 shrink-0 items-center justify-center rounded-full bg-red-600 px-1 text-[11px] leading-none font-bold text-white tabular-nums"
               >
                 {open}
               </span>
@@ -265,14 +263,13 @@ export function EvaluationReportBoard(props: BoardProps) {
                 {baselineCycle && (
                   <button
                     type="button"
-                    aria-label="交换两个届次"
-                    title="交换两个届次"
+                    aria-label="交换届次"
+                    title="交换届次"
                     disabled={busy}
                     onClick={() => switchPrimary(baselineCycle.id)}
-                    className={btn + " h-9 shrink-0 !px-2 text-sky-700"}
+                    className={btn + " size-9 shrink-0 !p-0 text-sky-700"}
                   >
-                    <ArrowLeftRight className="size-4" />
-                    <span className="hidden lg:inline">交换</span>
+                    <ArrowLeftRight className="size-4" aria-hidden />
                   </button>
                 )}
                 <CohortPicker
@@ -375,10 +372,6 @@ export function EvaluationReportBoard(props: BoardProps) {
           )}
           <button className={link} type="button" aria-haspopup="dialog" onClick={onReview}>
             审核记录
-          </button>
-          <button className={btn} type="button" onClick={onBackToInstances}>
-            <FolderOpen className="size-4" />
-            历届评价档案
           </button>
         </div>
       )}

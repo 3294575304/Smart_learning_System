@@ -3,6 +3,7 @@ import test from "node:test";
 import { actionSchema, planSchema } from "../../services/accreditation/schemas";
 import {
   matrixCourses,
+  matrixScope,
   selectedGoal,
   singleMapping,
   goalResult,
@@ -112,4 +113,124 @@ test("调整目标无需分配依据", () => {
   });
   assert.ok(parsed.action === "mapping");
   assert.equal(parsed.reason, "调整指标点对应的课程目标（OBJ）");
+});
+
+function groupedPlan() {
+  const plan = fixture();
+  plan.requirements.push("问题分析");
+  const [first, second] = plan.points;
+  const other = structuredClone(second);
+  other.id = "2-1";
+  other.supports = [
+    { ...other.supports[0], weight: 0.6 },
+    { ...other.supports[2], course: "未支撑", weight: 0.4 },
+  ];
+  first.supports.splice(1, 1);
+  first.supports[0].weight = 0.75;
+  second.supports.pop();
+  second.supports[0].weight = 0.5;
+  plan.points = [other, second, first];
+  return plan;
+}
+
+test("选择毕业要求后只显示本组支撑课程，点选只收窄列，保留同组指标点行和原始支撑关系", () => {
+  const plan = groupedPlan(),
+    before = structuredClone(plan);
+  const items = matrixCourses(plan);
+  const view = (pointId: string) =>
+    matrixScope(plan, items, { group: "1", pointId, query: "" });
+  const all = view("");
+  assert.deepEqual(all.groups, ["1", "2"]);
+  assert.equal(all.group, "1");
+  assert.deepEqual(
+    all.courses.map((x) => x.course.name),
+    ["程序设计", "数学", "物理"],
+  );
+  const first = view("1-1"),
+    second = view("1-2");
+  assert.deepEqual(
+    first.points.map((p) => p.id),
+    ["1-1", "1-2"],
+  );
+  assert.deepEqual(first.points, second.points);
+  assert.deepEqual(
+    first.courses.map((x) => x.course.name),
+    ["程序设计", "物理"],
+  );
+  assert.deepEqual(
+    second.courses.map((x) => x.course.name),
+    ["程序设计", "数学"],
+  );
+  assert.equal(first.focused?.supports[0].weight, 0.75);
+  assert.equal(second.focused?.supports[0].weight, 0.5);
+  assert.equal(first.courses[0], items[0]);
+  assert.equal(first.courses[0].rows.length, 3);
+  assert.deepEqual(view(""), all);
+  assert.deepEqual(plan, before);
+});
+
+test("切换毕业要求清除失效的指标点，搜索可跨组定位，课程卡片能查看全部毕业要求", () => {
+  const plan = groupedPlan(),
+    items = matrixCourses(plan);
+  const second = matrixScope(plan, items, {
+    group: "2",
+    pointId: "1-2",
+    query: "",
+  });
+  assert.equal(second.focused, undefined);
+  assert.deepEqual(
+    second.courses.map((x) => x.course.name),
+    ["程序设计", "未支撑"],
+  );
+  const search = (query: string) =>
+    matrixScope(plan, items, { group: "1", pointId: "", query });
+  assert.equal(search(" 2-1 ").focused?.id, "2-1");
+  assert.deepEqual(search("2-1").courses, second.courses);
+  assert.equal(search("未支撑").group, "2");
+  assert.deepEqual(search("找不到的课").courses, []);
+  assert.deepEqual(
+    matrixScope(plan, items, { group: "all", pointId: "", query: "" }).courses,
+    items,
+  );
+});
+
+test("未选或原毕业要求已失效时展示全部指标点，搜索课程不会锁定首个毕业要求", () => {
+  const plan = groupedPlan();
+  const items = matrixCourses(plan);
+  for (const group of ["", "all", "99"]) {
+    const view = matrixScope(plan, items, { group, pointId: "", query: "" });
+    assert.equal(view.group, "all");
+    assert.deepEqual(
+      view.points.map((p) => p.id),
+      ["1-1", "1-2", "2-1"],
+    );
+    assert.deepEqual(view.courses, items);
+    const search = matrixScope(plan, items, {
+      group,
+      pointId: "",
+      query: "程序设计",
+    });
+    assert.equal(search.group, "all");
+    assert.equal(search.courses.length, 1);
+    assert.equal(search.points.length, 3);
+  }
+});
+
+test("全部指标点模式跨毕业要求显示，点选只过滤课程，取消后恢复全部列", () => {
+  const plan = groupedPlan();
+  const items = matrixCourses(plan);
+  const view = (pointId: string) =>
+    matrixScope(plan, items, { group: "all", pointId, query: "" });
+  const selected = view("2-1");
+  assert.deepEqual(
+    selected.points.map((p) => p.id),
+    ["1-1", "1-2", "2-1"],
+  );
+  assert.equal(selected.focused?.id, "2-1");
+  assert.deepEqual(
+    selected.courses.map((x) => x.course.name),
+    ["程序设计", "未支撑"],
+  );
+  assert.deepEqual(view("").points, selected.points);
+  assert.deepEqual(view("").courses, items);
 });

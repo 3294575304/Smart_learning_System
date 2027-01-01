@@ -17,6 +17,8 @@ import type {
   SchoolMajorOverview,
 } from "@/services/accreditation/school-overview-types";
 
+import { reportStageLabel } from "@/services/accreditation/evaluation-scope";
+
 function resultLabel(major: SchoolMajorOverview) {
   const cycle = major.activeCycle;
   return !cycle
@@ -30,32 +32,58 @@ function resultLabel(major: SchoolMajorOverview) {
           : "试算 · 非正式";
 }
 function downloadMajorCsv(major: SchoolMajorOverview) {
+  const c = major.activeCycle;
+  if (!c) return;
   const rows: Array<Array<string | number>> = [
     ["学院", major.collegeName, "专业", major.name],
     ["评价批次", major.activeCycle?.name ?? "", "结果口径", resultLabel(major)],
     [
-      "审核阶段",
-      major.activeCycle?.steps.reviewStage ?? "",
+      "达成度报告状态",
+      reportStageLabel(c.steps.reviewStage, c.reviewProgress),
       "报告版本",
       major.activeCycle?.reportVersion
         ? "V" + major.activeCycle.reportVersion
         : "—",
     ],
-    ["培养方案版本", major.version, "达标阈值", major.threshold],
-    [],
-    [
-      "指标点",
-      "支撑课程",
-      "支撑等级",
-      "方案权重(W)",
-      "OBJ编号",
-      "OBJ分配(α)",
-      "有效权重(β)",
-      "目标达成度(A)",
-      "映射状态",
-    ],
+    ["培养方案版本", major.version],
   ];
-  for (const pt of major.points) {
+  if (c.phase === "历史补录") {
+    rows.push(["仅保留历史汇总"], [], ["毕业要求", "名称", "达成度"]);
+    for (const req of major.requirements)
+      rows.push(["GR" + req.id, req.name, req.value?.toFixed(4) ?? ""]);
+  } else {
+    rows.push(
+      ["达标阈值", major.threshold],
+      ["已收齐课程", c.receivedCourses, "支撑课程总数", c.totalCourses],
+      [
+        "待补齐课程",
+        c.totalCourses - c.receivedCourses,
+        "需补正课程",
+        c.returnedCourses,
+      ],
+      [
+        "平台直连",
+        c.directCourses ?? 0,
+        "报告或手工录入",
+        c.manualOrReportCourses ?? 0,
+        "跨院协作",
+        c.collaborationCourses ?? 0,
+      ],
+      [],
+      [
+        "指标点",
+        "支撑课程",
+        "支撑等级",
+        "方案权重(W)",
+        "OBJ编号",
+        "OBJ分配(α)",
+        "有效权重(β)",
+        "目标达成度(A)",
+        "映射状态",
+      ],
+    );
+  }
+  for (const pt of c.phase === "历史补录" ? [] : major.points) {
     for (const sup of pt.supports) {
       if (sup.goals.length === 0) {
         rows.push([
@@ -110,11 +138,17 @@ function downloadMajorCsv(major: SchoolMajorOverview) {
 export function MajorDrilldownDrawer({
   major,
   anomalies,
+  origin,
   focusPointId,
   onClose,
 }: {
   major: SchoolMajorOverview | null;
   anomalies: SchoolComplianceAnomaly[];
+  origin?: {
+    from: "cockpit" | "compliance" | "organization";
+    scopeBatch?: string;
+    scopeCollege?: string;
+  };
   focusPointId?: string;
   onClose: () => void;
 }) {
@@ -139,18 +173,29 @@ export function MajorDrilldownDrawer({
     return () => document.removeEventListener("keydown", onKey);
   }, [major, onClose]);
 
-  if (!major || typeof document==="undefined") return null;
-  const trial = major.activeCycle && !major.activeCycle.steps.reportPublished && major.activeCycle.phase!=="历史补录";
-  const complete = major.requirements.length===major.requirementCount && major.requirementCount>0 &&
-    major.requirements.every(req=>req.value!=null);
-  const minimum = trial && complete
-    ? Math.min(...major.requirements.map(req=>Number(req.value)))
-    : major.activeCycle?.minimumAttainment;
+  if (!major || typeof document === "undefined") return null;
+  const historical = major.activeCycle?.phase === "历史补录";
+  const trial =
+    major.activeCycle &&
+    !major.activeCycle.steps.reportPublished &&
+    major.activeCycle.phase !== "历史补录";
+  const complete =
+    major.requirements.length === major.requirementCount &&
+    major.requirementCount > 0 &&
+    major.requirements.every((req) => req.value != null);
+  const minimum =
+    (trial || historical) && complete
+      ? Math.min(...major.requirements.map((req) => Number(req.value)))
+      : major.activeCycle?.minimumAttainment;
 
   const majorAnomalies = anomalies.filter((a) => a.workspaceId === major.id);
-  const cycleParam = major.activeCycle
-    ? `&cycleId=${encodeURIComponent(major.activeCycle.id)}`
-    : "";
+  const approvalHref =
+    "/admin/accreditation/approval?" +
+    new URLSearchParams({
+      workspaceId: major.id,
+      ...(major.activeCycle ? { cycleId: major.activeCycle.id } : {}),
+      ...origin,
+    });
 
   return createPortal(
     <div
@@ -170,21 +215,32 @@ export function MajorDrilldownDrawer({
             <div className="flex flex-wrap items-center gap-2">
               <EvaluationBadge status="只读">校级只读穿透</EvaluationBadge>
               <span className="text-xs font-medium text-slate-600">
-                {major.collegeName}{major.activeCycle && " · " + major.activeCycle.name}
+                {major.collegeName}
+                {major.activeCycle && " · " + major.activeCycle.name}
               </span>
               {major.activeCycle && (
                 <EvaluationBadge
-                  status={major.activeCycle.reviewProgress ?? major.activeCycle.steps.reviewStage}
+                  status={reportStageLabel(
+                    major.activeCycle.steps.reviewStage,
+                    major.activeCycle.reviewProgress,
+                  )}
                 />
               )}
             </div>
             <h2 className="mt-2 text-lg font-bold text-slate-900">
-              {major.name} · 毕业要求与 OBJ 追溯
+              {major.name} ·{" "}
+              {historical ? "历史毕业要求汇总" : "毕业要求与 OBJ 追溯"}
             </h2>
             <p className="mt-0.5 text-xs text-slate-500">
               {major.version} · {major.requirementCount} 条毕业要求 ·{" "}
-              {major.pointCount} 个指标点 · 达标线 {major.threshold.toFixed(2)}
-              （取所属指标点最小值）
+              {historical ? (
+                "仅保留历史汇总"
+              ) : (
+                <>
+                  {major.pointCount} 个指标点 · 达标线 {major.threshold}
+                  （取所属指标点最小值）
+                </>
+              )}
             </p>
           </div>
           <button
@@ -198,7 +254,7 @@ export function MajorDrilldownDrawer({
         </header>
 
         <div className="min-h-0 flex-1 [scrollbar-width:thin] [scrollbar-color:#cbd5e1_transparent] space-y-6 overflow-y-auto px-6 py-5">
-          {major.activeCycle && (
+          {major.activeCycle && !historical && (
             <section className="space-y-2 rounded-xl bg-sky-50 p-3 text-xs text-sky-900">
               <div className="flex flex-wrap justify-between gap-2">
                 <b>
@@ -209,7 +265,7 @@ export function MajorDrilldownDrawer({
                 </b>
                 <Link
                   prefetch={false}
-                  href={`/admin/accreditation/approval?workspaceId=${encodeURIComponent(major.id)}${cycleParam}&review=history`}
+                  href={approvalHref + "&review=history"}
                   className="underline"
                 >
                   查看本批次审核记录
@@ -225,7 +281,7 @@ export function MajorDrilldownDrawer({
                     major.activeCycle.steps.syllabusCount +
                     "/" +
                     major.courseCount,
-                  "报告 " +
+                  "课程数据 " +
                     major.activeCycle.steps.reportCount +
                     "/" +
                     major.courseCount,
@@ -238,7 +294,7 @@ export function MajorDrilldownDrawer({
                   <Link
                     key={i}
                     className="rounded border border-sky-200 bg-white px-2 py-1 hover:bg-sky-100"
-                    href={`/admin/accreditation/approval?workspaceId=${encodeURIComponent(major.id)}${cycleParam}&step=${i + 1}`}
+                    href={approvalHref + "&step=" + (i + 1)}
                   >
                     0{i + 1} {name}
                   </Link>
@@ -274,22 +330,25 @@ export function MajorDrilldownDrawer({
             </section>
           )}
 
-          {/* 11 条毕业要求达成度概览 */}
+          {/* 毕业要求达成度概览 */}
           <section className="space-y-2.5">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-slate-900">
-                毕业要求达成度（GR1–GR{major.requirements.length}）
+                毕业要求达成度（{major.requirements.length} 项）
               </h3>
               <span className="text-xs text-slate-500">
-                {trial?"试算最低达成度":"最低达成度"}
+                {trial ? "试算最低达成度" : "最低达成度"}
                 <strong className="ml-1 text-slate-900 tabular-nums">
-                  {minimum!=null ? minimum.toFixed(4) : "待完成"}
+                  {minimum != null ? minimum.toFixed(4) : "待完成"}
                 </strong>
               </span>
             </div>
             <div className="grid gap-2 sm:grid-cols-2">
               {major.requirements.map((req) => {
-                const below = req.value !== null && req.value < major.threshold;
+                const below =
+                  !historical &&
+                  req.value !== null &&
+                  req.value < major.threshold;
                 const pct =
                   req.value !== null
                     ? Math.min(100, Math.round(req.value * 100))
@@ -311,9 +370,11 @@ export function MajorDrilldownDrawer({
                         className={`shrink-0 font-bold tabular-nums ${
                           req.value === null
                             ? "text-slate-400"
-                            : below
-                              ? "text-rose-700"
-                              : "text-emerald-700"
+                            : historical
+                              ? "text-slate-700"
+                              : below
+                                ? "text-rose-700"
+                                : "text-emerald-700"
                         }`}
                       >
                         {req.value !== null ? req.value.toFixed(4) : "待完成"}
@@ -334,138 +395,141 @@ export function MajorDrilldownDrawer({
           </section>
 
           {/* 指标点与 OBJ 有效权重钻取 */}
-          <section className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-bold text-slate-900">
-                指标点 × 课程支撑 × OBJ 有效权重明细（{major.points.length} 项）
-              </h3>
-              <span className="text-[11.5px] text-slate-500">
-                有效权重 β = W × α
-              </span>
-            </div>
-            <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
-              {major.points.map((pt) => {
-                const isOpen = expandedPointId === pt.id;
-                const weightBad = Math.abs(pt.sum - 1) > 0.0005;
-                return (
-                  <div key={pt.id}>
-                    <button
-                      type="button"
-                      onClick={() => setExpandedPointId(isOpen ? "" : pt.id)}
-                      className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-xs transition hover:bg-slate-50"
-                    >
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span className="shrink-0 rounded-md bg-slate-100 px-2 py-0.5 font-mono font-bold text-slate-700">
-                          {pt.id}
-                        </span>
-                        <span className="truncate font-medium text-slate-800">
-                          {pt.description}
-                        </span>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-2">
-                        {weightBad && (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700">
-                            <AlertTriangle
-                              aria-hidden="true"
-                              className="size-3"
-                            />
-                            权重 {Math.round(pt.sum * 100)}%
+          {!historical && (
+            <section className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-slate-900">
+                  指标点 × 课程支撑 × OBJ 有效权重明细（{major.points.length}{" "}
+                  项）
+                </h3>
+                <span className="text-[11.5px] text-slate-500">
+                  有效权重 β = W × α
+                </span>
+              </div>
+              <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
+                {major.points.map((pt) => {
+                  const isOpen = expandedPointId === pt.id;
+                  const weightBad = Math.abs(pt.sum - 1) > 0.0005;
+                  return (
+                    <div key={pt.id}>
+                      <button
+                        type="button"
+                        onClick={() => setExpandedPointId(isOpen ? "" : pt.id)}
+                        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-xs transition hover:bg-slate-50"
+                      >
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="shrink-0 rounded-md bg-slate-100 px-2 py-0.5 font-mono font-bold text-slate-700">
+                            {pt.id}
                           </span>
-                        )}
-                        <span className="font-semibold text-slate-600 tabular-nums">
-                          {pt.value !== null ? pt.value.toFixed(4) : "待完成"}
-                        </span>
-                        <ChevronDown
-                          aria-hidden="true"
-                          className={`size-4 text-slate-400 transition-transform ${
-                            isOpen ? "rotate-180" : ""
-                          }`}
-                        />
-                      </div>
-                    </button>
-                    {isOpen && (
-                      <div className="border-t border-slate-100 bg-slate-50/70 px-4 py-3">
-                        <p className="text-xs leading-5 text-slate-600">
-                          {pt.description}
-                          {pt.page ? (
-                            <span className="ml-1.5 text-slate-400">
-                              （来源 PDF 第 {pt.page} 页）
-                            </span>
-                          ) : null}
-                        </p>
-                        <div className="mt-2.5 overflow-x-auto rounded-lg border border-slate-200 bg-white">
-                          <table className="w-full text-left text-xs">
-                            <thead className="bg-slate-50 text-[11px] text-slate-500">
-                              <tr>
-                                <th className="px-3 py-2 font-semibold">
-                                  支撑课程
-                                </th>
-                                <th className="px-2 py-2 font-semibold">
-                                  等级
-                                </th>
-                                <th className="px-2 py-2 font-semibold">
-                                  PDF 权重 W
-                                </th>
-                                <th className="px-2 py-2 font-semibold">
-                                  OBJ 分配 α
-                                </th>
-                                <th className="px-2 py-2 text-right font-semibold">
-                                  达成度
-                                </th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100">
-                              {pt.supports.map((sup) => (
-                                <tr key={`${pt.id}-${sup.course}`}>
-                                  <td className="px-3 py-2 font-medium text-slate-800">
-                                    {sup.course}
-                                  </td>
-                                  <td className="px-2 py-2">
-                                    <span
-                                      className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${
-                                        sup.level === "待核对"
-                                          ? "bg-amber-100 text-amber-800"
-                                          : "bg-slate-100 text-slate-600"
-                                      }`}
-                                    >
-                                      {sup.level ?? "—"}
-                                    </span>
-                                  </td>
-                                  <td className="px-2 py-2 tabular-nums">
-                                    {Math.round(sup.weight * 100)}%
-                                  </td>
-                                  <td className="px-2 py-2 text-slate-600">
-                                    {!sup.validMapping && (
-                                      <span className="text-amber-800">
-                                        待核对 ·{" "}
-                                      </span>
-                                    )}
-                                    {sup.goals.length > 0
-                                      ? sup.goals
-                                          .map(
-                                            (g) =>
-                                              `${g.id}(${Math.round(g.weight * 100)}% → β=${Math.round(sup.weight * g.weight * 100)}%)`,
-                                          )
-                                          .join("、")
-                                      : "尚未细分 OBJ"}
-                                  </td>
-                                  <td className="px-2 py-2 text-right font-semibold tabular-nums">
-                                    {sup.value !== null
-                                      ? sup.value.toFixed(4)
-                                      : "—"}
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
+                          <span className="truncate font-medium text-slate-800">
+                            {pt.description}
+                          </span>
                         </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </section>
+                        <div className="flex shrink-0 items-center gap-2">
+                          {weightBad && (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700">
+                              <AlertTriangle
+                                aria-hidden="true"
+                                className="size-3"
+                              />
+                              权重 {Math.round(pt.sum * 100)}%
+                            </span>
+                          )}
+                          <span className="font-semibold text-slate-600 tabular-nums">
+                            {pt.value !== null ? pt.value.toFixed(4) : "待完成"}
+                          </span>
+                          <ChevronDown
+                            aria-hidden="true"
+                            className={`size-4 text-slate-400 transition-transform ${
+                              isOpen ? "rotate-180" : ""
+                            }`}
+                          />
+                        </div>
+                      </button>
+                      {isOpen && (
+                        <div className="border-t border-slate-100 bg-slate-50/70 px-4 py-3">
+                          <p className="text-xs leading-5 text-slate-600">
+                            {pt.description}
+                            {pt.page ? (
+                              <span className="ml-1.5 text-slate-400">
+                                （来源 PDF 第 {pt.page} 页）
+                              </span>
+                            ) : null}
+                          </p>
+                          <div className="mt-2.5 overflow-x-auto rounded-lg border border-slate-200 bg-white">
+                            <table className="w-full text-left text-xs">
+                              <thead className="bg-slate-50 text-[11px] text-slate-500">
+                                <tr>
+                                  <th className="px-3 py-2 font-semibold">
+                                    支撑课程
+                                  </th>
+                                  <th className="px-2 py-2 font-semibold">
+                                    等级
+                                  </th>
+                                  <th className="px-2 py-2 font-semibold">
+                                    PDF 权重 W
+                                  </th>
+                                  <th className="px-2 py-2 font-semibold">
+                                    OBJ 分配 α
+                                  </th>
+                                  <th className="px-2 py-2 text-right font-semibold">
+                                    达成度
+                                  </th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-100">
+                                {pt.supports.map((sup) => (
+                                  <tr key={`${pt.id}-${sup.course}`}>
+                                    <td className="px-3 py-2 font-medium text-slate-800">
+                                      {sup.course}
+                                    </td>
+                                    <td className="px-2 py-2">
+                                      <span
+                                        className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${
+                                          sup.level === "待核对"
+                                            ? "bg-amber-100 text-amber-800"
+                                            : "bg-slate-100 text-slate-600"
+                                        }`}
+                                      >
+                                        {sup.level ?? "—"}
+                                      </span>
+                                    </td>
+                                    <td className="px-2 py-2 tabular-nums">
+                                      {Math.round(sup.weight * 100)}%
+                                    </td>
+                                    <td className="px-2 py-2 text-slate-600">
+                                      {!sup.validMapping && (
+                                        <span className="text-amber-800">
+                                          待核对 ·{" "}
+                                        </span>
+                                      )}
+                                      {sup.goals.length > 0
+                                        ? sup.goals
+                                            .map(
+                                              (g) =>
+                                                `${g.id}(${Math.round(g.weight * 100)}% → β=${Math.round(sup.weight * g.weight * 100)}%)`,
+                                            )
+                                            .join("、")
+                                        : "尚未细分 OBJ"}
+                                    </td>
+                                    <td className="px-2 py-2 text-right font-semibold tabular-nums">
+                                      {sup.value !== null
+                                        ? sup.value.toFixed(4)
+                                        : "—"}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
         </div>
 
         <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50/70 px-6 py-3.5">
@@ -479,7 +543,7 @@ export function MajorDrilldownDrawer({
             导出穿透追溯 CSV
           </button>
           <Link
-            href={`/admin/accreditation/approval?workspaceId=${encodeURIComponent(major.id)}${cycleParam}`}
+            href={approvalHref}
             className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-sky-700 px-4 text-xs font-semibold text-white transition hover:bg-sky-800"
           >
             五步穿透核查

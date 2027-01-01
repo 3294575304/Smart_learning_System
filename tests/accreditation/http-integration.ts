@@ -10,6 +10,7 @@ import {
 } from "@/services/quality-reports/standalone-syllabus";
 import { assertIsolatedIntegrationEnvironment } from "../integration/database";
 import { verifySupervision } from "./supervision-http";
+import type { SchoolGovernanceOverview } from "@/services/accreditation/school-overview-types";
 import type { readAccreditation } from "@/services/accreditation/service";
 import { collegeTasks } from "@/components/accreditation/college-review-inbox";
 import type { ReviewDiff } from "@/services/accreditation/review-comparison";
@@ -272,6 +273,14 @@ async function exercise() {
   await request(m, { ...grant, revision: 1 }, 403);
   await request(o, undefined, 404, api + "?workspaceId=" + workspaceId);
   await request(o, { ...grant, revision: 1 }, 404);
+  const traceUrl = api + "/trace?workspaceId=" + workspaceId;
+  await request("", undefined, 401, traceUrl);
+  await request(s, undefined, 403, traceUrl);
+  await request(t, undefined, 403, traceUrl);
+  await request(o, undefined, 404, traceUrl);
+  await request(m, undefined, 422, traceUrl + "&cycleId=2026");
+  await request(m, undefined, 404, traceUrl + "&eventId=not-found");
+  await request(m, undefined, 404, traceUrl + "&cycleId=missing&address=test");
   const initial = await request<Payload>(m);
   assert.equal(initial.workspace?.state.points.length, 31);
   assert.equal(initial.workspace?.state.courses.length, 55);
@@ -501,6 +510,31 @@ async function exercise() {
   await request(m, { ...review, revision: 6 }, 403);
   await request(c, { ...review, revision: 6 }, 409);
   const action=(step:string,revision:number)=>({...scoped,action:"workflow",step,revision});
+  const compareDashboards = async () => {
+    const path = api + "?" + new URLSearchParams({ workspaceId, cycleId });
+    const [major, college] = await Promise.all([m, c].map(cookie => request<Payload>(cookie, undefined, 200, path)));
+    const find = (payload: Payload) => payload.summaries.find(r => r.id === workspaceId && r.cycleId === cycleId)!;
+    const batch = find(major);
+    assert.deepEqual(find(college), batch);
+    const dashboard = await request<SchoolGovernanceOverview>(
+      a, undefined, 200, "/api/admin/governance/overview?cycleName=" + encodeURIComponent(batch.name),
+    );
+    const school = dashboard.colleges.find(r => r.id === collegeId)?.majors.find(r => r.id === workspaceId)?.activeCycle;
+    assert.ok(school);
+    assert.equal(school.id, batch.cycleId);
+    assert.equal(school.version, batch.version);
+    assert.equal(school.phase, batch.phase);
+    assert.equal(school.reviewProgress, batch.progress);
+    assert.equal(school.totalCourses, batch.total);
+    assert.equal(school.receivedCourses, batch.received);
+    assert.equal(school.returnedCourses, batch.returnedCourses);
+    assert.equal(school.boundCourses, batch.automatic);
+    assert.equal((school.directCourses ?? 0) + (school.manualOrReportCourses ?? 0) +
+      (school.collaborationCourses ?? 0), batch.received);
+    assert.deepEqual(school.steps, batch.steps);
+    return school;
+  };
+  assert.equal((await compareDashboards()).steps.reviewStage, "未送审");
   const progressPath=api+"/progress?"+new URLSearchParams({workspaceId,cycleId});
   await request("",undefined,401,progressPath);
   await request(o,undefined,404,progressPath);
@@ -542,6 +576,7 @@ async function exercise() {
   assert.equal(returnedAtCollege.returnPoint,"1-1");
   assert.equal(returnedAtCollege.reviewVersion,2);
   assert.equal(returnedAtCollege.phase,"已退回");
+  assert.equal((await compareDashboards()).phase, "已退回");
   await request(m,{...action("submit",11),reason:"已核对原始证据"});
   await request(c,action("accept",12));
   await request(c,action("publish",13),409);
@@ -563,7 +598,9 @@ async function exercise() {
     assert.equal(pending.reportReturn,undefined);
     assert.equal(snapshot.workspace?.state.cycles[0].reportReturnReason,undefined);
   }
+  assert.equal((await compareDashboards()).reviewProgress, "待发布");
   await request(c,action("publish",14));
+  assert.equal((await compareDashboards()).minimumAttainment, 0.85);
   const afterPublication = await request<Payload>(m);
   assert.equal(afterPublication.summaries.find(r=>r.id===workspaceId&&r.cycleId===cycleId)?.pendingReview, 0);
   const published=afterPublication.workspace!;
@@ -1031,6 +1068,24 @@ async function exercise() {
   assert.equal((await getTrial()).workspace?.revision,1);
   // 专业方案配置可以直接修改，不经过审批或撤回。
   await request(c,{...trial,action:"plan",revision:1,plan:{...trialPlan,threshold:0.65}});
+  // 追溯只投影方案差异。授权同一学院的其他专业也不能用事件 ID 跨专业取数。
+  const trail = api + "/trace?workspaceId=" + sec.id;
+  const log = await request<{ events: { id: string; cycleId: string; action: string }[] }>(
+    c, undefined, 200, trail,
+  );
+  const event = log.events.find(e => e.action === "plan" && e.cycleId === cycleId);
+  assert.ok(event);
+  await request(c, undefined, 404, traceUrl + "&eventId=" + event.id);
+  type TraceResponse = { proofs: import("@/services/accreditation/evaluation-trace").TraceProof[] };
+  const detail = await request<TraceResponse>(c, undefined, 200, trail + "&eventId=" + event.id);
+  const threshold = detail.proofs.find(p => p.row.field === "threshold");
+  assert.ok(threshold?.row.right);
+  assert.equal(threshold.row.right.value, 0.65);
+  const linkedTrace = await request<TraceResponse>(
+    c, undefined, 200, trail + "&cycleId=" + cycleId + "&address=" + encodeURIComponent(threshold.row.right.address),
+  );
+  assert.ok(linkedTrace.proofs.some(p => p.eventId === event.id));
+  assert.doesNotMatch(JSON.stringify([log, detail, linkedTrace]), /"(snapshot|teacherId|scores|exceptions|submitted|bindings|included)":/);
   await request(c,{...trial,action:"plan",revision:2,plan:trialPlan});
   assert.deepEqual((await getTrial()).workspace?.approvalEntries,[]);
   await request(c, {

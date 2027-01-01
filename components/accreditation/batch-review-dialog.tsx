@@ -152,7 +152,7 @@ export function BatchReviewDialog({
               }}
             >
               {published
-                ? "查看评价报告"
+                ? "预览评价报告"
                 : review.key === "PENDING"
                   ? "查看送审稿"
                   : review.key === "RETURNED"

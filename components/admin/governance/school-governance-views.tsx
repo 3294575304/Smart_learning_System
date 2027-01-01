@@ -1,8 +1,8 @@
 "use client";
 import { EvaluationBadge } from "@/components/accreditation/evaluation-status";
+import { AdminBackLink } from "@/components/dashboard/admin-back-link";
 
 import {
-  ArrowLeft,
   ArrowUpRight,
   Bell,
   Download,
@@ -46,14 +46,14 @@ import type {
 
 const ACTION_LABELS: Record<string, string> = {
   remind: "教师催报",
-  review: "课程复核",
+  review: "课程数据核对",
   decision: "历史方案审批",
   workflow: "报告流转",
   importScores: "批量导入",
   task: "改进分派",
   feedback: "改进反馈",
   accept: "验收",
-  manual: "手工报送",
+  manual: "手工录入",
   managers: "专业授权",
   archive: "批次归档",
   export: "报告导出",
@@ -260,10 +260,10 @@ function exportAnomaliesCsv(anomalies: SchoolComplianceAnomaly[]) {
    ============================================================================ */
 export function SchoolCockpitView({
   initial,
-  initialCollege="ALL",
+  initialCollege = "ALL",
 }: {
   initial: SchoolGovernanceOverview;
-  initialCollege?:string;
+  initialCollege?: string;
 }) {
   const {
     data,
@@ -275,7 +275,11 @@ export function SchoolCockpitView({
     reload,
   } = useSchoolGovernance(initial);
   const [perspective, setPerspective] = useState<"obe" | "ops">("obe");
-  const [collegeFilter, setCollegeFilter] = useState<string>(initial.colleges.some(c=>c.id===initialCollege)?initialCollege:"ALL");
+  const [collegeFilter, setCollegeFilter] = useState<string>(
+    initial.colleges.some((c) => c.id === initialCollege)
+      ? initialCollege
+      : "ALL",
+  );
   const [drillMajor, setDrillMajor] = useState<SchoolMajorOverview | null>(
     null,
   );
@@ -307,9 +311,16 @@ export function SchoolCockpitView({
     <section className="space-y-6">
       <PageHeader
         title="校级驾驶舱"
-        description={perspective==="obe"
-          ? [selectedCycleName || "各专业最新活跃批次（跨批次）",focused?.name || "全校 "+visibleColleges.length+" 个学院",visibleColleges.reduce((n,c)=>n+c.majors.length,0)+" 个应评专业"].join(" · ")
-          : "查看平台教学运行情况。"}
+        description={
+          perspective === "obe"
+            ? [
+                selectedCycleName || "各专业最新活跃批次（跨批次）",
+                focused?.name || "全校 " + visibleColleges.length + " 个学院",
+                visibleColleges.reduce((n, c) => n + c.majors.length, 0) +
+                  " 个专业",
+              ].join(" · ")
+            : "查看平台教学运行情况。"
+        }
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <div
@@ -348,11 +359,18 @@ export function SchoolCockpitView({
             </div>
             {perspective === "obe" && (
               <>
-                <select aria-label="按学院筛选全校驾驶舱" value={collegeFilter}
-                  onChange={e=>setCollegeFilter(e.target.value)}
-                  className="h-9 max-w-48 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 focus:border-sky-500">
+                <select
+                  aria-label="按学院筛选全校驾驶舱"
+                  value={collegeFilter}
+                  onChange={(e) => setCollegeFilter(e.target.value)}
+                  className="h-9 max-w-48 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 focus:border-sky-500"
+                >
                   <option value="ALL">全部学院</option>
-                  {data.colleges.map(c=><option value={c.id} key={c.id}>{c.name}</option>)}
+                  {data.colleges.map((c) => (
+                    <option value={c.id} key={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
                 </select>
                 {data.availableCycleNames.length > 0 && (
                   <select
@@ -424,6 +442,11 @@ export function SchoolCockpitView({
       )}
 
       <MajorDrilldownDrawer
+        origin={{
+          from: "cockpit",
+          scopeBatch: selectedCycleName,
+          scopeCollege: collegeFilter,
+        }}
         major={drillMajor}
         anomalies={data.anomalies}
         focusPointId={drillPointId}
@@ -450,8 +473,10 @@ export function SchoolCockpitView({
    ============================================================================ */
 export function SchoolOrganizationView({
   initial,
+  back,
 }: {
   initial: SchoolGovernanceOverview;
+  back?: { href: string; label: string };
 }) {
   const { data, allMajors, notice, setNotice, error, reload } =
     useSchoolGovernance(initial);
@@ -552,13 +577,7 @@ export function SchoolOrganizationView({
               <Plus aria-hidden="true" className="size-3.5" />
               新建专业
             </button>
-            <Link
-              href="/admin"
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              <ArrowLeft aria-hidden="true" className="size-3.5" />
-              返回校级驾驶舱
-            </Link>
+            {back && <AdminBackLink {...back} />}
           </div>
         }
       />
@@ -809,7 +828,7 @@ export function SchoolOrganizationView({
                       穿透看达成度 →
                     </button>
                     <Link
-                      href={`/admin/accreditation/home?workspaceId=${encodeURIComponent(selectedMajor.id)}`}
+                      href={`/admin/accreditation/home?workspaceId=${encodeURIComponent(selectedMajor.id)}&from=organization`}
                       className="inline-flex h-8 items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                     >
                       认证工作区
@@ -863,11 +882,20 @@ export function SchoolOrganizationView({
                         className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs"
                       >
                         <span className="font-semibold text-slate-800">
-                          {c.name} · {selectedMajor.version}
+                          {c.name} · {c.version}
                         </span>
                         <span className="inline-flex flex-wrap items-center gap-2 text-slate-600 tabular-nums">
-                          课程归集 {c.receivedCourses}/{c.totalCourses}
-                          <EvaluationBadge status={c.reviewProgress ?? c.steps.reviewStage} compact />
+                          {c.phase === "历史补录"
+                            ? "仅保留历史汇总"
+                            : c.totalCourses
+                              ? `课程数据已收齐 ${c.receivedCourses} / ${c.totalCourses} 门`
+                              : "暂无支撑课程"}
+                          {c.totalCourses > c.receivedCourses && ` · 待补齐 ${c.totalCourses - c.receivedCourses} 门`}
+                          {c.returnedCourses > 0 && ` · 需补正 ${c.returnedCourses} 门`}
+                          <EvaluationBadge
+                            status={c.reviewProgress ?? c.steps.reviewStage}
+                            compact
+                          />
                         </span>
                       </div>
                     ))}
@@ -883,7 +911,10 @@ export function SchoolOrganizationView({
                 >
                   <p className="flex flex-wrap items-center gap-2 font-bold">
                     培养方案合规摘要
-                    <EvaluationBadge status={selectedMajor.planStatus} compact />
+                    <EvaluationBadge
+                      status={selectedMajor.planStatus}
+                      compact
+                    />
                   </p>
                   <p className="mt-1 leading-5">
                     {selectedMajor.blockingAnomalyCount > 0
@@ -902,6 +933,7 @@ export function SchoolOrganizationView({
       )}
 
       <MajorDrilldownDrawer
+        origin={{ from: "organization" }}
         major={drillMajor}
         anomalies={data.anomalies}
         onClose={() => setDrillMajor(null)}
@@ -934,8 +966,10 @@ export function SchoolOrganizationView({
    ============================================================================ */
 export function SchoolGrantsView({
   initial,
+  back,
 }: {
   initial: SchoolGovernanceOverview;
+  back?: { href: string; label: string };
 }) {
   const { data, allMajors, notice, setNotice, error, reload } =
     useSchoolGovernance(initial);
@@ -991,18 +1025,12 @@ export function SchoolGrantsView({
               弹窗建号 / 批量导入
             </button>
             <Link
-              href="/admin/governance/organization"
+              href="/admin/governance/organization?from=grants"
               className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
             >
               学院与专业架构
             </Link>
-            <Link
-              href="/admin"
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              <ArrowLeft aria-hidden="true" className="size-3.5" />
-              返回校级驾驶舱
-            </Link>
+            {back && <AdminBackLink {...back} />}
           </div>
         }
       />
@@ -1054,7 +1082,7 @@ export function SchoolGrantsView({
             </strong>
           </span>
           <Link
-            href="/admin/system-config"
+            href="/admin/system-config?from=grants"
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-sky-300 hover:bg-sky-50 hover:text-sky-800"
           >
             校级建号治理策略配置 →
@@ -1123,7 +1151,7 @@ export function SchoolGrantsView({
                       配置院级授权
                     </button>
                     <Link
-                      href="/admin/governance/organization"
+                      href="/admin/governance/organization?from=grants"
                       className="inline-flex h-8 items-center justify-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
                     >
                       看下属专业 →
@@ -1321,9 +1349,11 @@ export function SchoolGrantsView({
 export function SchoolComplianceView({
   initial,
   initialCollegeId,
+  back,
 }: {
   initial: SchoolGovernanceOverview;
   initialCollegeId?: string;
+  back?: { href: string; label: string };
 }) {
   const {
     data,
@@ -1460,11 +1490,13 @@ export function SchoolComplianceView({
     GOVERNANCE: scopedAnomalies.filter((a) => a.severity === "GOVERNANCE")
       .length,
   };
-  const missing = allMajors.filter(
+  const excluded = allMajors.filter(
     (m) =>
       !m.activeCycle &&
       (collegeFilter === "ALL" || m.collegeId === collegeFilter),
   );
+  const missing = excluded.filter(m => !m.ambiguousBatch);
+  const ambiguous = excluded.filter(m => m.ambiguousBatch);
   return (
     <section className="space-y-6">
       <PageHeader
@@ -1483,19 +1515,20 @@ export function SchoolComplianceView({
               导出当前异常 CSV
             </button>
             <Link
-              href="/admin/supervision"
+              href={{
+                pathname: "/admin/supervision",
+                query: {
+                  from: "compliance",
+                  cycleName: selectedCycleName,
+                  collegeId: collegeFilter,
+                },
+              }}
               className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
             >
               跟进督办
               <ArrowUpRight aria-hidden="true" className="size-3.5" />
             </Link>
-            <Link
-              href="/admin"
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              <ArrowLeft aria-hidden="true" className="size-3.5" />
-              返回校级驾驶舱
-            </Link>
+            {back && <AdminBackLink {...back} />}
           </div>
         }
       />
@@ -1574,10 +1607,11 @@ export function SchoolComplianceView({
           </form>
         </AdminModal>
       )}
-      {missing.length > 0 && (
-        <div className="rounded-xl bg-slate-50 p-3 text-xs text-slate-700">
-          {selectedCycleName} 未建批次（{missing.length}） ·{" "}
-          {missing.map((m) => m.name).join("、")}，未纳入本次评价扫描。
+      {excluded.length > 0 && (
+        <div className="space-y-1 rounded-xl bg-slate-50 p-3 text-xs text-slate-700">
+          <p>{selectedCycleName} 以下专业未纳入本次评价检查</p>
+          {missing.length > 0 && <p>未建批次（{missing.length}） · {missing.map(m => m.name).join("、")}</p>}
+          {ambiguous.length > 0 && <p>同名待匹配（{ambiguous.length}） · {ambiguous.map(m => m.name).join("、")}</p>}
         </div>
       )}
       {/* 多维筛选条：严重度胶囊 + 学院下拉 + 关键词搜索 */}
@@ -1691,7 +1725,13 @@ export function SchoolComplianceView({
                         </span>
                       ) : anom.severity === "WARNING" ? (
                         <EvaluationBadge
-                          status={anom.kind==="OPTIONAL_MATERIALS" ? "仅提示" : anom.kind === "ATTAINMENT_BELOW_THRESHOLD" ? "需改进" : "待核对"}
+                          status={
+                            anom.kind === "OPTIONAL_MATERIALS"
+                              ? "仅提示"
+                              : anom.kind === "ATTAINMENT_BELOW_THRESHOLD"
+                                ? "需改进"
+                                : "待核对"
+                          }
                           compact
                         />
                       ) : (
@@ -1737,7 +1777,14 @@ export function SchoolComplianceView({
                           立即授权 / 续期
                         </button>
                         <Link
-                          href="/admin/governance/grants"
+                          href={{
+                            pathname: "/admin/governance/grants",
+                            query: {
+                              from: "compliance",
+                              cycleName: selectedCycleName,
+                              collegeId: collegeFilter,
+                            },
+                          }}
                           className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                         >
                           前往授权中心
@@ -1746,15 +1793,26 @@ export function SchoolComplianceView({
                       </>
                     ) : matchedMajor ? (
                       <>
-                        {anom.kind==="OPTIONAL_MATERIALS" ? null : tasks[anom.id] ? (
+                        {anom.kind === "OPTIONAL_MATERIALS" ? null : tasks[
+                            anom.id
+                          ] ? (
                           <Link
                             className="inline-flex items-center gap-1 rounded-xl px-2 py-1 text-xs font-semibold text-sky-800 hover:bg-sky-50"
-                            href={
-                              "/admin/supervision?taskId=" +
-                              encodeURIComponent(tasks[anom.id].taskId)
-                            }
+                            href={{
+                              pathname: "/admin/supervision",
+                              query: {
+                                taskId: tasks[anom.id].taskId,
+                                from: "compliance",
+                                cycleName: selectedCycleName,
+                                collegeId: collegeFilter,
+                              },
+                            }}
                           >
-                            <EvaluationBadge status={statusText[tasks[anom.id].status]} compact /> 查看督办
+                            <EvaluationBadge
+                              status={statusText[tasks[anom.id].status]}
+                              compact
+                            />{" "}
+                            查看督办
                           </Link>
                         ) : (
                           <button
@@ -1778,7 +1836,9 @@ export function SchoolComplianceView({
                           }}
                           className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-800 hover:bg-sky-100"
                         >
-                          {anom.kind==="OPTIONAL_MATERIALS" ? "查看材料" : "穿透定位指标"}
+                          {anom.kind === "OPTIONAL_MATERIALS"
+                            ? "查看材料"
+                            : "穿透定位指标"}
                         </button>
                         <Link
                           href={
@@ -1788,6 +1848,8 @@ export function SchoolComplianceView({
                               cycleId: anom.cycleId ?? "",
                               step: String(anom.step ?? 4),
                               from: "compliance",
+                              scopeBatch: selectedCycleName,
+                              scopeCollege: collegeFilter,
                             })
                           }
                           className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
@@ -1806,6 +1868,11 @@ export function SchoolComplianceView({
       </div>
 
       <MajorDrilldownDrawer
+        origin={{
+          from: "compliance",
+          scopeBatch: selectedCycleName,
+          scopeCollege: collegeFilter,
+        }}
         major={drillMajor}
         anomalies={data.anomalies}
         focusPointId={drillPointId}

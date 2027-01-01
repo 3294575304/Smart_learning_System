@@ -208,9 +208,7 @@ export function CollegeApprovalWizard({
             ? "冻结本届结果与来源，归档后只读。"
             : "请确认已核对全部 " +
               rows.length +
-              " 项毕业要求、指标点及课程证据。发布后，" +
-              flow.required.length +
-              " 门支撑课程将同步标记为已通过，正式结果锁定，未达标项保留实际分值。"),
+              " 项毕业要求、指标点及课程证据。发布后锁定正式结果，未达标项保留实际分值。"),
         tone: archive ? "danger" : "primary",
         confirmLabel: archive ? "确认归档" : "确认发布",
         focusCancel: true,
@@ -226,7 +224,7 @@ export function CollegeApprovalWizard({
     else
       await save(
         "publish",
-        "院级审核通过并发布，同步通过 " + flow.required.length + " 门支撑课程",
+        "学院审核通过并发布毕业要求达成度报告",
         batch.length ? { requirements: batch } : {},
       );
   }
@@ -328,9 +326,7 @@ export function CollegeApprovalWizard({
               ? "本人提交的结果须由其他院级管理员复核"
               : flow.submitted
                 ? reviewing
-                  ? "审核通过并发布后，" +
-                    flow.required.length +
-                    " 门支撑课程将同步通过。"
+                  ? "请按毕业要求核对指标点与课程证据，确认后发布达成度报告。"
                   : "请先受理本批次，再统一审核报告与课程证据。"
                 : flow.reportReturned
                   ? "退回意见" +
@@ -566,7 +562,7 @@ export function CollegeApprovalWizard({
                             disabled={busy}
                             onClick={() => void sendBack(p.id)}
                           >
-                            退回此指标点
+                            退回报告并标注此指标点
                           </button>
                         )}
                       </div>
@@ -626,7 +622,7 @@ export function CollegeApprovalWizard({
                                           "未标注等级"}{" "}
                                         ·{" "}
                                         {!cycle.submitted[d.course]
-                                          ? "待报送"
+                                          ? "待补齐"
                                           : cycle.bindings?.[d.course]
                                             ? "平台正式成绩"
                                             : "课程报告 / 手工录入"}

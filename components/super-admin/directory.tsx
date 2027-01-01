@@ -73,7 +73,7 @@ export function SchoolAdminDirectory({
                 {all ? (
                   <>
                     <ArrowLeft />
-                    学校目录
+                    返回学校目录
                   </>
                 ) : (
                   <>

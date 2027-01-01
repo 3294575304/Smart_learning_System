@@ -14,6 +14,7 @@ import { UploadFeedback, type UploadStatus } from "./upload-feedback";
 export function ReportFeedback({
   items,
   rawCount,
+  missing,
   plan,
   cycle,
   status,
@@ -22,6 +23,7 @@ export function ReportFeedback({
 }: {
   items: BatchReportItem[];
   rawCount: number;
+  missing?: number;
   plan: Plan;
   cycle: Cycle;
   status: UploadStatus | null;
@@ -76,12 +78,14 @@ export function ReportFeedback({
     "原始识别 " + rawCount + " 条课程记录",
     origins.length &&
       "已按前两步确认结果合并 " + origins.length + " 组重复课程",
-    count && count + " 项 OBJ 成绩" + (problems.length ? "已匹配" : "全部匹配"),
+    count && count + " 项 OBJ 达成值已匹配",
+    missing && "还有 " + missing + " 门课程可补传报告或手动补录",
   ]
     .filter(Boolean)
     .join("，");
   return (
     <RecognitionFeedback
+      success={matched.length > 0 && !problems.length}
       matched={matched.length}
       summary={summary}
       status={status ?? { phase: "review", repeat: false, detail: "" }}

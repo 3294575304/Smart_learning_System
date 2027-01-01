@@ -4,6 +4,7 @@ import { RefreshFeedback } from "@/components/ui/refresh-feedback";
 
 import Image from "next/image";
 import Link from "next/link";
+import { AdminBackLink } from "@/components/dashboard/admin-back-link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import {
@@ -27,9 +28,11 @@ const format = (count: number) => count.toLocaleString("zh-CN");
 export function ApplicationShowcase({
   data,
   initialRegion,
+  from,
 }: {
   data: ApplicationShowcaseData;
   initialRegion?: string;
+  from?: "workbench" | "usage";
 }) {
   const root = useRef<HTMLElement>(null);
   const mapPanelRef = useRef<HTMLElement>(null);
@@ -139,8 +142,8 @@ export function ApplicationShowcase({
         </div>
         <div className={styles.actions}>
           <RefreshFeedback active={pending} />
-          {!fullscreen && (
-            <Link href="/super-admin/usage">
+          {!fullscreen && from !== "usage" && (
+            <Link href={{ pathname: "/super-admin/usage", query: { from: "showcase", region: selected || undefined } }}>
               <BarChart3 className="size-4" aria-hidden="true" />
               使用与 AI 统计
             </Link>
@@ -155,6 +158,8 @@ export function ApplicationShowcase({
             <RefreshCw className="size-4" aria-hidden="true" />
             刷新
           </button>
+          {!fullscreen && from === "workbench" && <AdminBackLink href="/super-admin" label="返回超级管理员工作台" />}
+          {!fullscreen && from === "usage" && <AdminBackLink href="/super-admin/usage" label="返回使用与 AI 统计" />}
           <button
             onClick={toggleFullscreen}
             type="button"
@@ -371,7 +376,7 @@ export function ApplicationShowcase({
                           className={styles.usageLink}
                           href={{
                             pathname: "/super-admin/usage",
-                            query: { schoolId: school.id, region: selected },
+                            query: { schoolId: school.id, region: selected, from: "showcase" },
                           }}
                           aria-label={school.name + "使用统计"}
                         >

@@ -76,6 +76,37 @@ function setup() {
   const report = () => evaluate({ ...plan, cycles: [cycle] }, cycle.id);
   return { plan, cycle, report };
 }
+test("第四步从各版本的原题名提取简称，保留全文检索、编号和最低分", () => {
+  const { plan, cycle, report } = setup();
+  const value = report().requirements[0].value;
+  for (const [name, title] of [
+    ["工程知识", "工程知识"],
+    ["毕业要求 1：工程知识：能应用工程知识。", "工程知识"],
+    ["1. 工程知识（待上传本专业培养方案后自动解析填充）", "工程知识"],
+    ["毕业要求一、工程知识：能应用工程知识。", "工程知识"],
+    ["毕业要求1（工程知识）：能应用工程知识。", "工程知识"],
+    ["GR１. 设计／开发解决方案: 设计方案", "设计/开发解决方案"],
+    ["1、工程伦理和职业规范\n遵守职业规范", "工程伦理和职业规范"],
+    ["1工程与社会 能够分析社会影响", "工程与社会"],
+    ["（1）人文与科学素养。能够独立思考。", "人文与科学素养"],
+    ["团队协作：能与不同专业的同学合作。", "团队协作"],
+  ]) {
+    plan.requirements[0] = name;
+    const { group } = reviewGroups(
+      plan,
+      reviewPreview(plan, cycle, report(), []),
+      {
+        ...split,
+        query: name.slice(-4),
+      },
+    );
+    assert.equal(group.title, title);
+    assert.equal(group.req.name, name);
+    assert.equal(group.req.id, 1);
+    assert.equal(group.req.value, value);
+  }
+});
+
 test("左右分栏按编号排序，优先选待核对项，否则选最低值，零分正常参与筛选", () => {
   const { plan, cycle, report } = setup();
   const saved = report();

@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { AdminBackLink } from "@/components/dashboard/admin-back-link";
 import { useEffect, useState } from "react";
 import {
   BarChart3,
@@ -87,6 +88,7 @@ export function UsageDashboard({
   initialSchool,
   initialTab = 0,
   region,
+  from,
   missingSchool,
 }: {
   schools: UsageSchoolChoice[];
@@ -94,6 +96,7 @@ export function UsageDashboard({
   initialSchool?: string;
   initialTab?: number;
   region?: string;
+  from?: "showcase" | "workbench";
   missingSchool?: boolean;
 }) {
   const [range, setRange] = useState(() => recentDays(today, 7));
@@ -154,17 +157,21 @@ export function UsageDashboard({
               刷新
             </button>
             <UsageGuide period={period} />
-            <Link
-              href={
-                region
-                  ? "/super-admin/showcase?region=" + region
-                  : "/super-admin/showcase"
-              }
-              className="u-btn"
-            >
-              <MapPinned size={15} />
-              {region ? "返回学校分布" : "系统应用情况"}
-            </Link>
+            {from === "showcase" ? (
+              <AdminBackLink
+                className="u-btn"
+                href={region ? "/super-admin/showcase?region=" + region : "/super-admin/showcase"}
+                label={region ? "返回学校分布" : "返回系统应用情况"}
+              />
+            ) : (
+              <Link href="/super-admin/showcase?from=usage" className="u-btn">
+                <MapPinned size={15} />
+                系统应用情况
+              </Link>
+            )}
+            {from === "workbench" && (
+              <AdminBackLink className="u-btn" href="/super-admin" label="返回超级管理员工作台" />
+            )}
           </div>
         </div>
         <nav aria-label="使用统计分类" className="u-tabs">

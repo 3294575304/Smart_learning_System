@@ -15,7 +15,7 @@ export default async function AdminLayout({
   const user = await requirePageRole(Role.ADMIN);
   const [config, complianceBadge] = await Promise.all([
     getPublicSystemConfig(),
-    readSchoolGovernanceOverview(user)
+    readSchoolGovernanceOverview(user, { activeOnly: true })
       .then((overview) => overview.totals.blockingAnomalyCount)
       .catch(() => 0),
   ]);

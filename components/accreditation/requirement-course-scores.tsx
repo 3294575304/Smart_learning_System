@@ -1,4 +1,5 @@
 "use client";
+import { courseDataSummary } from "@/services/accreditation/course-data";
 import { EvaluationBadge } from "./evaluation-status";
 import type { State, Cycle } from "@/services/accreditation/schemas";
 import type { Report } from "@/services/accreditation/calculation.mjs";
@@ -19,6 +20,7 @@ export function RequirementCourseScores({
   edit?: (name: string) => void;
   disabled: boolean;
 }) {
+  const summary = courseDataSummary(state, cycle, {});
   const names = new Set(visible.map((c) => c.name));
   const points = state.points
     .map((p) => ({
@@ -90,7 +92,7 @@ export function RequirementCourseScores({
                               : "单课补录"}
                           </button>
                         ) : (
-                          <EvaluationBadge status={cycle.submitted[s.course] ? "已报送" : "待报送"} compact />
+                          <EvaluationBadge status={summary.label(s.course)} compact />
                         )}
                       </span>
                     </div>

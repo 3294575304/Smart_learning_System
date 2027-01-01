@@ -26,14 +26,14 @@ export function AIGovernancePanel({ refreshKey }: { refreshKey: string }) {
       <div className="flex flex-wrap items-center gap-5 text-[13px] font-semibold text-sky-700">
         <Link
           className="inline-flex items-center gap-1.5 hover:underline"
-          href="/super-admin/showcase"
+          href="/super-admin/showcase?from=workbench"
         >
           <MapPinned size={15} />
           系统应用情况
         </Link>
         <Link
           className="inline-flex items-center gap-1.5 hover:underline"
-          href="/super-admin/usage"
+          href="/super-admin/usage?from=workbench"
         >
           使用与 AI 统计
           <ArrowRight size={15} />
@@ -85,7 +85,7 @@ function Summary({ retry }: { retry: () => void }) {
         {modeLabels[status.quotaMode]}
       </span>
       <Link
-        href="/super-admin/usage?tab=cost"
+        href="/super-admin/usage?tab=cost&from=workbench"
         className={
           "inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold hover:underline " +
           (status.issueCount

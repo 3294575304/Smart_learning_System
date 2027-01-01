@@ -4,6 +4,7 @@ import Link from "next/link";
 import { QuestionGovernanceFilters } from "@/components/admin/question-governance-filters";
 import { QuestionGovernanceList } from "@/components/admin/question-governance-list";
 import { PageHeader } from "@/components/dashboard/page-header";
+import { listSuffix } from "@/components/admin/list-navigation";
 import { PageIndex } from "@/components/dashboard/page-index";
 import {
   adminQuestionListQuerySchema,
@@ -49,9 +50,9 @@ function pageHref(query: AdminQuestionListQuery, page: number): string {
 
 export default async function AdminQuestionsPage({ searchParams }: PageProps) {
   const admin = await requirePageRole(Role.ADMIN);
-  const parsed = adminQuestionListQuerySchema.safeParse(
-    firstValues(await searchParams),
-  );
+  const values = await searchParams;
+  const suffix = listSuffix(values);
+  const parsed = adminQuestionListQuerySchema.safeParse(firstValues(values));
   const query = parsed.success
     ? parsed.data
     : adminQuestionListQuerySchema.parse({});
@@ -66,7 +67,7 @@ export default async function AdminQuestionsPage({ searchParams }: PageProps) {
         actions={
           <Link
             className="inline-flex items-center gap-2 rounded-md bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
-            href="/admin/questions/import"
+            href={"/admin/questions/import" + suffix}
           >
             <FileUp aria-hidden="true" className="h-4 w-4" />
             批量导入题库
@@ -87,7 +88,7 @@ export default async function AdminQuestionsPage({ searchParams }: PageProps) {
           {Math.max(questions.pagination.totalPages, 1)} 页
         </span>
       </div>
-      <QuestionGovernanceList questions={questions.items} />
+      <QuestionGovernanceList questions={questions.items} suffix={suffix} />
       {questions.pagination.totalPages > 1 ? (
         <PageIndex
           ariaLabel="共享题库分页"

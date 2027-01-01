@@ -3,6 +3,7 @@ import test from "node:test";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { EvaluationReportBoard } from "@/components/accreditation/evaluation-report-board";
+import { InstancesBoard } from "@/components/accreditation/instances-board";
 import { evaluate } from "@/services/accreditation/calculation.mjs";
 import {
   applyComparisonMapping,
@@ -83,7 +84,6 @@ function render(
       report: evaluate(state, cycle.id),
       busy: false,
       readOnly: false,
-      onBackToInstances: noop,
       onCycleChange: noop,
       onReview: noop,
       onExportReport: supervision?.role === "major" ? undefined : noop,
@@ -93,6 +93,48 @@ function render(
     }),
   );
 }
+test("历届档案每届显示「对比与改进」，顶部不再重复显示对比按钮", () => {
+  const state = buildState();
+  const noop = () => {};
+  const html = renderToStaticMarkup(
+    React.createElement(InstancesBoard, {
+      state,
+      busy: false,
+      onNavigateComparison: noop,
+      onNavigateCourses: noop,
+      onNavigateOverview: noop,
+      onReview: noop,
+      onEvaluation: noop,
+    }),
+  );
+  assert.equal(html.match(/对比与改进<\/button>/g)?.length, state.cycles.length);
+  assert.doesNotMatch(html, /查看评价报告|对比历届结果/);
+});
+
+test("改进任务仅在有未办结任务时显示红色数量角标，全部办结后隐藏", () => {
+  const state = buildState();
+  const task = {
+    id: "pending",
+    course: "测试",
+    due: "2027-01-01",
+    description: "复核实验评分依据",
+    done: false,
+  };
+  const tab = () => {
+    const button = render(state).match(/改进任务(.*?)<\/button>/)?.[1];
+    assert.ok(button !== undefined);
+    return button.trim();
+  };
+  assert.equal(tab(), "");
+  state.cycles[0].tasks = [task, { ...task, id: "closed", done: true }];
+  const badge = tab();
+  assert.match(badge, /<span title="未办结任务"[^>]*>1<\/span>/);
+  assert.match(badge, /\bbg-red-600\b/);
+  assert.match(badge, /\btext-white\b/);
+  task.done = true;
+  assert.equal(tab(), "");
+});
+
 test("专业对比页不再叠加督办卡片，通知链接直接进入本届改进任务", () => {
   const state = buildState();
   const scope = {
@@ -182,7 +224,7 @@ test("主届默认为单届，隐藏对比栏目、交换和其他届的值，�
     assert.ok(html.includes(text), text);
   assert.doesNotMatch(
     html,
-    /可比项|对比结果|差值|交换两个届次|导出对比 CSV|0\.7200/,
+    /可比项|对比结果|差值|交换届次|导出对比 CSV|0\.7200/,
   );
   assert.match(render(state, 1), /高出 0.1200/);
   assert.match(render(state, 2), /还差 0.6000/);
@@ -194,7 +236,7 @@ test("主届缺分时保持待完成，不记入未达标；没有其他届次�
   state.cycles[0].scores.测试["OBJ-1"] = null;
   const html = render(state);
   assert.match(html, /待完成/);
-  assert.doesNotMatch(html, /还差|交换两个届次/);
+  assert.doesNotMatch(html, /还差|交换届次/);
 });
 test("任意两届双向比较，跨版核对不改变原始成绩和计算依据", () => {
   const state = buildState(),

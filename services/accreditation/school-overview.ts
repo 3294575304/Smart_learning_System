@@ -7,16 +7,11 @@ import type { AuthenticatedUser } from "@/services/auth/types";
 import { requireUserSchoolId } from "@/services/schools/tenant";
 import { planStatusLabel } from "./plan-status";
 import { grantEnd } from "./access";
-import { getFiveStepSummary } from "./five-step-summary";
 import { inspectMappings } from "./goal-matching";
 import { evaluate } from "./calculation.mjs";
-import {
-  resolveCyclePlan,
-  summarizeDataSourceBreakdown,
-} from "./helpers";
-import { requiredCourses } from "./course-scope";
+import { resolveCyclePlan } from "./helpers";
 import { newestFirst, normalizedBatchName } from "./evaluation-cycles";
-import { liveState, prepareCycleForRead } from "./service";
+import { evaluationBatchSummary, resolveEvaluationBatches } from "./service";
 import type { Cycle, State } from "./schemas";
 import {
   schoolScopeTotals,
@@ -46,57 +41,36 @@ function readRoster(audit: Prisma.JsonValue): string[] {
   return Array.isArray(record?.userIds) ? record.userIds : [];
 }
 
-function summarizeCycle(state: State, cycle: Cycle): SchoolMajorCycleSummary {
-  const steps = getFiveStepSummary(state, cycle);
-  const effPlan =
-    (steps.reportPublished && cycle.snapshot?.plan) ||
-    resolveCyclePlan(state, cycle);
+function summarizeCycle(state: State, cycle: Cycle, sources?: unknown): SchoolMajorCycleSummary {
+  const summary = evaluationBatchSummary(state, cycle, sources);
   const report = cycle.archivedReport ?? evaluate(state, cycle.id);
-  const required = new Set(requiredCourses(effPlan));
-  const reviewedCourses = steps.reportPublished ? steps.reportCount : 0;
-  const official = steps.reportPublished;
-  const breakdown = summarizeDataSourceBreakdown({
-    ...effPlan, courses: effPlan.courses.filter(c=>required.has(c.name)),
-  }, cycle);
+  const official = summary.steps.reportPublished;
   return {
     id: cycle.id,
     name: cycle.name,
     locked: cycle.locked,
-    phase:
-      cycle.phase === "历史补录"
-        ? "历史补录"
-        : cycle.locked
-          ? "已归档"
-          : (cycle.phase ?? "采集中"),
-    totalCourses: steps.totalCourses,
-    steps,
+    version: summary.version,
+    phase: summary.phase,
+    totalCourses: summary.total,
+    steps: summary.steps,
     reportVersion: cycle.attainment?.version,
-    receivedCourses: steps.reportCount,
-    reviewedCourses,
-    boundCourses: [...required].filter(n=>cycle.bindings?.[n]).length,
-    directCourses: breakdown.directCount,
-    manualOrReportCourses:
-      breakdown.manualOrReportCount + breakdown.collaborationCount,
+    receivedCourses: summary.received,
+    reviewedCourses: summary.reviewed,
+    returnedCourses: summary.returnedCourses,
+    boundCourses: summary.automatic,
+    directCourses: summary.directCourses,
+    manualOrReportCourses: summary.manualOrReportCourses,
+    collaborationCourses: summary.collaborationCourses,
     ready: official && report.ready,
     minimumAttainment: official ? report.minimum : null,
-    reviewProgress:
-      cycle.phase === "院级审核"
-        ? !cycle.attainment?.acceptedAt
-          ? "待学院受理"
-          : cycle.attainment.confirmed.length === effPlan.requirements.length
-            ? "复核完成 · 待发布"
-            : "学院复核 " +
-              cycle.attainment.confirmed.length +
-              "/" +
-              effPlan.requirements.length
-        : undefined,
+    reviewProgress: summary.progress,
     issueCount: report.issues,
   };
 }
 
 export async function readSchoolGovernanceOverview(
   user: AuthenticatedUser,
-  options?: { cycleName?: string; alignLatest?: boolean },
+  options?: { cycleName?: string; alignLatest?: boolean; activeOnly?: boolean },
 ): Promise<SchoolGovernanceOverview> {
   assertRole(user, [Role.ADMIN]);
   const schoolId = await requireUserSchoolId(user.id);
@@ -182,6 +156,8 @@ export async function readSchoolGovernanceOverview(
   }
   const availableCycleNames = [...cycleNameSet].sort((a,b)=>newestFirst({name:a},{name:b}) || b.localeCompare(a,"zh-CN"));
   const requestedCycleName = options?.cycleName?.trim() || (options?.alignLatest ? availableCycleNames[0] : null) || null;
+  // 侧栏合规计数只需各专业当前批次，组织架构页仍按需读取各届明细。
+  const activeOnly = Boolean(requestedCycleName || options?.activeOnly);
   const colleges: SchoolCollegeOverview[] = await Promise.all(
     collegesRaw.map(async (college) => {
       const collegeExpires = grantEnd(college.audit);
@@ -223,21 +199,11 @@ export async function readSchoolGovernanceOverview(
             rawState.cycles,
             requestedCycleName,
           );
-          if (activeRawCandidate) prepareCycleForRead(rawState,activeRawCandidate);
-          const state: State =
-            activeRawCandidate &&
-            !activeRawCandidate.locked &&
-            activeRawCandidate.phase !== "已发布"
-              ? (
-                  await liveState(
-                    prisma,
-                    rawState,
-                    activeRawCandidate.id,
-                    schoolId,
-                    { id: college.id, audit: college.audit },
-                  )
-                ).state
-              : rawState;
+          const state = rawState;
+          const resolved = await resolveEvaluationBatches(
+            prisma, state, schoolId, college,
+            activeOnly ? activeRawCandidate?.id ?? "" : undefined,
+          );
           const wsExpires = grantEnd(college.audit, ws.id);
           const wsGrant = classifyGrantStatus(
             ws.managerIds.filter((id) => teacherMap.has(id)),
@@ -273,8 +239,8 @@ export async function readSchoolGovernanceOverview(
           }
 
           const cycles = state.cycles
-            .filter((c) => !requestedCycleName || c.id === activeRawCandidate?.id)
-            .map((c) => summarizeCycle(state, c));
+            .filter((c) => !activeOnly || c.id === activeRawCandidate?.id)
+            .map((c) => summarizeCycle(state, c, resolved.get(c)?.sources));
           const activeRawCycle = selectSchoolCycle(
             state.cycles,
             requestedCycleName,
@@ -293,6 +259,8 @@ export async function readSchoolGovernanceOverview(
               evaluate(state, activeRawCycle.id))
             : null;
 
+          const historical = activeCycle?.phase === "历史补录";
+          const hasPlan = activeCycle && !historical && activeCycle.steps.planUploaded;
           const majorAnomalies = !activeCycle
             ? []
             : scanMajorComplianceAnomalies({
@@ -317,7 +285,7 @@ export async function readSchoolGovernanceOverview(
           const reportPointMap = new Map(
             (report?.points ?? []).map((pt) => [pt.id, pt]),
           );
-          const points: SchoolMajorPointDetail[] = !activeCycle
+          const points: SchoolMajorPointDetail[] = !hasPlan
             ? []
             : effPlan.points.map((planPt) => {
                 const evalPt = reportPointMap.get(planPt.id);
@@ -361,8 +329,8 @@ export async function readSchoolGovernanceOverview(
             collegeId: college.id,
             collegeName: college.name,
             name: ws.name,
-            version: activeCycle ? effPlan.version : "未建批次",
-            source: activeCycle ? effPlan.source : "",
+            version: activeCycle?.version ?? "未建批次",
+            source: historical ? "历史补录" : activeCycle ? effPlan.source : "",
             threshold: activeCycle ? effPlan.threshold : 0,
             planStatus: activeCycle
               ? planStatusLabel(activeCycle.steps, activeRawCycle?.phase)
@@ -374,7 +342,7 @@ export async function readSchoolGovernanceOverview(
             expires: wsExpires,
             grantStatus: wsGrant.status,
             daysUntilExpiry: wsGrant.daysUntilExpiry,
-            requirementCount: activeCycle ? effPlan.requirements.length : 0,
+            requirementCount: hasPlan ? effPlan.requirements.length : historical ? report?.requirements.length ?? 0 : 0,
             pointCount: points.length,
             supportCount,
             courseCount: activeCycle?.totalCourses ?? 0,
@@ -387,7 +355,7 @@ export async function readSchoolGovernanceOverview(
             cycles,
             activeCycle,
             ambiguousBatch: Boolean(requestedCycleName && !activeCycle && state.cycles.some(c=>normalizedBatchName(c.name)===normalizedBatchName(requestedCycleName))),
-            requirements: report?.requirements ?? [],
+            requirements: hasPlan || historical ? report?.requirements ?? [] : [],
             points,
           };
         }),

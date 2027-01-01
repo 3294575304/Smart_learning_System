@@ -2,6 +2,10 @@ import { Role } from "@prisma/client";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import {
+  listSuffix,
+  type ListSearch,
+} from "@/components/admin/list-navigation";
 
 import { QuestionGovernanceAction } from "@/components/admin/question-governance-action";
 import { adminQuestionIdSchema } from "@/services/admin/questions/schemas";
@@ -15,9 +19,13 @@ import {
 
 interface PageProps {
   params: Promise<{ questionId: string }>;
+  searchParams: Promise<ListSearch>;
 }
 
-export default async function AdminQuestionDetailPage({ params }: PageProps) {
+export default async function AdminQuestionDetailPage({
+  params,
+  searchParams,
+}: PageProps) {
   const admin = await requirePageRole(Role.ADMIN);
   const id = adminQuestionIdSchema.safeParse((await params).questionId);
   if (!id.success) notFound();
@@ -50,7 +58,7 @@ export default async function AdminQuestionDetailPage({ params }: PageProps) {
           <QuestionGovernanceAction question={question} />
           <Link
             className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:border-sky-300 hover:bg-sky-50 hover:text-sky-800"
-            href="/admin/questions"
+            href={"/admin/questions" + listSuffix(await searchParams)}
           >
             <ArrowLeft aria-hidden="true" className="size-3.5" />
             返回共享题库管理

@@ -1,4 +1,5 @@
 "use client";
+import { reportStageLabel } from "@/services/accreditation/evaluation-scope";
 import { completionPercent,completionLabel } from "@/services/accreditation/course-scope";
 import { EvaluationBadge, StatusIcon } from "@/components/accreditation/evaluation-status";
 
@@ -18,7 +19,7 @@ export interface CollegeMajorBoardItem {
   pointCount: number;
   totalCourses: number;
   receivedCourses: number;
-  reviewedCourses: number;
+  returnedCourses: number;
   reportPhase: string;
   progress?: string;
   reviewVersion?: number;
@@ -67,8 +68,9 @@ export function CollegeMajorsBoard({
     const pending = items.filter(isPending).length;
     const done = items.filter(isDone).length;
     const issues = items.filter(hasIssue).length;
-    const totalCourses = items.reduce((sum, m) => sum + m.totalCourses, 0);
-    const receivedCourses = items.reduce(
+    const participating = items.filter(m => m.cycleId && m.reportPhase !== "历史补录");
+    const totalCourses = participating.reduce((sum, m) => sum + m.totalCourses, 0);
+    const receivedCourses = participating.reduce(
       (sum, m) => sum + m.receivedCourses,
       0,
     );
@@ -120,7 +122,7 @@ export function CollegeMajorsBoard({
           </h2>
           {mode === "overview" && (
             <span className="tabular-nums">
-              支撑课程报送 {stats.receivedCourses} / {stats.totalCourses} 门次
+              课程数据收集进度 {stats.receivedCourses} / {stats.totalCourses} 门次
               {stats.totalCourses > 0 && "（" + stats.pct + "%）"} ·
               已发布或归档中低于阈值 {stats.belowThreshold} 个专业
             </span>
@@ -133,7 +135,7 @@ export function CollegeMajorsBoard({
                 ["ALL", `全部专业 (${stats.total})`],
                 [
                   "PENDING",
-                  `${mode === "plan" ? "待上传" : "待审核发布"} (${stats.pending})`,
+                  `${mode === "plan" ? "待上传" : "待审核报告"} (${stats.pending})`,
                 ],
                 [
                   "ISSUE",
@@ -192,7 +194,8 @@ export function CollegeMajorsBoard({
             const low =
               m.minimumAttainment !== null && m.minimumAttainment < m.threshold;
             const pending = isPending(m);
-            const reportStatus = m.progress ?? m.reportPhase;
+            const stage = m.progress ?? m.reportPhase;
+            const reportStatus = reportStageLabel(stage);
             const focusStatus = mode === "plan" ? m.planStatus : reportStatus;
             const ctaLabel =
               mode === "plan"
@@ -251,12 +254,12 @@ export function CollegeMajorsBoard({
                     )}
                     {low && <span className="text-rose-700">低于阈值</span>}
                   </div>
-                  {/* 课程归集条 + 最低达成度 */}
+                  {/* 课程数据进度条 + 最低达成度 */}
                   <div className="space-y-1.5 text-xs">
                     <div className="flex items-center justify-between">
-                      <span className="text-slate-500">支撑课程报送</span>
+                      <span className="text-slate-500">课程数据收集进度</span>
                       <span className="font-semibold text-slate-700 tabular-nums">
-                        {m.receivedCourses} / {m.totalCourses} 门（{completionLabel(m.receivedCourses,m.totalCourses)}）
+                        {m.reportPhase==="历史补录" ? "仅汇总" : !m.totalCourses ? "—" : `${m.receivedCourses} / ${m.totalCourses} 门（${completionLabel(m.receivedCourses,m.totalCourses)}）`}
                       </span>
                     </div>
                     <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
@@ -290,7 +293,10 @@ export function CollegeMajorsBoard({
 
                 <div className="flex w-full items-center justify-between border-t border-slate-100 pt-3 text-xs">
                   <span className="text-slate-400 tabular-nums">
-                    {m.pointCount} 指标点 · 已通过 {m.reviewedCourses} 门
+                    {m.pointCount} 指标点
+                    {m.reportPhase!=="历史补录" && m.totalCourses>0 && <> · 待补齐 {Math.max(0,m.totalCourses-m.receivedCourses)} 门
+                      {m.returnedCourses>0 && <span className="text-rose-700"> · 需补正 {m.returnedCourses} 门</span>}
+                    </>}
                   </span>
                   <span className="inline-flex items-center gap-1 font-bold text-sky-700 transition group-hover:translate-x-0.5">
                     {m.cycleId ? ctaLabel : "本专业暂无所选批次"}

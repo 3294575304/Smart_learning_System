@@ -1,6 +1,6 @@
 "use client";
 import { EvaluationBadge } from "@/components/accreditation/evaluation-status";
-import { courseStatusLabel } from "@/services/accreditation/helpers";
+import { courseDataSummary } from "@/services/accreditation/course-data";
 import { ObjectiveLink } from "./objective-detail";
 import { useState } from "react";
 import { AdminModal } from "@/components/ui/admin-modal";
@@ -13,8 +13,6 @@ type Row = {
   avg: number | null;
   status: string;
   source: string;
-  canReview: boolean;
-  block: string;
 };
 const pct = (v: number) => Number((100 * v).toFixed(3)) + "%";
 const button =
@@ -26,7 +24,6 @@ export function CollegeCourseMatrix({
   state,
   report,
   busy,
-  review,
   entries,
 }: {
   rows: Row[];
@@ -35,27 +32,25 @@ export function CollegeCourseMatrix({
   report: Report;
   busy: boolean;
   entries: ApprovalEntry[];
-  review?: (name: string, approve: boolean) => Promise<boolean>;
 }) {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState("");
   const [exceptions, setExceptions] = useState(false);
+  const summary = courseDataSummary(
+    state,
+    cycle,
+    Object.fromEntries(rows.map((r) => [r.course.name, r.status])),
+  );
   const visible = rows.filter(
     (r) =>
       r.course.name.toLowerCase().includes(query.trim().toLowerCase()) &&
-      (!exceptions || r.status === "退回" || (r.status !== "通过" && r.block)),
+      (!exceptions || !!summary.note(r.course.name)),
   );
   const row = rows.find((r) => r.course.name === selected);
-  const next = visible.find((r) => r.canReview && r.course.name !== selected);
   const supports = state.points.flatMap((p) =>
     p.supports.filter((s) => s.course === selected).map((s) => ({ p, s })),
   );
   const history = entries.filter((e) => e.courses?.includes(selected));
-  async function decide(approve: boolean, advance = false) {
-    if (!review || busy || !row || (approve && !row.canReview)) return;
-    if (await review(selected, approve))
-      setSelected(advance && next ? next.course.name : "");
-  }
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3 text-xs">
@@ -66,16 +61,14 @@ export function CollegeCourseMatrix({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        {review && (
-          <label className="flex items-center gap-1">
-            <input
-              type="checkbox"
-              checked={exceptions}
-              onChange={(e) => setExceptions(e.target.checked)}
-            />
-            只看异常及需他人处理的课程
-          </label>
-        )}
+        <label className="flex items-center gap-1">
+          <input
+            type="checkbox"
+            checked={exceptions}
+            onChange={(e) => setExceptions(e.target.checked)}
+          />
+          只看异常及需他人处理的课程
+        </label>
         <span className="text-slate-500">
           {visible.length} 门 · 点击查看大纲、权重与计算明细
         </span>
@@ -88,9 +81,9 @@ export function CollegeCourseMatrix({
             onClick={() => setSelected(r.course.name)}
             className={
               "space-y-2 rounded-xl border p-3 text-left text-xs transition hover:border-sky-400 focus-visible:ring-2 focus-visible:ring-sky-500 " +
-              (r.status === "通过"
+              (summary.label(r.course.name) === "已收齐"
                 ? "border-emerald-200 bg-emerald-50/50"
-                : r.status === "退回"
+                : summary.corrections.has(r.course.name)
                   ? "border-rose-200 bg-rose-50"
                   : "border-slate-200 bg-slate-50/70")
             }
@@ -99,20 +92,18 @@ export function CollegeCourseMatrix({
               <strong className="break-words text-slate-900">
                 {r.course.name}
               </strong>
-              <EvaluationBadge status={courseStatusLabel(r.status)} className="shrink-0" compact />
+              <EvaluationBadge
+                status={summary.label(r.course.name)}
+                className="shrink-0"
+                compact
+              />
             </span>
             <span className="block text-slate-600">
               {r.course.goals.length} 个 OBJ ·{" "}
               {r.course.syllabusTargets?.length ? "已关联大纲" : "未关联大纲"} ·
               均值 {r.avg?.toFixed(4) ?? "—"}
             </span>
-            <span className="block font-semibold text-sky-700">
-              {review && r.status === "待复核" && r.block
-                ? r.block
-                : review && r.canReview
-                  ? "查看并复核 ›"
-                  : "查看明细 ›"}
-            </span>
+            <span className="block font-semibold text-sky-700">查看明细 ›</span>
           </button>
         ))}
         {!visible.length && (
@@ -121,13 +112,13 @@ export function CollegeCourseMatrix({
       </div>
       <AdminModal
         open={!!row}
-        title={selected + " · " + (review ? "课程复核" : "方案核对")}
+        title={selected + " · " + "课程数据核对"}
         placement="right"
         size="xl"
         busy={busy}
         onClose={() => setSelected("")}
         description={cycle.name + " · " + row?.source}
-        badge={row && <EvaluationBadge status={courseStatusLabel(row.status)} />}
+        badge={row && <EvaluationBadge status={summary.label(selected)} />}
         footer={
           <div className="flex flex-wrap justify-end gap-2">
             <button
@@ -138,48 +129,14 @@ export function CollegeCourseMatrix({
             >
               关闭
             </button>
-            {review &&
-              row &&
-              (row.canReview || (row.status === "通过" && !row.block)) && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  className={button + " text-rose-700"}
-                  onClick={() => void decide(false)}
-                >
-                  退回补正
-                </button>
-              )}
-            {review && row?.canReview && (
-              <>
-                <button
-                  type="button"
-                  disabled={busy}
-                  className={button}
-                  onClick={() => void decide(true)}
-                >
-                  复核通过
-                </button>
-                {next && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    className="rounded-xl bg-sky-700 px-3 py-2 text-xs font-semibold text-white"
-                    onClick={() => void decide(true, true)}
-                  >
-                    通过并查看下一门
-                  </button>
-                )}
-              </>
-            )}
           </div>
         }
       >
         {row && (
           <div className="space-y-4 text-sm text-slate-700">
-            {row.block && review && (
+            {summary.note(selected) && (
               <p className="rounded-lg bg-amber-50 p-3 text-amber-900">
-                {row.block}
+                {summary.note(selected)}
               </p>
             )}
             <h4 className="font-bold text-slate-900">报送成绩与教学大纲</h4>
@@ -188,7 +145,12 @@ export function CollegeCourseMatrix({
                 (t) => t.id === g.id,
               );
               return (
-                <ObjectiveLink key={g.id} course={selected} goal={g.id} className="block w-full rounded-xl bg-slate-50 p-3 hover:bg-sky-50">
+                <ObjectiveLink
+                  key={g.id}
+                  course={selected}
+                  goal={g.id}
+                  className="block w-full rounded-xl bg-slate-50 p-3 hover:bg-sky-50"
+                >
                   <strong className="float-right text-sky-800">
                     {cycle.scores[selected]?.[g.id]?.toFixed(4) ?? "待出分"}
                   </strong>
@@ -216,11 +178,24 @@ export function CollegeCourseMatrix({
                 >
                   <strong>
                     指标点 {p.id} · W {pct(s.weight)}{" "}
-{s.goals.length!==1?"· 待核对":""}
+                    {s.goals.length !== 1 ? "· 待核对" : ""}
                   </strong>
                   <p>{p.description}</p>
                   <p>
-                    {s.goals.length ? s.goals.map(g=><ObjectiveLink className="mr-2" key={g.id} course={selected} goal={g.id}>{g.id}（{cycle.scores[selected]?.[g.id]?.toFixed(4)??"—"}）</ObjectiveLink>) : "待核对目标映射"}
+                    {s.goals.length
+                      ? s.goals.map((g) => (
+                          <ObjectiveLink
+                            className="mr-2"
+                            key={g.id}
+                            course={selected}
+                            goal={g.id}
+                          >
+                            {g.id}（
+                            {cycle.scores[selected]?.[g.id]?.toFixed(4) ?? "—"}
+                            ）
+                          </ObjectiveLink>
+                        ))
+                      : "待核对目标映射"}
                   </p>
                   <p className="font-semibold text-sky-800">
                     {detail?.value != null
@@ -235,7 +210,7 @@ export function CollegeCourseMatrix({
                 </article>
               );
             })}
-            <h4 className="font-bold text-slate-900">课程复核意见</h4>
+            <h4 className="font-bold text-slate-900">课程处理记录</h4>
             {history.map((e) => (
               <p key={e.id} className="text-xs break-words">
                 {new Date(e.createdAt).toLocaleString("zh-CN")} · {e.label} ·{" "}
@@ -243,7 +218,7 @@ export function CollegeCourseMatrix({
               </p>
             ))}
             {!history.length && (
-              <p>{cycle.reviews?.[selected]?.reason ?? "暂无复核意见"}</p>
+              <p>{cycle.reviews?.[selected]?.reason ?? "暂无处理记录"}</p>
             )}
           </div>
         )}

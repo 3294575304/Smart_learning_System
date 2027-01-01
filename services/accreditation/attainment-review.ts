@@ -28,7 +28,7 @@ export function submissionIssues(
   return [
     (!required.size || [...required].some((n) => !cycle.submitted[n])) &&
       "支撑课程未报送齐全",
-    [...required].some((n) => statuses[n] === "退回") && "退回课程待补正",
+    [...required].some((n) => statuses[n] === "退回") && "课程数据需补正",
     !!problems.length && "成绩来源待核对",
     cycle.exceptions?.some((e) => !cycle.checks?.[e.key]?.confirmed) &&
       "特殊学籍待核对",

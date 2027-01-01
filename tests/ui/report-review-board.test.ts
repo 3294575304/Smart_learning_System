@@ -32,7 +32,12 @@ const plan = planSchema.parse({
     },
   ],
 });
-function render(layout: "matrix" | "single", locked = false, key = "") {
+function render(
+  layout: "matrix" | "single",
+  locked = false,
+  key = "",
+  enteredOnly = false,
+) {
   const cycle: Cycle = {
     id: "2026",
     name: "2026级",
@@ -48,6 +53,7 @@ function render(layout: "matrix" | "single", locked = false, key = "") {
       cycle,
       selection: { ...initialReportSelection, layout, key },
       drafts: [],
+      enteredOnly,
       locked,
       busy: false,
       saving: false,
@@ -75,6 +81,15 @@ test("第三步默认按课程展示矩阵，每页八门，逐门核对与矩�
     );
   }
 });
+test("未上传报告时仅列出已手工录入的课程，不生成整批待补录提示", () => {
+  for (const layout of ["single", "matrix"] as const) {
+    const html = render(layout, false, "", true);
+    assert.match(html, /测试课程1/);
+    assert.match(html, /0\.8026/);
+    assert.doesNotMatch(html, /测试课程3|待补录|可进入第四步|补录达成值/);
+  }
+});
+
 test("平台来源只读，冻结后没有补录或编辑操作", () => {
   const bound = render("single", false, "course:测试课程2");
   assert.match(bound, /核对来源/);

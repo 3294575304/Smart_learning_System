@@ -103,6 +103,7 @@ export default async function AuditLogsPage({
 
   return (
     <SchoolAccreditationAuditView
+      via={rawParams.via}
       accreditationAudit={accreditationAudit}
       initialTab={initialTab}
       initialFilters={{

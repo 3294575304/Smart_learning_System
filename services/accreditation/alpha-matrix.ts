@@ -26,6 +26,46 @@ export function matrixCourses(plan: Plan): MatrixCourse[] {
   });
 }
 
+// 筛选只决定可见的课程列。每门课保留完整映射，供课程卡片和编辑弹窗共用。
+export function matrixScope(
+  plan: Plan,
+  items: MatrixCourse[],
+  selection: { group: string; pointId: string; query: string },
+) {
+  const groupOf = (id: string) => id.split("-")[0];
+  const groups = [...new Set(plan.points.map((p) => groupOf(p.id)))].sort(
+    (a, b) => Number(a) - Number(b),
+  );
+  const q = selection.query.trim().toLowerCase();
+  const match = plan.points.find((p) => p.id === q);
+  const matches =
+    q && !match
+      ? items.filter((x) => x.course.name.toLowerCase().includes(q))
+      : items;
+  let group = groups.includes(selection.group) ? selection.group : "all";
+  if (match) {
+    group = groupOf(match.id);
+  } else if (q && group !== "all") {
+    const available = new Set(
+      matches.flatMap((x) => x.rows.map((r) => groupOf(r.point.id))),
+    );
+    if (!available.has(group))
+      group = groups.find((id) => available.has(id)) ?? group;
+  }
+  const points = plan.points
+    .filter((p) => group === "all" || groupOf(p.id) === group)
+    .sort((a, b) => a.id.localeCompare(b.id, "en", { numeric: true }));
+  const focused = match ?? points.find((p) => p.id === selection.pointId);
+  const courses = matches.filter((item) =>
+    item.rows.some(({ point }) =>
+      focused
+        ? point.id === focused.id
+        : group === "all" || groupOf(point.id) === group,
+    ),
+  );
+  return { groups, group, points, focused, courses };
+}
+
 export type Mapping = {
   pointId: string;
   goals: { id: string; weight: number }[];

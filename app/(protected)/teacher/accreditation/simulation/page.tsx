@@ -16,9 +16,10 @@ export default async function Page({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const user = await requirePageRole(Role.TEACHER);
+  const params = await searchParams;
   const input = querySchema
     .pick({ workspaceId: true, cycleId: true })
-    .safeParse(await searchParams);
+    .safeParse(params);
   if (!input.success || !input.data.workspaceId || !input.data.cycleId)
     notFound();
   const { workspaceId, cycleId } = input.data;
@@ -42,9 +43,38 @@ export default async function Page({
     cycleId,
   ).catch(() => notFound());
   const plan = cycle.plan!;
-  const link =
-    "/teacher/accreditation/courses?" +
-    new URLSearchParams({ workspaceId, cycleId });
+  const sections = workspace.collegeManager
+    ? [
+        "home",
+        "approval",
+        "plan",
+        "overview",
+        "permissions",
+        "audit",
+        "instances",
+        "improvement",
+      ]
+    : [
+        "home",
+        "wizard",
+        "plan",
+        "instances",
+        "courses",
+        "points",
+        "overview",
+        "audit",
+        "improvement",
+      ];
+  const section =
+    typeof params.from === "string" && sections.includes(params.from)
+      ? params.from
+      : workspace.collegeManager
+        ? "home"
+        : "courses";
+  const query = new URLSearchParams({ workspaceId, cycleId });
+  if (typeof params.step === "string" && /^[1-5]$/.test(params.step))
+    query.set("step", params.step);
+  const link = "/teacher/accreditation/" + section + "?" + query;
   return (
     <main className="mx-auto max-w-[1380px] space-y-4 p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">

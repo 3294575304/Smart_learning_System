@@ -3,6 +3,7 @@ import { Role } from "@prisma/client";
 import { ClassroomGovernanceFilters } from "@/components/admin/classroom-governance-filters";
 import { ClassroomGovernanceList } from "@/components/admin/classroom-governance-list";
 import { PageHeader } from "@/components/dashboard/page-header";
+import { listSuffix } from "@/components/admin/list-navigation";
 import { PageIndex } from "@/components/dashboard/page-index";
 import {
   adminClassroomListQuerySchema,
@@ -35,9 +36,9 @@ function pageHref(query: AdminClassroomListQuery, page: number): string {
 
 export default async function AdminClassroomsPage({ searchParams }: PageProps) {
   const admin = await requirePageRole(Role.ADMIN);
-  const parsed = adminClassroomListQuerySchema.safeParse(
-    firstValues(await searchParams),
-  );
+  const values = await searchParams;
+  const suffix = listSuffix(values);
+  const parsed = adminClassroomListQuerySchema.safeParse(firstValues(values));
   const query = parsed.success
     ? parsed.data
     : adminClassroomListQuerySchema.parse({});
@@ -56,7 +57,7 @@ export default async function AdminClassroomsPage({ searchParams }: PageProps) {
           {Math.max(classrooms.pagination.totalPages, 1)} 页
         </span>
       </div>
-      <ClassroomGovernanceList classrooms={classrooms.items} />
+      <ClassroomGovernanceList classrooms={classrooms.items} suffix={suffix} />
       {classrooms.pagination.totalPages > 1 ? (
         <PageIndex
           ariaLabel="班级分页"

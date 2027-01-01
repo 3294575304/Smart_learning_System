@@ -75,7 +75,7 @@ function CourseEvidence({ point }: { point: Point }) {
                   <span className={cell}>
                     <span className={mobileLabel}>目标达成度</span>
                     {pending.has(d.course)
-                      ? "待报送"
+                      ? "待补齐"
                       : formatAttainment(d.value)}
                   </span>
                   <span className={cell}>

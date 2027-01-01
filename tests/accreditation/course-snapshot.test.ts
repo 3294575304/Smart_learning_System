@@ -323,3 +323,35 @@ test("完整指标点编号精确检索，避免把 11-2 归入 1-2", () => {
     ["1-1", "1-2"],
   );
 });
+
+test("快照支持按 GR 编号和指标点说明检索，精确筛选与关键词取交集", () => {
+  const rows = courseSnapshotRows(plan, cycle);
+  const groups = groupByIndicator(plan, rows);
+  const search = (query: string, requirement = 0) =>
+    filterCourseResults(rows, groups, query, requirement);
+  assert.deepEqual(
+    search("ＧＲ ０１").groups.map((g) => g.id),
+    ["1-1"],
+  );
+  assert.deepEqual(search("GR-2").rows, [rows[0]]);
+  assert.deepEqual(search("指标点 ２－１", 1).rows, []);
+  assert.deepEqual(search("运用数学", 1).rows, rows);
+  assert.deepEqual(search("运用数学", 2).rows, []);
+});
+
+test("课程选择只命中指定课程，保留未关联目标和原始支撑权重", () => {
+  const extended = structuredClone(plan);
+  extended.courses.push({ ...extended.courses[1], name: "数据结构实验" });
+  const rows = courseSnapshotRows(extended, cycle);
+  const groups = groupByIndicator(extended, rows);
+  const before = structuredClone({ rows, groups });
+  const select = (name: string, query: string) =>
+    filterCourseResults(rows, groups, query, 0, (row) => row.name === name);
+  assert.deepEqual(select("数据结构实验", "OBJ-1").rows, [rows[2]]);
+  assert.deepEqual(select("数据结构实验", "1-1").rows, []);
+  const selected = select("数据结构", "OBJ-2");
+  assert.deepEqual(selected.rows, [rows[1]]);
+  assert.equal(selected.groups[0].supports[0].weight, 0.75);
+  assert.equal(selected.groups[0].weight, 1);
+  assert.deepEqual({ rows, groups }, before);
+});

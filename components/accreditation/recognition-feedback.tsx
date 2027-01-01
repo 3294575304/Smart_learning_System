@@ -129,12 +129,14 @@ export function MergeDetails({
 }
 
 export function RecognitionFeedback({
+  success = false,
   status,
   matched,
   summary,
   details,
   children,
 }: {
+  success?: boolean;
   status: UploadStatus;
   matched: number;
   summary: string;
@@ -142,12 +144,21 @@ export function RecognitionFeedback({
   children?: ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs text-sky-900">
+    <div
+      className={
+        "flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border px-4 py-3 text-xs " +
+        (success
+          ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+          : "border-sky-200 bg-sky-50 text-sky-900")
+      }
+    >
       <div className="flex min-w-0 flex-1 basis-96 items-start gap-2">
         <FileCheck2
           aria-hidden
           size={18}
-          className="mt-0.5 shrink-0 text-sky-700"
+          className={
+            "mt-0.5 shrink-0 " + (success ? "text-emerald-700" : "text-sky-700")
+          }
         />
         <div className="flex min-w-0 flex-wrap items-end gap-x-2">
           <div role="status" aria-live="polite" aria-atomic="true">

@@ -34,6 +34,7 @@ test("跨专业按门次合计，待院级审核按报告，已退回、未建�
             name: "2026级",
             phase,
             totalCourses: 84,
+            returnedCourses: i === 3 ? 2 : 0,
             receivedCourses: i === 3 ? 83 : 84,
             steps: {
               planUploaded: true,
@@ -72,12 +73,26 @@ test("跨专业按门次合计，待院级审核按报告，已退回、未建�
   );
   assert.match(html, /99.7%/);
   assert.match(html, /40.0%/);
-  assert.match(html, /335 \/ 336 门次 · 缺 1/);
+  const text = html.replace(/<[^>]*>/g, "").replace(/\s/g, "");
+  assert.match(text, /课程数据收集进度335\/336门次/);
+  assert.match(text, /待补齐1门次·需补正2门次/);
+  assert.match(text, /已发布报告2份/);
+  assert.doesNotMatch(text, /归集|课程复核|待送审|支撑课报送/);
   assert.equal(html.match(/待院级审核报告/g)?.length, 1);
   assert.equal(html.match(/<table/g)?.length, 1);
   assert.doesNotMatch(html, /50.0%|院级待审核事项|待院级审核课程/);
   college.majors[1].activeCycle!.phase = "历史补录";
-  assert.equal(schoolScopeTotals([college], []).publishedCount, 1);
+  const trimmed = schoolScopeTotals([college], []);
+  assert.equal(trimmed.publishedCount, 1);
+  assert.equal(trimmed.archivedCount, 0);
+  assert.equal(trimmed.participatingCount, 3);
+  assert.equal(trimmed.historicalCount, 1);
+  assert.equal(trimmed.expectedCount, 4);
+  assert.equal(trimmed.missingCount, 1);
+  assert.equal(trimmed.totalCourses, 252);
+  assert.equal(trimmed.receivedCourses, 251);
+  assert.equal(trimmed.totalSupports, 342);
+  assert.equal(trimmed.correctionCourses, 2);
 });
 
 test("多个指标点共用一门支撑课，非支撑课缺大纲与报告只提示，零分有效，原成绩和支撑权重不变", () => {
@@ -149,6 +164,21 @@ test("多个指标点共用一门支撑课，非支撑课缺大纲与报告只�
     [],
   );
   assert.deepEqual(state, before);
+  const historic = structuredClone(state);
+  const prior = historic.cycles[0];
+  prior.phase = "历史补录";
+  prior.locked = true;
+  const old = getFiveStepSummary(historic, prior);
+  assert.equal(old.reviewStage, "历史补录");
+  assert.equal(old.reportPublished, false);
+  assert.equal(old.totalCourses, 0);
+  assert.equal(old.reportCount, 0);
+  assert.equal(old.supportCount, 0);
+  assert.deepEqual(old.optionalMaterials, []);
+  assert.deepEqual(
+    scanMajorComplianceAnomalies({ ...ctx, state: historic, steps: old }),
+    [],
+  );
   delete cycle.submitted.数学;
   assert.equal(courseProgress(state, cycle).complete, false);
   assert.ok(

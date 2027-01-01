@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
+  BookOpen,
   Check,
   ChevronRight,
   ListTree,
@@ -69,7 +70,7 @@ const primary = compact + " bg-sky-700 text-white! hover:bg-sky-800!";
 const field =
   "rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-800 focus:border-sky-600 focus:ring-2 focus:ring-sky-100 focus:outline-none";
 const cell =
-  "block min-w-0 text-left align-middle text-xs wrap-anywhere @lg:table-cell @lg:px-2.5 @lg:py-2";
+  "block min-w-0 text-left align-middle text-xs wrap-anywhere @max-lg:py-0! @lg:table-cell @lg:px-2.5 @lg:py-2";
 const label = "mb-1 block text-[11px] font-normal text-slate-600 @lg:hidden";
 const fmt = (n: number | null | undefined) => formatAttainment(n, 4, "—");
 const filters: [ReviewFilter, string][] = [
@@ -196,7 +197,7 @@ function ReviewDirectory({
                 aria-pressed={current.req.id === req.id}
                 onClick={() => select(req.id)}
                 className={
-                  "flex min-h-[44px] w-full items-center gap-1.5 rounded-lg px-1.5 py-1.5 text-left text-[13px] leading-5 tabular-nums focus-visible:ring-2 focus-visible:ring-sky-500 @5xl:gap-2.5 @5xl:px-2.5 " +
+                  "flex min-h-[42px] w-full items-center gap-1.5 rounded-lg px-1.5 py-1.5 text-left text-[13px] leading-5 whitespace-nowrap tabular-nums focus-visible:ring-2 focus-visible:ring-sky-500 @5xl:gap-2.5 @5xl:px-2.5 " +
                   (current.req.id === req.id
                     ? "bg-sky-50 font-semibold text-sky-800"
                     : "text-slate-800 hover:bg-slate-50")
@@ -205,12 +206,14 @@ function ReviewDirectory({
                 <span className="shrink-0 text-xs text-slate-500">
                   {String(req.id).padStart(2, "0")}
                 </span>
-                <span className="min-w-0 flex-1 wrap-anywhere">
-                  {req.name}
-                  {members.some((item) => changed.has(item.point.id)) && (
-                    <span className="ml-1 text-[11px] text-sky-700">已改</span>
-                  )}
+                <span className="min-w-0 flex-1 truncate" title={group.title}>
+                  {group.title}
                 </span>
+                {members.some((item) => changed.has(item.point.id)) && (
+                  <span className="shrink-0 text-[11px] text-sky-700">
+                    已改
+                  </span>
+                )}
                 <span
                   className={
                     "flex shrink-0 items-center gap-1 text-xs font-medium " +
@@ -246,7 +249,7 @@ function ReviewDirectory({
             const issue = members.find((item) => item.pending);
             return (
               <option key={req.id} value={req.id}>
-                毕业要求 {req.id}　{req.name} ·{" "}
+                {String(req.id).padStart(2, "0")}　{group.title} ·{" "}
                 {issue ? itemHint(issue) : fmt(scoreOf(group, invalid))}
               </option>
             );
@@ -254,6 +257,68 @@ function ReviewDirectory({
         </select>
       </div>
     </>
+  );
+}
+
+function RequirementHeading({ group }: { group: Group }) {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const number = String(group.req.id).padStart(2, "0");
+  function close() {
+    setOpen(false);
+    trigger.current?.focus({ preventScroll: true });
+  }
+  return (
+    <div className="mb-1 flex min-w-0 items-center gap-2">
+      <h3
+        className="min-w-0 truncate text-lg font-bold text-slate-900"
+        title={group.title}
+      >
+        {group.title}
+      </h3>
+      <button
+        ref={trigger}
+        type="button"
+        aria-haspopup="dialog"
+        className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-md px-1 text-xs font-medium text-sky-700 hover:bg-sky-50 focus-visible:ring-2 focus-visible:ring-sky-500"
+        onClick={() => setOpen(true)}
+      >
+        <BookOpen aria-hidden className="size-3.5" />
+        查看原文
+      </button>
+      <AdminModal
+        open={open}
+        onClose={close}
+        size="md"
+        title={`毕业要求 ${number} · ${group.title}`}
+        footer={
+          <button autoFocus type="button" className={primary} onClick={close}>
+            返回核对
+          </button>
+        }
+      >
+        <p className="text-sm leading-7 wrap-anywhere whitespace-pre-wrap text-slate-800">
+          {group.req.name}
+        </p>
+        {group.req.name.trim() === group.title && (
+          <ul className="mt-3 space-y-2 border-t border-slate-100 pt-3 text-sm leading-6 wrap-anywhere text-slate-700">
+            {group.members.map(({ point }) => (
+              <li key={point.id}>
+                <strong className="mr-2 text-sky-800">{point.id}</strong>
+                {pointText(point)}
+              </li>
+            ))}
+          </ul>
+        )}
+      </AdminModal>
+    </div>
+  );
+}
+
+function pointText(point: Point) {
+  return point.description.replace(
+    /^\s*(\d+-\d+)(?:[.．、:：]\s*|\s+)/u,
+    (prefix, id) => (id === point.id ? "" : prefix),
   );
 }
 
@@ -591,7 +656,7 @@ export function PointReviewTable({
           )}
         </td>
         <td className={cell}>
-          <span className={label}>对应 OBJ</span>
+          <span className={label + " @min-[17rem]:hidden"}>对应 OBJ</span>
           {locked ? (
             <span>
               {goal || support.goals.map((g) => g.id).join("、") || "待补"}
@@ -672,7 +737,7 @@ export function PointReviewTable({
             </label>
           )}
         </td>
-        <td className={cell + " font-semibold text-slate-900 @lg:text-right"}>
+        <td className={cell + " text-right font-semibold text-slate-900"}>
           <span className={label}>加权贡献</span>
           {fmt(d && !invalid ? contribution(d) : null)}
         </td>
@@ -769,9 +834,7 @@ export function PointReviewTable({
                 请先将修改过的指标点权重合计调整为 100%。
               </p>
             ) : (
-              <p className="mt-0.5">
-                保存后更新达成度，受影响的课程需重新复核。原成绩保留。
-              </p>
+              <p className="mt-0.5">保存后重新计算达成度，原始成绩保留。</p>
             )}
           </div>
           <div className="flex flex-wrap gap-1">
@@ -859,21 +922,19 @@ export function PointReviewTable({
             itemHint={itemHint}
           />
           <section
-            aria-label={group.req.name + "指标点核对"}
+            aria-label={group.title + "指标点核对"}
             className="min-w-0 space-y-2.5 rounded-xl border border-slate-200 bg-white p-3 @4xl:px-4 @5xl:px-5"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="mb-1 hidden text-lg font-bold text-slate-900 @min-[46rem]:block">
-                  {group.req.name}
-                </h3>
+              <div className="min-w-0 flex-auto @min-[46rem]:flex-1">
+                <RequirementHeading key={group.req.id} group={group} />
                 <p className="text-xs text-slate-600">
                   {group.members.length} 个指标点 · 当前支撑课程{" "}
                   {active.point.supports.length} 门
                 </p>
               </div>
               <div
-                className="flex flex-wrap items-center gap-2 text-xs text-slate-600"
+                className="flex max-w-full flex-wrap items-center gap-2 text-xs whitespace-nowrap text-slate-600"
                 aria-live="polite"
               >
                 毕业要求达成度
@@ -949,13 +1010,26 @@ export function PointReviewTable({
                 <strong className="mr-2 whitespace-nowrap text-sky-800">
                   指标点 {active.point.id}
                 </strong>
-                {active.point.description.replace(
-                  /^\s*(\d+-\d+)(?:[.．、:：]\s*|\s+)/u,
-                  (prefix, id) => (id === active.point.id ? "" : prefix),
-                )}
+                {pointText(active.point)}
               </p>
               {!locked && active.point.supports.length > 0 && (
-                <div className="flex flex-wrap gap-1">
+                <div className="ml-auto flex flex-wrap justify-end gap-1">
+                  {changed.has(active.point.id) && (
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      className={compact}
+                      title="仅恢复当前指标点的权重和 OBJ"
+                      onClick={() =>
+                        record(
+                          draft.filter((d) => d.pointId !== active.point.id),
+                        )
+                      }
+                    >
+                      <RotateCcw aria-hidden className="size-3.5" />
+                      恢复原值
+                    </button>
+                  )}
                   {balanced &&
                     active.point.supports.some((s) => s.level === "待核对") && (
                       <button
@@ -1026,7 +1100,7 @@ export function PointReviewTable({
                       <tr
                         key={reviewKey(active.point.id, s.course)}
                         id={"review-row-" + active.point.id + "::" + s.course}
-                        className="grid grid-cols-2 gap-3 p-3 hover:bg-sky-50/30 @lg:table-row"
+                        className="grid grid-cols-2 items-center gap-x-2 gap-y-2.5 p-2.5 hover:bg-sky-50/30 @min-[17rem]:grid-cols-3 @lg:table-row"
                       >
                         {cells(active.point, s, active.result, i)}
                       </tr>
@@ -1047,7 +1121,7 @@ export function PointReviewTable({
                     <th
                       scope="row"
                       colSpan={3}
-                      className="font-semibold text-slate-900 @lg:px-2.5 @lg:py-3"
+                      className="bg-transparent! text-xs! font-semibold text-slate-900! @max-lg:py-0! @lg:px-2.5 @lg:py-3"
                     >
                       指标点 {active.point.id} 达成度
                       {!balanced && (
@@ -1060,7 +1134,7 @@ export function PointReviewTable({
                     </th>
                     <td
                       className={
-                        "font-medium @lg:px-2.5 " +
+                        "font-medium @max-lg:py-0! @lg:px-2.5 " +
                         (balanced ? "text-emerald-700" : "text-amber-800")
                       }
                     >
@@ -1072,7 +1146,7 @@ export function PointReviewTable({
                       </span>
                     </td>
                     <td
-                      className="text-right text-sm font-bold text-slate-950 @lg:px-2.5"
+                      className="text-right text-sm font-bold text-slate-950 @max-lg:py-0! @lg:px-2.5"
                       aria-live="polite"
                     >
                       {fmt(invalidScore ? null : active.result.value)}

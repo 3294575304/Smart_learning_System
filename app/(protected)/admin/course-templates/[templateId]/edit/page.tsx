@@ -43,7 +43,7 @@ export default async function AdminCourseTemplateEditPage({
               className="rounded-md border bg-white px-4 py-2 text-sm font-medium hover:bg-sky-50/70"
               href="/admin/course-templates"
             >
-              返回列表
+              返回课程模板列表
             </Link>
             <CourseTemplateActions
               isActive={template.isActive}

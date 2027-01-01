@@ -20,12 +20,14 @@ import { formatAttainment } from "@/services/accreditation/helpers";
 import type { Plan } from "@/services/accreditation/schemas";
 import { ObjectiveLink } from "./objective-detail";
 import { SnapshotPoint, formatSupportWeight } from "./snapshot-point";
+import { SnapshotScopePicker } from "./snapshot-scope-picker";
 import {
   RequirementCounts,
   RequirementHeader,
   RequirementRow,
 } from "./requirement-breakdown";
 type View = "requirements" | "courses";
+const emptyFilter = { scope: "", query: "" };
 const pageSize = 15;
 const smallButton =
   "inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-sky-50 disabled:opacity-40";
@@ -37,6 +39,11 @@ interface WorkspaceControls<T> {
   status: ReactNode;
   source: ReactNode;
   filterKey: string;
+  resetFilters: () => void;
+  count: number;
+  hint?: string;
+  empty?: string;
+  collected: (name: string) => boolean;
   include: (row: T) => boolean;
   cells: (row: T) => ReactNode;
 }
@@ -49,6 +56,7 @@ export function CourseResults<
   report,
   rows,
   controls,
+  initialView = "requirements",
   published,
 }: {
   plan: Plan;
@@ -56,13 +64,25 @@ export function CourseResults<
   report?: Report;
   rows: T[];
   controls?: WorkspaceControls<T>;
+  initialView?: View;
   published: boolean;
 }) {
-  const [view, setView] = useState<View>("requirements");
-  const [query, setQuery] = useState("");
-  const [requirement, setRequirement] = useState(0);
+  const [view, setView] = useState<View>(initialView);
+  const [filters, setFilters] = useState({
+    requirements: emptyFilter,
+    courses: emptyFilter,
+  });
   const scroll = useRef<HTMLDivElement>(null);
   const byRequirement = view === "requirements";
+  const { scope, query } = filters[view];
+  const requirement = byRequirement ? Number(scope) : 0;
+  const course = byRequirement ? "" : scope;
+  function updateFilter(change: Partial<typeof emptyFilter>) {
+    setFilters((prev) => ({ ...prev, [view]: { ...prev[view], ...change } }));
+    setPaging({ key: "", page: 1 });
+    setExpanded(undefined);
+    scroll.current?.scrollTo(0, 0);
+  }
   const groups = useMemo(
     () => groupByIndicator(plan, rows, report),
     [plan, rows, report],
@@ -72,20 +92,35 @@ export function CourseResults<
     groups,
     query,
     requirement,
-    controls?.include,
+    course
+      ? (row) => row.name === course && (!controls || controls.include(row))
+      : controls?.include,
   );
   const summaries = useMemo(
     () => summarizeRequirements(plan, groups, report),
     [plan, groups, report],
   );
-  const filtering = Boolean(query.trim() || requirement || controls?.filterKey);
+  const filtering = Boolean(query.trim() || scope || controls?.filterKey);
+  const onlyRequirement =
+    byRequirement && !query.trim() && !controls?.filterKey;
   const visibleRequirements = summaries.flatMap((item) => {
-    const points = (filtering ? filtered.groups : groups).filter(
+    if (requirement && item.id !== requirement) return [];
+    const points = (onlyRequirement ? groups : filtered.groups).filter(
       (g) => g.reqId === item.id,
     );
-    return filtering && !points.length ? [] : [{ item, points }];
+    const collected =
+      controls &&
+      new Set(
+        groups
+          .filter((g) => g.reqId === item.id)
+          .flatMap((g) => g.supports.map((s) => s.row.name))
+          .filter(controls.collected),
+      ).size;
+    return !onlyRequirement && !points.length
+      ? []
+      : [{ item, points, collected }];
   });
-  const filterKey = JSON.stringify([query, requirement, controls?.filterKey]);
+  const filterKey = JSON.stringify([view, query, scope, controls?.filterKey]);
   const [expanded, setExpanded] = useState<{ key: string; ids: Set<number> }>();
   const opened =
     expanded?.key === filterKey
@@ -93,8 +128,13 @@ export function CourseResults<
       : new Set(
           filtering && visibleRequirements.length <= 3
             ? visibleRequirements.map(({ item }) => item.id)
-            : [],
+            : controls && !filtering && visibleRequirements.length
+              ? [visibleRequirements[0].item.id]
+              : [],
         );
+  const allExpanded = visibleRequirements.every(({ item }) =>
+    opened.has(item.id),
+  );
   function toggle(id: number) {
     const ids = new Set(opened);
     if (ids.has(id)) ids.delete(id);
@@ -135,14 +175,25 @@ export function CourseResults<
         >
           {id === "requirements" ? "按毕业要求" : "按课程"}{" "}
           <span className="ml-1 font-medium tabular-nums">
-            {id === "requirements" ? plan.requirements.length : rows.length}
+            {id === "requirements"
+              ? plan.requirements.length
+              : (controls?.count ?? rows.length)}
           </span>
         </button>
       ))}
     </div>
   );
+  const picker = (
+    <SnapshotScopePicker
+      key={view}
+      requirements={byRequirement ? summaries : undefined}
+      courses={rows}
+      value={scope}
+      onChange={(next) => updateFilter({ scope: next })}
+    />
+  );
   const search = (
-    <label className="relative w-full sm:w-72">
+    <label className="relative w-full min-w-0 @xl:w-72">
       <Search
         aria-hidden
         className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-slate-400"
@@ -156,15 +207,16 @@ export function CourseResults<
             : "搜索毕业要求、指标点、课程或 OBJ"
         }
         placeholder={
-          controls
-            ? "搜索要求、指标点、课程、教师或 OBJ"
-            : "搜索要求、指标点、课程或 OBJ"
+          byRequirement
+            ? controls
+              ? "搜索要求、指标点、课程、教师或 OBJ"
+              : "搜索要求、指标点、课程或 OBJ"
+            : controls
+              ? "搜索课程、教师、OBJ 或指标点"
+              : "搜索课程、OBJ 或指标点"
         }
-        onChange={(e) => {
-          setQuery(e.target.value);
-          scroll.current?.scrollTo(0, 0);
-        }}
-        className="w-full rounded-xl border border-slate-200 bg-white py-2 pr-3 pl-9 text-xs outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
+        onChange={(e) => updateFilter({ query: e.target.value })}
+        className="h-9 w-full rounded-xl border border-slate-200 bg-white py-2 pr-3 pl-9 text-xs outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
       />
     </label>
   );
@@ -174,14 +226,29 @@ export function CourseResults<
       aria-live="polite"
     >
       <span>
-        {visibleRequirements.length} 项毕业要求 · {filtered.groups.length}{" "}
-        个指标点 · {byRequirement ? filtered.linkedCount : filtered.rows.length}{" "}
-        门课程
+        {byRequirement
+          ? `${visibleRequirements.length} 项毕业要求 · ${visibleRequirements.reduce((sum, row) => sum + row.points.length, 0)} 个指标点 · ${filtered.linkedCount} 门课程`
+          : `${filtered.rows.length} 门课程 · ${filtered.groups.length} 个指标点 · ${visibleRequirements.length} 项毕业要求`}
       </span>
+      {filtering && (
+        <button
+          type="button"
+          className="min-h-7 font-semibold text-sky-700 hover:underline"
+          onClick={() => {
+            updateFilter(emptyFilter);
+            controls?.resetFilters();
+          }}
+        >
+          清空筛选
+        </button>
+      )}
       {byRequirement && extra > 0 && (
         <button
           type="button"
-          onClick={() => switchView("courses")}
+          onClick={() => {
+            setFilters((prev) => ({ ...prev, courses: { scope: "", query } }));
+            switchView("courses");
+          }}
           className="font-semibold text-sky-700 hover:underline"
         >
           另有 {extra} 门可按课程查看
@@ -193,14 +260,14 @@ export function CourseResults<
           onClick={() =>
             setExpanded({
               key: filterKey,
-              ids: opened.size
+              ids: allExpanded
                 ? new Set()
                 : new Set(visibleRequirements.map(({ item }) => item.id)),
             })
           }
           className="rounded-lg px-2 py-1 font-semibold text-sky-700 hover:bg-sky-50"
         >
-          {opened.size ? "全部收起" : "全部展开"}
+          {allExpanded ? "全部收起" : "全部展开"}
         </button>
       )}
     </div>
@@ -253,9 +320,11 @@ export function CourseResults<
             className={`${cell} text-right font-bold ${row.minObj === null ? "text-slate-500" : row.minObj >= plan.threshold ? "text-emerald-700" : "text-rose-700"}`}
           >
             <span className={label}>最低 OBJ 值</span>
-            {row.minObj == null || !Number.isFinite(row.minObj)
-              ? <EvaluationBadge status="待报送" compact />
-              : formatAttainment(row.minObj, 4)}
+            {row.minObj == null || !Number.isFinite(row.minObj) ? (
+              <EvaluationBadge status="待补齐" compact />
+            ) : (
+              formatAttainment(row.minObj, 4)
+            )}
           </td>
         )}
       </>
@@ -275,7 +344,7 @@ export function CourseResults<
         ? ["对应 OBJ 及达成度", "支撑权重", "加权贡献"]
         : ["课程目标及达成度 → 对应指标点"]),
       ...(controls
-        ? ["来源 / 参评证据", "院级审核", "操作"]
+        ? ["来源 / 参评证据", "数据状态", "操作"]
         : byRequirement
           ? ["有效参评人数"]
           : ["有效参评人数", "最低 OBJ 值"]),
@@ -306,42 +375,49 @@ export function CourseResults<
     <div className="@container space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         {tabs}
-        {controls ? controls.toolbar : search}
+        {controls ? (
+          controls.toolbar
+        ) : (
+          <div className="flex w-full flex-wrap items-center gap-2 @xl:w-auto">
+            {picker}
+            {search}
+          </div>
+        )}
       </div>
       {controls && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
           {controls.status}
           <span className="text-xs text-slate-500">
-            {byRequirement
-              ? "点击毕业要求，查看指标点和支撑课程。"
-              : "同一门课支撑多个指标点时，课程和审核数量只统计一次。"}
+            {controls.hint ??
+              (byRequirement
+                ? "展开毕业要求，查看指标点和支撑课程。"
+                : "同一门课支撑多个指标点时，只统计一次。")}
           </span>
         </div>
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex max-w-full flex-wrap items-center gap-2">
-          {controls && search}
-          <select
-            aria-label="按毕业要求筛选"
-            value={requirement}
-            onChange={(e) => {
-              setRequirement(Number(e.target.value));
-              scroll.current?.scrollTo(0, 0);
-            }}
-            className="max-w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700 outline-none focus:border-sky-500 sm:max-w-56"
-          >
-            <option value={0}>全部毕业要求</option>
-            {plan.requirements.map((name, i) => (
-              <option key={i} value={i + 1}>
-                {i + 1} · {name}
-              </option>
-            ))}
-          </select>
-          {controls?.source}
-        </div>
+        {controls ? (
+          <div className="flex max-w-full flex-wrap items-center gap-2">
+            {picker}
+            {search}
+            {controls.source}
+          </div>
+        ) : (
+          byRequirement && (
+            <RequirementCounts
+              filtered={filtering}
+              items={visibleRequirements.map(({ item }) => item)}
+            />
+          )
+        )}
         {summary}
       </div>
-      {byRequirement && <RequirementCounts items={summaries} />}
+      {controls && byRequirement && (
+        <RequirementCounts
+          filtered={filtering}
+          items={visibleRequirements.map(({ item }) => item)}
+        />
+      )}
       <div
         ref={scroll}
         className={
@@ -354,13 +430,15 @@ export function CourseResults<
           visibleRequirements.length > 0 && (
             <div className="divide-y divide-slate-200 overflow-clip rounded-xl border border-slate-200">
               <RequirementHeader
+                showProgress={!!controls}
                 threshold={plan.threshold}
                 published={published}
               />
-              {visibleRequirements.map(({ item, points }) => (
+              {visibleRequirements.map(({ item, points, collected }) => (
                 <RequirementRow<T>
                   key={filterKey + ":" + item.id}
                   item={item}
+                  collected={collected}
                   points={points}
                   threshold={plan.threshold}
                   expanded={opened.has(item.id)}
@@ -454,8 +532,10 @@ export function CourseResults<
           ? !visibleRequirements.length
           : !filtered.rows.length) && (
           <p className="py-8 text-center text-xs text-slate-500">
-            {byRequirement ? "暂无匹配的毕业要求" : "未找到匹配的课程"}
-            ，请调整筛选条件。
+            {controls?.empty ??
+              (byRequirement
+                ? "暂无匹配的毕业要求，请调整筛选条件。"
+                : "未找到匹配的课程，请调整筛选条件。")}
           </p>
         )}
       </div>

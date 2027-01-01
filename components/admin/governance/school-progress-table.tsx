@@ -1,5 +1,7 @@
 "use client";
 import { EvaluationBadge } from "@/components/accreditation/evaluation-status";
+import { completionPercent } from "@/services/accreditation/course-scope";
+import { reportStageLabel } from "@/services/accreditation/evaluation-scope";
 import Link from "next/link";
 import { useState } from "react";
 import { ChevronRight, Search } from "lucide-react";
@@ -9,7 +11,7 @@ const link =
   "inline-flex min-h-8 items-center font-semibold text-sky-700 hover:underline";
 function reportPhase(m: SchoolMajorOverview) {
   const c = m.activeCycle;
-  if (!c) return "未建批次";
+  if (!c) return m.ambiguousBatch ? "同名批次" : "未建批次";
   return ["已撤回", "已撤销发布"].includes(c.steps.reviewStage)
     ? c.steps.reviewStage
     : c.phase;
@@ -73,15 +75,10 @@ export function SchoolProgressTable({
             "已归档",
             "历史补录",
             "未建批次",
+            "同名批次",
           ].map((x) => (
             <option key={x} value={x}>
-              {x === "院级审核"
-                ? "待院级审核"
-                : x === "采集中"
-                  ? "待送审"
-                  : x === "未建批次"
-                    ? "未建或未匹配"
-                    : x}
+              {x === "院级审核" ? "待院级审核" : reportStageLabel(x)}
             </option>
           ))}
         </select>
@@ -92,7 +89,7 @@ export function SchoolProgressTable({
             <tr>
               {[
                 "专业 / 学院",
-                "支撑课报送",
+                "课程数据收集进度",
                 "OBJ 映射",
                 "报告状态",
                 "正式最低值",
@@ -120,7 +117,9 @@ export function SchoolProgressTable({
             {visible.map((m) => {
               const c = m.activeCycle;
               const s = c?.steps;
-              const value = s?.reportPublished ? c?.minimumAttainment : null;
+              const historical = c?.phase === "历史补录";
+              const value =
+                !historical && s?.reportPublished ? c?.minimumAttainment : null;
               const reason = m.ambiguousBatch
                 ? "存在同名批次，请在单专业核查中选择具体批次。"
                 : "未建立该评价批次，请联系专业管理员创建。其他年级数据未计入。";
@@ -135,9 +134,11 @@ export function SchoolProgressTable({
                   {c && s ? (
                     <>
                       <td className="px-3 py-3">
-                        {s.totalCourses ? (
+                        {historical ? (
+                          "仅汇总"
+                        ) : s.totalCourses ? (
                           <>
-                            {s.reportCount} / {s.totalCourses}
+                            {s.reportCount} / {s.totalCourses} 门
                             <div className="mt-1.5 h-1.5 w-24 max-w-full rounded-full bg-slate-100">
                               <div
                                 className={
@@ -148,24 +149,39 @@ export function SchoolProgressTable({
                                 }
                                 style={{
                                   width:
-                                    (100 * s.reportCount) / s.totalCourses +
-                                    "%",
+                                    completionPercent(
+                                      s.reportCount,
+                                      s.totalCourses,
+                                    ) + "%",
                                 }}
                               />
                             </div>
+                            {s.reportCount < s.totalCourses && (
+                              <div className="mt-1.5">
+                                待补齐 {s.totalCourses - s.reportCount} 门
+                              </div>
+                            )}
+                            {c.returnedCourses > 0 && (
+                              <div className="mt-1.5 text-amber-800">
+                                需补正 {c.returnedCourses} 门
+                              </div>
+                            )}
                           </>
                         ) : (
                           "—"
                         )}
                       </td>
                       <td className="px-3 py-3">
-                        {s.planUploaded && s.supportCount
+                        {!historical && s.planUploaded && s.supportCount
                           ? s.validMappingCount + " / " + s.supportCount
                           : "—"}
                       </td>
                       <td className="px-3 py-3">
                         <EvaluationBadge
-                          status={c.reviewProgress ?? s.reviewStage}
+                          status={reportStageLabel(
+                            s.reviewStage,
+                            c.reviewProgress,
+                          )}
                         />
                         {!!m.blockingAnomalyCount && (
                           <p className="mt-1 text-rose-700">
@@ -206,7 +222,7 @@ export function SchoolProgressTable({
                           onClick={() => onOpen(m)}
                           className="mr-3 min-h-8 text-slate-600 hover:underline"
                         >
-                          指标明细
+                          {historical ? "历史汇总" : "指标明细"}
                         </button>
                         <Link
                           prefetch={false}

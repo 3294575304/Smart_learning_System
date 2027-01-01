@@ -8,6 +8,7 @@ export const wizardPrimaryButton =
 
 type PickerProps = {
   label: string;
+  className?: string;
   title: string;
   repeat: boolean;
   accept: string;
@@ -17,6 +18,7 @@ type PickerProps = {
 };
 
 export function WizardFilePicker({
+  className = wizardPrimaryButton,
   label,
   title,
   repeat,
@@ -29,7 +31,7 @@ export function WizardFilePicker({
   return (
     <label
       className={
-        wizardPrimaryButton +
+        className +
         " relative focus-within:ring-2 focus-within:ring-indigo-400 focus-within:ring-offset-2" +
         (disabled ? " cursor-not-allowed opacity-40" : " cursor-pointer")
       }
@@ -56,12 +58,14 @@ export function WizardFilePicker({
 export function WizardUploadArea({
   prompt,
   dragPrompt,
+  hint,
   actions,
   children,
   ...picker
 }: PickerProps & {
   prompt: string;
   dragPrompt: string;
+  hint?: string;
   actions?: ReactNode;
   children?: ReactNode;
 }) {
@@ -100,6 +104,7 @@ export function WizardUploadArea({
       <p className="text-sm font-bold text-slate-900">
         {active ? dragPrompt : prompt}
       </p>
+      {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
       <div className="mt-4 flex flex-wrap justify-center gap-3">
         <WizardFilePicker {...picker} />
         {actions}

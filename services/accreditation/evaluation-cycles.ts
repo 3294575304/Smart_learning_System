@@ -16,7 +16,10 @@ export function cohortYear(name: string) {
 }
 // Never guess between parallel batches of one cohort. Keep distinct rounds separate.
 export function sameBatchCandidates<T extends {id:string; name:string}>(items:T[],workspaceId:string,name:string) {
-  const pool = items.filter(item=>item.id===workspaceId);
+  return batchCandidates(items.filter(item=>item.id===workspaceId), name);
+}
+
+export function batchCandidates<T extends {name:string}>(pool:T[], name:string) {
   const exact = pool.filter(item=>item.name===name);
   if (exact.length) return exact;
   return pool.filter(item=>normalizedBatchName(item.name)===normalizedBatchName(name));

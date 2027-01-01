@@ -207,6 +207,7 @@ export interface Cycle {
     confirmed: number[];
     returnPoint?: string;
     returnIssues?: ReturnIssue[];
+    correctedCourses?: string[];
     withdrawn?: boolean;
     revocationReason?: string;
   };

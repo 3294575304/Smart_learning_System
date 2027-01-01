@@ -35,7 +35,7 @@ export function reviewFindings(
   for (const course of s.missingSyllabusCourses)
     items.push({ step: 2, course, reason: "缺少大纲目标与指标点对应关系" });
   for (const course of s.missingReportCourses)
-    items.push({ step: 3, course, reason: "课程质量报告未报送" });
+    items.push({ step: 3, course, reason: "课程数据待补齐" });
   for (const course of s.invalidReportCourses)
     items.push({ step: 3, course, reason: "课程目标达成度待核对" });
   for (const { course, pointId } of s.invalidMappings)
@@ -111,7 +111,7 @@ export function ReviewFindings({
               )
             }
           >
-            退回所选问题（{selectedItems.length}/20）
+            退回报告并附所选问题（{selectedItems.length}/20）
           </button>
         )}
       </div>
@@ -274,7 +274,7 @@ export function CollegeReviewMaterials({
                       {syllabus
                         ? c.syllabusName || "未记录大纲文件名"
                         : !submitted
-                          ? "待报送"
+                          ? "待补齐"
                           : cycle.bindings?.[c.name]
                             ? "平台正式成绩"
                             : "课程报告 / 手工录入"}
@@ -293,7 +293,7 @@ export function CollegeReviewMaterials({
                           ])
                         }
                       >
-                        退回此课
+                        退回报告并标注此课
                       </button>
                     )}
                   </div>

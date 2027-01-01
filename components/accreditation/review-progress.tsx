@@ -203,9 +203,7 @@ export function MajorHomeProgress({
       <button
         type="button"
         disabled={busy}
-        onClick={() =>
-          flow.published ? open("improvement") : open("wizard", step)
-        }
+        onClick={() => open("wizard", flow.published ? 5 : step)}
         className="inline-flex items-center justify-center gap-2 rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-800 disabled:opacity-50"
       >
         {action}

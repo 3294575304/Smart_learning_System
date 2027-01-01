@@ -7,13 +7,18 @@ import { beijingDay } from "@/services/super-admin/usage-range";
 export default async function UsagePage({
   searchParams,
 }: {
-  searchParams: Promise<{ schoolId?: string; tab?: string; region?: string }>;
+  searchParams: Promise<{
+    schoolId?: string;
+    tab?: string;
+    region?: string;
+    from?: string;
+  }>;
 }) {
   const actor = await requirePageRole(Role.SUPER_ADMIN, {
     loginPath: "/admin-login",
   });
   const schools = await listUsageSchools(actor.id);
-  const { schoolId, tab, region } = await searchParams;
+  const { schoolId, tab, region, from } = await searchParams;
   const origin =
     typeof region === "string" && /^(?:\d{6}|unlocated)$/.test(region)
       ? region
@@ -25,6 +30,7 @@ export default async function UsagePage({
       initialSchool={selected}
       missingSchool={schoolId !== undefined && !selected}
       region={origin}
+      from={from === "showcase" || from === "workbench" ? from : undefined}
       initialTab={tab === "cost" ? 3 : 0}
       schools={schools}
       today={beijingDay(new Date())}
