@@ -125,7 +125,7 @@ export function AccreditationWorkspace({
   const [data, setData] = useState<Payload | null>(null);
   const [selected, setSelected] = useState("");
   const [cycleId, setCycleId] = useState("");
-  const [reviewTarget, setReviewTarget] = useState<{workspace: string; id: string} | null>(null);
+  const [reviewTarget, setReviewTarget] = useState<{workspace: string; id: string; historyOnly?: boolean} | null>(null);
   const [missingReview, setMissingReview] = useState<ReviewTarget | null>(null);
   const [tab, setTab] = useState(initialTab);
   const router = useRouter();
@@ -661,7 +661,7 @@ export function AccreditationWorkspace({
   ) : null;
   const showProgress=!preview && flow && !flow.historical && (
     currentTab==="wizard" || currentTab==="approval" ||
-    (currentTab==="overview" && (!isCollegeAdmin||collegeDetailView)) ||
+    (currentTab==="overview" && isCollegeAdmin && collegeDetailView) ||
     (currentTab==="home" && !isCollegeAdmin)
   );
   const currentTabTitle =
@@ -713,7 +713,8 @@ export function AccreditationWorkspace({
               <RefreshCw size={16} />
               {loading ? "正在读取…" : "刷新正式结果"}
             </button>
-            {manager && currentTab!=="improvement" && currentTab!=="approval" && (
+            {manager && currentTab!=="improvement" && currentTab!=="approval" &&
+              !(currentTab === "overview" && isMajorAdmin) && (
               <button
                 className={button}
                 disabled={busy || loading || reviewDirty}
@@ -955,22 +956,6 @@ export function AccreditationWorkspace({
         <CollegeFiveOverview data={data} cycleName={cycle.name} collegeId={data.workspaces.find(w=>w.id===selected)?.collegeId}
           onOpen={(id,batch,step)=>navigateTab("approval",id,batch,{step:String(step)})}/>
       )}
-      {isMajorAdmin && currentTab === "home" && state && (
-        <section className={card}>
-          <h2 className="mb-2 text-sm font-bold text-slate-900">审核动态</h2>
-          <div className="divide-y divide-slate-100">
-            {[...state.cycles].sort(newestFirst).map((c) => {
-              const item = batchReview(state,c);
-              return (
-                <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
-                  <span className="font-semibold text-slate-800">{item.identity}</span>
-                  <ReviewBadge review={item} onOpen={() => showReview(c)} />
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
       {!preview &&
         currentTab !== "courses" &&
         currentTab !== "audit" && currentTab !== "approval" &&
@@ -1151,10 +1136,15 @@ export function AccreditationWorkspace({
           }
           onNavigateCourses={(id) => isCollegeAdmin?navigateTab("overview",selected,id,{view:"detail",subTab:"courses"}):navigateTab("courses", selected, id)}
           onNavigateOverview={(id) => navigateTab(isCollegeAdmin?"approval":"overview", selected, id)}
-          onEvaluation={isMajorAdmin ? (target, history) => navigateTab("wizard", selected, target.id, {
-            step: String(resumeEvaluationStep(state, target)),
-            review: history ? "history" : undefined,
-          }) : undefined}
+          onEvaluation={isMajorAdmin ? (target, history) => {
+            if (history) {
+              setReviewTarget({workspace: selected, id: target.id, historyOnly: true});
+              return;
+            }
+            navigateTab("wizard", selected, target.id, {
+              step: String(resumeEvaluationStep(state, target)),
+            });
+          } : undefined}
           onImportHistoricalCycle={
             isCollegeAdmin
               ? async (payload) => {
@@ -1738,6 +1728,7 @@ export function AccreditationWorkspace({
       </div>
       {manager && workspace && state && reviewCycle && review && (
         <BatchReviewDialog
+          historyOnly={reviewTarget?.historyOnly}
           key={workspace.id+":"+reviewCycle.id+":"+workspace.revision}
           review={review}
           cycle={reviewCycle}

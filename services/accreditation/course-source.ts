@@ -46,9 +46,7 @@ export function planCourseSource(course: PlanCourse, cycle?: Cycle) {
       ? collaboration.status === "已通过"
         ? "跨院协作"
         : "跨院协作待审批"
-      : category === "PUBLIC"
-        ? "外院课程"
-        : "文件导入";
+      : "文件导入";
   const linkRestriction = collaboration
     ? "跨院协作中"
     : cycle?.bindings?.[course.name]

@@ -26,7 +26,6 @@ import {
 } from "lucide-react";
 import { assignedTeacherName, planCourseSource } from "@/services/accreditation/course-source";
 export { inferCourseCategory } from "@/services/accreditation/course-source";
-import { courseProgress } from "@/services/accreditation/helpers";
 import { isEvaluationReadOnly, newestFirst } from "@/services/accreditation/evaluation-cycles";
 import { batchReview, type BatchReview } from "@/services/accreditation/batch-review";
 import { ReviewBadge } from "./batch-review-dialog";
@@ -286,7 +285,9 @@ export function PlanVersionHub({
       (c) => Boolean(c.syllabusName) || c.goals.length > 0,
     ).length;
     const bound = enrichedCourses.filter((c) => c.sourceCourseId).length;
-    return { total, uploaded, missingSyllabus: total - uploaded, bound };
+    const counts = { CORE: 0, PRACTICE: 0, PUBLIC: 0 };
+    for (const course of enrichedCourses) counts[course.effectiveCategory]++;
+    return { total, uploaded, missingSyllabus: total - uploaded, bound, counts };
   }, [enrichedCourses]);
 
   const filteredCourses = useMemo(() => {
@@ -726,15 +727,12 @@ export function PlanVersionHub({
       const sylDone = cPlan.courses.filter(
         (x) => Boolean(x.syllabusName) || x.goals.length > 0,
       ).length;
-      const boundDone = cPlan.courses.filter((x) => x.sourceCourseId).length;
       return {
         cycle: c,
         plan: cPlan,
         sylDone,
-        boundDone,
         statusKey: review.key,
         review,
-        courses: courseProgress(cPlan, c),
       };
     });
 
@@ -793,7 +791,7 @@ export function PlanVersionHub({
               {(
                 [
                   ["ALL", `全部 ${statusCounts.ALL}`],
-                  ["DRAFT", `草稿修订 ${statusCounts.DRAFT}`],
+                  ["DRAFT", `草稿 ${statusCounts.DRAFT}`],
                   ["PENDING", `院级审核中 ${statusCounts.PENDING}`],
                   ["RETURNED", `待修订 ${statusCounts.RETURNED}`],
                   ["APPROVED", `已通过 ${statusCounts.APPROVED}`],
@@ -866,31 +864,20 @@ export function PlanVersionHub({
                 cycle: c,
                 plan: cPlan,
                 sylDone,
-                boundDone,
                 review,
-                courses,
               }) => (
                 <div
                   key={c.id}
                   className="relative flex flex-wrap items-center justify-between gap-4 px-5 py-4 transition hover:bg-sky-50/40 focus-within:bg-sky-50/40"
                 >
-                  <div className="min-w-0 flex-1 basis-80 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-extrabold text-slate-900">
-                        {c.name} · {state.name}
-                      </span>
-                      <span className="text-xs font-medium text-slate-600">
-                        {cPlan.version}培养方案
-                      </span>
-                      <span className="relative z-10"><ReviewBadge review={review} compact onOpen={() => onReview(c)} /></span>
-                      <span className="text-xs text-slate-400">
-                        达标阈值 {cPlan.threshold.toFixed(2)}
-                      </span>
-                    </div>
-                    <p className="truncate text-xs text-slate-500">
-                      方案文档：
-                      {cPlan.source || `${cPlan.name} ${cPlan.version}培养方案`}
-                    </p>
+                  <div className="flex min-w-0 flex-1 basis-80 flex-wrap items-center gap-2.5">
+                    <span className="text-base font-extrabold text-slate-900">
+                      {c.name} · {state.name}
+                    </span>
+                    <span className="text-sm font-medium text-slate-600">
+                      {cPlan.version}培养方案
+                    </span>
+                    <span className="relative z-10"><ReviewBadge review={review} compact onOpen={() => onReview(c)} /></span>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-x-5 gap-y-3 text-xs">
@@ -912,18 +899,6 @@ export function PlanVersionHub({
                         }
                       >
                         {sylDone} / {cPlan.courses.length} 门
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <div className="text-slate-500">课程来源</div>
-                      <div className="mt-0.5 font-bold text-slate-700 tabular-nums">
-                        {boundDone ? "平台关联 " + boundDone + " 门" : "文件导入"}
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <div className="text-slate-500">课程报送</div>
-                      <div className={"mt-0.5 font-bold tabular-nums " + (courses.complete ? "text-emerald-700" : "text-slate-700")}>
-                        {courses.received} / {courses.total} 门
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -964,9 +939,17 @@ export function PlanVersionHub({
   // ==================== 第二层：某一年详情（原地预览/下载/重传 + 双向大纲汇总拆分 + 课程来源） ====================
   return (
     <div className="space-y-4">
-      {/* 详情页顶栏（返回按钮统一在右上角） */}
+      {/* 详情页顶栏 */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            className={btn}
+            onClick={() => setSelectedCycleId(null)}
+          >
+            <ArrowLeft className="size-3.5" />
+            返回年度看板
+          </button>
           <h2 className="text-base font-extrabold text-slate-900">
             {activeCycle.name} · {state.name} · {activePlan.version} 方案与大纲详情
           </h2>
@@ -978,22 +961,12 @@ export function PlanVersionHub({
             </span>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {onGoWizard && !cycleLocked && !activeReview.canUnlock && (
-            <button type="button" disabled={busy} className={btn}
-              onClick={() => onGoWizard(activeCycle.id)}>
-              前往评价数据核对
-            </button>
-          )}
-          <button
-            type="button"
-            className={btn}
-            onClick={() => setSelectedCycleId(null)}
-          >
-            <ArrowLeft className="size-3.5" />
-            返回年度看板
+        {onGoWizard && !cycleLocked && !activeReview.canUnlock && (
+          <button type="button" disabled={busy} className={btn}
+            onClick={() => onGoWizard(activeCycle.id)}>
+            前往评价数据核对
           </button>
-        </div>
+        )}
       </div>
 
       {statusMessage && (
@@ -1160,9 +1133,9 @@ export function PlanVersionHub({
                 ["ALL", `全部 ${syllabusStats.total}`],
                 ["NO_SYLLABUS", `待传大纲 ${syllabusStats.missingSyllabus}`],
                 ["PLATFORM", `平台课程 ${syllabusStats.bound}`],
-                ["CORE", "本院核心课"],
-                ["PRACTICE", "实践环节"],
-                ["PUBLIC", "外院公共课"],
+                ["CORE", `本院核心课 ${syllabusStats.counts.CORE}`],
+                ["PRACTICE", `实践环节 ${syllabusStats.counts.PRACTICE}`],
+                ["PUBLIC", `外院公共课 ${syllabusStats.counts.PUBLIC}`],
               ] as const
             ).map(([key, label]) => (
               <button

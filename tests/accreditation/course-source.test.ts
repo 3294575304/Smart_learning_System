@@ -64,10 +64,11 @@ test("已报送文件不需要再关联，教师文本和单独的教师账号�
     planCourseSource({ ...linked, sourceCourseId: "" }).sourceLabel,
     "文件导入",
   );
-  assert.equal(
-    planCourseSource(state.courses[2], cycle).sourceLabel,
-    "外院课程",
-  );
+  assert.deepEqual(planCourseSource(state.courses[2], cycle), {
+    effectiveCategory: "PUBLIC",
+    sourceLabel: "文件导入",
+    linkRestriction: "外院课程",
+  });
   const collaboration = {
     id: "1",
     course: "算法",
@@ -111,9 +112,18 @@ test("默认大纲表仅保留一个选填入口，只有真实关联计入平�
   assert.match(html, /文件导入/);
   assert.match(html, /平台课程 1/);
   assert.match(html, /王教授/);
-  assert.match(html, /外院课程/);
+  assert.match(html, /返回年度看板.*方案与大纲详情/s);
+  assert.match(html, /本院核心课 2/);
+  assert.match(html, /实践环节 0/);
+  assert.match(html, /外院公共课 1/);
+  assert.doesNotMatch(html, /外院课程/);
   assert.doesNotMatch(html, /模拟|待绑课程|绑定课程|尚未绑定|已指定授课教师/);
-  assert.match(render("versions"), /平台关联 1 门/);
+  const board = render("versions");
+  assert.match(board, /草稿 1/);
+  assert.doesNotMatch(board, /草稿修订/);
+  assert.match(board, /2026级 · 计算机.*2026版培养方案/s);
+  assert.match(board, /方案结构.*教学大纲.*审核详情.*进入详情/s);
+  assert.doesNotMatch(board, /方案文档：|方案\.pdf|达标阈值|课程来源|课程报送|平台关联/);
 });
 
 test("旧数据的占位教师不进入大纲预览和 Word，正常教师姓名保留", () => {
