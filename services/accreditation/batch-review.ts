@@ -62,7 +62,7 @@ export function batchReview(state: State, cycle: Cycle) {
         ? "待上传"
         : cycle.attainment?.withdrawn
           ? "已撤回"
-          : "草稿修订",
+          : "草稿",
     } as const;
   };
   const { key, label } = status();

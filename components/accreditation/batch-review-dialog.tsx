@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   Check,
@@ -7,6 +7,7 @@ import {
   Clock3,
   History,
   RotateCcw,
+  Search,
   Undo2,
 } from "lucide-react";
 import { AdminModal } from "@/components/ui/admin-modal";
@@ -91,6 +92,7 @@ function description(review: BatchReview, cycle: Cycle, major: boolean) {
 }
 
 export function BatchReviewDialog({
+  historyOnly = false,
   review,
   cycle,
   majorName,
@@ -103,6 +105,7 @@ export function BatchReviewDialog({
   readEntries,
   teachers,
 }: {
+  historyOnly?: boolean;
   review: BatchReview;
   cycle: Cycle;
   majorName: string;
@@ -142,6 +145,64 @@ export function BatchReviewDialog({
     } finally {
       setLoading(false);
     }
+  }
+  // The dialog is keyed by workspace, cycle and revision. Load once per opening.
+  const initialHistory = useRef(history);
+  useEffect(() => {
+    if (historyOnly) void initialHistory.current();
+  }, [historyOnly]);
+
+  if (historyOnly) {
+    return (
+      <AdminModal
+        open
+        size="xl"
+        title={subject + "审核记录"}
+        onClose={onClose}
+        footer={
+          <button type="button" className={button + " px-5"} onClick={onClose}>
+            关闭
+          </button>
+        }
+      >
+        <dl className="grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-3">
+          {[
+            ["评价批次", cycle.name],
+            ["专业", majorName],
+            ["培养方案版本", plan.version],
+          ].map(([name, value], index) => (
+            <div key={name}>
+              <dt className="text-xs text-slate-500">{name}</dt>
+              <dd
+                className={
+                  "mt-1 text-base font-bold break-words " +
+                  (index ? "text-slate-900" : "text-sky-700")
+                }
+              >
+                {value}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        {error ? (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-center gap-3 py-8 text-sm text-rose-700"
+          >
+            {error}
+            <button type="button" className={button} onClick={history}>
+              重试
+            </button>
+          </div>
+        ) : entries ? (
+          <ReviewHistory entries={entries} teachers={teachers} />
+        ) : (
+          <p role="status" className="py-10 text-center text-sm text-slate-500">
+            正在读取审核记录…
+          </p>
+        )}
+      </AdminModal>
+    );
   }
   return (
     <AdminModal
@@ -417,5 +478,115 @@ export function BatchReviewDialog({
         )}
       </div>
     </AdminModal>
+  );
+}
+
+export function ReviewHistory({
+  entries,
+  teachers,
+}: {
+  entries: ApprovalEntry[];
+  teachers: { id: string; name: string }[];
+}) {
+  const [query, setQuery] = useState("");
+  const term = query.trim().toLowerCase();
+  const records = entries
+    .map((entry) => ({
+      id: entry.id,
+      title: entry.label + (entry.version ? " · V" + entry.version : ""),
+      actor:
+        teachers.find((t) => t.id === entry.actorId)?.name ||
+        entry.role ||
+        "未设置姓名",
+      date: new Date(entry.createdAt).toLocaleString("zh-CN", {
+        hour12: false,
+      }),
+      reason: entry.reason,
+      courses: entry.courses?.join("、"),
+    }))
+    .filter(({ title, actor, date, reason, courses }) =>
+      [title, actor, date, reason, courses]
+        .join(" ")
+        .toLowerCase()
+        .includes(term),
+    );
+
+  return (
+    <section className="mt-2 text-sm text-slate-700">
+      <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-white py-3">
+        <h4 className="flex items-center gap-2 font-bold text-slate-900">
+          本批次审核记录
+          <span
+            aria-live="polite"
+            className="rounded-full bg-sky-50 px-2 py-0.5 text-xs font-semibold text-sky-700 tabular-nums"
+          >
+            {term ? records.length + " / " : ""}
+            {entries.length}
+          </span>
+        </h4>
+        <label className="relative w-full sm:w-72">
+          <Search
+            aria-hidden
+            className="absolute top-2.5 left-3 size-4 text-slate-400"
+          />
+          <input
+            type="search"
+            aria-label="搜索审核记录"
+            placeholder="搜索操作、审核人或意见"
+            className="h-9 w-full rounded-lg border border-slate-200 pr-3 pl-9 text-sm outline-none placeholder:text-slate-400 focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </label>
+      </div>
+      {!records.length && (
+        <p role="status" className="py-10 text-center text-slate-500">
+          {entries.length ? "未找到匹配的审核记录" : "该批次暂无审核记录。"}
+          {term && (
+            <button
+              type="button"
+              className="ml-2 font-semibold text-sky-700 hover:underline"
+              onClick={() => setQuery("")}
+            >
+              清空搜索
+            </button>
+          )}
+        </p>
+      )}
+      <ol className="pt-4">
+        {records.map((record) => (
+          <li
+            key={record.id}
+            className="relative ml-1.5 border-l border-slate-200 pb-5 pl-5 last:border-transparent last:pb-1"
+          >
+            <span
+              aria-hidden
+              className="absolute top-1.5 -left-[5px] size-[9px] rounded-full bg-sky-600 ring-4 ring-sky-50"
+            />
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <h5 className="text-[15px] font-bold text-slate-900">
+                {record.title}
+              </h5>
+              <time className="text-xs text-slate-500 tabular-nums">
+                {record.date}
+              </time>
+            </div>
+            <p className="mt-0.5 text-[13px] font-medium text-slate-500">
+              {record.actor}
+            </p>
+            {record.reason && (
+              <p className="mt-1 leading-6 break-words whitespace-pre-line">
+                {record.reason}
+              </p>
+            )}
+            {record.courses && (
+              <p className="mt-1 break-words text-slate-600">
+                {record.courses}
+              </p>
+            )}
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }

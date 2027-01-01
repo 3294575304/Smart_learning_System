@@ -431,6 +431,7 @@ export function InstancesBoard({
                             <button
                               type="button"
                               disabled={busy || historical}
+                              aria-haspopup={readOnly ? "dialog" : undefined}
                               onClick={() => onEvaluation(cycle, readOnly)}
                               title={
                                 historical ? "历史补录没有审核记录" : undefined
