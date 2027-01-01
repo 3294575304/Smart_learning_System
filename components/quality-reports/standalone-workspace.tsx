@@ -26,6 +26,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { EditorDialog } from "@/components/assignments/editor-dialog";
+import { DeleteReportButton } from "./delete-report-button";
 import { AutoResizeTextarea } from "@/components/ui/auto-resize-textarea";
 import { useReportProgress } from "./use-report-progress";
 import { AiTaskProgressCard } from "@/components/ui/ai-task-progress-card";
@@ -42,7 +43,6 @@ import {
   EMPTY_COURSE_INFO,
   exportedGradeComponents,
   sourcePages,
-  splitEqually,
   STANDALONE_REPORT_BASE as base,
   standaloneInputClass as inputClass,
   standaloneSecondaryBtnClass as secondaryBtnClass,
@@ -399,14 +399,6 @@ export function StandaloneQualityReportWorkspace({
   function changeOutcome(index: number, patch: Partial<Outcome>) {
     setOutcomes((current) =>
       current.map((item, i) => (i === index ? { ...item, ...patch } : item)),
-    );
-  }
-
-  function balanceComponentWeights() {
-    if (!components.length) return;
-    const shares = splitEqually(components.length);
-    setComponents((current) =>
-      current.map((item, idx) => ({ ...item, weight: shares[idx] ?? 0 })),
     );
   }
 
@@ -1638,34 +1630,6 @@ value={courseInfo.scoringCriteria}
                           <h3 className="text-sm font-semibold text-slate-800">
                             一、成绩分项与权重（合计 100%）
                           </h3>
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={balanceComponentWeights}
-                              className={secondaryBtnClass}
-                            >
-                              <Sparkles className="size-3.5 text-sky-700" />
-                              一键均分权重
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setComponents((cur) => [
-                                  ...cur,
-                                  {
-                                    code: `C${cur.length + 1}_${Date.now().toString().slice(-3)}`,
-                                    name: "",
-                                    column: "",
-                                    weight: 0,
-                                  },
-                                ])
-                              }
-                              className={secondaryBtnClass}
-                            >
-                              <Plus className="size-3.5" />
-                              添加分项
-                            </button>
-                          </div>
                         </div>
 
                         <div className="space-y-2">
@@ -2877,6 +2841,7 @@ onKeyDown={event=>completePlaceholderExampleOnTab(event,example=>changeComponent
                         </p>
                       </div>
 
+                      <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
                       {report.status === "SUCCEEDED" ? (
                         <div className="flex flex-wrap items-center gap-2">
                           {isPendingReview ? (
@@ -2911,6 +2876,17 @@ onKeyDown={event=>completePlaceholderExampleOnTab(event,example=>changeComponent
                           </a>
                         </div>
                       ) : null}
+                      {!isRunning && (
+                        <DeleteReportButton
+                          endpoint={`/api/teacher/quality-reports/standalone/${report.id}`}
+                          label={`${report.courseName} v${report.versionNumber}`}
+                          onDeleted={async () => {
+                            if (expandedReviewId === report.id) setExpandedReviewId(null);
+                            await loadReports();
+                          }}
+                        />
+                      )}
+                      </div>
                     </div>
 
                     {isRunning ? (

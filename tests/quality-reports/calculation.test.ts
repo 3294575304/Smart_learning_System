@@ -213,6 +213,20 @@ test("降级报告不含统计处理套话，单项考核不强行比较强弱",
   assert.equal(narrative.studentEvaluation, "本次未纳入问卷数据。");
 });
 
+test("报告均分和分段统一按最终整数总评统计", () => {
+  const sample = {
+    ...source,
+    students: [89.5, 79.49, 59.5, 59.49].map((totalScore, index) => ({
+      ...source.students[0]!, studentNo: String(index), totalScore,
+    })),
+  };
+  const result = calculateQualityReportStatistics(sample);
+  assert.deepEqual(result.distribution.map((item) => item.count), [1, 0, 1, 1, 1]);
+  assert.equal(result.mean, 72);
+  assert.equal(result.passRate, 0.75);
+  assert.equal(sample.students[0]?.totalScore, 89.5);
+});
+
 test("特殊状态与缺失成绩不进入成绩分布分母", () => {
   const result = calculateQualityReportStatistics(source);
   assert.equal(result.participantCount, 2);
@@ -228,7 +242,7 @@ test("特殊状态与缺失成绩不进入成绩分布分母", () => {
 test("两个入口均保留分布统计，只关注不及格学生，60分及以上不算入", () => {
   for (const standalone of [true, false]) {
     for (const scores of [
-      [59.99, 60, 65, 69],
+      [59.49, 60, 65, 69],
       [60, 65, 69],
     ]) {
       const sample = {
@@ -255,7 +269,7 @@ test("两个入口均保留分布统计，只关注不及格学生，60分及以
       );
       for (const text of [gradeAnalysis, courseSummary]) {
         assert.doesNotMatch(text, /分数段|分段|60[-至]69/u);
-        if (scores.includes(59.99)) assert.match(text, /共1名学生不及格/u);
+        if (scores.includes(59.49)) assert.match(text, /共1名学生不及格/u);
         else {
           assert.match(text, /无不及格学生/u);
           assert.doesNotMatch(text, /重点关注/u);

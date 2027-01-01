@@ -26,6 +26,7 @@ import { ReviewEditor } from "./review-editor";
 import { QualityReportTemplatePicker } from "./quality-report-template-picker";
 import type { TemplateSelection } from "@/services/quality-reports/template-schema";
 import { EditorDialog } from "@/components/assignments/editor-dialog";
+import { DeleteReportButton } from "./delete-report-button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useReportProgress } from "./use-report-progress";
 import { AiTaskProgressCard } from "@/components/ui/ai-task-progress-card";
@@ -1000,6 +1001,7 @@ function ReportContent({
                       </p>
                     ) : null}
                   </div>
+                  <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
                   {report.status === "SUCCEEDED" ? (
                     <div className="flex flex-wrap items-center gap-1.5">
                       {report.reviewStatus === "APPROVED" ? (
@@ -1027,6 +1029,17 @@ function ReportContent({
                       ) : null}
                     </div>
                   ) : null}
+                  {report.status !== "QUEUED" && report.status !== "PROCESSING" && (
+                    <DeleteReportButton
+                      endpoint={`/api/teacher/courses/${courseId}/quality-reports/${report.id}`}
+                      label={`报告 v${report.classroomVersionNumber ?? report.versionNumber}`}
+                      onDeleted={async () => {
+                        if (reviewingReportId === report.id) setReviewingReportId(null);
+                        await load();
+                      }}
+                    />
+                  )}
+                  </div>
                 </div>
 
                 {(report.status === "QUEUED" ||

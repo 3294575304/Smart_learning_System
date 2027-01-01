@@ -116,7 +116,7 @@ test("正式成绩导出在总评后按目标排列加权得分和达成度，�
   assert.doesNotMatch(sheet, /加权计算参考|总评说明/u);
   assert.match(sheet, /<c r="D3" s="6"><f>[^<]+<\/f><v>96\.25<\/v>/u);
   assert.match(sheet, /<c r="H3" s="7"><v>68\.5<\/v>/u);
-  assert.match(sheet, /<c r="I3" s="9"><v>55\.45<\/v>/u);
+  assert.match(sheet, /<c r="I3" s="6"><v>55\.45<\/v>/u);
   assert.match(sheet, /<c r="J3" s="6"><v>0\.9242<\/v>/u);
   assert.match(
     sheet,

@@ -278,7 +278,7 @@ export function buildGradeWorkbook(
         index === null || maximum <= 0
           ? null
           : roundHalfUp(index * maximum, 2),
-      style: 8,
+      style: 3,
     },
     { value: index === null ? null : roundHalfUp(index, 4), style: 3 },
   ];

@@ -1443,8 +1443,8 @@ export function GradebookWorkspace({
   return (
     <div className="space-y-3">
       {/* 1. 极简一体化顶栏：课程切换 + 同课平行班秒切 + 核心动作 */}
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
+      <header className="flex flex-wrap items-center justify-between gap-3 lg:flex-nowrap">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
 
           {navCourses.length > 1 && !fromQualityReport ? (
             <select
@@ -1504,7 +1504,7 @@ export function GradebookWorkspace({
                       aria-pressed={isCurrent}
                       title={sibling.classroomName}
                       onClick={() => void switchSiblingClassroom(sibling)}
-                      className={`max-w-[168px] shrink-0 truncate rounded-md px-2.5 py-1 text-xs whitespace-nowrap transition ${
+                      className={`shrink-0 rounded-md px-2.5 py-1 text-xs whitespace-nowrap transition ${
                         isCurrent
                           ? "bg-sky-700 font-semibold text-white"
                           : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
@@ -1535,7 +1535,7 @@ export function GradebookWorkspace({
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2 lg:shrink-0 lg:flex-nowrap">
           <GradeTemplateButton key={gradebookId} courseId={courseId} gradebookId={gradebookId} disabled={busy || dirtyEntriesList.length > 0 || Boolean(file || preview) || !data.students.length} />
           <div className="relative" data-more-dropdown>
             <button

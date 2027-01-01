@@ -1,5 +1,5 @@
 import { outcomeDetail, outcomeOverview } from "./outcome-overview";
-import { gradeDistribution } from "./grade-summary";
+import { gradeDistribution, reportTotal } from "./grade-summary";
 import { GradeValueStatus } from "@prisma/client";
 
 import type { QualityReportSourceSnapshot } from "@/services/quality-reports/schemas";
@@ -69,7 +69,8 @@ export function calculateQualityReportStatistics(
     (student) =>
       student.status === INCLUDED_STATUS && student.totalScore !== null,
   );
-  const scores = included.map((student) => student.totalScore!);
+  // 报告图表和核对侧栏统一按四舍五入后的总评统计。
+  const scores = included.map((student) => reportTotal(student.totalScore!));
   const count = scores.length;
   const componentMeans = source.components.map((component) => {
     const values = included
